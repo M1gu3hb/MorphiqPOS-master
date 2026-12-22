@@ -7,7 +7,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./dinero": "./src/dinero/index.ts",
-    "./tiempo": "./src/tiempo/index.ts"
+    "./sala": "./src/sala/index.ts",
+    "./tiempo": "./src/tiempo/index.ts",
+    "./venta": "./src/venta/index.ts"
   },
   "dependencies": {
     "@morphiqpos/contracts": "0.0.0"

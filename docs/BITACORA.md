@@ -2,6 +2,88 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 22 de diciembre de 2026 · Motor, pieza 2: la sala
+
+Fuente: el maestro, `edce1cd4`. Va en `packages/domain/src/sala`. Ninguna pantalla la usa todavía.
+
+| Parte | Decisión | Por qué |
+|---|---|---|
+| Unir mesas (`union.ts`) | **Entra corregida** | El imán fallaba de tres formas: soltada en diagonal, pegaba la mesa por la pura esquina y luego la regla decía «no están pegadas»; podía dejarla encima de una tercera; y la sacaba del plano (posición negativa, que el servidor rechaza). Además, una forma llamada `constructor` devolvía basura |
+| Forma de la unión | Entra igual | Cápsula, rectángulo o cuadrado según cómo quedaron. Sólo se quitó una cuenta repetida |
+| Propina repartida | **Entra corregida** | Con cambio de mesero se redondeaba antes de repartir: un séptimo de $700 daba $99.50 en vez de $100, y quien vendió poco se quedaba en cero. En el reparto por puntos, los centavos sueltos dependían del idioma del aparato |
+| Lista de espera | **Entra corregida** | En un negocio que apenas abre decía «no se sabe» aunque hubiera mesa libre. Ahora dice que pase ya. En todo lo demás contesta igual que la vieja (1,440 casos comparados) |
+
+- **Quién puede:** no lo deciden estas cuentas; va en los comandos.
+- **Doble toque y dos aparatos:** la misma entrada da siempre lo mismo. Que dos meseros no unan la misma mesa a la vez lo tiene que cuidar el comando, con el candado de la orden (H-027 del viejo).
+- **Sin red:** el imán y la forma funcionan. La unión sólo vale cuando el servidor la acepta.
+- **Corte:** la propina repartida suma siempre lo que había, al centavo.
+- **Qué arrastra:** nada fuera de `dinero` y los errores.
+
+**Lo que la pantalla hace distinto**
+
+- Une sólo dos mesas y una tiene que estar libre. La regla es por grupos y se puede ir sumando.
+- Su botón une mesas de la misma zona sin moverlas. La regla pide que estén pegadas: conviene exigirlo sólo al arrastrar.
+- Su plano mide 100 × 62 y guarda el centro de cada mesa; la base guarda puntos enteros y la esquina. «Larga» es `rectangular`, y «banco» no existe en la base.
+
+## 22 de diciembre de 2026 · Motor, pieza 3: la venta
+
+Fuente: el maestro, `edce1cd4`. Va en `packages/domain/src/venta`. Ninguna pantalla la usa todavía.
+
+| Parte | Decisión | Por qué |
+|---|---|---|
+| Totales e IVA | **Entra corregida** | Un descuento mayor que su platillo se comía el de al lado; uno negativo subía la cuenta; y el IVA de una devolución podía no ser el de su venta. Con datos buenos da lo mismo que la vieja (20,000 cuentas comparadas) |
+| IVA con varias tasas | **Se rehace** | Cortaba en vez de redondear: en $10.00 decía $1.37 y los totales $1.38. Se queda en 16, 8 y 0 %, sin el impuesto de bebidas |
+| Descuento | **Entra corregida** | El 10 % de $33.35 pedía PIN aunque el tope fuera 10 %. Cualquiera podía «autorizar» uno negativo. El error decía otra cosa |
+| Descuento cuando cambia la cuenta | Entra igual; estaba dentro de un comando | Se conserva entero o se quita; nunca se ajusta solo. Sin saber quién lo autorizó, se quita (H-018 y H-028) |
+| Dividir | **Entra corregida** | Una cantidad vacía valía cero piezas, y al repartir de más decía «quedaron -1». Se añade «cada quien lo suyo», con consumo y propina exactos por separado |
+| Pagos y cambio | **Entra corregida, sin crédito** | Si el billete no alcanzaba ni para la cuenta, decía que faltaba menos de lo real (olvidaba la propina). Y una cuenta toda de cortesía no se podía cerrar |
+| Total que se enseñó | **Entra corregida** | Si la pantalla no mandaba el total, no se revisaba. Ahora es obligatorio |
+| Cancelar un platillo | **Entra corregida** | Con descuento, la parte cancelada podía no cuadrar por un centavo, y `1.99999` de 2 dejaba un platillo fantasma. Se añade el motivo «Tardó demasiado», que la pantalla ya ofrece |
+| Costo de la venta | Entra igual | Sin receta se dice «no se sabe», no «100 % de margen» |
+| Folio visible | **Se rehace** | Ahora sale como en la pantalla: `MP-4177` y `MP-C-0214`. Lo que se teclea para buscar se entiende con o sin letras |
+| Lo que lleva cada papel | **Se rehace** | Con los renglones de «Ticket y folios». Folio, fecha, mesa, platillos y total no se pueden quitar |
+| Para llevar y teléfono del pedido | Entra igual | La marca va en la nota, que ya leen todos los papeles |
+| Cotización | **No entra** | Es de ferretería. Tiene un error: calcula si sigue vigente con el día de Londres |
+
+- **Juntas también cuadran:** una prueba arma cuentas con descuento, propina, pago mixto y división, con IVA incluido y aparte. Es donde el papel del viejo dejaba de sumar (H-045 y H-051).
+- **El centavo suelto** va a las primeras partes y se ve. Con más personas que centavos, a algunas les toca cero.
+- **Quién puede:** aquí sólo se dice si un descuento cabe en un tope. Quién es y su PIN los revisa el comando.
+- **Doble toque, dos aparatos y red:** nada se guarda aquí. El comando debe tomar el candado de la orden, no repetir un cobro ya hecho y comparar el total que se enseñó.
+- **Corte:** la propina va aparte de la venta y cada forma de pago en su renglón: el corte sólo pide billetes por lo que entró en efectivo.
+- **Qué arrastra:** nada fuera de `dinero` y los errores. Códigos nuevos: `DESCUENTO_INVALIDO` e `IMPORTE_INVALIDO`.
+
+**Lo que la pantalla hace distinto**
+
+- Usa pesos con decimales; el motor, centavos enteros.
+- Un descuento en % lo recalcula sola y el de monto lo recorta a la cuenta. El motor lo conserva entero o lo quita.
+- Al dividir, los centavos van a la última persona. En el motor, a las primeras.
+- Al cobrar por partes redondea el consumo de cada una: las partes pueden no sumar el consumo.
+- Lee como válidos renglones que ese papel no lleva, y un mensaje largo puede partir un emoji a la mitad.
+- El IVA lo tiene fijo en 16 %.
+
+**Se queda fuera:** crédito, cartera, lealtad, listas de precio, combos y RFC para facturar.
+
+## 22 de diciembre de 2026 · Motor, pieza 4: la caja que se quedó abierta (DP-26)
+
+Fuente: la rama del lote 11 del maestro, que no se ha publicado. Va en `packages/domain/src/tiempo`. Es sólo la regla: todavía no bloquea nada.
+
+| Parte | Decisión | Por qué |
+|---|---|---|
+| Día de trabajo | Entra igual | Empieza a las 05:00 y se puede cambiar: cerrar a la 01:30 sigue siendo «hoy». Comparada con la vieja en 2,500 horas al azar y varias zonas |
+| Caja pendiente de corte | **Entra corregida** | Una hora de apertura ilegible tumbaba el cobro. Ahora, ante la duda, no bloquea |
+| El aviso | **Entra corregida** | Decía «La Mostrador sigue abierta». Ahora: «“Mostrador” sigue abierta desde el domingo 22-11…» |
+
+- **Quién puede y qué queda en el corte:** falta en los comandos. Cobrar debe detenerse con `CAJA_PENDIENTE_DE_CORTE`, y hacer el corte tiene que seguir permitido: es la salida.
+- La hora del negocio, que no traía prueba, ya tiene la suya.
+
+**Cómo se comprobó, en las tres piezas**
+
+- Cada corrección tiene su prueba. Antes de corregir se corrieron 24 dudas contra las piezas viejas y fallaron las 24; otras 2 fallaron contra la pantalla.
+- Se rompieron a propósito 46 líneas en una copia. Tres pasaban sin que nadie lo notara y ya tienen su prueba; otras dos no cambian ningún resultado.
+- `npx vitest run packages/domain`: 358 pruebas en 21 archivos, todas pasan. Los tipos de `domain` y `contracts`, sin errores.
+
+**Sigue:** conectarlas a los comandos. Faltan por hacer las tres reglas que sólo existen en la pantalla nueva: reservas, mesa fuera de servicio y cortesía por platillo.
+
 ## 22 de diciembre de 2026 · P01, la portada construida, y la versión ligera
 
 - **La portada:** el engrane de Configuración abre «Toda la configuración». Cada objeto se levanta al señalarlo; al tocarlo se acerca y se entra. La lista y el buscador hacen lo mismo sin tocar la maqueta.

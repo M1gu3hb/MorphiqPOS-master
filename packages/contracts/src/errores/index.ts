@@ -33,6 +33,8 @@ export const CODIGOS_ERROR = {
   DINERO_DIVISOR_CERO: 'DINERO_DIVISOR_CERO',
   /** Los puntos base de un porcentaje no son un entero. */
   DINERO_PORCENTAJE_INVALIDO: 'DINERO_PORCENTAJE_INVALIDO',
+  /** Un importe que no puede ser negativo llegó negativo: sumarlo bajaría la cuenta sin decirlo. */
+  IMPORTE_INVALIDO: 'IMPORTE_INVALIDO',
 
   // --- venta y caja (F1.1 carril A) ---
   /** No hay terminal enrolada: sin ella no se puede vender ni abrir caja. */
@@ -74,6 +76,8 @@ export const CODIGOS_ERROR = {
   TOTAL_DESACTUALIZADO: 'TOTAL_DESACTUALIZADO',
   CAJA_CERRADA: 'CAJA_CERRADA',
   CAJA_YA_ABIERTA: 'CAJA_YA_ABIERTA',
+  /** DP-26 · La caja se abrió en otro día de trabajo: no cobra hasta hacer su corte. */
+  CAJA_PENDIENTE_DE_CORTE: 'CAJA_PENDIENTE_DE_CORTE',
   /**
    * DP-15.1 · Ese tipo de movimiento del cajón no es de este rol (la cajera sólo saca retiros;
    * el gasto, el depósito y el ajuste son de gerencia, administración y dueño).
@@ -231,6 +235,8 @@ export const CODIGOS_ERROR = {
   PUESTO_INVALIDO: 'PUESTO_INVALIDO',
   /** DP-14.2 · El negocio apagó los descuentos (Configuración → Descuentos). */
   DESCUENTOS_APAGADOS: 'DESCUENTOS_APAGADOS',
+  /** El descuento es de cero, negativo o mayor que la cuenta. */
+  DESCUENTO_INVALIDO: 'DESCUENTO_INVALIDO',
   /**
    * DP-14.2 · La autorización con PIN ya se usó: sirve para UN descuento, y otro necesita que
    * el supervisor teclee su PIN otra vez.
@@ -246,6 +252,9 @@ export const CODIGOS_ERROR = {
   /** DP-14 · ronda 2 · Esa terminal no es de esta sucursal (o no existe). */
   TERMINAL_NO_ENCONTRADA: 'TERMINAL_NO_ENCONTRADA',
 
+  // --- entrar ---
+  /** Ese PIN ya lo usa otra persona del negocio: aquí se entra sólo con el PIN. */
+  PIN_REPETIDO: 'PIN_REPETIDO',
   // --- andamiaje de pruebas ---
   /** Se pidio interrumpir despues de un paso que no existe (inyeccion de fallos). */
   PASO_INEXISTENTE: 'PASO_INEXISTENTE',
