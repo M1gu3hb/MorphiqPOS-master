@@ -1,0 +1,13 @@
+#!/bin/sh
+# Todos los commits son de Miguel, sin coautoría. Rechaza mensajes o identidades que digan otra cosa.
+if grep -v '^#' "$1" | grep -Eiq '^[[:space:]]*co-authored-by:|claude-session:|generated with.*claude|noreply@anthropic\.com|claude\.ai/code|claude\.com/claude-code'; then
+  echo "Rechazado: el mensaje trae coautoria o marca de Claude. Quitala y vuelve a intentar." >&2
+  exit 1
+fi
+esperado="118588634+M1gu3hb@users.noreply.github.com"
+for quien in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+  case "$(git var $quien)" in
+    *"<$esperado>"*) ;;
+    *) echo "Rechazado: $quien no es Miguel. Revisa git config user.email." >&2; exit 1 ;;
+  esac
+done
