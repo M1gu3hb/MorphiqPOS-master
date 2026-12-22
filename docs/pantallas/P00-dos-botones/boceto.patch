@@ -1,0 +1,210 @@
+--- src/site/herramientas.tsx"
++++ src/site/herramientas.tsx
+@@ -1,4 +1,6 @@
+-import { Cancel01Icon, Download04Icon, HelpCircleIcon, Logout03Icon, Moon02Icon, PreferenceHorizontalIcon, Settings01Icon, SmartPhone01Icon, Sun03Icon } from '@hugeicons/core-free-icons'
++import { Cancel01Icon, CashierIcon, IdentityCardIcon, Invoice03Icon, QrCodeIcon, Table01Icon, KitchenUtensilsIcon, ReceiptDollarIcon, Download04Icon, HelpCircleIcon, Logout03Icon, Moon02Icon, PreferenceHorizontalIcon, Settings01Icon, SmartPhone01Icon, Sun03Icon } from '@hugeicons/core-free-icons'
++
++import { useState } from 'react'
+ 
+ import { GUIAS } from '~/data/guias'
+ import { ganancia } from '~/sonido/gestor'
+@@ -35,6 +37,7 @@
+  */
+ function AjustesRapidos({ deLado }: { deLado?: boolean }) {
+   const { movimiento, vibracion, sonido } = usePrefs()
++  const [viva, setViva] = useState(() => localStorage.getItem('p00-viva') !== 'no')
+   const abierto = usePanelAbierto()
+   const pantalla = usePantallaCompleta()
+   const forzado = movimientoForzado()
+@@ -49,9 +52,21 @@
+   const vibra = vibracion === 'siempre' || (vibracion === 'conSonido' && sonido !== 'apagado' && ganancia() > 0)
+   return (
+     <Menu>
+-      <MenuBoton id="a-engrane" redondo talla="chico" icono={Settings01Icon} aria-label="Ajustes rápidos" />
++      <MenuBoton id="a-engrane" redondo talla="chico" icono={PreferenceHorizontalIcon} aria-label={viva ? 'Demostración. Modo automático prendido' : 'Demostración'} data-nombre="Demostración" data-lado={deLado ? '' : undefined}>
++        {viva && <span aria-hidden className="p-ronda" />}
++      </MenuBoton>
+       <MenuLista side={deLado ? 'right' : 'bottom'} align="end" className="min-w-60">
+         <MenuGrupo>
++          <MenuRotulo>Demostración</MenuRotulo>
++          <MenuCasilla value="viva" checked={viva} onCheckedChange={(v) => setViva(Boolean(v))} className="a-menu-fila-doble">
++            <span>
++              Modo automático
++              <small>{viva ? 'Entran ventas solas' : 'Sólo cuenta lo que haces tú'}</small>
++            </span>
++          </MenuCasilla>
++        </MenuGrupo>
++        <MenuRaya />
++        <MenuGrupo>
+           <MenuRotulo>{forzado ? 'Movimiento · reducido por el sistema' : 'Movimiento'}</MenuRotulo>
+           <MenuGrupoRadio value={movimiento} onValueChange={(m) => setMovimiento(m as Movimiento)}>
+             {ORDEN_MOVIMIENTO.map((m) => (
+@@ -146,6 +161,46 @@
+       </MenuLista>
+     </Menu>
+   )
++}
++
++/** Lo que se configura desde cada pantalla: va primero en el menú del negocio. */
++const DE_AQUI: Record<string, { nombre: string; icono: typeof Settings01Icon }> = {
++  mesas: { nombre: 'Zonas y mesas', icono: Table01Icon },
++  cocina: { nombre: 'Estaciones y tiempos', icono: KitchenUtensilsIcon },
++  cobrar: { nombre: 'Propina y descuentos', icono: ReceiptDollarIcon },
++}
++
++/** La configuración del negocio: el engrane que la gente espera. */
++export function Negocio({ deLado }: { deLado?: boolean }) {
++  const ruta = useRuta()
++  const aqui = DE_AQUI[ruta]
++  return (
++    <Menu>
++      <MenuBoton id="p-negocio" redondo talla="chico" icono={Settings01Icon} aria-label="Configuración del negocio" data-nombre="Configuración" data-lado={deLado ? '' : undefined} />
++      <MenuLista side={deLado ? 'right' : 'bottom'} align="end" className="min-w-60">
++        <MenuGrupo>
++          <MenuRotulo>Configuración</MenuRotulo>
++          {aqui && (
++            <MenuOpcion icono={aqui.icono} className="a-menu-fila-doble">
++              <span>
++                {aqui.nombre}
++                <small>De esta pantalla</small>
++              </span>
++            </MenuOpcion>
++          )}
++        </MenuGrupo>
++        {aqui && <MenuRaya />}
++        <MenuGrupo>
++          <MenuOpcion icono={Invoice03Icon}>Ticket y folios</MenuOpcion>
++          <MenuOpcion icono={CashierIcon}>Cajas</MenuOpcion>
++          <MenuOpcion icono={QrCodeIcon}>Portal QR</MenuOpcion>
++          <MenuOpcion icono={IdentityCardIcon}>Personas y permisos</MenuOpcion>
++        </MenuGrupo>
++        <MenuRaya />
++        <MenuOpcion icono={Settings01Icon}>Toda la configuración</MenuOpcion>
++      </MenuLista>
++    </Menu>
++  )
+ }
+ 
+ /** El engrane: abre y cierra el panel de personalización, o los ajustes rápidos (según el panel → Menús). */
+--- src/site/marco.tsx"
++++ src/site/marco.tsx
+@@ -10,7 +10,7 @@
+ import { arrancarAvisosDeCocina } from './cocina-avisa'
+ import { arrancarCocinaSimulada } from './cocina-simulada'
+ import { usePantallaEncendida } from './despierta'
+-import { BotonTema, Engrane, ID_PANEL, Quien } from './herramientas'
++import { BotonTema, Engrane, ID_PANEL, Negocio, Quien } from './herramientas'
+ import { Navegacion } from './navegacion'
+ import { useNav } from './nav'
+ import { MedidorCosto } from './panel/costo'
+@@ -30,25 +30,29 @@
+   const persona = usePersona()
+   return (
+     // El aire de arriba es el de siempre: antes lo daba, sin querer, el enlace para saltar al contenido.
+-    <header className="a-marco-cab a-columna relative z-[45] mt-[calc(2.375rem+env(safe-area-inset-top,0px))] flex h-[4.5rem] items-center justify-between gap-4">
++    <header className="a-marco-cab a-columna relative z-[45] mt-[calc(2.375rem+env(safe-area-inset-top,0px))] flex h-[4.5rem] items-center justify-between gap-2 sm:gap-4">
+       <div className="flex min-w-0 items-center gap-4">
+         {/* La marca lleva al inicio, con el logo entero: en el teléfono cabe junto a los botones hasta 320 px. */}
+         <Enlace a={persona ? CASA[persona.rol] : ''} data-puerta-pieza="logo" aria-label="MorphiqPOS, tu pantalla de inicio" className="relative flex items-center rounded-control outline-offset-4 after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']">
+           <span className="hidden sm:flex">
+             <LogoMorphiq variante="full" alto={54} />
+           </span>
+-          <span className="flex sm:hidden">
++          <span className="hidden min-[360px]:flex sm:hidden">
+             <LogoMorphiq variante="full" alto={40} />
+           </span>
++          <span className="flex min-[360px]:hidden">
++            <LogoMorphiq variante="full" alto={30} />
++          </span>
+         </Enlace>
+         <span className="a-etiqueta hidden truncate sm:block" data-viaja="lugar" translate="no">
+           {NEGOCIO.sucursal}
+         </span>
+       </div>
+-      <div className="flex items-center gap-2">
++      <div className="flex items-center gap-1 min-[360px]:gap-2">
+         <Quien />
+         <BotonTema />
+         {cabecera !== 'menu' && <BotonPantallaCompleta />}
++        <Negocio />
+         <Engrane />
+       </div>
+     </header>
+--- src/site/navegacion.tsx"
++++ src/site/navegacion.tsx
+@@ -11,7 +11,7 @@
+ import { Menu, MenuDisparo, MenuGrupo, MenuGrupoRadio, MenuLista, MenuRadio, MenuRotulo } from '~/ui/menus'
+ 
+ import { esMia } from './cocina-avisa'
+-import { BotonTema, Engrane, Quien } from './herramientas'
++import { BotonTema, Engrane, Negocio, Quien } from './herramientas'
+ import { conUnaSolaParada, plegarLateral, useNav } from './nav'
+ import { BotonPantallaCompleta } from './pantalla-completa'
+ import { usePersona } from './persona'
+@@ -262,6 +262,7 @@
+           <div className="a-nav-utiles">
+             <BotonTema />
+             {cabecera !== 'menu' && <BotonPantallaCompleta />}
++            <Negocio deLado />
+             <Engrane deLado />
+           </div>
+         </div>
+--- src/styles/partes/menus.css"
++++ src/styles/partes/menus.css
+@@ -284,3 +284,42 @@
+     scale: 1;
+   }
+ }
++
++/* ── P00: el modo automático se nota en su botón, y cada botón dice su nombre ── */
++.p-ronda {
++  position: absolute;
++  inset: -9px;
++  border-radius: 999px;
++  background: conic-gradient(from 20deg, transparent 0 22%, var(--a-tinta) 88%, transparent 88.5%);
++  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 1.75px), #000 calc(100% - 1.25px));
++  mask: radial-gradient(closest-side, transparent calc(100% - 1.75px), #000 calc(100% - 1.25px));
++  animation: p-ronda 6s linear infinite;
++  pointer-events: none;
++}
++[data-movimiento='calma'] .p-ronda { animation: none; }
++@keyframes p-ronda { to { rotate: 1turn; } }
++.a-menu-boton[data-nombre]::before {
++  content: attr(data-nombre);
++  position: absolute;
++  z-index: 5;
++  top: calc(100% + 10px);
++  left: 50%;
++  translate: -50% -4px;
++  padding: 6px 12px;
++  border-radius: 999px;
++  font-size: 0.8125rem;
++  font-weight: 500;
++  white-space: nowrap;
++  color: var(--a-papel);
++  background: var(--a-tinta);
++  opacity: 0;
++  pointer-events: none;
++  transition: opacity 140ms var(--ease-out), translate 180ms var(--ease-out);
++}
++.a-menu-boton[data-nombre][data-lado]::before { top: calc(100% + 5px); padding: 4px 11px; font-size: 0.75rem; }
++[data-lateral='iconos'] .a-menu-boton[data-nombre][data-lado]::before { top: 50%; left: calc(100% + 16px); margin-top: -13px; translate: -4px 0; }
++@media (hover: hover) and (pointer: fine) {
++  .a-menu-boton[data-nombre]:not([aria-expanded='true']):hover::before { opacity: 1; translate: -50% 0; }
++  [data-lateral='iconos'] .a-menu-boton[data-nombre][data-lado]:not([aria-expanded='true']):hover::before { translate: 0 0; }
++}
++.a-menu-boton[data-nombre]:not([aria-expanded='true']):focus-visible::before { opacity: 1; translate: -50% 0; }
+--- src/styles/partes/nav.css"
++++ src/styles/partes/nav.css
+@@ -569,3 +569,11 @@
+     filter: blur(4px);
+   }
+ }
++
++/* Plegada y en pantalla baja (la terminal de 1024 × 768), el botón de más cabe apretando el aire; lo que se toca no se achica. */
++@media (max-height: 800px) {
++  [data-lateral='iconos'] .a-barra-lateral .a-nav-pista { gap: 6px; }
++  [data-lateral='iconos'] .a-nav-cabeza { row-gap: 2px; padding-bottom: 4px; }
++  [data-lateral='iconos'] .a-nav-pie { gap: 4px; margin-top: 4px; padding: 4px; }
++  [data-lateral='iconos'] .a-nav-utiles { gap: 4px; }
++}
