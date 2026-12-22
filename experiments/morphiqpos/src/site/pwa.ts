@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from 'react'
 
 import { ARCHIVOS_DE_SONIDO } from '~/sonido/biblioteca'
+import { imagenMaqueta } from '~/tokens'
 import { ARCHIVOS_LOGO, hayLogo } from '~/ui/logo'
 
 import { buscarApk, mirarNativa } from './apk'
 import { esIos } from './capacidades'
+import { prefs } from './prefs'
 import { puente } from './puente'
 import { mesaDelCodigo, pedirMesa } from './qr'
 import { claveDe, navegar, precargar } from './router'
@@ -113,7 +115,8 @@ export async function instalar(): Promise<'aceptada' | 'rechazada' | null> {
 function calentar(sw: ServiceWorker | null) {
   const libre: (cb: () => void) => void = 'requestIdleCallback' in window ? (cb) => requestIdleCallback(cb, { timeout: 900 }) : (cb) => setTimeout(cb, 300)
   const faltan = Object.keys(RUTAS) as RutaId[]
-  const archivos = [ARCHIVOS_LOGO.carpeta + ARCHIVOS_LOGO.ticket('stack'), '/fonts/geist-mono.woff2', ...ARCHIVOS_DE_SONIDO]
+  const { paleta } = prefs()
+  const archivos = [ARCHIVOS_LOGO.carpeta + ARCHIVOS_LOGO.ticket('stack'), '/fonts/geist-mono.woff2', imagenMaqueta(paleta, 'light'), imagenMaqueta(paleta, 'dark'), ...ARCHIVOS_DE_SONIDO]
   const siguiente = () => {
     // Sin red se espera a que vuelva, y sigue donde iba.
     if (!navigator.onLine) return void window.addEventListener('online', siguiente, { once: true })

@@ -6,6 +6,7 @@ Punto de venta de muestra de Miguel. La pantalla viene de `morphiq-lab/experimen
 - Español sencillo con Miguel. Primero el resultado. Sin listas de preguntas.
 - **Commits sólo de Miguel. Nada de `Co-Authored-By`, `Claude-Session` ni «Generated with».** Tampoco en solicitudes de cambio. El candado `.githooks/commit-msg` lo impide: no lo saltes con `--no-verify`.
 - **Pantalla nueva o cambio de distribución: primero imagen, y esperar su «va».** Registro en `docs/APROBACIONES.md`.
+- **Cada pantalla nueva lleva su versión ligera**, sin 3D vivo. La de 3D manda. Se elige en el panel de la demostración, junto a la paleta, no en la configuración del negocio.
 - Nunca copiar pantallas del viejo. Nunca traer motor sin revisarlo y anotarlo en `docs/BITACORA.md`.
 - No tocar la pantalla de entrada (PIN). No correr `scripts/iconos-marca.mjs`.
 - Mismo proyecto de Supabase. Migraciones que sólo agregan. Respaldo antes de borrar.

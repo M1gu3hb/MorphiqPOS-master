@@ -2,13 +2,23 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 22 de diciembre de 2026 · P01, la portada construida, y la versión ligera
+
+- **La portada:** el engrane de Configuración abre «Toda la configuración». Cada objeto se levanta al señalarlo; al tocarlo se acerca y se entra. La lista y el buscador hacen lo mismo sin tocar la maqueta.
+- **Primero la imagen, luego el 3D.** Se ve al instante una de catorce imágenes (siete colores, de día y de noche). La maqueta viva se carga aparte y la releva: salen del mismo código (`src/maqueta/`), así que no se nota. Si cambia la maqueta, se corre `scripts/imagenes-maqueta.mjs`.
+- **Versión ligera:** en el panel de la demostración, junto a la paleta. Vale para toda la app y se recuerda en ese aparato. Medido aquí, con Mesas abierta y quieta: 12 % de un núcleo contra 48 %; 1.4 MB de código contra 2 MB; 9 MB de memoria contra 22.
+- Sin tarjeta de video se queda la imagen, que también se toca. Se le pregunta una vez al aparato, antes de bajar el 3D: si no tiene, ni lo descarga.
+- **Distinto de la imagen aprobada:** sólo salen las tres secciones que ya abren algo (Ticket y folios, Apariencia, Avisos y sonido). «Falta» y «Seguir con…» llegan cuando haya algo pendiente que se pueda abrir. Los demás objetos están a la vista y no responden.
+- **Corregido al probar:** volver de ligera a completa dejaba la maqueta sin 3D; el Enter que lleva a un resultado también lo cambiaba; la primera carga detenía la pantalla 0.8 s y ahora 0.5, cuando ya se ve la imagen (de la segunda en adelante, 0.2).
+- **Otra persona del equipo la revisó y encontró nueve fallas, ya corregidas.** Las que más se notaban: el objeto levantado se le escapaba al cursor; sin tarjeta de video, al regresar quedaba un hueco; «atrás» a media entrada llevaba a otra sección; y sin internet no aparecía la imagen.
+- **Queda vigilado:** en un navegador sin tarjeta de video, la pestaña se cerró sola cuatro veces en las pruebas (dos, seguro, al volver a la portada), por un error de memoria del navegador (`c0000005`). En unas cien visitas repetidas no se logró provocar a voluntad, así que no se sabe la causa. Lo que sí se quitó es lo único que la portada le pedía de más en ese caso: la tarjeta en cada visita.
+- **Sin comprobar:** un teléfono o una tablet de verdad, y un lector de pantalla de verdad.
+
 ## 22 de diciembre de 2026 · P01, la imagen de la portada
 
 - Maqueta del restaurante hecha con código: trece objetos, uno por sección. Nada construido todavía en la app.
 - Miguel pidió que el logo, el nombre, la dirección y la apariencia del negocio cambien la maqueta. Ya va en las imágenes, con dos negocios inventados.
 - Imágenes, código y lo que falta: `docs/pantallas/P01-portada/`.
-
-**Sigue:** construirla con su «va». Mientras, la siguiente pieza del motor: la venta y la sala.
 
 ## 22 de diciembre de 2026 · Motor, pieza 1: el dinero y la hora
 

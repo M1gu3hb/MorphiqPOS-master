@@ -2,6 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 
 import { GlassLayer, GlassTabs, type GlassTabOption } from '@/components/liquid-glass'
 import { Enlace } from '~/site/router'
+import { usePrefs } from '~/site/prefs'
 import type { RutaId } from '~/site/routes'
 
 import { cx, Ico, type IconoDe } from './base'
@@ -116,7 +117,7 @@ export function BotonFuera({ href, descargar, tono = 'primario', talla, icono, a
 /**
  * El botón de vidrio líquido sobre el gradiente vivo. Es `GlassLayer` del kit con `live`: el vidrio vuelve
  * a mirar la página en cada cuadro, así que refracta la malla mientras respira y lo que pase por detrás.
- * Antes de que el vidrio dibuje (y sin WebGL2) se ve como cristal lechoso del POS.
+ * Antes de que el vidrio dibuje (y sin WebGL2, y en la versión ligera) se ve como cristal lechoso del POS.
  */
 export function BotonLiquido({
   icono,
@@ -146,9 +147,10 @@ export function BotonLiquido({
   // encendido. Queda el material mate del CSS, también con `aria-disabled` (el botón que dice lo que falta).
   const apagado = !!resto.disabled || resto['aria-disabled'] === true || resto['aria-disabled'] === 'true'
   const calma = useCalma()
+  const { version } = usePrefs()
   const dentro = (
     <>
-      {!apagado && <GlassLayer material="clear" live={vivo} blur={3} tint={0.16} swell={!calma} pull={!calma} />}
+      {!apagado && version === 'completa' && <GlassLayer material="clear" live={vivo} blur={3} tint={0.16} swell={!calma} pull={!calma} />}
       <span className="a-liquido-texto relative z-10 inline-flex items-center gap-2">
         {children}
         {icono && <Ico icon={icono} size={18} />}

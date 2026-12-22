@@ -191,7 +191,11 @@ export type Personal = {
   guias: boolean
 }
 
+/** Completa: con el 3D vivo y el vidrio que corre en la tarjeta de video. Ligera: las mismas pantallas, sin eso. */
+export type Version = 'completa' | 'ligera'
+
 export type Prefs = {
+  version: Version
   tema: Tema
   movimiento: Movimiento
   /** `null`: cada pantalla usa su paleta. */
@@ -424,6 +428,7 @@ function validar(k: keyof Personal, v: unknown): unknown {
 const CLAVE_PERSONAL = 'morphiqpos-personal'
 
 const CLAVE = {
+  version: 'morphiqpos-version',
   tema: 'morphiqpos-tema',
   movimiento: 'morphiqpos-movimiento',
   paleta: 'morphiqpos-paleta',
@@ -456,6 +461,7 @@ function leer(): Prefs {
   const fondo = guardado(CLAVE.fondo)
   const barra = guardado(CLAVE.barra)
   return {
+    version: guardado(CLAVE.version) === 'ligera' ? 'ligera' : 'completa',
     tema: d.getAttribute('data-theme') === 'dark' ? 'dark' : 'light',
     movimiento: mov === 'calma' || mov === 'viva' ? mov : 'normal',
     paleta: paleta === 'lima' || paleta === 'electrico' || paleta === 'cielo' || paleta === 'brasa' || paleta === 'uva' || paleta === 'humo' ? paleta : null,
@@ -582,6 +588,14 @@ export function setFondo(fondo: ModoFondo) {
   avisar()
 }
 
+/** Se elige en el panel de la demostración, y vale en este aparato. */
+export function setVersion(version: Version) {
+  guardar(CLAVE.version, version === 'completa' ? null : version)
+  actual = { ...prefs(), version }
+  aplicar()
+  avisar()
+}
+
 export function setTransicion(transicion: Transicion) {
   guardar(CLAVE.transicion, transicion === 'gradiente' ? null : transicion)
   actual = { ...prefs(), transicion }
@@ -655,20 +669,23 @@ export function efectivo(): Prefs {
   const p = prefs()
   if (cacheEfectivo && cacheBase === p && cacheNivel === nivelAhorro) return cacheEfectivo
   const n = nivelAhorro
+  // La ligera deja fuera lo que corre en la tarjeta de video; los menús y el desenfoque se quedan mientras el equipo pueda.
+  const ligera = p.version === 'ligera'
   cacheBase = p
   cacheNivel = n
   cacheEfectivo =
-    n === 0
+    n === 0 && !ligera
       ? p
       : {
           ...p,
-          fichasLiquidas: n >= 1 ? false : p.fichasLiquidas,
-          bordeLuz: n >= 1 ? false : p.bordeLuz,
-          comandaLiquida: n >= 1 ? false : p.comandaLiquida,
+          fichasLiquidas: ligera || n >= 1 ? false : p.fichasLiquidas,
+          bordeLuz: ligera || n >= 1 ? false : p.bordeLuz,
+          comandaLiquida: ligera || n >= 1 ? false : p.comandaLiquida,
           desenfoque: n >= 2 ? false : p.desenfoque,
           menusLiquidos: n >= 2 ? false : p.menusLiquidos,
-          barra: n >= 3 ? 'cristal' : p.barra,
-          fondo: n >= 4 ? 'css' : p.fondo,
+          barra: ligera || n >= 3 ? 'cristal' : p.barra,
+          fondo: ligera || n >= 4 ? 'css' : p.fondo,
+          transicion: ligera ? 'gradiente' : p.transicion,
         }
   return cacheEfectivo
 }
@@ -746,6 +763,7 @@ export function restablecer() {
     const movimiento: Movimiento = reducido() ? 'calma' : 'normal'
     raiz().setAttribute('data-movimiento', movimiento)
     actual = {
+      version: 'completa',
       tema: 'light',
       movimiento,
       paleta: null,
@@ -799,6 +817,9 @@ export function importarPrefs(texto: string): { ok: true; ignorados: string[] } 
         else ignorados.push(k)
       } else if (k === 'fondo') {
         if (v === 'auto' || v === 'webgl' || v === 'css') setFondo(v)
+        else ignorados.push(k)
+      } else if (k === 'version') {
+        if (v === 'completa' || v === 'ligera') setVersion(v)
         else ignorados.push(k)
       } else if (k === 'transicion') {
         if (v === 'gradiente' || v === 'liquida') setTransicion(v)

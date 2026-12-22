@@ -69,6 +69,25 @@ export const PALETAS: Record<PaletaId, { nombre: string; lema: string } & Record
 
 export const PALETA_IDS = Object.keys(PALETAS) as PaletaId[]
 
+// ─── La maqueta del negocio ─────────────────────────────────────────────────
+// De qué color va el restaurante en miniatura (Configuración). Con una paleta fija, el local entero la toma; sin ella
+// lleva los de MorphiqPOS. El letrero siempre es oscuro: ahí el logo se lee.
+
+export type TonoMaqueta = { letrero: string; zoclo: string; silla: string; cocina: string; pintura: string; mandiles: readonly [string, string, string] }
+
+export const TONOS_MAQUETA: Record<PaletaId | 'morphiq', TonoMaqueta> = {
+  morphiq: { letrero: '#17131f', zoclo: '#2f6f6a', silla: '#f2743a', cocina: '#c9643a', pintura: '#7a3cf0', mandiles: ['#17131f', '#f2743a', '#2f5bff'] },
+  lima: { letrero: '#1f4a2e', zoclo: '#8fb52a', silla: '#f3c231', cocina: '#5f8a3a', pintura: '#cdf24b', mandiles: ['#1f4a2e', '#f3c231', '#b79bff'] },
+  electrico: { letrero: '#101b46', zoclo: '#2447c9', silla: '#ffb23e', cocina: '#3f6dff', pintura: '#2f5bff', mandiles: ['#101b46', '#ffb23e', '#7fd0ff'] },
+  cielo: { letrero: '#23384f', zoclo: '#7fb4e0', silla: '#ff9d6b', cocina: '#e08a5c', pintura: '#9fcdf5', mandiles: ['#23384f', '#ff9d6b', '#ffe0a8'] },
+  brasa: { letrero: '#2a0c14', zoclo: '#c22a63', silla: '#ff7a2f', cocina: '#a3283c', pintura: '#ff4d92', mandiles: ['#2a0c14', '#ff7a2f', '#c22a63'] },
+  uva: { letrero: '#23104a', zoclo: '#6a35d4', silla: '#e052d9', cocina: '#a83a9c', pintura: '#8b4fff', mandiles: ['#23104a', '#e052d9', '#ffbbe2'] },
+  humo: { letrero: '#2b1a10', zoclo: '#8a4a26', silla: '#f0a04a', cocina: '#b5522a', pintura: '#f0642f', mandiles: ['#2b1a10', '#f0642f', '#f4e4d4'] },
+}
+
+/** La imagen de la maqueta con esos colores: lo que se ve antes del 3D, o en su lugar. */
+export const imagenMaqueta = (paleta: PaletaId | null, tema: Tema) => `/morphiqpos/assets/maqueta/${paleta ?? 'morphiq'}-${tema === 'dark' ? 'noche' : 'dia'}.webp`
+
 // ─── Tema: tinta, cristal y estados ─────────────────────────────────────────
 
 export const TEMAS: Record<Tema, Record<string, string>> = {

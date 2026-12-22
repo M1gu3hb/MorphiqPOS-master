@@ -1,13 +1,15 @@
-import { File01Icon, PrinterIcon, Settings02Icon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, File01Icon, PrinterIcon, Settings02Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 
 import { LARGO_MENSAJE, MAX_COPIAS, RENGLONES, type PapelId, type RenglonPapel } from '~/data/papel'
 import { TICKET } from '~/data/muestras'
 import { fechaDePapel } from '~/data/restaurante'
-import { adelantarFolio, ponerRenglon, quitarRenglon, setCopias, setMensaje, useAjustesPapel } from '~/site/papel-negocio'
+import { adelantarFolio, ponerRenglon, quitarRenglon, setCopias, setMensaje, tomarPapel, useAjustesPapel } from '~/site/papel-negocio'
 import { guardarPdf, sePuedeGuardarPdf } from '~/site/pdf'
+import { Enlace } from '~/site/router'
 import { numeroDeCorte, numeroDeFolio, useSesion } from '~/site/sesion'
 import { avisar } from '~/ui/aviso'
+import { Ico } from '~/ui/base'
 import { Boton, Segmentado } from '~/ui/controles'
 import { CAMPO, Contador } from '~/ui/entradas'
 import { Hoja as Impresa } from '~/ui/escpos'
@@ -87,7 +89,7 @@ export default function Ticket() {
   const turno = useSesion()
   const rollo = usePapel()
   const impresora = useImpresora()
-  const [papel, elegir] = useState<PapelId>('ticket')
+  const [papel, elegir] = useState<PapelId>(tomarPapel)
   const [k, setK] = useState(escala)
   const [abierta, setAbierta] = useState(false)
   const raiz = useRef<HTMLDivElement>(null)
@@ -180,7 +182,10 @@ export default function Ticket() {
   return (
     <div ref={raiz} className="tk" data-papel={rollo} style={{ '--k': k } as CSSProperties}>
       <Suelta i={0} className="tk-cabeza">
-        <p className="a-etiqueta">Configuración</p>
+        <Enlace a="configuracion" className="a-etiqueta cf-regreso">
+          <Ico icon={ArrowLeft01Icon} size={17} />
+          Configuración
+        </Enlace>
         <h1>
           Ticket <br className="max-lg:hidden" />y folios
         </h1>

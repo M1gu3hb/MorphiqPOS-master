@@ -28,6 +28,7 @@ import {
   setPaleta,
   setPersonal,
   setTransicion,
+  setVersion,
   useAhorro,
   usePrefs,
   type Alcance,
@@ -52,6 +53,7 @@ import {
   type TecnicaBorde,
   type TempoMenus,
   type Transicion,
+  type Version,
   type VidrioBarra,
 } from '../prefs'
 import { reponerGuias, verGuia } from '../guias'
@@ -194,8 +196,13 @@ function FilaCostosa({ clave, nivel, titulo, nota, activo, alCambiar, aviso }: {
 
 // ─── 1 · Apariencia ─────────────────────────────────────────────────────────
 
+const VERSIONES = [
+  { value: 'completa', label: 'Completa' },
+  { value: 'ligera', label: 'Ligera' },
+] as const satisfies readonly { value: Version; label: string }[]
+
 function Apariencia() {
-  const { tema, paleta } = usePrefs()
+  const { tema, paleta, version } = usePrefs()
   // El giro de página sale del botón que se presionó (o del mismo selector si se usó el teclado).
   const caja = useRef<HTMLDivElement>(null)
   const pulsado = useRef<Element | null>(null)
@@ -218,6 +225,9 @@ function Apariencia() {
             <Muestra key={id} id={id} tema={tema} elegida={paleta === id} alElegir={() => setPaleta(id)} />
           ))}
         </div>
+      </Campo>
+      <Campo nombre="Versión" nota={version === 'ligera' ? 'Las mismas pantallas sin 3D vivo ni vidrio pesado.' : 'Todo el 3D y el vidrio.'}>
+        <Segmentado etiqueta="Versión de la pantalla" opciones={VERSIONES} valor={version} alCambiar={setVersion} talla="md" />
       </Campo>
     </Seccion>
   )
@@ -280,6 +290,7 @@ function VistaTarjetas() {
 
 function Tarjetas() {
   const p = usePrefs()
+  const ligera = p.version === 'ligera'
   const nivel = useAhorro()
   const tecnica = TECNICAS.find((t) => t.value === p.bordeTecnica)!
   const direccion = DIRECCIONES.find((d) => d.value === p.rellenoDireccion)!
@@ -357,7 +368,7 @@ function Tarjetas() {
             nota="Un arco de luz recorre el borde de las tarjetas destacadas en 18 segundos (en «Metal» giran sus reflejos). Quieta en «calma»."
             activo={p.bordeLuz}
             alCambiar={(v) => setPersonal('bordeLuz', v)}
-            aviso={p.bordeLuz && nivel >= 1 && 'Auto la apagó por ahora para cuidar la fluidez.'}
+            aviso={p.bordeLuz && (ligera ? 'La versión ligera no la usa.' : nivel >= 1 && 'Auto la apagó por ahora para cuidar la fluidez.')}
           />
         </>
       )}
@@ -399,7 +410,7 @@ function Tarjetas() {
         nota="Las fichas de la retícula refractan el fondo como vidrio de verdad."
         activo={p.fichasLiquidas}
         alCambiar={(v) => setPersonal('fichasLiquidas', v)}
-        aviso={p.fichasLiquidas && nivel >= 1 && 'Auto las apagó por ahora para cuidar la fluidez.'}
+        aviso={p.fichasLiquidas && (ligera ? 'La versión ligera no las usa.' : nivel >= 1 && 'Auto las apagó por ahora para cuidar la fluidez.')}
       />
       <FilaCostosa
         clave="comanda"
@@ -408,7 +419,7 @@ function Tarjetas() {
         nota="En «Tomar orden» la comanda es vidrio de verdad, y cada platillo llega a ella como una gota que se funde en su borde. Apagada, la línea aparece sin gota."
         activo={p.comandaLiquida}
         alCambiar={(v) => setPersonal('comandaLiquida', v)}
-        aviso={p.comandaLiquida && nivel >= 1 && 'Auto la apagó por ahora para cuidar la fluidez.'}
+        aviso={p.comandaLiquida && (ligera ? 'La versión ligera no la usa.' : nivel >= 1 && 'Auto la apagó por ahora para cuidar la fluidez.')}
       />
     </Seccion>
   )
@@ -502,7 +513,7 @@ function Fondo() {
 // ─── 4 · Movimiento ─────────────────────────────────────────────────────────
 
 function Movimiento_() {
-  const { movimiento, transicion, animaciones } = usePrefs()
+  const { movimiento, transicion, animaciones, version } = usePrefs()
   const forzado = movimientoForzado()
   const disponibles = ANIMACIONES_PANEL.filter((a) => a.disponible)
   return (
@@ -510,9 +521,11 @@ function Movimiento_() {
       <Campo nombre="Intensidad" nota={forzado ? 'Tu sistema pide menos movimiento: se queda en calma.' : 'Calma sólo funde. Viva exagera distancias y rebote.'}>
         <Segmentado etiqueta="Intensidad de movimiento" opciones={MOVIMIENTOS} valor={movimiento} alCambiar={setMovimiento} talla="md" />
       </Campo>
-      <Campo nombre="Cambio de pantalla" nota="Gradiente: el fondo se funde y las tarjetas se relevan. Líquida: un giro de vidrio.">
-        <Segmentado etiqueta="Transición entre pantallas" opciones={TRANSICIONES} valor={transicion} alCambiar={setTransicion} talla="md" />
-      </Campo>
+      {version === 'completa' && (
+        <Campo nombre="Cambio de pantalla" nota="Gradiente: el fondo se funde y las tarjetas se relevan. Líquida: un giro de vidrio.">
+          <Segmentado etiqueta="Transición entre pantallas" opciones={TRANSICIONES} valor={transicion} alCambiar={setTransicion} talla="md" />
+        </Campo>
+      )}
       {disponibles.length > 0 && (
         <div role="group" aria-label="Animaciones" className="a-panel-campo">
           <p className="text-[0.9375rem] font-medium">Animaciones</p>
@@ -909,7 +922,7 @@ const COSTO_FONDO: Record<ModoFondo, NivelCosto | null> = { auto: null, webgl: '
 const COSTO_BARRA: Record<VidrioBarra, NivelCosto> = { vivo: 'alto', quieto: 'medio', cristal: 'bajo' }
 
 function Rendimiento() {
-  const { fondo, barra } = usePrefs()
+  const { fondo, barra, version } = usePrefs()
   const medida = useFondoMedida()
   const nivel = useAhorro()
   return (
@@ -927,22 +940,25 @@ function Rendimiento() {
           {` · fondo ${medida.modo === 'webgl' ? 'en WebGL' : 'en CSS'}.`}
         </p>
       </div>
-      <Campo nombre="Fondo" nota="WebGL: la malla viva. CSS: una versión ligera y quieta. Auto elige solo y baja de nivel por pasos si la página va por debajo de 50 cuadros por segundo.">
-        <Segmentado
-          etiqueta="Cómo se pinta el fondo"
-          opciones={FONDOS}
-          valor={fondo}
-          alCambiar={(v) => {
-            medirCambio('fondo')
-            setFondo(v)
-          }}
-          talla="md"
-        />
-        <Costo nivel={COSTO_FONDO[fondo]} clave="fondo" className="mt-2" />
-      </Campo>
+      {/* La ligera ya decide el fondo y la barra. */}
+      {version === 'completa' && (
+        <Campo nombre="Fondo" nota="WebGL: la malla viva. CSS: una versión ligera y quieta. Auto elige solo y baja de nivel por pasos si la página va por debajo de 50 cuadros por segundo.">
+          <Segmentado
+            etiqueta="Cómo se pinta el fondo"
+            opciones={FONDOS}
+            valor={fondo}
+            alCambiar={(v) => {
+              medirCambio('fondo')
+              setFondo(v)
+            }}
+            talla="md"
+          />
+          <Costo nivel={COSTO_FONDO[fondo]} clave="fondo" className="mt-2" />
+        </Campo>
+      )}
       {/* La región de estado vive siempre: si se montara con su texto, el lector no lo anunciaría. */}
-      <div role="status" className={fondo === 'auto' ? 'a-panel-campo' : undefined}>
-        {fondo === 'auto' && (
+      <div role="status" className={fondo === 'auto' && version === 'completa' ? 'a-panel-campo' : undefined}>
+        {fondo === 'auto' && version === 'completa' && (
           <>
             <p className="text-[0.9375rem] font-medium">Ahorro automático</p>
             <p className="a-etiqueta mt-0.5 text-pretty">{PASOS_AHORRO[nivel]}</p>
@@ -954,19 +970,21 @@ function Rendimiento() {
           </>
         )}
       </div>
-      <Campo nombre="Barra flotante" nota="Vivo: vidrio líquido que mira la página en cada cuadro. Quieto: sólo al moverse. Cristal: lechoso de CSS, sin WebGL.">
-        <Segmentado
-          etiqueta="Vidrio de la barra flotante"
-          opciones={BARRAS}
-          valor={barra}
-          alCambiar={(v) => {
-            medirCambio('barra')
-            setBarra(v)
-          }}
-          talla="md"
-        />
-        <Costo nivel={COSTO_BARRA[barra]} clave="barra" className="mt-2" />
-      </Campo>
+      {version === 'completa' && (
+        <Campo nombre="Barra flotante" nota="Vivo: vidrio líquido que mira la página en cada cuadro. Quieto: sólo al moverse. Cristal: lechoso de CSS, sin WebGL.">
+          <Segmentado
+            etiqueta="Vidrio de la barra flotante"
+            opciones={BARRAS}
+            valor={barra}
+            alCambiar={(v) => {
+              medirCambio('barra')
+              setBarra(v)
+            }}
+            talla="md"
+          />
+          <Costo nivel={COSTO_BARRA[barra]} clave="barra" className="mt-2" />
+        </Campo>
+      )}
     </Seccion>
   )
 }

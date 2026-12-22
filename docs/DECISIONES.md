@@ -14,3 +14,4 @@ Una por renglón: qué, por qué y cómo se deshace.
 | 7 | 22-12-2026 | Las funciones del motor van en `cle1` (Ohio) | La base está en `us-east-2`, Ohio; Vercel las pone en Virginia si no se le dice | `regions` en `vercel.json` |
 | 8 | 22-12-2026 | Node 24 en Vercel y en `engines` | El motor se probó en la 24; sin fijarla, Vercel usaba la 26 | `engines` en `package.json` |
 | 9 | 22-12-2026 | Los paquetes del motor son áreas de trabajo de npm (`packages/*`) y se prueban con vitest; la pantalla, con `node --test` | Conservan sus nombres y sus pruebas sin reescribirlas | `workspaces` en `package.json` |
+| 10 | 22-12-2026 | Cada pantalla nueva trae dos versiones: completa (3D) y ligera. Se elige en el panel de la demostración, junto a los colores | Lo pidió Miguel: no todos los aparatos aguantan el 3D, y la completa tiene prioridad | Quitar el ajuste del panel; queda la completa |

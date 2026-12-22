@@ -1813,6 +1813,7 @@ html:has(.a-dialogo[open]) {
 @import './partes/menus.css';
 @import './partes/impresion.css';
 @import './partes/ticket.css';
+@import './partes/configuracion.css';
 @import './partes/idavuelta.css';
 @import './partes/guia.css';
 @import './partes/gerencia.css';

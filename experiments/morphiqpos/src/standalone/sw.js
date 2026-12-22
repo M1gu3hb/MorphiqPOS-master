@@ -8,8 +8,8 @@
 // Tres guardados:
 //  · inmutables: los trozos con hash (`js/chunk-*.js`) y las fuentes. Nunca cambian: primero el guardado. No se borran
 //    al cambiar de versión (una pestaña vieja puede pedir un trozo de antes), sólo se recortan a los más recientes.
-//  · vivos: app.js, app.css, head.js, el manifiesto, los íconos (con sus paletas y el .ico), la animación de la carga y
-//    los logos. Pueden cambiar con cada publicación: primero la red, el guardado si no hay.
+//  · vivos: app.js, app.css, head.js, el manifiesto, los íconos (con sus paletas y el .ico), la animación de la carga,
+//    las imágenes de la maqueta y los logos. Pueden cambiar con cada publicación: primero la red, el guardado si no hay.
 //  · sonidos: los archivos de audio de las familias (assets/sonidos/<familia>/*.wav). Tampoco cambian (si uno
 //    cambia, cambia `SONIDOS` y se bajan de nuevo): primero el guardado. Van aparte para que no compitan por
 //    lugar con los trozos de código. Los de la familia puesta los baja el gestor tras el primer toque; los demás los
@@ -32,7 +32,7 @@ const guardable = (res) => res.ok && res.type === 'basic' && !/text\/html/.test(
 const esInmutable = (p) => /^\/morphiqpos\/js\/chunk-[\w-]+\.js$/.test(p) || /^\/fonts\/[\w-]+\.woff2$/.test(p)
 const esSonido = (p) => /^\/morphiqpos\/assets\/sonidos\/[\w-]+\/[\w-]+\.wav$/.test(p)
 const esVivo = (p) =>
-  /^\/morphiqpos\/(js\/app\.js|css\/[\w-]+\.css|assets\/(head\.js|manifest\.webmanifest|iconos\/(paletas\/)?[\w-]+\.(png|ico|webp)|animacion\/[\w-]+\.webp))$/.test(p) ||
+  /^\/morphiqpos\/(js\/app\.js|css\/[\w-]+\.css|assets\/(head\.js|manifest\.webmanifest|iconos\/(paletas\/)?[\w-]+\.(png|ico|webp)|(animacion|maqueta)\/[\w-]+\.webp))$/.test(p) ||
   p === '/fonts.css' ||
   /^\/brand\/logo\/[\w-]+\.(svg|png)$/.test(p)
 

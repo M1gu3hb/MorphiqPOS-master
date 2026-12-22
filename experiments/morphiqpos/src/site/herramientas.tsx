@@ -166,7 +166,7 @@ export function Configuracion({ deLado }: { deLado?: boolean }) {
   const ruta = useRuta()
   const persona = usePersona()
   const { deAqui, usadas } = menuDe(ruta)
-  if (!configura(persona?.rol) || !(deAqui.length || usadas.length || abrirPortada)) return null
+  if (!configura(persona?.rol)) return null
   return (
     <Menu>
       <MenuBoton id="a-configuracion" redondo talla="chico" icono={Settings01Icon} aria-label="Configuración del negocio" data-nombre="Configuración" data-lado={deLado ? '' : undefined} />
@@ -192,14 +192,10 @@ export function Configuracion({ deLado }: { deLado?: boolean }) {
             ))}
           </MenuGrupo>
         )}
-        {abrirPortada && (
-          <>
-            <MenuRaya />
-            <MenuOpcion icono={Settings01Icon} onSelect={abrirPortada}>
-              Toda la configuración
-            </MenuOpcion>
-          </>
-        )}
+        <MenuRaya />
+        <MenuOpcion icono={Settings01Icon} onSelect={abrirPortada}>
+          Toda la configuración
+        </MenuOpcion>
       </MenuLista>
     </Menu>
   )

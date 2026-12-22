@@ -22,6 +22,14 @@ export const RENGLONES = {
 } as const
 export type RenglonPapel = keyof typeof RENGLONES
 
+/** Cuáles de esos puede llevar cada papel, en el orden en que salen. */
+export const PAPEL_TIENE: Readonly<Record<PapelId, readonly RenglonPapel[]>> = {
+  ticket: ['logo', 'sucursal', 'direccion', 'telefono', 'rfc', 'atendio', 'cliente', 'desglose', 'pago', 'qr', 'mensaje'],
+  precuenta: ['logo', 'sucursal', 'direccion', 'telefono', 'rfc', 'atendio', 'cliente', 'desglose', 'qr', 'mensaje'],
+  comanda: ['atendio'],
+  corte: ['logo', 'sucursal', 'entrega'],
+}
+
 export const LARGO_MENSAJE = 48
 export const MAX_COPIAS = 3
 

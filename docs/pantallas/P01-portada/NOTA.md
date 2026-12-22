@@ -27,10 +27,12 @@ Letrero (El negocio), mesa (Salón), pase (Cocina), código en la mesa (Portal Q
 ## Piezas
 Fondo, navegación, `Boton`, `Interruptor`, cristal y tinta reales. Paleta Eléctrico, la de Ticket y folios. La maqueta es código (`boceto/restaurante.js`), con la luz de estudio de los demás objetos; cada imagen pesa entre 80 y 91 KB.
 
-## Falta al construir
-- La maqueta en vivo, cargada aparte; en equipos lentos y en Calma, la imagen. Con logo propio, esa imagen se hace una vez y se guarda.
-- Los colores salen de la paleta fija que ya existe en `prefs.ts`, no de un ajuste nuevo.
-- Sólo se ofrecen las secciones ya construidas. Hoy es una, Ticket y folios: las demás salen conforme existan.
-- «Falta» y los valores de cada renglón deben salir de datos. En el boceto son de ejemplo.
-- Un nombre largo y un logo muy ancho en el letrero.
-- Teclado, lector de pantalla, Calma, contraste medido y un aparato real: sin probar.
+## Construida el 22-12-2026
+- `src/routes/configuracion.tsx` (la pantalla), `src/ui/maqueta.tsx` (imagen y maqueta viva), `src/maqueta/` (el 3D), `src/site/buscar-ajustes.ts` (el buscador).
+- Versión ligera: `ligera.jpg`. La misma pantalla con la imagen en lugar del 3D; se toca igual.
+- Una sección nueva sale sola en la maqueta, la lista y el buscador al darle su `abrir` en `src/site/configuracion.ts`.
+
+## Falta
+- «Falta» y «Seguir con…», cuando haya una sección pendiente que se pueda abrir.
+- Un nombre largo y un logo muy ancho en el letrero: llega con P02, El negocio. Con logo propio, la imagen se hace una vez y se guarda.
+- Un aparato y un lector de pantalla de verdad.

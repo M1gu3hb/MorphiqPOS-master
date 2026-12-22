@@ -1,4 +1,4 @@
-import { ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, Store01Icon, Table01Icon } from '@hugeicons/core-free-icons'
+import { ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, Settings01Icon, Store01Icon, Table01Icon } from '@hugeicons/core-free-icons'
 import type { ComponentType } from 'react'
 
 import type { Rol } from '~/data/personal'
@@ -114,7 +114,17 @@ export const RUTAS = {
     roles: ['duena'],
     carga: () => import('~/routes/negocio'),
   },
-  // De la configuración del negocio: se abre desde el engrane, no desde la barra.
+  // La configuración del negocio se abre desde el engrane, no desde la barra.
+  configuracion: {
+    titulo: 'Configuración',
+    corto: 'Configuración',
+    resumen: 'El restaurante en miniatura: toca lo que quieras cambiar.',
+    paleta: 'electrico',
+    icono: Settings01Icon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => import('~/routes/configuracion'),
+  },
   ticket: {
     titulo: 'Ticket y folios',
     corto: 'Ticket',

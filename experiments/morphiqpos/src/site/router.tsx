@@ -5,7 +5,7 @@ import { cached } from '@/site/load'
 import { momento } from '~/momentos'
 import { PALETAS, TIEMPOS, type PaletaId } from '~/tokens'
 
-import { prefs, seMueve } from './prefs'
+import { efectivo, seMueve } from './prefs'
 import { esRuta, RUTAS, tituloDe, type RutaId } from './routes'
 
 // El enrutador de MorphiqPOS: una sola página que sirve /morphiqpos y /morphiqpos/<sección> (reescritura en vercel.json).
@@ -39,11 +39,14 @@ let rumbo: RutaId = clave
 /** Una paleta que se asoma un momento (al pasar sobre una pantalla del índice) sin cambiar de pantalla. */
 let asomo: PaletaId | null = null
 let enCamino = false
+/** De qué pantalla se viene. */
+let anterior: RutaId | null = null
 
 export const hrefDe = (k: RutaId) => (k ? `${BASE}/${k}` : BASE)
 
 /** La pantalla en la que se está, para lo que vive fuera de React. */
 export const rutaActual = () => clave
+export const rutaAnterior = () => anterior
 
 export function useRuta(): RutaId {
   return useSyncExternalStore(suscribir, () => clave, () => clave)
@@ -115,6 +118,7 @@ function asentar(k: RutaId, v: number, atras = false) {
   const d = document.documentElement
   d.removeAttribute('data-primera')
   d.removeAttribute('data-saliendo')
+  if (k !== clave) anterior = clave
   flushSync(() => {
     clave = k
     // Si ya se pidió otro destino, la barra lo sigue marcando (no regresa un instante a esta pantalla).
@@ -146,6 +150,7 @@ export function ponerRuta(k: RutaId) {
   urlEnVuelo = false
   enCamino = false
   history.replaceState(null, '', hrefDe(k))
+  if (k !== clave) anterior = clave
   clave = k
   rumbo = k
   asomo = null
@@ -173,7 +178,7 @@ export function navegar(k: RutaId, desde?: Element | null) {
   }
   posiciones.set(clave, window.scrollY)
   momento('pantalla', { desde })
-  const { movimiento, transicion, tema, paleta } = prefs()
+  const { movimiento, transicion, tema, paleta } = efectivo()
   const v = ++vuelo
   // Una hoja abierta no viaja a la otra pantalla: se cierra ya, con su propia salida, a la par de las tarjetas.
   const hoja = desde?.closest<HTMLDialogElement>('dialog[open]')

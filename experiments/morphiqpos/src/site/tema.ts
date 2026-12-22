@@ -1,7 +1,7 @@
 import { momento } from '~/momentos'
 import type { Tema } from '~/tokens'
 
-import { seMueve, setTema } from './prefs'
+import { prefs, seMueve, setTema } from './prefs'
 
 // El giro de página del cambio de tema: el mismo de /liquid (experimento 002), que es la demo «Toggle the
 // theme» de glimm (glimm.dev, MIT) tocada por `sweepPage` del kit. Aquí sólo cambia lo que se cambia:
@@ -85,11 +85,11 @@ function fondoEnLaFoto() {
   return volver
 }
 
-/** Gira el tema desde el control presionado. En «calma», con movimiento reducido o sin giro posible, cambia al momento. */
+/** Gira el tema desde el control presionado. En «calma», en la versión ligera, con movimiento reducido o sin giro posible, cambia al momento. */
 export function girarTema(t: Tema, control: Element) {
   momento(t === 'dark' ? 'oscuro' : 'claro', { desde: control })
   const reducido = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-  if (reducido || !seMueve()) return setTema(t)
+  if (reducido || !seMueve() || prefs().version === 'ligera') return setTema(t)
   barrido().then(
     ({ sweepFrom, sweepPage }) => {
       const volver = fondoEnLaFoto()

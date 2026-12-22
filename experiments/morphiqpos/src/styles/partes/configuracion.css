@@ -1,0 +1,283 @@
+/* La portada de la configuración (P01): la maqueta del negocio y, a un lado, el buscador y la lista. */
+.cf {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 332px;
+  column-gap: 12px;
+  min-height: calc(100dvh - 31px);
+  margin-bottom: -81px;
+}
+.cf-cabeza {
+  grid-area: 1 / 1;
+  padding-top: 32px;
+  z-index: 2;
+  pointer-events: none;
+}
+.cf-cabeza h1 {
+  font-size: clamp(2.2rem, 4.2vw, 3.6rem);
+  font-weight: 300;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+}
+
+/* ── La maqueta ── */
+@property --cf-orilla {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 3.5%;
+}
+.cf-escena {
+  grid-area: 1 / 1;
+  position: relative;
+  align-self: center;
+  aspect-ratio: 1640 / 1180;
+  margin: -14px -30px 0 -50px;
+}
+.cf-escena img,
+.cf-escena canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* La viva entra encima de su imagen y, ya puesta, la imagen se va: si no, se vería detrás de lo que se levanta. */
+.cf-escena img {
+  transition: opacity 160ms linear 160ms;
+}
+.cf-escena canvas {
+  opacity: 0;
+  transition: opacity 160ms linear, --cf-orilla 240ms ease-out;
+  /* De lejos la orilla queda fuera del dibujo; de cerca lo desvanece, para que no se corte en recto. */
+  mask:
+    linear-gradient(90deg, #0000, #000 var(--cf-orilla) calc(100% - var(--cf-orilla)), #0000),
+    linear-gradient(#0000, #000 var(--cf-orilla) calc(100% - var(--cf-orilla)), #0000);
+  mask-composite: intersect;
+  -webkit-tap-highlight-color: transparent;
+}
+.cf-escena[data-lista] canvas {
+  opacity: 1;
+}
+.cf-escena[data-lista] img,
+.cf-escena[data-regresa] img {
+  opacity: 0;
+}
+.cf-escena canvas[data-toca] {
+  cursor: pointer;
+}
+/* Al acercarse, lo de alrededor se va: queda el objeto y entra su pantalla. */
+.cf-escena[data-cerca] canvas {
+  --cf-orilla: 30%;
+  opacity: 0;
+  transition: opacity 180ms ease-in 80ms, --cf-orilla 160ms ease-out;
+}
+.cf-escena[data-regresa][data-lista] canvas {
+  animation: cf-aleja 520ms ease-out backwards;
+}
+@keyframes cf-aleja {
+  from {
+    --cf-orilla: 30%;
+  }
+}
+.cf-escena figcaption {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  gap: 1px;
+  padding: 9px 16px 10px;
+  border-radius: 16px;
+  background: var(--a-solido);
+  box-shadow: 0 10px 26px rgb(var(--a-sombra) / 0.24);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateY(-50%);
+  animation: cf-dice 200ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+@keyframes cf-dice {
+  from {
+    opacity: 0;
+    transform: translateY(-50%) scale(0.96);
+  }
+}
+.cf-escena figcaption b {
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.cf-escena figcaption span {
+  font-size: 0.8125rem;
+  color: var(--a-tinta-suave);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── El buscador y la lista ── */
+.cf-lado {
+  grid-area: 1 / 2;
+  align-self: center;
+  min-width: 0;
+}
+.cf-panel {
+  border-radius: 32px;
+  padding: 16px;
+}
+.cf-busca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 50px;
+  padding: 0 8px 0 15px;
+  border-radius: 18px;
+}
+.cf-busca:focus-within {
+  outline: 2px solid var(--a-tinta);
+  outline-offset: 2px;
+}
+.cf-busca input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: 1rem;
+  color: var(--a-tinta);
+}
+.cf-busca input::placeholder {
+  color: var(--a-tinta-suave);
+  opacity: 1;
+}
+.cf-busca input::-webkit-search-cancel-button {
+  display: none;
+}
+.cf-busca button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -6px;
+  color: var(--a-tinta-suave);
+}
+.cf-lista,
+.cf-halla {
+  margin-top: 10px;
+}
+.cf-lista button,
+.cf-halla li > * {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 13px;
+  border-radius: 15px;
+  text-align: left;
+  font-size: 1rem;
+  font-weight: 450;
+  color: var(--a-tinta);
+}
+.cf-lista button {
+  transition: background-color 120ms linear, box-shadow 120ms linear;
+}
+.cf-lista button:active,
+.cf-halla li > button:active {
+  transform: scale(0.985);
+}
+.cf-lista span,
+.cf-halla i {
+  font-size: 0.875rem;
+  font-style: normal;
+  font-weight: 400;
+  color: color-mix(in oklab, var(--a-tinta) 72%, transparent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cf-lista [data-aqui] {
+  background: var(--a-solido);
+  box-shadow: 0 6px 16px rgb(var(--a-sombra) / 0.16);
+}
+.cf-halla {
+  max-height: min(60dvh, 520px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-inline: -4px;
+  padding-inline: 4px;
+}
+.cf-halla li > * {
+  min-height: 66px;
+}
+.cf-halla li + li {
+  border-top: 1px solid rgb(var(--a-sombra) / 0.13);
+}
+.cf-halla li > button > span {
+  flex: 1;
+}
+.cf-halla span {
+  display: grid;
+  gap: 2px;
+}
+.cf-halla b {
+  font-weight: 500;
+}
+.cf-halla small {
+  font-size: 0.875rem;
+  color: var(--a-tinta-suave);
+}
+.cf-nada {
+  padding: 22px 13px 12px;
+  color: var(--a-tinta-suave);
+  overflow-wrap: anywhere;
+}
+
+/* El regreso a la portada, desde una sección. */
+.cf-regreso {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -4px;
+}
+.cf-regreso::after {
+  content: '';
+  position: absolute;
+  inset: -14px -12px;
+}
+
+@media (max-width: 999px) {
+  .cf {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    min-height: 0;
+    margin-bottom: 0;
+  }
+  .cf-cabeza {
+    padding-top: 14px;
+  }
+  .cf-escena {
+    grid-area: 2 / 1;
+    margin: -46px -10px 0;
+  }
+  .cf-lado {
+    grid-area: 3 / 1;
+  }
+}
+@media (min-width: 700px) and (max-width: 999px) {
+  .cf-escena {
+    margin-top: -70px;
+  }
+}
+@media (max-width: 699px) {
+  .cf-escena {
+    margin: -4px -22px 0 -26px;
+  }
+  .cf-escena figcaption {
+    display: none;
+  }
+}
+@media (min-width: 1000px) and (max-width: 1199px) {
+  .cf-escena {
+    margin: 0 -26px 0 -24px;
+  }
+}
+[data-movimiento='calma'] :is(.cf-escena img, .cf-escena canvas, .cf-escena figcaption) {
+  transition: none;
+  animation: none;
+}

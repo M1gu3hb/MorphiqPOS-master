@@ -1,0 +1,217 @@
+import { ArrowRight01Icon, Cancel01Icon, Search01Icon } from '@hugeicons/core-free-icons'
+import { useEffect, useId, useRef, useState } from 'react'
+
+import { pedirPapel, ponerRenglon, quitarRenglon, useAjustesPapel } from '~/site/papel-negocio'
+import { AJUSTES, buscarAjustes, type Ajuste } from '~/site/buscar-ajustes'
+import { SECCIONES, type Seccion } from '~/site/configuracion'
+import { abrirPanel, usePanelAbierto } from '~/site/panel/estado'
+import { usePrefs, type PerfilSonido } from '~/site/prefs'
+import { precargar, rutaAnterior, useRumbo } from '~/site/router'
+import { numeroDeCorte, numeroDeFolio, useSesion } from '~/site/sesion'
+import { girarTema } from '~/site/tema'
+import { PALETAS } from '~/tokens'
+import { Ico } from '~/ui/base'
+import { Interruptor } from '~/ui/entradas'
+import { usePapel } from '~/ui/impresora'
+import { Maqueta } from '~/ui/maqueta'
+import { Suelta, Tarjeta } from '~/ui/tarjeta'
+
+// La portada de la configuración (P01, aprobada el 22-12-2026): el restaurante en miniatura. Cada objeto es una sección:
+// se levanta al señalarlo y, al tocarlo, se acerca y se entra. La lista y el buscador hacen lo mismo sin la maqueta.
+// Sólo salen las secciones construidas (site/configuracion.ts).
+
+const CONSTRUIDAS = SECCIONES.filter((s) => s.abrir)
+const NOMBRE = new Map(SECCIONES.map((s) => [s.id, s.nombre]))
+/** Se busca entre las secciones y lo que hay en ellas. */
+const BUSCABLES: readonly Ajuste[] = [...CONSTRUIDAS.map((s) => ({ id: s.id, nombre: s.nombre, seccion: s.id })), ...AJUSTES]
+const SONIDO: Record<PerfilSonido, string> = { apagado: 'Sin sonido', suave: 'Sonido suave', normal: 'Sonido normal' }
+/** Lo que tarda en acercarse antes de entrar (ms). */
+const ACERCARSE = 240
+
+/** Un resultado que se prende y se apaga ahí mismo. */
+function Prende({ a, prende, noche }: { a: Ajuste; prende: NonNullable<Ajuste['prende']>; noche: boolean }) {
+  const { fuera } = useAjustesPapel()
+  const caja = useRef<HTMLDivElement>(null)
+  const id = useId()
+  const activo = prende === 'noche' ? noche : !fuera[prende.papel].includes(prende.renglon)
+  const cambia = (v: boolean) => {
+    if (prende !== 'noche') return (v ? ponerRenglon : quitarRenglon)(prende.papel, prende.renglon)
+    const control = caja.current?.querySelector('[role=switch]')
+    if (control) girarTema(v ? 'dark' : 'light', control)
+  }
+  return (
+    <div ref={caja}>
+      <span id={id}>
+        <b>{a.nombre}</b>
+        <small>{NOMBRE.get(a.seccion)}</small>
+      </span>
+      <Interruptor activo={activo} alCambiar={cambia} rotulo={id} />
+    </div>
+  )
+}
+
+/** Un resultado que lleva a donde se cambia. */
+function Va({ a, valor, alAbrir }: { a: Ajuste; valor: string; alAbrir: () => void }) {
+  return (
+    <button type="button" onClick={alAbrir}>
+      <span>
+        <b>{a.nombre}</b>
+        {a.id !== a.seccion && <small>{NOMBRE.get(a.seccion)}</small>}
+      </span>
+      {valor && <i>{valor}</i>}
+      <Ico icon={ArrowRight01Icon} size={17} />
+    </button>
+  )
+}
+
+/** A qué sección se entró: si se vuelve de ella, la maqueta empieza de cerca y se aleja. Se toma una sola vez. */
+let entro: Seccion | null = null
+function tomarRegreso() {
+  const s = entro
+  entro = null
+  return s && s.pantalla === rutaAnterior() ? s.id : null
+}
+
+export default function Configuracion() {
+  const { tema, paleta, sonido, movimiento, version } = usePrefs()
+  const ajustes = useAjustesPapel()
+  const turno = useSesion()
+  const rollo = usePapel()
+  const conPanel = usePanelAbierto()
+  const [regresa] = useState(tomarRegreso)
+  const [q, setQ] = useState('')
+  const [encima, setEncima] = useState<string | null>(null)
+  const [enPanel, setEnPanel] = useState<string | null>(null)
+  const [cerca, setCerca] = useState<string | null>(null)
+  const busca = useRef<HTMLInputElement>(null)
+  const espera = useRef(0)
+  const rumbo = useRumbo()
+  // Si a medio camino se pide otra pantalla, ya no se entra; si se regresa antes de salir, se vuelve a ver todo el local.
+  useEffect(() => {
+    if (rumbo === 'configuracion') setCerca(null)
+    return () => clearTimeout(espera.current)
+  }, [rumbo])
+
+  const folio = numeroDeFolio(turno)
+  const noche = tema === 'dark'
+  const valores: Record<string, string> = {
+    ticket: `Sigue el ${folio}`,
+    apariencia: `${paleta ? `${PALETAS[paleta].nombre}, ` : ''}${noche ? 'de noche' : 'de día'}`.replace(/^d/, 'D'),
+    avisos: SONIDO[sonido],
+  }
+  const valorDe = (a: Ajuste): string => {
+    if (a.id === 'folio') return String(folio)
+    if (a.id === 'folio-corte') return String(numeroDeCorte(turno))
+    if (a.id === 'rollo') return `${rollo} mm`
+    if (a.papel && a.id.startsWith('copias-')) return String(ajustes.copias[a.papel])
+    return valores[a.id] ?? ''
+  }
+
+  // Con el panel abierto se queda arriba lo suyo: se ve qué se está cambiando.
+  const arriba = CONSTRUIDAS.find((s) => s.id === (cerca ?? (conPanel ? enPanel : null) ?? encima))
+
+  const abrir = (s: Seccion, a?: Ajuste) => {
+    if (cerca || !s.abrir) return
+    if (!s.pantalla) {
+      setEnPanel(s.id)
+      return a?.panel ? abrirPanel(a.panel) : s.abrir()
+    }
+    pedirPapel(a?.papel ?? null)
+    entro = s
+    // Sin 3D o en Calma no hay a dónde acercarse: se entra de una vez.
+    if (movimiento === 'calma' || version === 'ligera') return s.abrir()
+    void precargar(s.pantalla)
+    setCerca(s.id)
+    espera.current = window.setTimeout(s.abrir, ACERCARSE)
+  }
+  const abrirId = (id: string, a?: Ajuste) => {
+    const s = CONSTRUIDAS.find((x) => x.id === id)
+    if (s) abrir(s, a)
+  }
+
+  const pedido = q.trim()
+  const hallados = pedido ? buscarAjustes(pedido, CONSTRUIDAS, BUSCABLES) : []
+
+  return (
+    <div className="cf">
+      <Suelta i={0} className="cf-cabeza">
+        <h1>Configuración</h1>
+      </Suelta>
+      <Maqueta
+        levantado={arriba ? { id: arriba.id, nombre: arriba.nombre, valor: valores[arriba.id] ?? '' } : null}
+        cerca={cerca}
+        regresa={regresa}
+        sePuede={(id) => CONSTRUIDAS.some((s) => s.id === id)}
+        alSenalar={setEncima}
+        alTocar={abrirId}
+      />
+      <Tarjeta i={1} hueco="cf-lado" className="cf-panel">
+        <search className="cf-busca a-hundido">
+          <Ico icon={Search01Icon} size={19} />
+          <input
+            ref={busca}
+            type="search"
+            value={q}
+            placeholder="¿Qué quieres cambiar?"
+            aria-label="¿Qué quieres cambiar?"
+            enterKeyHint="search"
+            autoComplete="off"
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setQ('')
+              if (e.key !== 'Enter') return
+              // Sin esto, el mismo Enter que lleva al resultado también lo apretaría.
+              e.preventDefault()
+              e.currentTarget.closest('.cf-panel')?.querySelector<HTMLElement>('.cf-halla button')?.focus()
+            }}
+          />
+          {q && (
+            <button
+              type="button"
+              aria-label="Borrar lo escrito"
+              onClick={() => {
+                setQ('')
+                busca.current?.focus()
+              }}
+            >
+              <Ico icon={Cancel01Icon} size={17} />
+            </button>
+          )}
+        </search>
+        {hallados.length > 0 && (
+          <ul className="cf-halla">
+            {hallados.map((a) => (
+              <li key={a.id}>{a.prende ? <Prende a={a} prende={a.prende} noche={noche} /> : <Va a={a} valor={valorDe(a)} alAbrir={() => abrirId(a.seccion, a)} />}</li>
+            ))}
+          </ul>
+        )}
+        {!pedido && (
+          <nav className="cf-lista" aria-label="Secciones">
+            {CONSTRUIDAS.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                data-aqui={arriba?.id === s.id ? '' : undefined}
+                onPointerEnter={(e) => {
+                  if (e.pointerType === 'mouse') setEncima(s.id)
+                  if (s.pantalla) void precargar(s.pantalla)
+                }}
+                onPointerLeave={() => setEncima(null)}
+                onFocus={(e) => e.currentTarget.matches(':focus-visible') && setEncima(s.id)}
+                onBlur={() => setEncima(null)}
+                onClick={() => abrir(s)}
+              >
+                {s.nombre}
+                <span>{valores[s.id]}</span>
+              </button>
+            ))}
+          </nav>
+        )}
+        {pedido && !hallados.length && <p className="cf-nada">Nada con «{pedido}»</p>}
+        <span className="sr-only" role="status">
+          {pedido && (hallados.length ? (hallados.length === 1 ? 'Un resultado' : `${hallados.length} resultados`) : 'Sin resultados')}
+        </span>
+      </Tarjeta>
+    </div>
+  )
+}

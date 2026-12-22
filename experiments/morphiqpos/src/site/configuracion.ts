@@ -1,13 +1,14 @@
-import { CashierIcon, IdentityCardIcon, Invoice03Icon, KitchenUtensilsIcon, QrCodeIcon, ReceiptDollarIcon, Table01Icon } from '@hugeicons/core-free-icons'
+import { CashierIcon, IdentityCardIcon, Invoice03Icon, KitchenUtensilsIcon, PaintBucketIcon, QrCodeIcon, ReceiptDollarIcon, Table01Icon, VolumeHighIcon } from '@hugeicons/core-free-icons'
 
 import type { Rol } from '~/data/personal'
 
+import { abrirPanel } from './panel/estado'
 import { navegar } from './router'
 import type { Icono, RutaId } from './routes'
 
 // LA CONFIGURACIÓN DEL NEGOCIO (P00, aprobada el 22-12-2026). Es un registro de datos: cada sección dice cómo se
-// llama, desde qué pantalla se ofrece primero y a dónde lleva. El menú del engrane sólo enseña las que ya tienen
-// `abrir`: mientras no exista ninguna, el engrane no sale (nada de botones que no hacen nada).
+// llama, desde qué pantalla se ofrece primero y a dónde lleva. El menú del engrane y la portada (P01) sólo enseñan las
+// que ya tienen `abrir`: nada de botones que no hacen nada. El `id` es también el de su objeto en la maqueta.
 
 export type Seccion = {
   id: string
@@ -17,26 +18,32 @@ export type Seccion = {
   de?: RutaId
   /** Abre la sección. Se pone cuando la sección está construida. */
   abrir?: () => void
+  /** Su pantalla, si es una: la maqueta se acerca antes de entrar. Sin ella, se abre sobre la portada. */
+  pantalla?: RutaId
+  /** Va en la portada, pero no en el menú: el panel de personalización ya tiene su propio engrane. */
+  soloPortada?: true
 }
 
 export const SECCIONES: readonly Seccion[] = [
   { id: 'salon', nombre: 'Zonas y mesas', icono: Table01Icon, de: 'mesas' },
   { id: 'cocina', nombre: 'Estaciones y tiempos', icono: KitchenUtensilsIcon, de: 'cocina' },
   { id: 'cobro', nombre: 'Propina y descuentos', icono: ReceiptDollarIcon, de: 'cobrar' },
-  { id: 'ticket', nombre: 'Ticket y folios', icono: Invoice03Icon, abrir: () => navegar('ticket') },
+  { id: 'ticket', nombre: 'Ticket y folios', icono: Invoice03Icon, pantalla: 'ticket', abrir: () => navegar('ticket') },
   { id: 'cajas', nombre: 'Cajas', icono: CashierIcon },
   { id: 'portal', nombre: 'Portal QR', icono: QrCodeIcon },
   { id: 'personas', nombre: 'Personas y permisos', icono: IdentityCardIcon },
+  { id: 'apariencia', nombre: 'Apariencia', icono: PaintBucketIcon, soloPortada: true, abrir: () => abrirPanel('apariencia') },
+  { id: 'avisos', nombre: 'Avisos y sonido', icono: VolumeHighIcon, soloPortada: true, abrir: () => abrirPanel('sonido') },
 ]
 
-/** La portada, con todas las secciones. Se pone al construirla (P01). */
-export const abrirPortada: (() => void) | null = null
+/** La portada, con todas las secciones y la maqueta del negocio (P01). */
+export const abrirPortada = () => navegar('configuracion')
 
 /** Quién configura el negocio: gerencia. */
 export const configura = (rol: Rol | undefined) => rol === 'duena'
 
 /** Lo que el menú enseña en `ruta`: lo de esta pantalla y lo más usado, sólo lo que ya se puede abrir. */
 export function menuDe(ruta: RutaId, secciones: readonly Seccion[] = SECCIONES) {
-  const listas = secciones.filter((s) => s.abrir)
+  const listas = secciones.filter((s) => s.abrir && !s.soloPortada)
   return { deAqui: listas.filter((s) => s.de === ruta), usadas: listas.filter((s) => !s.de) }
 }

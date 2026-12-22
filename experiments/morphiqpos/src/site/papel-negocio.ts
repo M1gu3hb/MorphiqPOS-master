@@ -53,6 +53,16 @@ export const quitarRenglon = (papel: PapelId, r: RenglonPapel) => conFuera(papel
 export const ponerRenglon = (papel: PapelId, r: RenglonPapel) => conFuera(papel, ajustesPapel().fuera[papel].filter((x) => x !== r))
 export const setCopias = (papel: PapelId, n: number) => poner({ copias: { ...ajustesPapel().copias, [papel]: Math.min(MAX_COPIAS, Math.max(1, Math.round(n))) } })
 export const setMensaje = (t: string) => poner({ mensaje: t.slice(0, LARGO_MENSAJE) })
+/** El papel con el que se abre «Ticket y folios», si lo pidió el buscador. Se toma una sola vez. */
+let pedido: PapelId | null = null
+export const pedirPapel = (p: PapelId | null) => {
+  pedido = p
+}
+export function tomarPapel(): PapelId {
+  const p = pedido ?? 'ticket'
+  pedido = null
+  return p
+}
 /** Adelanta el folio que sigue. Nunca lo regresa: dos tickets con el mismo número no se distinguen. */
 export const adelantarFolio = (cual: 'folioDesde' | 'corteDesde', n: number) => {
   if (Number.isSafeInteger(n) && n > ajustesPapel()[cual]) poner({ [cual]: n })
