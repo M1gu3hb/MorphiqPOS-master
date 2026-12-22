@@ -1,0 +1,432 @@
+/* MorphiqPOS · Tarjetas y vidrio: transparencia, desenfoque real, bordes de gradiente, relleno difuminado, brillo y
+   efecto vidrioso (panel → Tarjetas y vidrio). Se importa al final de app.css: lo de aquí gana a la base por orden.
+
+   Contrato (lo pone prefs.ts en <html>; si falta, valen estos por defecto):
+     data-desenfoque  si | no (no)            · --a-desenfoque (18px)
+     data-bordes      no | destacadas | todas (destacadas)
+     data-borde-tecnica  mascara | esquina | bisel | lados | esquinas | fundido | biselFino | metal | opuestas (esquina)
+     data-borde-luz   si | no (si): la luz que recorre el borde de las destacadas
+     data-relleno     no | destacadas | todas (no)   · data-relleno-dir vertical | horizontal | diagonal | esquinas (diagonal)
+     data-brillo      si | no (si)
+     data-vidrioso    si | no (si)   · data-esmerilado (lo pone prefs.ts con la transparencia ≥ 0.5)
+     --a-transparencia (0.4) · --a-borde-fuerza (0.6) · --a-borde-grosor (1.5px) · --a-relleno-fuerza (0.6)
+   Una tarjeta puede forzar lo suyo sin importar lo global (la galería de Componentes y el panel lo usan):
+     data-borde="<técnica>|no" · data-relleno="si|no" · data-relleno-dir="…" · data-brillo · data-desenfoque · data-vidrioso
+     y style="--a-transparencia:.85" para la transparencia.
+   Los colores salen de tokens.ts («Material de tarjeta»): --a-mat-*. Nada usa filtros ni backdrop-filter salvo el
+   desenfoque, y ése sólo existe con su interruptor encendido.
+
+   Las piezas de cada tarjeta:
+     background-image   --a-m-vidrio (esmerilado y brillo), --a-m-fill (relleno), --a-m-bloom (luz de la técnica)
+     box-shadow         --a-m-borde-sombra = la técnica + el canto vidrioso + el canto esmerilado del relleno
+     ::before           el lente de luz del filo de arriba (brillo)
+     ::after            el anillo del borde: la luz que viaja, la luz del toque y la técnica (--a-m-anillo) */
+
+@property --a-m-ang {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --a-m-toque {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+/* ── Base: valores por defecto de cada tarjeta ───────────────────────────── */
+.a-cristal {
+  --a-m-r: var(--a-r-tarjeta);
+  --a-m-f: var(--a-borde-fuerza, 0.6);
+  --a-m-g: var(--a-borde-grosor, 1.5px);
+  /* Los tres colores del borde, ya con la fuerza aplicada (alfa = fuerza). c1 manda arriba, c2 abajo: dos tonos. */
+  --a-m-c1: color-mix(in srgb, var(--a-mat-borde-1, #c7b4ff) min(100%, calc(var(--a-m-f) * 165%)), transparent);
+  --a-m-c2: color-mix(in srgb, var(--a-mat-borde-2, #ffd3ee) min(100%, calc(var(--a-m-f) * 165%)), transparent);
+  --a-m-c3: color-mix(in srgb, var(--a-mat-borde-3, #cdf24b) min(100%, calc(var(--a-m-f) * 165%)), transparent);
+  /* Donde la técnica enciende una luz, la fuerza cuenta casi el doble. */
+  --a-m-h1: color-mix(in srgb, var(--a-mat-borde-1, #c7b4ff) min(100%, calc(var(--a-m-f) * 230%)), transparent);
+  --a-m-h2: color-mix(in srgb, var(--a-mat-borde-2, #ffd3ee) min(100%, calc(var(--a-m-f) * 210%)), transparent);
+  /* Se reinician aquí porque las variables se heredan; las técnicas los encienden más abajo. */
+  --a-m-pseudo: none;
+  --a-m-anillo: none;
+  --a-m-bloom: none;
+  --a-m-fill: none;
+  --a-m-vidrio: none;
+  --a-m-tec-sombra: 0 0 #0000;
+  --a-m-vidrio-canto: 0 0 #0000;
+  --a-m-fill-canto: 0 0 #0000;
+  --a-m-borde-sombra: var(--a-m-tec-sombra), var(--a-m-vidrio-canto), var(--a-m-fill-canto);
+  /* La línea pareja de luz de antes se va: el lente (::before) la reemplaza. */
+  --a-m-brillo-linea: 0 0 #0000;
+  background-image: var(--a-m-vidrio), var(--a-m-fill), var(--a-m-bloom);
+}
+.a-cristal[data-talla='ficha'] {
+  --a-m-r: var(--a-r-ficha);
+}
+
+/* ── Transparencia: el texto se mantiene legible hasta 0.85 ──────────────── */
+/* A partir de 0.4 el cristal deja pasar la malla, y debajo de una tarjeta hay manchas saturadas. Para
+   que el texto siga pasando 4.5:1, a medida que sube la transparencia las tintas se acercan a la tinta
+   máxima (casi negra en claro, blanca en oscuro): con 0.7 la tinta suave y la tenue ya son la principal.
+   Medido sobre las cinco manchas de cada paleta, claro y oscuro. Con 0.4 (o menos) no cambia nada.
+   La tarjeta sólida es opaca y no lo necesita. */
+:where(.a-cristal) {
+  color: var(--a-tinta);
+}
+.a-cristal:not([data-material='solido']) {
+  --a-m-comp: clamp(0, calc((var(--a-transparencia, 0.4) - 0.4) / 0.3), 1);
+  --a-tinta: color-mix(in srgb, var(--a-mat-tinta-max, #08090d) calc(var(--a-m-comp) * 100%), var(--a-mat-tinta-base, #15161c));
+  --a-tinta-suave: color-mix(in srgb, var(--a-mat-tinta-max, #08090d) calc(var(--a-m-comp) * 100%), var(--a-mat-tinta-suave-base, #525666));
+  --a-tinta-tenue: color-mix(in srgb, var(--a-mat-tinta-max, #08090d) calc(var(--a-m-comp) * 100%), var(--a-mat-tinta-tenue-base, #6c7080));
+}
+
+/* ── Desenfoque real (apagado por defecto: es lo más caro de la página) ──── */
+html[data-desenfoque='si'] .a-cristal:not([data-material='solido'], [data-desenfoque='no']),
+.a-cristal[data-desenfoque='si'] {
+  -webkit-backdrop-filter: blur(var(--a-desenfoque, 18px)) saturate(var(--a-sat-cristal));
+  backdrop-filter: blur(var(--a-desenfoque, 18px)) saturate(var(--a-sat-cristal));
+}
+
+/* ── Brillo: un lente de luz en el filo de arriba ────────────────────────── */
+/* «si»: la luz cae de arriba a la izquierda y se posa en el canto como en un vidrio grueso: un lente que es más
+   grueso y brillante cerca del centro-izquierda y se adelgaza hasta desaparecer hacia los lados, con un resplandor
+   corto debajo. Dos degradados en un solo elemento, sin filtros. «no»: nada. */
+html:not([data-brillo='no']) .a-cristal:not([data-brillo='no'])::before,
+.a-cristal[data-brillo='si']::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  inset-inline: calc(var(--a-m-r) * 0.55);
+  height: 7px;
+  pointer-events: none;
+  background:
+    radial-gradient(48% 2.2px at 40% 0, var(--a-mat-brillo-pico, #fff) 0%, color-mix(in srgb, var(--a-mat-brillo-pico, #fff) 55%, transparent) 55%, transparent 100%),
+    radial-gradient(56% 100% at 40% 0, color-mix(in srgb, var(--a-mat-brillo-pico, #fff) 34%, transparent) 0%, transparent 100%);
+}
+
+/* ── Anillo del borde ────────────────────────────────────────────────────── */
+/* ::after es el anillo (sólo existe cuando una técnica lo pide: `content` viene de --a-m-pseudo). El grosor es
+   el relleno y la máscara deja sólo ese anillo: content-box excluido de border-box. Sigue el radio de la tarjeta.
+   Encima de la técnica van dos luces: la que viaja (destacadas, con su interruptor) y la del toque. */
+.a-cristal::after {
+  content: var(--a-m-pseudo);
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: var(--a-m-gr, var(--a-m-g));
+  border-radius: inherit;
+  pointer-events: none;
+  --a-m-viaja: none;
+  background:
+    var(--a-m-viaja),
+    radial-gradient(
+      circle 120px at var(--a-toque-x, 50%) var(--a-toque-y, 50%),
+      color-mix(in srgb, var(--a-mat-toque, #fff) calc(var(--a-m-toque) * 100%), transparent) 0%,
+      transparent 100%
+    ),
+    var(--a-m-anillo);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  /* Al soltar, la luz del toque se apaga despacio; al tocar, entra rápido (ver abajo). */
+  transition: --a-m-toque 520ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* ── Las técnicas ────────────────────────────────────────────────────────── */
+/* Qué tarjetas llevan borde (y cuál técnica) — se repite por técnica porque cada una pone sus variables:
+   1) las destacadas si «destacadas» o «todas»; 2) todas si «todas»; 3) la que se fuerza con data-borde.
+   Sin atributos en <html> vale lo de por defecto: «destacadas» con la técnica «esquina».
+   Ninguna usa ángulos en diagonal fijos: un degradado a 135° sobre una tarjeta ancha se veía inclinado. Las luces
+   de esquina caen en px parejos por los dos lados, y lo que rodea la tarjeta va en cónico desde el centro. */
+
+/* Anillo («mascara»): los tonos de la paleta rodean la tarjeta, simétricos de izquierda a derecha. */
+html[data-borde-tecnica='mascara']:not([data-bordes='no']) .a-cristal[data-destacada]:not([data-borde]),
+html[data-borde-tecnica='mascara'][data-bordes='todas'] .a-cristal:not([data-borde]),
+.a-cristal[data-borde='mascara'] {
+  --a-m-pseudo: '';
+  --a-m-anillo: conic-gradient(
+    from 0deg in oklab,
+    var(--a-m-c1) 0deg,
+    var(--a-m-c3) 72deg,
+    color-mix(in srgb, var(--a-m-c2) 70%, transparent) 130deg,
+    var(--a-m-c2) 180deg,
+    color-mix(in srgb, var(--a-m-c2) 70%, transparent) 230deg,
+    var(--a-m-c3) 288deg,
+    var(--a-m-c1) 360deg
+  );
+}
+
+/* Esquina: el color se enciende en la esquina de arriba a la derecha y corre por el filo; abajo, el segundo tono
+   tenue. La luz cae en un círculo (igual por arriba que por el lado), con un velo de color que entra poquito. */
+html:is([data-borde-tecnica='esquina'], :not([data-borde-tecnica])):not([data-bordes='no']) .a-cristal[data-destacada]:not([data-borde]),
+html:is([data-borde-tecnica='esquina'], :not([data-borde-tecnica]))[data-bordes='todas'] .a-cristal:not([data-borde]),
+.a-cristal[data-borde='esquina'] {
+  --a-m-pseudo: '';
+  --a-m-gr: calc(var(--a-m-g) * 1.4);
+  --a-m-anillo:
+    radial-gradient(circle at 100% 0%, var(--a-m-h1) 0px, var(--a-m-h2) 70px, color-mix(in srgb, var(--a-m-c2) 40%, transparent) 150px, transparent 260px),
+    linear-gradient(to top, color-mix(in srgb, var(--a-m-c2) 55%, transparent), transparent 38%),
+    color-mix(in srgb, var(--a-m-c2) 16%, transparent);
+  --a-m-bloom: radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--a-mat-borde-1, #c7b4ff) calc(var(--a-m-f) * 50%), transparent) 0px, transparent 230px);
+  --a-m-tec-sombra: inset 0 0 calc(var(--a-m-g) * 12) calc(var(--a-m-g) * -3) color-mix(in srgb, var(--a-mat-borde-1, #c7b4ff) calc(var(--a-m-f) * 36%), transparent);
+}
+
+/* Bisel: un borde en relieve con grosor. Luz adentro arriba a la izquierda, sombra adentro abajo a la derecha,
+   un filo fino y un poco de profundidad blanda. Sólo sombras interiores. */
+html[data-borde-tecnica='bisel']:not([data-bordes='no']) .a-cristal[data-destacada]:not([data-borde]),
+html[data-borde-tecnica='bisel'][data-bordes='todas'] .a-cristal:not([data-borde]),
+.a-cristal[data-borde='bisel'] {
+  --a-m-luz: color-mix(in srgb, var(--a-mat-bisel-luz, #fff) min(100%, calc(var(--a-m-f) * 160%)), transparent);
+  --a-m-som: color-mix(in srgb, var(--a-mat-bisel-sombra, #0003) min(100%, calc(var(--a-m-f) * 160%)), transparent);
+  --a-m-tec-sombra:
+    inset calc(var(--a-m-g) * 0.9) calc(var(--a-m-g) * 0.9) 0 0 var(--a-m-luz),
+    inset calc(var(--a-m-g) * -0.9) calc(var(--a-m-g) * -0.9) 0 0 var(--a-m-som),
+    inset calc(var(--a-m-g) * 2.2) calc(var(--a-m-g) * 2.6) calc(var(--a-m-g) * 6) calc(var(--a-m-g) * -3) color-mix(in srgb, var(--a-m-luz) 55%, transparent),
+    inset calc(var(--a-m-g) * -2.2) calc(var(--a-m-g) * -2.6) calc(var(--a-m-g) * 7) calc(var(--a-m-g) * -3) color-mix(in srgb, var(--a-m-som) 70%, transparent),
+    inset 0 0 0 1px var(--a-mat-bisel-filo, #fffb);
+}
+
+/* Lados: los cuatro bordes llevan color en sus puntas y se desvanecen hacia el centro de cada lado. Arriba el
+   primer tono, abajo el segundo. */
+html[data-borde-tecnica='lados']:not([data-bordes='no']) .a-cristal[data-destacada]:not([data-borde]),
+html[data-borde-tecnica='lados'][data-bordes='todas'] .a-cristal:not([data-borde]),
+.a-cristal[data-borde='lados'] {
+  --a-m-pseudo: '';
+  --a-m-gr: calc(var(--a-m-g) * 1.2);
+  --a-m-anillo:
+    radial-gradient(50% 50% at 0% 0%, var(--a-m-h1) 0%, color-mix(in srgb, var(--a-m-c1) 55%, transparent) 42%, transparent 100%),
+    radial-gradient(50% 50% at 100% 0%, var(--a-m-h1) 0%, color-mix(in srgb, var(--a-m-c1) 55%, transparent) 42%, transparent 100%),
+    radial-gradient(50% 50% at 0% 100%, var(--a-m-h2) 0%, color-mix(in srgb, var(--a-m-c2) 55%, transparent) 42%, transparent 100%),
+    radial-gradient(50% 50% at 100% 100%, var(--a-m-h2) 0%, color-mix(in srgb, var(--a-m-c2) 55%, transparent) 42%, transparent 100%);
+}
+
+/* Esquinas (combo): escuadras en las cuatro esquinas, de puntas suaves, en dos tonos cruzados, sobre un filo tenue. */
+html[data-borde-tecnica='esquinas']:not([data-bordes='no']) .a-cristal[data-destacada]:not([data-borde]),
+html[data-borde-tecnica='esquinas'][data-bordes='todas'] .a-cristal:not([data-borde]),
+.a-cristal[data-borde='esquinas'] {
+  --a-m-pseudo: '';
+  --a-m-gr: calc(var(--a-m-g) * 1.4);
+  --a-m-anillo:
+    radial-gradient(circle at 0% 0%, var(--a-m-h1) 0px 26px, transparent 48px),
+    radial-gradient(circle at 100% 0%, var(--a-m-c3) 0px 26px, transparent 48px),
+    radial-gradient(circle at 0% 100%, var(--a-m-c3) 0px 26px, transparent 48px),
+    radial-gradient(circle at 100% 100%, var(--a-m-h2) 0px 26px, transparent 48px),
+    color-mix(in srgb, var(--a-m-c2) 14%, transparent);
+}
+
+/* Fundido: el borde se continúa en la tarjeta. El color del filo entra como una franja suave arriba (primer tono)
+   y abajo (segundo), y un halo corto lo une con el cristal. */
+html[data-borde-tecnica='fundido']:not([data-bordes='no']) .a-cristal[data-destacada]:not([data-borde]),
+html[data-borde-tecnica='fundido'][data-bordes='todas'] .a-cristal:not([data-borde]),
+.a-cristal[data-borde='fundido'] {
+  --a-m-pseudo: '';
+  --a-m-anillo: linear-gradient(to bottom in oklab, var(--a-m-h1), color-mix(in srgb, var(--a-m-c3) 45%, transparent) 50%, var(--a-m-h2));
+  --a-m-bloom:
+    linear-gradient(to bottom, color-mix(in srgb, var(--a-mat-borde-1, #c7b4ff) calc(var(--a-m-f) * 30%), transparent) 0%, transparent 36%),
+    linear-gradient(to top, color-mix(in srgb, var(--a-mat-borde-2, #ffd3ee) calc(var(--a-m-f) * 26%), transparent) 0%, transparent 30%);
+  --a-m-tec-sombra: inset 0 0 calc(var(--a-m-g) * 9) calc(var(--a-m-g) * -2) color-mix(in srgb, var(--a-mat-borde-1, #c7b4ff) calc(var(--a-m-f) * 40%), transparent);
+}
+
+/* Bisel fino: el canto de una pieza de vidrio bien pulida. Un filo de luz de 1 px arriba y a la izquierda, uno de
+   sombra abajo y a la derecha, teñidos con los dos tonos, y un labio de luz fuera, debajo. Nítido, sin grosor. */
+html[data-borde-tecnica='biselFino']:not([data-bordes='no']) .a-cristal[data-destacada]:not([data-borde]),
+html[data-borde-tecnica='biselFino'][data-bordes='todas'] .a-cristal:not([data-borde]),
+.a-cristal[data-borde='biselFino'] {
+  --a-m-luz: color-mix(in oklab, var(--a-mat-bisel-luz, #fff) min(100%, calc(var(--a-m-f) * 170%)), transparent);
+  --a-m-luz-t: color-mix(in oklab, var(--a-m-luz), var(--a-mat-borde-1, #c7b4ff) 22%);
+  --a-m-som: color-mix(in oklab, color-mix(in oklab, var(--a-mat-bisel-sombra, #0003), var(--a-mat-borde-2, #ffd3ee) 25%) min(100%, calc(var(--a-m-f) * 170%)), transparent);
+  --a-m-tec-sombra:
+    inset 0 1px 0 0 var(--a-m-luz-t),
+    inset 1px 0 0 0 color-mix(in srgb, var(--a-m-luz-t) 55%, transparent),
+    inset 0 -1px 0 0 var(--a-m-som),
+    inset -1px 0 0 0 color-mix(in srgb, var(--a-m-som) 55%, transparent),
+    inset 0 3px 3px -3px color-mix(in srgb, var(--a-m-luz) 70%, transparent),
+    inset 0 -4px 5px -4px color-mix(in srgb, var(--a-m-som) 60%, transparent),
+    0 1px 0 0 color-mix(in srgb, var(--a-m-luz) 45%, transparent);
+}
+
+/* Metal líquido: un canto cromado con bandas de luz y sombra teñidas de la paleta. Con la luz que viaja, las
+   bandas giran despacio alrededor, como un reflejo que corre por metal fundido. */
+html[data-borde-tecnica='metal']:not([data-bordes='no']) .a-cristal[data-destacada]:not([data-borde]),
+html[data-borde-tecnica='metal'][data-bordes='todas'] .a-cristal:not([data-borde]),
+.a-cristal[data-borde='metal'] {
+  --a-m-pseudo: '';
+  --a-m-gr: calc(var(--a-m-g) * 1.35);
+  --a-m-ml: color-mix(in srgb, color-mix(in oklab, var(--a-mat-metal-luz, #fff), var(--a-mat-borde-1, #c7b4ff) 14%) min(100%, calc(var(--a-m-f) * 170%)), transparent);
+  --a-m-mm: color-mix(in srgb, color-mix(in oklab, var(--a-mat-metal-medio, #b9bdca), var(--a-mat-borde-2, #ffd3ee) 22%) min(100%, calc(var(--a-m-f) * 170%)), transparent);
+  --a-m-ms: color-mix(in srgb, color-mix(in oklab, var(--a-mat-metal-sombra, #6a6f7e), var(--a-mat-borde-1, #c7b4ff) 18%) min(100%, calc(var(--a-m-f) * 170%)), transparent);
+  --a-m-tec-sombra: 0 0 0 0.5px color-mix(in srgb, var(--a-m-ms) 35%, transparent);
+}
+html[data-borde-tecnica='metal']:not([data-bordes='no']) .a-cristal[data-destacada]:not([data-borde])::after,
+html[data-borde-tecnica='metal'][data-bordes='todas'] .a-cristal:not([data-borde])::after,
+.a-cristal[data-borde='metal']::after {
+  /* Se arma aquí, en el ::after: el ángulo que gira vive en él. */
+  --a-m-anillo: conic-gradient(
+    from calc(var(--a-m-ang) * 0.5 + 20deg) in oklab,
+    var(--a-m-ml) 0deg,
+    var(--a-m-mm) 24deg,
+    var(--a-m-ms) 52deg,
+    var(--a-m-ml) 92deg,
+    var(--a-m-mm) 128deg,
+    var(--a-m-ml) 168deg,
+    var(--a-m-ms) 212deg,
+    var(--a-m-mm) 250deg,
+    var(--a-m-ml) 288deg,
+    var(--a-m-ms) 326deg,
+    var(--a-m-ml) 360deg
+  );
+}
+
+/* Opuestas: dos esquinas encontradas se encienden (arriba a la izquierda el primer tono, abajo a la derecha el
+   segundo), con su luz en círculo; el resto del filo, apenas. */
+html[data-borde-tecnica='opuestas']:not([data-bordes='no']) .a-cristal[data-destacada]:not([data-borde]),
+html[data-borde-tecnica='opuestas'][data-bordes='todas'] .a-cristal:not([data-borde]),
+.a-cristal[data-borde='opuestas'] {
+  --a-m-pseudo: '';
+  --a-m-gr: calc(var(--a-m-g) * 1.4);
+  --a-m-anillo:
+    radial-gradient(circle at 0% 0%, var(--a-m-h1) 0px, var(--a-m-c1) 56px, transparent 190px),
+    radial-gradient(circle at 100% 100%, var(--a-m-h2) 0px, var(--a-m-c2) 56px, transparent 190px),
+    color-mix(in srgb, var(--a-m-c3) 12%, transparent);
+  --a-m-bloom:
+    radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--a-mat-borde-1, #c7b4ff) calc(var(--a-m-f) * 36%), transparent) 0px, transparent 200px),
+    radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--a-mat-borde-2, #ffd3ee) calc(var(--a-m-f) * 32%), transparent) 0px, transparent 200px);
+}
+
+/* ── La luz que viaja ────────────────────────────────────────────────────── */
+/* Un arco de luz recorre el borde de las destacadas en 18 s. Va en cónico desde el centro y gira con un ángulo
+   registrado (@property), así que sólo repinta el anillo de esas tarjetas. Nunca en «calma» ni con menos movimiento;
+   Auto la apaga en su primer escalón. En «metal» no hace falta el arco: giran las bandas. */
+html[data-borde-luz='si']:not([data-movimiento='calma'], [data-bordes='no']) .a-cristal[data-destacada]::after,
+html:not([data-movimiento='calma']) .a-cristal[data-borde-luz='si']::after {
+  --a-m-viaja: conic-gradient(
+    from var(--a-m-ang),
+    transparent 0deg,
+    transparent 290deg,
+    color-mix(in srgb, var(--a-mat-viaja, #fff) 40%, transparent) 324deg,
+    var(--a-mat-viaja, #fff) 348deg,
+    transparent 360deg
+  );
+  animation: a-m-viaja 18s linear infinite;
+}
+/* En «metal» no hace falta el arco: giran las bandas. */
+html[data-borde-luz='si'][data-borde-tecnica='metal'] .a-cristal[data-destacada]:not([data-borde])::after,
+html[data-borde-luz='si'] .a-cristal[data-destacada][data-borde='metal']::after,
+.a-cristal[data-borde-luz='si'][data-borde='metal']::after {
+  --a-m-viaja: none;
+}
+@keyframes a-m-viaja {
+  to {
+    --a-m-ang: 360deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-cristal::after {
+    animation: none !important;
+  }
+}
+
+/* ── El canto responde al toque ──────────────────────────────────────────── */
+/* ui/canto.ts pone data-toque y la posición del dedo (--a-toque-x/y). La luz entra en 90 ms y al soltar se apaga
+   en medio segundo. Una tarjeta sin anillo lo enciende sólo para eso. */
+.a-cristal[data-toque] {
+  --a-m-pseudo: '';
+}
+.a-cristal[data-toque='si']::after {
+  --a-m-toque: 1;
+  transition-duration: 90ms;
+}
+
+/* ── Relleno de gradiente: se difumina hacia el cristal ──────────────────── */
+/* Nunca está al 100 %: el color sale de un lado (o de una esquina) y se vuelve cristal antes de llegar al otro,
+   con paradas suavizadas para que el paso se vea desenfocado y no como una raya. En los cantos, un halo del
+   propio cristal lo esmerila. La dirección y la fuerza salen del panel. Las tintas: las del relleno, que pasan
+   4.5:1 sobre el color pleno, y con la transparencia alta se acercan a la tinta máxima como en el cristal. */
+html[data-relleno='destacadas'] .a-cristal[data-destacada]:not([data-relleno]),
+html[data-relleno='todas'] .a-cristal:not([data-relleno]),
+.a-cristal[data-relleno='si'] {
+  --a-m-rf: var(--a-relleno-fuerza, 0.6);
+  --a-m-de: color-mix(in srgb, var(--a-mat-relleno-de, #eafaaf) calc(50% + var(--a-m-rf) * 46%), transparent);
+  --a-m-a: color-mix(in srgb, var(--a-mat-relleno-a, #e3daff) calc(44% + var(--a-m-rf) * 46%), transparent);
+  --a-m-medio: color-mix(in oklab, var(--a-m-de), var(--a-m-a));
+  /* Hasta dónde llega el color antes de volverse cristal (en % del recorrido). */
+  --a-m-hasta: calc(42% + var(--a-m-rf) * 52%);
+  --a-m-paradas:
+    var(--a-m-de) 0%,
+    color-mix(in srgb, var(--a-m-medio) 92%, transparent) calc(var(--a-m-hasta) * 0.34),
+    color-mix(in srgb, var(--a-m-a) 62%, transparent) calc(var(--a-m-hasta) * 0.6),
+    color-mix(in srgb, var(--a-m-a) 26%, transparent) calc(var(--a-m-hasta) * 0.82),
+    color-mix(in srgb, var(--a-m-a) 7%, transparent) calc(var(--a-m-hasta) * 0.94),
+    transparent var(--a-m-hasta);
+  --a-m-fill: var(--a-m-fill-dir);
+  --a-m-fill-canto: inset 0 0 calc(8px + var(--a-m-rf) * 10px) calc(-1px - var(--a-m-rf) * 2px) rgb(var(--a-mat-cristal-rgb, 255 255 255) / 0.6);
+  --a-tinta: color-mix(in srgb, var(--a-mat-tinta-max, #08090d) calc(var(--a-m-comp, 0) * 100%), var(--a-mat-relleno-tinta, #14151b));
+  --a-tinta-suave: color-mix(in srgb, var(--a-mat-tinta-max, #08090d) calc(var(--a-m-comp, 0) * 100%), var(--a-mat-relleno-suave, #2a2e3b));
+  --a-tinta-tenue: color-mix(in srgb, var(--a-mat-tinta-max, #08090d) calc(var(--a-m-comp, 0) * 100%), var(--a-mat-relleno-tenue, #343949));
+  color: var(--a-tinta);
+}
+/* Las direcciones: sólo eligen la forma (--a-m-fill-dir); el relleno de arriba es quien la pinta. */
+.a-cristal {
+  --a-m-fill-dir: radial-gradient(150% 175% at 0% 0%, var(--a-m-paradas));
+}
+html[data-relleno-dir='vertical'] .a-cristal:not([data-relleno-dir]),
+.a-cristal[data-relleno-dir='vertical'] {
+  --a-m-fill-dir: linear-gradient(to bottom in oklab, var(--a-m-paradas));
+}
+html[data-relleno-dir='horizontal'] .a-cristal:not([data-relleno-dir]),
+.a-cristal[data-relleno-dir='horizontal'] {
+  --a-m-fill-dir: linear-gradient(to right in oklab, var(--a-m-paradas));
+}
+html[data-relleno-dir='esquinas'] .a-cristal:not([data-relleno-dir]),
+.a-cristal[data-relleno-dir='esquinas'] {
+  --a-m-fill-dir:
+    radial-gradient(
+      95% 120% at 0% 0%,
+      var(--a-m-de) 0%,
+      color-mix(in srgb, var(--a-m-de) 55%, transparent) calc(var(--a-m-hasta) * 0.42),
+      color-mix(in srgb, var(--a-m-de) 14%, transparent) calc(var(--a-m-hasta) * 0.7),
+      transparent calc(var(--a-m-hasta) * 0.86)
+    ),
+    radial-gradient(
+      95% 120% at 100% 100%,
+      var(--a-m-a) 0%,
+      color-mix(in srgb, var(--a-m-a) 55%, transparent) calc(var(--a-m-hasta) * 0.42),
+      color-mix(in srgb, var(--a-m-a) 14%, transparent) calc(var(--a-m-hasta) * 0.7),
+      transparent calc(var(--a-m-hasta) * 0.86)
+    );
+}
+
+/* ── Efecto vidrioso ─────────────────────────────────────────────────────── */
+/* Con la transparencia alta, la tarjeta se lee como una pieza de vidrio y no como un recuadro con poca opacidad:
+   el canto refracta (luz adentro arriba a la izquierda, sombra abajo a la derecha y un hilo de dispersión, rosado
+   de un lado y cian del otro), un brillo fino baja desde el filo y, desde 0.5, un esmerilado finísimo. Entra
+   gradual entre 0.35 y 0.65 de transparencia (--a-m-vk); con 0.4, apenas. Las tarjetas con relleno lo llevan siempre. */
+html[data-vidrioso='si'] .a-cristal:not([data-material='solido'], [data-vidrioso='no']),
+.a-cristal[data-vidrioso='si'],
+:is(html[data-relleno='destacadas'] .a-cristal[data-destacada]:not([data-relleno]), html[data-relleno='todas'] .a-cristal:not([data-relleno]), .a-cristal[data-relleno='si']):not([data-vidrioso='no']) {
+  --a-m-vk: clamp(0, calc((var(--a-transparencia, 0.4) - 0.35) / 0.3), 1);
+  --a-m-vidrio: linear-gradient(to bottom, rgb(var(--a-mat-vidrio-brillo, 255 255 255) / calc(var(--a-m-vk) * 0.14)) 0%, rgb(var(--a-mat-vidrio-brillo, 255 255 255) / calc(var(--a-m-vk) * 0.04)) 22%, transparent 46%);
+  --a-m-vidrio-canto:
+    inset 1px 1.5px 0 -0.5px rgb(var(--a-mat-vidrio-luz, 255 255 255) / calc(var(--a-m-vk) * 0.7)),
+    inset 0 6px 10px -8px rgb(var(--a-mat-vidrio-luz, 255 255 255) / calc(var(--a-m-vk) * 0.5)),
+    inset -1px -1.5px 0 -0.5px rgb(var(--a-mat-vidrio-sombra, 40 44 70) / calc(var(--a-m-vk) * 0.2)),
+    inset 0 -8px 12px -10px rgb(var(--a-mat-vidrio-sombra, 40 44 70) / calc(var(--a-m-vk) * 0.14)),
+    0 0 0 0.5px rgb(var(--a-mat-vidrio-sombra, 40 44 70) / calc(var(--a-m-vk) * 0.12)),
+    inset 1px 0 0 0 rgb(255 92 170 / calc(var(--a-m-vk) * 0.08)),
+    inset -1px 0 0 0 rgb(64 200 255 / calc(var(--a-m-vk) * 0.08));
+}
+/* El relleno lleva su brillo aunque la transparencia sea baja: el vidrio encima del color. */
+:is(html[data-relleno='destacadas'] .a-cristal[data-destacada]:not([data-relleno]), html[data-relleno='todas'] .a-cristal:not([data-relleno]), .a-cristal[data-relleno='si']):not([data-vidrioso='no']) {
+  --a-m-vk: max(0.55, clamp(0, calc((var(--a-transparencia, 0.4) - 0.35) / 0.3), 1));
+}
+/* El esmerilado: ruido finísimo, gris, a muy poca opacidad (ya viene así en la imagen). */
+html[data-vidrioso='si'][data-esmerilado] .a-cristal:not([data-material='solido'], [data-vidrioso='no']),
+.a-cristal[data-vidrioso='si'][data-esmerilado] {
+  --a-m-vidrio:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    linear-gradient(to bottom, rgb(var(--a-mat-vidrio-brillo, 255 255 255) / calc(var(--a-m-vk) * 0.14)) 0%, rgb(var(--a-mat-vidrio-brillo, 255 255 255) / calc(var(--a-m-vk) * 0.04)) 22%, transparent 46%);
+}

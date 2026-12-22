@@ -1,0 +1,82 @@
+/* MorphiqPOS · Fichas de vidrio líquido que refractan el fondo con el WebGL del kit (panel → Tarjetas y vidrio).
+   Se importa al final de app.css: lo de aquí gana a la base por orden. */
+
+/* La ficha sólida: opaca, del color de la paleta. La tinta es la que pide el acento (`--a-acento-tinta`) y las
+   tintas suave y tenue se acercan a ella con un poco de transparencia, que sobre el acento sigue pasando 4.5:1. */
+.a-cristal[data-ficha='solida'] {
+  /* La tinta se calcula del acento, no se toma de `--a-acento-tinta`: aquí la letra es chica, así que se elige la que
+     pasa 4.5:1 con cualquier paleta: blanco si el acento es oscuro, casi negro si no (el corte, L = 0.58 en oklch,
+     es donde ambos dan lo mismo). */
+  --a-ficha-tinta: oklch(from var(--a-acento) clamp(0.1, (0.58 - l) * 1000, 0.99) 0 0);
+  --a-tinta: var(--a-ficha-tinta);
+  /* 94 % y 92 %: con tinta blanca sobre el acento más difícil (eléctrico, #2f5bff) dan 4.76 y 4.62. */
+  --a-tinta-suave: color-mix(in srgb, var(--a-ficha-tinta) 94%, var(--a-acento));
+  --a-tinta-tenue: color-mix(in srgb, var(--a-ficha-tinta) 92%, var(--a-acento));
+  background: linear-gradient(160deg, color-mix(in oklab, var(--a-acento) 86%, white), var(--a-acento) 70%);
+  color: var(--a-ficha-tinta);
+  box-shadow:
+    var(--a-sombra-tarjeta),
+    inset 0 1.5px 0 0 rgb(255 255 255 / 0.35);
+}
+
+/* Las utilidades de color de Tailwind (`text-tinta`, `text-suave`…) se resuelven en :root, no en la ficha: sobre el
+   acento se quedaban con la tinta de la página (3.0:1 en brasa). Aquí toman las tintas de la ficha. */
+.a-cristal[data-ficha='solida'] :is(.text-tinta, .text-suave, .text-tenue) {
+  color: inherit;
+}
+.a-cristal[data-ficha='solida'] .text-tinta {
+  color: var(--a-tinta);
+}
+.a-cristal[data-ficha='solida'] .text-suave {
+  color: var(--a-tinta-suave);
+}
+.a-cristal[data-ficha='solida'] .text-tenue {
+  color: var(--a-tinta-tenue);
+}
+
+/* La ficha de vidrio: el vidrio del kit pinta el fondo, el borde y la sombra al encenderse (`data-glass-ready`).
+   Antes, y sin WebGL2, se queda el cristal lechoso de la tarjeta. La ficha no lleva destello ni anillo de color:
+   el borde lo da la refracción. El contenido va sobre el vidrio. */
+.a-cristal[data-ficha='liquida'] > :not(canvas) {
+  position: relative;
+  z-index: 1;
+}
+/* Sin vidrio encendido (todavía o sin WebGL2) la ficha líquida es algo más clara que una lechosa normal, como lo será el vidrio. */
+.a-cristal[data-ficha='liquida']:not([data-glass-ready]) {
+  background: rgb(var(--a-mat-cristal-rgb, 255 255 255) / 0.34);
+}
+/* El vidrio reemplaza a la sombra de la tarjeta (el kit dibuja la suya con `shadow`): una sombra suave de CSS la sustituye. */
+.a-cristal[data-ficha='liquida'][data-glass-ready] {
+  box-shadow: 0 14px 30px -12px rgb(var(--a-sombra) / 0.22) !important;
+}
+
+/* Sobre el vidrio claro el fondo es la malla viva y puede quedar más oscuro que el papel: las tintas suave y tenue
+   se acercan a la principal para que la etiqueta (la que más cae a 4.2:1 medida en lima) pase 4.5:1 en cualquier mancha. */
+.a-cristal[data-ficha='liquida'] {
+  --a-tinta-suave: color-mix(in srgb, var(--a-tinta) 70%, var(--a-tinta-suave));
+  --a-tinta-tenue: color-mix(in srgb, var(--a-tinta) 58%, var(--a-tinta-tenue));
+}
+
+/* Platillo agotado (Tomar orden): el material se apaga —pozo sin canto, nombre, nota y precio atenuados— y la palabra
+   «Agotado» se queda a plena tinta. Lo atenuado vuelve con un fundido cuando cocina lo repone. */
+.a-platillo :is(h3, .a-etiqueta, [data-precio]) {
+  transition: opacity 240ms var(--ease-out);
+}
+.a-platillo[data-agotado] > :not(:first-child) {
+  opacity: 1;
+}
+.a-platillo[data-agotado] :is(h3, .a-etiqueta, [data-precio]) {
+  opacity: 0.72;
+}
+/* `aria-disabled` no apaga el hover ni el apretón de la base (que miran `:disabled`): aquí no se mueve nada. */
+.a-platillo[data-agotado]:has(.a-platillo-toque:active) {
+  transform: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-platillo[data-agotado]:has(.a-platillo-toque:hover) {
+    box-shadow: inset 0 0 0 1px var(--a-raya);
+  }
+}
+[data-movimiento='calma'] .a-platillo :is(h3, .a-etiqueta, [data-precio]) {
+  transition-duration: 120ms;
+}

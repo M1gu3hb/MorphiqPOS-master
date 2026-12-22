@@ -1,0 +1,328 @@
+@import 'tailwindcss';
+
+/* Liquid Animations — Morphiq Lab. Tailwind CSS v4 (lo compila scripts/build.mjs → /liquid/css/app.css).
+   Los tokens siguen el modelo del kit Liquid Glass UI (background, stage, muted…) con la paleta de Morphiq.
+   `dark:` sigue a <html data-theme="dark">, igual que el kit original. */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@theme {
+  --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Display: títulos de página y encabezados grandes. Michroma tiene un solo peso. */
+  --font-display: 'Michroma', 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Escala de texto del kit (rem). Las de Tailwind (text-sm…) no se tocan: las demos las usan. */
+  --text-micro: 0.6875rem;
+  --text-micro--line-height: 1.5;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.5;
+  --text-ui: 0.8125rem;
+  --text-ui--line-height: 1.5;
+  --text-body-sm: 0.875rem;
+  --text-body-sm--line-height: 1.5;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.7;
+  --text-lead: 1.0625rem;
+  --text-lead--line-height: 1.6;
+  --text-title: 1.375rem;
+  --text-title--line-height: 1.25;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-css: cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+/* Tokens del sitio. El vidrio lee su superficie del fondo opaco más cercano: las demos viven sobre --stage. */
+:root {
+  --background: #f6f7fb;
+  --foreground: #0a0f1d;
+  --muted: #eceef5;
+  --muted-foreground: #586178;
+  --faint: #626b81;
+  --border: rgba(10, 20, 50, 0.09);
+  --border-strong: rgba(10, 20, 50, 0.16);
+  --stage: #e7e9f0;
+  --code: #f1f2f7;
+  --surface: #ffffff;
+
+  /* Marca Morphiq: azul de acción y cian de foco. */
+  --brand: #1e5bff;
+  --cyan: #0aa5c9;
+  --ring: #1e5bff;
+  --ok: #0e9f6e;
+  --danger: #e0364b;
+
+  --rail: rgba(10, 20, 60, 0.07);
+  --node: rgba(10, 20, 60, 0.2);
+
+  --tok-keyword: #b4237e;
+  --tok-string: #0a7d55;
+  --tok-tag: #2463d6;
+  --tok-attr: #8a4f00;
+  --tok-comment: #707078;
+
+  interpolate-size: allow-keywords;
+}
+
+[data-theme='dark'] {
+  --background: #03050b;
+  --foreground: #e9eefb;
+  --muted: #0b1120;
+  --muted-foreground: #8a97b8;
+  --faint: #7685a9;
+  --border: rgba(140, 170, 255, 0.12);
+  --border-strong: rgba(140, 170, 255, 0.24);
+  --stage: #0a0f1c;
+  --code: #060a14;
+  --surface: #080d19;
+
+  --brand: #3d7bff;
+  --cyan: #38e1ff;
+  --ring: #38e1ff;
+  --ok: #3ddc97;
+  --danger: #ff5d6c;
+
+  --rail: rgba(140, 170, 255, 0.08);
+  --node: rgba(140, 170, 255, 0.24);
+
+  --tok-keyword: #f37ac2;
+  --tok-string: #6fd3a3;
+  --tok-tag: #7cb0ff;
+  --tok-attr: #f2c27b;
+  --tok-comment: #7b7f95;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint: var(--faint);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-stage: var(--stage);
+  --color-code: var(--code);
+  --color-surface: var(--surface);
+  --color-rail: var(--rail);
+  --color-brand: var(--brand);
+  --color-cyan: var(--cyan);
+  --color-ring: var(--ring);
+  --color-ok: var(--ok);
+  --color-danger: var(--danger);
+}
+
+@layer base {
+  html {
+    scroll-padding-top: 5rem;
+  }
+  /* Lo que el vidrio de los controles (controls/glass/runtime.ts) dobla donde no hay nada: el escenario. */
+  :root {
+    --glass-surface: var(--stage);
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--brand) 28%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  button,
+  a,
+  summary,
+  [role='button'],
+  [role='slider'],
+  [role='switch'],
+  [role='tab'] {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Presionar: 0.96 en 150 ms, nunca deshabilitado. Lleva toda la lista de transiciones. */
+@utility press {
+  transition-property: color, background-color, border-color, box-shadow, opacity, scale;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out);
+  &:not(:disabled):active {
+    scale: 0.96;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &:not(:disabled):active {
+      scale: 1;
+    }
+  }
+}
+
+/* Código resaltado (site/code.tsx). */
+.tok-keyword { color: var(--tok-keyword); }
+.tok-string { color: var(--tok-string); }
+.tok-tag { color: var(--tok-tag); }
+.tok-attr { color: var(--tok-attr); }
+.tok-comment { color: var(--tok-comment); font-style: italic; }
+
+/* ── Marco: rieles finos y remaches donde un riel cruza un divisor ───────── */
+.rivet {
+  position: absolute;
+  z-index: 2;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--background);
+  box-shadow: 0 0 0 1px var(--node);
+  pointer-events: none;
+}
+
+/* ── Entrada: sólo CSS, una vez por sesión (<html data-entered> la apaga) ── */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translateY(var(--rise, 20%));
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-entered]) .enter {
+    animation: rise-in 1s var(--ease-css) both;
+    animation-delay: var(--d, 0s);
+  }
+  html:not([data-entered]) .enter-fade {
+    animation: fade-in 1.2s var(--ease-css) both;
+    animation-delay: var(--d, 0s);
+  }
+  /* Cada página nueva aparece desde un desenfoque corto (no en la primera carga: ésa la hace .enter). */
+  .page-in {
+    animation: rise-in 0.5s var(--ease-out) both;
+    --rise: 8px;
+  }
+}
+
+/* ── Cabecera: la hoja del teléfono (site/layout.tsx) ──
+   Con movimiento reducido, sólo opacidad. */
+/* Con la hoja del teléfono abierta, main es inerte: lo suyo que vive en la capa superior (un aviso de GlassToaster)
+   no se ve. Seguiría pintado encima de la hoja, sin responder, y su toque caería en el enlace oculto debajo. */
+#app:has(.menu-sheet[data-state='open']) > main :popover-open {
+  visibility: hidden;
+}
+/* La cabecera encima: con la hoja presente (también mientras se va), sube sobre lo que se
+   pinta encima de la página. Lo fijo de la página (el ticket del POS y su velo, z-50) pintaba sobre la hoja y sus
+   clics caían en enlaces ocultos. Los lienzos de los efectos de pantalla (la página que se recoge tras agregar un
+   producto o mientras responde el banco, la cola de una ola, la gota, el destello: z 2147482999–2147483001) traen
+   una foto de la página de antes: tapaban con ella el menú abierto. El candado (GlassLock, z 2147483002, después
+   en el documento) sigue encima. */
+header:has(.menu-sheet) {
+  z-index: 2147483002;
+}
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    translate: 0 -12px;
+    filter: blur(4px);
+  }
+}
+@keyframes drop-out {
+  to {
+    opacity: 0;
+    translate: 0 -12px;
+    filter: blur(4px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .menu-sheet[data-state='open'] {
+    animation: drop-in 300ms var(--ease-out);
+  }
+  .menu-sheet[data-state='closed'] {
+    animation: drop-out 150ms var(--ease-out) forwards;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-sheet[data-state='open'] {
+    animation: fade-in 150ms ease-out;
+  }
+  .menu-sheet[data-state='closed'] {
+    animation: fade-out 150ms ease-out forwards;
+  }
+}
+
+/* ── Divulgación: <details> que abre con altura y desenfoque ─────────────── */
+details.disclose::details-content {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  filter: blur(2px);
+  transition:
+    height 0.3s var(--ease-out),
+    opacity 0.3s var(--ease-out),
+    filter 0.3s var(--ease-out),
+    content-visibility 0.3s allow-discrete;
+}
+details.disclose[open]::details-content {
+  height: auto;
+  opacity: 1;
+  filter: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  details.disclose::details-content {
+    filter: none;
+    transition:
+      opacity 0.15s ease,
+      content-visibility 0.15s allow-discrete;
+  }
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* ── Copiar: los dos iconos se funden (escala 0.25 → 1, desenfoque 4px → 0) ── */
+.icon-swap {
+  display: grid;
+}
+.icon-swap > * {
+  grid-area: 1 / 1;
+  transition:
+    opacity 200ms var(--ease-out),
+    scale 200ms var(--ease-out),
+    filter 200ms var(--ease-out);
+}
+.icon-swap > [data-shown='false'] {
+  opacity: 0;
+  scale: 0.25;
+  filter: blur(4px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .icon-swap > * {
+    transition: opacity 150ms ease-out;
+  }
+  .icon-swap > [data-shown='false'] {
+    scale: 1;
+    filter: none;
+  }
+}
+
+/* Etiqueta de marca de Morphiq (igual que /lab.css, sin cargarlo: aquí manda Tailwind). */
+.brand-tag {
+  font: 600 10px/1 var(--font-mono);
+  letter-spacing: 0.24em;
+  color: var(--cyan);
+  padding: 5px 7px 5px 9px;
+  border: 1px solid color-mix(in srgb, var(--cyan) 38%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--cyan) 7%, transparent);
+}

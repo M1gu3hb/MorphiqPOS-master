@@ -1,0 +1,124 @@
+/* MorphiqPOS · La gota de vidrio y la comanda de vidrio líquido (panel → Tarjetas y vidrio, y Movimiento → gota).
+   Se importa al final de app.css: lo de aquí gana a la base por orden. Lo que se mueve lo mueve ui/gota.tsx. */
+
+/* ── La capa de una gota: fija, encima de todo, sin eventos y fuera de cualquier foto del vidrio (data-glass-skip). ── */
+.a-gota-capa {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  overflow: hidden;
+  pointer-events: none;
+  contain: layout paint;
+}
+
+/* La gota: vidrio del kit. Hasta que el vidrio dibuja (data-glass-ready apaga esto) es una perla de cristal de CSS,
+   del color de su categoría, nunca un círculo sólido. Fuera de la vista hasta su primer cuadro. */
+.a-gota {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 9999px;
+  transform: translate3d(-400px, -400px, 0);
+  will-change: transform, opacity;
+  background:
+    radial-gradient(circle at 34% 28%, rgb(255 255 255 / 0.7), transparent 42%),
+    color-mix(in srgb, var(--a-gota-color, var(--a-acento)) 34%, rgb(255 255 255 / 0.3));
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.5),
+    0 6px 16px -6px rgb(var(--a-sombra) / 0.3);
+}
+
+/* ── La comanda de vidrio: el kit pinta el fondo, el filo y la refracción al encenderse (`data-glass-ready`). ── */
+/* Sin vidrio todavía (o sin WebGL2) es algo más clara que una tarjeta lechosa, como lo será el vidrio. */
+.a-cristal[data-liquida]:not([data-glass-ready]) {
+  background: rgb(var(--a-mat-cristal-rgb, 255 255 255) / 0.42);
+}
+/* El kit no dibuja sombra en esta tarjeta (óptica sin `shadow`): una sombra suave del tono de la página la asienta. */
+.a-cristal[data-liquida][data-glass-ready] {
+  box-shadow: 0 18px 40px -18px rgb(var(--a-sombra) / 0.24) !important;
+}
+
+/* ── La onda: el borde se traga la gota. Va debajo del contenido y encima del vidrio (el lienzo del kit está en z −1
+   y su cupo va después en el DOM), recortada por la forma de la tarjeta. --x/--y: dónde entró; --c: su color.
+   El cupo es fijo y la onda entra y sale de él, no del anfitrión del vidrio (ver ui/tarjeta.tsx). ── */
+.a-onda-cupo {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+/* (Sin cupo, como en la píldora del teléfono, la onda va directo en el anfitrión y se recorta sola.) */
+.a-onda {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+/* Adentro, un anillo que se abre: cresta del color de la gota con un hilo de luz, y detrás un valle apenas más
+   oscuro (sobre vidrio claro, la luz sola no se ve). */
+.a-onda-anillo {
+  position: absolute;
+  top: calc(var(--y) - 120px);
+  left: calc(var(--x) - 120px);
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(
+    circle,
+    transparent 44%,
+    color-mix(in srgb, var(--a-tinta) 4%, transparent) 54%,
+    color-mix(in srgb, var(--c, var(--a-acento)) 18%, transparent) 62%,
+    rgb(255 255 255 / 0.34) 66%,
+    color-mix(in srgb, var(--c, var(--a-acento)) 10%, transparent) 71%,
+    transparent 80%
+  );
+}
+[data-theme='dark'] .a-onda-anillo {
+  background: radial-gradient(
+    circle,
+    transparent 46%,
+    rgb(var(--a-sombra) / 0.12) 56%,
+    color-mix(in srgb, var(--c, var(--a-acento)) 26%, transparent) 63%,
+    rgb(255 255 255 / 0.16) 66%,
+    transparent 78%
+  );
+}
+/* En el filo, el líquido de la gota corre desde donde entró hacia los dos lados: un círculo de su color que crece,
+   visto sólo en el anillo de 2 px del borde (máscara con el contenido excluido). Al principio es un destello en el
+   punto de entrada. */
+.a-onda-filo {
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  border-radius: inherit;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+.a-onda-filo > span {
+  position: absolute;
+  top: calc(var(--y) - 230px);
+  left: calc(var(--x) - 230px);
+  width: 460px;
+  height: 460px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--c, var(--a-acento)) 70%, white) 0 14%,
+    transparent 26%,
+    transparent 48%,
+    color-mix(in srgb, var(--c, var(--a-acento)) 85%, transparent) 58%,
+    color-mix(in srgb, var(--c, var(--a-acento)) 45%, white) 64%,
+    color-mix(in srgb, var(--c, var(--a-acento)) 85%, transparent) 70%,
+    transparent 78%
+  );
+}

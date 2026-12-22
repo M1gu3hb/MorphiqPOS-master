@@ -1,0 +1,286 @@
+/* ─── Menús líquidos (ui/menus.tsx, ronda 3 · 3.4) ──────────────────────────
+   El vidrio lo dibuja el kit. Aquí: el botón como se ve antes de que el vidrio esté listo (y sin WebGL2:
+   el kit le quita fondo, filo y sombra con `data-glass-ready`), la tinta y las filas del POS sobre el vidrio,
+   y el cristal sencillo para cuando no hay vidrio (apagado en el panel, por Auto o en calma). */
+
+.a-menu-boton {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 48px;
+  padding-inline: 1.25rem;
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--a-tinta);
+  background: var(--a-cristal-fuerte);
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 var(--a-brillo),
+    0 0 0 1px rgb(var(--a-sombra) / 0.06),
+    0 2px 6px -2px rgb(var(--a-sombra) / 0.14);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.a-menu-boton[data-talla='chico'] {
+  position: relative;
+  height: 40px;
+  padding-inline: 1rem;
+  font-size: 0.875rem;
+}
+/* 40 px a la vista, 44 al tacto (también la ficha de «quién», que en el teléfono queda en 40 × 40). */
+.a-menu-boton[data-talla='chico']::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+}
+.a-menu-boton[data-redondo] {
+  width: 48px;
+  padding-inline: 0;
+}
+.a-menu-boton[data-redondo][data-talla='chico'] {
+  width: 40px;
+}
+.a-menu-boton:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+/* Sin vidrio, el botón responde al dedo como los demás; con vidrio, la presión la hace el propio vidrio
+   (se hincha y sigue al dedo), y un transform aquí movería también su lienzo. */
+.a-menu-boton:not([data-glass-ready]) {
+  transition:
+    scale 160ms var(--ease-out),
+    background-color 160ms var(--ease-out);
+}
+.a-menu-boton:not([data-glass-ready]):not(:disabled):active {
+  scale: 0.97;
+}
+[data-movimiento='calma'] .a-menu-boton {
+  scale: none !important;
+}
+/* Sin vidrio (calma, ahorro o sin WebGL2) el puntero también se nota: el cristal se vuelve sólido. */
+@media (hover: hover) and (pointer: fine) {
+  .a-menu-boton:not([data-glass-ready]):not(:disabled):hover {
+    background: var(--a-solido);
+  }
+}
+.a-menu-boton-texto {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+}
+.a-menu-flecha {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-right: -0.25rem;
+  opacity: 0.6;
+}
+
+/* El selector: el valor a la izquierda y la flecha al canto. */
+.a-selector {
+  justify-content: space-between;
+  padding-inline: 1.125rem 1rem;
+}
+.a-selector-icono {
+  display: inline-flex;
+}
+.a-selector-icono:empty {
+  display: none;
+}
+/* Las filas del selector (el kit no las trae fuera de GlassSelect, que no lleva ícono). */
+.a-selector-fila {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding-inline: 0.875rem;
+  border-radius: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.a-selector-fila[data-highlighted] {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.a-selector-fila[data-disabled] {
+  cursor: not-allowed;
+}
+.a-selector-fila > span:first-child {
+  display: inline-flex;
+}
+
+/* ─── La superficie ───────────────────────────────────────────────────────── */
+
+/* La tinta del tema, también sobre el vidrio (el kit trae negro neutro y blanco). El menú se pinta en su
+   lugar del DOM (capa superior del navegador): si su botón vive en un contenedor sin puntero (la ficha del
+   platillo), lo recupera. */
+.a-menu-superficie {
+  color: var(--a-tinta);
+  pointer-events: auto;
+}
+/* Filas de 44 px: se tocan con el dedo en una tableta. */
+.a-menu-fila {
+  min-height: 44px;
+  height: auto;
+  font-size: 0.9375rem;
+}
+.a-menu-fila[data-destructive] {
+  color: var(--a-mal-texto);
+}
+.a-menu-fila[data-disabled] {
+  color: var(--a-tinta-suave);
+}
+/* La opción elegida lleva la misma palomita que las casillas y el selector, no un punto. */
+.a-menu-fila[role='menuitemradio'] > span:last-child > span[aria-hidden] {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 0;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+/* Una fila con su dato debajo (la app para bajar, con versión y tamaño): crece lo que pida, nunca menos de 44 px. */
+.a-menu-fila-doble {
+  padding-block: 0.5rem;
+}
+.a-menu-fila-doble > span {
+  display: grid;
+  gap: 1px;
+  line-height: 1.25;
+}
+.a-menu-fila-doble small {
+  font-size: 0.75rem;
+  font-weight: 450;
+  color: var(--a-tinta-suave);
+}
+/* La alternativa de la fila de arriba: se toca igual (44 px), dice menos. Su texto cae bajo el de arriba, no bajo
+   el ícono (16 px del ícono + 10 px de separación). */
+.a-menu-fila-menor {
+  padding-left: calc(0.875rem + 16px + 0.625rem);
+  font-size: 0.8125rem;
+  font-weight: 450;
+  color: var(--a-tinta-suave);
+}
+/* El pie del menú: un dato, no una opción. */
+.a-menu-pie {
+  padding-bottom: 0.5rem;
+  white-space: nowrap;
+}
+.a-menu-rotulo {
+  padding: 0.625rem 0.875rem 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--a-tinta-suave);
+  /* El kit lo baja a 55 % de opacidad: sobre el cristal sencillo no llegaría a 4.5:1. */
+  opacity: 1;
+}
+
+/* El desplegable: la tarjeta en que se vuelve el botón. El ancho lo pide cada pantalla con --a-ancho. */
+.a-desplegable {
+  display: flex;
+  flex-direction: column;
+  width: min(var(--a-ancho, 18rem), calc(100vw - 1rem));
+  /* Si no cabe ni arriba ni abajo (Personalizar en una tableta de 768 px de alto), la caja se queda en la
+     ventana y lo de en medio se desplaza. Con vidrio la caja tapa su botón (sube o baja su alto): ese espacio
+     también es suyo; en cristal sencillo va a 8 px del botón. */
+  max-height: calc(var(--available-height) - 0.5rem);
+  padding: 1.125rem;
+}
+.a-desplegable:not([data-glass-off]) {
+  max-height: calc(var(--available-height) + var(--anchor-height) - 0.5rem);
+}
+.a-desplegable > [data-glass-list] {
+  min-height: 0;
+}
+.a-desplegable-cuerpo {
+  min-height: 0;
+  /* El aire alrededor deja entero el anillo de foco (y el de la elegida) de la primera y la última fila. */
+  margin: -0.25rem;
+  padding: 0.25rem;
+  /* Se desplaza con .a-desliza: sus bordes se desvanecen mientras queda algo arriba o abajo. */
+}
+.a-desplegable-titulo {
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.a-desplegable-nota {
+  font-size: 0.8125rem;
+  color: var(--a-tinta-suave);
+  opacity: 1;
+}
+
+/* ─── Velo ───────────────────────────────────────────────────────────────────
+   El vidrio del kit está afinado sobre una página de texto: tiñe 60 % y deja pasar un 11 % de la página
+   nítida. Sobre las tarjetas del POS, llenas de cifras y nombres, esas letras se leían entre las filas.
+   Cuando el vidrio ya aterrizó entra un tinte más (la forma ya es la de la caja); al cerrar se va antes que
+   el vidrio, para no dejar un rectángulo mientras el vidrio vuelve a su botón. */
+.a-menu-superficie[data-velo]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--a-solido) 46%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms var(--ease-out) var(--a-asienta, 260ms);
+}
+.a-menu-superficie[data-velo][data-open]::after {
+  opacity: 1;
+}
+/* Las cuentas (la comanda, la cuenta de Cobrar) son columnas de letra chica y cifras: detrás no debe leerse
+   nada, ni el total enorme ni otra tarjeta. Su velo es más denso; el vidrio sigue en los bordes (ronda 4). */
+.a-menu-superficie.a-velo-denso[data-velo]::after {
+  background: color-mix(in srgb, var(--a-solido) 80%, transparent);
+}
+.a-menu-superficie[data-velo][data-ending-style]::after {
+  opacity: 0;
+  transition: opacity 70ms linear;
+}
+
+/* ─── Cristal sencillo (sin vidrio líquido) ─────────────────────────────────
+   Dos clases y dos atributos: gana a la regla del kit para su respaldo sin WebGL2. */
+.a-menu-superficie.a-menu-superficie[data-glass-off] {
+  border: 0;
+  background: color-mix(in srgb, var(--a-solido) 90%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 var(--a-brillo),
+    0 0 0 1px rgb(var(--a-sombra) / 0.07),
+    0 18px 40px -14px rgb(var(--a-sombra) / 0.3);
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 160ms var(--ease-out),
+    scale 200ms var(--ease-out);
+}
+.a-menu-superficie.a-menu-superficie[data-glass-off]:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  scale: 0.96;
+}
+.a-menu-superficie.a-menu-superficie[data-glass-off][data-ending-style] {
+  transition-duration: 120ms;
+}
+/* El kit dibuja su sombra de tarjeta encima de la nuestra. */
+.a-menu-superficie[data-glass-off] > [data-glass-card-shadow] {
+  display: none;
+}
+[data-movimiento='calma'] .a-menu-superficie[data-glass-off]:is([data-starting-style], [data-ending-style]) {
+  scale: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-menu-superficie.a-menu-superficie[data-glass-off]:is([data-starting-style], [data-ending-style]) {
+    scale: 1;
+  }
+}

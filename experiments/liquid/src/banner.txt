@@ -1,0 +1,4 @@
+Morphiq Lab · Liquid Animations — Astral Morphiq Systems.
+Incluye Liquid Glass UI (https://github.com/bilalgursen/liquid-glass), MIT License,
+Copyright (c) 2026 Bilal Abdullah Gürşen. Con Distortion Waves de Jakub Antalik (MIT) y
+partes de glimm (glimm.dev, MIT, Noman Ijaz). Texto completo: /liquid/assets/LICENSE-liquid-glass.txt

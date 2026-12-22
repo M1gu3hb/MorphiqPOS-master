@@ -1,0 +1,21 @@
+/* MorphiqPOS · Listas que se estiran en vez de saltar: comanda y tickets de cocina (panel → Movimiento → estirar).
+   Se importa al final de app.css: lo de aquí gana a la base por orden. */
+
+/* Con «estirar» encendido, la entrada de una línea nueva la lleva ui/estirar.ts (no el @starting-style de .a-linea). */
+[data-estira] .a-linea {
+  transition: none;
+}
+/* Las líneas crecen y se pliegan desde su borde de arriba. */
+[data-estira] > [data-e] {
+  transform-origin: 50% 0;
+}
+/* El nodo que sale se queda hasta que termina de plegarse: congelado tal cual estaba, sin repetir entradas ni transiciones. */
+[data-fantasma],
+[data-fantasma] * {
+  animation: none !important;
+  transition: none !important;
+}
+/* El nodo que sale vuelve como primer hijo: el divisor de la lista (`divide-y`) le pondría una raya mientras se pliega. */
+[data-fantasma] {
+  border-color: transparent !important;
+}

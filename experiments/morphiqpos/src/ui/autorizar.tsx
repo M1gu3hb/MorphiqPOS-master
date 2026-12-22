@@ -1,0 +1,215 @@
+import { SquareLock02Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+
+import { equipo, gerenteDelPin as gerente, LARGO_PIN, type Persona } from '~/data/personal'
+import { mxn } from '~/data/restaurante'
+import { momento } from '~/momentos'
+import { personaActual } from '~/site/persona'
+
+import { cx, Ico, vars } from './base'
+import { Teclado } from './entradas'
+import { Hoja } from './hoja'
+
+// «Lo autoriza gerencia»: lo que no decide quien atiende (un descuento grande, una cortesía, cancelar algo ya mandado
+// o ya cobrado) pide el PIN de gerencia. Es el mismo gesto de la entrada: cuatro cuentas y el teclado. Se pide con
+// `pedirAutorizacion()` desde donde haga falta y contesta quién autorizó (o `null` si se cerró sin autorizar); la
+// hoja se monta una sola vez en el marco. La dueña no se pide permiso a sí misma: con ella contesta de inmediato.
+// Es interfaz, como el PIN de entrada: no es seguridad.
+
+/** Lo que se pide autorizar, por partes: qué, la cifra que mueve (negativa si baja la cuenta) y el motivo. */
+type Asunto = { que: string; detalle?: string; cifra?: number; motivo?: string }
+type Pedido = Asunto & { resolver: (p: Persona | null) => void }
+
+let pedido: Pedido | null = null
+const oyentes = new Set<() => void>()
+const suscribir = (o: () => void) => {
+  oyentes.add(o)
+  return () => void oyentes.delete(o)
+}
+function poner(p: Pedido | null) {
+  pedido = p
+  oyentes.forEach((o) => o())
+}
+
+/**
+ * Pide el PIN de gerencia para `que` («Descuento de 20 % · mesa 5»). Devuelve quién autorizó, o `null`.
+ * `siempre`: la hoja sale aunque quien pide sea la dueña (la muestra de la vitrina).
+ */
+export function pedirAutorizacion({ siempre, ...p }: Asunto & { siempre?: boolean }): Promise<Persona | null> {
+  const yo = personaActual()
+  if (yo?.rol === 'duena' && !siempre) return Promise.resolve(yo)
+  pedido?.resolver(null)
+  return new Promise((resolver) => poner({ ...p, resolver }))
+}
+
+/** Quién firma lo que se hace: la persona que entró, o «Caja» si no hay nadie (la vitrina). */
+export const quienFirma = () => personaActual()?.corto ?? 'Caja'
+
+/** El PIN de prueba que se enseña: el de gerencia, como esté ahora (la dueña lo puede cambiar en «Negocio»). */
+const dePrueba = () => equipo().find((p) => p.rol === 'duena')!
+const TONOS = [0, 2, 4, 7]
+const TIEMBLA = 440
+
+export function Autorizacion() {
+  const DE_PRUEBA = dePrueba()
+  const p = useSyncExternalStore(suscribir, () => pedido)
+  // Lo último que se pidió se queda escrito mientras la hoja se va.
+  const [visto, setVisto] = useState(p)
+  if (p && p !== visto) setVisto(p)
+  const [pin, setPin] = useState('')
+  const [vista, setVista] = useState(-1)
+  const [estado, setEstado] = useState<'pide' | 'tiembla' | 'si'>('pide')
+  const [quien, setQuien] = useState<Persona | null>(null)
+  const relojes = useRef<number[]>([])
+  const cuentas = useRef<HTMLDivElement>(null)
+  const luego = (f: () => void, ms: number) => void relojes.current.push(window.setTimeout(f, ms))
+  const limpiar = () => {
+    relojes.current.forEach((r) => window.clearTimeout(r))
+    relojes.current = []
+  }
+
+  // Cada vez que se pide, empieza en blanco.
+  useEffect(() => {
+    if (!p) return
+    limpiar()
+    setPin('')
+    setVista(-1)
+    setEstado('pide')
+    setQuien(null)
+    return limpiar
+  }, [p])
+
+  const cerrar = (con: Persona | null) => {
+    if (!pedido) return
+    const r = pedido.resolver
+    poner(null)
+    r(con)
+  }
+
+  function pulsar(t: string, desde?: HTMLElement) {
+    if (estado === 'si') return
+    if (estado === 'tiembla') {
+      limpiar()
+      setEstado('pide')
+    }
+    const actual = estado === 'tiembla' ? '' : pin
+    if (t === 'borrar') {
+      if (!actual) return
+      momento('borrar', { desde })
+      setPin(actual.slice(0, -1))
+      return setVista(-1)
+    }
+    if (!/^\d$/.test(t) || actual.length >= LARGO_PIN) return
+    const nuevo = actual + t
+    momento('pin', { desde }, { tono: TONOS[nuevo.length - 1] })
+    setPin(nuevo)
+    setVista(nuevo.length - 1)
+    luego(() => setVista((v) => (v === nuevo.length - 1 ? -1 : v)), 380)
+    if (nuevo.length < LARGO_PIN) return
+    const g = gerente(nuevo)
+    // El cuarto dígito alcanza a verse antes de lo que sigue.
+    luego(() => {
+      if (g) {
+        setEstado('si')
+        setQuien(g)
+        momento('autorizado', { desde: cuentas.current })
+        luego(() => cerrar(g), 620)
+      } else {
+        setEstado('tiembla')
+        momento('pinMal', { desde: cuentas.current })
+        luego(() => {
+          setPin('')
+          setVista(-1)
+          setEstado('pide')
+        }, TIEMBLA + 160)
+      }
+    }, 200)
+  }
+
+  /** El PIN de prueba se teclea solo, al ritmo de una mano. */
+  const teclear = (digitos: string) => {
+    if (estado !== 'pide' || pin) return
+    let escrito = ''
+    ;[...digitos].forEach((d, i) =>
+      luego(() => {
+        escrito += d
+        const n = escrito
+        momento('pin', undefined, { tono: TONOS[n.length - 1] })
+        setPin(n)
+        setVista(n.length - 1)
+        if (n.length < LARGO_PIN) return
+        const g = gerente(n)
+        luego(() => {
+          setVista(-1)
+          if (!g) return
+          setEstado('si')
+          setQuien(g)
+          momento('autorizado', { desde: cuentas.current })
+          luego(() => cerrar(g), 620)
+        }, 200)
+      }, 90 + i * 130),
+    )
+  }
+
+  return (
+    <Hoja abierta={!!p} alCerrar={() => cerrar(null)} titulo="Lo autoriza gerencia" nota={visto ? <LoQueSeAutoriza de={visto} /> : undefined} className="a-autoriza">
+      <div data-estado={estado} className="a-autoriza-cuerpo grid justify-items-center">
+        <div className="relative grid w-full justify-items-center">
+          <div ref={cuentas} className="a-cuentas" role="img" aria-label={`${pin.length} de ${LARGO_PIN} dígitos escritos`}>
+            {Array.from({ length: LARGO_PIN }, (_, i) => (
+              <span key={i} className="a-cuenta" data-llena={i < pin.length ? '' : undefined} data-vista={i === vista && i < pin.length ? '' : undefined} style={vars({ '--i': i })}>
+                <span className="a-cuenta-aro" />
+                <span className="a-cuenta-punto" />
+                <span className="a-cuenta-cifra">{pin[i] ?? ''}</span>
+              </span>
+            ))}
+          </div>
+          {/* Autorizado: las cuentas se vuelven la palomita y el nombre de quien firmó. */}
+          <p className="a-autoriza-si" aria-hidden={estado !== 'si'}>
+            <span className="a-autoriza-marca">
+              <Ico icon={Tick02Icon} size={18} stroke={2} />
+            </span>
+            Autorizó {quien?.corto}
+          </p>
+        </div>
+        {/* La región es fija (así se lee lo que cambia); lo que se anima al cambiar es el texto de adentro. */}
+        <p role="status" className={cx('a-etiqueta mt-2 min-h-[1.25rem] text-center', estado === 'tiembla' && 'text-[var(--a-mal-texto)]')}>
+          <span key={estado === 'tiembla' ? 'no' : estado === 'si' ? 'si' : 'pide'} className="a-cambia block">
+            {estado === 'tiembla' ? 'Ese PIN no es de gerencia' : estado === 'si' ? <span className="sr-only">Autorizó {quien?.corto}</span> : 'Escribe el PIN de gerencia'}
+            {estado === 'si' && <span aria-hidden>{'\u00a0'}</span>}
+          </span>
+        </p>
+        <div className="a-autoriza-placa a-hundido mt-4 w-full max-w-[19rem] rounded-tarjeta p-3">
+          <Teclado entero callado etiqueta="Teclado del PIN de gerencia" className="a-teclado-pin" deshabilitado={estado === 'si'} alPulsar={pulsar} />
+        </div>
+        <button type="button" className="a-pista mt-4" onClick={() => teclear(DE_PRUEBA.pin)} aria-label={`Usar el PIN de prueba de gerencia, ${DE_PRUEBA.pin.split('').join(' ')}`}>
+          <span className="a-pista-inicial" aria-hidden>
+            <Ico icon={SquareLock02Icon} size={15} />
+          </span>
+          <span className="a-pista-nombre">PIN de prueba</span>
+          <span className="a-pista-puesto">{DE_PRUEBA.corto}</span>
+          <span className="a-pista-pin" translate="no">
+            {DE_PRUEBA.pin}
+          </span>
+        </button>
+      </div>
+    </Hoja>
+  )
+}
+
+/** Qué se autoriza, de un vistazo: la acción en un renglón, la cifra sola y el motivo debajo, callado. */
+function LoQueSeAutoriza({ de }: { de: Asunto }) {
+  const pie = [de.motivo, de.detalle].filter(Boolean).join(' · ')
+  return (
+    <>
+      <span className="block text-[0.9375rem] text-tinta">{de.que}</span>
+      {de.cifra !== undefined && (
+        <span className="a-cifra mt-2 block text-[1.75rem] text-tinta">
+          {de.cifra < 0 ? '−' : ''}
+          {mxn(Math.abs(de.cifra))}
+        </span>
+      )}
+      {pie && <span className="mt-1 block">{pie}</span>}
+    </>
+  )
+}

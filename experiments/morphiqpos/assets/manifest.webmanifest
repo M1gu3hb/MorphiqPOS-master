@@ -1,0 +1,27 @@
+{
+  "name": "MorphiqPOS",
+  "short_name": "MorphiqPOS",
+  "description": "Mesas, comandas, cocina, cobro y corte de caja para restaurantes.",
+  "lang": "es-MX",
+  "dir": "ltr",
+  "id": "/morphiqpos",
+  "start_url": "/morphiqpos/mesas",
+  "scope": "/morphiqpos",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#b879f2",
+  "theme_color": "#b879f2",
+  "categories": ["business", "food"],
+  "launch_handler": { "client_mode": "navigate-existing" },
+  "icons": [
+    { "src": "iconos/icono-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+    { "src": "iconos/icono-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+    { "src": "iconos/icono-mascara-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Mesas", "short_name": "Mesas", "url": "/morphiqpos/mesas", "icons": [{ "src": "iconos/icono-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Cocina", "short_name": "Cocina", "url": "/morphiqpos/cocina", "icons": [{ "src": "iconos/icono-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Cobrar", "short_name": "Cobrar", "url": "/morphiqpos/cobrar", "icons": [{ "src": "iconos/icono-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Corte de caja", "short_name": "Corte", "url": "/morphiqpos/corte", "icons": [{ "src": "iconos/icono-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ]
+}

@@ -1,0 +1,10 @@
+/* MorphiqPOS · El indicador líquido de la barra flotante: la parada elegida viaja como la lente del segmentado
+   («Hoy / Ayer»). Panel → Movimiento → «Indicador líquido». */
+
+/* El reposo de la lente: la misma píldora oscura de la marca de CSS. Su color de fondo es el color de la lente. */
+.a-barra-lente {
+  background: var(--a-tinta);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    0 6px 14px -6px rgb(var(--a-sombra) / 0.5);
+}

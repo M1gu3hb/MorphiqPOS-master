@@ -1,0 +1,341 @@
+/* MorphiqPOS · Controles que se transforman en barras de acción (una píldora que se abre en una barra con sus acciones
+   y vuelve). Panel → Movimiento → «Morph». Pieza: ui/barra-accion.tsx.
+
+   Una sola superficie: la barra vive a su tamaño final, anclada a la píldora, y un `clip-path: inset() round` la
+   recorta a la píldora (cerrada) o la deja entera (abierta). Tamaño y radio salen de un solo valor interpolado con
+   el resorte `firme` (`--m-curva` / `--m-ms`). Las variables `--m-*` las mide el componente. */
+
+.a-morph {
+  position: relative;
+  display: inline-block;
+  vertical-align: top;
+  z-index: 0;
+  /* Al cerrar, la barra sigue por encima de lo que la rodea hasta que termina de volver a la píldora. */
+  transition: z-index 0s linear var(--m-ms, 400ms);
+}
+.a-morph[data-abierta] {
+  z-index: 30;
+  transition-delay: 0s;
+}
+.a-morph[data-completo] {
+  display: block;
+}
+
+/* ── La píldora ──────────────────────────────────────────────────────────── */
+.a-morph-pildora {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 3rem;
+  padding: 0 1.5rem;
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--a-tinta);
+  cursor: pointer;
+  user-select: none;
+  background: var(--a-cristal-fuerte);
+  -webkit-backdrop-filter: blur(var(--a-blur-flotante)) saturate(var(--a-sat-cristal));
+  backdrop-filter: blur(var(--a-blur-flotante)) saturate(var(--a-sat-cristal));
+  box-shadow:
+    var(--a-sombra-flotante),
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 0 var(--a-brillo);
+  /* Vuelve a verse cuando la barra ya casi llegó a ser píldora. */
+  transition:
+    scale 160ms var(--ease-out),
+    translate 200ms var(--ease-out),
+    background-color 200ms ease,
+    opacity 180ms ease-out 150ms;
+}
+.a-morph[data-completo] .a-morph-pildora {
+  display: flex;
+  width: 100%;
+}
+.a-morph[data-abierta] .a-morph-pildora {
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    scale 160ms var(--ease-out),
+    translate 200ms var(--ease-out),
+    background-color 200ms ease,
+    opacity 130ms ease-out 20ms;
+}
+/* Sólo con un puntero fino que de verdad pasa por encima: el tacto no deja un «hover» pegado. */
+@media (hover: hover) and (pointer: fine) {
+  .a-morph-pildora:not(:disabled):not([aria-disabled='true']):hover {
+    background: var(--a-solido);
+    translate: 0 -1px;
+  }
+}
+.a-morph-pildora:not(:disabled):not([aria-disabled='true']):active {
+  scale: 0.97;
+  translate: 0 0;
+}
+.a-morph-pildora:disabled,
+.a-morph-pildora[aria-disabled='true']:not([aria-busy='true']) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.a-morph-pildora[aria-busy='true'] {
+  cursor: progress;
+}
+
+/* Las dos etiquetas se cruzan con un puente de desenfoque corto. */
+.a-morph-etiqueta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  transition:
+    opacity 170ms ease-out 170ms,
+    filter 170ms ease-out 170ms;
+}
+.a-morph[data-abierta] .a-morph-etiqueta {
+  opacity: 0;
+  filter: blur(4px);
+  transition-duration: 100ms;
+  transition-delay: 0s;
+}
+
+/* Cargando: un arco que gira dentro de la píldora. */
+.a-morph-gira {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-top-color: currentColor;
+  animation: a-morph-gira 0.8s linear infinite;
+}
+@keyframes a-morph-gira {
+  to {
+    rotate: 360deg;
+  }
+}
+/* En calma queda quieto: un arco, sin giro (igual que .a-giro); y la píldora y sus acciones no se encogen ni suben. */
+[data-movimiento='calma'] .a-morph-gira {
+  animation: none;
+  rotate: 45deg;
+}
+[data-movimiento='calma'] :is(.a-morph-pildora, .a-morph-accion) {
+  scale: none !important;
+}
+[data-movimiento='calma'] .a-morph-pildora:hover {
+  translate: none;
+}
+
+/* ── La barra ────────────────────────────────────────────────────────────── */
+.a-morph-capa {
+  position: absolute;
+  z-index: 1;
+  bottom: 0;
+  left: 50%;
+  translate: calc(-50% + var(--m-dx, 0px)) 0;
+  width: max-content;
+  min-width: 100%;
+  max-width: min(38rem, calc(100vw - 16px));
+  visibility: hidden;
+  pointer-events: none;
+  transition: visibility 0s linear var(--m-ms, 400ms);
+}
+.a-morph[data-crece='abajo'] .a-morph-capa {
+  top: 0;
+  bottom: auto;
+}
+.a-morph[data-completo] .a-morph-capa {
+  left: 0;
+  right: 0;
+  translate: none;
+  width: auto;
+  max-width: none;
+}
+.a-morph[data-abierta] .a-morph-capa {
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+/* La sombra: una capa hermana (el recorte se la comería) que va de la forma de la píldora a la de la barra. */
+.a-morph-sombra {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--m-br, 28px);
+  box-shadow:
+    0 22px 44px -14px rgb(var(--a-sombra) / 0.5),
+    0 6px 14px -6px rgb(var(--a-sombra) / 0.4);
+  opacity: 0;
+  transform: translate(var(--m-tx, 0px), var(--m-ty, 0px)) scale(var(--m-sx, 1), var(--m-sy, 1));
+  transition:
+    transform var(--m-ms, 400ms) var(--m-curva, ease-out),
+    opacity 120ms ease-out 40ms;
+}
+.a-morph[data-abierta] .a-morph-sombra {
+  opacity: 1;
+  transform: none;
+  transition:
+    transform var(--m-ms, 400ms) var(--m-curva, ease-out),
+    opacity 200ms ease-out;
+}
+
+.a-morph-barra {
+  position: relative;
+  border-radius: var(--m-br, 28px);
+  color: var(--a-solido);
+  clip-path: var(--m-cerrado, inset(0 round 999px));
+  transition: clip-path var(--m-ms, 400ms) var(--m-curva, ease-out);
+}
+.a-morph[data-abierta] .a-morph-barra {
+  clip-path: var(--m-abierto, inset(0 round 28px));
+}
+
+/* El color: de píldora de cristal a barra de tinta, como fundido de dos capas (sin animar `background`). */
+.a-morph-fondo {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--a-solido-tinta);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16);
+  opacity: 0;
+  transition: opacity 200ms ease-out 110ms;
+}
+.a-morph[data-abierta] .a-morph-fondo {
+  opacity: 1;
+  transition-duration: 150ms;
+  transition-delay: 0s;
+}
+
+.a-morph-contenido {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.375rem;
+  opacity: 0;
+  filter: blur(4px);
+  transition:
+    opacity 90ms ease-out,
+    filter 90ms ease-out;
+}
+.a-morph[data-abierta] .a-morph-contenido {
+  opacity: 1;
+  filter: none;
+  transition:
+    opacity 210ms ease-out 100ms,
+    filter 210ms ease-out 100ms;
+}
+
+.a-morph-aviso {
+  flex: 1 1 13rem;
+  padding: 0.5rem 0.875rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.a-morph-detalle {
+  flex: 1 0 100%;
+  padding: 0.125rem 0.875rem 0.5rem;
+  font-size: 0.875rem;
+}
+.a-morph-acciones {
+  display: flex;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+@media (max-width: 30rem) {
+  .a-morph-acciones {
+    flex-basis: 100%;
+  }
+  .a-morph-acciones .a-morph-accion {
+    flex: 1 1 0;
+  }
+}
+.a-morph-accion {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0 1rem;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: inherit;
+  cursor: pointer;
+  user-select: none;
+  outline-color: var(--a-solido);
+  transition:
+    background-color 160ms ease,
+    scale 140ms var(--ease-out),
+    opacity 160ms ease;
+}
+.a-morph-accion[data-tono='fuerte'] {
+  background: var(--a-solido);
+  color: var(--a-solido-tinta);
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-morph-accion:not(:disabled):hover {
+    background: color-mix(in srgb, currentColor 14%, transparent);
+  }
+  .a-morph-accion[data-tono='fuerte']:not(:disabled):hover {
+    background: color-mix(in srgb, var(--a-solido) 86%, var(--a-solido-tinta));
+  }
+}
+.a-morph-accion:not(:disabled):active {
+  scale: 0.97;
+}
+.a-morph-accion:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ── Sin viaje: animación apagada, «calma» o movimiento reducido ─────────── */
+/* Nada se recorta ni viaja: la píldora y la barra se funden una por la otra. */
+.a-morph[data-sin] .a-morph-capa {
+  opacity: 0;
+  transition:
+    opacity 140ms ease,
+    visibility 0s linear 140ms;
+}
+.a-morph[data-sin][data-abierta] .a-morph-capa {
+  opacity: 1;
+  transition: opacity 140ms ease;
+}
+.a-morph[data-sin] .a-morph-barra,
+.a-morph[data-sin][data-abierta] .a-morph-barra {
+  clip-path: var(--m-abierto, inset(0 round 28px));
+  transition: none;
+}
+.a-morph[data-sin] .a-morph-sombra,
+.a-morph[data-sin][data-abierta] .a-morph-sombra {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+.a-morph[data-sin] .a-morph-fondo,
+.a-morph[data-sin] .a-morph-contenido,
+.a-morph[data-sin][data-abierta] .a-morph-fondo,
+.a-morph[data-sin][data-abierta] .a-morph-contenido {
+  opacity: 1;
+  filter: none;
+  transition: none;
+}
+.a-morph[data-sin] .a-morph-pildora {
+  transition:
+    opacity 140ms ease,
+    scale 160ms var(--ease-out),
+    background-color 200ms ease;
+}
+.a-morph[data-sin][data-abierta] .a-morph-pildora {
+  transition: opacity 140ms ease;
+}
+.a-morph[data-sin] .a-morph-etiqueta,
+.a-morph[data-sin][data-abierta] .a-morph-etiqueta {
+  filter: none;
+  transition: none;
+}

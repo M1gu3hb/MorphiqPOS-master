@@ -1,0 +1,145 @@
+import { ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, Store01Icon, Table01Icon } from '@hugeicons/core-free-icons'
+import type { ComponentType } from 'react'
+
+import type { Rol } from '~/data/personal'
+import type { PaletaId } from '~/tokens'
+
+// Las pantallas de MorphiqPOS. Cada una trae su paleta: al navegar, el gradiente se funde hacia la siguiente.
+// `carga` es perezosa: cada pantalla es su propio trozo de JavaScript.
+
+export type Icono = typeof Home01Icon
+
+export type Ruta = {
+  titulo: string
+  /** El nombre en la navegación. */
+  corto: string
+  /** Para qué sirve, con palabras de restaurante (se lee en Inicio). */
+  resumen: string
+  paleta: PaletaId
+  icono: Icono
+  /** Dónde va en la navegación: lo que se usa a cada rato arriba; lo de la dueña, al final. */
+  grupo: GrupoRuta
+  /** Quién la usa. La navegación sólo enseña las de quien entró. */
+  roles: readonly Rol[]
+  carga: () => Promise<{ default: ComponentType }>
+}
+
+export type GrupoRuta = 'servicio' | 'caja' | 'admin' | 'muestra'
+export const GRUPOS_RUTA: readonly { id: GrupoRuta; nombre: string }[] = [
+  { id: 'servicio', nombre: 'Servicio' },
+  { id: 'caja', nombre: 'Caja' },
+  { id: 'admin', nombre: 'Administración' },
+  { id: 'muestra', nombre: 'Morphiq' },
+]
+
+
+export const RUTAS = {
+  '': {
+    titulo: 'Inicio',
+    corto: 'Inicio',
+    resumen: 'El turno de un vistazo y la entrada a cada pantalla.',
+    paleta: 'lima',
+    icono: Home01Icon,
+    grupo: 'muestra',
+    roles: ['duena'],
+    carga: () => import('~/routes/inicio'),
+  },
+  dashboard: {
+    titulo: 'El día',
+    corto: 'Día',
+    resumen: 'Cómo va la venta de hoy, hora por hora.',
+    paleta: 'lima',
+    icono: ChartHistogramIcon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => import('~/routes/dashboard'),
+  },
+  mesas: {
+    titulo: 'Mapa de mesas',
+    corto: 'Mesas',
+    resumen: 'Qué mesa está libre, cuál espera su comida y cuál pide la cuenta.',
+    paleta: 'electrico',
+    icono: Table01Icon,
+    grupo: 'servicio',
+    roles: ['duena', 'caja', 'mesero'],
+    carga: () => import('~/routes/mesas'),
+  },
+  orden: {
+    titulo: 'Tomar orden',
+    corto: 'Orden',
+    resumen: 'La carta, cada platillo a su gusto y la comanda a cocina.',
+    paleta: 'cielo',
+    icono: NoteEditIcon,
+    grupo: 'servicio',
+    roles: ['duena', 'caja', 'mesero'],
+    carga: () => import('~/routes/orden'),
+  },
+  cobrar: {
+    titulo: 'Cobrar',
+    corto: 'Cobrar',
+    resumen: 'Lo que falta por cobrar y cómo pagan.',
+    paleta: 'brasa',
+    icono: CreditCardIcon,
+    grupo: 'caja',
+    roles: ['duena', 'caja', 'mesero'],
+    carga: () => import('~/routes/cobrar'),
+  },
+  cocina: {
+    titulo: 'Cocina',
+    corto: 'Cocina',
+    resumen: 'Las comandas en curso y cuánto llevan esperando.',
+    paleta: 'humo',
+    icono: ChefHatIcon,
+    grupo: 'servicio',
+    roles: ['duena', 'cocina'],
+    carga: () => import('~/routes/cocina'),
+  },
+  corte: {
+    titulo: 'Corte de caja',
+    corto: 'Corte',
+    resumen: 'Lo vendido en el turno y lo que debe haber en el cajón.',
+    paleta: 'uva',
+    icono: Invoice01Icon,
+    grupo: 'caja',
+    roles: ['duena', 'caja'],
+    carga: () => import('~/routes/corte'),
+  },
+  negocio: {
+    titulo: 'Negocio',
+    corto: 'Negocio',
+    resumen: 'Reportes, carta, equipo y clientes frecuentes.',
+    paleta: 'lima',
+    icono: Store01Icon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => import('~/routes/negocio'),
+  },
+  componentes: {
+    // («Piezas» se confundía con las «18 piezas» de la comanda, y «Componentes» no es palabra de restaurante.)
+    titulo: 'Vitrina',
+    corto: 'Vitrina',
+    resumen: 'Cada pieza del POS por separado, con sus estados.',
+    paleta: 'cielo',
+    icono: GeometricShapes01Icon,
+    grupo: 'muestra',
+    roles: ['duena'],
+    carga: () => import('~/routes/componentes'),
+  },
+} as const satisfies Record<string, Ruta>
+
+export type RutaId = keyof typeof RUTAS
+
+export const esRuta = (k: string): k is RutaId => k in RUTAS
+
+/** El orden de la navegación: el del turno (servicio, caja, administración), no el de la lista. */
+export const ORDEN_RUTAS: readonly RutaId[] = ['mesas', 'orden', 'cocina', 'cobrar', 'corte', 'dashboard', 'negocio', '', 'componentes']
+
+/** A dónde llega cada rol al entrar. */
+export const CASA: Record<Rol, RutaId> = { duena: 'dashboard', caja: 'cobrar', mesero: 'mesas', cocina: 'cocina' }
+
+export const puede = (rol: Rol, k: RutaId) => (RUTAS[k].roles as readonly Rol[]).includes(rol)
+/** Las pantallas de un rol, en el orden del turno. */
+export const rutasDe = (rol: Rol) => ORDEN_RUTAS.filter((k) => puede(rol, k))
+
+/** El título de la pestaña: la pantalla y la marca («Cobrar · MorphiqPOS»); el inicio lleva sólo la marca. */
+export const tituloDe = (k: RutaId) => (k ? `${RUTAS[k].titulo} · MorphiqPOS` : 'MorphiqPOS')

@@ -1,0 +1,967 @@
+/* MorphiqPOS · Piezas de superficie y contenido (ronda 2): barra vertical, pila de tarjetas, carrusel, avatares, tarjetas de
+   plan y de ticket, burbujas de sugerencias, figura de matriz, hexágonos y tarjeta de métrica. Se importa al final de app.css.
+
+   Reglas que cumplen todas:
+   · «Encima» sólo con puntero fino (@media (hover: hover) and (pointer: fine)); «presionado» en ≤ 160 ms.
+   · `data-forzar='encima'|'presionado'` aplica los mismos estilos sin cursor (la galería de Componentes los usa).
+   · Cargando = silueta con `.a-hueso` (late despacio; en «calma» queda quieta). Deshabilitado sigue legible (sin bajar la opacidad del texto).
+   · Nada de backdrop-filter aquí: ninguna de estas piezas desenfoca lo que hay detrás.
+   · «Calma» (o reduced motion) quita desplazamientos y resortes: el cambio es directo. */
+
+/* ── Compartido: sombras teñidas con el color de la paleta (--a-sombra es una terna r g b) ── */
+.s-tarjeta,
+.s-barra,
+.s-burbuja,
+.s-ficha,
+.s-avatar,
+.s-recibo-sombra {
+  --s-baja: 0 1px 1px rgb(var(--a-sombra) / 0.1), 0 3px 8px -4px rgb(var(--a-sombra) / 0.22);
+  --s-media: 0 1px 2px rgb(var(--a-sombra) / 0.08), 0 6px 14px -6px rgb(var(--a-sombra) / 0.2), 0 16px 30px -18px rgb(var(--a-sombra) / 0.26);
+  --s-alta: 0 1px 2px rgb(var(--a-sombra) / 0.08), 0 8px 16px -6px rgb(var(--a-sombra) / 0.18), 0 26px 44px -20px rgb(var(--a-sombra) / 0.32);
+}
+.s-tarjeta {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 22px;
+  /* Lo que `.a-cristal` pone en box-shadow, desarmado para poder cambiar sólo la sombra. */
+  --s-anillo: inset 0 0 0 1px var(--a-filo), var(--a-m-brillo-linea, inset 0 1.5px 0 0 var(--a-brillo)), var(--a-m-borde-sombra, 0 0 #0000);
+  box-shadow: var(--s-sombra, var(--a-sombra-tarjeta)), var(--s-anillo);
+}
+
+/* ── Tarjeta que se toca: se hunde un poco ───────────────────────────────── */
+.s-toca {
+  --s-sube: 0px;
+  --s-esc: 1;
+  cursor: pointer;
+  transform: translateY(var(--s-sube)) scale(var(--s-esc));
+  transition:
+    transform 160ms var(--ease-out),
+    box-shadow 220ms var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) and (pointer: fine) {
+  .s-toca:not([aria-disabled='true']):hover {
+    --s-sube: -2px;
+    --s-sombra: var(--s-alta);
+  }
+}
+html .s-toca[data-forzar='encima'] {
+  --s-sube: -2px;
+  --s-sombra: var(--s-alta);
+}
+.s-toca:not([aria-disabled='true']):active,
+html .s-toca[data-forzar='presionado'] {
+  --s-sube: 0px;
+  --s-esc: 0.985;
+  --s-sombra: var(--s-baja);
+  transition-duration: 90ms;
+}
+.s-toca[aria-disabled='true'] {
+  cursor: not-allowed;
+  background-image: repeating-linear-gradient(-45deg, rgb(var(--a-sombra) / 0.045) 0 6px, transparent 6px 12px);
+}
+/* Un botón sólo para lector de pantalla y teclado: la tarjeta entera ya se toca con el puntero. */
+.s-estira-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.s-toca:has(> .s-estira-sr:focus-visible) {
+  outline: 2px solid var(--a-anillo);
+  outline-offset: 3px;
+}
+
+/* ── 1 · Barra vertical de íconos ────────────────────────────────────────── */
+.s-barra {
+  --paso: 52px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: fit-content;
+  padding: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--a-tinta) 6%, var(--a-cristal-fuerte));
+  box-shadow: var(--s-media), inset 0 0 0 1px var(--a-filo), inset 0 1.5px 0 var(--a-brillo);
+}
+.s-barra-lente {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  background: var(--a-solido);
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 var(--a-brillo),
+    0 1px 2px rgb(var(--a-sombra) / 0.14),
+    0 6px 12px -4px rgb(var(--a-sombra) / 0.32);
+  transform: translateY(calc(var(--n, 0) * var(--paso)));
+  transition: transform var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+}
+.s-barra-b {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  color: var(--a-tinta-suave);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 160ms var(--ease-out),
+    background-color 160ms var(--ease-out),
+    transform 120ms var(--ease-out);
+}
+.s-barra-b[aria-pressed='true'] {
+  color: var(--a-tinta);
+}
+@media (hover: hover) and (pointer: fine) {
+  .s-barra-b:not(:disabled):hover {
+    color: var(--a-tinta);
+    background: color-mix(in srgb, var(--a-tinta) 8%, transparent);
+  }
+  .s-barra-b:not(:disabled):hover .s-globo {
+    opacity: 1;
+    transform: translate(0, -50%);
+  }
+}
+.s-barra-b[data-forzar='encima'] {
+  color: var(--a-tinta);
+  background: color-mix(in srgb, var(--a-tinta) 8%, transparent);
+}
+.s-barra-b[data-forzar='encima'] .s-globo {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+.s-barra-b:not(:disabled):active,
+.s-barra-b[data-forzar='presionado'] {
+  transform: scale(0.9);
+  transition-duration: 90ms;
+}
+.s-barra-b:focus-visible {
+  outline-offset: 1px;
+}
+.s-barra-b:focus-visible .s-globo {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+.s-barra-b:disabled {
+  cursor: not-allowed;
+  color: var(--a-tinta-suave);
+  opacity: 0.7;
+}
+.s-barra[data-cargando] {
+  pointer-events: none;
+}
+.s-globo {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 14px);
+  z-index: 5;
+  padding: 7px 11px;
+  border-radius: 11px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  color: var(--a-papel);
+  background: var(--a-tinta);
+  box-shadow: 0 6px 14px -6px rgb(var(--a-sombra) / 0.5);
+  opacity: 0;
+  transform: translate(-6px, -50%);
+  transition:
+    opacity 140ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+.s-barra[data-lado='izquierda'] .s-globo {
+  left: auto;
+  right: calc(100% + 14px);
+  transform: translate(6px, -50%);
+}
+.s-barra[data-lado='izquierda'] .s-barra-b:is(:focus-visible, [data-forzar='encima']) .s-globo {
+  transform: translate(0, -50%);
+}
+@media (hover: hover) and (pointer: fine) {
+  .s-barra[data-lado='izquierda'] .s-barra-b:not(:disabled):hover .s-globo {
+    transform: translate(0, -50%);
+  }
+}
+
+/* ── 2 · Pila de tarjetas ────────────────────────────────────────────────── */
+.s-pila {
+  display: grid;
+  gap: 12px;
+  width: 340px;
+  max-width: 100%;
+}
+.s-pila-escena {
+  position: relative;
+  height: 204px;
+  touch-action: pan-y;
+}
+.s-carta {
+  --base: translateX(var(--dx, 0px)) translateY(calc(var(--d) * 11px + var(--h, 0px))) rotate(var(--giro, 0deg)) scale(calc((1 - var(--d) * 0.05) * var(--p, 1)));
+  position: absolute;
+  inset: 0 0 auto 0;
+  display: flex;
+  flex-direction: column;
+  height: 168px;
+  padding: 20px;
+  overflow: hidden;
+  border-radius: var(--a-r-tarjeta);
+  color: var(--a-solido-tinta);
+  background: var(--a-solido);
+  box-shadow: var(--s-sombra, var(--s-media)), inset 0 0 0 1px var(--a-filo), inset 0 1.5px 0 var(--a-brillo);
+  z-index: calc(10 - var(--d));
+  opacity: calc(1 - max(0, var(--d) - 2));
+  transform: var(--base);
+  transform-origin: 50% 100%;
+  transition:
+    transform var(--a-resorte-suave-ms) var(--a-resorte-suave),
+    opacity 240ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* Las de atrás son vidrio que asoma: se aclaran hacia el papel (menos cuerpo cuanto más lejos), canto fino, luz arriba y
+   sombra teñida con el acento. Sin bloque de color: el velo sólo roza el canto de abajo. */
+.s-carta[data-atras] {
+  background: color-mix(in srgb, var(--a-solido) calc(100% - var(--d) * 16%), transparent);
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--a-acento) 14%, rgb(var(--a-sombra) / 0.1)),
+    0 8px 14px -10px color-mix(in srgb, var(--a-acento) 30%, rgb(var(--a-sombra) / 0.24)),
+    inset 0 0 0 1px color-mix(in srgb, var(--a-filo) 80%, transparent),
+    inset 0 1px 0 var(--a-brillo);
+}
+.s-carta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent 55%, color-mix(in srgb, var(--a-acento) 12%, transparent));
+  opacity: min(1, calc(var(--d) * 1));
+}
+.s-carta:not([data-frente]) {
+  pointer-events: none;
+}
+.s-carta[data-frente] {
+  cursor: grab;
+}
+.s-carta[data-arrastra] {
+  cursor: grabbing;
+  transition: none;
+}
+.s-carta[data-vuela] {
+  --base: translateX(-125%) translateY(-6px) rotate(-12deg);
+  opacity: 0;
+  transition:
+    transform 340ms var(--ease-out),
+    opacity 260ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .s-carta[data-frente]:not([data-arrastra]):hover {
+    --h: -3px;
+    --s-sombra: var(--s-alta);
+  }
+}
+.s-carta[data-frente][data-forzar='presionado'],
+.s-carta[data-frente]:active {
+  --p: 0.985;
+  --h: 0px;
+  --s-sombra: var(--s-baja);
+}
+.s-pila[data-deshabilitada] .s-carta {
+  cursor: not-allowed;
+  background-image: repeating-linear-gradient(-45deg, rgb(var(--a-sombra) / 0.045) 0 6px, transparent 6px 12px);
+}
+.s-pila[data-cargando] .s-carta {
+  pointer-events: none;
+}
+.s-pila-pie,
+.s-carrusel-pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.s-pila-b {
+  width: 44px;
+  height: 44px;
+}
+.s-pila-b:is(:disabled, [aria-disabled='true']) {
+  cursor: not-allowed;
+  opacity: 0.6;
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 var(--a-brillo);
+}
+@media (hover: hover) and (pointer: fine) {
+  .s-pila-b:not(:disabled, [aria-disabled='true']):hover {
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 0 0 1px var(--a-filo),
+      inset 0 1.5px 0 var(--a-brillo),
+      var(--s-media);
+  }
+}
+
+/* ── 3 · Carrusel ────────────────────────────────────────────────────────── */
+.s-carrusel {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.s-carril {
+  display: flex;
+  gap: 12px;
+  /* Sólo scroll-snap: el navegador lo mueve fuera del hilo principal, sin backdrop-filter sobre lo que se desplaza. */
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 4px;
+  padding: 6px 4px 22px;
+  margin-bottom: -14px;
+  border-radius: var(--a-r-tarjeta);
+}
+.s-carril[data-cargando] {
+  overflow: hidden;
+}
+.s-diapo-caja {
+  flex: 0 0 min(82%, 320px);
+  scroll-snap-align: start;
+  min-width: 0;
+}
+.s-carril[data-cargando] .s-diapo {
+  flex: 0 0 min(82%, 320px);
+}
+.s-diapo {
+  --s-anillo: inset 0 0 0 1px var(--a-filo), inset 0 1.5px 0 var(--a-brillo);
+  display: flex;
+  flex-direction: column;
+  height: 184px;
+  padding: 20px;
+  border-radius: var(--a-r-tarjeta);
+  color: var(--a-solido-tinta);
+  background: var(--a-solido);
+  box-shadow: var(--s-media), var(--s-anillo);
+  transition: box-shadow 220ms var(--ease-out);
+}
+.s-diapo .s-diapo-punto {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--a-cat-punto);
+}
+html[data-color-categoria='si'] .s-diapo[data-categoria] {
+  color: var(--a-cat-tinta);
+  background: linear-gradient(150deg, var(--a-cat-de), var(--a-cat-a));
+}
+html[data-color-categoria='si'] .s-diapo[data-categoria] .a-etiqueta {
+  color: color-mix(in srgb, var(--a-cat-tinta) 90%, var(--a-cat-a));
+}
+.s-carril:focus-visible {
+  outline: 2px solid var(--a-anillo);
+  outline-offset: 0;
+}
+.s-carrusel[data-deshabilitado] .s-carril {
+  pointer-events: none;
+  overflow: hidden;
+}
+.s-puntos {
+  display: flex;
+  align-items: center;
+}
+.s-punto {
+  position: relative;
+  width: 32px;
+  height: 44px;
+  -webkit-tap-highlight-color: transparent;
+}
+.s-punto::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--a-tinta) 40%, transparent);
+  transform: translate(-50%, -50%);
+  transition:
+    width var(--a-resorte-vivo-ms) var(--a-resorte-vivo),
+    background-color 180ms var(--ease-out),
+    transform 120ms var(--ease-out);
+}
+.s-punto[aria-current='true']::before {
+  width: 22px;
+  background: var(--a-tinta);
+}
+@media (hover: hover) and (pointer: fine) {
+  .s-punto:not(:disabled, [aria-current='true']):hover::before {
+    background: color-mix(in srgb, var(--a-tinta) 70%, transparent);
+  }
+}
+.s-punto:not(:disabled):active::before {
+  transform: translate(-50%, -50%) scale(0.8);
+  transition-duration: 90ms;
+}
+.s-punto:disabled {
+  cursor: not-allowed;
+}
+
+/* ── 4 · Avatares ────────────────────────────────────────────────────────── */
+.s-avatares {
+  display: flex;
+  align-items: center;
+  padding-left: 12px;
+}
+.s-avatar {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -12px;
+  border-radius: 999px;
+  list-style: none;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--a-cat-tinta);
+  background: linear-gradient(150deg, var(--a-cat-de), var(--a-cat-a));
+  box-shadow:
+    0 0 0 3px var(--a-solido),
+    var(--s-baja),
+    inset 0 1.5px 0 rgb(255 255 255 / 0.4);
+  transition:
+    transform 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
+  animation: s-aparece 320ms var(--ease-out) backwards;
+}
+@keyframes s-aparece {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+.s-avatar-b {
+  color: var(--a-solido-tinta);
+  background: var(--a-solido);
+  -webkit-tap-highlight-color: transparent;
+}
+.s-avatar-b:has(.s-dobles) {
+  color: var(--a-papel);
+  background: var(--a-tinta);
+}
+.s-dobles {
+  display: block;
+  font-size: 1.375rem;
+  line-height: 1;
+  transform: translateY(-1px);
+  transition: transform var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+}
+.s-dobles[data-abierta] {
+  transform: translateY(-1px) rotate(180deg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .s-avatar-b:not(:disabled):hover {
+    z-index: 2;
+    transform: translateY(-3px);
+  }
+}
+.s-avatar-b[data-forzar='encima'] {
+  z-index: 2;
+  transform: translateY(-3px);
+}
+.s-avatar-b:not(:disabled):active,
+.s-avatar-b[data-forzar='presionado'] {
+  transform: scale(0.92);
+  transition-duration: 90ms;
+}
+.s-avatar-b:disabled {
+  cursor: not-allowed;
+  color: var(--a-tinta-suave);
+  background: var(--a-cristal-hundido);
+  box-shadow: 0 0 0 3px var(--a-solido);
+}
+li.s-avatar {
+  padding-right: 7px;
+}
+.s-avatares[data-cargando] .s-avatar {
+  background: var(--a-solido);
+  animation: none;
+}
+.s-avatares[data-deshabilitado] .s-avatar:not(button) {
+  filter: none;
+  box-shadow: 0 0 0 3px var(--a-solido);
+}
+
+/* ── 5 · Tarjeta de servicio ─────────────────────────────────────────────── */
+.s-servicio {
+  max-width: 360px;
+}
+.s-icono {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  color: var(--a-acento-tinta);
+  background: var(--a-acento);
+  box-shadow:
+    inset 0 1.5px 0 rgb(255 255 255 / 0.45),
+    inset 0 -2px 4px rgb(0 0 0 / 0.12),
+    0 6px 12px -4px color-mix(in srgb, var(--a-acento) 55%, transparent);
+}
+.s-servicio[data-estado='pausado'] .s-icono {
+  color: var(--a-tinta-suave);
+  background: var(--a-cristal-hundido);
+  box-shadow: inset 0 1px 2px rgb(var(--a-sombra) / 0.12);
+}
+.s-datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--a-raya);
+}
+.s-datos dd {
+  margin-top: 2px;
+  font-size: 0.9375rem;
+  font-weight: 450;
+}
+.s-datos dd .a-etiqueta {
+  font-weight: 400;
+}
+
+/* ── 6 · Recibo ──────────────────────────────────────────────────────────── */
+.s-recibo-caja {
+  display: grid;
+  gap: 16px;
+  width: 330px;
+  max-width: 100%;
+}
+/* La sombra va en el envoltorio: la máscara del papel recortaría la suya. */
+.s-recibo-sombra {
+  filter: drop-shadow(0 1px 1px rgb(var(--a-sombra) / 0.12)) drop-shadow(0 10px 14px rgb(var(--a-sombra) / 0.16)) drop-shadow(0 26px 30px rgb(var(--a-sombra) / 0.12));
+}
+.s-recibo-caja[data-papel='58'] {
+  width: 240px;
+}
+/* El papel de la impresora (ui/ticket.tsx): blanco, una sola tinta y Geist Mono, igual en los dos temas. Las medidas son
+   las del ticket de la marca y van en `em`: el rollo angosto sólo baja la letra. */
+.s-recibo {
+  --a-solido: var(--a-termico);
+  --a-solido-tinta: var(--a-termico-tinta);
+  --a-tinta: var(--a-solido-tinta);
+  --p: 8px;
+  padding: 30px 23px 34px;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.65;
+  text-align: left;
+  color: var(--a-solido-tinta);
+  background: var(--a-solido);
+  /* Borde perforado arriba y abajo: dos mitades con medias lunas recortadas. */
+  -webkit-mask:
+    radial-gradient(circle var(--p) at 50% 0, #0000 97%, #000) 0 0 / 20px 51% repeat-x,
+    radial-gradient(circle var(--p) at 50% 100%, #0000 97%, #000) 0 100% / 20px 51% repeat-x;
+  mask:
+    radial-gradient(circle var(--p) at 50% 0, #0000 97%, #000) 0 0 / 20px 51% repeat-x,
+    radial-gradient(circle var(--p) at 50% 100%, #0000 97%, #000) 0 100% / 20px 51% repeat-x;
+}
+[data-papel='58'] .s-recibo {
+  padding: 26px 16px 32px;
+  font-size: 0.75rem;
+}
+.s-recibo-encabezado {
+  text-align: center;
+}
+/* El 68 % del ancho del papel, en 80 y en 58 mm (79 % de lo que queda entre los márgenes): ANCHO_LOGO. */
+.s-recibo-logo {
+  display: block;
+  width: 79%;
+  height: auto;
+  margin: 0 auto 1em;
+  user-select: none;
+}
+.s-recibo-nombre {
+  margin-bottom: 0.4em;
+  font-size: 1.7em;
+  font-weight: 700;
+}
+.s-recibo-centro {
+  font-size: 0.93em;
+  line-height: 1.55;
+  text-align: center;
+  text-wrap: balance;
+}
+[data-papel='58'] .s-recibo-centro {
+  font-size: 1em;
+}
+.s-recibo-centro[data-fuerte] {
+  font-weight: 700;
+}
+/* La línea de guiones: tres de tinta y dos de aire. Va como borde: el navegador le da el mismo grueso a todas. */
+.s-recibo-guiones {
+  margin-block: 1em;
+  border-top: 1.5px solid;
+  border-image: repeating-linear-gradient(90deg, currentColor 0 3px, transparent 3px 5px) 1 0 0;
+}
+/* Tres columnas: cantidad, nombre e importe. El nombre largo baja en su columna. */
+.s-recibo-platillos > li {
+  display: grid;
+  grid-template-columns: var(--s-cantidad, 1ch) minmax(0, 1fr) auto;
+  column-gap: 2ch;
+}
+.s-recibo-platillos > li > :nth-child(2),
+.s-recibo-sumas dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.s-recibo-sumas > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 2ch;
+}
+.s-recibo-sumas dd {
+  flex-shrink: 0;
+}
+.s-recibo-sumas > [data-total] {
+  gap: 1ch;
+  margin-block: 0.3em 0.1em;
+  font-size: 1.7em;
+  font-weight: 700;
+  line-height: 1.3;
+}
+/* Una tercera parte del papel, en cuadros enteros (25 por lado): así todos salen iguales. */
+.s-recibo-qr {
+  display: block;
+  width: 100px;
+  margin: 1.2em auto 0.9em;
+  fill: currentColor;
+}
+[data-papel='58'] .s-recibo-qr {
+  width: 75px;
+}
+.s-recibo-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.s-recibo-caja[data-deshabilitado] .s-recibo {
+  background-image: repeating-linear-gradient(-45deg, rgb(var(--a-sombra) / 0.045) 0 6px, transparent 6px 12px);
+}
+
+/* ── 7 · Burbujas de sugerencias ─────────────────────────────────────────── */
+.s-chat {
+  display: grid;
+  gap: 12px;
+  max-width: 480px;
+}
+.s-burbuja {
+  justify-self: start;
+  max-width: 30rem;
+  padding: 13px 18px 14px;
+  border-radius: 22px 22px 22px 6px;
+  color: var(--a-solido-tinta);
+  background: var(--a-solido);
+  box-shadow: var(--s-media), inset 0 0 0 1px var(--a-filo), inset 0 1.5px 0 var(--a-brillo);
+}
+.s-fichas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-left: 6px;
+  list-style: none;
+}
+.s-ficha {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px 0 12px;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 450;
+  color: var(--a-solido-tinta);
+  background: var(--a-solido);
+  box-shadow: var(--s-baja), inset 0 0 0 1px var(--a-filo), inset 0 1.5px 0 var(--a-brillo);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 160ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
+  animation: s-aparece 300ms var(--ease-out) backwards;
+}
+html[data-color-categoria='si'] .s-ficha[data-categoria] {
+  color: var(--a-cat-tinta);
+  background: linear-gradient(150deg, var(--a-cat-de), var(--a-cat-a));
+}
+.s-ficha-signo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  color: currentColor;
+  box-shadow: inset 0 0 0 1.25px color-mix(in srgb, currentColor 32%, transparent);
+}
+.s-ficha[data-puesta] .s-ficha-signo {
+  color: var(--a-papel);
+  background: var(--a-tinta);
+  box-shadow: none;
+}
+.s-ficha-precio {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.86;
+}
+@media (hover: hover) and (pointer: fine) {
+  .s-ficha:not(:disabled):hover {
+    transform: translateY(-2px);
+    box-shadow: var(--s-media), inset 0 0 0 1px var(--a-filo), inset 0 1.5px 0 var(--a-brillo);
+  }
+}
+.s-ficha[data-forzar='encima'] {
+  transform: translateY(-2px);
+  box-shadow: var(--s-media), inset 0 0 0 1px var(--a-filo), inset 0 1.5px 0 var(--a-brillo);
+}
+.s-ficha:not(:disabled):active,
+.s-ficha[data-forzar='presionado'] {
+  transform: scale(0.95);
+  box-shadow: var(--s-baja), inset 0 0 0 1px var(--a-filo);
+  transition-duration: 90ms;
+}
+.s-ficha[data-puesta] {
+  box-shadow: var(--s-baja), inset 0 0 0 2px var(--a-cat-punto);
+  cursor: default;
+}
+.s-ficha:disabled:not([data-puesta]),
+html[data-color-categoria='si'] .s-ficha[data-categoria]:disabled:not([data-puesta]) {
+  cursor: not-allowed;
+  color: var(--a-tinta-suave);
+  background: var(--a-cristal-hundido);
+  box-shadow: inset 0 0 0 1px var(--a-raya);
+}
+.s-chat[data-deshabilitado] .s-ficha {
+  cursor: not-allowed;
+}
+
+/* ── 8 · Panal de hexágonos ──────────────────────────────────────────────── */
+.s-panal {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  max-width: 520px;
+  margin: 0;
+}
+.s-panal-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.s-panal-eje {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  fill: var(--a-tinta-suave);
+}
+.s-hex {
+  outline: none;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+}
+.s-hex-p {
+  stroke: color-mix(in srgb, var(--a-tinta) 50%, transparent);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(calc(0.55 + 0.45 * var(--g-k, 1)));
+  opacity: var(--g-k, 1);
+}
+[data-mov] .s-hex-p {
+  transition:
+    transform var(--a-resorte-suave-ms) var(--a-resorte-suave),
+    opacity 280ms var(--ease-out),
+    stroke 140ms var(--ease-out);
+  transition-delay: calc(var(--g-esc, 0) * var(--j, 0) * 22ms), calc(var(--g-esc, 0) * var(--j, 0) * 22ms), 0ms;
+}
+/* Cinco pasos de un solo tono: el acento sobre el papel del tema, de claro a pleno. */
+.s-hex-p[data-paso='0'] {
+  fill: color-mix(in srgb, var(--a-acento) 10%, var(--a-solido));
+}
+.s-hex-p[data-paso='1'] {
+  fill: color-mix(in srgb, var(--a-acento) 32%, var(--a-solido));
+}
+.s-hex-p[data-paso='2'] {
+  fill: color-mix(in srgb, var(--a-acento) 62%, var(--a-solido));
+}
+.s-hex-p[data-paso='3'] {
+  fill: var(--a-acento);
+}
+.s-hex-p[data-paso='4'] {
+  fill: color-mix(in srgb, var(--a-acento) 62%, var(--a-tinta));
+}
+@media (hover: hover) and (pointer: fine) {
+  .s-hex:hover .s-hex-p {
+    stroke: var(--a-tinta);
+    stroke-width: 1.5;
+  }
+}
+.s-hex:active .s-hex-p {
+  transform: scale(0.9);
+  transition-duration: 90ms;
+}
+.s-hex-foco,
+.s-hex-halo {
+  fill: none;
+  stroke: var(--a-anillo);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+/* El halo de papel separa el anillo de la celda de abajo (una celda llena y un anillo claro, o al revés, se confundirían). */
+.s-hex-halo {
+  stroke: var(--a-solido);
+  stroke-width: 5;
+}
+.s-panal-pie {
+  display: grid;
+  gap: 10px;
+}
+.s-panal-lectura {
+  min-height: 1.5rem;
+  font-size: 0.9375rem;
+}
+.s-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ── 9 · Tarjeta de métrica ──────────────────────────────────────────────── */
+.s-metrica {
+  max-width: 360px;
+}
+
+/* ── 10 · Figura de matriz de puntos ─────────────────────────────────────── */
+.s-figura {
+  max-width: 340px;
+  background: linear-gradient(165deg, color-mix(in srgb, var(--a-acento) 24%, var(--a-solido)) 0%, var(--a-solido) 52%, color-mix(in srgb, var(--a-acento) 12%, var(--a-solido)) 100%);
+}
+/* La luz de canto: un anillo de 1.5 px que es blanco arriba a la izquierda, se apaga al centro y vuelve a teñirse con el acento abajo a la derecha. */
+.s-figura-canto {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  padding: 1.5px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(135deg, var(--a-mat-brillo-pico, #fff) 0%, color-mix(in srgb, var(--a-mat-brillo-pico, #fff) 30%, transparent) 22%, transparent 45%, transparent 62%, color-mix(in srgb, var(--a-acento) 60%, transparent) 100%);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+html[data-brillo='no'] .s-figura-canto {
+  display: none;
+}
+.s-avance {
+  position: relative;
+  height: 6px;
+  margin-top: 20px;
+}
+.s-avance-resto,
+.s-avance-lleno {
+  position: absolute;
+  inset: 0;
+}
+.s-avance-resto {
+  background: radial-gradient(circle at 3px 50%, color-mix(in srgb, var(--a-tinta) 55%, transparent) 1.3px, transparent 1.7px) 0 0 / 8px 6px repeat-x;
+}
+.s-avance-lleno {
+  z-index: 1;
+  background: var(--a-tinta);
+  clip-path: inset(0 calc((1 - var(--g-v, 0) * var(--g-k, 1)) * 100%) 0 0 round 999px);
+}
+[data-mov] .s-avance-lleno {
+  transition: clip-path var(--a-resorte-firme-ms) var(--a-resorte-firme);
+}
+.s-onda {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 16px;
+  overflow: visible;
+}
+.s-onda circle {
+  opacity: var(--g-k, 1);
+}
+[data-mov] .s-onda circle {
+  transition: opacity 260ms var(--ease-out);
+  transition-delay: calc(var(--g-esc, 0) * var(--j, 0) * 16ms);
+}
+.s-onda-punto {
+  fill: color-mix(in srgb, var(--a-tinta) 58%, transparent);
+}
+.s-onda-marca {
+  stroke: var(--a-solido);
+  stroke-width: 1.5;
+  fill: var(--a-acento);
+}
+.s-onda-marca[data-m='1'] {
+  fill: var(--a-tinta);
+}
+
+/* ── Calma (o reduced motion): nada se desplaza ni late; el cambio es directo ─ */
+[data-movimiento='calma'] .s-toca {
+  --s-sube: 0px !important;
+  --s-esc: 1 !important;
+  transition: box-shadow 120ms linear;
+}
+[data-movimiento='calma'] .s-barra-lente,
+[data-movimiento='calma'] .s-punto::before,
+[data-movimiento='calma'] .s-dobles {
+  transition: none;
+}
+[data-movimiento='calma'] :is(.s-barra-b, .s-avatar-b, .s-ficha, .s-pila-b, .s-hex-p, .s-punto) {
+  transform: none !important;
+}
+[data-movimiento='calma'] .s-punto::before {
+  transform: translate(-50%, -50%) !important;
+}
+[data-movimiento='calma'] .s-barra-b {
+  transition: color 120ms linear, background-color 120ms linear;
+}
+[data-movimiento='calma'] .s-globo {
+  transform: translate(0, -50%) !important;
+  transition: opacity 120ms linear;
+}
+[data-movimiento='calma'] .s-carta {
+  --base: translateX(var(--dx, 0px)) translateY(calc(var(--d) * 11px)) scale(calc(1 - var(--d) * 0.05)) !important;
+  transition: opacity 120ms linear;
+}
+[data-movimiento='calma'] .s-carta[data-vuela] {
+  opacity: calc(1 - max(0, var(--d) - 2));
+  transition: none;
+}
+[data-movimiento='calma'] .s-ficha,
+[data-movimiento='calma'] .s-avatar {
+  animation: none;
+  transition: box-shadow 120ms linear;
+}

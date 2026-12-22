@@ -1,0 +1,182 @@
+import { Cancel01Icon, GiftIcon } from '@hugeicons/core-free-icons'
+import { useEffect, useState } from 'react'
+
+import { MOTIVOS_CANCELAR, MOTIVOS_CORTESIA } from '~/data/caja'
+import { platillo as platilloDe, resumenDe, valorDe, type Linea } from '~/data/menu'
+import { mxn, mxn0 } from '~/data/restaurante'
+import { momento } from '~/momentos'
+import { usePersona } from '~/site/persona'
+import { cancelarLinea, editarLinea, marcarDespues, ponerCortesia } from '~/site/sesion'
+
+import { pedirAutorizacion, quienFirma } from '../autorizar'
+import { avisar } from '../aviso'
+import { Boton, Segmentado } from '../controles'
+import { Contador, FilaInterruptor } from '../entradas'
+import { Hoja } from '../hoja'
+import { Motivos } from '../motivos'
+import { Grupos, useEleccion } from './eleccion'
+
+// UNA LÍNEA DE LA COMANDA, ABIERTA. Lo que se puede hacer con ella depende de dónde va:
+//  · Por enviar: se edita (opciones y nota para cocina) y se puede dejar para después («va después»: se queda aquí
+//    cuando sale lo demás). Antes había que quitarla y volver a ponerla.
+//  · En cocina o servida: ya no se edita. Se cancela (con su porqué; cocina la ve tachada) o se vuelve cortesía (no se
+//    cobra). Las dos cosas bajan la cuenta, así que las autoriza gerencia con su PIN y quedan en el reporte.
+
+export function HojaLinea({ linea, mesa, alCerrar }: { linea: Linea | null; mesa: number; alCerrar: () => void }) {
+  // La última línea que se abrió se queda mientras la hoja se cierra (y si la línea desaparece al cancelarla).
+  const [vista, setVista] = useState(linea)
+  useEffect(() => {
+    if (linea) setVista(linea)
+  }, [linea])
+  if (!vista) return null
+  return vista.enviada ? (
+    <Enviada key={vista.id} l={vista} mesa={mesa} abierta={!!linea} alCerrar={alCerrar} />
+  ) : (
+    <PorEnviar key={vista.id} l={vista} mesa={mesa} abierta={!!linea} alCerrar={alCerrar} />
+  )
+}
+
+function PorEnviar({ l, mesa, abierta, alCerrar }: { l: Linea; mesa: number; abierta: boolean; alCerrar: () => void }) {
+  const p = platilloDe(l.platillo)
+  const e = useEleccion(p, l)
+  const [despues, setDespues] = useState(!!l.despues)
+  const guardar = () => {
+    editarLinea(mesa, l.id, e.opciones, e.nota.trim() || undefined)
+    marcarDespues(mesa, l.id, despues)
+    alCerrar()
+  }
+  return (
+    <Hoja
+      abierta={abierta}
+      alCerrar={alCerrar}
+      titulo={p.nombre}
+      nota={`Por enviar · ${l.cantidad} × ${mxn0(e.importe)}`}
+      pie={
+        <>
+          <p className="a-etiqueta mr-auto min-w-0 text-pretty">Cocina la recibe como quede aquí.</p>
+          <Boton onClick={guardar}>Guardar</Boton>
+        </>
+      }
+    >
+      <div className="grid gap-2">
+        <Grupos p={p} e={e} />
+        <div className="mt-3 border-t border-raya pt-1.5">
+          <FilaInterruptor activo={despues} alCambiar={setDespues} titulo="Va después" nota="Se queda en la comanda cuando mandes lo demás. Sale cuando la envíes." />
+        </div>
+      </div>
+    </Hoja>
+  )
+}
+
+const QUE = [
+  // «Cancelar» a secas se leía como cerrar la hoja (junto a la X).
+  { value: 'cancelar', label: 'Cancelar platillo' },
+  { value: 'cortesia', label: 'Cortesía' },
+] as const
+
+function Enviada({ l, mesa, abierta, alCerrar }: { l: Linea; mesa: number; abierta: boolean; alCerrar: () => void }) {
+  const p = platilloDe(l.platillo)
+  const persona = usePersona()
+  const [que, setQue] = useState<(typeof QUE)[number]['value']>('cancelar')
+  const [cuantas, setCuantas] = useState(1)
+  const [motivo, setMotivo] = useState<string | null>(null)
+  const detalle = resumenDe(l)
+  const unidad = valorDe(l) / l.cantidad
+  const baja = que === 'cancelar' ? unidad * Math.min(cuantas, l.cantidad) : valorDe(l)
+  const esGerencia = persona?.rol === 'duena'
+
+  const cancelar = async (boton: HTMLElement) => {
+    if (!motivo) return
+    const k = Math.min(cuantas, l.cantidad)
+    const g = await pedirAutorizacion({ que: `Cancelar ${k} × ${p.nombre} de la mesa ${mesa}`, cifra: -baja, motivo })
+    if (!g) return
+    cancelarLinea(mesa, l.id, k, { motivo, quien: quienFirma(), autorizo: g.corto })
+    momento('cancelado', { desde: boton })
+    alCerrar()
+    avisar({ titulo: `${k} × ${p.nombre} cancelado`, detalle: `Mesa ${mesa} · −${mxn(baja)} · autorizó ${g.corto}`, tono: 'alerta', icono: Cancel01Icon })
+  }
+  const cortesia = async (boton: HTMLElement) => {
+    if (!motivo) return
+    const g = await pedirAutorizacion({ que: `Cortesía: ${l.cantidad} × ${p.nombre}, mesa ${mesa}`, cifra: -baja, motivo })
+    if (!g) return
+    ponerCortesia(mesa, l.id, { motivo, autorizo: g.corto }, quienFirma())
+    momento('descuento', { desde: boton })
+    alCerrar()
+    avisar({ titulo: `Cortesía · ${p.nombre}`, detalle: `Mesa ${mesa} · −${mxn(baja)} · autorizó ${g.corto}`, icono: GiftIcon, accion: { texto: 'Deshacer', alHacer: () => ponerCortesia(mesa, l.id, null, quienFirma()) } })
+  }
+  const quitarCortesia = () => {
+    // Deshacer la regresa con quien la autorizó: ya tenía su PIN, no se vuelve a pedir.
+    const antes = l.cortesia
+    ponerCortesia(mesa, l.id, null, quienFirma())
+    momento('deshacer')
+    alCerrar()
+    avisar({ titulo: `${p.nombre} vuelve a la cuenta`, detalle: `Mesa ${mesa} · ${mxn(valorDe(l))}`, icono: GiftIcon, accion: antes ? { texto: 'Deshacer', alHacer: () => ponerCortesia(mesa, l.id, antes, quienFirma()) } : undefined })
+  }
+
+  return (
+    <Hoja
+      abierta={abierta}
+      alCerrar={alCerrar}
+      titulo={p.nombre}
+      nota={[`${l.cantidad} × ${mxn0(unidad)}`, detalle, 'ya salió a cocina'].filter(Boolean).join(' · ')}
+      pie={
+        l.cortesia ? (
+          <>
+            <p className="a-etiqueta mr-auto min-w-0 text-pretty">Volverá a cobrarse.</p>
+            <Boton onClick={quitarCortesia}>Quitar cortesía</Boton>
+          </>
+        ) : (
+          <>
+            <p className="a-etiqueta mr-auto min-w-0 text-pretty" role="status">
+              {!motivo ? 'Elige el motivo: queda en el reporte.' : esGerencia ? 'Queda anotado con tu nombre.' : 'Lo autoriza gerencia con su PIN.'}
+            </p>
+            {que === 'cancelar' ? (
+              <Boton disabled={!motivo} onClick={(e) => cancelar(e.currentTarget)}>
+                Cancelar {Math.min(cuantas, l.cantidad) === 1 ? '1 platillo' : `${Math.min(cuantas, l.cantidad)} platillos`}
+              </Boton>
+            ) : (
+              <Boton disabled={!motivo} onClick={(e) => cortesia(e.currentTarget)}>
+                Hacer cortesía
+              </Boton>
+            )}
+          </>
+        )
+      }
+    >
+      {l.cortesia ? (
+        <p className="text-[0.9375rem] text-pretty">
+          Es cortesía: <span className="font-medium">{l.cortesia.motivo}</span>
+          <span className="text-suave"> · autorizó {l.cortesia.autorizo}</span>. No se cobra ({mxn(valorDe(l))}).
+        </p>
+      ) : (
+        <div className="grid gap-5">
+          <Segmentado
+            etiqueta="Qué hacer con el platillo"
+            opciones={QUE}
+            valor={que}
+            alCambiar={(q) => {
+              setQue(q)
+              setMotivo(null)
+            }}
+            talla="md"
+            className="w-fit"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <p key={que} className="a-cambia min-w-0 flex-1 text-[0.9375rem] text-pretty">
+              {que === 'cancelar' ? 'Sale de la cuenta y cocina lo ve tachado.' : 'Se sirve y no se cobra.'}{' '}
+              <span className="text-suave">
+                La cuenta baja{' '}
+                <span key={baja} className="a-brinca inline-block font-medium text-tinta tabular-nums">
+                  {mxn(baja)}
+                </span>
+                .
+              </span>
+            </p>
+            {que === 'cancelar' && l.cantidad > 1 && <Contador etiqueta="Cuántos se cancelan" valor={Math.min(cuantas, l.cantidad)} min={1} max={l.cantidad} alCambiar={setCuantas} />}
+          </div>
+          <Motivos key={que} opciones={que === 'cancelar' ? MOTIVOS_CANCELAR : MOTIVOS_CORTESIA} valor={motivo} alElegir={setMotivo} />
+        </div>
+      )}
+    </Hoja>
+  )
+}

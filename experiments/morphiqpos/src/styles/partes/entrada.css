@@ -1,0 +1,540 @@
+/* Morphiq POS · La entrada con PIN (site/entrada.tsx) y la puerta (site/persona.ts → `data-puerta` en <html>).
+   La entrada es una capa fija sobre el fondo: papel con el gradiente asomando detrás del teclado. No tiene fondo
+   propio: lo que se ve detrás es el mismo fondo del POS, con el velo a medias (fondo/malla.ts → velo). */
+
+/* ── La puerta: cuándo se ve el POS ───────────────────────────────────────── */
+/* Entrando: el POS se monta debajo de la entrada sin verse; cuando las piezas van a medio vuelo, aparece
+   (`data-puerta-paso`, lo pone la coreografía). Sus tarjetas esperan a que el gradiente vaya en camino. */
+[data-puerta='entrando'] {
+  --a-entra-base: var(--a-t-puerta-tarjetas, 880ms);
+}
+[data-puerta='entrando'] .a-app {
+  opacity: 0;
+  pointer-events: none;
+}
+[data-puerta='entrando'][data-puerta-paso] .a-app {
+  opacity: 1;
+  transition: opacity 460ms var(--ease-out);
+}
+/* Las piezas del marco a las que llega algo de la entrada (el logo, la marca de la navegación, la ficha de quien
+   entró) esperan a que aterrice. El logo y la marca relevan a los que venían volando en el mismo cuadro, sin fundido:
+   están en el mismo sitio y son iguales. La ficha aparece mientras el saludo, encogiéndose, se funde sobre ella. */
+[data-puerta='entrando'] [data-puerta-pieza] {
+  opacity: 0;
+}
+[data-puerta='entrando'][data-puerta-paso] [data-puerta-pieza='persona'] {
+  opacity: 1;
+  transition: opacity 340ms var(--ease-out) 80ms;
+}
+[data-puerta='entrando'][data-puerta-paso='llega'] [data-puerta-pieza] {
+  opacity: 1;
+}
+/* Saliendo: el POS se apaga en su sitio mientras sus piezas vuelven a la entrada. */
+[data-puerta='saliendo'] .a-app {
+  opacity: 0;
+  filter: blur(calc(var(--a-mov-blur) * 0.5));
+  pointer-events: none;
+  transition:
+    opacity 320ms var(--ease-out),
+    filter 320ms var(--ease-out);
+}
+[data-movimiento='calma'][data-puerta] .a-app {
+  filter: none;
+  transition: opacity 260ms ease;
+}
+
+/* ── La pantalla ──────────────────────────────────────────────────────────── */
+.a-puerta {
+  /* El aire entre piezas sale del alto de la ventana: cabe en un teléfono bajo sin desplazarse. */
+  --g: clamp(12px, 2.9vh, 30px);
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: max(20px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  outline: none;
+  transition: opacity 260ms var(--ease-out);
+}
+.a-puerta[data-fuera] {
+  opacity: 0;
+  pointer-events: none;
+}
+/* Lo que llegó volando ya es la pieza de verdad del marco: se quita de una vez, no se funde encima de ella. */
+.a-puerta[data-fuera]:not([data-regreso]) :is(.a-puerta-logo, .a-cuentas-gota) {
+  visibility: hidden;
+}
+.a-puerta-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 356px;
+  margin: auto;
+  text-align: center;
+}
+.a-puerta-logo {
+  display: inline-flex;
+  will-change: transform;
+}
+.a-puerta-lugar {
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.a-puerta-saludo {
+  margin-top: var(--g);
+  will-change: transform, opacity;
+}
+
+/* La pregunta y el saludo ocupan el mismo sitio: una se funde en la otra (el desenfoque tapa el cruce). */
+.a-puerta-titulo {
+  display: grid;
+  font-size: clamp(1.875rem, 4.8vh, 2.625rem);
+  font-weight: 300;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+.a-puerta-titulo > span {
+  grid-area: 1 / 1;
+  transition:
+    opacity 260ms var(--ease-out),
+    filter 260ms var(--ease-out),
+    transform 320ms var(--ease-out);
+}
+.a-puerta-titulo > [data-cara='saludo'],
+.a-puerta:is([data-estado='abre'], [data-estado='vuelve']) .a-puerta-titulo > [data-cara='pregunta'] {
+  opacity: 0;
+  filter: blur(6px);
+  transform: translateY(6px) scale(0.98);
+}
+.a-puerta:is([data-estado='abre'], [data-estado='vuelve']) .a-puerta-titulo > [data-cara='saludo'] {
+  opacity: 1;
+  filter: none;
+  transform: none;
+}
+.a-puerta-linea {
+  min-height: 1.3em;
+  margin-top: 8px;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  color: var(--a-tinta-suave);
+  text-wrap: balance;
+  animation: a-puerta-linea 280ms var(--ease-out);
+}
+@keyframes a-puerta-linea {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translateY(4px);
+  }
+}
+
+/* ── Las cuentas: un lugar por dígito ─────────────────────────────────────── */
+/* Vacío, un aro. Al escribir, la cifra se ve un instante y se vuelve una cuenta de tinta. */
+.a-cuentas {
+  --paso: 46px;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  height: 46px;
+  margin-top: var(--g);
+}
+.a-cuenta {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--paso);
+  height: 100%;
+  transition: transform var(--a-t-puerta-funde, 340ms) var(--ease-in-out);
+}
+.a-cuenta > span {
+  grid-area: 1 / 1;
+}
+.a-cuenta-aro {
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  /* 55 % de tinta: 3.8:1 sobre el papel claro y 5.6:1 sobre el oscuro (lo que no es texto pide 3:1). */
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--a-tinta) 55%, transparent);
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 260ms var(--ease-out);
+}
+.a-cuenta-punto {
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  background: var(--a-tinta);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 3px 8px -3px rgb(var(--a-sombra) / 0.5);
+  opacity: 0;
+  transform: scale(0.3);
+  transition:
+    opacity 160ms var(--ease-out),
+    transform var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+}
+.a-cuenta-cifra {
+  font-size: 2rem;
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--a-tinta);
+  opacity: 0;
+  filter: blur(5px);
+  transform: scale(0.5);
+  transition:
+    opacity 200ms var(--ease-out),
+    filter 200ms var(--ease-out),
+    transform 260ms var(--ease-out);
+}
+.a-cuenta[data-llena] .a-cuenta-aro {
+  opacity: 0;
+  transform: scale(1.5);
+}
+.a-cuenta[data-llena] .a-cuenta-punto {
+  opacity: 1;
+  transform: none;
+}
+/* La cifra a la vista: llega desde abajo, nítida; la cuenta espera detrás. */
+.a-cuenta[data-vista] .a-cuenta-cifra {
+  opacity: 1;
+  filter: none;
+  transform: none;
+  transition:
+    opacity 120ms var(--ease-out),
+    filter 120ms var(--ease-out),
+    transform 200ms var(--a-resorte-vivo);
+}
+.a-cuenta[data-vista] .a-cuenta-punto {
+  opacity: 0;
+  transform: scale(0.3);
+}
+
+/* No es de nadie: las cuentas tiemblan (cada vez menos) y luego se vacían, de la última a la primera. */
+.a-puerta[data-estado='tiembla'] .a-cuentas {
+  animation: a-cuentas-tiembla var(--a-t-puerta-tiembla, 440ms) cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+@keyframes a-cuentas-tiembla {
+  12% {
+    transform: translateX(-11px);
+  }
+  30% {
+    transform: translateX(9px);
+  }
+  48% {
+    transform: translateX(-7px);
+  }
+  66% {
+    transform: translateX(4px);
+  }
+  84% {
+    transform: translateX(-2px);
+  }
+}
+.a-puerta[data-estado='vacia'] .a-cuenta-punto {
+  transform: translateY(14px) scale(0.4);
+  transition:
+    opacity 220ms var(--ease-out) calc((3 - var(--i)) * 45ms),
+    transform 260ms cubic-bezier(0.5, 0, 0.75, 0) calc((3 - var(--i)) * 45ms);
+}
+.a-puerta[data-estado='vacia'] .a-cuenta-aro {
+  transition-delay: calc((3 - var(--i)) * 45ms + 120ms);
+}
+
+/* Abre: las cuatro cuentas van al centro y se funden en una gota, la que viaja a la navegación. */
+.a-puerta:is([data-estado='abre'], [data-estado='vuelve']) .a-cuenta {
+  transform: translateX(calc((1.5 - var(--i)) * var(--paso)));
+}
+.a-puerta:is([data-estado='abre'], [data-estado='vuelve']) .a-cuenta-aro {
+  opacity: 0;
+}
+.a-puerta[data-estado='abre'] .a-cuenta-punto {
+  transition:
+    opacity 120ms linear calc(var(--a-t-puerta-funde, 340ms) - 80ms),
+    transform var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+  opacity: 0;
+}
+.a-cuentas-gota {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 13px;
+  height: 13px;
+  margin: -6.5px 0 0 -6.5px;
+  border-radius: 999px;
+  background: var(--a-tinta);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    0 6px 14px -6px rgb(var(--a-sombra) / 0.5);
+  opacity: 0;
+  pointer-events: none;
+}
+/* La gota aparece cuando las cuentas ya llegaron al centro, y se ensancha: ya tiene la forma de la marca. */
+.a-puerta[data-estado='abre'] .a-cuentas-gota {
+  opacity: 1;
+  width: 38px;
+  margin-left: -19px;
+  transition:
+    opacity 100ms linear calc(var(--a-t-puerta-funde, 340ms) - 110ms),
+    width 300ms var(--a-resorte-vivo) calc(var(--a-t-puerta-funde, 340ms) - 110ms),
+    margin-left 300ms var(--a-resorte-vivo) calc(var(--a-t-puerta-funde, 340ms) - 110ms);
+}
+.a-puerta[data-estado='vuelve'] .a-cuentas-gota {
+  opacity: 1;
+  width: 38px;
+  margin-left: -19px;
+}
+/* Mientras la mueve la coreografía es una pieza fija de la ventana: su caja la pone el vuelo. */
+.a-cuentas-gota[style*='fixed'] {
+  margin: 0;
+  z-index: 2;
+}
+
+/* ── La placa del teclado ─────────────────────────────────────────────────── */
+.a-puerta-hueco {
+  width: 100%;
+  max-width: 324px;
+  margin-top: var(--g);
+}
+.a-puerta-placa {
+  padding: 14px;
+}
+.a-teclado-pin {
+  gap: 10px;
+}
+.a-teclado-pin .a-tecla {
+  height: clamp(50px, 7.6vh, 66px);
+  font-size: 1.625rem;
+}
+/* Al abrir, las teclas se recogen (de arriba abajo) y queda la placa sola: es la que crece. Al volver, regresan. */
+.a-teclado-pin .a-tecla {
+  transition:
+    transform 110ms var(--ease-out),
+    box-shadow 110ms var(--ease-out),
+    color 160ms var(--ease-out),
+    opacity 260ms var(--ease-out),
+    filter 260ms var(--ease-out);
+}
+.a-puerta:is([data-estado='abre'], [data-estado='vuelve']) .a-tecla {
+  opacity: 0;
+  filter: blur(4px);
+  transform: scale(0.9);
+  pointer-events: none;
+  transition:
+    opacity 180ms var(--ease-out),
+    filter 180ms var(--ease-out),
+    transform 220ms var(--ease-out);
+}
+.a-puerta[data-hoja] .a-puerta-placa {
+  background: none;
+  box-shadow: none;
+}
+.a-puerta[data-hoja] .a-puerta-placa::before,
+.a-puerta[data-hoja] .a-puerta-placa::after {
+  visibility: hidden;
+}
+.a-puerta-hoja {
+  position: fixed;
+  z-index: 0;
+  pointer-events: none;
+  will-change: left, top, width, height, opacity;
+}
+
+/* ── La pista: los PIN de prueba ──────────────────────────────────────────── */
+/* Discreta: letra chica, sin tarjeta. Es quién está en el turno, con su puesto y su PIN; tocar a alguien lo teclea. */
+.a-puerta-pista {
+  width: min(100%, 372px);
+  margin-top: calc(var(--g) + 2px);
+  transition: opacity 220ms var(--ease-out);
+}
+.a-puerta-pista-rotulo {
+  font-size: 0.75rem;
+  line-height: 1.3;
+  font-weight: 450;
+  color: var(--a-tinta-suave);
+}
+.a-puerta-pista ul {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  margin-top: 8px;
+}
+.a-pista {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 8px 2px;
+  border-radius: var(--a-r-control);
+  cursor: pointer;
+  outline-offset: 0;
+  transition:
+    background-color 200ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+.a-pista-inicial {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 550;
+  letter-spacing: 0.03em;
+  color: var(--a-tinta);
+  background: var(--a-cristal-fuerte);
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 var(--a-brillo),
+    0 3px 8px -4px rgb(var(--a-sombra) / 0.35);
+  transition: transform 200ms var(--ease-out);
+}
+.a-pista-nombre {
+  margin-top: 7px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--a-tinta);
+}
+.a-pista-puesto {
+  font-size: 0.6875rem;
+  line-height: 1.3;
+  color: var(--a-tinta-suave);
+}
+.a-pista-pin {
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.16em;
+  /* El espacio entre letras también va después de la última: se compensa para que quede centrado. */
+  margin-right: -0.16em;
+  font-variant-numeric: tabular-nums;
+  color: var(--a-tinta-suave);
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-pista:hover {
+    background: color-mix(in srgb, var(--a-tinta) 5%, transparent);
+  }
+  .a-pista:hover .a-pista-inicial {
+    transform: translateY(-1px);
+  }
+}
+.a-pista:active {
+  transform: scale(0.96);
+}
+/* Mientras abre (o vuelve), lo que no viaja se aparta. */
+.a-puerta:is([data-estado='abre'], [data-estado='vuelve']) :is(.a-puerta-pista, .a-puerta-lugar) {
+  opacity: 0;
+  pointer-events: none;
+}
+.a-puerta-lugar {
+  transition: opacity 220ms var(--ease-out);
+}
+/* Al volver de un turno, lo que no llegó volando aparece cuando las piezas aterrizan. */
+.a-puerta[data-regreso][data-estado='pide'] :is(.a-puerta-pista, .a-puerta-lugar) {
+  transition-duration: 420ms;
+}
+
+/* ── Calma: fundidos. Nada tiembla, nada viaja. ───────────────────────────── */
+[data-movimiento='calma'] .a-puerta[data-estado='tiembla'] .a-cuentas {
+  animation: none;
+}
+/* Vale igual en la hoja de gerencia (`.a-autoriza`), que usa las mismas cuentas y teclas. */
+[data-movimiento='calma'] :is(.a-puerta, .a-autoriza) :is(.a-cuenta, .a-cuenta-aro, .a-cuenta-punto, .a-cuenta-cifra, .a-cuentas-gota, .a-tecla, .a-puerta-titulo > span) {
+  transform: none !important;
+  filter: none !important;
+  transition:
+    opacity 160ms ease,
+    width 0s,
+    margin 0s !important;
+}
+[data-movimiento='calma'] .a-puerta .a-puerta-linea {
+  animation: a-aparece 160ms ease;
+}
+[data-movimiento='calma'] :is(.a-puerta, .a-autoriza) .a-cuentas-gota {
+  display: none;
+}
+/* Las fichas de prueba: en calma no se encogen al tocarlas ni suben sus iniciales al pasar. */
+[data-movimiento='calma'] :is(.a-pista, .a-pista-inicial) {
+  transform: none !important;
+}
+[data-movimiento='calma'] .a-puerta[data-estado='abre'] .a-cuenta-punto {
+  opacity: 1;
+}
+
+/* ── El velo de la versión ligera (fondo.tsx → VeloCss) ───────────────────── */
+@property --a-velo-r {
+  syntax: '<length-percentage>';
+  inherits: false;
+  initial-value: 0vmax;
+}
+.a-fondo-velo {
+  --a-velo-r: calc(var(--a-velo) * 170vmax);
+  position: absolute;
+  inset: 0;
+  background: var(--a-papel);
+  --a-velo-mascara: radial-gradient(circle at var(--a-velo-x) var(--a-velo-y), transparent calc(var(--a-velo-r) - 30vmax), #000 var(--a-velo-r));
+  -webkit-mask-image: var(--a-velo-mascara);
+  mask-image: var(--a-velo-mascara);
+  transition: --a-velo-r var(--a-velo-ms) cubic-bezier(0.23, 1, 0.32, 1);
+}
+.a-fondo-velo[data-modo='fundido'] {
+  -webkit-mask-image: none;
+  mask-image: none;
+  opacity: calc(1 - var(--a-velo));
+  transition: opacity var(--a-velo-ms) ease;
+}
+
+/* ── La ficha de quien entró, en la cabecera (site/marco.tsx) ─────────────── */
+.a-quien {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.a-quien-inicial {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--a-papel);
+  background: var(--a-tinta);
+}
+.a-quien-texto {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.1;
+}
+.a-quien-nombre {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.a-quien-puesto {
+  font-size: 0.6875rem;
+  font-weight: 450;
+  color: var(--a-tinta-suave);
+}
+/* La ficha lleva las iniciales pegadas al canto: menos aire a la izquierda que un botón de texto. */
+.a-quien-boton[data-talla='chico'] {
+  padding-inline: 7px 14px;
+}
+/* En el teléfono, sólo las iniciales: el nombre y el puesto van en el menú que abre. */
+@media (max-width: 639px) {
+  .a-quien-boton[data-talla='chico'] {
+    width: 40px;
+    padding-inline: 0;
+    justify-content: center;
+  }
+  .a-quien-texto {
+    display: none;
+  }
+}

@@ -1,0 +1,21 @@
+{
+  // Sólo para comprobar tipos (npm run typecheck) y para que esbuild resuelva los alias y el JSX de React.
+  // `~/` es MorphiqPOS. `@/` es Liquid Animations (experimento 002): su kit de vidrio se importa, no se edita,
+  // y sus archivos se importan entre sí con `@/`, así que aquí significa lo mismo que allá.
+  "include": ["src/**/*.ts", "src/**/*.tsx", "../liquid/src/raw.d.ts"],
+  "compilerOptions": {
+    "target": "ES2022",
+    "jsx": "react-jsx",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "paths": { "~/*": ["./src/*"], "@/*": ["../liquid/src/*"] },
+    "types": [],
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noFallthroughCasesInSwitch": true
+  }
+}

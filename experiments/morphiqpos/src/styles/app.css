@@ -1,0 +1,1821 @@
+@import 'tailwindcss';
+
+/* MorphiqPOS. Tailwind CSS v4 (lo compila scripts/build.mjs → /morphiqpos/css/app.css).
+   Los valores de diseño NO están aquí: salen de src/tokens.ts como variables `--a-*` que app.tsx inyecta
+   antes de montar React. Esta hoja sólo dice qué hace cada material con esos valores.
+   El kit Liquid Glass (experimento 002) se importa: sus clases se leen de su carpeta. */
+@source '../../../liquid/src/components/liquid-glass/**/*.{ts,tsx}';
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@theme {
+  --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Los nombres que el kit de vidrio espera (los de Liquid Animations), con los valores del POS. */
+:root {
+  --background: var(--a-papel);
+  --foreground: var(--a-tinta);
+  --muted: var(--a-cristal-hundido);
+  --muted-foreground: var(--a-tinta-suave);
+  --faint: var(--a-tinta-tenue);
+  --border: var(--a-raya);
+  --border-strong: var(--a-raya);
+  --stage: var(--a-papel);
+  --surface: var(--a-solido);
+  --brand: var(--a-acento);
+  --ring: var(--a-anillo);
+  --ok: var(--a-bien);
+  --danger: var(--a-mal);
+  --glass-surface: var(--a-papel);
+  interpolate-size: allow-keywords;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-surface: var(--surface);
+  --color-ring: var(--ring);
+  --color-papel: var(--a-papel);
+  --color-tinta: var(--a-tinta);
+  --color-suave: var(--a-tinta-suave);
+  --color-tenue: var(--a-tinta-tenue);
+  --color-acento: var(--a-acento);
+  --color-acento-tinta: var(--a-acento-tinta);
+  --color-raya: var(--a-raya);
+  --color-hundido: var(--a-cristal-hundido);
+  --color-solido: var(--a-solido);
+  --color-solido-tinta: var(--a-solido-tinta);
+  /* `text-bien`, `text-alerta` y `text-mal` son para letras: llevan el tono hondo (`-texto`), que llega a 4.5:1.
+     Lo que no es texto (ícono, barra, punto) usa el crudo con `var(--a-bien)` y compañía. */
+  --color-bien: var(--a-bien-texto);
+  --color-alerta: var(--a-alerta-texto);
+  --color-mal: var(--a-mal-texto);
+  --radius-tarjeta: var(--a-r-tarjeta);
+  --radius-ficha: var(--a-r-ficha);
+  --radius-control: var(--a-r-control);
+}
+
+@layer base {
+  html {
+    background: var(--a-papel);
+    scroll-padding-bottom: 7rem;
+    /* Sin rebote elástico al llegar al tope o al fondo: el rebote desplaza la página (y el fondo fijo con
+       ella) y deja ver lo que hay detrás. Los bordes del fondo (.a-fondo-borde) son la red por si aun así rebota. */
+    overscroll-behavior: none;
+  }
+  /* Ninguna barra de desplazamiento nativa en el POS: la página, las listas, las hojas, los menús y el panel se
+     desplazan igual (rueda, dedo, teclado), pero sin la barra del sistema, que aparecía y desaparecía al crecer la
+     comanda y comía ancho. Lo que se desplaza dentro de una tarjeta avisa que hay más con sus bordes (.a-desliza). */
+  * {
+    scrollbar-width: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+  }
+  body {
+    min-height: 100dvh;
+    /* La malla del fondo en CSS, fija a la ventana (la publica fondo.tsx). Queda debajo de .a-fondo y no se ve;
+       está para la foto de la página que toma el vidrio del kit (ver .a-fondo). */
+    background: var(--a-malla, var(--a-papel));
+    background-attachment: fixed;
+    color: var(--a-tinta);
+    font-family: var(--font-sans);
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--a-acento) 38%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--a-anillo);
+    outline-offset: 2px;
+  }
+  main:focus {
+    outline: none;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  button,
+  a,
+  [role='button'],
+  [role='slider'],
+  [role='switch'],
+  [role='radio'] {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+}
+
+/* ── Fondo: la malla de gradiente, fija detrás de todo ───────────────────── */
+/* El fondo vivo. Va fuera de las fotos de la página del kit (`data-glass-skip`): el kit pinta lo fijo AL FINAL,
+   encima de todo, así que el vidrio refractaba la malla pura en lugar de las tarjetas (en oscuro, un naranja
+   encendido al abrir cada menú). En la foto queda en su lugar la malla CSS fija de <body>, debajo de todo.
+   Medido: el fondo fijo de la raíz no repinta al desplazar (Chrome lo compone aparte). */
+.a-fondo {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--a-papel);
+  /* Recorta a la ventana por los lados y deja salir por arriba y por abajo las bandas de .a-fondo-borde. */
+  overflow: visible;
+  clip-path: inset(-60vh 0);
+}
+/* Red de seguridad: si el navegador rebota igual, lo que asoma por encima y por debajo del fondo fijo es el
+   color de su borde (no el papel). Los colores los pone fondo.tsx; se funden con la paleta. */
+.a-fondo-borde {
+  position: absolute;
+  inset-inline: 0;
+  height: 60vh;
+  transition: background-color var(--a-t-fundir) ease;
+}
+.a-fondo-borde[data-lado='arriba'] {
+  bottom: 100%;
+  background-color: var(--a-borde-arriba, var(--a-papel));
+}
+.a-fondo-borde[data-lado='abajo'] {
+  top: 100%;
+  background-color: var(--a-borde-abajo, var(--a-papel));
+}
+.a-fondo-lienzo {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* La versión ligera: degradados radiales en una capa más grande que la ventana. Si se eligió a mano,
+   deriva despacio; si la página llegó aquí por lenta, se queda quieta (sólo se funde al cambiar). */
+.a-fondo-css {
+  position: absolute;
+  inset: -12%;
+  animation:
+    a-aparece var(--a-t-capa, var(--a-t-fundir)) ease both,
+    a-deriva 52s ease-in-out infinite alternate;
+}
+/* La paleta de un momento (o de otra pantalla) llega desde donde pasó: la capa nueva crece desde ese punto con un
+   borde ancho y difuso (una máscara radial cuyo radio se anima), rápido al principio y suave al final. */
+@property --a-frente-r {
+  syntax: '<length-percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+.a-fondo-css[data-frente] {
+  --a-frente: radial-gradient(circle at var(--a-frente-x, 50%) var(--a-frente-y, 50%), #000 var(--a-frente-r), transparent calc(var(--a-frente-r) + 26%));
+  -webkit-mask-image: var(--a-frente);
+  mask-image: var(--a-frente);
+  animation:
+    a-frente var(--a-t-capa, var(--a-t-fundir)) cubic-bezier(0.23, 1, 0.32, 1) both,
+    a-deriva 52s ease-in-out infinite alternate;
+}
+@keyframes a-frente {
+  from {
+    --a-frente-r: -26%;
+  }
+  to {
+    --a-frente-r: 150%;
+  }
+}
+@keyframes a-deriva {
+  to {
+    transform: translate3d(3%, -2.5%, 0) scale(1.08);
+  }
+}
+/* Grano fino sobre el gradiente: quita el bandeo y le da cuerpo. No lo ve la foto del vidrio (ni hace falta). */
+.a-fondo-grano {
+  position: absolute;
+  inset: 0;
+  opacity: var(--a-grano);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0' intercept='1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+  mix-blend-mode: overlay;
+}
+/* «Grano»: el grano es parte del estilo, se marca más. */
+[data-fondo-estilo='grano'] .a-fondo-grano {
+  opacity: calc(var(--a-grano) * var(--a-grano-fuerte, 2.6));
+}
+/* El pulso del fondo CSS: un resplandor del color de la paleta que crece desde su punto y se apaga. */
+.a-fondo-pulso {
+  position: absolute;
+  inset: 0;
+  /* Crece desde donde cae la luz, no desde el centro de la capa (si no, el destello se corre). */
+  transform-origin: var(--a-pulso-x, 50%) var(--a-pulso-y, 55%);
+  opacity: 0;
+  pointer-events: none;
+  /* El color: el del significado (--a-pulso-c) o la luz de la paleta. El centro va más tenue que el anillo de
+     alrededor: ahí está lo que se tocó, con su texto. --a-pulso-r: hasta dónde llega (un susurro, poco). */
+  background: radial-gradient(
+    circle at var(--a-pulso-x, 50%) var(--a-pulso-y, 55%),
+    color-mix(in srgb, var(--a-pulso-c, var(--a-pulso-luz, #fff)) calc(var(--a-pulso-f, 1) * 30%), transparent) 0%,
+    color-mix(in srgb, var(--a-pulso-c, var(--a-pulso-luz, #fff)) calc(var(--a-pulso-f, 1) * 75%), transparent) calc(var(--a-pulso-r, 46%) * 0.22),
+    color-mix(in srgb, var(--a-pulso-c, var(--a-pulso-luz, #fff)) calc(var(--a-pulso-f, 1) * 30%), transparent) calc(var(--a-pulso-r, 46%) * 0.5),
+    transparent var(--a-pulso-r, 46%)
+  );
+}
+.a-fondo-pulso[data-vivo] {
+  animation: a-fondo-pulso var(--a-pulso-t, var(--a-t-pulso-fondo, 1600ms)) cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes a-fondo-pulso {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+
+/* ── Marco ───────────────────────────────────────────────────────────────── */
+.a-app {
+  position: relative;
+  z-index: 1;
+  /* Contiene el margen de arriba del encabezado: si se escapara por el cuerpo, la página mediría la pantalla
+     más ese margen y toda pantalla se desplazaría 38 px aunque cupiera (ronda 4). */
+  display: flow-root;
+  /* El lienzo del vidrio de un botón pegado al borde (el engrane) se asoma 1 px: sin esto, en el teléfono toda la
+     página se desplazaba de lado ese pixel. `clip` no crea zona de desplazamiento (lo pegajoso sigue pegado). */
+  overflow-x: clip;
+  min-height: 100dvh;
+}
+/* Abajo se reserva el sitio de la cápsula flotante (con la barra de lado no hace falta: partes/nav.css). */
+.a-principal {
+  padding-bottom: 9rem;
+}
+/* En pantallas bajas el marco se aprieta: el encabezado sube y abajo se reserva sólo lo que ocupa la barra
+   flotante y un respiro. Así una pantalla que cabe (Cobrar, Corte) no se desplaza por el marco (ronda 4). */
+@media (min-width: 1024px) and (max-height: 920px) {
+  .a-principal {
+    padding-bottom: 6rem;
+  }
+}
+@media (min-width: 1024px) and (max-height: 820px) {
+  .a-marco-cab {
+    margin-top: calc(1rem + env(safe-area-inset-top, 0px));
+  }
+}
+/* Instalada (o con la pantalla a sangre), el contenido llega a los bordes del aparato: la muesca de un lado en
+   horizontal, la barra de estado arriba y la del gesto de inicio abajo quedan fuera con `safe-area-inset`. */
+.a-columna {
+  width: 100%;
+  max-width: 1360px;
+  margin-inline: auto;
+  padding-left: max(clamp(16px, 3.2vw, 44px), env(safe-area-inset-left, 0px));
+  padding-right: max(clamp(16px, 3.2vw, 44px), env(safe-area-inset-right, 0px));
+}
+
+/* ── Cristal lechoso: la tarjeta ─────────────────────────────────────────── */
+/* Sin backdrop-filter a propósito: detrás de una tarjeta sólo hay gradiente, y desenfocar un gradiente
+   suave no cambia lo que se ve pero obliga a recalcular cada tarjeta en cada cuadro de la malla
+   (medido: es, con mucho, lo más caro de la página). Sólo lo que flota sobre contenido desenfoca. */
+.a-cristal {
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--a-r-tarjeta);
+  /* Ronda 2: el alfa sale de `--a-transparencia` (por defecto 0.4: igual que antes, 0.6 en claro y 0.56 en oscuro) y la
+     luz de arriba pasa de línea pareja a destello (partes/materiales.css, `--a-m-brillo-linea`). Los bordes de
+     gradiente, el relleno, el desenfoque y la compensación de tinta también viven allí. */
+  background: rgb(var(--a-mat-cristal-rgb, 255 255 255) / max(0.04, calc(1 - var(--a-transparencia, 0.4) * var(--a-mat-cristal-pend, 1))));
+  box-shadow:
+    var(--a-sombra-tarjeta),
+    inset 0 0 0 1px var(--a-filo),
+    var(--a-m-brillo-linea, inset 0 1.5px 0 0 var(--a-brillo)),
+    var(--a-m-borde-sombra, 0 0 #0000);
+}
+.a-cristal[data-talla='ficha'] {
+  border-radius: var(--a-r-ficha);
+}
+/* Sólido: la ficha blanca (clara) o ahumada densa (oscura) de las retículas tipo mosaico. */
+.a-cristal[data-material='solido'] {
+  background: var(--a-cristal-fuerte);
+}
+
+/* Lo que flota encima de la página (barra, hoja, tarjeta despegada): más denso y con más sombra. */
+.a-flotante {
+  background: var(--a-cristal-fuerte);
+  -webkit-backdrop-filter: blur(var(--a-blur-flotante)) saturate(var(--a-sat-cristal));
+  backdrop-filter: blur(var(--a-blur-flotante)) saturate(var(--a-sat-cristal));
+  box-shadow:
+    var(--a-sombra-flotante),
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 0 var(--a-brillo);
+}
+
+/* Lo que va a ser vidrio del kit espera con un aspecto parecido al suyo (claro, poco lechoso), para que
+   el relevo no salte cuando el vidrio se enciende. Si el vidrio nunca llega, se queda así. */
+.a-flotante[data-vidrio] {
+  background: color-mix(in srgb, var(--a-cristal-fuerte) 42%, transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(var(--a-sat-cristal));
+  backdrop-filter: blur(10px) saturate(var(--a-sat-cristal));
+}
+
+/* Hundido: el carril de un control, un pozo. La luz viene de arriba: sombra adentro arriba, brillo abajo. */
+.a-hundido {
+  background: var(--a-cristal-hundido);
+  box-shadow:
+    inset 0 1px 2px rgb(var(--a-sombra) / 0.12),
+    inset 0 -1px 0 var(--a-filo);
+}
+
+/* ── Texto ───────────────────────────────────────────────────────────────── */
+.a-cifra {
+  font-weight: var(--a-cifra-peso, 250);
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'ss01', 'cv11';
+}
+.a-etiqueta {
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  font-weight: 450;
+  color: var(--a-tinta-suave);
+}
+
+/* ── Entradas: desde el desenfoque, con resorte, escalonadas (--i es el orden) ── */
+/* El desenfoque de entrada cuenta como «desenfoque real»: el modo Auto lo apaga desde el ahorro 2. */
+html:is([data-ahorro='2'], [data-ahorro='3'], [data-ahorro='4']) {
+  --a-mov-blur: 0px;
+}
+@keyframes a-entra {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--a-mov-dist), 0) scale(var(--a-mov-escala));
+    filter: blur(var(--a-mov-blur));
+  }
+}
+@keyframes a-sale {
+  to {
+    opacity: 0;
+    transform: scale(0.985);
+    filter: blur(calc(var(--a-mov-blur) * 0.5));
+  }
+}
+@keyframes a-aparece {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes a-se-va {
+  to {
+    opacity: 0;
+  }
+}
+:root {
+  /* Cuándo aterriza lo que entra en el orden --i, y cuándo empieza lo que va después (cifras, gráficas). */
+  --a-entra-base: 40ms;
+}
+[data-primera] {
+  --a-entra-base: var(--a-t-revelarTarjetas);
+}
+.a-hueco {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  /* El escalonado tiene tope: lo que va después del lugar 14 llega junto, no cada vez más tarde. */
+  --a-llega: calc(var(--a-entra-base) + min(var(--i, 0), 14) * var(--a-mov-escalon));
+}
+.a-entra {
+  animation: a-entra var(--a-resorte-suave-ms) var(--a-resorte-suave) backwards;
+  animation-delay: var(--a-llega, calc(var(--a-entra-base) + min(var(--i, 0), 14) * var(--a-mov-escalon)));
+}
+/* El esqueleto de la primera carga: la silueta de cada tarjeta sobre el papel, que se va cuando su tarjeta llega. */
+[data-primera] .a-hueco[data-silueta]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--a-r-tarjeta);
+  background: rgb(255 255 255 / 0.5);
+  box-shadow: inset 0 0 0 1px var(--a-raya);
+  animation: a-se-va 420ms ease both;
+  animation-delay: var(--a-llega);
+  pointer-events: none;
+}
+[data-theme='dark'][data-primera] .a-hueco[data-silueta]::before {
+  background: rgb(255 240 225 / 0.04);
+}
+/* La pantalla que se va: rápido y sin rebote (las salidas son más cortas que las entradas). */
+[data-saliendo] .a-entra {
+  animation: a-sale var(--a-t-salida) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 10ms);
+}
+/* La tarjeta que se tocó para entrar a su pantalla (las puertas de Inicio, `data-abre` en site/router.tsx) no se va
+   con las demás: se abre hacia ella. Las otras se alejan; ésta viene. */
+[data-saliendo] .a-entra[data-se-abre] {
+  position: relative;
+  z-index: 1;
+  animation: a-se-abre var(--a-t-salida) var(--ease-out) both;
+  animation-delay: 0ms;
+}
+@keyframes a-se-abre {
+  to {
+    opacity: 0;
+    transform: translate3d(var(--a-abre-x, 0), var(--a-abre-y, 0), 0) scale(1.06);
+  }
+}
+[data-movimiento='calma'] .a-entra {
+  animation: a-aparece 220ms ease backwards;
+  animation-delay: 0ms;
+}
+[data-movimiento='calma'][data-saliendo] .a-entra {
+  animation: none;
+}
+
+/* ── Un vidrio se ve final desde el primer cuadro (ui/vidrio-listo.ts) ──────
+   Mientras su vidrio no dibuja, la pieza no se ve; la tarjeta que entra espera en el primer cuadro de su entrada. */
+[data-vidrio-espera] {
+  opacity: 0;
+}
+:root .a-entra[data-vidrio-espera] {
+  animation-play-state: paused;
+}
+
+/* ── Gráficas ────────────────────────────────────────────────────────────── */
+/* Lo que aún no pasa (pronóstico): rayado. */
+.a-rayado {
+  background-image: repeating-linear-gradient(-45deg, var(--a-rayado, currentColor) 0 1.5px, transparent 1.5px 5px);
+}
+
+/* ── La tarjeta que se despega y flota sola sobre el gradiente ───────────── */
+.a-hueco[data-despegable] {
+  transition:
+    transform var(--a-resorte-flotar-ms) var(--a-resorte-flotar),
+    opacity 320ms var(--ease-out),
+    filter 320ms var(--ease-out);
+}
+.a-hueco[data-flota] {
+  z-index: 60;
+  transform: translate3d(var(--hx, 0), var(--hy, 0), 0) scale(var(--hs, 1)) rotate(calc(-3deg * var(--a-mov-flota)));
+}
+@keyframes a-flotar {
+  to {
+    translate: 0 calc(-9px * var(--a-mov-flota));
+    rotate: calc(1.4deg * var(--a-mov-flota));
+  }
+}
+.a-hueco[data-flota] {
+  animation: a-flotar 5.6s ease-in-out 1.1s infinite alternate;
+}
+.a-hueco[data-flota] > .a-cristal {
+  background: var(--a-cristal-fuerte);
+  box-shadow:
+    var(--a-sombra-flotante),
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 0 var(--a-brillo);
+}
+/* Lo demás se hace a un lado: se desenfoca y se apaga, sin moverse de su sitio. */
+[data-heroe] :is(.a-hueco, .a-suelta):not([data-flota]),
+[data-heroe] .a-barra-flotante {
+  opacity: 0;
+  filter: blur(calc(var(--a-mov-blur) * 0.7));
+  pointer-events: none;
+  transition:
+    opacity 300ms var(--ease-out),
+    filter 300ms var(--ease-out);
+}
+.a-suelta {
+  transition:
+    opacity 420ms var(--ease-out),
+    filter 420ms var(--ease-out);
+}
+.a-heroe-pie {
+  position: fixed;
+  inset-inline: 0;
+  bottom: calc(clamp(20px, 5vh, 56px) + env(safe-area-inset-bottom, 0px));
+  z-index: 61;
+  text-align: center;
+  animation: a-entra var(--a-resorte-suave-ms) var(--a-resorte-suave) backwards;
+  animation-delay: 260ms;
+}
+[data-movimiento='calma'] .a-hueco[data-despegable] {
+  transition:
+    opacity 200ms ease,
+    transform 0ms;
+}
+
+/* ── La marca de la parada elegida (la cápsula de Piezas y la navegación: partes/nav.css) ── */
+.a-barra-marca {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  border-radius: 999px;
+  background: var(--a-tinta);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    0 6px 14px -6px rgb(var(--a-sombra) / 0.5);
+  transition:
+    transform var(--a-resorte-vivo-ms) var(--a-resorte-vivo),
+    width var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+}
+[data-movimiento='calma'] .a-barra-marca {
+  transition: none;
+}
+
+/* ── Matriz de puntos ────────────────────────────────────────────────────── */
+.a-matriz circle {
+  transition: opacity 140ms linear;
+}
+
+/* ── La marca (ui/logo.tsx): los vectores tal cual; la pintura del tema; el nombre en texto si falta un archivo ── */
+.a-logo-par {
+  display: inline-flex;
+  align-items: flex-start;
+}
+.a-logo {
+  display: block;
+  flex-shrink: 0;
+  max-width: none;
+  user-select: none;
+  transition: opacity 220ms var(--ease-out);
+}
+.a-logo[data-cargando] {
+  opacity: 0;
+}
+[data-theme='light'] .a-logo-pintura[data-pintura='oscura'],
+[data-theme='dark'] .a-logo-pintura[data-pintura='clara'] {
+  display: none;
+}
+/* El nombre se puede fundir y dejar sólo el símbolo, que es su «m»: así viaja el logo entre la entrada y la barra
+   plegada. El corte cae en el hueco que hay entre los dos. */
+@property --a-logo-nombre {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+[data-sin-nombre] .a-logo[data-composicion='full'] {
+  mask-image: linear-gradient(90deg, #000 19.1%, rgb(0 0 0 / var(--a-logo-nombre)) 19.1%);
+}
+.a-logo-texto {
+  display: inline-flex;
+  align-items: center;
+  height: var(--a-logo-alto);
+  font-size: calc(var(--a-logo-alto) * 0.6);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+  color: var(--a-tinta);
+}
+[data-movimiento='calma'] .a-logo {
+  transition: none;
+}
+
+/* Geist Mono es la letra del ticket. La entrada conserva la suya: con ella van los PIN de prueba. */
+.a-puerta {
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+/* ── La carga (index.html → #arranque; sale con site/carga.ts) ───────────────────────────────────────────────
+   El degradado de la marca, desde el primer cuadro, y al centro el ícono de la app que se arma (`data-carga='viva'`:
+   la primera vez, con la puerta cerrada) o el logo quieto. Cubre la espera del JS y luego se vuelve la entrada. Va
+   antes que los tokens (que llegan con el JS), así que no lee variables del tema.
+   Son los cinco focos del ícono oficial, a lo largo y ancho de la ventana: claro, magenta, rosa y violeta en las
+   esquinas y lila al centro, sobre #9a5cff. El mismo está en standalone/sw.js («Sin internet»). */
+.a-arranque {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+.a-arranque > * {
+  grid-area: 1 / 1;
+}
+.a-arranque-luz {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(76.2% 76.2% at 52.7% 50.8%, rgb(177 144 255 / 0.45), rgb(177 144 255 / 0.376) 20%, rgb(177 144 255 / 0.219) 40%, rgb(177 144 255 / 0.089) 60%, rgb(177 144 255 / 0.018) 85%, rgb(177 144 255 / 0)),
+    radial-gradient(117.2% 117.2% at 2.9% 98.6%, rgb(122 60 240 / 0.95), rgb(122 60 240 / 0.794) 20%, rgb(122 60 240 / 0.462) 40%, rgb(122 60 240 / 0.188) 60%, rgb(122 60 240 / 0.037) 85%, rgb(122 60 240 / 0)),
+    radial-gradient(126% 126% at 96.7% 98.6%, rgb(255 143 207 / 0.92), rgb(255 143 207 / 0.769) 20%, rgb(255 143 207 / 0.447) 40%, rgb(255 143 207 / 0.182) 60%, rgb(255 143 207 / 0.036) 85%, rgb(255 143 207 / 0)),
+    radial-gradient(111.3% 111.3% at 98.6% 7.8%, rgb(224 82 217 / 0.9), rgb(224 82 217 / 0.752) 20%, rgb(224 82 217 / 0.437) 40%, rgb(224 82 217 / 0.178) 60%, rgb(224 82 217 / 0.035) 85%, rgb(224 82 217 / 0)),
+    radial-gradient(111.3% 111.3% at 6.8% 4.9%, rgb(249 242 255 / 0.95), rgb(249 242 255 / 0.794) 20%, rgb(249 242 255 / 0.462) 40%, rgb(249 242 255 / 0.188) 60%, rgb(249 242 255 / 0.037) 85%, rgb(249 242 255 / 0)),
+    #9a5cff;
+}
+/* El ícono, con su sombra (el archivo no la trae). Aparece cuando ya llegó. */
+.a-arranque-icono {
+  position: relative;
+  display: none;
+  width: min(44vw, 40vh, 232px);
+  aspect-ratio: 1;
+  opacity: 0;
+  transform: scale(0.95);
+  transition:
+    opacity 240ms ease,
+    transform 560ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.a-arranque-icono::before {
+  content: '';
+  position: absolute;
+  inset: 3%;
+  border-radius: 30%;
+  box-shadow:
+    0 20px 56px rgb(52 12 120 / 0.36),
+    0 5px 14px rgb(52 12 120 / 0.18);
+}
+.a-arranque-icono[data-listo] {
+  opacity: 1;
+  transform: none;
+}
+.a-arranque-icono img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* El logo quieto. Aparece con un retraso corto: si todo carga de inmediato, no parpadea. */
+.a-arranque-logo,
+.a-arranque-nombre {
+  position: relative;
+  user-select: none;
+  animation: a-aparece 320ms ease 120ms both;
+}
+.a-arranque-logo {
+  width: min(60vw, 46vh, 300px);
+  height: auto;
+}
+[data-carga='viva'] .a-arranque-icono {
+  display: block;
+}
+[data-carga='viva'] .a-arranque-logo,
+.a-arranque[data-sin-logo] .a-arranque-logo {
+  display: none;
+}
+/* Sin el archivo del logo (o si el build no lo encontró y quitó la imagen): el nombre en texto. */
+.a-arranque-nombre {
+  display: none;
+  color: #fff;
+  font-size: clamp(1.75rem, 4.4vw, 2.5rem);
+  font-weight: 300;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+:not([data-carga='viva']) > body > :is(.a-arranque[data-sin-logo], .a-arranque:not(:has(.a-arranque-logo))) .a-arranque-nombre {
+  display: block;
+}
+/* Se va con un fundido… */
+.a-arranque[data-sale] {
+  opacity: 0;
+  transition: opacity 320ms ease;
+}
+/* …o vuelve al teclado: el degradado se recoge ahí y deja la luz de siempre. Va debajo de la entrada (z 60). */
+.a-arranque[data-vuela] {
+  z-index: 30;
+}
+@property --a-arranque-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.a-arranque[data-vuela] .a-arranque-luz {
+  mask-image: radial-gradient(
+    circle at var(--a-arranque-x) var(--a-arranque-y),
+    #000 calc(var(--a-arranque-r) * 0.32),
+    rgb(0 0 0 / 0.78) calc(var(--a-arranque-r) * 0.48),
+    rgb(0 0 0 / 0.36) calc(var(--a-arranque-r) * 0.68),
+    rgb(0 0 0 / 0.1) calc(var(--a-arranque-r) * 0.86),
+    transparent var(--a-arranque-r)
+  );
+}
+.a-arranque[data-vuela] .a-arranque-icono {
+  transition: none;
+}
+
+/* ── Lo que flota: la hoja de ajustes, las muestras ──────────────────────── */
+@keyframes a-hoja {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.97);
+  }
+}
+.a-hoja {
+  transform-origin: 100% 0;
+  animation: a-hoja 260ms var(--ease-out);
+}
+[data-movimiento='calma'] .a-hoja {
+  animation: a-aparece 160ms ease;
+}
+.a-muestra {
+  animation: a-deriva 26s ease-in-out infinite alternate;
+}
+[data-ligero='auto'] .a-fondo-css,
+[data-movimiento='calma'] .a-fondo-css {
+  animation: a-aparece var(--a-t-capa, var(--a-t-fundir)) ease both;
+}
+[data-movimiento='calma'] .a-muestra {
+  animation: none;
+}
+/* Las muestras de paleta (galería y ajustes): la elegida lleva contorno de tinta; el foco de teclado
+   lo cambia al anillo, para que se note dónde está aunque caiga sobre la elegida. */
+.a-muestra-paleta:focus-visible {
+  outline: 2px solid var(--a-anillo);
+}
+/* La muestra chica mide 36: su blanco llega a 44 sin tocar a la vecina (van a 10 px). */
+.a-muestra-paleta::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-muestra-paleta:not([aria-pressed='true'], [aria-checked='true']):hover {
+    outline: 1.5px solid color-mix(in srgb, var(--a-tinta) 28%, transparent);
+  }
+}
+
+/* El segmentado del kit, sobre cristal: su carril es un pozo lechoso en vez del gris plano. */
+.a-segmentado {
+  background: var(--a-cristal-hundido);
+  box-shadow:
+    inset 0 1px 2px rgb(var(--a-sombra) / 0.1),
+    inset 0 -1px 0 var(--a-filo);
+}
+/* El segmentado del kit pinta la opción sin elegir en gris neutro (≈4.3:1 en claro): aquí va en la tinta suave
+   (≥ 4.7:1 sobre las tarjetas y ≥ 6:1 en el panel) y se oscurece a la tinta al pasar el puntero. */
+.a-segmentado [role='radio']:not([aria-checked='true']) {
+  color: var(--a-tinta-suave);
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-segmentado [role='radio']:not([aria-checked='true']):hover {
+    color: var(--a-tinta);
+  }
+}
+
+/* Hueso: lo que aún no llega. Late despacio; en calma se queda quieto. */
+@keyframes a-late {
+  50% {
+    opacity: 0.45;
+  }
+}
+.a-hueso {
+  display: block;
+  border-radius: var(--a-r-chico);
+  background: color-mix(in srgb, var(--a-tinta) 11%, transparent);
+  animation: a-late 1.6s ease-in-out infinite;
+}
+[data-movimiento='calma'] .a-hueso {
+  animation: none;
+}
+
+/* ── Hoja: diálogo modal ─────────────────────────────────────────────────── */
+/* Centrada en pantallas anchas (o panel a la derecha con data-lado); en el teléfono sube desde abajo.
+   Entra y sale con transiciones (no keyframes): `allow-discrete` deja animar también la salida. */
+html:has(.a-dialogo[open]) {
+  overflow: hidden;
+}
+.a-dialogo {
+  position: fixed;
+  inset: 0;
+  width: min(100% - 32px, 31rem);
+  max-width: none;
+  height: fit-content;
+  max-height: min(100dvh - 48px, 46rem);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--a-r-tarjeta);
+  overflow: visible;
+  color: var(--a-tinta);
+  background: transparent;
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(0.97);
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out),
+    overlay 180ms allow-discrete,
+    display 180ms allow-discrete;
+}
+.a-dialogo[open] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 240ms var(--ease-out),
+    transform var(--a-resorte-suave-ms) var(--a-resorte-suave),
+    overlay 240ms allow-discrete,
+    display 240ms allow-discrete;
+}
+@starting-style {
+  .a-dialogo[open] {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.97);
+  }
+}
+.a-dialogo::backdrop {
+  background: rgb(var(--a-sombra) / 0);
+  -webkit-backdrop-filter: blur(0);
+  backdrop-filter: blur(0);
+  transition:
+    background-color 240ms var(--ease-out),
+    backdrop-filter 240ms var(--ease-out),
+    overlay 240ms allow-discrete,
+    display 240ms allow-discrete;
+}
+.a-dialogo[open]::backdrop {
+  background: rgb(var(--a-sombra) / 0.28);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+@starting-style {
+  .a-dialogo[open]::backdrop {
+    background: rgb(var(--a-sombra) / 0);
+    -webkit-backdrop-filter: blur(0);
+    backdrop-filter: blur(0);
+  }
+}
+.a-dialogo-caja {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+  border-radius: inherit;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--a-solido) 90%, transparent);
+  -webkit-backdrop-filter: blur(var(--a-blur-flotante)) saturate(var(--a-sat-cristal));
+  backdrop-filter: blur(var(--a-blur-flotante)) saturate(var(--a-sat-cristal));
+  box-shadow:
+    var(--a-sombra-flotante),
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 0 var(--a-brillo);
+}
+@media (min-width: 640px) {
+  .a-dialogo[data-lado='derecha'] {
+    width: min(100% - 24px, 27rem);
+    height: auto;
+    max-height: none;
+    margin: 12px 12px 12px auto;
+    transform: translate3d(36px, 0, 0);
+  }
+  .a-dialogo[data-lado='derecha'][open] {
+    transform: none;
+  }
+  @starting-style {
+    .a-dialogo[data-lado='derecha'][open] {
+      transform: translate3d(36px, 0, 0);
+    }
+  }
+  .a-dialogo[data-lado='derecha'] .a-dialogo-caja {
+    height: 100%;
+    max-height: none;
+  }
+}
+@media (max-width: 639.98px) {
+  .a-dialogo {
+    width: 100%;
+    max-height: calc(100dvh - 28px - env(safe-area-inset-top, 0px));
+    margin: auto 0 0;
+    border-radius: var(--a-r-tarjeta) var(--a-r-tarjeta) 0 0;
+    transform: translate3d(0, 36%, 0);
+  }
+  .a-dialogo[open] {
+    transform: none;
+  }
+  @starting-style {
+    .a-dialogo[open] {
+      transform: translate3d(0, 36%, 0);
+    }
+  }
+  .a-dialogo-caja {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  /* El asa: dice «esto sube desde abajo». */
+  .a-dialogo-caja::before {
+    content: '';
+    flex-shrink: 0;
+    align-self: center;
+    width: 36px;
+    height: 4px;
+    margin-top: 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--a-tinta) 18%, transparent);
+  }
+}
+[data-movimiento='calma'] .a-dialogo {
+  transform: none !important;
+}
+
+/* ── Avisos: la barra suelta una gota de su cristal (ui/aviso.tsx) ───────── */
+.a-avisos {
+  /* Es un popover (capa superior): se le quita lo que el navegador le pone por serlo. */
+  position: fixed;
+  inset: auto;
+  z-index: 60;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  pointer-events: none;
+}
+.a-avisos-pila {
+  --a-avisos-hueco: 12px;
+  --a-avisos-ancho: min(100vw - 24px, 25rem);
+  position: fixed;
+  left: 50%;
+  bottom: var(--a-avisos-suelo, 96px);
+  width: var(--a-avisos-ancho);
+  height: var(--a-avisos-alto, 0px);
+  translate: -50% 0;
+  pointer-events: auto;
+  transition: height var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+}
+/* Una isla del mismo cristal que la barra. Crece desde abajo: su borde de abajo no se mueve. */
+.a-aviso {
+  position: absolute;
+  inset: auto 0 0;
+  margin-inline: auto;
+  width: 100%;
+  /* El rebote al abrirse puede pasar del ancho, pero nunca hasta la orilla de la pantalla. */
+  max-width: calc(100vw - 10px);
+  height: var(--a-aviso-alto, auto);
+  border-radius: 999px;
+  background: var(--a-cristal-fuerte);
+  -webkit-backdrop-filter: blur(var(--a-blur-flotante)) saturate(var(--a-sat-cristal));
+  backdrop-filter: blur(var(--a-blur-flotante)) saturate(var(--a-sat-cristal));
+  box-shadow:
+    var(--a-sombra-flotante),
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 0 var(--a-brillo);
+  translate: 0 var(--a-aviso-y, 0px);
+  scale: var(--a-aviso-escala, 1);
+  transform-origin: 50% 100%;
+  transition:
+    translate var(--a-resorte-vivo-ms) var(--a-resorte-vivo),
+    scale var(--a-resorte-vivo-ms) var(--a-resorte-vivo),
+    opacity 200ms var(--ease-out);
+}
+/* Lo de adentro se recorta a la isla mientras crece; la fila tiene ya su ancho final. */
+.a-aviso-dentro {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.a-aviso-fila {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: var(--a-avisos-ancho);
+  min-height: 52px;
+  padding: 8px 8px 8px 18px;
+  translate: -50% 0;
+  transition:
+    opacity 200ms var(--ease-out),
+    filter 200ms var(--ease-out);
+}
+/* Detrás del de enfrente sólo asoma el cristal; lo que dice se lee al abrir la pila. */
+.a-aviso[data-detras] .a-aviso-fila {
+  opacity: 0;
+}
+
+/* Nace: una gota sube desde el borde de la barra, se despega y se abre en isla. */
+.a-aviso[data-brota] {
+  animation:
+    a-aviso-sube 320ms var(--ease-out) backwards,
+    a-aviso-abre var(--a-resorte-vivo-ms) var(--a-resorte-vivo) 130ms backwards;
+}
+.a-aviso[data-brota] .a-aviso-fila {
+  animation: a-aviso-dice 240ms var(--ease-out) 250ms backwards;
+}
+@keyframes a-aviso-sube {
+  from {
+    transform: translateY(calc(var(--a-avisos-hueco) + 18px)) scale(0.45);
+  }
+}
+@keyframes a-aviso-abre {
+  from {
+    width: 36px;
+    height: 36px;
+  }
+}
+@keyframes a-aviso-dice {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+  }
+}
+/* El cuello: un hilo del mismo cristal entre la gota y la barra, que se adelgaza y se corta. */
+.a-aviso::after {
+  content: '';
+  position: absolute;
+  top: calc(100% - 2px);
+  left: 50%;
+  width: 18px;
+  height: calc(var(--a-avisos-hueco) + 6px);
+  translate: -50% 0;
+  background: var(--a-cristal-fuerte);
+  -webkit-mask:
+    radial-gradient(circle at 0 50%, #0000 7px, #000 7.5px) 0 0 / 50% 100% no-repeat,
+    radial-gradient(circle at 100% 50%, #0000 7px, #000 7.5px) 100% 0 / 50% 100% no-repeat;
+  mask:
+    radial-gradient(circle at 0 50%, #0000 7px, #000 7.5px) 0 0 / 50% 100% no-repeat,
+    radial-gradient(circle at 100% 50%, #0000 7px, #000 7.5px) 100% 0 / 50% 100% no-repeat;
+  opacity: 0;
+  transform-origin: 50% 100%;
+  pointer-events: none;
+}
+.a-aviso[data-brota]::after {
+  animation: a-aviso-cuello 360ms var(--ease-out);
+}
+@keyframes a-aviso-cuello {
+  0% {
+    opacity: 1;
+    transform: scale(0.7, 0.3);
+  }
+  38% {
+    opacity: 1;
+    transform: scale(1, 1);
+  }
+  72% {
+    opacity: 1;
+    transform: scale(0.12, 1.05);
+  }
+  86%,
+  100% {
+    opacity: 0;
+    transform: scale(0, 1);
+  }
+}
+
+/* Se va: el de enfrente se cierra en gota y vuelve a caer en la barra; los de atrás se funden. */
+.a-aviso[data-sale] {
+  pointer-events: none;
+}
+.a-aviso[data-sale] .a-aviso-fila {
+  opacity: 0;
+  transition-duration: 110ms;
+}
+.a-aviso[data-sale][data-k='0'] {
+  animation:
+    a-aviso-cierra 200ms var(--ease-in-out) forwards,
+    a-aviso-baja 150ms var(--ease-in-out) 140ms forwards;
+}
+.a-aviso[data-sale]:not([data-k='0']) {
+  opacity: 0;
+  scale: calc(var(--a-aviso-escala, 1) * 0.96);
+}
+@keyframes a-aviso-cierra {
+  to {
+    width: 36px;
+    height: 36px;
+  }
+}
+@keyframes a-aviso-baja {
+  to {
+    opacity: 0;
+    transform: translateY(calc(var(--a-avisos-hueco) + 18px)) scale(0.45);
+  }
+}
+
+/* La barra se estira hacia la gota al soltarla y se encoge un poco al tragársela. */
+.a-barra-flotante[data-suelta],
+.a-barra-flotante[data-traga] {
+  transform-origin: 50% 100%;
+}
+.a-barra-flotante[data-suelta] {
+  animation: a-barra-suelta 520ms var(--ease-out);
+}
+.a-barra-flotante[data-traga] {
+  animation: a-barra-traga 340ms var(--ease-out);
+}
+@keyframes a-barra-suelta {
+  24% {
+    transform: scale(0.994, 1.05);
+  }
+  52% {
+    transform: scale(1.003, 0.986);
+  }
+  78% {
+    transform: scale(0.999, 1.004);
+  }
+}
+@keyframes a-barra-traga {
+  40% {
+    transform: scale(1.006, 0.976);
+  }
+}
+
+/* «Calma»: los avisos aparecen y se van fundiéndose; la pila no viaja y la barra no se mueve. */
+.a-aviso[data-aparece] {
+  animation: a-aviso-dice 200ms ease backwards;
+}
+[data-movimiento='calma'] .a-aviso,
+[data-movimiento='calma'] .a-avisos-pila {
+  transition: opacity 200ms ease;
+}
+[data-movimiento='calma'] .a-aviso[data-sale] {
+  animation: none;
+  opacity: 0;
+  scale: var(--a-aviso-escala, 1);
+}
+[data-movimiento='calma'] .a-aviso::after,
+[data-movimiento='calma'] .a-aviso .a-aviso-fila {
+  animation: none;
+}
+[data-movimiento='calma'] .a-barra-flotante {
+  animation: none !important;
+}
+
+/* El icono de un aviso del kit («Llegar») va un poco más abajo, con la primera línea. */
+.a-aviso-icono {
+  align-self: flex-start;
+  margin-top: 3px;
+}
+/* Deshacer: un botón de texto dentro del aviso. 32 px a la vista, 44 al tacto. */
+.a-aviso-accion {
+  position: relative;
+  flex-shrink: 0;
+  height: 32px;
+  padding-inline: 13px;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--a-tinta);
+  background: var(--a-cristal-hundido);
+  box-shadow: inset 0 0 0 1px var(--a-raya);
+  cursor: pointer;
+  transition:
+    transform 140ms var(--ease-out),
+    background-color 160ms var(--ease-out);
+}
+.a-aviso-accion::after,
+.a-aviso-accion-kit::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+/* «Llegar»: la acción del kit (32 px a la vista) gana el mismo blanco de 44 px. */
+.a-aviso-accion-kit {
+  position: relative;
+}
+/* En calma el aviso del kit no crece ni se encoge al llegar o irse (arrancaba a 0.8): sólo se funde. */
+[data-movimiento='calma'] [data-glass-toast] {
+  transition: opacity 150ms ease-out !important;
+}
+[data-movimiento='calma'] [data-glass-toast]:is([data-starting-style], [data-ending-style]) {
+  scale: calc(1 - (1 - var(--glass-toast-open)) * var(--glass-toast-index, var(--toast-index)) * 0.05) !important;
+}
+.a-aviso-accion:active {
+  transform: scale(0.96);
+}
+.a-aviso-cierra {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: var(--a-tinta-suave);
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out);
+}
+.a-aviso-cierra::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-aviso-cierra:hover {
+    background: var(--a-cristal-hundido);
+  }
+  .a-aviso-accion:hover {
+    background: var(--a-cristal-fuerte);
+  }
+}
+
+/* ── La mesa como objeto: vive en partes/mesas.css (estados, leyenda, transiciones y ficha). ── */
+
+/* ── Zonas que se desplazan dentro de una tarjeta, hoja, menú o panel ────────
+   Sin barra: el borde por donde queda algo se desvanece, y el renglón que sigue asoma a medias. Los velos los mide
+   `ui/desliza.ts` con cada desplazamiento y cada cambio de contenido: arriba crece en los primeros 3 rem desplazados
+   y abajo se va en los últimos 3. No van con `animation-timeline` porque la entrada de las tarjetas anima a sus
+   hijos directos y les pisaba la animación (la comanda se quedaba sin velo), y así también los ve Safari antes
+   del 26. Las variables no se heredan: medir no recalcula los renglones. */
+@property --a-desliza-arriba {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --a-desliza-abajo {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.a-desliza {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--a-desliza-arriba), #000 calc(100% - var(--a-desliza-abajo)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--a-desliza-arriba), #000 calc(100% - var(--a-desliza-abajo)), transparent);
+}
+
+/* Lo mismo de lado, para las filas que se desplazan (pestañas de la carta, secciones del panel, carriles de Piezas). */
+@property --a-desliza-izq {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --a-desliza-der {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.a-desliza-x {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--a-desliza-izq), #000 calc(100% - var(--a-desliza-der)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--a-desliza-izq), #000 calc(100% - var(--a-desliza-der)), transparent);
+}
+
+/* ── Pestañas de categoría: una fila que se desliza ──────────────────────── */
+.a-pestanas {
+  display: flex;
+  gap: 4px;
+  margin: -6px;
+  padding: 6px;
+  scroll-snap-type: x proximity;
+  /* El ajuste respeta el aire de 6 px: en reposo la tira queda en 0 y la primera pestaña alineada con la columna. */
+  scroll-padding-inline: 6px;
+}
+/* Si no caben (la carta en el teléfono), el borde por donde siguen se desvanece (.a-desliza-x): se ve que hay
+   más sin flecha ni barra. */
+.a-pestana {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding-inline: 18px;
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--a-tinta-suave);
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition:
+    color 200ms var(--ease-out),
+    background-color 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+.a-pestana[data-talla='chica'] {
+  position: relative;
+  height: 40px;
+  padding-inline: 16px;
+  font-size: 0.8125rem;
+}
+/* 40 px a la vista, 44 al tacto. */
+.a-pestana[data-talla='chica']::after {
+  content: '';
+  position: absolute;
+  inset: -2px 0;
+}
+.a-pestana:active {
+  transform: scale(0.96);
+}
+.a-pestana:is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true']) {
+  color: var(--a-papel);
+  background: var(--a-tinta);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    0 6px 14px -6px rgb(var(--a-sombra) / 0.5);
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-pestana:not([aria-selected='true'], [aria-pressed='true'], [aria-checked='true']):hover {
+    color: var(--a-tinta);
+    background: var(--a-cristal-hundido);
+  }
+}
+
+/* ── Platillo de la carta y líneas de la comanda ─────────────────────────── */
+.a-platillo {
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 240ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
+}
+.a-platillo:has(.a-platillo-toque:active) {
+  transform: scale(0.98);
+}
+/* Con ratón, al pasar se afirma el canto del platillo (luz en el borde, no relleno): es el blanco principal de Tomar orden. */
+@media (hover: hover) and (pointer: fine) {
+  .a-platillo:has(.a-platillo-toque:not(:disabled):hover) {
+    box-shadow:
+      var(--a-sombra-tarjeta),
+      inset 0 0 0 1px color-mix(in srgb, var(--a-tinta) 16%, var(--a-filo)),
+      var(--a-m-brillo-linea, inset 0 1.5px 0 0 var(--a-brillo)),
+      var(--a-m-borde-sombra, 0 0 #0000);
+  }
+}
+/* El botón estirado cubre la ficha entera: el anillo de foco también. */
+.a-platillo-toque:focus-visible {
+  outline: none;
+}
+.a-platillo-toque:focus-visible::after {
+  outline: 2px solid var(--a-anillo);
+  outline-offset: 2px;
+}
+.a-platillo[data-tiene] {
+  background: var(--a-cristal-fuerte);
+}
+/* Agotado: la ficha se hunde (un pozo sin canto) y lo que ya no se puede pedir se atenúa; el rótulo «Agotado»,
+   que es el que informa, se queda a plena tinta. */
+.a-platillo[data-agotado] {
+  background: var(--a-cristal-hundido);
+  box-shadow: inset 0 0 0 1px var(--a-raya);
+}
+.a-platillo[data-agotado] > :not(:first-child) {
+  opacity: 0.55;
+}
+/* Cocina, fuera del filtro de estación: la comanda completa se va al fondo por material, no por transparencia. */
+.a-cristal.a-comanda-atras {
+  background: var(--a-cristal-hundido);
+  box-shadow: inset 0 0 0 1px var(--a-raya);
+}
+/* Una línea nueva en la comanda: se abre paso y aparece. */
+.a-linea {
+  transition:
+    opacity 260ms var(--ease-out),
+    transform var(--a-resorte-suave-ms) var(--a-resorte-suave);
+}
+@starting-style {
+  .a-linea {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.98);
+  }
+}
+/* El globo con la cuenta de piezas: brinca cada vez que cambia (se remonta con `key`). */
+@keyframes a-brinca {
+  from {
+    transform: scale(0.6);
+  }
+}
+.a-brinca {
+  animation: a-brinca var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+}
+[data-movimiento='calma'] :is(.a-linea, .a-brinca) {
+  transform: none !important;
+  animation: none;
+}
+/* El carrito líquido del teléfono: una cápsula de vidrio sobre la barra, que aparece cuando hay algo nuevo. */
+.a-carrito {
+  position: fixed;
+  right: 12px;
+  bottom: calc(max(18px, env(safe-area-inset-bottom, 0px) + 12px) + 68px);
+  left: 12px;
+  z-index: 39;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  transition:
+    opacity 240ms var(--ease-out),
+    transform var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+}
+.a-carrito > * {
+  pointer-events: auto;
+}
+.a-carrito[data-oculto] {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(0.92);
+  visibility: hidden;
+  /* Ya desvanecido, se estaciona fuera de la ventana. El motor del vidrio sólo sabe si algo está en pantalla, no si
+     se ve: oculto en su lugar, su vidrio seguía ahí, se fundía con la barra y con «Enviar a cocina» al pasar, y les
+     pasaba lo que refractaba (la ficha de color que tenía debajo). Al volver, regresa al momento, antes de aparecer. */
+  translate: 0 100vh;
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out),
+    visibility 0s 180ms,
+    translate 0s 180ms;
+}
+[data-heroe] .a-carrito {
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 100vh;
+  transition:
+    opacity 180ms var(--ease-out),
+    visibility 0s 180ms,
+    translate 0s 180ms;
+}
+/* En calma el carrito sólo se funde: ni sube ni se encoge. */
+[data-movimiento='calma'] .a-carrito {
+  transform: none;
+  transition: opacity 240ms var(--ease-out);
+}
+[data-movimiento='calma'] .a-carrito[data-oculto] {
+  transform: none;
+  transition:
+    opacity 180ms var(--ease-out),
+    visibility 0s 180ms,
+    translate 0s 180ms;
+}
+/* Con la comanda a la vista (dos columnas) el carrito sobra. */
+@media (min-width: 1024px) {
+  .a-carrito {
+    display: none;
+  }
+}
+/* La píldora es el botón del menú de la comanda (orden.tsx, `ComandaPildora`): la cuenta va al inicio, en su
+   propio botón de vidrio, y el nombre después. */
+.a-carrito-pildora.a-menu-boton {
+  gap: 0.625rem;
+  padding-inline: 0.5rem 1.25rem;
+}
+/* La cuenta: una cuenta de vidrio oscuro (claro en el tema oscuro). Antes de que su vidrio dibuje, y sin WebGL2,
+   es la misma bolita en CSS; con vidrio, el kit le quita el fondo y la tiñe con `--glass-tint`. No recibe el dedo:
+   se hincha con la píldora (`trigger`). */
+.a-carrito-cuenta {
+  --glass-tint: var(--a-tinta);
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding-inline: 8px;
+  border-radius: 999px;
+  background: var(--a-tinta);
+  color: var(--a-papel);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+/* El menú de la comanda: la tarjeta en que se vuelve la píldora. Sus partes ya traen su aire. */
+.a-comanda-menu.a-desplegable {
+  padding: 1.25rem 1.25rem 1.125rem;
+}
+.a-comanda-menu > [data-glass-list] {
+  flex: 1 1 auto;
+  gap: 0;
+}
+
+/* ── Cobrar: la tarjeta del cliente y la palomita del éxito ──────────────── */
+@keyframes a-espera {
+  50% {
+    transform: rotate(-4deg) scale(0.965);
+    opacity: 0.78;
+  }
+}
+.a-plastico {
+  position: relative;
+  width: min(230px, 78%);
+  aspect-ratio: 1.586;
+  border-radius: 16px;
+  color: var(--a-tinta);
+  box-shadow:
+    var(--a-sombra-flotante),
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 var(--a-brillo);
+  transform: rotate(-4deg);
+}
+.a-plastico[data-espera] {
+  animation: a-espera 1.15s ease-in-out infinite;
+}
+.a-plastico-chip {
+  position: absolute;
+  top: 34%;
+  left: 20px;
+  width: 36px;
+  height: 27px;
+  border-radius: 7px;
+  background: linear-gradient(135deg, rgb(255 255 255 / 0.92), rgb(255 255 255 / 0.42));
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.6),
+    0 1px 2px rgb(0 0 0 / 0.14);
+}
+@keyframes a-palomita {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+}
+@keyframes a-traza {
+  from {
+    stroke-dashoffset: var(--largo);
+  }
+}
+.a-palomita {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 999px;
+  color: var(--a-bien);
+  background: var(--a-cristal-fuerte);
+  box-shadow:
+    var(--a-sombra-flotante),
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 var(--a-brillo);
+  animation: a-palomita var(--a-resorte-suave-ms) var(--a-resorte-suave) backwards;
+}
+.a-palomita svg {
+  width: 58px;
+  height: 58px;
+}
+.a-palomita :is(circle, path) {
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: var(--largo);
+  animation: a-traza 620ms var(--ease-out) backwards;
+}
+.a-palomita circle {
+  --largo: 183;
+  stroke-width: 2.5;
+  opacity: 0.32;
+  animation-delay: 80ms;
+}
+.a-palomita path {
+  --largo: 34;
+  stroke-width: 4;
+  animation-delay: 380ms;
+  animation-duration: 420ms;
+}
+[data-movimiento='calma'] :is(.a-palomita, .a-palomita circle, .a-palomita path, .a-plastico[data-espera]) {
+  animation: none;
+}
+
+/* ── Cocina: la barra del tiempo, la pieza que se tacha y lo que ya salió ── */
+.a-tiempo {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  color: var(--a-bien);
+  background: var(--a-cristal-hundido);
+}
+.a-tiempo[data-urgencia='alerta'] {
+  color: var(--a-alerta);
+}
+.a-tiempo[data-urgencia='mal'] {
+  color: var(--a-mal);
+}
+.a-tiempo > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+  transform: scaleX(var(--p, 0));
+  transform-origin: 0 50%;
+  transition:
+    transform 1s linear,
+    background-color 400ms ease;
+}
+/* En calma (y con reduced motion, que lo fuerza) la barra salta al valor, sin deslizarse. */
+[data-movimiento='calma'] .a-tiempo > span {
+  transition: none;
+}
+.a-pieza {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 6px;
+  border-radius: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--ease-out),
+    opacity 200ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+.a-pieza:active {
+  transform: scale(0.985);
+  background: var(--a-cristal-hundido);
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-pieza:hover {
+    background: var(--a-cristal-hundido);
+  }
+}
+.a-pieza-marca {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 999px;
+  color: var(--a-papel);
+  box-shadow: inset 0 0 0 1.5px var(--a-tinta-tenue);
+  transition:
+    background-color 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
+}
+.a-pieza-marca svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity 160ms var(--ease-out),
+    transform var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+}
+/* Tachada: la raya y la tinta suave dicen «ya salió»; sin transparencia, porque sigue siendo un botón (se puede
+   destachar) y su detalle (una alergia) tiene que seguir leyéndose. */
+.a-pieza[aria-pressed='true'] {
+  color: var(--a-tinta-suave);
+}
+.a-pieza[aria-pressed='true'] .a-pieza-marca {
+  background: var(--a-bien);
+  box-shadow: none;
+}
+.a-pieza[aria-pressed='true'] .a-pieza-marca svg {
+  opacity: 1;
+  transform: none;
+}
+.a-pieza[aria-pressed='true'] .a-pieza-nombre {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+/* Una comanda nueva: el canto de su ficha se enciende con el color de la pantalla hasta que alguien la toma. */
+.a-ficha-luz {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--a-acento) 62%, transparent),
+    inset 0 0 22px color-mix(in srgb, var(--a-acento) 16%, transparent);
+  opacity: 0;
+  transition: opacity 420ms var(--ease-out);
+}
+.a-ficha-luz[data-nueva] {
+  opacity: 1;
+  animation: a-ficha-llega 1400ms var(--ease-out);
+}
+@keyframes a-ficha-llega {
+  from {
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+    box-shadow:
+      inset 0 0 0 2px color-mix(in srgb, var(--a-acento) 80%, transparent),
+      inset 0 0 34px color-mix(in srgb, var(--a-acento) 30%, transparent);
+  }
+}
+[data-movimiento='calma'] .a-ficha-luz {
+  animation: none;
+  transition: none;
+}
+.a-salida {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 4px 0 16px;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  background: var(--a-cristal);
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 var(--a-brillo);
+  animation: a-entra var(--a-resorte-suave-ms) var(--a-resorte-suave) backwards;
+}
+.a-salida-regresa {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  color: var(--a-tinta-suave);
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+.a-salida-regresa::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+.a-salida-regresa:active {
+  transform: scale(0.92);
+  background: var(--a-cristal-hundido);
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-salida-regresa:hover {
+    color: var(--a-tinta);
+    background: var(--a-cristal-hundido);
+  }
+}
+[data-movimiento='calma'] :is(.a-pieza, .a-salida-regresa):active {
+  transform: none;
+}
+[data-movimiento='calma'] .a-salida {
+  animation: a-aparece 220ms ease backwards;
+}
+[data-movimiento='calma'] .a-pieza-marca svg {
+  transition: opacity 160ms ease;
+  transform: none;
+}
+
+/* ── Corte de caja: el billete y la moneda como objetos ──────────────────── */
+.a-billete {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 62px;
+  height: 34px;
+  border-radius: 9px;
+  font-size: 0.8125rem;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  background: var(--a-cristal-fuerte);
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 var(--a-brillo),
+    var(--a-sombra-control);
+}
+.a-billete[data-tipo='moneda'] {
+  width: 34px;
+  margin-inline: 14px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+}
+
+/* ── Presionar (lo que no es botón de cápsula) ───────────────────────────── */
+@utility press {
+  transition-property: color, background-color, border-color, box-shadow, opacity, scale;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out);
+  &:not(:disabled):active {
+    scale: 0.96;
+  }
+}
+[data-movimiento='calma'] .press:active {
+  scale: 1;
+}
+/* Lo mismo para los que se encogen con su propia regla: en calma, el toque se nota por el color, no por escala. */
+[data-movimiento='calma'] :is(.a-platillo:has(.a-platillo-toque:active), .a-pestana:active, .a-leyenda-item:not(:disabled):active, .a-aviso-accion:active) {
+  transform: none;
+}
+
+/* Sin `linear()` (navegadores viejos) los resortes caen a una curva con un poco de rebote. */
+@supports not (transition-timing-function: linear(0, 1)) {
+  :root {
+    --a-resorte-suave: cubic-bezier(0.34, 1.36, 0.64, 1) !important;
+    --a-resorte-vivo: cubic-bezier(0.34, 1.5, 0.64, 1) !important;
+    --a-resorte-firme: cubic-bezier(0.23, 1, 0.32, 1) !important;
+    --a-resorte-flotar: cubic-bezier(0.34, 1.3, 0.64, 1) !important;
+  }
+}
+
+/* ─── Partes de la ronda 2 ─────────────────────────────────────────────────
+   Cada parte tiene un solo dueño y gana a lo de arriba por orden (Tailwind las incrusta aquí). */
+@import './partes/materiales.css';
+@import './partes/categorias.css';
+@import './partes/fichas.css';
+@import './partes/cifras.css';
+@import './partes/panel.css';
+@import './partes/gota.css';
+@import './partes/listas.css';
+@import './partes/cobro.css';
+@import './partes/indicador.css';
+@import './partes/morph.css';
+@import './partes/graficas.css';
+@import './partes/construccion.css';
+@import './partes/mesas.css';
+@import './partes/piezas-controles.css';
+@import './partes/piezas-superficies.css';
+/* Ronda 3 */
+@import './partes/estados.css';
+@import './partes/menus.css';
+@import './partes/impresion.css';
+@import './partes/idavuelta.css';
+@import './partes/guia.css';
+@import './partes/gerencia.css';
+/* PWA */
+@import './partes/aparato.css';
+@import './partes/entrada.css';
+@import './partes/nav.css';

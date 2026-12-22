@@ -1,0 +1,195 @@
+/* MorphiqPOS · El ticket que se imprime (ui/impresion.tsx): una ranura de vidrio y el papel que sale de ella.
+
+   · La ventana (`.a-impresion-boca`) corta justo en la rendija: lo que está debajo sigue dentro de la impresora.
+   · Mientras imprime, lo de arriba de la ventana se difumina: sólo se ve la última parte. Al cortar, el
+     difuminado se va mientras la ventana crece y el ticket cae completo.
+   · El papel que todavía va pegado al rollo no lleva perforado abajo; lo gana en el corte.
+   · Todo lo que se mueve es transform u opacity, salvo el alto de la ventana (al abrir, cortar y cerrar).
+   · «Calma» y reduced motion: sin barrido en la rendija; el estado y el ticket llegan con fundidos. */
+
+@property --a-impresion-velo {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+.a-impresion {
+  container: impresion / inline-size;
+  --a-papel: 330px;
+  /* Lo que la ventana se extiende a los lados para que la sombra del papel no se corte. */
+  --a-impresion-aire: 28px;
+  width: var(--a-papel);
+  max-width: 100%;
+  margin-inline: auto;
+}
+.a-impresion[data-papel='58'] {
+  --a-papel: 240px;
+}
+.a-impresion[data-entra] {
+  animation: a-impresion-entra 300ms var(--ease-out) both;
+}
+@keyframes a-impresion-entra {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* ── La ventana y la hoja ────────────────────────────────────────────────── */
+.a-impresion-boca {
+  position: relative;
+  z-index: 1;
+  margin-inline: calc(var(--a-impresion-aire) * -1);
+  padding-inline: var(--a-impresion-aire);
+  overflow: hidden;
+}
+.a-impresion-hoja {
+  position: absolute;
+  inset-inline: var(--a-impresion-aire);
+  bottom: 0;
+  will-change: transform;
+}
+/* Suelta: el ticket entero, en el flujo; la ventana mide lo que él. */
+.a-impresion-boca[data-vista='suelta'] {
+  padding-bottom: 4px;
+  overflow: visible;
+}
+.a-impresion-boca[data-vista='suelta'] .a-impresion-hoja {
+  position: relative;
+  inset: auto;
+  will-change: auto;
+}
+
+/* Sólo se ve la última parte: lo de arriba se pierde. Al cortar, el difuminado se recoge. */
+.a-impresion-boca:is([data-vista='sale'], [data-vista='cortando']) {
+  --a-impresion-velo: var(--a-impresion-fundido, 56px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--a-impresion-velo));
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--a-impresion-velo));
+}
+.a-impresion-boca[data-vista='cortando'] {
+  --a-impresion-velo: 0px;
+  transition: --a-impresion-velo 380ms var(--ease-out);
+}
+/* El papel se oscurece un poco donde entra a la rendija. */
+.a-impresion-boca[data-vista='sale']::after {
+  content: '';
+  position: absolute;
+  inset-inline: var(--a-impresion-aire);
+  bottom: 0;
+  height: 14px;
+  background: linear-gradient(to top, rgb(var(--a-sombra) / 0.16), transparent);
+  pointer-events: none;
+}
+/* Pegado al rollo: perforado sólo arriba (el de abajo sale en el corte). */
+.a-impresion-boca:is([data-vista='vacia'], [data-vista='sale']) .s-recibo {
+  -webkit-mask: radial-gradient(circle var(--p) at 50% 0, #0000 97%, #000) 0 0 / 20px 100% repeat-x;
+  mask: radial-gradient(circle var(--p) at 50% 0, #0000 97%, #000) 0 0 / 20px 100% repeat-x;
+}
+
+/* ── La ranura ───────────────────────────────────────────────────────────── */
+/* Una barra de vidrio con su canto encendido; la rendija queda justo en el borde de abajo de la ventana. */
+.a-ranura {
+  --a-ranura-arriba: 7px;
+  position: relative;
+  height: 18px;
+  margin: calc(var(--a-ranura-arriba) * -1) -16px 0;
+  border-radius: 999px;
+  background: var(--a-cristal-fuerte);
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 var(--a-brillo),
+    var(--a-sombra-control);
+}
+.a-ranura-rendija {
+  position: absolute;
+  inset-inline: 12px;
+  top: var(--a-ranura-arriba);
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgb(var(--a-sombra) / 0.42);
+  box-shadow:
+    inset 0 1px 1px rgb(var(--a-sombra) / 0.45),
+    0 1px 0 var(--a-brillo);
+}
+/* Una luz corre por dentro de la rendija: buscando la impresora, y una vez rápida al cortar. */
+.a-ranura-luz {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--a-brillo), #fff 45%), transparent);
+  transform: translateX(-110%);
+}
+.a-impresion[data-fase='enviando'] .a-ranura-luz {
+  animation: a-ranura-busca 1.3s var(--ease-in-out) infinite;
+}
+.a-ranura-luz[data-corta] {
+  animation: a-ranura-busca 300ms var(--ease-out);
+}
+@keyframes a-ranura-busca {
+  to {
+    transform: translateX(310%);
+  }
+}
+
+/* ── El pie: lo que dice la impresora ────────────────────────────────────── */
+.a-impresion-pie {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 280ms var(--ease-out);
+}
+.a-impresion-pie[data-abierto] {
+  grid-template-rows: 1fr;
+}
+/* Recorta al abrir y cerrar; el margen negativo deja aire al anillo de foco de «Reintentar». */
+.a-impresion-pie-dentro {
+  min-height: 0;
+  overflow: hidden;
+  margin-inline: -6px;
+  padding-inline: 6px;
+}
+/* La línea es la de toda ida y vuelta (`.a-vuelta-estado`, partes/idavuelta.css): aquí sólo su aire. */
+.a-impresion-estado {
+  padding: 14px 2px 6px;
+}
+
+/* ── Calma y reduced motion ──────────────────────────────────────────────── */
+.a-impresion-hoja[data-aparece] {
+  animation: a-impresion-aparece 200ms ease-out;
+}
+@keyframes a-impresion-aparece {
+  from {
+    opacity: 0;
+  }
+}
+.a-impresion[data-calma] .a-ranura-luz {
+  animation: none;
+}
+.a-impresion[data-calma][data-entra] {
+  animation-name: a-impresion-funde;
+}
+.a-impresion[data-calma] .a-impresion-pie {
+  transition: none;
+}
+@keyframes a-impresion-funde {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-ranura-luz {
+    animation: none !important;
+  }
+  .a-impresion[data-entra] {
+    animation-name: a-impresion-funde;
+  }
+}
+
+/* En el panel (más angosto) la ventana se extiende menos a los lados. */
+.a-impresion-ajustada {
+  --a-impresion-aire: 14px;
+}
+.a-impresion-ajustada .a-ranura {
+  margin-inline: -8px;
+}

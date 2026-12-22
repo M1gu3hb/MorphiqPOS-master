@@ -1,0 +1,245 @@
+/* MorphiqPOS · Gráficas: entradas animadas y morph de datos. Panel → Movimiento → «Gráficas animadas».
+   Cada gráfica lleva data-g="pre|in|listo" (ver useEntrada en ui/graficas.tsx):
+     pre    las marcas en cero (--g-k: 0), todavía sin transición
+     in     las marcas viajan a su valor, escalonadas por --j (--g-esc: 1)
+     listo  sin escalón: un cambio de datos es un morph directo
+   Los valores viven en variables (--g-v: 0–1); sólo se anima transform, opacity, clip-path, stroke-dashoffset y la
+   forma de los trazos (d). Sin data-mov (interruptor apagado, «calma», pestaña oculta) no hay transiciones. */
+
+:root {
+  /* Lo que no es la marca protagonista: tinta al 48 %, que sobre el cristal pasa de 3:1 en claro y en oscuro. */
+  --g-tenue: color-mix(in srgb, var(--a-tinta) 48%, transparent);
+  --g-pista: color-mix(in srgb, var(--a-tinta) 11%, transparent);
+  --g-sale: 700ms;
+  --g-filo: color-mix(in srgb, var(--a-tinta) 46%, transparent);
+}
+
+[data-g] {
+  --g-k: 1;
+  --g-esc: 0;
+}
+[data-g='pre'] {
+  --g-k: 0;
+}
+[data-g='in'] {
+  --g-esc: 1;
+}
+
+/* ── Columnas: crecen desde la base. Se recortan (clip-path) y no se estiran, así la punta redonda no se deforma ── */
+.g-col {
+  position: relative;
+  display: block;
+  flex: none;
+  height: 100%;
+  background: var(--g-c, var(--g-tenue));
+  clip-path: inset(calc((1 - var(--g-v, 0) * var(--g-k)) * 100%) 0 0 0 round 999px);
+}
+/* Lo que todavía no pasa (pronóstico): rayas encima del tono suave. */
+.g-col::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(-45deg, var(--g-ray, var(--a-tinta)) 0 1.5px, transparent 1.5px 5px);
+  opacity: var(--g-r, 0);
+}
+[data-mov] .g-col {
+  transition:
+    clip-path var(--a-resorte-firme-ms) var(--a-resorte-firme),
+    background-color 220ms var(--ease-out);
+  transition-delay: calc(var(--g-esc) * var(--j, 0) * 30ms), 0ms;
+}
+[data-mov] .g-col::after {
+  transition: opacity 260ms var(--ease-out);
+}
+.g-antes {
+  opacity: var(--g-k);
+}
+[data-mov] .g-antes {
+  transition:
+    transform var(--a-resorte-firme-ms) var(--a-resorte-firme),
+    opacity 320ms var(--ease-out);
+  transition-delay: calc(var(--g-esc) * (180ms + var(--j, 0) * 30ms)), calc(var(--g-esc) * (180ms + var(--j, 0) * 30ms));
+}
+
+/* ── Filas horizontales: crecen desde la izquierda ── */
+.g-fila {
+  display: block;
+  height: 100%;
+  background: var(--g-c, var(--g-tenue));
+  clip-path: inset(0 calc((1 - var(--g-v, 0) * var(--g-k)) * 100%) 0 0 round 999px);
+}
+[data-mov] .g-fila {
+  transition:
+    clip-path var(--a-resorte-firme-ms) var(--a-resorte-firme),
+    background-color 220ms var(--ease-out);
+  transition-delay: calc(var(--g-esc) * var(--j, 0) * 70ms), 0ms;
+}
+.g-aparece {
+  opacity: var(--g-k);
+}
+/* El nombre de la línea cede el sitio a la etiqueta flotante cuando se miran los puntos. */
+.g-aparece[data-oculta] {
+  opacity: 0;
+}
+[data-mov] .g-aparece {
+  transition: opacity 420ms var(--ease-out);
+  transition-delay: calc(var(--g-esc) * (240ms + var(--j, 0) * 70ms));
+}
+
+/* ── Reparto: una sola barra que se descubre de izquierda a derecha ── */
+.g-reparto {
+  clip-path: inset(0 calc((1 - var(--g-k)) * 100%) 0 0 round 999px);
+}
+.g-parte {
+  display: block;
+}
+[data-mov] .g-reparto {
+  transition: clip-path 900ms var(--ease-out);
+}
+[data-mov] .g-parte {
+  transition: flex-grow var(--a-resorte-firme-ms) var(--a-resorte-firme);
+}
+
+/* ── Arcos (anillos y medidor): barren desde el inicio. pathLength=1, así 1 es el arco entero ── */
+.g-arco {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: calc(1 - var(--g-v, 1) * var(--g-k));
+  opacity: var(--g-k);
+}
+[data-mov] .g-arco {
+  transition:
+    stroke-dashoffset 1100ms var(--ease-out),
+    opacity 120ms linear,
+    stroke 260ms var(--ease-out);
+  transition-delay: calc(var(--g-esc) * (var(--j, 0) * 130ms)), calc(var(--g-esc) * (var(--j, 0) * 130ms)), 0ms;
+}
+
+/* ── Marcas del anillo de mesas: cada una se traza hacia afuera, en el sentido de las manecillas ── */
+.g-marca {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: calc(1 - var(--g-k));
+  opacity: var(--g-k);
+}
+[data-mov] .g-marca {
+  transition:
+    stroke-dashoffset 380ms var(--ease-out),
+    opacity 90ms linear,
+    stroke 300ms var(--ease-out);
+  transition-delay: calc(var(--g-esc) * var(--j, 0) * 24ms), calc(var(--g-esc) * var(--j, 0) * 24ms), 0ms;
+}
+
+/* ── Líneas: se trazan, luego el área se funde y los puntos brotan a su paso ── */
+.g-trazo {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: calc(1 - var(--g-k));
+  opacity: var(--g-k);
+}
+.g-area {
+  opacity: var(--g-k);
+}
+.g-punto {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(var(--g-k));
+  opacity: var(--g-k);
+}
+[data-mov] .g-trazo {
+  transition:
+    stroke-dashoffset 1100ms var(--ease-out),
+    opacity 100ms linear,
+    d 700ms var(--ease-out);
+  transition-delay: calc(var(--g-esc) * 60ms), calc(var(--g-esc) * 60ms), 0ms;
+}
+[data-mov] .g-area {
+  transition:
+    opacity 700ms var(--ease-out),
+    d 700ms var(--ease-out);
+  transition-delay: calc(var(--g-esc) * 700ms), 0ms;
+}
+[data-mov] .g-ruta:not(.g-trazo):not(.g-area):not(.g-fantasma) {
+  transition: d 700ms var(--ease-out);
+}
+[data-mov] .g-pos {
+  transition: transform 700ms var(--ease-out);
+}
+[data-mov] .g-punto {
+  transition:
+    transform var(--a-resorte-vivo-ms) var(--a-resorte-vivo),
+    opacity 160ms linear;
+  transition-delay: calc(var(--g-esc) * (260ms + var(--f, 0) * 800ms)), calc(var(--g-esc) * (260ms + var(--f, 0) * 800ms));
+}
+/* La línea fantasma de ayer se traza primero y más suave. */
+.g-fantasma {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: calc(1 - var(--g-k));
+  opacity: var(--g-k);
+}
+[data-mov] .g-fantasma {
+  transition:
+    stroke-dashoffset 1300ms var(--ease-out),
+    opacity 100ms linear,
+    d 700ms var(--ease-out);
+  transition-delay: 0ms, 0ms, 0ms;
+}
+
+/* ── Mapa de calor: las celdas aparecen en una ola diagonal (fila + columna) ──
+   El tono sale de --g-p (% de tinta). Los dos pasos más pálidos no llegan a 3:1 contra la tarjeta ellos solos,
+   así que llevan un filo de 1px (borde, --g-filo: tinta al 46 %) que sí; del tercero en adelante basta el relleno.
+   La celda de «ahora» (data-ahora) lleva siempre un doble anillo; la que se mira (data-dentro), uno. */
+.g-celda {
+  --g-anillo: 0 0 0 0 transparent;
+  position: relative;
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--a-tinta) calc(var(--g-p, 0) * 1%), transparent);
+  box-shadow: var(--g-anillo);
+  opacity: var(--g-k);
+  transform: scale(calc(0.55 + 0.45 * var(--g-k)));
+}
+/* El filo es un borde y no una sombra: los bordes se ajustan al píxel y se ven nítidos aunque la celda caiga a media. */
+:is(.g-celda, .g-paso)[data-n='0'],
+:is(.g-celda, .g-paso)[data-n='1'] {
+  border-color: var(--g-filo);
+}
+.g-paso {
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--a-tinta) calc(var(--g-p, 0) * 1%), transparent);
+}
+.g-celda[data-dentro] {
+  --g-anillo: 0 0 0 2px var(--a-tinta), 0 0 0 4px var(--a-solido);
+  z-index: 1;
+}
+.g-celda[data-ahora] {
+  --g-anillo: 0 0 0 2px var(--a-tinta), 0 0 0 4px var(--a-solido), 0 0 0 5.5px var(--a-tinta);
+  z-index: 2;
+}
+[data-mov] .g-celda {
+  transition:
+    opacity 360ms var(--ease-out),
+    transform var(--a-resorte-vivo-ms) var(--a-resorte-vivo),
+    background-color 420ms var(--ease-out);
+  transition-delay: calc(var(--g-esc) * (var(--r, 0) + var(--c, 0)) * 24ms), calc(var(--g-esc) * (var(--r, 0) + var(--c, 0)) * 24ms), 0ms;
+}
+
+/* ── Etiqueta flotante: se posa con transform (translate) y sólo se desliza si hay movimiento ── */
+[data-mov] .g-flota {
+  transition: translate 260ms var(--ease-out);
+}
+
+/* ── Esqueleto de una línea ── */
+.a-hueso-trazo {
+  stroke: color-mix(in srgb, var(--a-tinta) 11%, transparent);
+  animation: a-late 1.6s ease-in-out infinite;
+}
+[data-movimiento='calma'] .a-hueso-trazo {
+  animation: none;
+}
+
+/* ── El texto de lo que se está viendo (la lectura del mapa de calor, el cursor de las líneas) ── */
+.g-lectura {
+  display: grid;
+  min-height: 1.25rem;
+}
+/* La lectura por defecto y la de la celda que se mira ocupan el mismo sitio: la tarjeta no cambia de alto al pasar de una a otra. */
+.g-lectura > span {
+  grid-area: 1 / 1;
+}

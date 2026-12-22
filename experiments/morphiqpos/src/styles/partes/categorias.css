@@ -1,0 +1,42 @@
+/* MorphiqPOS · Color por categoría de la carta: tarjetas de Tomar orden, pestañas y líneas de la comanda (panel → Color).
+   Se importa al final de app.css: lo de aquí gana a la base por orden.
+   Los colores salen de `data-categoria="<id>"` (tokens.ts): --a-cat-de, --a-cat-a, --a-cat-punto, --a-cat-tinta.
+   Todo cuelga de html[data-color-categoria='si']: con «no» la pantalla queda como era. */
+
+/* ── Tarjetas de platillo: el gradiente de su sección ────────────────────── */
+/* Casi opaco (94 %): el texto se lee igual sobre cualquier punto de la malla. Especificidad alta a propósito:
+   gana al relleno de gradiente global (html[data-relleno]) y a `.a-platillo[data-tiene]`. */
+html[data-color-categoria='si'] .a-cristal.a-platillo[data-categoria] {
+  color: var(--a-cat-tinta);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--a-cat-de) 94%, transparent), color-mix(in srgb, var(--a-cat-a) 94%, transparent));
+}
+/* El texto secundario: `--a-tinta-suave` no pasa 4.5:1 sobre varias de estas pieles; éste (90 % tinta de la
+   categoría) da 4.9–9.8:1 en el peor caso de cada categoría y tema (ver informe de contraste). */
+html[data-color-categoria='si'] .a-cristal.a-platillo[data-categoria] .a-etiqueta {
+  color: color-mix(in srgb, var(--a-cat-tinta) 90%, var(--a-cat-a));
+}
+/* Lo que ya está en la comanda: el gradiente se vuelve pleno y un aro del color fuerte lo marca. */
+html[data-color-categoria='si'] .a-cristal.a-platillo[data-categoria][data-tiene] {
+  background: linear-gradient(150deg, var(--a-cat-de), var(--a-cat-a));
+  box-shadow:
+    var(--a-sombra-tarjeta),
+    inset 0 0 0 2px var(--a-cat-punto),
+    inset 0 1.5px 0 0 var(--a-brillo);
+}
+
+/* ── Comanda: encabezados de grupo con un filo del color de la sección que se apaga hacia la derecha ── */
+.a-grupo-cab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+  padding-bottom: 2px;
+  font-size: 0.75rem;
+  letter-spacing: 0.01em;
+}
+.a-grupo-cab::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--a-cat-punto) 75%, transparent), transparent 85%);
+}

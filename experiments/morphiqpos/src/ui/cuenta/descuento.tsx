@@ -1,0 +1,189 @@
+import { Discount01Icon } from '@hugeicons/core-free-icons'
+import { useEffect, useState } from 'react'
+
+import { MOTIVOS_DESCUENTO } from '~/data/caja'
+import { mxn, mxn0 } from '~/data/restaurante'
+import { momento } from '~/momentos'
+import { usePersona } from '~/site/persona'
+import { usePrefs } from '~/site/prefs'
+import { brutoDe, montoDescuento, pctDescuento, ponerDescuento, useSesion, type Descuento } from '~/site/sesion'
+
+import { pedirAutorizacion, quienFirma } from '../autorizar'
+import { avisar } from '../aviso'
+import { cx } from '../base'
+import { Boton, Segmentado } from '../controles'
+import { Teclado, teclear } from '../entradas'
+import { Hoja } from '../hoja'
+import { Motivos } from '../motivos'
+import { Tecleada, vistoDe } from '../tecleada'
+
+// El descuento a toda la cuenta: un porcentaje o un monto, con su porqué. Hasta el tope (panel → «Caja y gerencia»)
+// lo aplica quien cobra; arriba de eso, lo autoriza gerencia con su PIN. La hoja lo dice antes de tocar el botón.
+
+const TIPOS = [
+  { value: 'pct', label: 'Porcentaje' },
+  { value: 'monto', label: 'Monto' },
+] as const
+const RAPIDOS = { pct: [5, 10, 15, 20], monto: [50, 100, 200, 500] } as const
+export const pctTexto = (n: number) => `${n.toLocaleString('es-MX', { maximumFractionDigits: 1 })}\u00a0%`
+/** Cómo se dice un descuento en una línea: «10 %» o «$100». */
+export const nombreDescuento = (d: Descuento) => (d.tipo === 'pct' ? pctTexto(d.valor) : mxn0(d.valor))
+
+export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; alCerrar: () => void; mesa: number }) {
+  const s = useSesion()
+  const { topeDescuento } = usePrefs()
+  const persona = usePersona()
+  const bruto = brutoDe(s, mesa)
+  const actual = s.descuentos[mesa]
+  const [tipo, setTipo] = useState<Descuento['tipo']>('pct')
+  const [escrito, setEscrito] = useState('')
+  const [motivo, setMotivo] = useState<string | null>(null)
+  const [otro, setOtro] = useState(false)
+  // Cada vez que se abre: con el descuento que la cuenta ya trae, o en blanco.
+  useEffect(() => {
+    if (!abierta) return
+    setTipo(actual?.tipo ?? 'pct')
+    setEscrito(actual ? String(actual.valor) : '')
+    setMotivo(actual?.motivo ?? null)
+    setOtro(!!actual && !(RAPIDOS[actual.tipo] as readonly number[]).includes(actual.valor))
+    // Sólo al abrir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abierta])
+
+  const valor = Number(escrito || 0)
+  const propuesto: Descuento | undefined = valor > 0 ? { tipo, valor, motivo: motivo ?? '' } : undefined
+  const monto = montoDescuento(propuesto, bruto)
+  const pct = pctDescuento(propuesto, bruto)
+  const pasado = tipo === 'pct' ? valor > 100 : valor > bruto
+  const pideGerencia = pct > topeDescuento + 1e-9
+  const lista = valor > 0 && !pasado && !!motivo
+
+  const aplicar = async (boton: HTMLElement) => {
+    if (!lista || !motivo) return
+    let autorizo: string | undefined
+    if (pideGerencia) {
+      const g = await pedirAutorizacion({ que: `Descuento de ${pctTexto(pct)} a la mesa ${mesa}`, cifra: -monto, motivo: motivo || undefined })
+      if (!g) return
+      autorizo = g.corto
+    }
+    const previo = actual ?? null
+    ponerDescuento(mesa, { tipo, valor, motivo, autorizo }, quienFirma())
+    momento('descuento', { desde: boton })
+    alCerrar()
+    avisar({
+      titulo: `Descuento de ${mxn(monto)} · mesa ${mesa}`,
+      detalle: [tipo === 'pct' ? pctTexto(valor) : null, motivo, autorizo ? `autorizó ${autorizo}` : null].filter(Boolean).join(' · '),
+      icono: Discount01Icon,
+      accion: { texto: 'Deshacer', alHacer: () => ponerDescuento(mesa, previo, quienFirma()) },
+    })
+  }
+  const quitar = () => {
+    if (!actual) return
+    ponerDescuento(mesa, null, quienFirma())
+    momento('deshacer')
+    alCerrar()
+    avisar({ titulo: `Descuento quitado · mesa ${mesa}`, detalle: `La cuenta vuelve a ${mxn(bruto)}`, icono: Discount01Icon, accion: { texto: 'Deshacer', alHacer: () => ponerDescuento(mesa, actual, quienFirma()) } })
+  }
+
+  return (
+    <Hoja
+      abierta={abierta}
+      alCerrar={alCerrar}
+      titulo="Descuento a la cuenta"
+      nota={`Mesa ${mesa} · consumo ${mxn(bruto)}`}
+      pie={
+        <>
+          <p className={cx('a-etiqueta mr-auto min-w-0 text-pretty', pasado && 'text-alerta')} role={pasado ? 'status' : undefined}>
+            {pasado
+              ? tipo === 'pct'
+                ? 'Hasta 100\u00a0%'
+                : 'Más que el consumo'
+              : !valor
+                ? `Hasta ${pctTexto(topeDescuento)} lo aplicas tú.`
+                : !motivo
+                  ? 'Elige el motivo: queda en el reporte.'
+                  : pideGerencia
+                    ? persona?.rol === 'duena'
+                      ? 'Pasa del tope: queda con tu nombre.'
+                      : `Pasa de ${pctTexto(topeDescuento)}: lo autoriza gerencia.`
+                    : 'Queda anotado con tu nombre.'}
+          </p>
+          {actual && (
+            <Boton tono="fantasma" onClick={quitar}>
+              Quitar
+            </Boton>
+          )}
+          <Boton disabled={!lista} onClick={(e) => aplicar(e.currentTarget)}>
+            Aplicar
+          </Boton>
+        </>
+      }
+    >
+      <div className="grid gap-5">
+        <Segmentado
+          etiqueta="Tipo de descuento"
+          opciones={TIPOS}
+          valor={tipo}
+          alCambiar={(t) => {
+            setTipo(t)
+            setEscrito('')
+            setOtro(false)
+          }}
+          talla="md"
+        />
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
+          <Tecleada texto={vistoDe(escrito || '0')} apagada={!valor} prefijo={tipo === 'monto' ? '−$' : '−'} sufijo={tipo === 'pct' ? '%' : undefined} />
+          <p className="pb-2 text-right text-[0.9375rem] text-suave" role="status">
+            {valor > 0 && !pasado ? (
+              <>
+                {tipo === 'pct' ? <span className="font-medium text-tinta tabular-nums">−{mxn(monto)}</span> : <span className="font-medium text-tinta tabular-nums">{pctTexto(Math.round(pct * 10) / 10)}</span>}
+                <br />
+                queda en <span className="font-medium text-tinta tabular-nums">{mxn(bruto - monto)}</span>
+              </>
+            ) : (
+              'Elige cuánto'
+            )}
+          </p>
+        </div>
+        <div role="group" aria-label={tipo === 'pct' ? 'Porcentajes de siempre' : 'Montos de siempre'} className="flex flex-wrap gap-2" data-abierto={otro ? '' : undefined}>
+          {RAPIDOS[tipo].map((v) => {
+            const puesto = !otro && valor === v
+            return (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={puesto}
+                className={cx('a-pestana', !puesto && 'a-hundido')}
+                onClick={() => {
+                  setOtro(false)
+                  setEscrito(String(v))
+                }}
+              >
+                {tipo === 'pct' ? pctTexto(v) : mxn0(v)}
+              </button>
+            )
+          })}
+          <button
+            type="button"
+            aria-pressed={otro}
+            aria-expanded={otro}
+            className={cx('a-pestana', !otro && 'a-hundido')}
+            onClick={() => {
+              setOtro(!otro)
+              if (!otro) setEscrito('')
+            }}
+          >
+            Otro
+          </button>
+          {/* «Otro» abre el teclado aquí mismo: los de siempre no lo necesitan. */}
+          <div className="a-dobla w-full" inert={!otro}>
+            <div>
+              <Teclado className="a-teclado-chico pt-2" etiqueta={tipo === 'pct' ? 'Porcentaje de descuento' : 'Monto de descuento'} alPulsar={(t) => setEscrito((e) => teclear(e, t))} />
+            </div>
+          </div>
+        </div>
+        <Motivos opciones={MOTIVOS_DESCUENTO} valor={motivo} alElegir={setMotivo} />
+      </div>
+    </Hoja>
+  )
+}

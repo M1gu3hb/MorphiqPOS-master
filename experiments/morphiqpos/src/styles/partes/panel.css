@@ -1,0 +1,583 @@
+/* MorphiqPOS · El panel de personalización (Ajustes): secciones, vistas previas y costo de cada opción.
+   Se importa al final de app.css: lo de aquí gana a la base por orden. */
+
+/* ── El panel: pegado a la derecha en pantallas anchas, hoja desde abajo en el teléfono ─────────────── */
+/* Es un panel fijo, no un diálogo modal: la pantalla de atrás sigue a la vista y se actualiza en vivo.
+   Entra y sale sólo con transform y opacity; la salida es más corta que la entrada. */
+.a-panel {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  right: 12px;
+  top: 6rem;
+  bottom: 12px;
+  width: min(25rem, calc(100vw - 24px));
+  overflow: hidden;
+  border-radius: var(--a-r-tarjeta);
+  outline: none;
+  color: var(--a-tinta);
+  opacity: 0;
+  transform: translate3d(32px, 0, 0);
+  transition:
+    opacity 170ms var(--ease-out),
+    transform 190ms var(--ease-out);
+}
+.a-panel.a-flotante {
+  /* Más papel que cristal: es un panel de lectura y debe pasar 4.5:1 sobre la malla más clara y la más oscura. */
+  background: color-mix(in srgb, var(--a-papel) 91%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(var(--a-sat-cristal));
+  backdrop-filter: blur(14px) saturate(var(--a-sat-cristal));
+}
+.a-panel[data-visible] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 240ms var(--ease-out),
+    transform 290ms var(--ease-out);
+}
+.a-panel-asa {
+  display: none;
+}
+@media (max-width: 767.98px) {
+  .a-panel {
+    inset: auto 0 0 0;
+    width: auto;
+    height: 85dvh;
+    max-height: 85dvh;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    transform: translate3d(0, 100%, 0);
+  }
+  .a-panel-asa {
+    display: block;
+    flex: none;
+    width: 40px;
+    height: 4px;
+    margin: 8px auto 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--a-tinta) 22%, transparent);
+  }
+}
+/* Calma o movimiento reducido: sólo se funde. */
+[data-movimiento='calma'] .a-panel,
+[data-movimiento='calma'] .a-panel[data-visible] {
+  transform: none;
+  transition-duration: 160ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-panel,
+  .a-panel[data-visible] {
+    transform: none;
+    transition-duration: 160ms;
+  }
+}
+
+/* Salto entre secciones */
+.a-panel-nav {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  padding: 2px 20px 10px;
+  /* La raya va aquí y no arriba de la lista: la lista desvanece su borde de arriba al desplazarse (.a-desliza). */
+  border-bottom: 1px solid var(--a-raya);
+}
+.a-panel-nav button {
+  position: relative;
+  flex: none;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--a-tinta);
+  background: var(--a-cristal-hundido);
+}
+/* Al dedo le toca 44 px: lo que le falta a la pastilla lo pone el aire de la tira (2 px arriba, 10 abajo, medio hueco a los lados). */
+.a-panel-nav button::before {
+  content: '';
+  position: absolute;
+  inset: -2px -3px -10px;
+}
+.a-panel-nav button:active {
+  transform: scale(0.96);
+}
+.a-panel-nav button:focus-visible,
+.a-panel-zona textarea:focus-visible {
+  outline: 2px solid var(--a-anillo);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-panel-nav button:hover {
+    background: color-mix(in srgb, var(--a-tinta) 12%, transparent);
+  }
+}
+[data-movimiento='calma'] .a-panel-nav button:active {
+  transform: none;
+}
+
+/* La lista que se desplaza */
+.a-panel-lista {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 20px 12px;
+}
+.a-panel-seccion {
+  padding: 18px 0 8px;
+  border-top: 1px solid var(--a-raya);
+}
+.a-panel-seccion:first-child {
+  border-top: 0;
+}
+.a-panel-titulo {
+  font-size: 1.0625rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.a-panel-campo {
+  padding: 12px 0;
+}
+.a-panel-valor {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--a-tinta);
+}
+
+/* Costo: etiqueta fija y lo medido */
+.a-panel-costo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+.a-panel-costo:empty {
+  display: none;
+}
+.a-panel-costo-nivel {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 500;
+  color: var(--a-tinta);
+}
+.a-panel-costo-barras {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 11px;
+}
+.a-panel-costo-barras i {
+  width: 3px;
+  height: 5px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--a-tinta) 20%, transparent);
+}
+.a-panel-costo-barras i:nth-child(2) {
+  height: 8px;
+}
+.a-panel-costo-barras i:nth-child(3) {
+  height: 11px;
+}
+.a-panel-costo-nivel[data-nivel='bajo'] i:nth-child(1),
+.a-panel-costo-nivel[data-nivel='medio'] i:nth-child(-n + 2),
+.a-panel-costo-nivel[data-nivel='alto'] i {
+  background: var(--a-tinta);
+}
+.a-panel-medida {
+  font-variant-numeric: tabular-nums;
+  color: var(--a-tinta-suave);
+}
+.a-panel-medida:empty {
+  display: none;
+}
+
+/* Vistas previas: con las mismas clases que la pantalla, así siempre coinciden */
+.a-panel-escena {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 6px 0 4px;
+  padding: 16px 14px;
+  overflow: hidden;
+  border-radius: var(--a-r-control);
+  box-shadow: inset 0 0 0 1px var(--a-raya);
+}
+.a-panel-mini {
+  padding: 12px 14px 14px;
+}
+.a-panel-cats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 2px 0 6px;
+  padding: 0;
+  list-style: none;
+}
+/* Una tarjeta de platillo en miniatura: el nombre abajo, como en Tomar orden. */
+.a-panel-cat {
+  display: flex;
+  align-items: flex-end;
+  min-height: 3.25rem;
+  padding: 8px 10px;
+  border-radius: var(--a-r-chico);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--a-tinta);
+  background: var(--a-cristal-hundido);
+  overflow-wrap: anywhere;
+  transition:
+    background-color 200ms var(--ease-out),
+    color 200ms var(--ease-out);
+}
+.a-panel-cats[data-activo] .a-panel-cat {
+  color: var(--a-cat-tinta);
+  background: linear-gradient(150deg, var(--a-cat-de), var(--a-cat-a));
+  box-shadow: inset 0 1px 0 0 var(--a-brillo);
+}
+/* Estilo de cifras: cada teja lleva la cifra en su estilo; «Cambio de valor», una cifra viva y su botón. */
+.a-panel-teja-cifra {
+  display: grid;
+  place-items: center;
+  color: var(--a-tinta);
+}
+.a-panel-cifra-viva {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px 12px 12px 16px;
+  border-radius: var(--a-r-chico);
+  background: var(--a-cristal-hundido);
+}
+
+/* Estilo de estados: una lista de opciones con su muestra a la derecha (radios nativos, ocultos). */
+.a-panel-opciones {
+  display: grid;
+  gap: 6px;
+}
+.a-panel-opcion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 8px 8px 12px;
+  border-radius: var(--a-r-chico);
+  background: var(--a-cristal-hundido);
+  cursor: pointer;
+  transition:
+    transform 140ms var(--ease-out),
+    box-shadow 160ms var(--ease-out);
+}
+.a-panel-opcion[data-elegida] {
+  box-shadow: inset 0 0 0 2px var(--a-tinta);
+}
+.a-panel-opcion:has(:focus-visible) {
+  outline: 2px solid var(--a-anillo);
+  outline-offset: 2px;
+}
+.a-panel-opcion:active {
+  transform: scale(0.98);
+}
+[data-movimiento='calma'] .a-panel-opcion:active {
+  transform: none;
+}
+.a-panel-opcion-muestra {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-height: 34px;
+  padding-inline: 4px;
+}
+.a-panel-opcion-muestra.a-cristal {
+  padding: 6px 10px 8px;
+}
+
+/* Tejas: opciones con su muestra viva arriba (técnica del borde, dirección del relleno, estilo de fondo). */
+.a-panel-tejas {
+  display: grid;
+  grid-template-columns: repeat(var(--columnas, 3), minmax(0, 1fr));
+  gap: 8px;
+}
+.a-panel-teja {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 6px 8px;
+  border-radius: var(--a-r-chico);
+  background: var(--a-cristal-hundido);
+  cursor: pointer;
+  transition:
+    transform 140ms var(--ease-out),
+    box-shadow 160ms var(--ease-out);
+}
+.a-panel-teja[data-elegida] {
+  box-shadow: inset 0 0 0 2px var(--a-tinta);
+}
+.a-panel-teja:has(:focus-visible) {
+  outline: 2px solid var(--a-anillo);
+  outline-offset: 2px;
+}
+.a-panel-teja:active {
+  transform: scale(0.97);
+}
+[data-movimiento='calma'] .a-panel-teja:active {
+  transform: none;
+}
+/* Con ratón, las que no están elegidas se asoman con un filo antes de tocarlas. */
+@media (hover: hover) and (pointer: fine) {
+  :is(.a-panel-teja, .a-panel-opcion):not([data-elegida]):hover {
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--a-tinta) 22%, transparent);
+  }
+}
+.a-panel-teja-muestra {
+  position: relative;
+  display: grid;
+  height: 60px;
+  overflow: hidden;
+  border-radius: calc(var(--a-r-chico) - 3px);
+}
+.a-panel-teja-nombre {
+  padding-inline: 2px;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* La tarjeta de muestra, sobre su pedazo de malla. */
+.a-panel-teja-escena {
+  display: grid;
+  padding: 8px 9px;
+}
+.a-panel-teja-escena > .a-cristal {
+  --a-r-ficha: 10px;
+  --a-r-tarjeta: 10px;
+  border-radius: 10px;
+}
+.a-panel-teja-escena > .a-cristal::before {
+  display: none;
+}
+
+.a-panel-teja-fondo {
+  display: block;
+}
+/* «Grano» se reconoce por su grano: el mismo de la página, más marcado. */
+.a-panel-teja-fondo[data-estilo='grano']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0.5;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+}
+
+/* Pie: restablecer, copiar y pegar */
+.a-panel-pie {
+  flex: none;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--a-raya);
+}
+.a-panel-acciones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.a-panel-acciones .a-boton {
+  padding-inline: 0.75rem;
+  font-size: 0.8125rem;
+}
+.a-panel-acciones .a-boton:first-child {
+  grid-column: 1 / -1;
+  order: 2;
+  height: 36px;
+}
+.a-panel-zona {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.a-panel-zona textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid var(--a-raya);
+  border-radius: var(--a-r-chico);
+  font: 0.75rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--a-tinta);
+  background: var(--a-cristal-hundido);
+}
+/* El tono del mensaje va en un punto al inicio (no en una franja al costado) y en su rol: status o alert. */
+.a-panel-mensaje {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+.a-panel-mensaje::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 0.36em;
+  border-radius: 999px;
+  background: var(--a-bien);
+}
+.a-panel-mensaje[data-tono='mal']::before {
+  background: var(--a-mal);
+}
+
+
+/* Sonido: los momentos, por grupo. Cada fila: «Oír» y su nombre, que se abre en las opciones (grid 0fr → 1fr). */
+.a-sonidos-grupo + .a-sonidos-grupo {
+  margin-top: 14px;
+}
+.a-sonidos-grupo-nombre {
+  margin-bottom: 4px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--a-tinta-suave);
+}
+.a-sonidos {
+  display: grid;
+  gap: 2px;
+}
+.a-sonido {
+  border-radius: var(--a-r-chico);
+  transition: background-color 200ms var(--ease-out);
+}
+.a-sonido[data-abierta] {
+  background: var(--a-cristal-hundido);
+}
+.a-sonido-cab {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+}
+.a-sonido-oir {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-left: 2px;
+  border-radius: 999px;
+  color: var(--a-tinta);
+  background: var(--a-cristal-hundido);
+  transition:
+    transform 140ms var(--ease-out),
+    background-color 160ms var(--ease-out);
+}
+.a-sonido[data-abierta] .a-sonido-oir {
+  background: color-mix(in srgb, var(--a-tinta) 8%, transparent);
+}
+.a-sonido-oir:active {
+  transform: scale(0.94);
+}
+.a-sonido-nombre {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px 0 8px;
+  border-radius: var(--a-r-chico);
+  font-size: 0.875rem;
+  text-align: left;
+}
+.a-sonido-receta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.8125rem;
+  color: var(--a-tinta-suave);
+}
+.a-sonido-flecha {
+  transition: transform 260ms var(--ease-out);
+}
+.a-sonido[data-abierta] .a-sonido-flecha {
+  transform: rotate(180deg);
+}
+.a-sonido-oir:focus-visible,
+.a-sonido-nombre:focus-visible {
+  outline: 2px solid var(--a-anillo);
+  outline-offset: 1px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-sonido-oir:hover {
+    background: color-mix(in srgb, var(--a-tinta) 10%, transparent);
+  }
+  button.a-sonido-nombre:hover .a-sonido-receta {
+    color: var(--a-tinta);
+  }
+}
+.a-sonido-opciones {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 280ms var(--ease-out);
+}
+.a-sonido[data-abierta] .a-sonido-opciones {
+  grid-template-rows: 1fr;
+}
+.a-sonido-opciones-dentro {
+  min-height: 0;
+  overflow: hidden;
+}
+.a-sonido-lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 6px;
+  padding: 2px 6px 8px;
+  opacity: 0;
+  transition: opacity 180ms var(--ease-out);
+}
+.a-sonido[data-abierta] .a-sonido-lista {
+  opacity: 1;
+  transition-delay: 80ms;
+}
+.a-sonido-opcion {
+  display: block;
+  padding: 8px 10px 9px;
+  border-radius: calc(var(--a-r-chico) - 4px);
+  background: var(--a-cristal);
+  cursor: pointer;
+  transition:
+    transform 140ms var(--ease-out),
+    box-shadow 160ms var(--ease-out);
+}
+.a-sonido-opcion[data-elegida] {
+  box-shadow: inset 0 0 0 2px var(--a-tinta);
+}
+.a-sonido-opcion:has(:focus-visible) {
+  outline: 2px solid var(--a-anillo);
+  outline-offset: 2px;
+}
+.a-sonido-opcion:active {
+  transform: scale(0.98);
+}
+[data-movimiento='calma'] :is(.a-sonido-opciones, .a-sonido-lista, .a-sonido-flecha, .a-sonido) {
+  transition: none;
+}
+[data-movimiento='calma'] :is(.a-sonido-oir, .a-sonido-opcion):active {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.a-sonido-opciones, .a-sonido-lista, .a-sonido-flecha) {
+    transition: none;
+  }
+}

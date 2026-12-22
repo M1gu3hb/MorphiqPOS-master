@@ -1,0 +1,103 @@
+/* MorphiqPOS · La pantalla se arma: de las siluetas a las secciones, en un orden pensado (lo que más importa primero).
+   Panel → Movimiento → «Pantalla por secciones». */
+
+/* Dos tiempos por pieza (la marca `data-construye` la pone `useConstruye`, ver ui/construir.ts, sólo si el interruptor
+   está encendido y el movimiento no es «calma»; sin la marca rige la entrada de siempre, `a-entra`):
+     1. El cristal (la silueta) llega: aparece y asienta unos px. Sin desenfoque ni resorte: es sólo el casco.
+     2. Lo de adentro se revela DENTRO del casco: una cortina que baja (clip-path) con un desplazamiento corto.
+        Primero las etiquetas y los títulos, después las cifras. Nada de esto toca el tamaño: sólo transform/opacity/clip-path.
+   Nada se oculta con una clase que pueda no llegar: son animaciones con `backwards`, y si no corren el contenido ya está visible.
+
+   Afinación (sobre `.a-hueco`, `.a-suelta` o toda la pantalla):
+     --a-c-paso    cada lugar del orden `i` llega este rato después que el anterior (fracción del escalón del movimiento)
+     --a-c-tope    desde este lugar todo llega junto: la pantalla entera queda lista en ~650-750 ms
+     --a-c-casco   lo que dura el cristal en aparecer
+     --a-c-adentro cuánto después de su cristal empieza a revelarse lo de adentro
+     --a-c-dura    lo que dura cada revelado de lo de adentro                                                              */
+:root {
+  --a-c-paso: calc(var(--a-mov-escalon, 55ms) * 0.7);
+  --a-c-casco: 240ms;
+  --a-c-adentro: 80ms;
+  --a-c-dura: 320ms;
+}
+/* Con el giro líquido (router.tsx) la pantalla nueva se monta cuando la ola empieza a destaparla: la construcción espera un poco. */
+[data-giro] {
+  --a-entra-base: 160ms;
+}
+@keyframes a-c-casco {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--a-mov-dist, 18px) * 0.45);
+    scale: 0.985;
+  }
+}
+@keyframes a-c-adentro {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(-24px);
+  }
+}
+@keyframes a-c-cifra {
+  from {
+    opacity: 0;
+    translate: 0 0.12em;
+    scale: 0.97;
+  }
+}
+
+.a-hueco[data-construye],
+.a-suelta[data-construye] {
+  /* Cuándo llega su cristal: lo mismo que `--a-llega`, pero con el paso corto y el tope de esta animación (lugar 8). */
+  --a-c-llega: calc(var(--a-entra-base) + min(var(--i, 0), 8) * var(--a-c-paso));
+  /* Cuándo empieza a revelarse lo de adentro. */
+  --a-c-ya: calc(var(--a-c-llega) + var(--a-c-adentro));
+}
+
+/* 1 · El cristal. Con el interruptor encendido sustituye a `a-entra`; al salir la pantalla vuelve `a-sale` (de ahí `:not([data-saliendo])`). */
+:root:not([data-saliendo]) .a-hueco[data-construye] > .a-cristal {
+  animation: a-c-casco var(--a-c-casco) var(--ease-out) backwards;
+  animation-delay: var(--a-c-llega);
+}
+/* La silueta de la primera carga se va justo cuando llega su cristal (y no 400 ms después). */
+[data-primera] .a-hueco[data-construye][data-silueta]::before {
+  animation-duration: var(--a-c-casco);
+  animation-delay: var(--a-c-llega);
+}
+
+/* 2 · Lo de adentro: cada hijo directo del cristal (y de lo suelto) en su orden. Quedan fuera el botón de despegar y las capas del vidrio. */
+:root:not([data-saliendo]) .a-hueco[data-construye] > .a-cristal > :not(.a-despega, canvas, style),
+:root:not([data-saliendo]) .a-suelta[data-construye] > :not(canvas, style) {
+  animation: a-c-adentro var(--a-c-dura) var(--ease-out) backwards;
+  animation-delay: calc(var(--a-c-ya) + var(--k, 0) * 45ms);
+}
+/* Lo suelto no tiene casco: no espera. */
+:root:not([data-saliendo]) .a-suelta[data-construye] > :not(canvas, style) {
+  animation-delay: calc(var(--a-c-llega) + var(--k, 0) * 45ms);
+}
+.a-cristal > :nth-child(2),
+.a-suelta > :nth-child(2) {
+  --k: 1;
+}
+.a-cristal > :nth-child(3),
+.a-suelta > :nth-child(3) {
+  --k: 2;
+}
+.a-cristal > :nth-child(n + 4),
+.a-suelta > :nth-child(n + 4) {
+  --k: 3;
+}
+/* Las etiquetas pegadas a un cristal o a lo suelto llegan primero. */
+:root:not([data-saliendo]) .a-hueco[data-construye] > .a-cristal > .a-etiqueta,
+:root:not([data-saliendo]) .a-suelta[data-construye] > .a-etiqueta {
+  --k: 0;
+}
+
+/* Las cifras, un paso después de sus etiquetas (sin cortina: una cifra enorme no se recorta). */
+:root:not([data-saliendo]) :is(.a-hueco, .a-suelta)[data-construye] .a-cifra {
+  animation: a-c-cifra 360ms var(--ease-out) backwards;
+  animation-delay: calc(var(--a-c-ya) + 90ms);
+}

@@ -1,0 +1,84 @@
+/* MorphiqPOS · Estilos de número (panel → Tipografía): delgada, cursiva, contorno, apilada, tambor, segmentos, matriz y matriz fina.
+   El peso, el tamaño de los centavos y el del signo o la unidad salen de --a-cifra-peso, --a-cifra-dec y --a-cifra-mon.
+   Se importa al final de app.css: lo de aquí gana a la base por orden. */
+
+/* ── delgada (por defecto): lo de siempre ────────────────────────────────── */
+/* Los chicos (signo, centavos, unidad) van un poco más gruesos que el número para que no se pierdan: siguen al peso. */
+.a-cifra-chico {
+  font-weight: min(620, calc(var(--a-cifra-peso, 250) + 150));
+}
+
+/* ── contorno: el número dibujado sólo con su trazo, fino ────────────────── */
+/* El trazo va por fuera de un glifo más pesado (con la delgada el trazo se cerraría sobre sí mismo). `-webkit-text-*`
+   se heredan hasta el shadow root de NumberFlow. Los centavos, chicos, van rellenos: un contorno de 1 px en 18 px no se lee. */
+.a-cifra[data-estilo='contorno'] .a-cifra-entero {
+  font-weight: min(720, calc(var(--a-cifra-peso, 250) + 190));
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: max(1px, 0.013em) currentColor;
+  paint-order: stroke fill;
+}
+
+/* ── apilada: los centavos arriba, subrayados, como en una etiqueta de precio ── */
+.a-cifra[data-estilo='apilada'] .a-centavos {
+  align-self: flex-start;
+  margin-top: 0.2em;
+  margin-inline-start: 0.12em;
+  padding-bottom: 0.08em;
+  border-bottom: max(1px, 0.075em) solid currentColor;
+  line-height: 1;
+}
+
+/* ── tambor: el `GlassCounter` del kit; la celda a la altura de la línea de la cifra ── */
+.a-cifra .t-reel {
+  --reel-cell: 1em;
+}
+
+/* ── «fundido»: cada valor nuevo entra desde un desenfoque corto ─────────── */
+.a-cifra-funde {
+  animation: a-cifra-funde 340ms var(--ease-out) both;
+}
+@keyframes a-cifra-funde {
+  from {
+    opacity: 0.15;
+    filter: blur(0.045em);
+    transform: translateY(0.035em);
+  }
+}
+html[data-movimiento='calma'] .a-cifra-funde {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-cifra-funde {
+    animation: none;
+  }
+}
+
+/* ── cursiva: la delgada, inclinada ──────────────────────────────────────── */
+/* Geist no trae cursiva: el navegador inclina la delgada (oblicua sintética, `font-synthesis: style` es lo normal).
+   `font-style` se hereda hasta el shadow root de NumberFlow, así que la rueda de dígitos se inclina igual, y el texto
+   de relleno de la foto del vidrio (`Relleno`) lleva el mismo `font-style` que el vivo. */
+/* `data-estilo` lo pone `Cifra` con el estilo efectivo (el elegido o el de la muestra) */
+.a-cifra[data-estilo='cursiva'] {
+  font-style: italic;
+  font-synthesis: style;
+  /* La inclinación se come el borde derecho del último dígito (NumberFlow recorta su caja): un respiro. */
+  padding-inline-end: 0.06em;
+  /* La esquina de arriba a la derecha de la máscara de NumberFlow (0.25em por defecto) recortaba el rabo del «6» y del «0»:
+     más chica, la rueda de dígitos sigue difuminando su salida pero ya no come la inclinación. */
+  --number-flow-mask-height: 0.08em;
+}
+/* `data-estilo` lo pone `Cifra` con el estilo efectivo (el elegido o el de la muestra) */
+.a-cifra[data-estilo='cursiva'] .a-centavos {
+  margin-inline-start: 0.14em;
+}
+
+/* ── matriz: puntos ──────────────────────────────────────────────────────── */
+/* El punto apagado sigue a la vista, tenue, como en el visor de un aparato. Sin movimiento no hay fundido. */
+@media (prefers-reduced-motion: reduce) {
+  :is(.a-matriz-viva circle, .a-matriz-viva rect, .a-segmentos line) {
+    transition: none !important;
+  }
+}
+html[data-movimiento='calma'] :is(.a-matriz-viva circle, .a-matriz-viva rect, .a-segmentos line) {
+  transition: none !important;
+}

@@ -1,0 +1,571 @@
+/* MorphiqPOS · La navegación en sus dos formas (site/navegacion.tsx; quién decide la forma: site/nav.ts).
+   Abajo es la cápsula que flota; de lado, la misma cápsula girada: mismo vidrio, misma marca, mismas paradas. */
+
+:root {
+  --a-lat-margen: 14px;
+  --a-lat-ancho: 248px;
+  /* Lo que la barra lateral le quita a la pantalla por la izquierda (0 con la cápsula abajo). */
+  --a-nav-lado: 0px;
+}
+:root[data-lateral='iconos'] {
+  --a-lat-ancho: 72px;
+}
+:root[data-forma-nav='lateral'] {
+  --a-nav-lado: calc(var(--a-lat-margen) + var(--a-lat-ancho) + env(safe-area-inset-left, 0px));
+}
+
+/* ── El marco con la barra de lado: no hay cabecera, la pantalla sube y gana el alto ── */
+[data-forma-nav='lateral'] .a-app {
+  padding-left: var(--a-nav-lado);
+}
+[data-forma-nav='lateral'] .a-columna {
+  padding-left: clamp(14px, 1.8vw, 28px);
+  padding-right: max(clamp(16px, 2.4vw, 36px), env(safe-area-inset-right, 0px));
+}
+[data-forma-nav='lateral'] .a-principal {
+  padding-top: calc(clamp(14px, 3vh, 34px) + env(safe-area-inset-top, 0px));
+  padding-bottom: 2.5rem;
+}
+/* Lo que se centra en la pantalla se centra en lo que queda de ella. */
+.a-avisos-pila {
+  left: calc(50% + var(--a-nav-lado) / 2);
+}
+@media (min-width: 768px) {
+  [data-forma-nav='lateral'] .a-panel {
+    top: 12px;
+  }
+}
+
+/* ── Lo común ─────────────────────────────────────────────────────────────── */
+.a-nav {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  transition:
+    opacity 300ms var(--ease-out),
+    filter 300ms var(--ease-out);
+}
+/* La placa de vidrio, detrás de todo. */
+.a-nav-vidrio {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 999px;
+}
+.a-nav-pista {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+  display: flex;
+}
+/* La marca de CSS mide su parada entera: viaja a lo ancho o a lo alto (el componente le da sitio y tamaño). */
+.a-nav .a-barra-marca {
+  top: 0;
+  bottom: auto;
+  transition:
+    transform var(--a-resorte-vivo-ms) var(--a-resorte-vivo),
+    width var(--a-resorte-vivo-ms) var(--a-resorte-vivo),
+    height var(--a-resorte-vivo-ms) var(--a-resorte-vivo),
+    opacity 200ms ease;
+}
+[data-movimiento='calma'] .a-nav .a-barra-marca {
+  transition: none;
+}
+
+.a-nav-parada {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  min-width: 44px;
+  padding-inline: 14px;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--a-tinta);
+  cursor: pointer;
+  outline-offset: 2px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 300ms var(--ease-out),
+    background-color 200ms var(--ease-out);
+}
+@media (min-width: 640px) {
+  .a-nav-parada {
+    padding-inline: 16px;
+  }
+}
+.a-nav-parada[data-aqui] {
+  color: var(--a-papel);
+}
+/* Con la lente, la parada elegida se pinta como las demás mientras la lente viaja: así se lee a través del vidrio. */
+[data-glass-traveling] .a-nav-parada[data-aqui][data-lente] {
+  color: var(--a-tinta);
+}
+[data-glass-moving] .a-nav-parada {
+  transition: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-nav-parada:not([data-aqui]):hover {
+    background: color-mix(in srgb, var(--a-tinta) 7%, transparent);
+  }
+}
+.a-nav-parada:not([data-aqui]):active {
+  background: color-mix(in srgb, var(--a-tinta) 11%, transparent);
+}
+/* El reposo de la lente: la píldora de tinta (su fondo lo pone .a-barra-lente). */
+.a-nav-luz {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+}
+[data-glass-moving] .a-nav-luz {
+  opacity: 0;
+}
+.a-nav-cuerpo {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── Lo pendiente: una cifra en un pozo del mismo material (nunca un punto de luz) ── */
+.a-nav-cuenta {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding-inline: 6px;
+  overflow: hidden;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--a-tinta);
+  background: var(--a-cristal-hundido);
+  box-shadow:
+    inset 0 1px 2px rgb(var(--a-sombra) / 0.12),
+    inset 0 -1px 0 var(--a-filo);
+}
+.a-nav-cuenta[data-tono='alerta'] {
+  color: var(--a-alerta-texto);
+}
+.a-nav-parada[data-aqui] .a-nav-cuenta {
+  color: var(--a-papel);
+  background: color-mix(in srgb, var(--a-papel) 18%, transparent);
+  box-shadow: none;
+}
+[data-glass-traveling] .a-nav-parada[data-aqui][data-lente] .a-nav-cuenta {
+  color: var(--a-tinta);
+}
+/* La cifra que cambia entra desde abajo, saliendo del desenfoque. */
+.a-nav-cuenta > span {
+  animation: a-nav-cuenta 340ms var(--ease-out) backwards;
+}
+@keyframes a-nav-cuenta {
+  from {
+    opacity: 0;
+    transform: translateY(70%);
+    filter: blur(2px);
+  }
+}
+[data-movimiento='calma'] .a-nav-cuenta > span {
+  animation: none;
+}
+
+/* ── Abajo: la cápsula que flota ─────────────────────────────────────────── */
+.a-barra-flotante {
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom, 0px) + 12px);
+  translate: -50% 0;
+}
+.a-barra-flotante .a-nav-pista {
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 999px;
+}
+.a-barra-flotante .a-nav-grupo {
+  display: contents;
+}
+/* Sin sitio, la cifra se monta en la esquina de su icono, como una tablilla del mismo cristal. */
+.a-barra-flotante .a-nav-cuenta,
+[data-lateral='iconos'] .a-nav-cuenta {
+  position: absolute;
+  top: -9px;
+  left: 10px;
+  min-width: 17px;
+  height: 17px;
+  padding-inline: 4px;
+  border-radius: 6px;
+  font-size: 0.6875rem;
+  background: var(--a-solido);
+  box-shadow:
+    0 0 0 1px var(--a-filo),
+    0 2px 5px -2px rgb(var(--a-sombra) / 0.45);
+}
+.a-barra-flotante .a-nav-parada[data-aqui] .a-nav-cuenta,
+[data-lateral='iconos'] .a-nav-parada[data-aqui] .a-nav-cuenta {
+  color: var(--a-tinta);
+  background: var(--a-solido);
+}
+/* Con muchas paradas, en el teléfono van todas en icono y más juntas; en la tableta sólo la elegida lleva nombre. */
+@media (max-width: 639.98px) {
+  .a-barra-flotante .a-nav-parada:not([data-aqui]) .a-nav-nombre,
+  .a-barra-flotante[data-muchas] .a-nav-nombre {
+    display: none;
+  }
+  .a-barra-flotante[data-muchas] .a-nav-pista {
+    gap: 0;
+    padding: 4px;
+  }
+  .a-barra-flotante[data-muchas] .a-nav-parada {
+    min-width: 40px;
+    padding-inline: 0;
+  }
+}
+@media (max-width: 1023.98px) {
+  .a-barra-flotante[data-muchas] .a-nav-parada:not([data-aqui]) .a-nav-nombre {
+    display: none;
+  }
+}
+
+/* ── De lado: la cápsula, girada ─────────────────────────────────────────── */
+.a-barra-lateral {
+  top: calc(var(--a-lat-margen) + env(safe-area-inset-top, 0px));
+  bottom: calc(var(--a-lat-margen) + env(safe-area-inset-bottom, 0px));
+  left: calc(var(--a-lat-margen) + env(safe-area-inset-left, 0px));
+  width: var(--a-lat-ancho);
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 12px 12px;
+}
+.a-barra-lateral .a-nav-vidrio {
+  border-radius: 30px;
+}
+[data-lateral='iconos'] .a-barra-lateral {
+  padding-inline: 7px;
+}
+
+/* La marca y el botón que pliega. */
+.a-nav-cabeza {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 6px;
+  padding: 2px 0 18px 14px;
+}
+/* En el riel plegado el símbolo mide 28 × 43: al tacto, 44 (el blanco crece por fuera, nada se mueve). */
+.a-nav-logo::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  translate: -50% -50%;
+}
+.a-nav-logo {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  border-radius: var(--a-r-control);
+  outline-offset: 4px;
+}
+.a-nav-lugar {
+  grid-column: 1;
+  margin-top: 8px;
+  overflow: hidden;
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.a-nav-pliega {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  width: 36px;
+  height: 36px;
+  color: var(--a-tinta-suave);
+  background: transparent;
+  box-shadow: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-nav-pliega:not(:disabled):hover {
+    color: var(--a-tinta);
+    background: color-mix(in srgb, var(--a-tinta) 7%, transparent);
+    transform: none;
+  }
+}
+[data-lateral='iconos'] .a-nav-cabeza {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  row-gap: 6px;
+  padding: 2px 0 10px;
+}
+[data-lateral='iconos'] .a-nav-pliega {
+  grid-row: auto;
+  grid-column: 1;
+}
+
+/* La caja que se desplaza cuando las paradas no caben a lo alto (una laptop baja, la dueña con todas sus pantallas).
+   Abajo no existe: la pista es la cápsula. */
+.a-nav-desliza {
+  display: contents;
+}
+.a-barra-lateral .a-nav-desliza {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  /* Aire por los cuatro lados para el anillo de foco, sin mover las paradas (el margen negativo devuelve lo que pide el relleno). */
+  margin: -5px;
+  padding: 5px;
+}
+.a-barra-lateral .a-nav-desliza::-webkit-scrollbar {
+  display: none;
+}
+/* Las paradas, por grupos: los separa el aire, no una raya. */
+.a-barra-lateral .a-nav-pista {
+  flex-direction: column;
+  gap: 18px;
+  /* El lienzo de la lente (el kit lo estira 19 px arriba y 56 abajo de la pista) no cuenta como lista: sin esto, al
+     desplazar quedaba un tramo vacío debajo de la última parada y el velo de abajo decía que había más. */
+  overflow: clip;
+  /* Lo justo para que quepa entero el anillo de foco de la primera y la última parada (2 px + 2 px de separación). */
+  overflow-clip-margin: 5px;
+}
+/* En pantallas bajas los grupos se arriman: a 900 px de alto la dueña ve todas sus pantallas sin desplazar. */
+@media (max-height: 920px) {
+  .a-barra-lateral .a-nav-pista {
+    gap: 12px;
+  }
+}
+.a-barra-lateral .a-nav-grupo {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.a-nav-rotulo {
+  padding: 0 14px 6px;
+  font-size: 0.75rem;
+}
+.a-barra-lateral .a-nav-parada {
+  justify-content: flex-start;
+  padding-inline: 14px;
+}
+.a-barra-lateral .a-nav-cuerpo {
+  flex: 1;
+  gap: 12px;
+}
+[data-lateral='nombres'] .a-nav-cuenta {
+  margin-left: auto;
+}
+[data-lateral='iconos'] .a-barra-lateral .a-nav-pista {
+  gap: 12px;
+  align-items: center;
+}
+[data-lateral='iconos'] .a-barra-lateral .a-nav-grupo {
+  align-items: center;
+}
+[data-lateral='iconos'] .a-barra-lateral .a-nav-parada {
+  width: 48px;
+  justify-content: center;
+  padding-inline: 0;
+}
+[data-lateral='iconos'] .a-barra-lateral .a-nav-cuerpo {
+  flex: none;
+}
+[data-lateral='iconos'] .a-nav-nombre {
+  display: none;
+}
+
+/* Al pie: quién entró y lo que se queda a la mano, en un pozo del mismo vidrio. */
+.a-nav-pie {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  isolation: isolate;
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 24px;
+}
+/* El pozo va en un pseudo-elemento y no en el fondo del pie: el vidrio del kit lee el color de la superficie que
+   lo contiene para saber si es clara u oscura, y un cristal hundido (negro casi transparente) lo volvía oscuro. */
+.a-nav-pie::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--a-cristal-hundido);
+  box-shadow:
+    inset 0 1px 2px rgb(var(--a-sombra) / 0.1),
+    inset 0 -1px 0 var(--a-filo);
+}
+.a-nav-pie .a-quien-boton[data-talla='chico'] {
+  width: 100%;
+  height: 48px;
+  justify-content: flex-start;
+  padding-inline: 8px 14px;
+}
+.a-nav-pie .a-quien-inicial {
+  width: 32px;
+  height: 32px;
+  font-size: 0.6875rem;
+}
+.a-nav-pie .a-quien-texto {
+  display: flex;
+}
+.a-nav-utiles {
+  display: flex;
+  gap: 8px;
+}
+[data-lateral='iconos'] .a-nav-pie {
+  align-items: center;
+  padding: 6px;
+  border-radius: 999px;
+}
+[data-lateral='iconos'] .a-nav-pie .a-quien-boton[data-talla='chico'] {
+  width: 44px;
+  height: 44px;
+  justify-content: center;
+  padding-inline: 0;
+}
+[data-lateral='iconos'] .a-nav-pie .a-quien-texto {
+  display: none;
+}
+[data-lateral='iconos'] .a-nav-utiles {
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Con una tarjeta despegada, la barra de lado también se hace a un lado. */
+[data-heroe] .a-barra-lateral {
+  opacity: 0;
+  filter: blur(calc(var(--a-mov-blur) * 0.7));
+  pointer-events: none;
+}
+
+/* ── De una forma a la otra: transición de vista (site/nav.ts) ───────────── */
+/* Sólo mientras cambia: cada pieza lleva nombre y el navegador la lleva de su sitio viejo al nuevo. El vidrio, la
+   marca, las paradas y el logo viajan siempre. Lo que se queda a la mano (persona, tema, engrane) viaja al plegar,
+   que es un paso corto dentro de la barra; al cambiar de forma cruzaría toda la pantalla, así que ahí se funde en
+   su sitio con su pozo. */
+[data-nav-cambia] .a-nav-vidrio {
+  view-transition-name: nav-vidrio;
+}
+[data-nav-cambia] .a-nav-parada {
+  view-transition-name: var(--a-vt);
+}
+[data-nav-cambia] .a-nav .a-barra-marca,
+[data-nav-cambia] .a-nav-luz {
+  view-transition-name: nav-marca;
+}
+[data-nav-cambia] .a-principal {
+  view-transition-name: nav-contenido;
+}
+[data-nav-cambia] .a-nav-pie {
+  view-transition-name: nav-pie;
+}
+[data-nav-cambia] .a-nav-pliega {
+  view-transition-name: nav-pliega;
+}
+[data-nav-cambia] [data-puerta-pieza='logo'] {
+  view-transition-name: nav-logo;
+}
+[data-nav-cambia] [data-viaja='lugar'] {
+  view-transition-name: nav-lugar;
+}
+[data-nav-cambia='pliega'] [data-puerta-pieza='persona'] {
+  view-transition-name: nav-quien;
+}
+[data-nav-cambia='pliega'] [data-viaja='tema'] {
+  view-transition-name: nav-tema;
+}
+[data-nav-cambia='pliega'] [data-viaja='completa'] {
+  view-transition-name: nav-completa;
+}
+[data-nav-cambia='pliega'] #a-engrane {
+  view-transition-name: nav-engrane;
+}
+/* El panel abierto se queda encima de la pantalla que viaja (si no, su foto iría debajo). */
+[data-nav-cambia] .a-panel {
+  view-transition-name: nav-panel;
+}
+html[data-nav-cambia]::view-transition-group(*) {
+  animation-duration: 520ms;
+  animation-timing-function: cubic-bezier(0.77, 0, 0.175, 1);
+}
+/* Las piezas no se estiran: viajan a su tamaño, ancladas arriba a la izquierda, y se relevan. */
+html[data-nav-cambia]::view-transition-old(*),
+html[data-nav-cambia]::view-transition-new(*) {
+  height: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+html[data-nav-cambia]::view-transition-old(root),
+html[data-nav-cambia]::view-transition-new(root) {
+  height: auto;
+  object-fit: fill;
+}
+/* El logo mide distinto abajo y de lado, pero es el mismo dibujo: crece o se encoge en el viaje, sin doble imagen. Al
+   plegar no hace falta: su símbolo ya mide lo mismo en las dos. */
+html[data-nav-cambia='forma']::view-transition-old(nav-logo),
+html[data-nav-cambia='forma']::view-transition-new(nav-logo) {
+  width: auto;
+  object-fit: fill;
+}
+/* El vidrio sí cambia de forma: su caja lleva el radio y adentro se ve vidrio liso, sin esquinas deformadas. */
+html[data-nav-cambia]::view-transition-group(nav-vidrio) {
+  overflow: clip;
+  border-radius: 30px;
+}
+html[data-nav-cambia]::view-transition-old(nav-vidrio),
+html[data-nav-cambia]::view-transition-new(nav-vidrio) {
+  object-fit: cover;
+  object-position: center;
+}
+html[data-nav-cambia]::view-transition-old(nav-marca),
+html[data-nav-cambia]::view-transition-new(nav-marca),
+html[data-nav-cambia='pliega']::view-transition-old(nav-pie),
+html[data-nav-cambia='pliega']::view-transition-new(nav-pie) {
+  object-fit: fill;
+}
+/* La pantalla se desliza a su sitio nuevo. Lo que se reacomoda adentro (tarjetas más anchas o más angostas) no
+   deja doble imagen nítida: las dos vistas se relevan a la vez, pasando por un desenfoque corto. */
+html[data-nav-cambia]::view-transition-old(nav-contenido) {
+  animation: a-nav-se-va 320ms var(--ease-out) both;
+}
+html[data-nav-cambia]::view-transition-new(nav-contenido) {
+  animation: a-nav-llega 320ms var(--ease-out) both;
+}
+@keyframes a-nav-se-va {
+  to {
+    opacity: 0;
+    filter: blur(4px);
+  }
+}
+@keyframes a-nav-llega {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+  }
+}

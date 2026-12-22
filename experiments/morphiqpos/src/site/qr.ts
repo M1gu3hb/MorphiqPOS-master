@@ -1,0 +1,67 @@
+import { useSyncExternalStore } from 'react'
+
+import { NEGOCIO } from '~/data/restaurante'
+
+// El QR de una mesa y la mesa que se pidió abrir desde fuera de Mesas.
+//
+// El QR de cada mesa lleva la dirección del POS con la mesa: https://…/morphiqpos/mesas?mesa=7. Así sirve dos veces:
+// con la cámara del teléfono abre el POS en esa mesa, y con el lector del POS (ui/lector-qr.tsx) abre la mesa sin
+// salir. También se aceptan «mesa:7», «Mesa 7» o el número solo, por si las etiquetas ya impresas dicen otra cosa.
+// Un aviso del sistema que se toca (el service worker) y la dirección con ?mesa= al abrir el POS llegan aquí también.
+
+const RUTAS_CON_MESA = /\/(morphiqpos|aura)\/(mesas|orden|cobrar)\/?$/
+
+/** La mesa que dice un código, o `null` si no es de una mesa de este restaurante. */
+export function mesaDelCodigo(texto: string): number | null {
+  const t = texto.trim()
+  let n: number | null = null
+  const suelto = /^(?:mesa[\s:#-]*)?(\d{1,3})$/i.exec(t)
+  if (suelto) n = Number(suelto[1])
+  else {
+    try {
+      const url = new URL(t, typeof location === 'undefined' ? 'https://morphiqlab.vercel.app' : location.origin)
+      const m = url.searchParams.get('mesa')
+      if (m && RUTAS_CON_MESA.test(url.pathname) && /^\d{1,3}$/.test(m)) n = Number(m)
+    } catch {}
+  }
+  return n !== null && n >= 1 && n <= NEGOCIO.mesas ? n : null
+}
+
+/** La dirección que lleva el QR de la mesa `n`. */
+export const direccionDeMesa = (n: number, origen = typeof location === 'undefined' ? 'https://morphiqlab.vercel.app' : location.origin) => `${origen}/morphiqpos/mesas?mesa=${n}`
+
+// ─── La mesa pedida ─────────────────────────────────────────────────────────
+
+let pedida: number | null = null
+const oyentes = new Set<() => void>()
+
+/** Pide que Mesas abra la mesa `n` (al montarse o, si ya está, en cuanto se entere). */
+export function pedirMesa(n: number) {
+  pedida = n
+  oyentes.forEach((o) => o())
+}
+
+/** Mesas la toma una vez y la borra. */
+export function tomarMesaPedida(): number | null {
+  const n = pedida
+  pedida = null
+  return n
+}
+
+export function useMesaPedida(): number | null {
+  return useSyncExternalStore(
+    (f) => (oyentes.add(f), () => void oyentes.delete(f)),
+    () => pedida,
+    () => null,
+  )
+}
+
+// Al abrir el POS con ?mesa= (el QR leído con la cámara del teléfono, o un aviso tocado), esa mesa queda pedida y la
+// dirección se limpia: recargar no la vuelve a abrir.
+if (typeof location !== 'undefined') {
+  const n = new URLSearchParams(location.search).has('mesa') ? mesaDelCodigo(location.href) : null
+  if (n !== null && /\/mesas\/?$/.test(location.pathname)) {
+    pedida = n
+    history.replaceState(history.state, '', location.pathname)
+  }
+}

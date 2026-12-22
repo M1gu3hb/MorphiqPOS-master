@@ -1,0 +1,957 @@
+import { Alert02Icon, ArrowRight01Icon, BankIcon, Cash01Icon, CreditCardIcon, Discount01Icon, Invoice01Icon, PrinterIcon, Refresh01Icon, SmartphoneNfcIcon, Tick02Icon, UserIcon, WhatsappIcon } from '@hugeicons/core-free-icons'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+
+import { billetesPara, METODOS, type Metodo } from '~/data/caja'
+import { CATEGORIAS, importeDe, IVA, piezasDe, platillo as platilloDe, resumenDe, sinIva, type Linea } from '~/data/menu'
+import { enServicio, esperaCobro, fechaDePapel, MESEROS, mxn, mxn0, NEGOCIO } from '~/data/restaurante'
+import { estadoVisual } from '~/data/salon'
+import { mallaCss } from '~/fondo/malla'
+import { momento } from '~/momentos'
+import { enCamino, idDeTrabajo, useIdaVuelta, type Vuelta } from '~/site/idavuelta'
+import { animacionActiva, seMueve, usePrefs, type ModoDividir } from '~/site/prefs'
+import { asomar } from '~/site/router'
+import { brutoDe, cobrarMesa, consumoDe, descuentoDe, elegirMesa, folioNuevo, lineasDe, registrarPago, sesion, useSesion, type Descuento } from '~/site/sesion'
+import { diceTerminal, terminalSimulada, type Cobro, type FalloTerminal } from '~/site/terminal'
+import { PALETAS, RESORTES, resorteCss, type PaletaId } from '~/tokens'
+import { avisar } from '~/ui/aviso'
+import { cx, Ico, useMedia, vars } from '~/ui/base'
+import { CajaCerrada } from '~/ui/caja'
+import { Cifra } from '~/ui/cifra'
+import { clienteDeMesa, HojaCliente } from '~/ui/cuenta/cliente'
+import { HojaDescuento, nombreDescuento, pctTexto } from '~/ui/cuenta/descuento'
+import { consumoPorPersona, HojaRepartir, repartirSegun, type Reparto } from '~/ui/cuenta/repartir'
+import { BotonEnvio } from '~/ui/boton-envio'
+import { Boton, BotonEnlace, BotonLiquido, Segmentado } from '~/ui/controles'
+import { Estado } from '~/ui/estado'
+import { EstadoVuelta } from '~/ui/idavuelta'
+import { Contador, Teclado, teclear } from '~/ui/entradas'
+import { OtraCifra } from '~/ui/otra-cifra'
+import { EscenaEfectivo } from '~/ui/cobro/efectivo'
+import { useGuion, type Paso } from '~/ui/cobro/guion'
+import { EscenaTarjeta } from '~/ui/cobro/tarjeta'
+import { EscenaTransferencia } from '~/ui/cobro/transferencia'
+import { Impresion } from '~/ui/impresion'
+import { compartir, sePuedeCompartir, textoDeTicket, ticketParaCompartir } from '~/site/compartir'
+import { papelesDeTicket } from '~/ui/escpos'
+import { msDeImpresion, trabajoNuevo, useImpresora } from '~/ui/impresora'
+import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableNota, DesplegableTitulo, Selector, type OpcionSelector } from '~/ui/menus'
+import { partesDeTicket, renglonesDe, type DatosTicket } from '~/ui/papeles'
+import { PapelTicket } from '~/ui/ticket'
+import { ElegirMesa } from '~/ui/elegir-mesa'
+import { Suelta, Tarjeta } from '~/ui/tarjeta'
+
+// Cobrar: el total enorme directo sobre el gradiente, y a su lado la forma de pago con su teclado. Debajo del total,
+// una sola tarjeta con lo que se ajusta antes de cobrar: la propina (las de siempre o una propia, en porcentaje o en
+// monto), en cuántas partes se divide y la cuenta, que se abre en un menú líquido. Así la pantalla cabe sin
+// desplazarse con cualquier cuenta (ronda 4). Al cobrar la última parte, el fondo se funde a otra paleta y la mesa
+// queda por limpiar.
+
+const centavos = (n: number) => Math.round(n * 100) / 100
+
+/** El fondo acompaña el cobro continuo: una paleta por método mientras se cobra y la lima al confirmar. */
+const PALETA_COBRO: Record<Metodo | 'exito', PaletaId> = { tarjeta: 'electrico', efectivo: 'cielo', transferencia: 'uva', exito: 'lima' }
+
+/** Desde `pliega` hasta el recibo es igual para todos: 550 ms de pliegue, 100 de pausa y 240 de salida. */
+const cierre = (t: number, fin: () => void): Paso[] => [[t, 'pliega'], [t + 650, 'listo'], [t + 750, 'sale'], [t + 990, fin]]
+
+/**
+ * Los guiones de efectivo y transferencia (ms desde que se pulsa «Cobrar»; la secuencia cabe en ~2.5 s). La tarjeta
+ * no tiene guion: su escena sigue a la terminal, que contesta cuando contesta (site/terminal.ts).
+ */
+function guionDe(metodo: Metodo, cambio: boolean, cifra: () => void, fin: () => void): Paso[] {
+  if (metodo === 'transferencia') return [[0, 'entra'], [350, 'espera'], ...cierre(1350, fin)]
+  return cambio ? [[0, 'entra'], [300, cifra], [600, 'cambio'], ...cierre(1500, fin)] : [[0, 'entra'], ...cierre(900, fin)]
+}
+
+const PROPINAS_RAPIDAS = [0, 10, 15, 20].map((p) => ({ value: String(p), label: p === 0 ? 'Sin propina' : `${p}\u00a0%` }))
+
+/** La propina: un porcentaje del consumo o un monto fijo. */
+type Propina = { modo: 'pct' | 'monto'; valor: number }
+const montoDe = (p: Propina, consumo: number) => centavos(p.modo === 'pct' ? (consumo * p.valor) / 100 : p.valor)
+/** El porcentaje que es la propina del consumo, con un decimal si no es entero. */
+const pctDe = (p: Propina, consumo: number) => (p.modo === 'pct' ? p.valor : consumo > 0 ? Math.round((p.valor / consumo) * 1000) / 10 : 0)
+
+const FORMAS = [
+  { value: 'efectivo', label: 'Efectivo', icon: <Ico icon={Cash01Icon} size={16} /> },
+  { value: 'tarjeta', label: 'Tarjeta', icon: <Ico icon={CreditCardIcon} size={16} /> },
+  { value: 'transferencia', label: 'SPEI', icon: <Ico icon={BankIcon} size={16} />, 'aria-label': 'Transferencia SPEI' },
+] as const
+/** Las mismas formas en la lista que estira su cuello desde el botón (panel: «Forma de pago»). */
+const FORMAS_LISTA: readonly OpcionSelector<Metodo>[] = [
+  { value: 'efectivo', label: 'Efectivo', icono: Cash01Icon },
+  { value: 'tarjeta', label: 'Tarjeta', icono: CreditCardIcon },
+  { value: 'transferencia', label: 'Transferencia SPEI', icono: BankIcon },
+]
+
+/** Cómo se divide: parejo, o cada quien lo que pidió (ui/cuenta/repartir.tsx). */
+const DIVIDIR: readonly { value: ModoDividir; label: string }[] = [
+  { value: 'iguales', label: 'Partes iguales' },
+  { value: 'platillos', label: 'Cada quien lo suyo' },
+]
+
+type Recibo = {
+  mesa: number
+  total: number
+  propina: number
+  metodo: Metodo
+  cambio: number
+  partes: number
+  folio: string
+  /** A nombre de quién quedó la cuenta: a su número va el ticket por WhatsApp. */
+  cliente?: { nombre: string; telefono: string }
+  /** El ticket tal como se imprime: las líneas se guardan al cobrar, porque la mesa se queda sin comanda. */
+  ticket: DatosTicket
+  /** Centro de la palomita de la escena, para que el recibo la reciba volando. */
+  desde?: { x: number; y: number }
+}
+
+/** Una fila de «concepto … importe». */
+function Renglon({ nombre, children, fuerte }: { nombre: ReactNode; children: ReactNode; fuerte?: boolean }) {
+  return (
+    <div className={cx('flex items-baseline justify-between gap-4', fuerte ? 'text-[0.9375rem] font-medium' : 'text-[0.8125rem]')}>
+      <dt className={fuerte ? undefined : 'text-suave'}>{nombre}</dt>
+      <dd className="whitespace-nowrap tabular-nums">{children}</dd>
+    </div>
+  )
+}
+
+// ─── Las formas de pago ─────────────────────────────────────────────────────
+
+function Efectivo({ aPagar, escrito, setEscrito }: { aPagar: number; escrito: string; setEscrito: (f: (e: string) => string) => void }) {
+  const recibido = Number(escrito || 0)
+  const alcanza = recibido >= aPagar - 0.004
+  const [entero, decimal] = escrito.split('.')
+  const visto = `${Number(entero || 0).toLocaleString('es-MX')}${decimal !== undefined ? `.${decimal}` : ''}`
+  return (
+    <div>
+      <div className="flex items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="a-etiqueta">Recibido</p>
+          <p className="a-cifra mt-1 flex items-baseline text-[2.75rem]" role="img" aria-label={`Recibido ${mxn(recibido)}`}>
+            <span aria-hidden className="mr-[0.08em] self-start pt-[0.3em] text-[0.42em] font-normal text-suave">
+              $
+            </span>
+            <span aria-hidden className={escrito ? undefined : 'text-tenue'}>
+              {visto}
+            </span>
+          </p>
+        </div>
+        <p className="pb-1 text-right" aria-live="polite" aria-atomic="true">
+          <span className="a-etiqueta block">{alcanza ? 'Cambio' : 'Faltan'}</span>
+          <span className={cx('block text-[1.25rem] font-medium tracking-[-0.02em] tabular-nums', alcanza ? 'text-bien' : 'text-alerta')}>{mxn(Math.abs(recibido - aPagar))}</span>
+        </p>
+      </div>
+      {/* Una sola fila: si no caben, se desliza de lado y su borde se desvanece por donde queda algo. */}
+      <div className="a-cobro-rapidos a-desliza-x -mx-1 mt-4 flex gap-1.5 overflow-x-auto px-1 py-0.5">
+        <button type="button" className="a-pestana a-hundido shrink-0" data-talla="chica" onClick={() => setEscrito(() => String(centavos(aPagar)))}>
+          Exacto
+        </button>
+        {billetesPara(aPagar).map((b) => (
+          <button key={b} type="button" className="a-pestana a-hundido shrink-0 tabular-nums" data-talla="chica" onClick={() => setEscrito(() => String(b))}>
+            {mxn0(b)}
+          </button>
+        ))}
+      </div>
+      <Teclado className="a-cobro-teclado mt-4" etiqueta="Efectivo recibido" alPulsar={(t) => setEscrito((e) => teclear(e, t))} />
+    </div>
+  )
+}
+
+/**
+ * La tarjeta del cliente como objeto y, debajo, lo que dice la terminal: lista, en camino o, si no se cobró, por qué
+ * y cómo seguir. (Con la animación de cobro encendida, mientras va en camino lo cuenta la escena.)
+ */
+function ConTarjeta({ vuelta }: { vuelta: Vuelta<Cobro, FalloTerminal> }) {
+  const { tema } = usePrefs()
+  return (
+    <div className="grid place-items-center py-3 text-center">
+      <div className="a-plastico" data-espera={enCamino(vuelta.fase) ? '' : undefined} style={{ background: mallaCss(PALETAS.brasa[tema]) }} aria-hidden>
+        <span className="a-plastico-chip" />
+        <Ico icon={SmartphoneNfcIcon} size={22} className="absolute top-4 right-4 opacity-80" />
+        <span className="absolute bottom-4 left-5 text-[0.8125rem] font-medium tracking-[0.18em] opacity-85">•••• 4821</span>
+      </div>
+      <EstadoVuelta dicho={diceTerminal(vuelta)} clave={`${vuelta.fase}-${vuelta.intento}`} delante={vuelta.fase === 'fallo' ? <Ico icon={Alert02Icon} size={20} /> : undefined} className="a-vuelta-centro mt-5" />
+    </div>
+  )
+}
+
+function ConTransferencia({ mesa, aPagar }: { mesa: number; aPagar: number }) {
+  return (
+    <div className="py-1">
+      <dl className="a-hundido grid gap-3 rounded-control p-4">
+        <Renglon nombre="Beneficiario">
+          <span translate="no">{NEGOCIO.nombre}</span>
+        </Renglon>
+        <Renglon nombre="Cuenta">terminada en 4821</Renglon>
+        <Renglon nombre="Referencia">M{mesa}-1940</Renglon>
+        <Renglon nombre="Importe" fuerte>
+          {mxn(aPagar)}
+        </Renglon>
+      </dl>
+      <p className="a-etiqueta mt-4 text-pretty">Confirma cuando el cliente te enseñe el comprobante y el depósito aparezca en la cuenta.</p>
+    </div>
+  )
+}
+
+// ─── Lo que se ajusta antes de cobrar ───────────────────────────────────────
+
+/**
+ * La propina, compacta: las de siempre en el segmentado (el mismo vidrio que la forma de pago) y «Otra» para un
+ * porcentaje o un monto propio, que se abre como menú líquido desde su botón. El monto siempre a la vista.
+ */
+function PropinaCompacta({ propina, consumo, alCambiar }: { propina: Propina; consumo: number; alCambiar: (p: Propina) => void }) {
+  const rapida = propina.modo === 'pct' && PROPINAS_RAPIDAS.some((o) => Number(o.value) === propina.valor) ? String(propina.valor) : 'otra'
+  const monto = montoDe(propina, consumo)
+  const propia = rapida === 'otra'
+  // En el teléfono, el segmentado mediano: «Sin propina · 10 · 15 · 20 %» cabe hasta en 360 px.
+  const chico = useMedia('(max-width: 639.98px)')
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="a-etiqueta">Propina</h2>
+        <p className="text-[0.9375rem] text-suave tabular-nums">
+          {propina.modo === 'monto' && <span>{pctTexto(pctDe(propina, consumo))} · </span>}
+          <span key={monto} className="a-brinca inline-block font-medium text-tinta">
+            {mxn(monto)}
+          </span>
+        </p>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {/* Con una propina propia, ninguna de las rápidas queda elegida. */}
+        <Segmentado etiqueta="Propina rápida" opciones={PROPINAS_RAPIDAS} valor={rapida} alCambiar={(v) => alCambiar({ modo: 'pct', valor: Number(v) })} talla={chico ? 'md' : 'lg'} />
+        <OtraCifra
+          titulo="Otra propina"
+          nota={`Consumo ${mxn(consumo)}`}
+          modos={[
+            { id: 'pct', nombre: 'Porcentaje', unidad: 'porcentaje', tope: 100, pasado: 'Hasta 100 %', equivale: (v) => mxn(montoDe({ modo: 'pct', valor: v }, consumo)), teclado: 'Porcentaje de propina' },
+            { id: 'monto', nombre: 'Monto', unidad: 'pesos', tope: consumo, pasado: 'Más que el consumo', equivale: (v) => pctTexto(pctDe({ modo: 'monto', valor: v }, consumo)), teclado: 'Monto de propina' },
+          ]}
+          actual={propina}
+          propia={propia}
+          etiqueta={propia ? (propina.modo === 'pct' ? pctTexto(propina.valor) : mxn0(propina.valor)) : 'Otra'}
+          nombre={propia ? `Propina propia: ${propina.modo === 'pct' ? pctTexto(propina.valor) : mxn0(propina.valor)}. Cambiarla` : 'Otra propina'}
+          accion="Usar esta propina"
+          alUsar={(modo, valor) => alCambiar({ modo: modo as Propina['modo'], valor })}
+          className="max-sm:w-full"
+        />
+      </div>
+    </div>
+  )
+}
+
+/** Las líneas de la cuenta agrupadas como la carta (entradas, brasa, mar…), cada grupo con su filo de color. */
+function gruposDe(lineas: readonly Linea[]) {
+  return CATEGORIAS.map((c) => ({ ...c, lineas: lineas.filter((l) => platilloDe(l.platillo).categoria === c.id) })).filter((g) => g.lineas.length > 0)
+}
+
+/**
+ * La cuenta, compacta: cuántos platillos y cuánto, y un botón que se vuelve la cuenta entera (menú líquido) con las
+ * líneas por sección, en su propia zona que se desplaza, y el desglose.
+ */
+function CuentaResumen({
+  mesa,
+  lineas,
+  previo,
+  bruto,
+  descuento,
+  consumo,
+  propina,
+  montoPropina,
+  total,
+  sinEnviar,
+  alDescontar,
+}: {
+  mesa: number
+  lineas: readonly Linea[]
+  previo: number
+  /** Lo consumido a precio de carta; `consumo` ya trae el descuento restado. */
+  bruto: number
+  descuento?: Descuento
+  consumo: number
+  propina: Propina
+  montoPropina: number
+  total: number
+  sinEnviar: number
+  alDescontar: () => void
+}) {
+  const grupos = useMemo(() => gruposDe(lineas), [lineas])
+  const platillos = piezasDe(lineas)
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+      <div className="min-w-0">
+        <h2 className="a-etiqueta">La cuenta</h2>
+        <p className="mt-1 text-[0.9375rem]">
+          <span className="font-medium tabular-nums">{platillos}</span> {platillos === 1 ? 'platillo' : 'platillos'}
+          {previo > 0 && <span className="text-suave"> y rondas anteriores</span>}
+          <span className="text-suave"> · </span>
+          <span className="tabular-nums">{mxn(consumo)}</span>
+        </p>
+        {descuento && (
+          <p key={`${descuento.tipo}${descuento.valor}`} className="a-cambia a-etiqueta mt-1 tabular-nums">
+            Descuento de {nombreDescuento(descuento)} · {descuento.motivo}
+          </p>
+        )}
+        {sinEnviar > 0 && (
+          <Estado tono="alerta" className="mt-1.5">
+            {sinEnviar === 1 ? '1 pieza' : `${sinEnviar} piezas`} sin enviar a cocina
+          </Estado>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Boton tono="secundario" talla="chico" antes={Discount01Icon} aria-haspopup="dialog" onClick={alDescontar}>
+          {descuento ? 'Cambiar descuento' : 'Descuento'}
+        </Boton>
+      <Desplegable>
+        <DesplegableBoton talla="chico" icono={Invoice01Icon}>
+          Ver la cuenta
+        </DesplegableBoton>
+        <DesplegableCaja sobre="edge" align="end" className="a-cuenta-caja a-velo-denso" style={vars({ '--a-ancho': '25rem' })}>
+          <div className="flex items-baseline justify-between gap-3 px-1">
+            <DesplegableTitulo>La cuenta</DesplegableTitulo>
+            <DesplegableNota>
+              Mesa {mesa} · {platillos} {platillos === 1 ? 'platillo' : 'platillos'}
+            </DesplegableNota>
+          </div>
+          <div className="a-desplegable-cuerpo a-desliza px-1">
+            <ul>
+              {previo > 0 && (
+                <li className="flex items-baseline justify-between gap-3 pb-2 text-[0.875rem] text-suave">
+                  <span>Rondas anteriores</span>
+                  <span className="tabular-nums">{mxn(previo)}</span>
+                </li>
+              )}
+              {grupos.map((g) => (
+                <li key={g.id} data-categoria={g.id}>
+                  <p className="a-grupo-cab a-etiqueta">{g.nombre}</p>
+                  <ul className="divide-y divide-raya">
+                    {g.lineas.map((l) => {
+                      const detalle = resumenDe(l)
+                      return (
+                        <li key={l.id} className="flex items-baseline gap-3 py-2.5 text-[0.875rem]">
+                          <span className="w-7 shrink-0 text-suave tabular-nums">{l.cantidad} ×</span>
+                          <span className="min-w-0 flex-1">
+                            <span className={cx('block text-pretty', !l.enviada && 'font-medium')}>{platilloDe(l.platillo).nombre}</span>
+                            {detalle && <span className="a-etiqueta mt-0.5 block">{detalle}</span>}
+                          </span>
+                          {l.cortesia ? <span className="text-suave">Cortesía</span> : <span className="tabular-nums">{mxn(importeDe(l))}</span>}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <dl className="grid gap-1.5 border-t border-raya px-1 pt-3.5">
+            {descuento && (
+              <>
+                <Renglon nombre="Consumo">{mxn(bruto)}</Renglon>
+                <Renglon nombre={`Descuento ${nombreDescuento(descuento)} · ${descuento.motivo}`}>−{mxn(bruto - consumo)}</Renglon>
+              </>
+            )}
+            <Renglon nombre="Subtotal">{mxn(sinIva(consumo))}</Renglon>
+            <Renglon nombre={`IVA ${IVA * 100}\u00a0%`}>{mxn(consumo - sinIva(consumo))}</Renglon>
+            <Renglon nombre={`Propina ${pctTexto(pctDe(propina, consumo))}`}>{mxn(montoPropina)}</Renglon>
+            <div className="mt-1">
+              <Renglon nombre="Total" fuerte>
+                {mxn(total)}
+              </Renglon>
+            </div>
+          </dl>
+        </DesplegableCaja>
+      </Desplegable>
+      </div>
+    </div>
+  )
+}
+
+// ─── El momento de éxito ────────────────────────────────────────────────────
+
+function Exito({ recibo }: { recibo: Recibo }) {
+  const titulo = useRef<HTMLHeadingElement>(null)
+  // La impresora de la barra: el ticket sale debajo de la tarjeta, de su ranura (ui/impresion.tsx).
+  const impresora = useImpresora()
+  const imprimiendo = impresora.ocupada
+  const marca = useRef<HTMLSpanElement>(null)
+  // La fila de acciones («Volver al mapa»): al seguir el ticket que sale, la página no la sube más allá del borde.
+  const acciones = useRef<HTMLDivElement>(null)
+  const viene = Boolean(recibo.desde)
+  // Llega de la escena del cobro: la palomita sigue donde estaba y sube a su lugar con un resorte (FLIP).
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0)
+    const el = marca.current
+    if (!el || !recibo.desde) return
+    const r = el.getBoundingClientRect()
+    const { curva, ms } = resorteCss(RESORTES.firme)
+    const vuelo = el.animate([{ transform: `translate(${recibo.desde.x - (r.left + r.width / 2)}px, ${recibo.desde.y - (r.top + r.height / 2)}px)` }, { transform: 'none' }], { duration: ms, easing: curva })
+    return () => vuelo.cancel()
+  }, [recibo.desde])
+  // El foco aterriza en el encabezado del recibo (lo anuncia el lector de pantalla).
+  useEffect(() => titulo.current?.focus({ preventScroll: true }), [])
+  // «Enviar por WhatsApp» abre la hoja de compartir del teléfono con el ticket (site/compartir.ts), que se prepara
+  // aquí, antes del toque. Donde no hay hoja de compartir (una computadora sin ella) es un envío de ejemplo con su
+  // ida y vuelta (ui/boton-envio.tsx): el botón dice cuándo llegó o que no salió.
+  const paraCompartir = useRef<ShareData | null>(null)
+  useEffect(() => {
+    if (!sePuedeCompartir()) return
+    let vivo = true
+    void ticketParaCompartir(recibo.ticket).then((d) => vivo && (paraCompartir.current = d))
+    return () => void (vivo = false)
+  }, [recibo.ticket])
+  // Con hoja de compartir, el envío es del teléfono: aquí sólo se sabe si la persona lo compartió.
+  const compartirTicket = (e: MouseEvent<HTMLButtonElement>) => {
+    const desde = e.currentTarget
+    void compartir(paraCompartir.current ?? { title: `Ticket ${recibo.folio}`, text: textoDeTicket(recibo.ticket) }).then((r) => {
+      if (r !== 'compartido') return
+      momento('enviado', { desde })
+      avisar({ titulo: 'Ticket compartido', detalle: [recibo.folio, `Mesa ${recibo.mesa}`, recibo.cliente?.nombre].filter(Boolean).join(' · '), icono: WhatsappIcon })
+    })
+  }
+  const palomita = (
+    <span ref={marca} className="a-palomita mx-auto" data-viene={viene ? '' : undefined} aria-hidden>
+      <svg viewBox="0 0 64 64" fill="none">
+        <circle cx="32" cy="32" r="29" />
+        <path d="M20.5 33.2 28.4 41 44 24.5" />
+      </svg>
+    </span>
+  )
+  return (
+    <div className="mx-auto max-w-[44rem] pt-6 text-center sm:pt-12">
+      {/* Si viene de la escena, la palomita va fuera de la entrada escalonada: ya está a la vista. */}
+      {viene && palomita}
+      <Suelta i={0}>
+        {!viene && palomita}
+        <p className={cx('a-etiqueta', 'mt-7')} role="status">
+          Mesa {recibo.mesa} cobrada · folio {recibo.folio}
+          {recibo.cliente && <> · {recibo.cliente.nombre}</>}
+        </p>
+        <h1 ref={titulo} tabIndex={-1} className="sr-only">
+          Cobro completado
+        </h1>
+        <Cifra valor={recibo.total} decimales={2} prefijo="$" lectura={mxn(recibo.total)} className="mt-2 text-[clamp(3.5rem,11vw,7.5rem)]" />
+      </Suelta>
+      <Tarjeta i={1} hueco="mt-9" className="p-6 text-left sm:p-7">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4">
+          <div>
+            <dt className="a-etiqueta">Forma de pago</dt>
+            <dd className="mt-1 text-[0.9375rem] font-medium">{recibo.partes > 1 ? `${recibo.partes} partes` : METODOS[recibo.metodo].nombre}</dd>
+          </div>
+          <div>
+            <dt className="a-etiqueta">Propina</dt>
+            <dd className="mt-1 text-[0.9375rem] font-medium tabular-nums">{mxn(recibo.propina)}</dd>
+          </div>
+          <div>
+            <dt className="a-etiqueta">Cambio</dt>
+            <dd className={cx('mt-1 text-[0.9375rem] font-medium tabular-nums', recibo.cambio > 0 && 'text-bien')}>{recibo.cambio > 0 ? mxn(recibo.cambio) : 'Sin cambio'}</dd>
+          </div>
+          <div>
+            <dt className="a-etiqueta">Mesa</dt>
+            <dd className="mt-1 text-[0.9375rem] font-medium">Por limpiar</dd>
+          </div>
+        </dl>
+        <div ref={acciones} className="mt-7 flex flex-wrap items-center gap-3 border-t border-raya pt-6">
+          <BotonEnlace a="mesas" icono={ArrowRight01Icon}>
+            Volver al mapa
+          </BotonEnlace>
+          <Boton
+            tono="secundario"
+            antes={PrinterIcon}
+            disabled={imprimiendo}
+            aria-busy={imprimiendo || undefined}
+            onClick={() => impresora.imprimir(trabajoNuevo(msDeImpresion(renglonesDe(partesDeTicket(recibo.ticket))), papelesDeTicket(recibo.ticket)))}
+          >
+            {impresora.fase === 'impreso' && impresora.vistaLista ? 'Reimprimir ticket' : 'Imprimir ticket'}
+          </Boton>
+          {sePuedeCompartir() ? (
+            <Boton tono="fantasma" antes={WhatsappIcon} onClick={compartirTicket}>
+              Enviar por WhatsApp
+            </Boton>
+          ) : (
+            <BotonEnvio tono="fantasma" icono={WhatsappIcon} clase="ticket" que={recibo.cliente ? `el ticket de ${recibo.cliente.nombre}` : `el ticket ${recibo.folio}`}>
+              {recibo.cliente ? `Enviar al ${recibo.cliente.telefono}` : 'Enviar por WhatsApp'}
+            </BotonEnvio>
+          )}
+        </div>
+      </Tarjeta>
+      {impresora.fase !== 'lista' && <Impresion control={impresora} etiqueta={`Ticket ${recibo.folio}`} papel={<PapelTicket t={recibo.ticket} />} tope={acciones} className="mt-8" />}
+    </div>
+  )
+}
+
+// ─── La pantalla ────────────────────────────────────────────────────────────
+
+export default function Cobrar() {
+  const s = useSesion()
+  const mesa = s.mesas.find((m) => m.n === s.mesa)!
+  const [recibo, setRecibo] = useState<Recibo | null>(null)
+  // El fondo celebra: se funde a la paleta lima mientras dura el recibo.
+  useEffect(() => {
+    if (!recibo) return
+    asomar('lima')
+    return () => asomar(null)
+  }, [recibo])
+
+  if (recibo) return <Exito recibo={recibo} />
+  // Sin turno abierto no se cobra: primero se cuenta el fondo (ui/caja.tsx).
+  if (!s.turno) return <CajaCerrada donde="cobrar" />
+
+  // Con consumo, aunque un descuento lo deje en cero: esa cuenta también se cierra.
+  if (enServicio(mesa.estado) && brutoDe(s, mesa.n) > 0) return <Cuenta key={mesa.n} alTerminar={setRecibo} />
+
+  const porCobrar = s.mesas.filter((m) => esperaCobro(estadoVisual(m)))
+  return (
+    <>
+      <Suelta i={0} className="pt-4 pb-6 sm:pt-8 sm:pb-8">
+        <p className="a-etiqueta">Cobrar</p>
+        <h1 className="mt-1.5 text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">Mesa {mesa.n}</h1>
+      </Suelta>
+      <Tarjeta i={1} className="grid place-items-center px-6 py-14 text-center">
+        <span aria-hidden className="grid size-14 place-items-center rounded-full bg-hundido text-suave">
+          <Ico icon={Invoice01Icon} size={24} />
+        </span>
+        <h2 className="mt-5 text-[1.5rem] font-light tracking-[-0.03em] text-balance">No hay nada que cobrar en la mesa {mesa.n}</h2>
+        <p className="a-etiqueta mt-2 max-w-[44ch] text-pretty">{porCobrar.length ? 'Estas mesas ya pidieron la cuenta:' : 'Ninguna mesa ha pedido la cuenta. Puedes cobrar cualquiera que tenga consumo.'}</p>
+        {porCobrar.length > 0 && (
+          <ul className="mt-5 flex flex-wrap justify-center gap-2">
+            {porCobrar.map((m) => (
+              <li key={m.n}>
+                <Boton tono="secundario" onClick={() => elegirMesa(m.n)}>
+                  Mesa {m.n}
+                  <span className="font-normal text-suave tabular-nums">{mxn0(consumoDe(s, m.n))}</span>
+                </Boton>
+              </li>
+            ))}
+          </ul>
+        )}
+        <CambiarMesa className="mt-4">Elegir otra mesa</CambiarMesa>
+      </Tarjeta>
+    </>
+  )
+}
+
+/** La cuenta de la mesa que se atiende: propina, partes, forma de pago y el desglose. */
+function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
+  const s = useSesion()
+  const mesa = s.mesas.find((m) => m.n === s.mesa)!
+  const [propina, setPropina] = useState<Propina>({ modo: 'pct', valor: 10 })
+  const [partes, setPartes] = useState(1)
+  const [pagadas, setPagadas] = useState(0)
+  const [metodo, setMetodo] = useState<Metodo>('efectivo')
+  const { formaPago, dividir } = usePrefs()
+  // Dividir: parejo o cada quien lo suyo (el panel dice con cuál se empieza), y de quién es cada pieza.
+  const [modo, setModo] = useState<ModoDividir>(dividir)
+  const [reparto, setReparto] = useState<Reparto>({})
+  const [hoja, setHoja] = useState<'descuento' | 'cliente' | 'repartir' | null>(null)
+  // El folio de esta cuenta: el mismo para todas sus partes, desde la primera que se cobra.
+  const folioDe = useRef<string | null>(null)
+  const [escrito, setEscrito] = useState('')
+  // La terminal de tarjeta: el cobro va y vuelve, y sólo cuenta cuando ella contesta «aprobado».
+  const terminal = useIdaVuelta(terminalSimulada)
+
+  // El cobro continuo: la fase de la escena, lo que se anuncia y de dónde sale la palomita que recibe el recibo.
+  const { fase, correr, reiniciar } = useGuion()
+  const [aviso, setAviso] = useState('')
+  // Lo que no pasó (la tarjeta rechazada, la terminal que no contesta) se dice como alerta, en su propia región.
+  const [alerta, setAlerta] = useState('')
+  const [contar, setContar] = useState(false)
+  const [foto, setFoto] = useState({ recibido: 0, cambio: 0 })
+  const discoRef = useRef<HTMLDivElement>(null)
+  const enEscena = useRef(false)
+  const entrega = useRef(false)
+  const ocupado = terminal.ocupada || fase !== 'reposo'
+
+  const consumo = consumoDe(s, mesa.n)
+  const bruto = brutoDe(s, mesa.n)
+  const descuento = s.descuentos[mesa.n]
+  const montoDescuento = descuentoDe(s, mesa.n)
+  const cliente = clienteDeMesa(s, mesa.n)
+  const lineas = lineasDe(s, mesa.n)
+  const previo = s.previo[mesa.n] ?? 0
+  const sinEnviar = piezasDe(lineas.filter((l) => !l.enviada))
+  const montoPropina = montoDe(propina, consumo)
+  const total = centavos(consumo + montoPropina)
+  const porPlatillo = partes > 1 && modo === 'platillos'
+  // Lo que paga cada parte: parejo, o según lo que consumió cada quien (el descuento y la propina se reparten en la
+  // misma proporción). La última se lleva los centavos que sobran.
+  const montos = useMemo(
+    () => repartirSegun(total, porPlatillo ? consumoPorPersona(lineas, previo, reparto, partes) : Array.from({ length: partes }, () => 1)),
+    [total, porPlatillo, lineas, previo, reparto, partes],
+  )
+  const ultima = pagadas === partes - 1
+  const aPagar = montos[pagadas] ?? 0
+  const pagado = centavos(montos.slice(0, pagadas).reduce((t, m) => t + m, 0))
+  const recibido = Number(escrito || 0)
+  const alcanza = metodo !== 'efectivo' || recibido >= aPagar - 0.004
+  const empezada = pagadas > 0
+  const cambioDe = metodo === 'efectivo' ? Math.max(0, centavos(recibido - aPagar)) : 0
+
+  // El fondo se funde a una paleta por método mientras se cobra y a la lima al confirmar. Si el usuario fijó
+  // una paleta en los ajustes, `asomar` no cambia nada. Al salir de la pantalla a media secuencia, se devuelve.
+  useEffect(() => {
+    if (fase === 'reposo') return
+    asomar(fase === 'pliega' || fase === 'listo' || fase === 'sale' ? PALETA_COBRO.exito : PALETA_COBRO[metodo])
+  }, [fase, metodo])
+  // El cobro suena en el mismo cuadro en que la escena se pliega en la palomita (antes de pintar), y su paleta llega
+  // al fondo desde ahí (fondo/reaccion.ts).
+  useLayoutEffect(() => {
+    if (fase === 'pliega') momento('cobro', { desde: discoRef.current })
+  }, [fase])
+  useEffect(
+    () => () => {
+      if (!entrega.current) asomar(null)
+    },
+    [],
+  )
+  // Lo que dice el lector de pantalla en cada paso.
+  useEffect(() => {
+    if (metodo === 'tarjeta' && fase !== 'pliega') return // Con tarjeta lo va diciendo la terminal (más abajo).
+    if (fase === 'entra') setAviso(metodo === 'transferencia' ? 'Esperando la transferencia…' : `Efectivo recibido: ${mxn(foto.recibido)}`)
+    else if (fase === 'cambio') setAviso(`Cambio: ${mxn(foto.cambio)}`)
+    else if (fase === 'pliega') setAviso('Pago confirmado')
+  }, [fase, metodo, foto])
+
+  const cobrar = () => {
+    const parteConsumo = total > 0 ? centavos((aPagar * consumo) / total) : 0
+    const folio = (folioDe.current ??= folioNuevo(sesion()))
+    registrarPago({ folio, mesa: mesa.n, metodo, total: parteConsumo, propina: centavos(aPagar - parteConsumo), cliente: cliente?.nombre })
+    const cambio = metodo === 'efectivo' ? centavos(recibido - aPagar) : 0
+    // La palomita de la escena (si la hay) es de donde sale la del recibo.
+    const caja = enEscena.current ? discoRef.current?.getBoundingClientRect() : undefined
+    const desde = caja ? { x: caja.left + caja.width / 2, y: caja.top + caja.height / 2 } : undefined
+    // Sin escena (calma, animación apagada) el cobro suena aquí; con escena ya sonó al plegarse.
+    if (!enEscena.current) momento('cobro')
+    enEscena.current = false
+    if (metodo === 'tarjeta') terminal.cerrar()
+    setEscrito('')
+    if (!ultima) {
+      reiniciar()
+      setContar(false)
+      asomar(null)
+      setPagadas(pagadas + 1)
+      avisar({ titulo: `Parte ${pagadas + 1} de ${partes} cobrada`, detalle: cambio > 0 ? `${mxn(aPagar)} · cambio ${mxn(cambio)}` : mxn(aPagar), icono: Tick02Icon })
+      return
+    }
+    entrega.current = true
+    const subtotal = centavos(sinIva(consumo))
+    const ticket: DatosTicket = {
+      folio,
+      mesa: mesa.n,
+      mesero: MESEROS[mesa.mesero].corto,
+      fecha: fechaDePapel(),
+      lineas: [
+        ...(previo > 0 ? [{ cant: 1, nombre: 'Rondas anteriores', total: previo }] : []),
+        ...lineas.map((l) => ({ cant: l.cantidad, nombre: l.cortesia ? `${platilloDe(l.platillo).nombre} (cortesía)` : platilloDe(l.platillo).nombre, total: importeDe(l) })),
+      ],
+      descuento: descuento && montoDescuento > 0 ? { nombre: `${nombreDescuento(descuento)} · ${descuento.motivo}`, monto: montoDescuento } : undefined,
+      cliente: cliente?.nombre,
+      subtotal,
+      iva: centavos(consumo - subtotal),
+      propina: montoPropina,
+      propinaPct: pctDe(propina, consumo) / 100,
+      total,
+      pago: { metodo: METODOS[metodo].nombre, partes: partes > 1 ? `${partes} ${porPlatillo ? 'personas' : 'partes'}` : undefined },
+      cambio: cambio > 0.004 ? cambio : undefined,
+    }
+    alTerminar({ mesa: mesa.n, total, propina: montoPropina, metodo, cambio, partes, folio, cliente: cliente ? { nombre: cliente.nombre, telefono: cliente.telefono } : undefined, ticket, desde })
+    cobrarMesa(mesa.n)
+  }
+  // ¿El botón vuelve a mandar el mismo cobro que no pasó? (Si cambió el monto, es otro cobro.)
+  const reintenta = metodo === 'tarjeta' && terminal.fase === 'fallo' && terminal.trabajo?.monto === aPagar
+  const alCobrar = () => {
+    const conEscena = animacionActiva('cobro')
+    if (metodo === 'tarjeta') {
+      // Nada se da por cobrado todavía: el monto viaja a la terminal y la escena la sigue paso a paso.
+      if (conEscena) {
+        enEscena.current = true
+        correr([[0, 'entra']])
+      }
+      if (reintenta) terminal.reintentar()
+      else terminal.mandar({ id: idDeTrabajo('cobro'), monto: aPagar })
+      return
+    }
+    // Con la animación de cobro encendida (y sin «calma»): una sola secuencia que acaba en el recibo.
+    if (conEscena) {
+      enEscena.current = true
+      setFoto({ recibido, cambio: cambioDe })
+      correr(guionDe(metodo, cambioDe > 0.004, () => setContar(true), cobrar))
+      return
+    }
+    cobrar()
+  }
+  // Lo que la terminal va contestando: la escena avanza con ella y, si no se cobró, todo vuelve a su sitio con el porqué.
+  useEffect(() => {
+    if (terminal.fase === 'quieta') return
+    const d = diceTerminal(terminal)
+    const dicho = [d.titulo.replace(/[.…]+$/, ''), d.detalle].filter(Boolean).join('. ')
+    setAlerta(terminal.fase === 'fallo' ? dicho : '')
+    setAviso(terminal.fase === 'fallo' ? '' : dicho)
+    if (terminal.fase === 'encurso') {
+      if (enEscena.current) correr([[0, 'espera']])
+    } else if (terminal.fase === 'listo') {
+      if (enEscena.current) correr(cierre(0, cobrar))
+      else cobrar()
+    } else if (terminal.fase === 'fallo') {
+      enEscena.current = false
+      reiniciar()
+      asomar(null)
+      momento('error')
+    }
+    // Sólo al cambiar de paso: `cobrar` es el de este mismo render (nada se puede tocar mientras va en camino).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [terminal.fase, terminal.intento])
+  // Otra forma de pago después de un cobro que no pasó: la terminal vuelve a su reposo.
+  useEffect(() => {
+    if (metodo !== 'tarjeta' && terminal.fase === 'fallo') terminal.cerrar()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [metodo])
+
+  // Cobrar con una mano (teléfono): mientras el botón de cobrar no se ve, una píldora sobre la barra lo trae. En
+  // efectivo cobra lo exacto de un toque; con tarjeta manda el cobro. La pantalla baja sola a la escena.
+  const zonaCobro = useRef<HTMLDivElement>(null)
+  const [aMano, setAMano] = useState(false)
+  useEffect(() => {
+    const el = zonaCobro.current
+    if (!el) return
+    // «A la vista» es que quepa casi entera: el teclado y, justo debajo, el botón.
+    const ve = new IntersectionObserver(([e]) => setAMano(e.intersectionRatio < 0.8), { threshold: [0, 0.8, 1] })
+    ve.observe(el)
+    return () => ve.disconnect()
+  }, [])
+  const exacto = useRef(false)
+  // «Faltan $X» al tocarlo: el foco va a las teclas del monto recibido (ahí se resuelve) y no se cobra nada.
+  const irAlMonto = () => zonaCobro.current?.querySelector<HTMLElement>('.a-teclado .a-tecla')?.focus()
+  const cobrarAMano = () => {
+    zonaCobro.current?.closest('.a-cobro-pago')?.scrollIntoView({ block: 'end', behavior: seMueve() ? 'smooth' : 'auto' })
+    if (metodo !== 'efectivo') return alCobrar()
+    // El efectivo exacto: se escribe y se cobra en el siguiente cuadro, ya con lo recibido puesto.
+    exacto.current = true
+    setEscrito(String(centavos(aPagar)))
+  }
+  useEffect(() => {
+    if (!exacto.current) return
+    exacto.current = false
+    if (recibido >= aPagar - 0.004) alCobrar()
+    // Sólo cuando llega lo escrito por «Cobrar exacto».
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [escrito])
+
+  return (
+    <>
+      <div data-sale={fase === 'sale' ? '' : undefined} className="a-cobro-raiz grid grid-cols-1 items-start gap-x-4 gap-y-4 pt-4 lg:grid-cols-12">
+        <p className="sr-only" role="status" aria-live="polite">
+          {aviso}
+        </p>
+        <p className="sr-only" role="alert">
+          {alerta}
+        </p>
+        {/* Orden de llegada (ui/construir.ts): el total (0), la forma de pago (1) y lo que se ajusta (2). */}
+        <Suelta i={0} className="a-cobro-cab min-w-0 lg:col-span-7 lg:col-start-1 lg:pt-4">
+          <p className="a-etiqueta">Cobrar</p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h1 className="text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">Mesa {mesa.n}</h1>
+            <CambiarMesa talla="chico" disabled={empezada || ocupado}>
+              Cambiar mesa
+            </CambiarMesa>
+            <Boton tono="secundario" talla="chico" antes={UserIcon} aria-haspopup="dialog" disabled={empezada || ocupado} onClick={() => setHoja('cliente')}>
+              <span key={cliente?.id ?? 'nadie'} className="a-cambia">
+                {cliente ? cliente.nombre : 'Cliente'}
+              </span>
+            </Boton>
+          </div>
+          {/* El contexto en una línea de texto; lo que pide atención, como estado en su tono. */}
+          <p className="mt-2.5 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[0.9375rem] text-suave">
+            <span>
+              <span className="font-medium text-tinta tabular-nums">{mesa.comensales}</span> {mesa.comensales === 1 ? 'persona' : 'personas'} · atiende{' '}
+              <span className="font-medium text-tinta">{MESEROS[mesa.mesero].corto}</span>
+            </span>
+            {esperaCobro(estadoVisual(mesa)) && (
+              <Estado tono="alerta" talla="grande">
+                Pidió la cuenta{mesa.cuentaHace ? ` hace ${mesa.cuentaHace}\u00a0min` : ''}
+              </Estado>
+            )}
+          </p>
+        </Suelta>
+
+        {/* El total: enorme y directo sobre el gradiente. */}
+        <Suelta i={0} className="a-cobro-total min-w-0 pt-3 pb-2 lg:col-span-7 lg:col-start-1 lg:pt-6 lg:pb-5">
+          <p className="a-etiqueta">{empezada ? `Falta por cobrar · van ${pagadas} de ${partes} partes` : 'Total a cobrar'}</p>
+          <Cifra key={mesa.n} valor={centavos(total - pagado)} decimales={2} prefijo="$" lectura={mxn(total - pagado)} ya className="-my-[0.07em] text-[clamp(4rem,9.6vw,8.5rem)]" />
+          <p className="text-[0.9375rem] text-suave">
+            Consumo <span className="font-medium text-tinta tabular-nums">{mxn(bruto)}</span>
+            {montoDescuento > 0 && (
+              <>
+                <span aria-hidden> · </span>
+                <span key={montoDescuento} className="a-cambia">
+                  descuento <span className="font-medium text-tinta tabular-nums">−{mxn(montoDescuento)}</span>
+                </span>
+              </>
+            )}
+            <span aria-hidden> · </span>
+            propina <span className="font-medium text-tinta tabular-nums">{mxn(montoPropina)}</span>
+          </p>
+        </Suelta>
+
+        {/* Lo que se ajusta antes de cobrar, en una sola tarjeta de tres renglones (ronda 4: cabe sin desplazar). */}
+        <div inert={empezada || ocupado} data-apagado={empezada || ocupado ? '' : undefined} className="a-cobro-lado min-w-0 lg:col-span-7 lg:col-start-1">
+          <Tarjeta i={2} className="a-cobro-ajustes grid divide-y divide-raya px-6 sm:px-7">
+            <div className="py-5 sm:py-6">
+              <PropinaCompacta propina={propina} consumo={consumo} alCambiar={setPropina} />
+            </div>
+            <div className="py-5" data-abierto={partes > 1 ? '' : undefined}>
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                <div className="min-w-0">
+                  <h2 className="a-etiqueta">Dividir la cuenta</h2>
+                  <p key={partes === 1 ? 'una' : porPlatillo ? 'suyo' : 'parejo'} className="a-cambia mt-1 text-[0.9375rem]">
+                    {partes === 1 ? (
+                      'Una sola cuenta'
+                    ) : porPlatillo ? (
+                      <span className="tabular-nums">
+                        {montos.map((m, i) => (
+                          <span key={i}>
+                            {i > 0 && <span className="text-suave"> · </span>}
+                            <span className="font-medium">{mxn(m)}</span>
+                          </span>
+                        ))}
+                      </span>
+                    ) : (
+                      <>
+                        <span className="font-medium tabular-nums">{mxn(montos[0])}</span> <span className="text-suave">por persona</span>
+                      </>
+                    )}
+                  </p>
+                </div>
+                <Contador etiqueta="Partes de la cuenta" valor={partes} min={1} max={Math.max(2, mesa.sillas)} alCambiar={setPartes} />
+              </div>
+              {/* Con más de una parte se abre cómo: parejo o cada quien lo suyo. */}
+              <div className="a-dobla" inert={partes === 1}>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2 pt-4">
+                    <Segmentado
+                      etiqueta="Cómo se divide"
+                      opciones={DIVIDIR}
+                      valor={modo}
+                      alCambiar={(m) => {
+                        setModo(m)
+                        if (m === 'platillos') setHoja('repartir')
+                      }}
+                      talla="md"
+                    />
+                    {porPlatillo && (
+                      <Boton tono="secundario" talla="chico" aria-haspopup="dialog" onClick={() => setHoja('repartir')}>
+                        Repartir platillos
+                      </Boton>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="py-5 sm:py-6">
+              <CuentaResumen
+                mesa={mesa.n}
+                lineas={lineas}
+                previo={previo}
+                bruto={bruto}
+                descuento={montoDescuento > 0 ? descuento : undefined}
+                consumo={consumo}
+                propina={propina}
+                montoPropina={montoPropina}
+                total={total}
+                sinEnviar={sinEnviar}
+                alDescontar={() => setHoja('descuento')}
+              />
+            </div>
+          </Tarjeta>
+        </div>
+
+        <Tarjeta i={1} hueco="a-cobro-pago lg:sticky lg:top-4 lg:col-span-5 lg:col-start-8 lg:row-span-4 lg:row-start-1" className="a-cobro-pago-caja flex flex-col p-5 sm:p-6 lg:max-h-[calc(100dvh-11rem)]">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-[1.375rem] font-light tracking-[-0.025em]">Forma de pago</h2>
+            {partes > 1 && (
+              <p className="text-[0.9375rem] text-suave">
+                {porPlatillo ? 'Persona' : 'Parte'}{' '}
+                <span key={pagadas} className="a-brinca inline-block font-medium text-tinta tabular-nums">
+                  {pagadas + 1}
+                </span>{' '}
+                de {partes}
+              </p>
+            )}
+          </div>
+          <div inert={ocupado} className="mt-4">
+            {formaPago === 'lista' ? (
+              <Selector etiqueta="Forma de pago" opciones={FORMAS_LISTA} valor={metodo} alCambiar={setMetodo} className="w-full" />
+            ) : (
+              <Segmentado etiqueta="Forma de pago" opciones={FORMAS} valor={metodo} alCambiar={setMetodo} talla="md" />
+            )}
+          </div>
+          <div ref={zonaCobro} className="relative mt-5 flex min-h-[16.5rem] flex-1 flex-col">
+            <div inert={fase !== 'reposo'} data-oculto={fase !== 'reposo' ? '' : undefined} className="a-cobro-contenido a-desliza -mx-1 min-h-0 flex-1 px-1 pb-1">
+              {metodo === 'efectivo' && <Efectivo aPagar={aPagar} escrito={escrito} setEscrito={setEscrito} />}
+              {metodo === 'tarjeta' && <ConTarjeta vuelta={terminal} />}
+              {metodo === 'transferencia' && <ConTransferencia mesa={mesa.n} aPagar={aPagar} />}
+            </div>
+            {metodo === 'efectivo' && <EscenaEfectivo fase={fase} discoRef={discoRef} recibido={foto.recibido} cambio={foto.cambio} contar={contar} />}
+            {metodo === 'tarjeta' && <EscenaTarjeta fase={fase} discoRef={discoRef} vuelta={terminal.fase === 'quieta' || terminal.fase === 'fallo' ? undefined : terminal.fase} texto={diceTerminal(terminal).titulo} />}
+            {metodo === 'transferencia' && <EscenaTransferencia fase={fase} discoRef={discoRef} />}
+          </div>
+          {/* Sin alcanzar no se cobra, pero el botón sigue ahí (`aria-disabled`: con foco) y dice cuánto falta; tocarlo lleva al teclado. Cobrando sí se apaga del todo. */}
+          <BotonLiquido
+            icono={reintenta ? Refresh01Icon : ArrowRight01Icon}
+            disabled={ocupado}
+            aria-disabled={!alcanza && !ocupado ? true : undefined}
+            data-sonido={!alcanza ? 'ninguno' : undefined}
+            onClick={alcanza ? alCobrar : irAlMonto}
+            className="mt-4 w-full"
+          >
+            <span key={ocupado ? 'va' : !alcanza ? 'falta' : reintenta ? 're' : metodo === 'transferencia' ? 'confirma' : 'cobra'} className="a-cambia">
+              {ocupado ? 'Cobrando…' : !alcanza ? (
+                <>
+                  <span className="sr-only">Cobrar: </span>Faltan {mxn(aPagar - recibido)}
+                </>
+              ) : reintenta ? 'Reintentar cobro' : metodo === 'transferencia' ? 'Confirmar' : 'Cobrar'}
+            </span>
+            {alcanza && (
+              <>
+                {' '}
+                <span className="font-normal tabular-nums opacity-80">· {mxn(aPagar)}</span>
+              </>
+            )}
+          </BotonLiquido>
+        </Tarjeta>
+      </div>
+
+      {/* En el teléfono «Cobrar» queda abajo del teclado: mientras no se ve, lo trae esta píldora sobre la barra. */}
+      <div className="a-carrito a-cobro-mano" data-oculto={!aMano || ocupado ? '' : undefined}>
+        <BotonLiquido icono={ArrowRight01Icon} tabIndex={aMano && !ocupado ? undefined : -1} onClick={cobrarAMano}>
+          <span key={metodo} className="a-cambia">
+            {metodo === 'efectivo' ? 'Cobrar exacto' : metodo === 'transferencia' ? 'Confirmar' : reintenta ? 'Reintentar cobro' : 'Cobrar con tarjeta'}
+          </span>{' '}
+          <span className="font-normal tabular-nums opacity-80">· {mxn(aPagar)}</span>
+        </BotonLiquido>
+      </div>
+
+      <HojaDescuento abierta={hoja === 'descuento'} alCerrar={() => setHoja(null)} mesa={mesa.n} />
+      <HojaCliente abierta={hoja === 'cliente'} alCerrar={() => setHoja(null)} mesa={mesa.n} />
+      <HojaRepartir abierta={hoja === 'repartir'} alCerrar={() => setHoja(null)} lineas={lineas} previo={previo} personas={partes} reparto={reparto} alRepartir={setReparto} paga={porPlatillo ? montos : undefined} />
+    </>
+  )
+}
+
+/** El botón se despliega en la retícula de mesas: se puede cobrar cualquiera con consumo. */
+function CambiarMesa({ talla, disabled, className, children }: { talla?: 'chico'; disabled?: boolean; className?: string; children: ReactNode }) {
+  const s = useSesion()
+  return (
+    <ElegirMesa
+      talla={talla}
+      disabled={disabled}
+      className={className}
+      titulo="Cobrar otra mesa"
+      nota="Se puede cobrar cualquier mesa con consumo."
+      mesas={s.mesas}
+      valor={s.mesa}
+      puede={(m) => enServicio(m.estado) && consumoDe(s, m.n) > 0}
+      alElegir={elegirMesa}
+    >
+      {children}
+    </ElegirMesa>
+  )
+}

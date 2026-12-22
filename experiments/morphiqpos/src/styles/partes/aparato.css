@@ -1,0 +1,222 @@
+/* ─── Este aparato (PWA) ─────────────────────────────────────────────────────
+   El lector de QR (ui/lector-qr.tsx) y las filas de capacidades del panel (site/panel/aparato.tsx). */
+
+/* El lector: la cámara en una teja oscura (en los dos temas: es el visor de una cámara, como el papel térmico es
+   blanco en los dos), con cuatro esquinas de cristal claro que marcan dónde va el código. Al leer, las esquinas se
+   cierran sobre él (un resorte corto). En calma se quedan donde están: lo dice el texto de abajo. El visor cabe a lo
+   alto de la hoja con el texto a la vista (un teléfono en horizontal), sin bajar de 9 rem. */
+.a-lector {
+  display: grid;
+  gap: 14px;
+  padding-top: 2px;
+}
+.a-lector-visor {
+  position: relative;
+  width: min(100%, 26rem, max(9rem, 100dvh - 16rem));
+  aspect-ratio: 1;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: var(--a-r-tarjeta);
+  background: color-mix(in srgb, var(--a-termico-tinta) 92%, var(--a-solido));
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 0 var(--a-brillo);
+}
+.a-lector-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.a-lector-marco {
+  position: absolute;
+  inset: 17%;
+}
+.a-lector-marco i {
+  position: absolute;
+  width: 26%;
+  height: 26%;
+  border: 3px solid rgb(255 255 255 / 0.94);
+  filter: drop-shadow(0 1px 8px rgb(0 0 0 / 0.32));
+  transition:
+    translate 280ms var(--a-resorte-firme, var(--ease-out)),
+    border-color 200ms var(--ease-out);
+}
+.a-lector-marco i:nth-child(1) {
+  top: 0;
+  left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-top-left-radius: 22px;
+}
+.a-lector-marco i:nth-child(2) {
+  top: 0;
+  right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  border-top-right-radius: 22px;
+}
+.a-lector-marco i:nth-child(3) {
+  right: 0;
+  bottom: 0;
+  border-top: 0;
+  border-left: 0;
+  border-bottom-right-radius: 22px;
+}
+.a-lector-marco i:nth-child(4) {
+  bottom: 0;
+  left: 0;
+  border-top: 0;
+  border-right: 0;
+  border-bottom-left-radius: 22px;
+}
+.a-lector-visor[data-estado='leido'] .a-lector-marco i:nth-child(1) {
+  translate: 18% 18%;
+}
+.a-lector-visor[data-estado='leido'] .a-lector-marco i:nth-child(2) {
+  translate: -18% 18%;
+}
+.a-lector-visor[data-estado='leido'] .a-lector-marco i:nth-child(3) {
+  translate: -18% -18%;
+}
+.a-lector-visor[data-estado='leido'] .a-lector-marco i:nth-child(4) {
+  translate: 18% -18%;
+}
+.a-lector-visor[data-estado='abriendo'] .a-lector-marco,
+.a-lector-visor[data-estado='error'] .a-lector-marco {
+  opacity: 0.4;
+}
+.a-lector-dicho {
+  min-height: 1.5em;
+  font-size: 0.9375rem;
+  text-align: center;
+  color: var(--a-tinta-suave);
+}
+.a-lector-dicho[data-tono='alerta'] {
+  color: var(--a-alerta-texto);
+}
+[data-movimiento='calma'] .a-lector-marco i {
+  transition: border-color 200ms var(--ease-out);
+}
+[data-movimiento='calma'] .a-lector-visor[data-estado='leido'] .a-lector-marco i {
+  translate: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-lector-marco i {
+    transition: border-color 200ms var(--ease-out);
+  }
+  .a-lector-visor[data-estado='leido'] .a-lector-marco i {
+    translate: none;
+  }
+}
+
+/* Las capacidades del aparato: una fila por función, con lo que hay dicho en palabras (sin puntos de color) y su
+   «Probar». Lo que contesta la prueba aparece debajo del nombre. */
+.a-aparato {
+  display: grid;
+}
+.a-capacidad {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
+}
+.a-capacidad + .a-capacidad {
+  box-shadow: inset 0 1px 0 0 var(--a-raya);
+}
+.a-capacidad-texto {
+  flex: 1;
+  min-width: 0;
+}
+.a-capacidad-nombre {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.a-capacidad-dice {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--a-tinta-suave);
+  text-wrap: pretty;
+}
+.a-capacidad-dice[data-tono='alerta'] {
+  color: var(--a-alerta-texto);
+}
+.a-capacidad-hay {
+  flex: none;
+  font-size: 0.8125rem;
+  color: var(--a-tinta-suave);
+}
+.a-capacidad-hay[data-hay] {
+  color: var(--a-tinta);
+}
+
+/* La app: su ícono, como sale en la pantalla de inicio, y al lado cómo instalarla. */
+.a-app-instala {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.a-app-instala > div {
+  min-width: 0;
+  align-self: center;
+}
+.a-app-icono {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  user-select: none;
+  filter: drop-shadow(0 5px 12px rgb(var(--a-sombra) / 0.2));
+}
+/* La app de Android: el botón, su dato (versión, tamaño) y, debajo y con voz más baja, la otra manera de instalar. */
+.a-apk {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+/* Un enlace en la voz de las notas, que se toca como botón: 44 px de alto aunque el texto sea chico. */
+.a-apk-otra {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -6px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--a-tinta);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 38%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    text-decoration-color 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+.a-apk-otra:active {
+  transform: scale(0.97);
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-apk-otra:hover {
+    text-decoration-color: currentColor;
+  }
+}
+[data-movimiento='calma'] .a-apk-otra {
+  transition-property: text-decoration-color;
+}
+[data-movimiento='calma'] .a-apk-otra:active {
+  transform: none;
+}
+/* Instalar en el iPhone: los pasos, numerados. */
+.a-pasos {
+  display: grid;
+  gap: 6px;
+  padding-left: 1.25rem;
+  font-size: 0.875rem;
+  list-style: decimal;
+}
+.a-pasos li::marker {
+  color: var(--a-tinta-suave);
+  font-variant-numeric: tabular-nums;
+}

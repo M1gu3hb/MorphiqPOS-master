@@ -1,0 +1,720 @@
+/* MorphiqPOS · Cobro continuo por método de pago: tarjeta, efectivo y transferencia (panel → Movimiento → cobro).
+   Se importa al final de app.css: lo de aquí gana a la base por orden. */
+
+/* La secuencia vive en una «escena» encima del contenido del método. Cada fase del guion es un `data-fase` y
+   aquí sólo hay transiciones (resortes de tokens, sin ease-in) sobre transform, opacity y clip-path. Con el
+   interruptor apagado o en «calma» la escena nunca sale de `reposo`: el flujo de siempre. */
+
+.a-cobro-lado {
+  transition: opacity 300ms var(--ease-out);
+}
+.a-cobro-lado[data-apagado] {
+  opacity: 0.55;
+}
+[data-movimiento='calma'] .a-cobro-lado {
+  transition: none;
+}
+
+.a-cobro-contenido {
+  transition: opacity 220ms var(--ease-out);
+}
+.a-cobro-contenido[data-oculto] {
+  opacity: 0;
+}
+
+/* Al terminar, el resto de la pantalla cede el lugar a la palomita que sigue en el recibo. */
+.a-cobro-raiz > * {
+  transition: opacity 240ms var(--ease-out);
+}
+.a-cobro-raiz[data-sale] > :not(.a-cobro-pago) {
+  opacity: 0;
+}
+
+.a-cobro-escena {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 240ms var(--ease-out),
+    visibility 0s linear 240ms;
+}
+.a-cobro-escena:not([data-fase='reposo']) {
+  opacity: 1;
+  visibility: visible;
+  /* Entra un momento después de que el contenido empieza a irse, para que no se encimen. */
+  transition-delay: 90ms;
+}
+.a-cobro-foco {
+  position: relative;
+  flex: none;
+  width: min(280px, 100%);
+  height: 156px;
+}
+.a-cobro-foco > * {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+}
+
+@keyframes a-cobro-texto {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+.a-cobro-leyenda {
+  min-height: 2.6em;
+  max-width: 30ch;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.a-cobro-texto {
+  display: block;
+  animation: a-cobro-texto 260ms var(--ease-out) backwards;
+}
+/* En calma el texto no sube: aparece (también fuera de la escena, en el Corte). */
+[data-movimiento='calma'] .a-cobro-texto {
+  animation: a-aparece 160ms ease backwards;
+}
+
+/* ── El disco: terminal, pila o aro acaban siendo el mismo disco de cristal con la palomita ─────────────── */
+.a-cobro-disco {
+  width: 96px;
+  height: 150px;
+  opacity: 0;
+  transform: scale(0.88);
+  /* Sombra y filo siguen la forma recortada (el clip-path no deja ver box-shadow). */
+  filter: drop-shadow(0 0 0.6px var(--a-filo)) drop-shadow(0 10px 14px rgb(var(--a-sombra) / 0.2)) drop-shadow(0 1px 2px rgb(var(--a-sombra) / 0.12));
+  transition:
+    opacity 240ms var(--ease-out),
+    transform var(--a-resorte-suave-ms) var(--a-resorte-suave);
+}
+.a-cobro-disco-caja {
+  position: absolute;
+  inset: 0;
+  color: var(--a-bien);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.18), transparent 34%), var(--a-cristal-fuerte);
+  clip-path: inset(33px 6px round 42px);
+  transition: clip-path var(--a-resorte-firme-ms) var(--a-resorte-firme);
+}
+/* En oscuro el cristal ahumado se funde con la tarjeta: el disco necesita ser una pieza más clara que ella (un
+   cristal «tostado» con luz arriba), con filo cálido y sombra honda. La tinta clara del banco queda a ~5:1. */
+[data-theme='dark'] .a-cobro-disco {
+  filter: drop-shadow(0 0 0.7px rgb(255 236 220 / 0.7)) drop-shadow(0 10px 14px rgb(0 0 0 / 0.45));
+}
+[data-theme='dark'] .a-cobro-disco-caja {
+  background:
+    linear-gradient(180deg, rgb(255 236 220 / 0.28), rgb(255 236 220 / 0.09) 78%),
+    color-mix(in srgb, var(--a-solido) 92%, var(--a-solido-tinta));
+}
+.a-cobro-disco[data-forma='terminal'] .a-cobro-disco-caja {
+  clip-path: inset(0 round 20px);
+}
+.a-cobro-marca {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 58px;
+  height: 58px;
+  translate: -50% -50%;
+  opacity: 0;
+  transition: opacity 120ms var(--ease-out);
+}
+.a-cobro-marca :is(circle, path) {
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 160ms var(--ease-out);
+}
+.a-cobro-marca circle {
+  stroke-width: 2.5;
+  opacity: 0.32;
+}
+.a-cobro-marca path {
+  stroke-width: 4;
+}
+
+/* ── Fases en las que el disco ya es la palomita ─────────────────────────────────────────────────────── */
+.a-cobro-escena:is([data-fase='pliega'], [data-fase='listo'], [data-fase='sale']) .a-cobro-disco {
+  opacity: 1;
+  transform: none;
+}
+.a-cobro-escena:is([data-fase='pliega'], [data-fase='listo'], [data-fase='sale']) .a-cobro-disco-caja {
+  clip-path: inset(33px 6px round 42px);
+}
+.a-cobro-escena:is([data-fase='pliega'], [data-fase='listo'], [data-fase='sale']) .a-cobro-marca {
+  opacity: 1;
+}
+.a-cobro-escena:is([data-fase='pliega'], [data-fase='listo'], [data-fase='sale']) .a-cobro-marca :is(circle, path) {
+  stroke-dashoffset: 0;
+}
+.a-cobro-escena:is([data-fase='pliega'], [data-fase='listo'], [data-fase='sale']) .a-cobro-marca circle {
+  transition: stroke-dashoffset 520ms var(--ease-out) 120ms;
+}
+.a-cobro-escena:is([data-fase='pliega'], [data-fase='listo'], [data-fase='sale']) .a-cobro-marca path {
+  transition: stroke-dashoffset 380ms var(--ease-out) 300ms;
+}
+
+/* ── Tarjeta ──────────────────────────────────────────────────────────────────────────────────────────── */
+.a-cobro-escena:is([data-metodo='tarjeta'], [data-metodo='transferencia'], [data-metodo='corte']):is([data-fase='entra'], [data-fase='espera']) .a-cobro-disco {
+  opacity: 1;
+  transform: none;
+}
+.a-cobro-pantalla {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 14px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--a-tinta);
+  background: var(--a-cristal-hundido);
+  transition: opacity 200ms var(--ease-out);
+}
+.a-cobro-pantalla svg {
+  width: 66px;
+  height: 41px;
+}
+.a-cobro-origen {
+  fill: currentColor;
+}
+.a-cobro-onda {
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  opacity: 0.3;
+  transition:
+    stroke-dashoffset 300ms var(--ease-out),
+    opacity 200ms var(--ease-out);
+}
+.a-cobro-teclas {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  bottom: 16px;
+  height: 56px;
+  background: radial-gradient(circle, var(--a-tinta-tenue) 0 2.2px, transparent 2.6px) 0 0 / 20px 19px;
+  opacity: 0.7;
+  transition: opacity 200ms var(--ease-out);
+}
+/* Dos latidos exactos (700 ms cada uno) para que, al acabar la espera, las ondas estén en reposo. */
+@keyframes a-cobro-onda {
+  40% {
+    opacity: 1;
+  }
+}
+.a-cobro-escena[data-metodo='tarjeta'][data-fase='espera'] .a-cobro-onda {
+  animation: a-cobro-onda 700ms var(--ease-out) calc(var(--n) * 110ms) 2;
+}
+.a-cobro-escena[data-metodo='tarjeta']:is([data-fase='pliega'], [data-fase='listo'], [data-fase='sale']) :is(.a-cobro-pantalla, .a-cobro-teclas) {
+  opacity: 0;
+}
+.a-cobro-escena[data-metodo='tarjeta']:is([data-fase='pliega'], [data-fase='listo'], [data-fase='sale']) .a-cobro-onda {
+  stroke-dashoffset: 1;
+}
+.a-cobro-plastico {
+  z-index: 2;
+  width: 118px;
+  aspect-ratio: 1.586;
+  border-radius: 11px;
+  color: var(--a-tinta);
+  opacity: 0;
+  transform: translate(-150px, 56px) rotate(-16deg);
+  box-shadow:
+    var(--a-sombra-flotante),
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 var(--a-brillo);
+  transition:
+    opacity 200ms var(--ease-out),
+    transform var(--a-resorte-firme-ms) var(--a-resorte-firme);
+}
+.a-cobro-plastico .a-plastico-chip {
+  top: 30%;
+  left: 12px;
+  width: 24px;
+  height: 18px;
+  border-radius: 5px;
+}
+.a-cobro-escena[data-metodo='tarjeta']:is([data-fase='entra'], [data-fase='espera']) .a-cobro-plastico {
+  opacity: 1;
+  transform: translate(-44px, 40px) rotate(-6deg);
+}
+/* Con ida y vuelta (la escena sigue a la terminal): mientras el monto va en camino, la terminal está sola, con su
+   punto latiendo; el plástico entra cuando ya lo tiene, y las ondas laten lo que tarde el banco. */
+.a-cobro-escena[data-metodo='tarjeta'][data-vuelta='enviando'] .a-cobro-plastico {
+  opacity: 0;
+  transform: translate(-150px, 56px) rotate(-16deg);
+}
+.a-cobro-escena[data-metodo='tarjeta'][data-vuelta='enviando'] .a-cobro-onda {
+  stroke-dashoffset: 1;
+}
+.a-cobro-escena[data-metodo='tarjeta'][data-vuelta='enviando'] .a-cobro-origen {
+  animation: a-cobro-late 900ms ease-in-out infinite alternate;
+}
+@keyframes a-cobro-late {
+  to {
+    opacity: 0.25;
+  }
+}
+.a-cobro-escena[data-metodo='tarjeta'][data-vuelta='encurso'] .a-cobro-onda {
+  animation-iteration-count: infinite;
+}
+/* El plástico «toca» la terminal y se funde en ella. */
+.a-cobro-escena[data-metodo='tarjeta']:is([data-fase='pliega'], [data-fase='listo'], [data-fase='sale']) .a-cobro-plastico {
+  opacity: 0;
+  transform: translate(-6px, 6px) scale(0.6) rotate(0deg);
+  transition:
+    opacity 260ms var(--ease-out),
+    transform 380ms var(--ease-out);
+}
+
+/* ── Efectivo ─────────────────────────────────────────────────────────────────────────────────────────── */
+.a-cobro-pila {
+  width: 132px;
+  height: 60px;
+}
+.a-cobro-billete {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: #1c1a22;
+  font-size: 0.8125rem;
+  background: hsl(var(--h) 62% 88%);
+  box-shadow:
+    inset 0 0 0 1px hsl(var(--h) 38% 58% / 0.7),
+    0 2px 5px rgb(var(--a-sombra) / 0.22);
+  opacity: 0;
+  transform: translateY(-84px) rotate(-10deg);
+  transition:
+    opacity 200ms var(--ease-out) calc(var(--i) * 90ms),
+    transform var(--a-resorte-firme-ms) var(--a-resorte-firme) calc(var(--i) * 90ms);
+}
+.a-cobro-billete b {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.a-cobro-billete i {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: hsl(var(--h) 45% 74% / 0.8);
+}
+.a-cobro-escena[data-metodo='efectivo']:is([data-fase='entra'], [data-fase='espera'], [data-fase='cambio']) .a-cobro-billete {
+  opacity: 1;
+  transform: translateY(calc(var(--i) * -7px)) rotate(calc((var(--i) - 1) * 2.2deg));
+}
+/* Pliegue: los billetes se aplastan hacia el centro mientras nace el disco. */
+.a-cobro-escena[data-metodo='efectivo']:is([data-fase='pliega'], [data-fase='listo'], [data-fase='sale']) .a-cobro-billete {
+  opacity: 0;
+  transform: translateY(calc(var(--i) * -2px)) scale(0.5, 0.08);
+  transition:
+    opacity 260ms var(--ease-out) calc(var(--i) * 40ms + 60ms),
+    transform 340ms var(--ease-out) calc(var(--i) * 40ms);
+}
+.a-cobro-escena[data-metodo='efectivo'] .a-cobro-disco {
+  transform: scale(0.6);
+  transition:
+    opacity 200ms var(--ease-out) 160ms,
+    transform var(--a-resorte-suave-ms) var(--a-resorte-suave) 120ms;
+}
+.a-cobro-escena[data-metodo='efectivo']:is([data-fase='pliega'], [data-fase='listo'], [data-fase='sale']) .a-cobro-disco {
+  transform: none;
+}
+.a-cobro-cambio {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  transition:
+    opacity 240ms var(--ease-out),
+    transform 240ms var(--ease-out);
+}
+.a-cobro-escena[data-metodo='efectivo']:is([data-fase='pliega'], [data-fase='listo'], [data-fase='sale']) .a-cobro-cambio {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.a-cobro-piezas {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  height: 32px;
+}
+.a-cobro-pieza {
+  display: grid;
+  place-items: center;
+  min-width: 58px;
+  height: 30px;
+  border-radius: 7px;
+  color: #1c1a22;
+  font-size: 0.75rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  background: hsl(var(--h) 62% 88%);
+  box-shadow:
+    inset 0 0 0 1px hsl(var(--h) 38% 58% / 0.7),
+    0 2px 4px rgb(var(--a-sombra) / 0.2);
+  opacity: 0;
+  transform: translate(var(--dx), -128px) scale(0.5);
+  transition:
+    opacity 180ms var(--ease-out) calc(var(--k) * 80ms),
+    transform var(--a-resorte-firme-ms) var(--a-resorte-firme) calc(var(--k) * 80ms);
+}
+.a-cobro-pieza[data-tipo='moneda'] {
+  min-width: 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  --h: 44;
+}
+.a-cobro-escena[data-metodo='efectivo']:is([data-fase='cambio'], [data-fase='pliega'], [data-fase='listo'], [data-fase='sale']) .a-cobro-pieza {
+  opacity: 1;
+  transform: none;
+}
+.a-cobro-cifra {
+  height: 3rem;
+  opacity: 0;
+  transition: opacity 200ms var(--ease-out);
+}
+.a-cobro-escena[data-metodo='efectivo']:is([data-fase='cambio'], [data-fase='pliega']) .a-cobro-cifra {
+  opacity: 1;
+}
+
+/* ── Transferencia ────────────────────────────────────────────────────────────────────────────────────── */
+.a-cobro-aro {
+  width: 126px;
+  height: 126px;
+  border-radius: 999px;
+  color: var(--a-tinta-suave);
+  border: 2px solid currentColor;
+  opacity: 0;
+  transform: scale(0.8);
+  transition:
+    opacity 240ms var(--ease-out),
+    transform 420ms var(--ease-out);
+}
+.a-cobro-aro[data-eco] {
+  width: 150px;
+  height: 150px;
+  border-width: 1.5px;
+}
+.a-cobro-escena[data-metodo='transferencia']:is([data-fase='entra'], [data-fase='espera']) .a-cobro-aro {
+  opacity: 0.5;
+  transform: none;
+}
+/* En oscuro el aro toma el acento cálido (la tinta suave se perdía sobre la tarjeta ahumada). */
+[data-theme='dark'] .a-cobro-aro {
+  color: var(--a-anillo);
+}
+[data-theme='dark'] .a-cobro-escena[data-metodo='transferencia']:is([data-fase='entra'], [data-fase='espera']) .a-cobro-aro {
+  opacity: 0.62;
+}
+[data-theme='dark'] .a-cobro-escena[data-metodo='transferencia']:is([data-fase='entra'], [data-fase='espera']) .a-cobro-aro[data-eco] {
+  opacity: 0.34;
+}
+/* Una sola respiración exacta (1 s = lo que dura la espera): al acabar, el aro está en reposo. */
+@keyframes a-cobro-respira {
+  45% {
+    opacity: 0.9;
+    transform: scale(1.08);
+  }
+}
+@keyframes a-cobro-eco {
+  45% {
+    opacity: 0.2;
+    transform: scale(0.94);
+  }
+}
+.a-cobro-escena[data-metodo='transferencia'][data-fase='espera'] .a-cobro-aro {
+  animation: a-cobro-respira 1000ms var(--ease-in-out);
+}
+.a-cobro-escena[data-metodo='transferencia'][data-fase='espera'] .a-cobro-aro[data-eco] {
+  animation-name: a-cobro-eco;
+}
+.a-cobro-escena[data-metodo='transferencia']:is([data-fase='pliega'], [data-fase='listo'], [data-fase='sale']) .a-cobro-aro {
+  opacity: 0;
+  transform: scale(0.62);
+}
+.a-cobro-icono {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--a-tinta);
+  transition: opacity 200ms var(--ease-out);
+}
+.a-cobro-escena:is([data-metodo='transferencia'], [data-metodo='corte']):is([data-fase='pliega'], [data-fase='listo'], [data-fase='sale']) .a-cobro-icono {
+  opacity: 0;
+}
+
+/* ── Cierre de turno ──────────────────────────────────────────────────────────────────────────────────── */
+/* El aro de tramos alrededor del disco (ui/cobro/corte.tsx): el carril tenue y el tramo que se traza mientras se
+   hace su paso. Al terminar se recoge en el disco, como el aro de la transferencia. */
+.a-corte-aro {
+  width: 160px;
+  height: 160px;
+  overflow: visible;
+  opacity: 0;
+  transform: scale(0.8);
+  transition:
+    opacity 240ms var(--ease-out),
+    transform 420ms var(--ease-out);
+}
+.a-cobro-escena[data-metodo='corte']:is([data-fase='entra'], [data-fase='espera']) .a-corte-aro {
+  opacity: 1;
+  transform: none;
+}
+.a-cobro-escena[data-metodo='corte']:is([data-fase='pliega'], [data-fase='listo'], [data-fase='sale']) .a-corte-aro {
+  opacity: 0;
+  transform: scale(0.62);
+}
+.a-corte-aro path {
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.a-corte-carril {
+  stroke: var(--a-tinta-suave);
+  opacity: 0.22;
+}
+.a-corte-tramo {
+  stroke: var(--a-bien);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 480ms var(--ease-out);
+}
+[data-theme='dark'] .a-corte-carril {
+  stroke: var(--a-anillo);
+  opacity: 0.3;
+}
+.a-corte-aro :is([data-va], [data-hecho]) .a-corte-tramo {
+  stroke-dashoffset: 0;
+}
+/* Lo de la tarjeta «Al cerrar» se va cuando entra la escena (como el contenido del pago). */
+.a-corte-cierre-contenido {
+  transition: opacity 220ms var(--ease-out);
+}
+.a-corte-cierre-contenido[data-oculto] {
+  opacity: 0;
+}
+/* Al terminar, lo demás del Corte cede el lugar a la palomita (como en Cobrar). */
+.a-corte-bloque {
+  transition: opacity 240ms var(--ease-out);
+}
+.a-corte-raiz[data-sale] .a-corte-bloque {
+  opacity: 0;
+}
+/* En calma el corte se va con un fundido corto (≤ 150 ms) y sin esperar a la escena. */
+[data-movimiento='calma'] :is(.a-corte-bloque, .a-corte-cierre-contenido) {
+  transition-duration: 120ms;
+}
+
+/* ── El conteo del cajón ─────────────────────────────────────────────────────────────────────────────── */
+/* Compacto con el teclado; «Contar billete por billete» lo abre hacia abajo sin saltos (la fila de la rejilla va de
+   0fr a 1fr) y lo de adentro llega con un fundido. Lo tecleado y lo contado se quedan. */
+.a-conteo-abre {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 1.25rem;
+  padding: 0.875rem 0.25rem 0;
+  border-top: 1px solid var(--a-raya);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 0;
+}
+.a-conteo-abre:focus-visible {
+  border-radius: var(--a-r-control);
+}
+.a-conteo-flecha {
+  color: var(--a-tinta-suave);
+  transition: rotate 260ms var(--ease-out);
+}
+.a-conteo-abre[aria-expanded='true'] .a-conteo-flecha {
+  rotate: 180deg;
+}
+.a-conteo-piezas {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 380ms var(--ease-out);
+}
+.a-conteo-piezas[data-abierto] {
+  grid-template-rows: 1fr;
+}
+.a-conteo-piezas-dentro {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 200ms var(--ease-out);
+}
+.a-conteo-piezas[data-abierto] .a-conteo-piezas-dentro {
+  opacity: 1;
+  transition-delay: 90ms;
+}
+[data-movimiento='calma'] :is(.a-conteo-piezas, .a-conteo-piezas-dentro, .a-conteo-flecha) {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.a-conteo-piezas, .a-conteo-flecha) {
+    transition: none;
+  }
+}
+
+/* ── De la escena al recibo: la palomita que viene volando no se vuelve a dibujar ────────────────────── */
+.a-palomita[data-viene],
+.a-palomita[data-viene] :is(circle, path) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a-cobro-escena,
+  .a-cobro-escena * {
+    transition-duration: 1ms !important;
+    animation: none !important;
+  }
+}
+[data-movimiento='calma'] :is(.a-cobro-escena, .a-cobro-escena *) {
+  transition-duration: 1ms !important;
+  animation: none !important;
+}
+
+/* ── La comanda de Tomar orden: una columna que cabe entre el encabezado y la barra flotante ──────────────
+   Las líneas se desplazan dentro (`[data-lista-comanda]`); el pie (totales y acciones) queda fijo y a la vista.
+   `--comanda-y` y `--comanda-barra` las mide routes/orden.tsx (dónde empieza la retícula y cuánto ocupa la barra
+   desde el borde de abajo, con su holgura); los valores de aquí sólo valen antes de la primera medida. */
+.a-comanda {
+  max-height: calc(100dvh - 1rem - var(--comanda-barra, 6.25rem));
+}
+/* El título, en la tarjeta y en el menú de la píldora (que lo vuelve el nombre del menú). */
+.a-comanda-titulo,
+.a-desplegable-titulo.a-comanda-titulo {
+  font-size: 1.375rem;
+  font-weight: 300;
+  letter-spacing: -0.025em;
+}
+@media (min-width: 1024px) {
+  .a-comanda-hueco {
+    position: sticky;
+    top: 1rem;
+  }
+  .a-comanda {
+    /* A scrollY=0 la tarjeta empieza en --comanda-y: lo que queda hasta la barra es su altura máxima. */
+    max-height: max(21rem, calc(100dvh - var(--comanda-y, 15rem) - var(--comanda-barra, 6.25rem)));
+  }
+}
+/* En pantallas bajas (tableta apaisada, laptop chica) el encabezado y el pie se apretan para que las líneas tengan
+   dónde desplazarse sin que el pie se salga de la barra. */
+@media (min-width: 1024px) and (max-height: 860px) {
+  .a-orden-rejilla {
+    padding-top: 0.5rem;
+  }
+  .a-orden-cab {
+    padding-bottom: 0.875rem;
+  }
+  .a-orden-cab h1 {
+    font-size: 2.25rem;
+  }
+  .a-comanda {
+    padding: 1rem 1.25rem;
+  }
+  .a-comanda-pie {
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    gap: 0.25rem;
+  }
+  .a-comanda-total {
+    font-size: 2rem;
+  }
+  .a-comanda-acciones {
+    margin-top: 0.75rem;
+    gap: 0.5rem;
+  }
+  .a-comanda-vacia {
+    padding-block: 1.25rem;
+  }
+}
+
+
+/* ── Lo que se ajusta antes de cobrar (ronda 4) ──────────────────────────────
+   Propina, partes y la cuenta en una sola tarjeta de tres renglones. «Otra» (ui/otra-cifra.tsx) y «Ver la cuenta»
+   son menús líquidos: el botón se vuelve la tarjeta, como la forma de pago. */
+.a-cuenta-caja.a-desplegable {
+  gap: 0.875rem;
+}
+/* La cuenta: su propia zona que se desplaza, con las secciones de la carta. */
+.a-cuenta-caja .a-desplegable-cuerpo {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.a-cuenta-caja li:first-child > .a-grupo-cab {
+  padding-top: 0;
+}
+
+/* En pantallas bajas (1440 × 900, 1024 × 768) todo Cobrar cabe sin desplazar la página, aun con la cuenta
+   más larga: la cuenta vive en su menú y lo demás se aprieta. */
+@media (min-width: 1024px) and (max-height: 920px) {
+  .a-cobro-total {
+    padding-top: 0.25rem !important;
+    padding-bottom: 0.5rem !important;
+  }
+  .a-cobro-total .a-cifra {
+    font-size: clamp(4rem, 7.2vw, 6.5rem);
+  }
+  .a-cobro-ajustes > * {
+    padding-block: 1rem;
+  }
+}
+@media (min-width: 1024px) and (max-height: 820px) {
+  .a-cobro-raiz {
+    padding-top: 0.5rem;
+  }
+  .a-cobro-cab {
+    padding-top: 0 !important;
+  }
+  .a-cobro-cab h1 {
+    font-size: 2.5rem;
+  }
+  .a-cobro-ajustes > * {
+    padding-block: 0.75rem;
+  }
+  /* La tarjeta de pago llega justo arriba de la barra: el encabezado bajo y 6 rem para la barra. */
+  .a-cobro-pago-caja {
+    max-height: calc(100dvh - 12.5rem) !important;
+    padding: 1.25rem !important;
+  }
+  .a-cobro-rapidos,
+  .a-cobro-teclado {
+    margin-top: 0.75rem;
+  }
+}
+
+/* Cobrar con una mano (teléfono): la píldora que trae «Cobrar» sobre la barra mientras su botón no se ve. En
+   escritorio la forma de pago va fija a un lado y no hace falta. */
+@media (min-width: 1024px) {
+  .a-cobro-mano {
+    display: none;
+  }
+}

@@ -1,0 +1,347 @@
+/* MorphiqPOS · Estados y comparaciones sin ficha ni punto (ronda 3; ui/estado.tsx).
+   El estilo lo pone prefs.ts en <html>: data-estados = tipo | grabado | luz | canto | instrumento (tipo si falta).
+   Una pieza puede fijar el suyo con data-estilo (las muestras de Piezas y del panel).
+   Las reglas base son «tipo»; cada estilo pisa lo suyo con un selector más específico.
+
+   Colores: --a-e-c es el tono crudo (para lo que se ve: flecha, aguja, filete, luz; ≥ 3:1) y --a-e-t el de letras:
+   el `-texto` del tono mezclado con la tinta del tema, que dentro de una tarjeta muy transparente ya viene
+   compensada (materiales.css), así que la palabra sigue pasando 4.5:1. */
+
+.a-estado,
+.a-comparacion {
+  --a-e-c: var(--a-tinta-tenue);
+  --a-e-t: var(--a-tinta-suave);
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  min-width: 0;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  letter-spacing: 0.002em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+:is(.a-estado, .a-comparacion)[data-tono='bien'] {
+  --a-e-c: var(--a-bien);
+  --a-e-t: color-mix(in oklab, var(--a-bien-texto) 84%, var(--a-tinta));
+}
+:is(.a-estado, .a-comparacion)[data-tono='alerta'] {
+  --a-e-c: var(--a-alerta);
+  --a-e-t: color-mix(in oklab, var(--a-alerta-texto) 84%, var(--a-tinta));
+}
+:is(.a-estado, .a-comparacion)[data-tono='mal'] {
+  --a-e-c: var(--a-mal);
+  --a-e-t: color-mix(in oklab, var(--a-mal-texto) 84%, var(--a-tinta));
+}
+:is(.a-estado, .a-comparacion)[data-talla='grande'] {
+  font-size: 0.9375rem;
+}
+
+/* ── Tipográfico (base) ──────────────────────────────────────────────────── */
+/* La palabra en su tono, con peso; sin contenedor. Lo neutro baja a la tinta suave y a un peso normal. */
+.a-estado {
+  gap: 0.375rem;
+  font-weight: 560;
+  color: var(--a-e-t);
+}
+.a-estado[data-tono='neutro'] {
+  font-weight: 480;
+}
+.a-estado-icono {
+  color: var(--a-e-c);
+}
+.a-estado-texto {
+  position: relative;
+}
+/* «Vivo»: una raya fina bajo la palabra que aparece y se apaga despacio. Quieta parecería un enlace: en calma no
+   está (la palabra ya lo dice). */
+.a-estado[data-vivo] .a-estado-texto::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: -3px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: var(--a-e-c);
+  opacity: 0;
+  animation: a-estado-aparece 2.6s ease-in-out infinite;
+}
+@keyframes a-estado-aparece {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+@keyframes a-estado-respira {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.a-estado-dial,
+.a-comparacion-regla {
+  display: none;
+}
+
+/* La comparación: la cifra con peso, en tinta (sólo lo malo toma su tono); la frase, en la tinta suave.
+   Sin flecha: la dirección la dicen «más / menos que…» o el signo. */
+.a-comparacion {
+  gap: 0.3rem;
+  max-width: 100%;
+  color: var(--a-tinta-suave);
+}
+.a-comparacion-texto {
+  min-width: 0;
+  white-space: normal;
+}
+.a-comparacion-cifra {
+  font-weight: 600;
+  color: var(--a-tinta);
+}
+.a-comparacion[data-tono='mal'] .a-comparacion-cifra {
+  color: var(--a-e-t);
+}
+
+/* ── Grabado: una placa con bisel, la tinta grabada y un filete de color incrustado abajo ── */
+:is(html[data-estados='grabado'] :is(.a-estado, .a-comparacion):not([data-estilo]), :is(.a-estado, .a-comparacion)[data-estilo='grabado']) {
+  height: 24px;
+  gap: 0.375rem;
+  padding: 0 0.5625rem 2px;
+  border-radius: 7px;
+  font-weight: 520;
+  color: var(--a-tinta);
+  background: linear-gradient(180deg, var(--a-cristal-fuerte), color-mix(in srgb, var(--a-cristal-fuerte) 62%, var(--a-cristal-hundido)));
+  box-shadow:
+    inset 0 1px 0 var(--a-brillo),
+    inset 0 -1px 0 rgb(var(--a-sombra) / 0.08),
+    0 0 0 0.5px rgb(var(--a-sombra) / 0.16),
+    0 1px 1.5px rgb(var(--a-sombra) / 0.12),
+    0 4px 10px -6px rgb(var(--a-sombra) / 0.3);
+  text-shadow: 0 1px 0 var(--a-brillo);
+}
+:is(html[data-estados='grabado'] :is(.a-estado, .a-comparacion):not([data-estilo]), :is(.a-estado, .a-comparacion)[data-estilo='grabado'])[data-talla='grande'] {
+  height: 30px;
+  padding-inline: 0.6875rem;
+  border-radius: 8px;
+}
+/* El filete: una línea de color hundida en la placa, que se apaga en las puntas. */
+:is(html[data-estados='grabado'] :is(.a-estado, .a-comparacion):not([data-estilo]), :is(.a-estado, .a-comparacion)[data-estilo='grabado'])::after {
+  content: '';
+  position: absolute;
+  inset-inline: 7px;
+  bottom: 3px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, var(--a-e-c) 20%, var(--a-e-c) 80%, transparent);
+  box-shadow: 0 1px 0 var(--a-brillo);
+  opacity: 0.95;
+}
+:is(html[data-estados='grabado'] .a-estado:not([data-estilo]), .a-estado[data-estilo='grabado'])[data-tono='neutro']::after {
+  opacity: 0.4;
+}
+:is(html[data-estados='grabado'] .a-estado:not([data-estilo]), .a-estado[data-estilo='grabado'])[data-vivo]::after {
+  animation: a-estado-respira 2.6s ease-in-out infinite;
+}
+:is(html[data-estados='grabado'] .a-estado:not([data-estilo]), .a-estado[data-estilo='grabado']) .a-estado-texto::after {
+  content: none;
+}
+:is(html[data-estados='grabado'] .a-comparacion:not([data-estilo]), .a-comparacion[data-estilo='grabado']) .a-comparacion-cifra {
+  color: var(--a-tinta);
+}
+:is(html[data-estados='grabado'] :is(.a-estado, .a-comparacion):not([data-estilo]), :is(.a-estado, .a-comparacion)[data-estilo='grabado']) .a-comparacion-contra {
+  color: var(--a-tinta-suave);
+}
+
+/* ── Luz en el vidrio: una cápsula clara y la luz del tono entrando por su borde de entrada ── */
+:is(html[data-estados='luz'] :is(.a-estado, .a-comparacion):not([data-estilo]), :is(.a-estado, .a-comparacion)[data-estilo='luz']) {
+  height: 26px;
+  gap: 0.375rem;
+  padding-inline: 0.6875rem 0.75rem;
+  border-radius: 999px;
+  font-weight: 520;
+  color: var(--a-tinta);
+  background:
+    radial-gradient(75% 180% at 0% 50%, color-mix(in srgb, var(--a-e-c) 30%, transparent) 0%, color-mix(in srgb, var(--a-e-c) 8%, transparent) 46%, transparent 74%),
+    var(--a-cristal-fuerte);
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1px 0 var(--a-brillo),
+    inset 1.5px 0 0 color-mix(in srgb, var(--a-e-c) 42%, transparent),
+    0 3px 10px -5px color-mix(in srgb, var(--a-e-c) 60%, transparent),
+    0 1px 2px rgb(var(--a-sombra) / 0.1);
+}
+:is(html[data-estados='luz'] :is(.a-estado, .a-comparacion):not([data-estilo]), :is(.a-estado, .a-comparacion)[data-estilo='luz'])[data-tono='neutro'] {
+  --a-e-c: var(--a-tinta-tenue);
+  background: var(--a-cristal-fuerte);
+}
+:is(html[data-estados='luz'] :is(.a-estado, .a-comparacion):not([data-estilo]), :is(.a-estado, .a-comparacion)[data-estilo='luz'])[data-talla='grande'] {
+  height: 32px;
+  padding-inline: 0.8125rem 0.875rem;
+}
+/* Vivo: la luz de adentro crece y baja, despacio. */
+:is(html[data-estados='luz'] .a-estado:not([data-estilo]), .a-estado[data-estilo='luz'])[data-vivo]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(70% 170% at 0% 50%, color-mix(in srgb, var(--a-e-c) 38%, transparent), transparent 72%);
+  animation: a-estado-respira 2.6s ease-in-out infinite;
+}
+:is(html[data-estados='luz'] .a-estado:not([data-estilo]), .a-estado[data-estilo='luz']) .a-estado-texto {
+  position: relative;
+}
+:is(html[data-estados='luz'] .a-estado:not([data-estilo]), .a-estado[data-estilo='luz']) .a-estado-texto::after {
+  content: none;
+}
+:is(html[data-estados='luz'] .a-comparacion:not([data-estilo]), .a-comparacion[data-estilo='luz']) .a-comparacion-cifra {
+  color: var(--a-tinta);
+}
+
+/* ── Instrumento: un dial chico con su aguja; la regla con aguja para comparar ── */
+:is(html[data-estados='instrumento'] .a-estado:not([data-estilo]), .a-estado[data-estilo='instrumento']) {
+  gap: 0.4375rem;
+  font-weight: 500;
+  color: var(--a-tinta);
+}
+:is(html[data-estados='instrumento'] .a-estado:not([data-estilo]), .a-estado[data-estilo='instrumento'])[data-tono='neutro'] {
+  color: var(--a-tinta-suave);
+}
+:is(html[data-estados='instrumento'] .a-estado:not([data-estilo]), .a-estado[data-estilo='instrumento']) .a-estado-dial {
+  display: block;
+  flex-shrink: 0;
+  width: 1.5em;
+  height: 0.9em;
+  overflow: visible;
+}
+:is(html[data-estados='instrumento'] .a-estado:not([data-estilo]), .a-estado[data-estilo='instrumento']) .a-estado-texto::after {
+  content: none;
+}
+:is(html[data-estados='instrumento'] .a-estado:not([data-estilo]), .a-estado[data-estilo='instrumento']) .a-estado-icono {
+  display: none;
+}
+.a-estado-dial-arco,
+.a-estado-dial-zona {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.a-estado-dial-arco {
+  stroke: color-mix(in srgb, var(--a-tinta) 20%, transparent);
+}
+.a-estado-dial-zona[data-zona='bien'] {
+  stroke: color-mix(in srgb, var(--a-bien) 55%, transparent);
+}
+.a-estado-dial-zona[data-zona='mal'] {
+  stroke: color-mix(in srgb, var(--a-mal) 55%, transparent);
+}
+.a-estado-dial-aguja {
+  stroke: var(--a-e-c);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  transform-box: view-box;
+  transform-origin: 10px 10.5px;
+  transform: rotate(var(--a-e-giro, 0deg));
+}
+.a-estado[data-tono='neutro'] .a-estado-dial-aguja {
+  stroke: var(--a-tinta-suave);
+}
+/* Vivo: la aguja tiembla un poco alrededor de su lectura, como la de un aparato. */
+:is(html[data-estados='instrumento'] .a-estado:not([data-estilo]), .a-estado[data-estilo='instrumento'])[data-vivo] .a-estado-dial-aguja {
+  animation: a-estado-tiembla 1.4s ease-in-out infinite alternate;
+}
+@keyframes a-estado-tiembla {
+  from {
+    transform: rotate(calc(var(--a-e-giro, 0deg) - 5deg));
+  }
+  to {
+    transform: rotate(calc(var(--a-e-giro, 0deg) + 5deg));
+  }
+}
+
+:is(html[data-estados='instrumento'] .a-comparacion:not([data-estilo]), .a-comparacion[data-estilo='instrumento']) {
+  gap: 0.4375rem;
+}
+:is(html[data-estados='instrumento'] .a-comparacion:not([data-estilo]), .a-comparacion[data-estilo='instrumento']) .a-comparacion-regla {
+  display: block;
+  flex-shrink: 0;
+  width: 2.6em;
+  height: 0.91em;
+  overflow: visible;
+}
+:is(html[data-estados='instrumento'] .a-comparacion:not([data-estilo]), .a-comparacion[data-estilo='instrumento']) .a-comparacion-cifra {
+  color: var(--a-tinta);
+}
+.a-comparacion-regla line {
+  stroke-linecap: round;
+}
+.a-comparacion-marca {
+  stroke: color-mix(in srgb, var(--a-tinta) 26%, transparent);
+  stroke-width: 1;
+}
+.a-comparacion-antes {
+  stroke: color-mix(in srgb, var(--a-tinta) 55%, transparent);
+  stroke-width: 1.2;
+}
+.a-comparacion-tramo {
+  stroke: color-mix(in srgb, var(--a-e-c) 50%, transparent);
+  stroke-width: 1.5;
+}
+.a-comparacion-aguja {
+  stroke: var(--a-e-c);
+  stroke-width: 1.9;
+}
+
+/* ── Canto: la palabra como «tipo» y el filo de abajo de su tarjeta encendido en el tono ── */
+/* Gana lo más grave que haya adentro (las reglas van de menos a más). Una comparación no enciende nada, ni una
+   tarjeta que tenga otras adentro: se enciende la más cercana al estado. */
+html[data-estados='canto'] .a-cristal:not(:has(.a-cristal)):has(.a-estado:not([data-estilo])[data-tono='bien']),
+.a-cristal:not(:has(.a-cristal)):has(.a-estado[data-estilo='canto'][data-tono='bien']) {
+  --a-canto: var(--a-bien);
+}
+html[data-estados='canto'] .a-cristal:not(:has(.a-cristal)):has(.a-estado:not([data-estilo])[data-tono='alerta']),
+.a-cristal:not(:has(.a-cristal)):has(.a-estado[data-estilo='canto'][data-tono='alerta']) {
+  --a-canto: var(--a-alerta);
+}
+html[data-estados='canto'] .a-cristal:not(:has(.a-cristal)):has(.a-estado:not([data-estilo])[data-tono='mal']),
+.a-cristal:not(:has(.a-cristal)):has(.a-estado[data-estilo='canto'][data-tono='mal']) {
+  --a-canto: var(--a-mal);
+}
+html[data-estados='canto'] .a-cristal:not(:has(.a-cristal)):has(.a-estado:not([data-estilo]):not([data-tono='neutro'])),
+.a-cristal:not(:has(.a-cristal)):has(.a-estado[data-estilo='canto']:not([data-tono='neutro'])) {
+  box-shadow:
+    var(--a-sombra-tarjeta),
+    inset 0 0 0 1px var(--a-filo),
+    var(--a-m-brillo-linea, inset 0 1.5px 0 0 var(--a-brillo)),
+    var(--a-m-borde-sombra, 0 0 #0000),
+    inset 0 -1.5px 0 0 color-mix(in srgb, var(--a-canto) 78%, transparent),
+    inset 0 -26px 30px -28px color-mix(in srgb, var(--a-canto) 60%, transparent);
+}
+
+/* ── Sin movimiento: en calma y desde el ahorro 2 todo se queda quieto, a media luz ── */
+:is([data-movimiento='calma'], [data-ahorro='2'], [data-ahorro='3'], [data-ahorro='4']) .a-estado::before,
+:is([data-movimiento='calma'], [data-ahorro='2'], [data-ahorro='3'], [data-ahorro='4']) .a-estado::after,
+:is([data-movimiento='calma'], [data-ahorro='2'], [data-ahorro='3'], [data-ahorro='4']) .a-estado-texto::after,
+:is([data-movimiento='calma'], [data-ahorro='2'], [data-ahorro='3'], [data-ahorro='4']) .a-estado-dial-aguja {
+  animation: none !important;
+}
+:is([data-movimiento='calma'], [data-ahorro='2'], [data-ahorro='3'], [data-ahorro='4']) .a-estado[data-vivo] .a-estado-texto::after {
+  content: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-estado::before,
+  .a-estado::after,
+  .a-estado-dial-aguja {
+    animation: none !important;
+  }
+  .a-estado[data-vivo] .a-estado-texto::after {
+    content: none;
+  }
+}

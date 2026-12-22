@@ -1,0 +1,293 @@
+/* ── Bloque 5: gerencia, caja y lo que baja o deshace una cuenta ─────────────
+   Todo sale de lo que ya había: las cuentas del PIN de la entrada, las pestañas, la hoja y los estados. */
+
+/* ── «Lo autoriza gerencia» (ui/autorizar.tsx) ───────────────────────────── */
+@media (min-width: 640px) {
+  .a-autoriza {
+    width: min(100% - 32px, 24rem);
+  }
+}
+.a-autoriza .a-cuentas {
+  margin-top: 2px;
+}
+/* No es de gerencia: tiemblan, como en la entrada. */
+.a-autoriza-cuerpo[data-estado='tiembla'] .a-cuentas {
+  animation: a-cuentas-tiembla 440ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+.a-autoriza-cuerpo[data-estado='tiembla'] .a-cuenta-punto {
+  background: var(--a-mal-texto);
+}
+/* Autorizó: las cuatro cuentas se juntan y se apagan; en su sitio queda la palomita con el nombre de quien firmó. */
+.a-autoriza-cuerpo[data-estado='si'] .a-cuenta {
+  transform: translateX(calc((1.5 - var(--i)) * var(--paso)));
+}
+.a-autoriza-cuerpo[data-estado='si'] .a-cuenta-aro {
+  opacity: 0;
+}
+.a-autoriza-cuerpo[data-estado='si'] .a-cuenta-punto {
+  opacity: 0;
+  transition:
+    opacity 120ms linear 220ms,
+    transform var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+}
+.a-autoriza-si {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  opacity: 0;
+  filter: blur(4px);
+  transform: scale(0.92);
+  pointer-events: none;
+  transition:
+    opacity 200ms var(--ease-out),
+    filter 200ms var(--ease-out),
+    transform var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+}
+.a-autoriza-cuerpo[data-estado='si'] .a-autoriza-si {
+  opacity: 1;
+  filter: none;
+  transform: none;
+  transition-delay: 260ms;
+}
+.a-autoriza-marca {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  color: var(--a-solido);
+  background: var(--a-tinta);
+}
+.a-autoriza-cuerpo[data-estado='si'] .a-tecla {
+  opacity: 0.35;
+}
+/* La pista del PIN de prueba, en una línea. */
+.a-autoriza .a-pista {
+  flex-direction: row;
+  gap: 9px;
+  width: auto;
+  padding: 5px 14px 5px 5px;
+}
+.a-autoriza .a-pista-inicial {
+  width: 30px;
+  height: 30px;
+}
+.a-autoriza .a-pista :is(.a-pista-nombre, .a-pista-pin) {
+  margin-top: 0;
+}
+[data-movimiento='calma'] .a-autoriza-cuerpo[data-estado='tiembla'] .a-cuentas {
+  animation: none;
+}
+[data-movimiento='calma'] .a-autoriza-cuerpo[data-estado='si'] .a-cuenta {
+  transform: none;
+}
+[data-movimiento='calma'] .a-autoriza-si {
+  filter: none;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-autoriza-cuerpo[data-estado='tiembla'] .a-cuentas {
+    animation: none;
+  }
+  .a-autoriza-cuerpo[data-estado='si'] .a-cuenta {
+    transform: none;
+  }
+  .a-autoriza-si {
+    filter: none;
+    transform: none;
+  }
+}
+
+/* ── El pliegue: algo que se abre en su mismo renglón (cancelar un ticket, editar un precio) ── */
+.a-dobla {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 280ms var(--ease-out),
+    opacity 200ms var(--ease-out);
+}
+.a-dobla > div {
+  min-height: 0;
+  overflow: hidden;
+}
+[data-abierto] > .a-dobla {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+[data-movimiento='calma'] .a-dobla {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-dobla {
+    transition: opacity 160ms linear;
+  }
+}
+
+/* ── Cada quien lo suyo (ui/cuenta/repartir.tsx) ─────────────────────────── */
+/* Una pieza de la cuenta: hundida mientras es de todos; con cuerpo cuando es de la persona elegida. */
+.a-unidad {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 8px 10px 8px 14px;
+  border-radius: var(--a-r-control);
+  font-size: 0.9375rem;
+  background: var(--a-cristal-hundido);
+  box-shadow: inset 0 0 0 1px transparent;
+  transition:
+    background-color 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+button.a-unidad {
+  cursor: pointer;
+}
+button.a-unidad:active {
+  transform: scale(0.985);
+}
+.a-unidad-de {
+  flex-shrink: 0;
+  min-width: 6.25rem;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-align: center;
+  color: var(--a-tinta-suave);
+}
+@media (max-width: 480px) {
+  .a-unidad {
+    gap: 8px;
+    padding-left: 12px;
+  }
+  .a-unidad-de {
+    min-width: 5.25rem;
+    padding-inline: 6px;
+  }
+}
+.a-unidad[data-de='mia'] {
+  background: var(--a-cristal-fuerte);
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 var(--a-brillo),
+    0 4px 12px -8px rgb(var(--a-sombra) / 0.5);
+}
+.a-unidad[data-de='mia'] .a-unidad-de {
+  color: var(--a-papel);
+  background: var(--a-tinta);
+}
+.a-unidad[data-de='otra'] .a-unidad-de {
+  color: var(--a-tinta);
+  box-shadow: inset 0 0 0 1px var(--a-filo);
+}
+@media (hover: hover) and (pointer: fine) {
+  button.a-unidad[data-de='todos']:hover {
+    background: color-mix(in srgb, var(--a-tinta) 7%, var(--a-cristal-hundido));
+  }
+}
+[data-movimiento='calma'] button.a-unidad:active {
+  transform: none;
+}
+
+/* ── El cliente de la cuenta (ui/cuenta/cliente.tsx) ─────────────────────── */
+.a-cliente {
+  display: block;
+  padding: 12px 14px;
+  border-radius: var(--a-r-control);
+  background: var(--a-cristal-hundido);
+  cursor: pointer;
+  transition:
+    background-color 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+.a-cliente:active {
+  transform: scale(0.985);
+}
+.a-cliente-puesto {
+  background: var(--a-cristal-fuerte);
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 var(--a-brillo);
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-cliente:not(.a-cliente-puesto):hover {
+    background: color-mix(in srgb, var(--a-tinta) 7%, var(--a-cristal-hundido));
+  }
+}
+[data-movimiento='calma'] .a-cliente:active {
+  transform: none;
+}
+
+/* ── La línea de la comanda se abre (ui/comanda/hoja-linea.tsx) ──────────── */
+/* El renglón entero es el blanco: crece hacia arriba y abajo hasta 44 px sin mover el texto. */
+.a-linea-abre::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: max(100%, 44px);
+  translate: 0 -50%;
+}
+.a-linea-abre {
+  position: relative;
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  text-align: left;
+  cursor: pointer;
+  outline-offset: 3px;
+  transition: opacity 160ms var(--ease-out);
+}
+.a-linea-abre:active {
+  opacity: 0.65;
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-linea-abre:hover > :first-child {
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 32%, transparent);
+    text-underline-offset: 3px;
+  }
+}
+/* El campo de búsqueda de la carta: sin la equis propia del navegador (la lupa de al lado ya cierra). */
+.a-buscar::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+/* ── Cocina: la alergia arriba de la ficha y la pieza cancelada (routes/cocina.tsx) ── */
+/* Se lee a dos metros: letra grande y con peso, sobre su fondo teñido. Texto ≥ 4.5:1 en los dos temas. */
+.a-ficha-alergia {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--a-mal-texto);
+  background: var(--a-mal-fondo);
+}
+.a-ficha-alergia svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.a-pieza[data-cancelada] {
+  cursor: default;
+}
+.a-pieza[data-cancelada] .a-pieza-nombre {
+  text-decoration: line-through;
+  text-decoration-color: var(--a-mal-texto);
+  color: var(--a-tinta-suave);
+}
+.a-pieza[data-cancelada] .a-pieza-marca {
+  visibility: hidden;
+}

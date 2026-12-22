@@ -1,0 +1,76 @@
+import { Cancel01Icon } from '@hugeicons/core-free-icons'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+
+import { momento } from '~/momentos'
+
+import { cx, Ico } from './base'
+
+// La hoja: un diálogo modal nativo (<dialog>), así que el foco queda dentro, Esc la cierra y lo de atrás
+// no se puede tocar sin escribir nada de eso a mano. En pantallas anchas es un cuadro centrado (o un
+// panel a la derecha con `lado`); en el teléfono sube desde abajo.
+
+export function Hoja({
+  abierta,
+  alCerrar,
+  titulo,
+  nota,
+  lado,
+  pie,
+  className,
+  children,
+}: {
+  abierta: boolean
+  alCerrar: () => void
+  titulo: ReactNode
+  nota?: ReactNode
+  /** En pantallas anchas, pegada a la derecha como un panel en vez de centrada. */
+  lado?: 'derecha'
+  /** Las acciones, fijas abajo. */
+  pie?: ReactNode
+  className?: string
+  children: ReactNode
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const id = useId()
+
+  useEffect(() => {
+    const d = ref.current
+    if (!d) return
+    if (abierta && !d.open) {
+      d.showModal()
+      momento('abrir')
+    } else if (!abierta && d.open) {
+      d.close()
+      momento('cerrar')
+    }
+  }, [abierta])
+
+  return (
+    <dialog
+      ref={ref}
+      className={cx('a-dialogo', className)}
+      data-lado={lado}
+      aria-labelledby={`${id}-t`}
+      aria-describedby={nota ? `${id}-n` : undefined}
+      onClose={alCerrar}
+      // Tocar fuera: el fondo oscurecido es el propio <dialog>; la caja lo llena por dentro.
+      onClick={(e) => e.target === e.currentTarget && alCerrar()}
+    >
+      <div className="a-dialogo-caja">
+        <header className="flex items-start justify-between gap-4 px-6 pt-6 pb-4 sm:px-7">
+          <div className="min-w-0">
+            <h2 id={`${id}-t`} className="text-[1.5rem] leading-tight font-light tracking-[-0.03em] text-balance">
+              {titulo}
+            </h2>
+            {nota && <p id={`${id}-n`} className="a-etiqueta mt-1.5 text-pretty">{nota}</p>}
+          </div>
+          <button type="button" className="a-redondo" aria-label="Cerrar" onClick={alCerrar}>
+            <Ico icon={Cancel01Icon} size={18} />
+          </button>
+        </header>
+        <div className="a-desliza min-h-0 flex-1 px-6 pb-6 sm:px-7">{children}</div>
+        {pie && <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-raya px-6 py-4 sm:px-7">{pie}</footer>}
+      </div>
+    </dialog>
+  )
+}

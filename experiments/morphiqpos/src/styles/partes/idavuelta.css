@@ -1,0 +1,572 @@
+/* IDA Y VUELTA (ronda 5): cómo se ve algo que va a otro lado y vuelve (site/idavuelta.ts, ui/idavuelta.tsx).
+   Tres piezas, las mismas para la cocina, la terminal de tarjeta, el recibo y el resumen del corte:
+   · `.a-rec`: el recorrido. De quien manda sale un trazo punteado hacia un receptor de vidrio; al llegar, el trazo
+     se cierra y el receptor lo absorbe; de ahí sigue un canal que se llena hasta el final, que se enciende.
+   · `.a-sello`: lo mismo en chico, para una mesa del mapa, la píldora o un renglón.
+   · `.a-vuelta-estado`: la línea que lo dice con palabras, con «Reintentar» si no llegó.
+   Sólo transform y opacidad en lo que se mueve. En «calma» y con reduced-motion nada viaja: los estados se funden. */
+
+/* ── El recorrido ────────────────────────────────────────────────────────── */
+.a-rec {
+  --a-rec-parada: 34px;
+  --a-rec-linea: 2px;
+  --a-rec-espera: 0ms;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(1.5rem, 1fr) auto minmax(1.5rem, 1.35fr) auto;
+  align-items: center;
+  min-width: 0;
+}
+.a-rec[data-talla='chica'] {
+  --a-rec-parada: 28px;
+}
+
+/* De dónde sale: un punto, no una parada. */
+.a-rec-origen {
+  position: relative;
+  display: grid;
+  width: 10px;
+  height: 10px;
+  place-items: center;
+}
+.a-rec-origen::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--a-tinta-tenue);
+  transition: background-color 200ms ease;
+}
+.a-rec:is([data-fase='recibido'], [data-fase='encurso'], [data-fase='listo']) .a-rec-origen::before {
+  background: var(--a-tinta-suave);
+}
+
+.a-rec-tramo {
+  position: relative;
+  height: 12px;
+  margin-inline: 5px;
+}
+
+/* El trazo punteado de la ida. Mientras va en camino, los puntos corren hacia el receptor. */
+.a-rec-puntos {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transition: opacity 240ms ease;
+}
+.a-rec-puntos::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 -7px;
+  background: radial-gradient(circle, var(--a-tinta-tenue) 1px, transparent 1.5px) 0 50% / 7px 100% repeat-x;
+}
+.a-rec[data-fase='enviando'] .a-rec-puntos::before {
+  animation: a-rec-corre 520ms linear infinite;
+}
+@keyframes a-rec-corre {
+  to {
+    transform: translateX(7px);
+  }
+}
+/* Llegó: el punteado se cierra en una línea. */
+.a-rec-hilo {
+  position: absolute;
+  inset: calc(50% - var(--a-rec-linea) / 2) 0 auto;
+  height: var(--a-rec-linea);
+  border-radius: 2px;
+  background: var(--a-tinta-suave);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 380ms var(--ease-out);
+}
+.a-rec:is([data-fase='recibido'], [data-fase='encurso'], [data-fase='listo']) .a-rec-hilo {
+  transform: scaleX(1);
+}
+.a-rec:is([data-fase='recibido'], [data-fase='encurso'], [data-fase='listo']) .a-rec-puntos {
+  opacity: 0;
+}
+
+/* Lo que viaja: una cuenta de vidrio. La lleva un riel del ancho del tramo: moverlo su propio ancho es recorrerlo. */
+.a-rec-lleva {
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  opacity: 0;
+  pointer-events: none;
+}
+.a-rec-cuenta {
+  position: absolute;
+  top: calc(50% - 5px);
+  right: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.85) 0 16%, transparent 44%),
+    color-mix(in srgb, var(--a-tinta) 78%, transparent);
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    0 1px 3px rgb(var(--a-sombra) / 0.28);
+  transition:
+    background-color 200ms ease,
+    transform 260ms var(--ease-out);
+}
+/* En camino: sale rápido y luego avanza apenas, hasta que el otro lado conteste. No llega sola. */
+.a-rec[data-fase='enviando'] .a-rec-lleva {
+  transform: translateX(-16%);
+  opacity: 1;
+  transition:
+    transform 3200ms cubic-bezier(0.12, 0.72, 0.12, 1) var(--a-rec-espera),
+    opacity 140ms linear var(--a-rec-espera);
+  @starting-style {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+}
+/* Llegó: recorre lo que faltaba y el receptor la absorbe. */
+.a-rec:is([data-fase='recibido'], [data-fase='encurso'], [data-fase='listo']) .a-rec-lleva {
+  transform: translateX(0);
+  opacity: 0;
+  transition:
+    transform 260ms var(--ease-out),
+    opacity 160ms linear 180ms;
+}
+.a-rec:is([data-fase='recibido'], [data-fase='encurso'], [data-fase='listo']) .a-rec-cuenta {
+  transform: scale(0.4);
+}
+/* No llegó: la cuenta vuelve a quien la mandó, y ahí se queda hasta reintentar. */
+.a-rec[data-fase='fallo'] .a-rec-lleva {
+  transform: translateX(-100%);
+  opacity: 1;
+  transition: transform 520ms var(--ease-in-out);
+}
+.a-rec[data-fase='fallo'] .a-rec-cuenta {
+  background:
+    radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.85) 0 16%, transparent 44%),
+    var(--a-alerta);
+}
+
+/* Las paradas: el receptor (quien recibe) y el final (cuando terminó). Vidrio, como la ranura de la impresora. */
+.a-rec-parada {
+  position: relative;
+  display: grid;
+  width: var(--a-rec-parada);
+  height: var(--a-rec-parada);
+  place-items: center;
+  border-radius: 50%;
+  color: var(--a-tinta-tenue);
+  background: var(--a-cristal-fuerte);
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 var(--a-brillo),
+    var(--a-sombra-control);
+  transition:
+    color 240ms ease,
+    background-color 320ms ease,
+    box-shadow 320ms ease;
+}
+.a-rec-parada > svg:not(.a-rec-orbita) {
+  width: 52%;
+  height: 52%;
+}
+.a-rec:is([data-fase='recibido'], [data-fase='encurso']) .a-rec-receptor {
+  color: var(--a-tinta);
+}
+.a-rec[data-fase='listo'] .a-rec-receptor {
+  color: var(--a-tinta-suave);
+}
+.a-rec[data-fase='recibido'] .a-rec-receptor,
+.a-rec[data-fase='encurso'] .a-rec-receptor[data-llega] {
+  animation: a-rec-recibe 460ms var(--a-resorte-vivo, var(--ease-out)) 200ms;
+}
+@keyframes a-rec-recibe {
+  40% {
+    transform: scale(1.1);
+  }
+}
+
+/* La órbita del receptor: punteada y girando mientras espera; al llegar, sus puntos crecen hasta cerrar el anillo. */
+.a-rec-orbita {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  overflow: visible;
+  pointer-events: none;
+}
+.a-rec-orbita circle {
+  fill: none;
+  stroke: var(--a-tinta-tenue);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 0.9 5.383;
+  transform-origin: 50% 50%;
+  transition:
+    stroke-dasharray 420ms var(--ease-out) 160ms,
+    stroke 240ms ease,
+    opacity 240ms ease;
+}
+.a-rec[data-fase='enviando'] .a-rec-orbita circle {
+  animation: a-rec-gira 5.5s linear infinite;
+}
+@keyframes a-rec-gira {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.a-rec:is([data-fase='recibido'], [data-fase='encurso']) .a-rec-orbita circle {
+  stroke: var(--a-tinta-suave);
+  stroke-dasharray: 6.283 0;
+}
+.a-rec[data-fase='listo'] .a-rec-orbita circle {
+  stroke-dasharray: 6.283 0;
+  opacity: 0;
+}
+.a-rec[data-fase='fallo'] .a-rec-orbita circle {
+  opacity: 0.55;
+}
+
+/* La vuelta: un canal que se llena con lo que ya está hecho. */
+.a-rec-canal {
+  position: absolute;
+  inset: calc(50% - var(--a-rec-linea) / 2) 0 auto;
+  height: var(--a-rec-linea);
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--a-raya);
+}
+.a-rec-lleno {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  background: var(--a-tinta-suave);
+  transform: scaleX(var(--a-rec-avance, 0));
+  transform-origin: 0 50%;
+  transition:
+    transform 520ms var(--ease-out),
+    background-color 320ms ease;
+}
+.a-rec[data-fase='listo'] .a-rec-lleno {
+  background: var(--a-bien);
+  transform: scaleX(1);
+}
+
+/* El final: apagado hasta que termina. Entonces se enciende desde dentro (luz y material, no una etiqueta). */
+.a-rec-final {
+  background: var(--a-cristal-hundido);
+  box-shadow: inset 0 0 0 1px var(--a-raya);
+}
+.a-rec[data-fase='listo'] .a-rec-final {
+  color: var(--a-bien-texto);
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--a-bien) 34%, var(--a-cristal-fuerte)), color-mix(in srgb, var(--a-bien) 16%, var(--a-cristal-fuerte)));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--a-bien) 42%, var(--a-filo)),
+    inset 0 1.5px 0 var(--a-brillo),
+    var(--a-sombra-control);
+  animation: a-rec-enciende 900ms var(--ease-out) 300ms backwards;
+}
+.a-rec[data-fase='listo'] .a-rec-final::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--a-bien) 60%, transparent);
+  opacity: 0;
+  animation: a-rec-onda 1100ms var(--ease-out) 380ms;
+}
+@keyframes a-rec-enciende {
+  from {
+    color: var(--a-tinta-tenue);
+    background: var(--a-cristal-hundido);
+  }
+  45% {
+    transform: scale(1.08);
+  }
+}
+@keyframes a-rec-onda {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+
+/* ── El sello: la misma ida y vuelta en una cuenta de vidrio ─────────────── */
+.a-sello {
+  --a-sello: 24px;
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  width: var(--a-sello);
+  height: var(--a-sello);
+  place-items: center;
+  border-radius: 50%;
+  color: var(--a-tinta-suave);
+  background: var(--a-cristal-fuerte);
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1px 0 var(--a-brillo),
+    var(--a-sombra-control);
+  transition:
+    color 240ms ease,
+    background-color 320ms ease,
+    box-shadow 320ms ease;
+}
+.a-sello[data-talla='chica'] {
+  --a-sello: 20px;
+}
+.a-sello[data-talla='grande'] {
+  --a-sello: 30px;
+}
+.a-sello > svg:not(.a-sello-anillo) {
+  width: 54%;
+  height: 54%;
+}
+.a-sello-anillo {
+  position: absolute;
+  inset: -3px;
+  width: calc(100% + 6px);
+  height: calc(100% + 6px);
+  overflow: visible;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+.a-sello-anillo circle {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  transform-origin: 50% 50%;
+}
+/* La vía: punteada mientras va, entera cuando llegó. */
+.a-sello-via {
+  stroke: var(--a-tinta-tenue);
+  stroke-dasharray: 0.9 5.383;
+  transition:
+    stroke-dasharray 420ms var(--ease-out),
+    stroke 240ms ease,
+    opacity 240ms ease;
+}
+.a-sello[data-fase='enviando'] .a-sello-via {
+  animation: a-rec-gira 5.5s linear infinite;
+}
+.a-sello:is([data-fase='recibido'], [data-fase='encurso']) .a-sello-via {
+  stroke-dasharray: 6.283 0;
+  opacity: 0.55;
+}
+/* El arco: lo que ya está hecho. */
+.a-sello-arco {
+  stroke: var(--a-tinta);
+  stroke-dasharray: 100 100;
+  stroke-dashoffset: calc(100 - var(--a-rec-avance, 0) * 100);
+  opacity: 0;
+  transition:
+    stroke-dashoffset 520ms var(--ease-out),
+    opacity 240ms ease;
+}
+.a-sello[data-fase='encurso'] .a-sello-arco {
+  opacity: 1;
+}
+.a-sello[data-fase='encurso'] {
+  color: var(--a-tinta);
+}
+.a-sello[data-fase='listo'] {
+  color: var(--a-bien-texto);
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--a-bien) 36%, var(--a-cristal-fuerte)), color-mix(in srgb, var(--a-bien) 18%, var(--a-cristal-fuerte)));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--a-bien) 46%, var(--a-filo)),
+    inset 0 1px 0 var(--a-brillo),
+    var(--a-sombra-control);
+}
+.a-sello[data-fase='listo'] .a-sello-via {
+  opacity: 0;
+}
+.a-sello[data-fase='fallo'] {
+  color: var(--a-alerta-texto);
+  box-shadow:
+    inset 0 0 0 1.5px var(--a-alerta),
+    inset 0 1px 0 var(--a-brillo),
+    var(--a-sombra-control);
+}
+.a-sello[data-fase='fallo'] .a-sello-via {
+  opacity: 0;
+}
+/* El ícono cambia de un estado a otro fundiéndose, no de golpe. */
+.a-sello-icono {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  animation: a-vuelta-dice 240ms var(--ease-out) both;
+}
+.a-sello-icono > svg {
+  width: 54%;
+  height: 54%;
+}
+
+/* ── La línea de estado ──────────────────────────────────────────────────── */
+/* Lo que dice el otro lado, con palabras: qué pasa, hace cuánto y, si no llegó, cómo seguir. */
+.a-vuelta-estado {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  text-align: left;
+  animation: a-vuelta-dice 260ms var(--ease-out) both;
+}
+.a-vuelta-estado[data-solo] {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* El texto y su acción comparten renglón; si no caben, la acción baja debajo del texto, alineada con él. */
+.a-vuelta-dice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  min-width: 0;
+}
+.a-vuelta-dice > :first-child {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+/* Centrada: bajo un dibujo (la tarjeta de Cobrar), con su ícono encima. */
+.a-vuelta-centro {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  row-gap: 8px;
+  text-align: center;
+}
+.a-vuelta-centro .a-vuelta-dice {
+  justify-content: center;
+}
+.a-vuelta-centro .a-vuelta-dice > :first-child {
+  flex: 0 1 34ch;
+}
+.a-vuelta-icono {
+  color: var(--a-tinta-suave);
+}
+.a-vuelta-estado[data-tono='alerta'] .a-vuelta-icono {
+  color: var(--a-alerta-texto);
+}
+.a-vuelta-estado[data-tono='bien'] .a-vuelta-icono {
+  color: var(--a-bien-texto);
+}
+@keyframes a-vuelta-dice {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translateY(-3px);
+  }
+}
+@keyframes a-vuelta-funde {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Un texto que cambia de estado en su sitio (el botón de enviar, la píldora): el nuevo entra fundiéndose. */
+.a-cambia {
+  display: inline-block;
+  animation: a-vuelta-dice 240ms var(--ease-out) both;
+}
+/* El sello ocupa el lugar de la cuenta de la píldora de la comanda. */
+.a-carrito-sello {
+  margin-inline: 3px 1px;
+}
+
+/* ── Sin conexión: lo dice el marco, en todas las pantallas ──────────────── */
+.a-sin-red {
+  position: fixed;
+  z-index: 46;
+  top: calc(0.625rem + env(safe-area-inset-top, 0px));
+  left: 50%;
+  display: flex;
+  max-width: calc(100vw - 1.5rem);
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4375rem 0.875rem 0.4375rem 0.625rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  color: var(--a-tinta);
+  background: var(--a-cristal-fuerte);
+  backdrop-filter: blur(var(--a-blur-flotante)) saturate(var(--a-sat-cristal));
+  -webkit-backdrop-filter: blur(var(--a-blur-flotante)) saturate(var(--a-sat-cristal));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--a-alerta) 46%, var(--a-filo)),
+    inset 0 1.5px 0 var(--a-brillo),
+    var(--a-sombra-flotante);
+  transform: translateX(-50%);
+  transition:
+    transform 320ms var(--ease-out),
+    opacity 220ms ease,
+    box-shadow 320ms ease;
+  @starting-style {
+    transform: translate(-50%, -140%);
+    opacity: 0;
+  }
+}
+.a-sin-red > svg {
+  flex: none;
+  color: var(--a-alerta-texto);
+  transition: color 240ms ease;
+}
+/* Volvió la red: el filo pasa de ámbar a verde antes de irse. */
+.a-sin-red[data-paso='volvio'] {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--a-bien) 46%, var(--a-filo)),
+    inset 0 1.5px 0 var(--a-brillo),
+    var(--a-sombra-flotante);
+}
+.a-sin-red[data-paso='volvio'] > svg {
+  color: var(--a-bien-texto);
+}
+.a-sin-red[data-sale] {
+  transform: translate(-50%, -140%);
+  opacity: 0;
+}
+
+/* ── Calma y reduced motion: nada viaja, todo se funde ───────────────────── */
+[data-movimiento='calma'] .a-rec-puntos::before,
+[data-movimiento='calma'] .a-rec-final::after,
+[data-movimiento='calma'] :is(.a-rec-orbita circle, .a-sello-via, .a-rec-receptor, .a-rec-final) {
+  animation: none !important;
+}
+[data-movimiento='calma'] .a-rec-lleva {
+  display: none;
+}
+[data-movimiento='calma'] :is(.a-rec-hilo, .a-rec-lleno, .a-sello-arco, .a-rec-orbita circle, .a-sin-red) {
+  transition-duration: 0ms;
+  transition-delay: 0ms;
+}
+[data-movimiento='calma'] :is(.a-vuelta-estado, .a-sello-icono, .a-cambia) {
+  animation-name: a-vuelta-funde;
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-rec-puntos::before,
+  .a-rec-orbita circle,
+  .a-sello-via,
+  .a-rec-receptor,
+  .a-rec-final,
+  .a-rec-final::after {
+    animation: none !important;
+  }
+  .a-rec-lleva {
+    display: none;
+  }
+  .a-rec-hilo,
+  .a-rec-lleno,
+  .a-sello-arco,
+  .a-rec-orbita circle,
+  .a-sin-red {
+    transition-duration: 0ms;
+    transition-delay: 0ms;
+  }
+  .a-vuelta-estado,
+  .a-sello-icono,
+  .a-cambia {
+    animation-name: a-vuelta-funde;
+  }
+}

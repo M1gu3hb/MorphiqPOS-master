@@ -1,0 +1,147 @@
+/* ── Guía de primera vez (ui/guia.tsx) ────────────────────────────────────────
+   La tarjeta va EN LA PÁGINA, antes del contenido: lo empuja, no lo tapa. Al desplazar se queda pegada arriba, como
+   un encabezado. El halo flota sobre la pieza de la que habla (su capa no recibe toques) y entre pasos viaja de una
+   a otra: `transform` y tamaño con la curva de lo que se mueve en pantalla. Abrir y cerrar pliegan el hueco (filas
+   de rejilla de 0fr a 1fr): la página sube o baja con él, no brinca. Con «calma» o movimiento reducido, sin viaje
+   ni pliegue. */
+.a-guia-sitio {
+  position: sticky;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  z-index: 30;
+  display: grid;
+  grid-template-rows: 1fr;
+  margin-bottom: 14px;
+  transition:
+    grid-template-rows 320ms var(--ease-in-out),
+    margin-bottom 320ms var(--ease-in-out),
+    opacity 200ms var(--ease-out);
+}
+.a-guia-sitio:is(:not([data-lista]), [data-sale], [data-ausente]) {
+  grid-template-rows: 0fr;
+  margin-bottom: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+/* Apagada en su sitio (no se pliega: la página no se mueve debajo de la comanda). */
+.a-guia-sitio[data-tapada] {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 160ms var(--ease-out),
+    visibility 0s 160ms;
+}
+.a-guia-sitio[data-sale] {
+  transition-duration: 240ms, 240ms, 160ms;
+}
+/* El hueco recorta lo plegado; el relleno deja sitio a la sombra de la tarjeta dentro del recorte. */
+.a-guia {
+  min-height: 0;
+  max-width: 46rem;
+  margin: -6px -8px -22px;
+  padding: 6px 8px 22px;
+  overflow: hidden;
+  outline: none;
+  container-type: inline-size;
+}
+.a-guia-caja {
+  display: grid;
+  gap: 12px 24px;
+  padding: 14px 14px 12px 18px;
+  border-radius: 24px;
+}
+.a-guia-manda {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+/* Con ancho, lo que dice a la izquierda y los pasos a la derecha, en un renglón. */
+@container (min-width: 600px) {
+  .a-guia-caja {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding-block: 14px;
+  }
+}
+
+.a-guia-capa {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  pointer-events: none;
+}
+.a-guia-halo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 20px;
+  box-shadow:
+    0 0 0 1.5px var(--a-tinta),
+    0 0 0 7px color-mix(in srgb, var(--a-tinta) 9%, transparent);
+  transition:
+    transform 520ms var(--ease-in-out),
+    width 520ms var(--ease-in-out),
+    height 520ms var(--ease-in-out),
+    border-radius 520ms var(--ease-in-out),
+    opacity 200ms var(--ease-out);
+  /* Un solo latido al llegar a cada paso (después del viaje) y se queda quieto: no late para siempre. Los dos
+     nombres son el mismo latido: cambiar de uno a otro es lo que lo vuelve a tocar en el paso siguiente. */
+  animation: a-guia-late 1.5s ease-in-out 560ms 1;
+}
+.a-guia-halo[data-late='1'] {
+  animation-name: a-guia-late-otra;
+}
+.a-guia-halo[data-oculto] {
+  opacity: 0;
+}
+/* Siguiendo a su pieza (la página se desplaza) no viaja: va con ella. */
+.a-guia-halo[data-quieta] {
+  transition-property: opacity;
+}
+@keyframes a-guia-late {
+  50% {
+    box-shadow:
+      0 0 0 1.5px var(--a-tinta),
+      0 0 0 11px color-mix(in srgb, var(--a-tinta) 4%, transparent);
+  }
+}
+@keyframes a-guia-late-otra {
+  50% {
+    box-shadow:
+      0 0 0 1.5px var(--a-tinta),
+      0 0 0 11px color-mix(in srgb, var(--a-tinta) 4%, transparent);
+  }
+}
+
+/* Por dónde va: tramos, no puntos. */
+.a-guia-pasos {
+  display: flex;
+  gap: 4px;
+}
+.a-guia-pasos i {
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--a-raya);
+  transition: background-color 240ms var(--ease-out);
+}
+.a-guia-pasos i[data-ya] {
+  background: var(--a-tinta);
+}
+
+[data-movimiento='calma'] .a-guia-sitio {
+  transition: opacity 120ms var(--ease-out);
+}
+[data-movimiento='calma'] .a-guia-halo {
+  transition: opacity 120ms var(--ease-out);
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-guia-sitio {
+    transition: opacity 120ms var(--ease-out);
+  }
+  .a-guia-halo {
+    transition: opacity 120ms var(--ease-out);
+    animation: none;
+  }
+}

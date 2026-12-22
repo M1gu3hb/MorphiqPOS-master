@@ -1,0 +1,100 @@
+import { Alert02Icon, Dish01Icon, Notification01Icon } from '@hugeicons/core-free-icons'
+
+import { faseDeComanda, type Comanda } from '~/data/cocina'
+import { MESEROS } from '~/data/restaurante'
+import { momento } from '~/momentos'
+import { avisar } from '~/ui/aviso'
+import { mostrarRonda, rondaALaVista, rondaEnSuLista } from '~/ui/vuelta-cocina'
+
+import type { Fase } from './idavuelta'
+import { personaActual } from './persona'
+import { pedirMesa } from './qr'
+import { hrefDe, navegar, rutaActual } from './router'
+import { puede } from './routes'
+import { alCambiarSesion, reintentarEnvio, sesion } from './sesion'
+
+// LO QUE ESTE APARATO HACE CUANDO COCINA CONTESTA. La comanda cambia en la sesión; aquí se decide a quién se le
+// dice y cómo: con el sonido, la vibración y el fondo de su momento, y con un aviso sólo si no lo está viendo ya.
+//
+// · Llegó a cocina: un sonido quedo desde el receptor del recorrido. Sin aviso: se ve en la comanda.
+// · No llegó: suena a error. Si la comanda no está a la vista, un aviso con «Reintentar».
+// · Lista para servir: el momento grande (sonido, vibración y la luz cálida del pase). Si su recorrido no está a
+//   la vista, un aviso con «Ver mesa». Sólo a quien la sigue: quien la mandó, o la mesera de esa mesa.
+// · En la pantalla de Cocina, lo que entra suena y se anuncia como «Entra comanda».
+
+const piezas = (c: Comanda) => {
+  const n = c.piezas.reduce((s, p) => s + p.cantidad, 0)
+  return n === 1 ? '1 pieza' : `${n} piezas`
+}
+
+/** ¿Esta comanda la sigue quien está en este aparato? Quien la mandó desde aquí, o la mesera de esa mesa. */
+export function esMia(c: Comanda) {
+  const p = personaActual()
+  if (!p || p.rol === 'cocina') return false
+  if (c.propia) return true
+  return p.rol === 'mesero' && sesion().mesas.find((m) => m.n === c.mesa)?.mesero === p.mesero
+}
+
+function verMesa(n: number) {
+  pedirMesa(n)
+  navegar('mesas')
+}
+
+export function arrancarAvisosDeCocina() {
+  const fases = new Map<string, Fase>()
+  const llegadas = new Set<string>()
+  for (const c of sesion().cocina) {
+    fases.set(c.id, faseDeComanda(c))
+    if (c.llego !== undefined) llegadas.add(c.id)
+  }
+
+  return alCambiarSesion(() => {
+    for (const c of sesion().cocina) {
+      const fase = faseDeComanda(c)
+      const antes = fases.get(c.id)
+      fases.set(c.id, fase)
+      const enCocinaAhora = rutaActual() === 'cocina'
+
+      // Entra a cocina: lo oye quien está en Cocina.
+      if (c.llego !== undefined && !llegadas.has(c.id)) {
+        llegadas.add(c.id)
+        if (enCocinaAhora) {
+          momento('comandaNueva', { x: 0.82, y: 0.12 })
+          // La comanda entra por arriba a la derecha (donde aparece el aviso): de ahí sale la luz (fondo/reaccion.ts).
+          avisar({ titulo: `Entra comanda · Mesa ${c.mesa}`, detalle: `${piezas(c)} · ${MESEROS[c.mesero].corto}`, icono: Notification01Icon, fuera: { url: hrefDe('cocina'), etiqueta: `comanda-${c.id}` } })
+        }
+      }
+      if (antes === fase || c.servida) continue
+      const mia = esMia(c)
+      const vista = rondaALaVista(c.id)
+
+      if (c.propia && !c.envio && (antes === 'enviando' || antes === 'fallo')) {
+        // Volvió la respuesta de cocina (aunque allá ya la hubieran empezado).
+        momento('llego', { desde: vista?.querySelector('[data-rec-receptor]') })
+      } else if (fase === 'fallo' && c.propia) {
+        const sinRed = c.envio?.fallo === 'sinConexion'
+        if (vista) momento('error', { desde: vista.querySelector('[data-rec-origen]') })
+        else
+          avisar({
+            titulo: `La comanda de la mesa ${c.mesa} no llegó a cocina`,
+            detalle: sinRed ? 'Sin conexión. Se manda sola cuando vuelva la red.' : 'Cocina no contesta. Reintenta: no se duplica.',
+            tono: 'mal',
+            icono: Alert02Icon,
+            accion: sinRed ? undefined : { texto: 'Reintentar', alHacer: () => reintentarEnvio(c.id) },
+          })
+      } else if (fase === 'listo' && mia && !enCocinaAhora) {
+        momento('listaServir', vista ? { desde: vista.querySelector('[data-rec-final]') } : { x: 0.5, y: 0.1 })
+        const p = personaActual()
+        if (!vista)
+          avisar({
+            titulo: `Mesa ${c.mesa} · lista para servir`,
+            detalle: `${piezas(c)} en el pase`,
+            icono: Dish01Icon,
+            // Si su comanda está abierta aquí mismo (sólo quedó fuera de la vista), se va a ella; si no, a su mesa.
+            accion: rondaEnSuLista(c.id) ? { texto: 'Ver', alHacer: () => void mostrarRonda(c.id) } : p && puede(p.rol, 'mesas') ? { texto: 'Ver mesa', alHacer: () => verMesa(c.mesa) } : undefined,
+            fuera: { url: `${hrefDe('mesas')}?mesa=${c.mesa}`, etiqueta: `lista-${c.id}` },
+          })
+      }
+    }
+  })
+}

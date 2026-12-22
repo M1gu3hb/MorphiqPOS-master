@@ -1,0 +1,38 @@
+// Los clientes frecuentes de ejemplo: a quién se le pone nombre a la cuenta, cuántas veces ha venido y qué pide.
+// El teléfono es el que recibe el ticket por WhatsApp.
+
+export type Cliente = {
+  id: string
+  nombre: string
+  telefono: string
+  visitas: number
+  /** Lo que ha dejado en total, sin propina. */
+  gasto: number
+  /** Cuándo vino la última vez, como se dice: «hace 2 semanas». */
+  ultima: string
+  ultimoPedido: string
+  /** Lo que conviene saber al sentarlo. */
+  nota?: string
+}
+
+export const CLIENTES_EJEMPLO: readonly Cliente[] = [
+  { id: 'robles', nombre: 'Familia Robles', telefono: '55 2718 4406', visitas: 14, gasto: 38420, ultima: 'hace 2 semanas', ultimoPedido: 'Rib eye a la leña, Tuétano asado, Flan de cajeta', nota: 'Piden la mesa larga del salón' },
+  { id: 'ortiz', nombre: 'Daniela Ortiz', telefono: '55 4390 1182', visitas: 9, gasto: 12860, ultima: 'el jueves', ultimoPedido: 'Aguachile negro, Margarita de tamarindo', nota: 'Alergia a la nuez' },
+  { id: 'luna', nombre: 'Ernesto Luna', telefono: '55 1047 9925', visitas: 22, gasto: 41750, ultima: 'ayer', ultimoPedido: 'Tacos de rib eye, Mezcal espadín' },
+  { id: 'vega', nombre: 'Mariana Vega', telefono: '55 6612 3078', visitas: 5, gasto: 6940, ultima: 'hace un mes', ultimoPedido: 'Pulpo zarandeado, Agua de jamaica' },
+  { id: 'cano', nombre: 'Despacho Cano y Asociados', telefono: '55 5280 7741', visitas: 11, gasto: 52300, ultima: 'el viernes', ultimoPedido: 'Arrachera marinada, Cerveza artesanal', nota: 'Piden factura' },
+  { id: 'paz', nombre: 'Sofía Paz', telefono: '55 3921 6650', visitas: 3, gasto: 2870, ultima: 'hace 3 semanas', ultimoPedido: 'Tacos de hongos al pastor, Nieve de mamey', nota: 'Vegetariana' },
+  { id: 'rios', nombre: 'Héctor Ríos', telefono: '55 8704 2219', visitas: 7, gasto: 9615, ultima: 'el domingo', ultimoPedido: 'Medio pollo al carbón, Café de olla' },
+]
+
+/** «5 visitas», «1 visita», «primera vez». */
+export const visitasDe = (c: Pick<Cliente, 'visitas'>) => (c.visitas === 0 ? 'primera vez' : c.visitas === 1 ? '1 visita' : `${c.visitas} visitas`)
+
+const llano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+/** Busca por nombre o por teléfono, sin importar acentos ni espacios en el número. */
+export function buscarClientes(lista: readonly Cliente[], texto: string) {
+  const q = llano(texto.trim())
+  if (!q) return lista
+  const digitos = q.replace(/\D/g, '')
+  return lista.filter((c) => llano(c.nombre).includes(q) || (digitos.length >= 2 && c.telefono.replace(/\D/g, '').includes(digitos)))
+}
