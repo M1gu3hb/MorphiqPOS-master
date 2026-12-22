@@ -1,0 +1,81 @@
+import { esRol, type Ambito, type SesionEnPantalla } from '@morphiqpos/contracts';
+import { conTransaccion, leyendoConReintento, obtenerDb, repoSesion } from '@morphiqpos/data';
+
+import { nuevaExpiracion } from './politica.ts';
+import { verificarSesion } from './token.ts';
+
+/**
+ * De la cookie al ámbito: el único lugar donde nace un ámbito. Cada petición lo vuelve a leer de la base.
+ */
+export type MotivoSinSesion = 'ausente' | 'invalida' | 'expirada' | 'revocada';
+
+export type SesionResuelta =
+  | { readonly ok: true; readonly ambito: Ambito; readonly pantalla: SesionEnPantalla }
+  | { readonly ok: false; readonly motivo: MotivoSinSesion };
+
+export async function resolverSesion(
+  token: string | undefined,
+  secreto: string,
+  ahora: Date = new Date(),
+): Promise<SesionResuelta> {
+  const verificada = verificarSesion(token, secreto, ahora);
+  if (!verificada.ok) return verificada;
+  const { sid, terminalId, empleoId, identidadId, exp } = verificada.carga;
+
+  const fila = await leyendoConReintento(() =>
+    repoSesion.leerSesion(obtenerDb(), sid, terminalId, ahora),
+  );
+  // Firmada por nosotros y sin fila: venció hace días y ya se limpió.
+  if (fila === null) return { ok: false, motivo: 'expirada' };
+  if (fila.revocadaEn !== null) return { ok: false, motivo: 'revocada' };
+  if (fila.expiraEn <= ahora) return { ok: false, motivo: 'expirada' };
+  if (
+    !fila.vigente ||
+    !esRol(fila.rol) ||
+    fila.empleoId !== empleoId ||
+    fila.identidadId !== identidadId ||
+    // Entró desde un aparato que ya se dio de baja.
+    fila.terminalId !== terminalId
+  ) {
+    return { ok: false, motivo: 'revocada' };
+  }
+
+  const expiraEn = nuevaExpiracion({
+    rol: fila.rol,
+    ahora,
+    expiraEn: fila.expiraEn,
+    topeDelToken: new Date(exp * 1000),
+  });
+  if (expiraEn !== null) {
+    await conTransaccion((tx) => repoSesion.renovarSesion(tx, sid, expiraEn, ahora));
+  }
+
+  return {
+    ok: true,
+    ambito: {
+      organizacionId: fila.organizacionId,
+      sucursalId: fila.sucursalId,
+      terminalId: fila.terminalId,
+      identidadId: fila.identidadId,
+      empleoId: fila.empleoId,
+      rol: fila.rol,
+    },
+    pantalla: {
+      nombre: fila.persona,
+      rol: fila.rol,
+      negocio: fila.negocio,
+      sucursal: fila.sucursal,
+    },
+  };
+}
+
+/** Cierra la sesión en el servidor. Una cookie que no es nuestra, o ya vencida, no toca la base. */
+export async function cerrarSesion(
+  token: string | undefined,
+  secreto: string,
+  ahora: Date = new Date(),
+): Promise<void> {
+  const verificada = verificarSesion(token, secreto, ahora);
+  if (!verificada.ok) return;
+  await conTransaccion((tx) => repoSesion.revocarSesion(tx, verificada.carga.sid, ahora));
+}

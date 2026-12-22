@@ -15,3 +15,5 @@ Una por renglón: qué, por qué y cómo se deshace.
 | 8 | 22-12-2026 | Node 24 en Vercel y en `engines` | El motor se probó en la 24; sin fijarla, Vercel usaba la 26 | `engines` en `package.json` |
 | 9 | 22-12-2026 | Los paquetes del motor son áreas de trabajo de npm (`packages/*`) y se prueban con vitest; la pantalla, con `node --test` | Conservan sus nombres y sus pruebas sin reescribirlas | `workspaces` en `package.json` |
 | 10 | 22-12-2026 | Cada pantalla nueva trae dos versiones: completa (3D) y ligera. Se elige en el panel de la demostración, junto a los colores | Lo pidió Miguel: no todos los aparatos aguantan el 3D, y la completa tiene prioridad | Quitar el ajuste del panel; queda la completa |
+| 11 | 22-12-2026 | El motor pide el mismo código de acceso que las páginas | El sitio es público y todavía no hay alta de aparatos | Quitar `pasaLaPuerta` de `api/motor/[accion].js` |
+| 12 | 22-12-2026 | Las migraciones de este repo van de la 500 a la 899 y se anotan en su propia tabla | El sistema viejo usa la misma base y se detiene si ve un número que no conoce | No se deshace: los números ya usados no se cambian |

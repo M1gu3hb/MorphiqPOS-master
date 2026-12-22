@@ -1,0 +1,41 @@
+/** Lo que se decide mirando sólo las cabeceras, antes de leer el cuerpo. */
+
+export interface Cabeceras {
+  get(nombre: string): string | null;
+}
+
+/**
+ * La dirección de quien pregunta.
+ *
+ * En `x-forwarded-for` sólo se puede creer la ÚLTIMA: la pone el servidor de enfrente, y las anteriores
+ * las escribe quien quiera. Tomar la primera deja que cada intento traiga una inventada. En Vercel hay
+ * una cabecera propia que la plataforma siempre reescribe: ésa manda.
+ */
+export function direccionDe(cabeceras: Cabeceras): string {
+  const deVercel = cabeceras.get('x-vercel-forwarded-for')?.trim() ?? '';
+  if (deVercel !== '') return deVercel;
+  const lista = (cabeceras.get('x-forwarded-for') ?? '')
+    .split(',')
+    .map((parte) => parte.trim())
+    .filter((parte) => parte !== '');
+  return lista.at(-1) ?? 'sin-direccion';
+}
+
+/**
+ * ¿La manda nuestra propia página? Otro sitio no puede poner `x-morphiqpos-request` sin que el navegador
+ * pida permiso antes, y no se lo damos. El origen, cuando viene, además tiene que ser uno de los nuestros.
+ * Nunca se compara con `Host`, que lo escribe quien pregunta.
+ */
+export function vieneDeLaApp(cabeceras: Cabeceras, origenes: readonly string[]): boolean {
+  if (cabeceras.get('x-morphiqpos-request') !== '1') return false;
+  const origen = cabeceras.get('origin');
+  return origen === null || origenes.includes(origen);
+}
+
+const MAXIMO_BYTES = 256 * 1024;
+
+/** Sin tamaño declarado no se puede saber si cabe antes de leerlo: tampoco pasa. */
+export function cuerpoCabe(cabeceras: Cabeceras): boolean {
+  const declarado = cabeceras.get('content-length')?.trim() ?? '';
+  return /^\d{1,9}$/.test(declarado) && Number(declarado) <= MAXIMO_BYTES;
+}

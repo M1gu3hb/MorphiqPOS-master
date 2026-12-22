@@ -1,4 +1,4 @@
-// Construye MorphiqPOS en dist/.
+// Construye MorphiqPOS en dist/ y junta el motor para api/motor (packages/app/dist/).
 // Convención por experimento (experiments/<slug>/):
 //   meta.json                 ficha del experimento (sin ella no se publica: así viaja el kit de vidrio)
 //   *.html                    páginas → dist/<slug>/
@@ -16,6 +16,8 @@ import { cp, mkdir, readdir, readFile, rm, writeFile, stat } from 'node:fs/promi
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { empaquetarMotor } from './motor-empaquetar.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const dist = process.env.LAB_DIST ? path.resolve(process.env.LAB_DIST) : path.join(root, 'dist');
@@ -89,6 +91,7 @@ export async function buildAll() {
   }
   list.sort((a, b) => String(b.date).localeCompare(String(a.date)));
   await writeFile(path.join(dist, 'experiments.json'), JSON.stringify(list, null, 2));
+  await empaquetarMotor();
   console.log(`✓ ${list.length} experimento(s) en ${Date.now() - t0} ms`);
 }
 

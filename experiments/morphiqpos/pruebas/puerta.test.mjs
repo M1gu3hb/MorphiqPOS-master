@@ -7,6 +7,7 @@ process.env.LAB_KEY = 'raiz-de-prueba'
 process.env.GATE_PIN = 'codigo-de-prueba'
 const { default: puerta } = await import('../../../api/gate.js')
 const { default: portero } = await import('../../../middleware.js')
+const { empaquetarMotor } = await import('../../../scripts/motor-empaquetar.mjs')
 
 let ip = 0
 async function pide(pin, { origen = 'https://sitio.test', metodo = 'POST', desde = `10.0.0.${++ip}` } = {}) {
@@ -48,4 +49,18 @@ test('sin GATE_PIN no abre con nada', async () => {
 test('ocho fallos seguidos frenan ese aparato', { timeout: 15_000 }, async () => {
   await Promise.all(Array.from({ length: 8 }, () => pide('malo', { desde: '10.9.9.9' })))
   assert.equal((await pide('codigo-de-prueba', { desde: '10.9.9.9' })).statusCode, 429)
+})
+
+test('el motor tampoco contesta sin el código del sitio', async () => {
+  await empaquetarMotor()
+  const { default: motor } = await import('../../../api/motor/[accion].js')
+  const llama = async (cookie) => {
+    const r = { statusCode: 200, setHeader: () => {}, end: (t) => (r.cuerpo = JSON.parse(t)) }
+    await motor({ method: 'POST', query: { accion: 'no-existe' }, headers: cookie ? { cookie } : {}, body: {} }, r)
+    return r.statusCode
+  }
+  const cookie = (await pide('codigo-de-prueba')).cabeceras['set-cookie'].split(';')[0]
+  assert.equal(await llama(), 403)
+  assert.equal(await llama(cookie.replace(/=(\d+)/, (_, n) => `=${Number(n) + 1}`)), 403)
+  assert.equal(await llama(cookie), 404) // ya adentro, contesta el motor: esa acción no existe
 })

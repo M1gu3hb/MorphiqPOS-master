@@ -9,9 +9,10 @@
     "build": "node scripts/build.mjs",
     "dev": "node scripts/dev.mjs",
     "check": "node --check middleware.js && node --check api/_lib/lab.js && node --check api/gate.js",
-    "typecheck": "tsc -p experiments/liquid && tsc -p experiments/morphiqpos && tsc -p packages/contracts && tsc -p packages/domain",
+    "typecheck": "tsc -p experiments/liquid && tsc -p experiments/morphiqpos && tsc -p packages/contracts && tsc -p packages/domain && tsc -p packages/data && tsc -p packages/app",
     "test:pantalla": "node --test experiments/morphiqpos/pruebas/*.test.mjs",
-    "test:motor": "vitest run"
+    "test:motor": "vitest run",
+    "test:base": "node scripts/motor-pruebas.mjs"
   },
   "engines": {
     "node": "24.x"

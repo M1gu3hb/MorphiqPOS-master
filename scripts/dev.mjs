@@ -1,7 +1,7 @@
 // Servidor local: construye y sirve dist/ con las mismas URL limpias y reescrituras que Vercel.
 // Las funciones de /api también corren aquí, con las variables de entorno de la terminal.
 import http from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, readdir, stat } from 'node:fs/promises';
 import { watch } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -26,12 +26,19 @@ if (!process.argv.includes('--once')) {
 
 // Ejecuta una función de /api como lo hace Vercel: req.query y req.body ya interpretados.
 async function runApi(req, res, url) {
-  const file = path.join(root, url.pathname + '.js');
+  let file = path.join(root, url.pathname + '.js');
   if (!file.startsWith(path.join(root, 'api')) || url.pathname.includes('/_')) return false;
-  try { await stat(file); } catch (_) { return false; }
+  const params = {};
+  try { await stat(file); } catch (_) {
+    // Como en Vercel: api/motor/[accion].js atiende /api/motor/<lo que sea> y lo recibe en req.query.accion.
+    const dinamica = (await readdir(path.dirname(file)).catch(() => [])).find((f) => /^\[\w+\]\.js$/.test(f));
+    if (!dinamica) return false;
+    params[dinamica.slice(1, -4)] = path.basename(url.pathname);
+    file = path.join(path.dirname(file), dinamica);
+  }
   const chunks = []; for await (const c of req) chunks.push(c);
   const raw = Buffer.concat(chunks).toString('utf8');
-  req.query = Object.fromEntries(url.searchParams);
+  req.query = { ...Object.fromEntries(url.searchParams), ...params };
   try { req.body = raw && /json/.test(req.headers['content-type'] || '') ? JSON.parse(raw) : raw || undefined; } catch (_) { req.body = undefined; }
   const mod = await import(pathToFileURL(file).href);
   await mod.default(req, res);

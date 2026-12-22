@@ -2,6 +2,17 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 22 de diciembre de 2026 · Motor, el servidor: entrar con PIN y ver las mesas
+
+- **Ya funciona, sólo en local:** se entra con el PIN, las mesas salen de la base y un PIN malo repetido termina en espera. Ninguna pantalla lo usa todavía y **en la base de Supabase no se ha aplicado nada**.
+- **Cada acción pasa por el mismo envoltorio:** puesto, módulo, datos, clave de no repetir, una sola transacción y su auditoría.
+- **El motor no contesta sin el código de acceso del sitio.** Tampoco si faltara la llave que lo firma.
+- **Migraciones:** 129 del viejo y una nueva, la 500, que sólo agrega. La 042 y la 043 traían datos de negocios: se quedaron fuera y se anotan como «conocida, no aplicada». Otras nueve entraron con un comentario limpio; el SQL es el mismo.
+- **Pruebas:** `npm test` y, contra un Postgres de esta computadora, `npm run test:base`: crea una base, la migra desde cero, prueba y la borra.
+- **Para verlo:** `node scripts/motor-demo.mjs -- node scripts/dev.mjs` crea un restaurante inventado y enseña sus PIN una sola vez.
+- **Falta:** conectar la pantalla, elegir sucursal cuando el dueño tiene varias y comprobar Argon2id en Vercel.
+- La revisión pieza por pieza está en `docs/MOTOR-SERVIDOR.md`. La guía para aplicarlo en la base se guarda fuera del repo.
+
 ## 22 de diciembre de 2026 · Motor, pieza 2: la sala
 
 Fuente: el maestro, `edce1cd4`. Va en `packages/domain/src/sala`. Ninguna pantalla la usa todavía.
