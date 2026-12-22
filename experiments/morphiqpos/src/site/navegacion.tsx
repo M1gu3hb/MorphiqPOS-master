@@ -11,7 +11,7 @@ import { LogoMorphiq, SIMBOLO_EN_FULL } from '~/ui/logo'
 import { Menu, MenuDisparo, MenuGrupo, MenuGrupoRadio, MenuLista, MenuRadio, MenuRotulo } from '~/ui/menus'
 
 import { esMia } from './cocina-avisa'
-import { BotonTema, Engrane, Quien } from './herramientas'
+import { BotonTema, Configuracion, Engrane, Quien } from './herramientas'
 import { conUnaSolaParada, plegarLateral, useNav } from './nav'
 import { BotonPantallaCompleta } from './pantalla-completa'
 import { usePersona } from './persona'
@@ -262,6 +262,7 @@ export function Navegacion() {
           <div className="a-nav-utiles">
             <BotonTema />
             {cabecera !== 'menu' && <BotonPantallaCompleta />}
+            <Configuracion deLado />
             <Engrane deLado />
           </div>
         </div>

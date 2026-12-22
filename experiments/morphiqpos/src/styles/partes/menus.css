@@ -284,3 +284,42 @@
     scale: 1;
   }
 }
+
+/* ── P00: el modo automático se nota en su botón, y cada botón dice su nombre ── */
+.a-ronda {
+  position: absolute;
+  inset: -9px;
+  border-radius: 999px;
+  background: conic-gradient(from 20deg, transparent 0 22%, var(--a-tinta) 88%, transparent 88.5%);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 1.75px), #000 calc(100% - 1.25px));
+  mask: radial-gradient(closest-side, transparent calc(100% - 1.75px), #000 calc(100% - 1.25px));
+  animation: a-ronda 6s linear infinite;
+  pointer-events: none;
+}
+[data-movimiento='calma'] .a-ronda { animation: none; }
+@keyframes a-ronda { to { rotate: 1turn; } }
+.a-menu-boton[data-nombre]::before {
+  content: attr(data-nombre);
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 10px);
+  left: 50%;
+  translate: -50% -4px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--a-papel);
+  background: var(--a-tinta);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms var(--ease-out), translate 180ms var(--ease-out);
+}
+.a-menu-boton[data-nombre][data-lado]::before { top: calc(100% + 5px); padding: 4px 11px; font-size: 0.75rem; }
+[data-lateral='iconos'] .a-menu-boton[data-nombre][data-lado]::before { top: 50%; left: calc(100% + 16px); margin-top: -13px; translate: -4px 0; }
+@media (hover: hover) and (pointer: fine) {
+  .a-menu-boton[data-nombre]:not([aria-expanded='true']):hover::before { opacity: 1; translate: -50% 0; }
+  [data-lateral='iconos'] .a-menu-boton[data-nombre][data-lado]:not([aria-expanded='true']):hover::before { translate: 0 0; }
+}
+.a-menu-boton[data-nombre]:not([aria-expanded='true']):focus-visible::before { opacity: 1; translate: -50% 0; }

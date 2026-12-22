@@ -10,7 +10,7 @@ import { SinRed } from '~/ui/sin-red'
 import { arrancarAvisosDeCocina } from './cocina-avisa'
 import { arrancarCocinaSimulada } from './cocina-simulada'
 import { usePantallaEncendida } from './despierta'
-import { BotonTema, Engrane, ID_PANEL, Quien } from './herramientas'
+import { BotonTema, Configuracion, Engrane, ID_PANEL, Quien } from './herramientas'
 import { Navegacion } from './navegacion'
 import { useNav } from './nav'
 import { MedidorCosto } from './panel/costo'
@@ -30,25 +30,29 @@ function Cabecera() {
   const persona = usePersona()
   return (
     // El aire de arriba es el de siempre: antes lo daba, sin querer, el enlace para saltar al contenido.
-    <header className="a-marco-cab a-columna relative z-[45] mt-[calc(2.375rem+env(safe-area-inset-top,0px))] flex h-[4.5rem] items-center justify-between gap-4">
+    <header className="a-marco-cab a-columna relative z-[45] mt-[calc(2.375rem+env(safe-area-inset-top,0px))] flex h-[4.5rem] items-center justify-between gap-2 sm:gap-4">
       <div className="flex min-w-0 items-center gap-4">
         {/* La marca lleva al inicio, con el logo entero: en el teléfono cabe junto a los botones hasta 320 px. */}
         <Enlace a={persona ? CASA[persona.rol] : ''} data-puerta-pieza="logo" aria-label="MorphiqPOS, tu pantalla de inicio" className="relative flex items-center rounded-control outline-offset-4 after:absolute after:inset-x-0 after:-inset-y-1.5 after:content-['']">
           <span className="hidden sm:flex">
             <LogoMorphiq variante="full" alto={54} />
           </span>
-          <span className="flex sm:hidden">
+          <span className="hidden min-[360px]:flex sm:hidden">
             <LogoMorphiq variante="full" alto={40} />
+          </span>
+          <span className="flex min-[360px]:hidden">
+            <LogoMorphiq variante="full" alto={30} />
           </span>
         </Enlace>
         <span className="a-etiqueta hidden truncate sm:block" data-viaja="lugar" translate="no">
           {NEGOCIO.sucursal}
         </span>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1 min-[360px]:gap-2">
         <Quien />
         <BotonTema />
         {cabecera !== 'menu' && <BotonPantallaCompleta />}
+        <Configuracion />
         <Engrane />
       </div>
     </header>

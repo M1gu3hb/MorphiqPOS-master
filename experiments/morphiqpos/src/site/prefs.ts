@@ -181,6 +181,8 @@ export type Personal = {
   sinConexion: boolean
   /** Con Cocina abierta, otros meseros mandan comandas de ejemplo. */
   llegadas: boolean
+  /** El modo automático: cocina y el resto del salón se mueven solos. Apagado, sólo pasa lo que se hace a mano. */
+  modoAutomatico: boolean
   /** La caja y la gerencia: cómo arranca la caja, hasta qué descuento (%) no hace falta el PIN de gerencia y cómo se divide. */
   cajaAlEmpezar: CajaAlEmpezar
   topeDescuento: number
@@ -260,6 +262,7 @@ export const PERSONAL_DEF: Readonly<Personal> = Object.freeze({
   simTerminal: 'aprueba',
   sinConexion: false,
   llegadas: true,
+  modoAutomatico: true,
   cajaAlEmpezar: 'abierta',
   topeDescuento: 10,
   dividir: 'iguales',
@@ -329,6 +332,7 @@ function validar(k: keyof Personal, v: unknown): unknown {
     case 'avisosFuera':
     case 'sinConexion':
     case 'llegadas':
+    case 'modoAutomatico':
     case 'guias':
       return bool(v)
     case 'cajaAlEmpezar':

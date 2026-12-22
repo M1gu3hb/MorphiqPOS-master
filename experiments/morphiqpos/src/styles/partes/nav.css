@@ -569,3 +569,11 @@ html[data-nav-cambia]::view-transition-new(nav-contenido) {
     filter: blur(4px);
   }
 }
+
+/* Plegada y en pantalla baja (la terminal de 1024 × 768), el botón de más cabe apretando el aire; lo que se toca no se achica. */
+@media (max-height: 800px) {
+  [data-lateral='iconos'] .a-barra-lateral .a-nav-pista { gap: 6px; }
+  [data-lateral='iconos'] .a-nav-cabeza { row-gap: 2px; padding-bottom: 4px; }
+  [data-lateral='iconos'] .a-nav-pie { gap: 4px; margin-top: 4px; padding: 4px; }
+  [data-lateral='iconos'] .a-nav-utiles { gap: 4px; }
+}

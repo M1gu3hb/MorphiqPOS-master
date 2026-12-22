@@ -16,6 +16,7 @@ import { salir, usePersona } from './persona'
 import { movimientoForzado, setMovimiento, setPersonal, usePrefs } from './prefs'
 import { instalar, useApp } from './pwa'
 import { useRuta } from './router'
+import { abrirPortada, configura, menuDe } from './configuracion'
 import { calentarTema, girarTema } from './tema'
 
 // LO QUE SE QUEDA A LA MANO: quién entró (y su salida), el tema y el engrane. Viven en la cabecera cuando la
@@ -34,7 +35,7 @@ const ORDEN_MOVIMIENTO: Movimiento[] = ['calma', 'normal', 'viva']
  * El tema se queda en su botón: es lo que más se toca y su giro sale de ahí.
  */
 function AjustesRapidos({ deLado }: { deLado?: boolean }) {
-  const { movimiento, vibracion, sonido } = usePrefs()
+  const { movimiento, vibracion, sonido, modoAutomatico: viva } = usePrefs()
   const abierto = usePanelAbierto()
   const pantalla = usePantallaCompleta()
   const forzado = movimientoForzado()
@@ -49,8 +50,20 @@ function AjustesRapidos({ deLado }: { deLado?: boolean }) {
   const vibra = vibracion === 'siempre' || (vibracion === 'conSonido' && sonido !== 'apagado' && ganancia() > 0)
   return (
     <Menu>
-      <MenuBoton id="a-engrane" redondo talla="chico" icono={Settings01Icon} aria-label="Ajustes rápidos" />
+      <MenuBoton id="a-engrane" redondo talla="chico" icono={PreferenceHorizontalIcon} aria-label={viva ? 'Demostración. Modo automático prendido' : 'Demostración'} data-nombre="Demostración" data-lado={deLado ? '' : undefined}>
+        {viva && <span aria-hidden className="a-ronda" />}
+      </MenuBoton>
       <MenuLista side={deLado ? 'right' : 'bottom'} align="end" className="min-w-60">
+        <MenuGrupo>
+          <MenuRotulo>Demostración</MenuRotulo>
+          <MenuCasilla value="viva" checked={viva} onCheckedChange={(v) => setPersonal('modoAutomatico', Boolean(v))} className="a-menu-fila-doble">
+            <span>
+              Modo automático
+              <small>{viva ? 'Cocina y salón se mueven solos' : 'Sólo se mueve lo que haces tú'}</small>
+            </span>
+          </MenuCasilla>
+        </MenuGrupo>
+        <MenuRaya />
         <MenuGrupo>
           <MenuRotulo>{forzado ? 'Movimiento · reducido por el sistema' : 'Movimiento'}</MenuRotulo>
           <MenuGrupoRadio value={movimiento} onValueChange={(m) => setMovimiento(m as Movimiento)}>
@@ -141,6 +154,50 @@ function AjustesRapidos({ deLado }: { deLado?: boolean }) {
             <p role="presentation" className="a-menu-rotulo a-menu-pie tabular-nums">
               App de {nombreDeApp(nativa.plataforma)} · versión {nativa.version}
             </p>
+          </>
+        )}
+      </MenuLista>
+    </Menu>
+  )
+}
+
+/** La configuración del negocio: el engrane que la gente espera. Sale para gerencia, cuando hay algo que abrir. */
+export function Configuracion({ deLado }: { deLado?: boolean }) {
+  const ruta = useRuta()
+  const persona = usePersona()
+  const { deAqui, usadas } = menuDe(ruta)
+  if (!configura(persona?.rol) || !(deAqui.length || usadas.length || abrirPortada)) return null
+  return (
+    <Menu>
+      <MenuBoton id="a-configuracion" redondo talla="chico" icono={Settings01Icon} aria-label="Configuración del negocio" data-nombre="Configuración" data-lado={deLado ? '' : undefined} />
+      <MenuLista side={deLado ? 'right' : 'bottom'} align="end" className="min-w-60">
+        <MenuGrupo>
+          <MenuRotulo>Configuración</MenuRotulo>
+          {deAqui.map((s) => (
+            <MenuOpcion key={s.id} icono={s.icono} className="a-menu-fila-doble" onSelect={s.abrir}>
+              <span>
+                {s.nombre}
+                <small>De esta pantalla</small>
+              </span>
+            </MenuOpcion>
+          ))}
+        </MenuGrupo>
+        {deAqui.length > 0 && usadas.length > 0 && <MenuRaya />}
+        {usadas.length > 0 && (
+          <MenuGrupo>
+            {usadas.map((s) => (
+              <MenuOpcion key={s.id} icono={s.icono} onSelect={s.abrir}>
+                {s.nombre}
+              </MenuOpcion>
+            ))}
+          </MenuGrupo>
+        )}
+        {abrirPortada && (
+          <>
+            <MenuRaya />
+            <MenuOpcion icono={Settings01Icon} onSelect={abrirPortada}>
+              Toda la configuración
+            </MenuOpcion>
           </>
         )}
       </MenuLista>

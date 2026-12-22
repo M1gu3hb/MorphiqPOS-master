@@ -31,8 +31,8 @@ const PASO = 400
 const azar = (a: number, b: number) => a + Math.random() * (b - a)
 const cerca = (ms: number) => ms * azar(0.8, 1.25)
 
-/** ¿Alguien opera la cocina desde este aparato? Entonces la simulada no toca nada. */
-const cocinaEnMano = () => rutaActual() === 'cocina' || personaActual()?.rol === 'cocina'
+/** ¿Alguien opera la cocina desde este aparato, o el modo automático está apagado? Entonces la simulada no toca nada. */
+const cocinaEnMano = () => !prefs().modoAutomatico || rutaActual() === 'cocina' || personaActual()?.rol === 'cocina'
 
 export function arrancarCocinaSimulada() {
   const r = relojes()
@@ -105,7 +105,7 @@ export function arrancarCocinaSimulada() {
         }
       }
       // En el pase: la de otro mesero se la lleva él; la de quien está aquí lo espera.
-      if (c.salio && !c.servida && !esMia(c)) {
+      if (prefs().modoAutomatico && c.salio && !c.servida && !esMia(c)) {
         const cuando = sirven.get(c.id)
         if (cuando === undefined) sirven.set(c.id, ahora + azar(...t.sirve))
         else if (ahora >= cuando) {
@@ -116,7 +116,7 @@ export function arrancarCocinaSimulada() {
     }
 
     // Con Cocina abierta, los otros meseros siguen mandando (panel → «Otros meseros mandan comandas»).
-    if (rutaActual() === 'cocina' && prefs().llegadas && llegadas < LLEGADAS.length) {
+    if (prefs().modoAutomatico && rutaActual() === 'cocina' && prefs().llegadas && llegadas < LLEGADAS.length) {
       if (!proximaLlegada) proximaLlegada = ahora + t.llega
       // Con la pantalla oculta no entran (nadie las ve), salvo que el aparato avise en segundo plano.
       else if (ahora >= proximaLlegada && (document.visibilityState === 'visible' || avisaFuera())) {

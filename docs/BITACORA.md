@@ -24,7 +24,7 @@ Qué se hizo y qué sigue. Lo más nuevo arriba.
 1. El repo se queda público (decisión 4): revisar llaves y datos de clientes en cada pieza antes de subirla.
 2. Hecho: fuera lo que era sólo del laboratorio (portada, rutas, comandos que apuntaban a archivos que no vinieron, su dirección). `/` lleva a `/morphiqpos`. Comprobado: con el mismo cambio de dirección en el laboratorio, la construcción sólo difiere en `index.html`. Queda por recortar `api/_lib/lab.js`, que aún trae utilidades de allá.
 3. Fase 2: ya se probó cómo empaquetar el motor en Vercel (decisión 6). Sigue `packages/contracts` y `packages/domain`, revisados pieza por pieza.
-4. Primera tanda de imágenes: P00 mandada el 22-12-2026, en espera del «va». Siguen P01 (portada de la configuración) y P04 (ticket).
+4. Primera tanda de imágenes: P00 aprobada y construida el 22-12-2026. El engrane de Configuración sale solo cuando una sección de `src/site/configuracion.ts` tenga su `abrir`. El modo automático ya prende y apaga la cocina y el salón simulados; con el motor, moverá ventas de verdad (Fase 4). Falta: que cada botón diga su nombre al mantener el dedo. Siguen P01 (portada de la configuración) y P04 (ticket).
 
 ## Para poner a andar el repo en otra computadora
 

@@ -23,4 +23,4 @@ Empieza por `lamina.jpg`. Es un boceto hecho con las piezas reales; no está con
 - Quién ve cada botón según su puesto, y que en un negocio real no exista Demostración.
 - El nombre del botón al mantener el dedo, en pantallas táctiles.
 - Oscuro, Calma y lector de pantalla: no se fotografiaron ni se probaron.
-- Probarlo en un aparato real. El navegador de pruebas se cayó dos veces tomando fotos a doble resolución. A resolución normal, con el mismo uso, la versión de hoy y el boceto se portaron igual y no se cayeron.
+- Probarlo en un aparato real. El navegador de pruebas se cayó varias veces con el reloj simulado; sin él, la versión de hoy y ésta aguantaron igual el mismo uso.
