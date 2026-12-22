@@ -15,6 +15,10 @@ Qué se hizo y qué sigue. Lo más nuevo arriba.
 - `npm ci` con el candado de versiones. Ninguna dependencia actualizada.
 - Construcción comparada archivo por archivo contra la del laboratorio: 192 iguales. Sólo cambia `js/sw.js`, que lleva el sello de versión.
 - Proyecto nuevo en Vercel, `morphiqpos-master`, conectado a este repo: `main` va a producción.
+- Publicado en https://morphiqpos-master.vercel.app. De 220 archivos, 217 son idénticos en el sitio nuevo, en el laboratorio publicado y en la construcción local, con las mismas cabeceras. Los otros tres: `js/sw.js` (sello de versión), y la página principal y la app de Android, que están detrás de la puerta.
+- La puerta responde: sin código sólo se ve la pantalla de acceso, y un código equivocado se rechaza.
+- Capturas de las 9 pantallas y la entrada en teléfono, tablet, computadora y terminal, laboratorio contra copia, servidas en local: 40 pares. Diferencias, todas del momento de la foto: el reloj de Cocina y la comanda simulada que entra a los pocos segundos, el botón «Escanear» (sale cuando el navegador detecta cámara; comprobado igual en las dos) y el color que la barra de vidrio toma del fondo.
+- **Falta:** entrar al sitio publicado con el código y el PIN. Eso lo hace Miguel.
 
 **Sigue**
 1. Que Miguel decida si el repo pasa a privado. Hasta entonces no se suben `packages/` ni `api/motor`.
