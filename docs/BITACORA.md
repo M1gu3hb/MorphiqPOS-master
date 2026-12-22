@@ -23,7 +23,7 @@ Qué se hizo y qué sigue. Lo más nuevo arriba.
 **Sigue**
 1. El repo se queda público (decisión 4): revisar llaves y datos de clientes en cada pieza antes de subirla.
 2. Hecho: fuera lo que era sólo del laboratorio (portada, rutas, comandos que apuntaban a archivos que no vinieron, su dirección). `/` lleva a `/morphiqpos`. Comprobado: con el mismo cambio de dirección en el laboratorio, la construcción sólo difiere en `index.html`. Queda por recortar `api/_lib/lab.js`, que aún trae utilidades de allá.
-3. Fase 2: probar un comando pequeño del motor en una función de Vercel antes de traer los paquetes.
+3. Fase 2: ya se probó cómo empaquetar el motor en Vercel (decisión 6). Sigue `packages/contracts` y `packages/domain`, revisados pieza por pieza.
 4. Primera tanda de imágenes: P00, P01 y P04.
 
 ## Para poner a andar el repo en otra computadora

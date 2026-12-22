@@ -10,3 +10,6 @@ Una por renglón: qué, por qué y cómo se deshace.
 | 4 | 22-12-2026 | El repo se queda público, también con el motor adentro | Lo decidió Miguel: «Déjalo público» | Pasarlo a privado en GitHub; lo ya publicado pudo copiarse |
 | 4b | 22-12-2026 | Cada pieza del motor se revisa antes de subirla: sin llaves, sin datos ni nombres de clientes | El repo es público | No se deshace |
 | 5 | 22-12-2026 | El negocio que Miguel usa en el sistema viejo se trata como real | El encargo lo contaba como demostración | Sólo si Miguel lo pide por su nombre |
+| 6 | 22-12-2026 | El motor se empaqueta con esbuild al construir (condición `react-server`) y la función de `api/` importa ese paquete | Probado en una vista previa: así respondió bien, con Argon2id, Kysely y zod. Dejar que Vercel compile los `.ts` por su cuenta termina en error 500 | Cambiar el paso de construcción |
+| 7 | 22-12-2026 | Las funciones del motor van en `cle1` (Ohio) | La base está en `us-east-2`, Ohio; Vercel las pone en Virginia si no se le dice | `regions` en `vercel.json` |
+| 8 | 22-12-2026 | Pendiente de fijar: versión de Node en Vercel | Hoy usa la 26 por no estar fijada; el motor se probó en la 24. Se fija al subir la primera pieza | `engines` en `package.json` |
