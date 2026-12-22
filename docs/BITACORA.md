@@ -2,6 +2,14 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 22 de diciembre de 2026 · P01, la imagen de la portada
+
+- Maqueta del restaurante hecha con código: trece objetos, uno por sección. Nada construido todavía en la app.
+- Miguel pidió que el logo, el nombre, la dirección y la apariencia del negocio cambien la maqueta. Ya va en las imágenes, con dos negocios inventados.
+- Imágenes, código y lo que falta: `docs/pantallas/P01-portada/`.
+
+**Sigue:** construirla con su «va». Mientras, la siguiente pieza del motor: la venta y la sala.
+
 ## 22 de diciembre de 2026 · Motor, pieza 1: el dinero y la hora
 
 Fuente: el maestro, `edce1cd4`. Va en `packages/contracts` y `packages/domain`. Ninguna pantalla la usa todavía: la construcción sale igual, salvo el sello de versión.
