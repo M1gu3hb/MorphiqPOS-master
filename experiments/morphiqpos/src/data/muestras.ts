@@ -58,7 +58,7 @@ export const TICKET = {
   ],
 } as const
 
-export function totalesTicket(t: typeof TICKET = TICKET) {
+export function totalesTicket(t: { lineas: readonly { total: number }[] } = TICKET) {
   const total = t.lineas.reduce((s, l) => s + l.total, 0)
   const subtotal = Math.round((total / (1 + IVA)) * 100) / 100
   return { subtotal, iva: Math.round((total - subtotal) * 100) / 100, total }

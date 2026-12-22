@@ -39,7 +39,7 @@ export type FaseImpresora = 'lista' | 'enviando' | 'imprimiendo' | 'impreso' | '
  * `papel` es el mismo papel en ESC/POS para la impresora de verdad, y `copia`, el que la app guarda para reimprimir
  * sin internet (ya marcado como copia). Se arman sólo si hay a quién mandarlos.
  */
-export type TrabajoImpresion = Readonly<{ id: string; ms: number; papel?: (o: OpcionesEscpos) => Hoja; copia?: { titulo: string; papel: (o: OpcionesEscpos) => Hoja } }>
+export type TrabajoImpresion = Readonly<{ id: string; ms: number; /** Cuántas veces sale el mismo papel. */ veces?: number; papel?: (o: OpcionesEscpos) => Hoja; copia?: { titulo: string; papel: (o: OpcionesEscpos) => Hoja } }>
 
 export type EstadoImpresora = Readonly<{
   fase: FaseImpresora
@@ -207,13 +207,17 @@ export const alistarPapel = (perfil: Perfil | null | undefined) =>
  * Cómo va un papel a la impresora del perfil: HTML a las de driver de Windows (sólo aceptan eso), bytes ESC/POS a las
  * demás, en los bloques y con las pausas que el perfil sabe que aguanta. Lo usan los tickets y la prueba del panel.
  */
-export function documentoPara(hoja: Hoja, perfil: Perfil | null | undefined): DocumentoCrudo | DocumentoHtml {
+export function documentoPara(hoja: Hoja, perfil: Perfil | null | undefined, veces = 1): DocumentoCrudo | DocumentoHtml {
   const p = (perfil ?? {}) as Record<string, unknown>
   if (conControlador(perfil)) {
     const papelMm = numero(p.papelMm, 40, 120) ?? (papelActual() === '58' ? 58 : 80)
-    return { tipo: 'html', html: hoja.html(papelMm), anchoMm: papelMm }
+    return { tipo: 'html', html: hoja.html(papelMm, veces), anchoMm: papelMm }
   }
-  return { tipo: 'crudo', base64: aBase64(hoja.bytes()), bloqueBytes: numero(p.bloqueBytes, 16, 65536), pausaMs: numero(p.pausaMs, 0, 5000) }
+  // Cada copia lleva su corte: salen sueltas, no en una sola tira.
+  const una = hoja.bytes()
+  const bytes = veces > 1 ? new Uint8Array(una.length * veces) : una
+  if (veces > 1) for (let i = 0; i < veces; i++) bytes.set(una, i * una.length)
+  return { tipo: 'crudo', base64: aBase64(bytes), bloqueBytes: numero(p.bloqueBytes, 16, 65536), pausaMs: numero(p.pausaMs, 0, 5000) }
 }
 
 /** Lo que la app contesta, en los fallos que sabe enseñar la escena de impresión. */
@@ -249,7 +253,7 @@ export const impresoraDeLaApp: Impresora = {
       const perfil = (await p.ajustes().catch(() => null))?.perfil ?? null
       const o = opcionesDe(perfil)
       await alistarPapel(perfil)
-      const documento = documentoPara((t.papel ?? hojaDePrueba)(o), perfil)
+      const documento = documentoPara((t.papel ?? hojaDePrueba)(o), perfil, t.veces)
       // La copia que la app guarda para reimprimir sin internet sólo puede ser bytes (el contrato no guarda HTML).
       const copia = t.copia && documento.tipo === 'crudo' ? documentoPara(t.copia.papel(o), perfil) : null
       const trabajo: Trabajo = { id: t.id, documento, recordar: t.copia && copia?.tipo === 'crudo' ? { titulo: t.copia.titulo, documento: copia } : undefined }
@@ -269,7 +273,7 @@ let serie = 0
 // Los id no se repiten entre recargas: la app recuerda los últimos 50 y un id repetido no se imprime.
 const SESION = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 /** Un trabajo nuevo: cada uno lleva su id para que los avisos de uno viejo no muevan al nuevo. */
-export const trabajoNuevo = (ms: number, papeles?: Pick<TrabajoImpresion, 'papel' | 'copia'>): TrabajoImpresion => ({ id: `mp-${SESION}-${++serie}`, ms, ...papeles })
+export const trabajoNuevo = (ms: number, papeles?: Pick<TrabajoImpresion, 'papel' | 'copia' | 'veces'>): TrabajoImpresion => ({ id: `mp-${SESION}-${++serie}`, ms, ...papeles })
 
 export type ControlImpresora = EstadoImpresora & {
   /** Hay un trabajo en camino o la vista todavía lo está enseñando: no se manda otro. */

@@ -2,6 +2,18 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 22 de diciembre de 2026 · P04, Ticket y folios
+
+Aprobada por Miguel el 22-12-2026 y construida. Se abre desde el engrane de Configuración, que sale sólo a la dueña.
+
+- Todo sale de una sola lista (`src/ui/papeles.ts`): lo que se quita deja de salir en la pantalla, la térmica, el HTML de Windows, lo que se comparte y el PDF.
+- De fábrica, el ticket y el corte salen byte por byte como antes. Lo cuida `npm test` contra `pruebas/papel-de-siempre.json`, sacado antes de tocar nada.
+- El folio y el corte siguen del último que salió. Se pueden adelantar, nunca regresar. Antes, el número del corte crecía con cada venta.
+- Copias: salen al cobrar y al cerrar. Reimprimir es una sola.
+- **Distinto de la imagen:** el papel de muestra lleva tres platillos y no cinco, y la impresora es un poco más chica, para que quepa el papel con todos sus renglones sin que la impresora se mueva. «Cliente» empieza puesto, porque Cobrar ya lo imprimía.
+- **Todavía no:** la precuenta y la comanda se configuran y se imprimen de prueba, pero ninguna pantalla las manda aún; eso llega con el motor (Fase 3). Los ajustes viven en este equipo hasta entonces. Dirección, teléfono y RFC son de ejemplo.
+- Sin comprobar: impresora de verdad y lector de pantalla. En las pruebas el navegador se cayó una vez, con cuatro abiertos a la vez; no se repitió en 22 impresiones seguidas.
+
 ## 22 de diciembre de 2026 · Fases 0 y 1
 
 **Fase 0, preparar**
@@ -24,7 +36,7 @@ Qué se hizo y qué sigue. Lo más nuevo arriba.
 1. El repo se queda público (decisión 4): revisar llaves y datos de clientes en cada pieza antes de subirla.
 2. Hecho: fuera lo que era sólo del laboratorio (portada, rutas, comandos que apuntaban a archivos que no vinieron, su dirección). `/` lleva a `/morphiqpos`. Comprobado: con el mismo cambio de dirección en el laboratorio, la construcción sólo difiere en `index.html`. Queda por recortar `api/_lib/lab.js`, que aún trae utilidades de allá.
 3. Fase 2: ya se probó cómo empaquetar el motor en Vercel (decisión 6). Sigue `packages/contracts` y `packages/domain`, revisados pieza por pieza.
-4. Primera tanda de imágenes: P00 aprobada y construida el 22-12-2026. El engrane de Configuración sale solo cuando una sección de `src/site/configuracion.ts` tenga su `abrir`. El modo automático ya prende y apaga la cocina y el salón simulados; con el motor, moverá ventas de verdad (Fase 4). Falta: que cada botón diga su nombre al mantener el dedo. P04 (ticket) mandada el 22-12-2026, en espera del «va». Sigue P01 (portada de la configuración).
+4. Primera tanda de imágenes: P00 aprobada y construida el 22-12-2026. El engrane de Configuración sale solo cuando una sección de `src/site/configuracion.ts` tenga su `abrir`. El modo automático ya prende y apaga la cocina y el salón simulados; con el motor, moverá ventas de verdad (Fase 4). Falta: que cada botón diga su nombre al mantener el dedo. P04 (ticket) aprobada y construida el 22-12-2026. Sigue P01 (portada de la configuración).
 
 ## Para poner a andar el repo en otra computadora
 

@@ -4,10 +4,12 @@ import { MOVIMIENTOS_CAJA, TICKETS_EJEMPLO, TURNO, type Metodo } from '~/data/ca
 import { CLIENTES_EJEMPLO, type Cliente } from '~/data/clientes'
 import { comandasIniciales, faseDeComanda, hechasDe, idDeRonda, pendiente, piezasDeLineas, RONDA_EJEMPLO, type Comanda, type FalloEnvio } from '~/data/cocina'
 import { COMANDA_EJEMPLO, MESA_EJEMPLO, platillo, totalDe, valorDe, type Linea, type Opciones } from '~/data/menu'
+import { siguienteNumero } from '~/data/papel'
 import { horaDelTurno, type EstadoMesa } from '~/data/restaurante'
 import { SALON_INICIAL, subyacente, type CocinaDeMesa, type Mesa } from '~/data/salon'
 
 import type { Fase } from './idavuelta'
+import { ajustesPapel } from './papel-negocio'
 import { prefs } from './prefs'
 
 // Lo que pasa en el turno mientras la página está abierta: el estado de las mesas, la mesa que se
@@ -444,7 +446,8 @@ export function servirComanda(id: string) {
 // ─── Cobro ──────────────────────────────────────────────────────────────────
 
 /** El folio del siguiente ticket: sigue al último del día. */
-export const folioNuevo = (s: Sesion) => `MP-${4176 + new Set(s.pagos.map((p) => p.folio)).size}`
+export const numeroDeFolio = (s: Sesion) => siguienteNumero(s.pagos.map((p) => p.folio), 4176, ajustesPapel().folioDesde)
+export const folioNuevo = (s: Sesion) => `MP-${numeroDeFolio(s)}`
 
 /** Registra un pago (una cuenta completa o una parte: las partes comparten folio). */
 export function registrarPago(pago: Omit<Pago, 'hora'>) {
@@ -483,9 +486,12 @@ export const propinasCobradas = (s: Sesion) => centavos(pagosDelTurno(s).reduce(
 
 // ─── La caja ────────────────────────────────────────────────────────────────
 
+/** El número que tendrá el próximo turno. El que está abierto ya tiene el suyo. */
+export const numeroDeCorte = (s: Sesion) => siguienteNumero([(s.turno ?? s.turnoPrevio)?.folio ?? ''], 214, ajustesPapel().corteDesde)
+
 /** Abre la caja: desde aquí se puede cobrar. El turno empieza limpio, con el fondo que se contó. */
 export function abrirTurno(fondo: number, quien: string) {
-  const k = 214 + new Set(estado.pagos.filter((p) => !p.ejemplo).map((p) => p.folio)).size
+  const k = numeroDeCorte(estado)
   poner({ ...estado, turno: { abrio: horaDelTurno(), quien, fondo, folio: `MP-C-${String(k).padStart(4, '0')}`, desde: estado.pagos.length }, turnoPrevio: null, movimientos: [] })
 }
 

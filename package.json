@@ -5,6 +5,7 @@
   "type": "module",
   "description": "MorphiqPOS: punto de venta.",
   "scripts": {
+    "test": "node --test experiments/morphiqpos/pruebas/*.test.mjs",
     "build": "node scripts/build.mjs",
     "dev": "node scripts/dev.mjs",
     "check": "node --check middleware.js && node --check api/_lib/lab.js && node --check api/gate.js",

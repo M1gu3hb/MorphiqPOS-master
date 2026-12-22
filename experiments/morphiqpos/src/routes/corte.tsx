@@ -5,6 +5,7 @@ import { CONTEO_INICIAL, DENOMINACIONES, METODOS, nombreDe, TURNO, VENTA_POR_MET
 import { DIAS, fechaDePapel, horaDelTurno, mxn, mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { envioSimulado, idDeTrabajo, useIdaVuelta } from '~/site/idavuelta'
+import { ajustesPapel } from '~/site/papel-negocio'
 import { personaActual } from '~/site/persona'
 import { useAnimacion } from '~/site/prefs'
 import { mensajeDe, puente } from '~/site/puente'
@@ -116,7 +117,7 @@ const quienCierra = (abrio: string) => personaActual()?.nombre ?? abrio
 
 /** Lo del corte que va en el papel. */
 const datosDelCorte = (c: Cierre): DatosCorte => ({ caja: TURNO.caja, cajera: c.quien, entrega: quienCierra(c.quien), fecha: c.fecha, desde: c.abrio, hasta: c.hasta, tickets: c.tickets, contado: c.contado, diferencia: c.diferencia, deposito: c.deposito, fondo: c.fondo, venta: c.venta, folio: c.folio })
-const trabajoDelCorte = (c: Cierre) => trabajoNuevo(msDeImpresion(renglonesDe(partesDeCorte(datosDelCorte(c)))), { papel: (o) => hojaDeCorte(datosDelCorte(c), o) })
+const trabajoDelCorte = (c: Cierre, veces = ajustesPapel().copias.corte) => trabajoNuevo(msDeImpresion(renglonesDe(partesDeCorte(datosDelCorte(c)))), { papel: (o) => hojaDeCorte(datosDelCorte(c), o), veces })
 
 function Cerrado({ cierre, alReabrir }: { cierre: Cierre; alReabrir: () => void }) {
   const impresora = useImpresora()
@@ -255,7 +256,7 @@ function Cerrado({ cierre, alReabrir }: { cierre: Cierre; alReabrir: () => void 
             antes={PrinterIcon}
             disabled={impresora.ocupada}
             aria-busy={impresora.ocupada || undefined}
-            onClick={() => impresora.imprimir(trabajoDelCorte(cierre))}
+            onClick={() => impresora.imprimir(trabajoDelCorte(cierre, impresora.fase === 'impreso' ? 1 : undefined))}
           >
             {impresora.fase === 'lista' ? 'Imprimir el corte' : 'Imprimir otra vez'}
           </Boton>

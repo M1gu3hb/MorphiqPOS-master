@@ -30,7 +30,7 @@ type Vista =
   /** El ticket entero, quieto, sobre la ranura. */
   | 'suelta'
 
-const FALLOS: Record<FalloImpresora, { titulo: string; detalle: string; icono: typeof PrinterIcon }> = {
+export const FALLOS: Record<FalloImpresora, { titulo: string; detalle: string; icono: typeof PrinterIcon }> = {
   sinConexion: { titulo: 'La impresora no contesta', detalle: 'Revisa que esté prendida y conectada.', icono: WifiDisconnected01Icon },
   tapaAbierta: { titulo: 'La tapa está abierta', detalle: 'Ciérrala hasta que haga clic.', icono: PrinterOffIcon },
   sinPapel: { titulo: 'Se acabó el papel', detalle: 'Pon un rollo nuevo.', icono: AlertCircleIcon },

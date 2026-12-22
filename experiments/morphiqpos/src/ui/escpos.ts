@@ -140,6 +140,13 @@ function acomodar(partes: readonly Parte[], columnas: number): Renglon[] {
     else if (p.tipo === 'texto') for (const l of partir(p.texto, columnas)) letras(l)
     else if (p.tipo === 'platillo') fila(`${String(p.cant).padEnd(cifras)}  `, p.nombre, p.importe)
     else if (p.tipo === 'suma') fila('', p.nombre, p.valor)
+    else if (p.tipo === 'titulo') for (const l of partir(p.texto, columnas / 2)) letras(l, '', { centrado: true, fuerte: true, grande: true })
+    else if (p.tipo === 'pieza') {
+      // En grande cabe la mitad de letras: se parte a esa medida para que todos los renglones salgan del mismo tamaño.
+      const margen = `${p.cant} `
+      partir(p.nombre, columnas / 2 - margen.length).forEach((l, i) => letras((i === 0 ? margen : ' '.repeat(margen.length)) + l, '', { grande: true }))
+      if (p.nota) for (const l of partir(p.nota, columnas - margen.length * 2)) letras(' '.repeat(margen.length * 2) + l, '', { fuerte: true })
+    }
     else letras(p.nombre, p.valor, { fuerte: true, grande: true })
   }
   return r
@@ -214,7 +221,7 @@ export class Hoja {
    * El mismo papel en HTML de `anchoMm` de ancho (impresoras con controlador de Windows: el puente sólo les manda HTML).
    * Todo viaja dentro: el logo y el QR en trazo y la letra incrustada. En negro puro, que es lo que una térmica tiene.
    */
-  html(anchoMm: number): string {
+  html(anchoMm: number, veces = 1): string {
     const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     const mm = (n: number) => `${n.toFixed(2)}mm`
     // Lo que imprime el cabezal, centrado en el rollo: 48 de 58 mm, 72 de 80. Ahí caben justo las `columnas` (una letra
@@ -222,7 +229,7 @@ export class Hoja {
     const area = anchoMm < 70 ? (anchoMm * 48) / 58 : anchoMm * 0.9
     const letra = area / (this.o.columnas * 0.6)
     const enPuntos = papelEnPuntos(this.cabezal)
-    const filas = this.renglones
+    const una = this.renglones
       .map((r) => {
         if (r.tipo === 'guiones') return '<hr>'
         if (r.tipo === 'logo') {
@@ -237,6 +244,7 @@ export class Hoja {
         return `<p${clases ? ` class="${clases}"` : ''}><span>${esc(r.izq)}</span>${r.der ? `<span>${esc(r.der)}</span>` : ''}</p>`
       })
       .join('')
+    const filas = veces > 1 ? Array.from({ length: veces }, (_, i) => `<div${i ? ' style="break-before:page"' : ''}>${una}</div>`).join('') : una
     const fuente = letraIncrustada()
     return `<!doctype html><html lang="es-MX"><head><meta charset="utf-8"><style>${
       fuente ? `@font-face{font-family:"Geist Mono";src:url(${fuente}) format("woff2");font-weight:100 900}` : ''

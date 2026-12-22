@@ -3,7 +3,7 @@
 // el ticket promedio es venta entre tickets. El «ahora» es fijo: las 19:40 del día en que se abre.
 
 /** `qr` es a dónde lleva el código del ticket: se cambia por cliente (su carta, su Instagram, su encuesta). */
-export const NEGOCIO = { nombre: 'MorphiqPOS', sucursal: 'Roma Norte', mesas: 22, qr: 'https://morphiq.com.mx' } as const
+export const NEGOCIO = { nombre: 'MorphiqPOS', sucursal: 'Roma Norte', direccion: 'Orizaba 118', telefono: '55 5550 0142', rfc: 'XAXX010101000', mesas: 22, qr: 'https://morphiq.com.mx' } as const
 
 /** La hora del corte: lo de antes ya pasó, lo de después es pronóstico. */
 export const AHORA = { hora: 19, minuto: 40, texto: '19:40' } as const

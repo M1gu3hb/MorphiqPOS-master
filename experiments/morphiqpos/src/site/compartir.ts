@@ -17,6 +17,7 @@ export function textoDeTicket(t: DatosTicket): string {
       if (p.tipo === 'guiones') return ['']
       if (p.tipo === 'platillo') return [`${p.cant} ${p.nombre}: $${p.importe}`]
       if (p.tipo === 'suma' || p.tipo === 'total') return [`${p.nombre}: ${p.valor}`]
+      if (p.tipo === 'pieza') return [`${p.cant} ${p.nombre}`, ...(p.nota ? [p.nota] : [])]
       return p.tipo === 'qr' ? [] : [p.texto]
     })
     .join('\n')
@@ -32,7 +33,7 @@ const TINTA = '#141418'
 const DIENTE = { ancho: 12, alto: 8 }
 
 /** El papel dibujado, con las medidas del de la pantalla: una sola tinta sobre papel blanco, en Geist Mono. */
-export async function imagenDeHoja(hoja: Hoja): Promise<Blob | null> {
+export async function imagenDeHoja(hoja: Hoja, { recta = false } = {}): Promise<Blob | null> {
   const letra = (ANCHO - MARGEN * 2) / (hoja.o.columnas * 0.6)
   const fuente = (peso: number, px: number) => `${peso} ${px}px "Geist Mono", ui-monospace, monospace`
   await Promise.all([traerImagenes(), ...[400, 700].map((peso) => document.fonts.load(fuente(peso, letra)).catch(() => []))])
@@ -110,7 +111,10 @@ export async function imagenDeHoja(hoja: Hoja): Promise<Blob | null> {
   ctx.beginPath()
   ctx.moveTo(0, 0)
   ctx.lineTo(ANCHO, 0)
-  for (let x = ANCHO; x > 0; x -= DIENTE.ancho) {
+  if (recta) {
+    ctx.lineTo(ANCHO, alto)
+    ctx.lineTo(0, alto)
+  } else for (let x = ANCHO; x > 0; x -= DIENTE.ancho) {
     ctx.lineTo(x - DIENTE.ancho / 2, alto)
     ctx.lineTo(x - DIENTE.ancho, alto - DIENTE.alto)
   }
@@ -119,7 +123,7 @@ export async function imagenDeHoja(hoja: Hoja): Promise<Blob | null> {
   ctx.fillStyle = TINTA
   ctx.strokeStyle = TINTA
   recorrer(true)
-  return new Promise((listo) => lienzo.toBlob(listo, 'image/png'))
+  return new Promise((listo) => lienzo.toBlob(listo, recta ? 'image/jpeg' : 'image/png', 0.94))
 }
 
 /**

@@ -114,6 +114,17 @@ export const RUTAS = {
     roles: ['duena'],
     carga: () => import('~/routes/negocio'),
   },
+  // De la configuración del negocio: se abre desde el engrane, no desde la barra.
+  ticket: {
+    titulo: 'Ticket y folios',
+    corto: 'Ticket',
+    resumen: 'Qué dice cada papel, cuántas copias salen y qué folio sigue.',
+    paleta: 'electrico',
+    icono: Invoice01Icon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => import('~/routes/ticket'),
+  },
   componentes: {
     // («Piezas» se confundía con las «18 piezas» de la comanda, y «Componentes» no es palabra de restaurante.)
     titulo: 'Vitrina',

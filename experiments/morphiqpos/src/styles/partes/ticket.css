@@ -1,0 +1,429 @@
+/* Ticket y folios (P04): la impresora con el papel de verdad, y a los lados lo que se elige y lo que se quitó. */
+.tk {
+  --pw: calc(330px * var(--k));
+  --iw: calc(var(--pw) / 0.5916);
+  --ih: calc(var(--iw) * 0.5829);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) var(--iw) 312px;
+  grid-template-rows: auto 1fr;
+  column-gap: 20px;
+  min-height: calc(100dvh - 31px);
+  margin-bottom: -81px;
+}
+.tk-cabeza {
+  grid-area: 1 / 1;
+  padding-top: 32px;
+  z-index: 2;
+}
+.tk-cabeza h1 {
+  margin-top: 6px;
+  font-size: clamp(2rem, 4.2vw, 3.6rem);
+  font-weight: 300;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+.tk-papeles {
+  display: grid;
+  gap: 2px;
+  margin-top: 34px;
+  justify-items: start;
+}
+.tk-papeles button {
+  display: grid;
+  grid-template-columns: 22px auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 18px 0 12px;
+  border-radius: 16px;
+  font-size: 1rem;
+  color: var(--a-tinta-suave);
+  transition: background-color 0.2s, color 0.2s, transform 0.16s;
+}
+.tk-papeles button:active {
+  transform: scale(0.97);
+}
+.tk-papeles button[aria-pressed='true'] {
+  color: var(--a-tinta);
+  font-weight: 500;
+  background: var(--a-cristal);
+  box-shadow: inset 0 1px 0 var(--a-filo), 0 6px 16px rgb(var(--a-sombra) / 0.1);
+}
+.tk-papeles button:not([aria-pressed='true']):hover {
+  color: var(--a-tinta);
+}
+.tk-papeles i {
+  display: block;
+  width: 20px;
+  justify-self: center;
+  background: repeating-linear-gradient(rgb(20 22 40 / 0.3) 0 1.5px, transparent 1.5px 4px) 50% 4px / 12px calc(100% - 8px) no-repeat, #fff;
+  box-shadow: 0 1px 3px rgb(var(--a-sombra) / 0.35);
+}
+.tk-escena {
+  grid-area: 1 / 2 / -1 / 2;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: calc(var(--ih) * 0.93 + 10px);
+  min-width: 0;
+}
+.tk-ventana {
+  position: relative;
+  z-index: 2;
+  width: calc(var(--pw) + 60px);
+  padding: 14px 30px 0;
+  overflow: clip;
+  display: grid;
+  justify-items: center;
+}
+.tk-hoja.s-recibo {
+  zoom: var(--k);
+  width: 330px;
+  padding-bottom: 46px;
+  transition: width 0.42s cubic-bezier(0.23, 1, 0.32, 1);
+  -webkit-mask: radial-gradient(circle var(--p) at 50% 0, #0000 97%, #000) 0 0 / 20px 100% repeat-x;
+  mask: radial-gradient(circle var(--p) at 50% 0, #0000 97%, #000) 0 0 / 20px 100% repeat-x;
+  background: linear-gradient(to top, rgb(40 44 70 / 0.42), rgb(40 44 70 / 0.1) 12px, transparent 46px), linear-gradient(90deg, rgb(40 50 90 / 0.05), transparent 14% 86%, rgb(40 50 90 / 0.07)), var(--a-solido);
+}
+.tk[data-papel='58'] .tk-hoja.s-recibo {
+  width: 238px;
+}
+.tk-renglon {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.42s cubic-bezier(0.23, 1, 0.32, 1), opacity 0.18s;
+}
+.tk-renglon > button {
+  display: block;
+  width: calc(100% + 20px);
+  margin-inline: -10px;
+  padding-inline: 10px;
+  min-height: 0;
+  overflow: hidden;
+  text-align: inherit;
+  border-radius: 6px;
+  transition: background-color 0.16s;
+  cursor: pointer;
+}
+.tk-renglon[data-fuera] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+@media (hover: hover) {
+  .tk-renglon > button:hover {
+    background: rgb(47 91 255 / 0.13);
+    text-decoration: line-through;
+    text-decoration-thickness: 1.5px;
+  }
+}
+.tk-renglon > button:focus-visible {
+  outline-offset: -2px;
+}
+.tk-figura {
+  position: absolute;
+  z-index: 1;
+  bottom: 10px;
+  left: 50%;
+  width: var(--iw);
+  aspect-ratio: 1038 / 605;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.tk-figura img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.tk-figura img[data-ve] {
+  opacity: 1;
+}
+/* Su luz va encima de la dibujada: verde en calma, ámbar mientras trabaja, roja si algo falta. */
+.tk-luz {
+  position: absolute;
+  left: 6.5%;
+  top: 42%;
+  width: 4.7%;
+  height: 2.6%;
+  border-radius: 99px;
+  background: #8df0a8;
+}
+.tk-escena:is([data-fase='enviando'], [data-fase='imprimiendo']) .tk-luz {
+  background: #ffc46b;
+  animation: tk-luz 0.5s steps(2, jump-none) infinite alternate;
+}
+.tk-escena[data-fase='fallo'] .tk-luz {
+  background: #ff6b57;
+  box-shadow: 0 0 14px #ff6b57;
+}
+@keyframes tk-luz {
+  to {
+    opacity: 0.25;
+  }
+}
+/* Se llevan el papel que estaba; el nuevo sale a paso de impresora. */
+.tk-escena[data-vista='arrancada'] .tk-papel {
+  animation: tk-arranca 0.38s cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.tk-escena[data-vista='sale'] .tk-papel {
+  animation: tk-sale var(--ms) steps(26) both;
+}
+@keyframes tk-arranca {
+  to {
+    opacity: 0;
+    transform: translateY(-70px) rotate(2.5deg);
+  }
+}
+@keyframes tk-sale {
+  from {
+    transform: translateY(100%);
+  }
+}
+.tk-suelo {
+  position: absolute;
+  bottom: -2px;
+  left: 50%;
+  width: calc(var(--iw) * 0.98);
+  height: 44px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(16 24 70 / 0.55), rgb(16 24 70 / 0.2) 60%, transparent);
+  filter: blur(7px);
+}
+.tk-tiras {
+  grid-area: 2 / 1;
+  align-self: end;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 10px;
+  padding: 0 0 22px;
+  max-width: 250px;
+}
+.tk-tiras button {
+  position: relative;
+  min-height: 40px;
+  padding: 0 20px;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--a-termico-tinta);
+  background: var(--a-termico);
+  transform: rotate(var(--giro));
+  filter: drop-shadow(0 1px 1px rgb(var(--a-sombra) / 0.2)) drop-shadow(0 6px 8px rgb(var(--a-sombra) / 0.2));
+  clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 12.5%, 100% 25%, calc(100% - 5px) 37.5%, 100% 50%, calc(100% - 5px) 62.5%, 100% 75%, calc(100% - 5px) 87.5%, 100% 100%, 0 100%, 5px 87.5%, 0 75%, 5px 62.5%, 0 50%, 5px 37.5%, 0 25%, 5px 12.5%);
+  transition: transform 0.2s;
+  animation: tk-cae 0.5s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.tk-tiras button:hover {
+  transform: rotate(0) translateY(-3px);
+}
+@keyframes tk-cae {
+  from {
+    opacity: 0;
+    transform: translate(120px, -160px) rotate(14deg);
+  }
+}
+.tk-ajustes {
+  grid-area: 1 / 3 / -1 / 3;
+  align-self: end;
+  margin-bottom: 14px;
+}
+.tk-panel {
+  padding: 24px;
+}
+.tk-opciones {
+  display: grid;
+  gap: 20px;
+}
+.tk-fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+.tk-folio {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px 12px;
+  align-items: baseline;
+}
+.tk-folio small {
+  font-size: 0.875rem;
+  color: var(--a-tinta-suave);
+  order: 2;
+}
+.tk-ruedas {
+  order: 3;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 3px;
+  padding: 5px;
+  border-radius: 16px;
+  background: #23222a;
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5), 0 1px 0 rgb(255 255 255 / 0.7);
+}
+.tk-ruedas button {
+  display: grid;
+  place-items: center;
+  height: 54px;
+  border-radius: 9px;
+  overflow: hidden;
+  font-style: normal;
+  font-size: 1.75rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: #17171d;
+  background: linear-gradient(#8d8b94, #f4f2ee 30% 68%, #85838c);
+}
+.tk-ruedas button[data-cero] {
+  color: rgb(23 23 29 / 0.34);
+}
+.tk-ruedas button:disabled {
+  cursor: default;
+}
+.tk-ruedas button:active:not(:disabled) b {
+  transform: translateY(-3px);
+}
+.tk-ruedas b {
+  font-weight: inherit;
+  animation: tk-rueda 0.32s cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes tk-rueda {
+  from {
+    transform: translateY(100%);
+  }
+}
+.tk-mensaje {
+  display: grid;
+  gap: 8px;
+}
+.tk-acciones {
+  display: grid;
+  gap: 10px;
+  margin-top: 26px;
+}
+.tk-queja {
+  margin-top: 20px;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+.tk-barra {
+  display: none;
+}
+[data-movimiento='calma'] :is(.tk-papel, .tk-luz, .tk-tiras button, .tk-ruedas b) {
+  animation: none !important;
+}
+[data-movimiento='calma'] :is(.tk-renglon, .tk-hoja.s-recibo, .tk-figura img) {
+  transition: none;
+}
+[data-movimiento='calma'] .tk-escena[data-vista='arrancada'] .tk-papel {
+  opacity: 0;
+}
+@media (max-width: 1100px) {
+  .tk {
+    grid-template-columns: minmax(170px, 1fr) var(--iw) 284px;
+    column-gap: 14px;
+  }
+  .tk-panel {
+    padding: 18px;
+  }
+}
+@media (min-width: 701px) and (max-width: 999px) {
+  .tk {
+    grid-template-columns: var(--iw) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 28px;
+    min-height: calc(100dvh - 210px);
+    margin-bottom: 0;
+  }
+  .tk-escena {
+    grid-area: 1 / 1 / -1 / 1;
+  }
+  .tk-cabeza {
+    grid-area: 1 / 2;
+  }
+  .tk-tiras {
+    grid-area: 2 / 2;
+    align-self: start;
+    max-width: none;
+    padding: 26px 0;
+  }
+  .tk-ajustes {
+    grid-area: 3 / 2;
+  }
+}
+@media (max-width: 700px) {
+  .tk {
+    display: block;
+    min-height: 0;
+    margin-bottom: 0;
+    overflow-x: clip;
+    margin-inline: -16px;
+    padding: 0 16px;
+  }
+  .tk-cabeza {
+    padding-top: 12px;
+  }
+  .tk-papeles {
+    display: flex;
+    gap: 4px;
+    margin: 14px -16px 0;
+    padding: 0 16px 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tk-papeles button {
+    flex: none;
+    min-height: 44px;
+    padding: 0 14px 0 8px;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .tk-tiras {
+    flex-wrap: nowrap;
+    max-width: none;
+    margin: 10px -16px 0;
+    padding: 6px 16px 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tk-tiras button {
+    flex: none;
+    min-height: 44px;
+  }
+  .tk-escena {
+    left: 50%;
+    width: var(--iw);
+    transform: translateX(-50%);
+    padding-bottom: calc(var(--ih) * 0.93);
+  }
+  .tk-ajustes {
+    display: none;
+  }
+  .tk-barra > button:first-of-type {
+    background: var(--a-solido);
+  }
+  .tk-barra .tk-queja {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 12px 16px;
+    border-radius: 16px;
+    background: var(--a-solido);
+  }
+  .tk-barra {
+    position: fixed;
+    z-index: 5;
+    inset: auto 16px calc(96px + env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px;
+  }
+}

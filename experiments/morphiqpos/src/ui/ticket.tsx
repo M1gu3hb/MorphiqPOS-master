@@ -69,6 +69,22 @@ export function PapelImpreso({ partes }: { partes: readonly Parte[] }) {
           )}
         </ul>
       )
+    if (primera.tipo === 'pieza')
+      return (
+        <ul key={i} className="s-recibo-piezas">
+          {g.map((p, j) =>
+            p.tipo === 'pieza' ? (
+              <li key={j}>
+                <b>{p.cant}</b>
+                <span>
+                  {p.nombre}
+                  {p.nota && <small>{p.nota}</small>}
+                </span>
+              </li>
+            ) : null,
+          )}
+        </ul>
+      )
     if (primera.tipo === 'suma' || primera.tipo === 'total')
       return (
         <dl key={i} className="s-recibo-sumas">
@@ -84,7 +100,7 @@ export function PapelImpreso({ partes }: { partes: readonly Parte[] }) {
       )
     return (
       <Fragment key={i}>
-        {g.map((p, j) => (p.tipo === 'centro' ? <Centro key={j} p={p} /> : p.tipo === 'texto' ? <p key={j}>{p.texto}</p> : null))}
+        {g.map((p, j) => (p.tipo === 'centro' ? <Centro key={j} p={p} /> : p.tipo === 'texto' ? <p key={j}>{p.texto}</p> : p.tipo === 'titulo' ? <p key={j} className="s-recibo-titulo">{p.texto}</p> : null))}
       </Fragment>
     )
   })

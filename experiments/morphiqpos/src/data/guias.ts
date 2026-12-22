@@ -48,6 +48,13 @@ export const GUIAS: Partial<Record<RutaId, GuiaPantalla>> = {
       { ancla: ['.a-corte-cierre'], titulo: 'Cerrar el turno', texto: 'Decide qué se imprime y a quién se manda el resumen. Al cerrar, la caja queda lista para mañana.' },
     ],
   },
+  ticket: {
+    nombre: 'Ticket y folios',
+    pasos: [
+      { ancla: ['.tk-hoja'], titulo: 'Toca un renglón', texto: 'Sale del papel. Así va a salir también de la impresora, en el PDF y en lo que se comparte.' },
+      { ancla: ['.tk-tiras', '.tk-hoja'], titulo: 'Regrésalo cuando quieras', texto: 'Lo que quitas queda aquí en una tira. Tócala y vuelve a su lugar.' },
+    ],
+  },
   dashboard: {
     nombre: 'El día',
     pasos: [

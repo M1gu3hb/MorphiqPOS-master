@@ -8,6 +8,7 @@ import { estadoVisual } from '~/data/salon'
 import { mallaCss } from '~/fondo/malla'
 import { momento } from '~/momentos'
 import { enCamino, idDeTrabajo, useIdaVuelta, type Vuelta } from '~/site/idavuelta'
+import { ajustesPapel } from '~/site/papel-negocio'
 import { animacionActiva, seMueve, usePrefs, type ModoDividir } from '~/site/prefs'
 import { asomar } from '~/site/router'
 import { brutoDe, cobrarMesa, consumoDe, descuentoDe, elegirMesa, folioNuevo, lineasDe, registrarPago, sesion, useSesion, type Descuento } from '~/site/sesion'
@@ -458,7 +459,7 @@ function Exito({ recibo }: { recibo: Recibo }) {
             antes={PrinterIcon}
             disabled={imprimiendo}
             aria-busy={imprimiendo || undefined}
-            onClick={() => impresora.imprimir(trabajoNuevo(msDeImpresion(renglonesDe(partesDeTicket(recibo.ticket))), papelesDeTicket(recibo.ticket)))}
+            onClick={() => impresora.imprimir(trabajoNuevo(msDeImpresion(renglonesDe(partesDeTicket(recibo.ticket))), { ...papelesDeTicket(recibo.ticket), veces: impresora.fase === 'impreso' ? 1 : ajustesPapel().copias.ticket }))}
           >
             {impresora.fase === 'impreso' && impresora.vistaLista ? 'Reimprimir ticket' : 'Imprimir ticket'}
           </Boton>

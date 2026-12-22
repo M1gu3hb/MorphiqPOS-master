@@ -2,6 +2,7 @@ import { CashierIcon, IdentityCardIcon, Invoice03Icon, KitchenUtensilsIcon, QrCo
 
 import type { Rol } from '~/data/personal'
 
+import { navegar } from './router'
 import type { Icono, RutaId } from './routes'
 
 // LA CONFIGURACIÓN DEL NEGOCIO (P00, aprobada el 22-12-2026). Es un registro de datos: cada sección dice cómo se
@@ -22,7 +23,7 @@ export const SECCIONES: readonly Seccion[] = [
   { id: 'salon', nombre: 'Zonas y mesas', icono: Table01Icon, de: 'mesas' },
   { id: 'cocina', nombre: 'Estaciones y tiempos', icono: KitchenUtensilsIcon, de: 'cocina' },
   { id: 'cobro', nombre: 'Propina y descuentos', icono: ReceiptDollarIcon, de: 'cobrar' },
-  { id: 'ticket', nombre: 'Ticket y folios', icono: Invoice03Icon },
+  { id: 'ticket', nombre: 'Ticket y folios', icono: Invoice03Icon, abrir: () => navegar('ticket') },
   { id: 'cajas', nombre: 'Cajas', icono: CashierIcon },
   { id: 'portal', nombre: 'Portal QR', icono: QrCodeIcon },
   { id: 'personas', nombre: 'Personas y permisos', icono: IdentityCardIcon },
