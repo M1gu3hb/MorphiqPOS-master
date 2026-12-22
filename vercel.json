@@ -7,32 +7,15 @@
   "trailingSlash": false,
   "rewrites": [
     {
-      "source": "/3d-may-effect/c/:id",
-      "destination": "/3d-may-effect/c"
-    },
-    {
-      "source": "/3d-may-effect/:id",
-      "destination": "/3d-may-effect/c"
-    },
-    {
-      "source": "/liquid/:page",
-      "destination": "/liquid"
-    },
-    {
       "source": "/morphiqpos/:page",
       "destination": "/morphiqpos"
     }
   ],
   "redirects": [
     {
-      "source": "/aura",
+      "source": "/",
       "destination": "/morphiqpos",
-      "permanent": true
-    },
-    {
-      "source": "/aura/:page",
-      "destination": "/morphiqpos/:page",
-      "permanent": true
+      "permanent": false
     }
   ],
   "headers": [
@@ -112,19 +95,6 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=31536000, immutable"
-        }
-      ]
-    },
-    {
-      "source": "/pet/js/sw.js",
-      "headers": [
-        {
-          "key": "Service-Worker-Allowed",
-          "value": "/pet"
-        },
-        {
-          "key": "Cache-Control",
-          "value": "no-cache"
         }
       ]
     },

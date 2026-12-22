@@ -7,5 +7,6 @@ Una por renglón: qué, por qué y cómo se deshace.
 | 1 | 22-12-2026 | La primera copia va sin ningún arreglo, ni siquiera la dirección del laboratorio | Para poder comparar archivo por archivo | Los arreglos van en commits aparte |
 | 2 | 22-12-2026 | `core.autocrlf false` en este repo | Git en Windows cambia los finales de línea y altera la construcción | Quitar el ajuste local |
 | 3 | 22-12-2026 | La puerta usa un código nuevo y una clave nueva | El código del laboratorio está atado a la clave de allá y no se puede leer | Cambiar `GATE_PIN` en Vercel |
-| 4 | 22-12-2026 | El motor no se sube mientras el repo sea público | Cualquiera podría leer cómo funciona el producto | Decide Miguel |
+| 4 | 22-12-2026 | El repo se queda público, también con el motor adentro | Lo decidió Miguel: «Déjalo público» | Pasarlo a privado en GitHub; lo ya publicado pudo copiarse |
+| 4b | 22-12-2026 | Cada pieza del motor se revisa antes de subirla: sin llaves, sin datos ni nombres de clientes | El repo es público | No se deshace |
 | 5 | 22-12-2026 | El negocio que Miguel usa en el sistema viejo se trata como real | El encargo lo contaba como demostración | Sólo si Miguel lo pide por su nombre |

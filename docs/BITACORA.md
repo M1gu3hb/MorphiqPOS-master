@@ -21,8 +21,8 @@ Qué se hizo y qué sigue. Lo más nuevo arriba.
 - **Falta:** entrar al sitio publicado con el código y el PIN. Eso lo hace Miguel.
 
 **Sigue**
-1. Que Miguel decida si el repo pasa a privado. Hasta entonces no se suben `packages/` ni `api/motor`.
-2. Quitar lo que es sólo del laboratorio: portada, comandos de `package.json` que apuntan a archivos que no vinieron, y la dirección `morphiqlab.vercel.app`.
+1. El repo se queda público (decisión 4): revisar llaves y datos de clientes en cada pieza antes de subirla.
+2. Hecho: fuera lo que era sólo del laboratorio (portada, rutas, comandos que apuntaban a archivos que no vinieron, su dirección). `/` lleva a `/morphiqpos`. Comprobado: con el mismo cambio de dirección en el laboratorio, la construcción sólo difiere en `index.html`. Queda por recortar `api/_lib/lab.js`, que aún trae utilidades de allá.
 3. Fase 2: probar un comando pequeño del motor en una función de Vercel antes de traer los paquetes.
 4. Primera tanda de imágenes: P00, P01 y P04.
 

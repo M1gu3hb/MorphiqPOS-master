@@ -90,4 +90,4 @@ http.createServer(async (req, res) => {
     if (!res.headersSent) res.writeHead(500, { 'content-type': 'application/json' });
     res.end('{"error":"Error interno"}');
   }
-}).listen(port, () => console.log(`Morphiq Lab → http://localhost:${port}`));
+}).listen(port, () => console.log(`MorphiqPOS → http://localhost:${port}`));

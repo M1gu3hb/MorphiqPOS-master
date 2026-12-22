@@ -1,6 +1,6 @@
-// Construye el laboratorio completo en dist/.
+// Construye MorphiqPOS en dist/.
 // Convención por experimento (experiments/<slug>/):
-//   meta.json                 ficha que aparece en la librería
+//   meta.json                 ficha del experimento (sin ella no se publica: así viaja el kit de vidrio)
 //   *.html                    páginas → dist/<slug>/
 //   assets/                   archivos estáticos → dist/<slug>/assets/
 //   src/pages/*.{js,ts,tsx}   módulos de página (ESM, con código compartido) → dist/<slug>/js/
@@ -22,6 +22,8 @@ export const dist = process.env.LAB_DIST ? path.resolve(process.env.LAB_DIST) : 
 const expDir = path.join(root, 'experiments');
 const dev = process.argv.includes('--dev');
 const only = process.env.LAB_ONLY || '';
+// La dirección pública, para lo que exige una completa (la imagen al compartir). Vercel la da; en local, la del sitio.
+const ORIGEN = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || 'morphiqpos-master.vercel.app'}`;
 const PAGE = /\.(js|ts|tsx)$/;
 const js = async (dir, re = /\.js$/) => (existsSync(dir) ? (await readdir(dir)).filter((f) => re.test(f) && !f.endsWith('.d.ts')).map((f) => path.join(dir, f)) : []);
 
@@ -75,14 +77,14 @@ export async function buildAll() {
     await mkdir(path.join(out, 'js'), { recursive: true });
     // Del HTML se quita la etiqueta que pide un vector de marca que no vino: sin 404; al subir la carpeta, vuelve sola.
     const sinLogosQueFaltan = (html) => html.replace(/^<(?:link|img)\b[^>]*"\/brand\/logo\/([^"]+)"[^>]*>\n/gm, (t, f) => (LOGOS.includes(f) ? t : ''));
-    for (const f of await readdir(dir)) if (f.endsWith('.html')) await writeFile(path.join(out, f), sinLogosQueFaltan(await readFile(path.join(dir, f), 'utf8')));
+    for (const f of await readdir(dir)) if (f.endsWith('.html')) await writeFile(path.join(out, f), sinLogosQueFaltan(await readFile(path.join(dir, f), 'utf8')).replaceAll('__ORIGEN__', ORIGEN));
     if (existsSync(path.join(dir, 'assets'))) await cp(path.join(dir, 'assets'), path.join(out, 'assets'), { recursive: true });
     const bannerFile = path.join(dir, 'src/banner.txt');
     const banner = existsSync(bannerFile) ? { js: `/*!\n${(await readFile(bannerFile, 'utf8')).trim().replace(/\*\//g, '* /')}\n*/` } : undefined;
     const common = { bundle: true, minify: !dev, sourcemap: dev, target: 'es2020', logLevel: 'warning', loader: { '.png': 'dataurl', '.webp': 'dataurl' }, legalComments: 'none', jsx: 'automatic', plugins: [raw], define: { __LOGOS__: JSON.stringify(LOGOS) } };
     const pages = await js(path.join(dir, 'src/pages'), PAGE);
     if (pages.length) await build({ ...common, banner, entryPoints: pages, outdir: path.join(out, 'js'), format: 'esm', splitting: true, chunkNames: 'chunk-[hash]' });
-    for (const entry of await js(path.join(dir, 'src/standalone'))) await build({ ...common, entryPoints: [entry], outfile: path.join(out, 'js', path.basename(entry)), format: 'iife', define: { ...common.define, 'import.meta.url': JSON.stringify(`https://morphiqlab.vercel.app/${slug}/js/`), __BUILD__: JSON.stringify(BUILD) } }); // un IIFE no tiene import.meta: sin esto, las librerías que lo leen al cargar rompen el bundle. __BUILD__: la versión del build (el service worker de morphiqpos la lleva para que cada publicación lo reemplace)
+    for (const entry of await js(path.join(dir, 'src/standalone'))) await build({ ...common, entryPoints: [entry], outfile: path.join(out, 'js', path.basename(entry)), format: 'iife', define: { ...common.define, 'import.meta.url': JSON.stringify(`${ORIGEN}/${slug}/js/`), __BUILD__: JSON.stringify(BUILD) } }); // un IIFE no tiene import.meta: sin esto, las librerías que lo leen al cargar rompen el bundle. __BUILD__: la versión del build (el service worker de morphiqpos la lleva para que cada publicación lo reemplace)
     await tailwind(dir, out);
   }
   list.sort((a, b) => String(b.date).localeCompare(String(a.date)));

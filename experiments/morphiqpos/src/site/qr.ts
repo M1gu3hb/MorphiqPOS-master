@@ -19,7 +19,7 @@ export function mesaDelCodigo(texto: string): number | null {
   if (suelto) n = Number(suelto[1])
   else {
     try {
-      const url = new URL(t, typeof location === 'undefined' ? 'https://morphiqlab.vercel.app' : location.origin)
+      const url = new URL(t, typeof location === 'undefined' ? 'https://morphiqpos-master.vercel.app' : location.origin)
       const m = url.searchParams.get('mesa')
       if (m && RUTAS_CON_MESA.test(url.pathname) && /^\d{1,3}$/.test(m)) n = Number(m)
     } catch {}
@@ -28,7 +28,7 @@ export function mesaDelCodigo(texto: string): number | null {
 }
 
 /** La dirección que lleva el QR de la mesa `n`. */
-export const direccionDeMesa = (n: number, origen = typeof location === 'undefined' ? 'https://morphiqlab.vercel.app' : location.origin) => `${origen}/morphiqpos/mesas?mesa=${n}`
+export const direccionDeMesa = (n: number, origen = typeof location === 'undefined' ? 'https://morphiqpos-master.vercel.app' : location.origin) => `${origen}/morphiqpos/mesas?mesa=${n}`
 
 // ─── La mesa pedida ─────────────────────────────────────────────────────────
 
