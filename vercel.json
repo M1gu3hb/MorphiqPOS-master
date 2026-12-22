@@ -1,6 +1,7 @@
 {
   "version": 2,
   "framework": null,
+  "regions": ["cle1"],
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "cleanUrls": true,

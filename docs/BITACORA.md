@@ -2,6 +2,26 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 22 de diciembre de 2026 · Motor, pieza 1: el dinero y la hora
+
+Fuente: el maestro, `edce1cd4`. Va en `packages/contracts` y `packages/domain`. Ninguna pantalla la usa todavía: la construcción sale igual, salvo el sello de versión.
+
+| Parte | Decisión | Por qué |
+|---|---|---|
+| Errores con código | Entra recortada | Fuera los del puente viejo, que aquí no existe |
+| Centavos, sumas, redondeo, reparto, formato, cambio | Entra igual | Enteros exactos, un solo redondeo, y repartir nunca pierde ni inventa un centavo |
+| Cantidades con decimales (`escala.ts`) | **Entra corregida** | Un texto vacío valía cero (un platillo gratis), `1.2.3` valía 1.2 y `0x10` valía 16. Ahora se rechaza. No traía prueba propia; ya la tiene, y falló antes de corregir |
+| Hora del negocio | Entra igual | Sin el nombre del cliente que traía en un comentario. No trae prueba propia: se le escribe cuando la use una pantalla |
+| Lista de negocios y equipo de muestra | **No entra** | Trae identificadores y PIN fijos, y el repo es público |
+
+- **Quién puede, doble toque, dos aparatos, red, corte:** no aplica todavía. Son cuentas puras: no guardan nada ni saben quién pregunta. Eso se revisa con los comandos.
+- **Qué arrastra:** nada en la app. Para probar, vitest 5.0.0.
+- Los negocios y el entorno del maestro, los permisos y `zod` llegan con la pieza que los use.
+- La puerta (`api/_lib/lab.js`) quedó sólo con lo que usa. La cookie es la misma letra por letra: nadie tiene que volver a escribir el código. Ya tiene pruebas.
+- Node fijado en la 24 y funciones en `cle1` (decisiones 7 y 8).
+
+**Sigue:** en `domain`, la venta y la sala; luego permisos y datos.
+
 ## 22 de diciembre de 2026 · P04, Ticket y folios
 
 Aprobada por Miguel el 22-12-2026 y construida. Se abre desde el engrane de Configuración, que sale sólo a la dueña.
@@ -34,7 +54,7 @@ Aprobada por Miguel el 22-12-2026 y construida. Se abre desde el engrane de Conf
 
 **Sigue**
 1. El repo se queda público (decisión 4): revisar llaves y datos de clientes en cada pieza antes de subirla.
-2. Hecho: fuera lo que era sólo del laboratorio (portada, rutas, comandos que apuntaban a archivos que no vinieron, su dirección). `/` lleva a `/morphiqpos`. Comprobado: con el mismo cambio de dirección en el laboratorio, la construcción sólo difiere en `index.html`. Queda por recortar `api/_lib/lab.js`, que aún trae utilidades de allá.
+2. Hecho: fuera lo que era sólo del laboratorio (portada, rutas, comandos que apuntaban a archivos que no vinieron, su dirección). `/` lleva a `/morphiqpos`. Comprobado: con el mismo cambio de dirección en el laboratorio, la construcción sólo difiere en `index.html`. `api/_lib/lab.js` ya está recortado.
 3. Fase 2: ya se probó cómo empaquetar el motor en Vercel (decisión 6). Sigue `packages/contracts` y `packages/domain`, revisados pieza por pieza.
 4. Primera tanda de imágenes: P00 aprobada y construida el 22-12-2026. El engrane de Configuración sale solo cuando una sección de `src/site/configuracion.ts` tenga su `abrir`. El modo automático ya prende y apaga la cocina y el salón simulados; con el motor, moverá ventas de verdad (Fase 4). Falta: que cada botón diga su nombre al mantener el dedo. P04 (ticket) aprobada y construida el 22-12-2026. Sigue P01 (portada de la configuración).
 

@@ -1,0 +1,15 @@
+{
+  "name": "@morphiqpos/domain",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reglas puras. Entra un dato, sale un dato: sin base, sin red y sin pantalla.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./dinero": "./src/dinero/index.ts",
+    "./tiempo": "./src/tiempo/index.ts"
+  },
+  "dependencies": {
+    "@morphiqpos/contracts": "0.0.0"
+  }
+}

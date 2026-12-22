@@ -1,0 +1,11 @@
+{
+  "name": "@morphiqpos/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Lo que todos pueden importar: errores con código estable y tipos. Sin dependencias.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./errores": "./src/errores/index.ts"
+  }
+}
