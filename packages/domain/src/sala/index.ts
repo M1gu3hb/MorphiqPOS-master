@@ -38,3 +38,13 @@ export {
   type ColaDeEspera,
   type EstadoEspera,
 } from './espera.ts';
+export {
+  comoEstaLaMesa,
+  exigirMesaDisponible,
+  minutosPara,
+  moverReserva,
+  sePuedeSentar,
+  type MesaDeSala,
+  type Reserva,
+} from './reserva.ts';
+export { sacarDeServicio } from './fuera-de-servicio.ts';

@@ -2,6 +2,97 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 22 de diciembre de 2026 · Motor, pieza 5: caja y corte
+
+Fuente: el maestro, `edce1cd4`. Va en `packages/domain/src/caja`. Ninguna pantalla la usa todavía.
+
+| Parte | Decisión | Por qué |
+|---|---|---|
+| Lo que debería haber | **Se rehace** | Cada cobro dejaba además un movimiento gemelo y el corte sumaba los movimientos: si uno fallaba, el corte mentía. Ahora sale de los pagos: fondo + efectivo cobrado con su propina − lo devuelto ± los movimientos |
+| Cancelar un cobro | **Se rehace** | Con propina en efectivo, el viejo dejaba el cajón esperando dinero que ya se había devuelto. Y cancelar hoy una venta de ayer cambiaba el corte de ayer. Ahora se devuelve todo, con propina y por donde entró, y resta en la caja que lo devuelve |
+| Movimientos | **Entra corregida** | Retiro, gasto, depósito, cambio, propina entregada y ajuste. El signo lo pone el tipo; no sale más de lo que hay. Deshacer anota el contrario, no borra |
+| Propina que sale del cajón | Entra igual | Nunca más de la que se debe, sin importar si se cobró con tarjeta |
+| Contar y cerrar | **Entra corregida** | Los billetes tienen que sumar lo contado, y para mañana no se deja más de lo que hay. Se puede cerrar con diferencia: queda anotada |
+| Cuentas sin cobrar al cerrar | **Entra corregida** | Si la única caja abierta era de otro día y había una mesa sin cobrar, no se podía ni cobrar ni cerrar. Ahora la de otro día siempre se puede cerrar |
+| Reabrir un corte | **Se rehace** | Corrige y no borra: el original se conserva y se ve qué cambió |
+| Cancelaciones en el corte | Entra igual, sin base | Ninguna sale en dos cortes ni se pierde |
+
+- **Quién puede:** abrir y cerrar, caja y gerencia (el mesero abre con PIN y no cierra). Retiro y cambio, caja sola; gasto, depósito, propina y ajuste, con PIN; gerencia, sola. Cancelar un cobro, mesero y caja con PIN. Reabrir, siempre con el PIN de la dueña.
+- **Doble toque y dos aparatos:** abrir una caja abierta da error; cancelar un cobro ya cancelado no devuelve nada; un movimiento se deshace una sola vez. El comando debe tomar el candado de la caja.
+- **Sin red:** no se cobra ni se corta; todo vale cuando el servidor lo acepta.
+- **Qué arrastra:** `dinero`, `tiempo`, las formas de pago de `venta` y los errores.
+
+**Lo que la pantalla hace distinto**
+
+- «Debe haber» no cuenta la propina que entró en billetes.
+- Redondea a 50 centavos lo que debe haber.
+- «Deshacer» un movimiento lo borra, y deja poner para mañana más de lo contado.
+
+**Se queda fuera:** corte de turno sin cerrar, eliminar un corte, lugares de caja, comisión de la terminal, crédito y otros giros.
+
+## 22 de diciembre de 2026 · Motor, pieza 6: la cocina
+
+Fuente: el maestro, `edce1cd4`. Va en `packages/domain/src/cocina`. Ninguna pantalla la usa todavía.
+
+| Parte | Decisión | Por qué |
+|---|---|---|
+| Estados de un platillo | **Entra corregida** | Por empezar, en preparación, listo, servido, cancelado. Un toque tardío ya no da error: no hace nada |
+| La comanda | **Se rehace** | Tenía su propio estado y se podía atorar: con un platillo servido, si se cancelaba el otro, seguía «nueva» para siempre. Ahora se calcula de sus platillos |
+| La mesa | **Se rehace** | También se calcula de sus platillos. Si ya come y pide otra ronda, sigue comiendo, como en la pantalla |
+| Regresar un platillo | **Nueva** | El viejo no lo tenía. Regresa lo que salió por error, o lo servido si la cuenta sigue abierta. Su reloj sigue desde que se mandó |
+| Tiempos | De la pantalla | Desde que se mandó: a los 8 minutos hay que apurarse, a los 14 va atrasada. El negocio puede poner los suyos |
+| Hasta cuándo se cambia | **Entra corregida** | La raya es mandarlo. Antes, se cambia o se quita solo; después, se cancela con motivo y PIN. Con la cuenta cerrada, nada |
+| «Va después» | De la pantalla | Sale lo demás; si sólo queda eso, sale eso |
+| Al cobrar | Entra igual | Lo listo se da por servido y lo que falta se sigue preparando. Para llevar espera a que lo recojan |
+| A quién se avisa | **Entra corregida** | A quien lleva la mesa, como en el viejo, y también a quien lo mandó, como en la pantalla. A nadie más |
+
+- **Quién puede:** mover, cocina y quien atiende el piso. Cancelar lo mandado, mesero y caja con PIN; gerencia, sin PIN.
+- **Doble toque y dos aparatos:** el segundo toque no hace nada. Si otro lo mandó un instante antes, ya no se edita: hay que leerlo con la cuenta apartada.
+- **Sin red:** reintentar manda la misma ronda, no otra.
+- **Corte:** lo cancelado sale con su motivo; si ya se había hecho, como pérdida.
+- **Qué arrastra:** sólo los errores y los permisos.
+
+**Lo que la pantalla hace distinto**
+
+- Cobrar borra de la cocina lo que faltaba preparar.
+- Una comanda con todo cancelado se queda en la fila.
+- «Regresar» también regresa lo servido de una cuenta ya cobrada, y la mesa sigue «comiendo».
+- Lo regresado vuelve con todo marcado como hecho.
+- El número de ronda sale de contar: dos aparatos a la vez pondrían el mismo a dos rondas distintas.
+
+**Se queda fuera:** el informe de cuánto se desvía cada platillo de su tiempo (la base ya guarda los datos) y cocina por WhatsApp.
+
+## 22 de diciembre de 2026 · Motor, pieza 7: reservas, fuera de servicio y cortesía
+
+Fuente: la pantalla nueva; el viejo no las tiene así. Van en `sala/reserva.ts`, `sala/fuera-de-servicio.ts` y `venta/cortesia.ts`. Ninguna pantalla las usa todavía.
+
+| | Qué hace hoy la pantalla | Qué le falta | La regla |
+|---|---|---|---|
+| **Reserva** | Guarda una mesa libre donde quepan, con nombre, hora y personas. Se sienta, se cambia de mesa o se cancela, y se puede deshacer | No sabe de qué día es: la de anoche seguiría apartando hoy. A las 23:40, una de las 00:30 dice «Ya es hora». Que quepan sólo lo cuida el botón | Lleva su día de trabajo y sólo aparta ese día. Los minutos cuentan bien después de las doce. Pasada la hora no se suelta sola |
+| **Fuera de servicio** | Desde una mesa libre o por limpiar, con motivo. Vuelve libre | Sólo lo cuida el botón: por dentro, sacar una mesa con gente la deja en ceros, y una reservada pierde su lugar | Nunca con gente ni reservada. Pide motivo. Sigue fuera aunque cambie el día |
+| **Cortesía** | El renglón entero, ya mandado, con motivo y PIN de gerencia. Quitarla no pide nada | Por dentro, cancelar una cortesía la cuenta dos veces como pérdida, y una sin mandar regala lo que se le sume después. El botón lo evita | Sólo lo mandado. Antes de cancelarlo se le quita. Sigue en la cuenta con su valor y suma cero |
+
+- **Quién puede:** reservar y sacar de servicio, quien atiende el piso. Cortesía, mesero y caja con PIN; gerencia, sin PIN.
+- **Doble toque y dos aparatos:** se queda lo primero, con su motivo y quien lo autorizó. Si otro ganó la mesa, dice por qué ya no se puede.
+- **Sin red:** no se aparta nada hasta que el servidor lo acepta.
+- **Corte:** lo regalado se suma de los renglones; quitar la cortesía lo baja solo. El platillo sigue costando.
+- **Qué arrastra:** `tiempo`, `dinero` y los errores. Códigos nuevos: `MESA_NO_DISPONIBLE` y `MOTIVO_OBLIGATORIO`.
+- La base no tiene dónde guardar una reserva ni el «fuera de servicio». Van aparte del estado de la mesa, que es el de su cuenta.
+- El viejo tiene «Cortesía de la casa» como motivo para cancelar. Con esta regla ya no hace falta ofrecerlo ahí.
+
+**Se queda fuera:** reservar para otro día, teléfono de quien reserva y avisos. La pantalla no lo ofrece.
+
+**Cómo se comprobó, en las tres piezas**
+
+- Primero se vio fallar cada duda: 7 de caja, 3 de la cocina vieja y 11 de la pantalla. Las 11 corrieron contra su código real, no una copia. Las tres primeras de caja, contra un modelo de lo que escribe el viejo, no contra su base.
+- Todo el motor: 602 pruebas pasan y los tipos quedan limpios.
+- Al azar: 200 turnos de caja completos y 300 mesas en cocina con toques en cualquier orden.
+- Contra el viejo: 2,000 movimientos y 1,000 turnos sin cancelaciones dan lo mismo. En cocina sólo cambian el toque tardío y la mesa con algo ya empezado, que ahora dice «en preparación».
+- Se descompusieron las reglas a propósito 96 veces, en una copia. Las pruebas lo notaron todas; una hizo falta añadirla.
+- No se probó con la base ni en pantalla: falta conectarlo.
+
+**Sigue:** que el servidor guarde lo devuelto en filas propias, la reserva y el «fuera de servicio», y que las pantallas usen estas reglas.
+
 ## 22 de diciembre de 2026 · Motor, el servidor: entrar con PIN y ver las mesas
 
 - **Ya funciona, sólo en local:** se entra con el PIN, las mesas salen de la base y un PIN malo repetido termina en espera. Ninguna pantalla lo usa todavía y **en la base de Supabase no se ha aplicado nada**.

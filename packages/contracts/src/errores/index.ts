@@ -114,6 +114,8 @@ export const CODIGOS_ERROR = {
   MESA_NUMERO_REPETIDO: 'MESA_NUMERO_REPETIDO',
   /** Se intentó liberar una mesa cuya venta todavía no se ha cobrado. */
   MESA_NO_LIBERABLE: 'MESA_NO_LIBERABLE',
+  /** La mesa no tiene gente, pero no se puede apartar: está reservada, fuera de servicio, o no caben. */
+  MESA_NO_DISPONIBLE: 'MESA_NO_DISPONIBLE',
   /** DP-9.6 · Las mesas de la unión no quedaron pegadas, son de otra zona, o son medio salón. */
   UNION_DE_MESAS_INVALIDA: 'UNION_DE_MESAS_INVALIDA',
   /** DP-9.6 · Liberar la principal de una unión pide decidir: ¿separar o dejarlas unidas? */
@@ -251,6 +253,10 @@ export const CODIGOS_ERROR = {
   TERMINAL_NOMBRE_REPETIDO: 'TERMINAL_NOMBRE_REPETIDO',
   /** DP-14 · ronda 2 · Esa terminal no es de esta sucursal (o no existe). */
   TERMINAL_NO_ENCONTRADA: 'TERMINAL_NO_ENCONTRADA',
+
+  // --- lo que pide un porqué ---
+  /** Falta decir por qué: cancelar, dar una cortesía, mover el cajón, sacar una mesa de servicio. */
+  MOTIVO_OBLIGATORIO: 'MOTIVO_OBLIGATORIO',
 
   // --- entrar ---
   /** Ese PIN ya lo usa otra persona del negocio: aquí se entra sólo con el PIN. */

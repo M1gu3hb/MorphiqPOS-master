@@ -82,3 +82,11 @@ export {
   normalizarTelefonoDelPedido,
   type TelefonoDelPedido,
 } from './telefono-del-pedido.ts';
+export {
+  MOTIVOS_DE_CORTESIA,
+  darCortesia,
+  importeACobrar,
+  valorDeLasCortesias,
+  type Cortesia,
+  type RenglonDeLaCuenta,
+} from './cortesia.ts';
