@@ -1,6 +1,8 @@
-import type { PapelId, RenglonPapel } from '~/data/papel'
+import { CABEZA_PROPIA, type PapelId, type RenglonPapel } from '~/data/papel'
+import { conMarca, partesDeDomicilio } from '~/data/negocio'
 import { mxn, NEGOCIO } from '~/data/restaurante'
 import { totalesTicket, TICKET } from '~/data/muestras'
+import { negocio } from '~/site/negocio-vivo'
 import { ajustesPapel } from '~/site/papel-negocio'
 
 // Lo que lleva cada papel que sale de la impresora, de arriba abajo: el ticket, el corte de caja y la hoja de prueba.
@@ -10,11 +12,14 @@ import { ajustesPapel } from '~/site/papel-negocio'
 //
 // El ticket corto es el de la marca: logo, sucursal, mesa y orden, fecha, platillos, sumas, total, QR y gracias. Lo
 // demás (quién atendió, cliente, descuento, propina, pago, cambio, COPIA) sale sólo cuando existe, con el mismo estilo.
-// Lo que vale cero no se imprime.
+// Lo que vale cero no se imprime. En cuanto el negocio pone lo suyo («El negocio», P02), la cabeza es la suya: logo,
+// nombre, dirección en un renglón, teléfono y RFC, y una línea de guiones antes de la mesa.
 
 export type Parte = (
   /** El logo de una tinta. */
   | { tipo: 'logo' }
+  /** Cómo se llama el negocio, cuando su logo no lo dice. */
+  | { tipo: 'nombre'; texto: string }
   /** Un renglón centrado. */
   | { tipo: 'centro'; texto: string; fuerte?: boolean }
   /** La línea de guiones. */
@@ -73,20 +78,62 @@ export type DatosTicket = Readonly<{
   cliente?: string
 }>
 
-type Opciones = { copia?: boolean; todo?: boolean }
+type Opciones = {
+  copia?: boolean
+  todo?: boolean
+  /** Con la cabeza del negocio aunque todavía no haya puesto nada suyo: la muestra de «El negocio». */
+  suyo?: boolean
+}
+
+/**
+ * De quién es el papel: su logo y, si el logo no trae el nombre, su nombre. El nombre no se quita: un papel siempre dice
+ * de quién es.
+ */
+function deQuien(suyo: boolean, sinLogo: boolean): Parte[] {
+  if (!suyo) return [{ tipo: 'logo', clave: 'logo' }]
+  const n = negocio()
+  const marca = conMarca(n)
+  const p: Parte[] = marca || n.logo ? [{ tipo: 'logo', clave: 'logo' }] : []
+  if (!marca || sinLogo) p.push({ tipo: 'nombre', texto: n.nombre.trim() })
+  return p
+}
+
+/** Dónde está: la calle y la zona en un renglón. Si se quita una, queda la otra. */
+function dondeEsta(fuera: readonly RenglonPapel[]): Parte[] {
+  const { calle, zona } = partesDeDomicilio(negocio().domicilio)
+  const juntas = !fuera.includes('direccion') && !fuera.includes('sucursal')
+  const p: Parte[] = []
+  if (calle) p.push({ tipo: 'centro', texto: juntas && zona ? `${calle}, ${zona}` : calle, clave: 'direccion' })
+  if (zona && !(juntas && calle)) p.push({ tipo: 'centro', texto: zona, clave: 'sucursal' })
+  return p
+}
+
+/** Lo quitado de ese papel. Antes de que el negocio ponga lo suyo, su cabeza todavía no se usa: nadie le ha quitado nada. */
+const quitadosDe = (papel: PapelId, suyo: boolean) => {
+  const fuera = ajustesPapel().fuera[papel]
+  return suyo && !negocio().propio ? fuera.filter((r) => !CABEZA_PROPIA.includes(r)) : fuera
+}
 
 /** La cabeza del ticket y de la precuenta: de quién es, de qué mesa, cuándo y quién atendió. */
-function cabeza(t: DatosTicket, titulo: string | null, atendio: string): Parte[] {
-  const p: Parte[] = [{ tipo: 'logo', clave: 'logo' }]
+function cabeza(papel: 'ticket' | 'precuenta', t: DatosTicket, titulo: string | null, atendio: string, suyo = negocio().propio): Parte[] {
+  const fuera = quitadosDe(papel, suyo)
+  const p = deQuien(suyo, fuera.includes('logo'))
+  if (suyo) {
+    const { telefono, rfc } = negocio()
+    p.push(...dondeEsta(fuera))
+    if (telefono.trim()) p.push({ tipo: 'centro', texto: `Tel. ${telefono.trim()}`, clave: 'telefono' })
+    if (rfc) p.push({ tipo: 'centro', texto: `RFC ${rfc}`, clave: 'rfc' })
+    p.push({ tipo: 'guiones' })
+  }
   if (titulo) p.push({ tipo: 'centro', texto: titulo, fuerte: true })
-  p.push(
-    { tipo: 'centro', texto: NEGOCIO.sucursal, clave: 'sucursal' },
-    { tipo: 'centro', texto: NEGOCIO.direccion, clave: 'direccion' },
-    { tipo: 'centro', texto: `Tel. ${NEGOCIO.telefono}`, clave: 'telefono' },
-    { tipo: 'centro', texto: `RFC ${NEGOCIO.rfc}`, clave: 'rfc' },
-    { tipo: 'centro', texto: `Mesa ${t.mesa} · Orden ${t.folio}` },
-    { tipo: 'centro', texto: t.fecha },
-  )
+  if (!suyo)
+    p.push(
+      { tipo: 'centro', texto: NEGOCIO.sucursal, clave: 'sucursal' },
+      { tipo: 'centro', texto: NEGOCIO.direccion, clave: 'direccion' },
+      { tipo: 'centro', texto: `Tel. ${NEGOCIO.telefono}`, clave: 'telefono' },
+      { tipo: 'centro', texto: `RFC ${NEGOCIO.rfc}`, clave: 'rfc' },
+    )
+  p.push({ tipo: 'centro', texto: `Mesa ${t.mesa} · Orden ${t.folio}` }, { tipo: 'centro', texto: t.fecha })
   if (t.mesero) p.push({ tipo: 'centro', texto: `${atendio} ${t.mesero}`, clave: 'atendio' })
   if (t.cliente) p.push({ tipo: 'centro', texto: `A nombre de ${t.cliente}`, clave: 'cliente' })
   return p
@@ -112,8 +159,8 @@ function pie(): Parte[] {
   return p
 }
 
-export function partesDeTicket(t: DatosTicket, { copia = false, todo }: Opciones = {}): Parte[] {
-  const p = [...cabeza(t, copia ? 'COPIA' : null, 'Te atendió'), ...cuenta(t)]
+export function partesDeTicket(t: DatosTicket, { copia = false, todo, suyo }: Opciones = {}): Parte[] {
+  const p = [...cabeza('ticket', t, copia ? 'COPIA' : null, 'Te atendió', suyo), ...cuenta(t)]
   if (t.pago?.partes) p.push({ tipo: 'suma', nombre: 'Pago', valor: t.pago.partes, clave: 'pago' }, { tipo: 'suma', nombre: 'La última', valor: t.pago.metodo, clave: 'pago' })
   else if (t.pago) p.push({ tipo: 'suma', nombre: 'Pago', valor: t.pago.metodo, clave: 'pago' })
   if (t.cambio) p.push({ tipo: 'suma', nombre: 'Cambio', valor: monto(t.cambio) })
@@ -121,7 +168,7 @@ export function partesDeTicket(t: DatosTicket, { copia = false, todo }: Opciones
 }
 
 /** La cuenta que se lleva a la mesa antes de cobrar: dice que lo es, y no trae pago ni cambio. */
-export const partesDePrecuenta = (t: DatosTicket, { todo }: Opciones = {}): Parte[] => quedan('precuenta', [...cabeza(t, 'PRECUENTA', 'Te atiende'), ...cuenta(t), ...pie()], todo)
+export const partesDePrecuenta = (t: DatosTicket, { todo }: Opciones = {}): Parte[] => quedan('precuenta', [...cabeza('precuenta', t, 'PRECUENTA', 'Te atiende'), ...cuenta(t), ...pie()], todo)
 
 // ─── La comanda ─────────────────────────────────────────────────────────────
 
@@ -139,6 +186,16 @@ export function partesDeComanda(c: DatosComanda, { todo }: Opciones = {}): Parte
 export function ticketDeMuestra(lineas: DatosTicket['lineas'] = TICKET.lineas): DatosTicket {
   const x = totalesTicket({ lineas })
   return { folio: TICKET.folio, mesa: TICKET.mesa, fecha: TICKET.fecha, lineas, subtotal: x.subtotal, iva: x.iva, propina: 0, propinaPct: 0, total: x.total }
+}
+
+/**
+ * El ticket para «El negocio»: la cabeza con sus datos y la cuenta hasta el total. Trae también lo que se quitó en «Ticket
+ * y folios», con su lista: ahí se ve tenue, para que no parezca que se perdió.
+ */
+export function cabezaDeMuestra(): { partes: Parte[]; quitados: RenglonPapel[] } {
+  const todas = partesDeTicket(ticketDeMuestra(TICKET.lineas.slice(0, 3)), { todo: true, suyo: true })
+  const partes = todas.slice(0, todas.findIndex((p) => p.tipo === 'total') + 1)
+  return { partes, quitados: quitadosDe('ticket', true).filter((r) => partes.some((p) => p.clave === r)) }
 }
 
 // ─── El corte de caja ───────────────────────────────────────────────────────
@@ -162,10 +219,13 @@ export type DatosCorte = Readonly<{
   folio: string
 }>
 
+/** El local, en los papeles de la casa. Sin zona escrita no se repite el nombre. */
+const enQueLocal = (): Parte[] => (partesDeDomicilio(negocio().domicilio).zona ? [{ tipo: 'centro', texto: NEGOCIO.sucursal, clave: 'sucursal' }] : [])
+
 export function partesDeCorte(c: DatosCorte, { todo }: Opciones = {}): Parte[] {
   const p: Parte[] = [
-    { tipo: 'logo', clave: 'logo' },
-    { tipo: 'centro', texto: NEGOCIO.sucursal, clave: 'sucursal' },
+    ...deQuien(negocio().propio, ajustesPapel().fuera.corte.includes('logo')),
+    ...enQueLocal(),
     { tipo: 'centro', texto: `Corte de caja · ${c.caja}` },
     { tipo: 'centro', texto: c.fecha },
     { tipo: 'centro', texto: `Turno de ${c.desde} a ${c.hasta}` },
@@ -189,8 +249,8 @@ export function partesDeCorte(c: DatosCorte, { todo }: Opciones = {}): Parte[] {
 /** Una regla para elegir las columnas, 0123456789 hasta el ancho, y una línea con acentos. */
 export function partesDePrueba(columnas: number, fecha: string): Parte[] {
   return [
-    { tipo: 'logo' },
-    { tipo: 'centro', texto: NEGOCIO.sucursal },
+    ...deQuien(negocio().propio, false),
+    ...enQueLocal(),
     { tipo: 'centro', texto: 'Prueba de impresión' },
     { tipo: 'centro', texto: fecha },
     { tipo: 'guiones' },
@@ -204,7 +264,7 @@ export function partesDePrueba(columnas: number, fecha: string): Parte[] {
 // ─── Lo que tarda en salir ──────────────────────────────────────────────────
 
 /** Lo que mide cada parte, en renglones: el logo y el QR ocupan varios, y la línea de guiones, uno con su aire. */
-const ALTO: Partial<Record<Parte['tipo'], number>> = { logo: 6.5, qr: 6, guiones: 1.3, total: 1.8 }
+const ALTO: Partial<Record<Parte['tipo'], number>> = { logo: 6.5, nombre: 1.8, qr: 6, guiones: 1.3, total: 1.8 }
 
 /** Cuántos renglones de alto ocupa un papel: con esto se calcula lo que tarda en imprimirse (`msDeImpresion`). */
 export const renglonesDe = (partes: readonly Parte[]) => partes.reduce((n, p) => n + (ALTO[p.tipo] ?? 1), 0)

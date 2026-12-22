@@ -17,6 +17,8 @@ export class Taller {
   readonly grupos = new Map<string, T.Group>()
   private donde: T.Object3D = this.escena
   private readonly telas: T.Texture[] = []
+  /** Las que llevan letras del negocio, por su nombre: se repintan sin volver a armar nada. */
+  private readonly letras = new Map<string, T.CanvasTexture>()
   private mancha: T.Texture | null = null
 
   constructor(readonly noche: boolean) {}
@@ -30,7 +32,7 @@ export class Taller {
     return new T.MeshBasicMaterial({ color: new T.Color(color).multiplyScalar(fuerza), toneMapped: false })
   }
 
-  tela(ancho: number, alto: number, pinta: Pinta) {
+  tela(ancho: number, alto: number, pinta: Pinta, nombre?: string) {
     const lienzo = document.createElement('canvas')
     lienzo.width = ancho
     lienzo.height = alto
@@ -40,7 +42,23 @@ export class Taller {
     tela.colorSpace = T.SRGBColorSpace
     tela.anisotropy = 8
     this.telas.push(tela)
+    if (nombre) this.letras.set(nombre, tela)
     return tela
+  }
+
+  telaDe(nombre: string) {
+    return this.letras.get(nombre) ?? null
+  }
+
+  /** Vuelve a pintar una tela con nombre. */
+  repinta(nombre: string, pinta: Pinta) {
+    const tela = this.letras.get(nombre)
+    const lienzo = tela?.image as HTMLCanvasElement | undefined
+    const c = lienzo?.getContext('2d')
+    if (!tela || !lienzo || !c) return
+    c.clearRect(0, 0, lienzo.width, lienzo.height)
+    pinta(c, lienzo.width, lienzo.height)
+    tela.needsUpdate = true
   }
 
   pon(forma: T.BufferGeometry, traje: Traje | T.Material[], x = 0, y = 0, z = 0) {
@@ -127,12 +145,6 @@ export class Taller {
     })
     for (const t of this.telas) t.dispose()
   }
-}
-
-/** Mete una imagen en un recuadro, entera y centrada. */
-export function encaja(c: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, ancho: number, alto: number) {
-  const k = Math.min(ancho / img.width, alto / img.height)
-  c.drawImage(img, x + (ancho - img.width * k) / 2, y + (alto - img.height * k) / 2, img.width * k, img.height * k)
 }
 
 export const GIRO = VERTICAL

@@ -40,11 +40,13 @@
   width: 100%;
   height: 100%;
 }
-/* La viva entra encima de su imagen y, ya puesta, la imagen se va: si no, se vería detrás de lo que se levanta. */
-.cf-escena img {
+/* La viva entra encima de su imagen y, ya puesta, la imagen se va: si no, se vería detrás de lo que se levanta. Las
+   letras del negocio pintadas sobre la imagen (.cf-pintadas) son parte de ella: van y vienen juntas. */
+.cf-escena img,
+.cf-escena .cf-pintadas {
   transition: opacity 160ms linear 160ms;
 }
-.cf-escena canvas {
+.cf-escena canvas:not(.cf-pintadas) {
   opacity: 0;
   transition: opacity 160ms linear, --cf-orilla 240ms ease-out;
   /* De lejos la orilla queda fuera del dibujo; de cerca lo desvanece, para que no se corte en recto. */
@@ -54,23 +56,23 @@
   mask-composite: intersect;
   -webkit-tap-highlight-color: transparent;
 }
-.cf-escena[data-lista] canvas {
+.cf-escena[data-lista] canvas:not(.cf-pintadas) {
   opacity: 1;
 }
-.cf-escena[data-lista] img,
-.cf-escena[data-regresa] img {
+.cf-escena[data-lista] :is(img, .cf-pintadas),
+.cf-escena[data-regresa] :is(img, .cf-pintadas) {
   opacity: 0;
 }
 .cf-escena canvas[data-toca] {
   cursor: pointer;
 }
 /* Al acercarse, lo de alrededor se va: queda el objeto y entra su pantalla. */
-.cf-escena[data-cerca] canvas {
+.cf-escena[data-cerca] canvas:not(.cf-pintadas) {
   --cf-orilla: 30%;
   opacity: 0;
   transition: opacity 180ms ease-in 80ms, --cf-orilla 160ms ease-out;
 }
-.cf-escena[data-regresa][data-lista] canvas {
+.cf-escena[data-regresa][data-lista] canvas:not(.cf-pintadas) {
   animation: cf-aleja 520ms ease-out backwards;
 }
 @keyframes cf-aleja {

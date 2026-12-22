@@ -15,6 +15,9 @@ export type Lugar = { x: number; y: number }
 /** Dónde se ve un objeto en la imagen (de 0 a 1), para la versión que no se mueve. */
 export type Sitio = { caja: readonly [izquierda: number, arriba: number, derecha: number, abajo: number]; rotulo: Lugar }
 
+/** Las esquinas de una tela en la imagen, de 0 a 1: arriba izquierda, arriba derecha, abajo derecha y abajo izquierda. */
+export type Esquinas = readonly (readonly [x: number, y: number])[]
+
 export type Viva = {
   /** La arma con lo del negocio. La anterior sigue a la vista hasta que la nueva está lista. */
   vestir: (v: Vestido) => Promise<void>
@@ -28,6 +31,8 @@ export type Viva = {
   senalado: (x: number, y: number) => string | null
   /** Dónde queda cada objeto en su lugar. Con esto se hace `sitios.ts` (scripts/imagenes-maqueta.mjs). */
   medir: () => Record<string, Sitio>
+  /** Las cuatro esquinas de lo que lleva letras, para pintarlas encima de la imagen en la versión ligera. */
+  esquinas: () => Record<string, Esquinas>
   /** Sin resortes: cada cambio se ve de golpe (Calma). */
   quieta: (si: boolean) => void
   desmontar: () => void
@@ -69,6 +74,20 @@ const CERCA = 0.3
 /** Cuánto sube y cuánto crece lo que se levanta. */
 const SUBE = 0.75
 const CRECE = 0.42
+
+/** Las esquinas de lo que lleva letras (las telas con nombre), como las ve esa cámara. */
+export function esquinasDe(taller: Taller | null, camara: T.Camera) {
+  const e: Record<string, Esquinas> = {}
+  taller?.escena.traverse((o) => {
+    if (!o.name || !(o instanceof T.Mesh)) return
+    const { width: w, height: h, depth = 0 } = (o.geometry as T.BoxGeometry).parameters
+    e[o.name] = ([[-1, 1], [1, 1], [1, -1], [-1, -1]] as const).map(([x, y]) => {
+      const p = new T.Vector3((x * w) / 2, (y * h) / 2, depth / 2).applyMatrix4(o.matrixWorld).project(camara)
+      return [(p.x + 1) / 2, (1 - p.y) / 2] as const
+    })
+  })
+  return e
+}
 
 /** Lanza un error si el equipo no tiene con qué dibujarla (sin tarjeta de video iría a tirones): ahí se queda la imagen. */
 export function montar({ lienzo, alPerder }: Opciones): Viva {
@@ -216,6 +235,7 @@ export function montar({ lienzo, alPerder }: Opciones): Viva {
       return rotulo
     },
     medir: () => Object.fromEntries([...(taller?.grupos ?? [])].map(([id, g]) => [id, recuadro(g)])),
+    esquinas: () => esquinasDe(taller, camara),
     acercar(id) {
       if (id) enfoca(id)
       zoom.meta = id ? 1 : 0

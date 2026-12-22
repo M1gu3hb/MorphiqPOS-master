@@ -1,7 +1,8 @@
 import { useState } from 'react'
 
-import { ACUM_AYER, ACUM_HOY, COMANDAS_A_TIEMPO, HORAS_SALON, META_DIA, METAS_TURNO, OCUPACION, SEMANA_CORTA, SEMANA_LARGA } from '~/data/metas'
+import { ACUM_AYER, ACUM_HOY, COMANDAS_A_TIEMPO, HORAS_SALON, METAS_TURNO, OCUPACION, SEMANA_CORTA, SEMANA_LARGA } from '~/data/metas'
 import { AHORA, COCINA, DIAS, fechaLarga, hora, MESAS, MESEROS, miles, mxn, mxn0, NEGOCIO, PAGOS, PLATILLOS, SALON, SEMANA, type Dia } from '~/data/restaurante'
+import { useNegocio } from '~/site/negocio-vivo'
 import { cx, vars } from '~/ui/base'
 import { Cifra, Matriz, MatrizCuenta } from '~/ui/cifra'
 import { Segmentado } from '~/ui/controles'
@@ -259,8 +260,8 @@ const pctTexto = (n: number) => `${Math.round(n * 100)}\u00a0%`
 /** Las horas del acumulado: «15 h» en el eje y «19:40» cuando el punto cae a media hora. */
 const horaAcum = (x: number) => (Number.isInteger(x) ? `${x} h` : `${Math.floor(x)}:${String(Math.round((x % 1) * 60)).padStart(2, '0')}`)
 
-function lecturasMeta(dia: Dia) {
-  const falta = META_DIA - dia.venta
+function lecturasMeta(dia: Dia, meta: number) {
+  const falta = meta - dia.venta
   const hoy = dia.id === 'hoy'
   return (
     <>
@@ -273,7 +274,7 @@ function lecturasMeta(dia: Dia) {
       )}
       {dia.cierreEstimado && (
         <span className="text-[0.8125rem] text-suave">
-          <Estado tono={dia.cierreEstimado >= META_DIA ? 'bien' : 'alerta'}>{dia.cierreEstimado >= META_DIA ? 'Va a llegar' : 'No va a llegar'}</Estado> con un cierre de{' '}
+          <Estado tono={dia.cierreEstimado >= meta ? 'bien' : 'alerta'}>{dia.cierreEstimado >= meta ? 'Va a llegar' : 'No va a llegar'}</Estado> con un cierre de{' '}
           <span className="font-medium text-tinta tabular-nums">{mxn0(dia.cierreEstimado)}</span>
         </span>
       )}
@@ -283,8 +284,10 @@ function lecturasMeta(dia: Dia) {
 
 /** ¿Voy a llegar a la meta? El medidor de media luna contra la meta de venta del día. */
 function Meta({ dia }: { dia: Dia }) {
-  const avance = dia.venta / META_DIA
-  const falta = META_DIA - dia.venta
+  // La que puso la dueña en «El negocio».
+  const meta = useNegocio().metaDia / 100
+  const avance = dia.venta / meta
+  const falta = meta - dia.venta
   const hoy = dia.id === 'hoy'
   return (
     <Tarjeta i={3} hueco="lg:col-span-4" className="flex flex-col p-6 sm:p-7">
@@ -293,18 +296,18 @@ function Meta({ dia }: { dia: Dia }) {
         <Medidor
           valor={avance}
           inicio={mxn0(0)}
-          fin={mxn0(META_DIA)}
-          etiqueta={`${hoy ? 'Hoy' : 'Ayer'} ${hoy ? 'lleva' : 'cerró con'} ${mxn0(dia.venta)} de la meta de ${mxn0(META_DIA)}, ${pctTexto(avance)}${falta > 0 ? `; ${hoy ? 'faltan' : 'faltaron'} ${mxn0(falta)}` : '; meta cumplida'}`}
+          fin={mxn0(meta)}
+          etiqueta={`${hoy ? 'Hoy' : 'Ayer'} ${hoy ? 'lleva' : 'cerró con'} ${mxn0(dia.venta)} de la meta de ${mxn0(meta)}, ${pctTexto(avance)}${falta > 0 ? `; ${hoy ? 'faltan' : 'faltaron'} ${mxn0(falta)}` : '; meta cumplida'}`}
         >
           <Cifra valor={Math.round(avance * 100)} sufijo="%" lectura={pctTexto(avance)} className="text-[clamp(2.25rem,3.4vw,3rem)]" />
         </Medidor>
       </div>
       {/* Si ayer lleva menos lecturas, se reserva el sitio de las de hoy: la tarjeta no cambia de alto al cambiar de día. */}
       <div className="grid pt-5">
-        <div className="col-start-1 row-start-1 flex flex-col items-start gap-1.5">{lecturasMeta(dia)}</div>
+        <div className="col-start-1 row-start-1 flex flex-col items-start gap-1.5">{lecturasMeta(dia, meta)}</div>
         {!hoy && (
           <div aria-hidden className="invisible col-start-1 row-start-1 flex flex-col items-start gap-1.5">
-            {lecturasMeta(DIAS.hoy)}
+            {lecturasMeta(DIAS.hoy, meta)}
           </div>
         )}
       </div>

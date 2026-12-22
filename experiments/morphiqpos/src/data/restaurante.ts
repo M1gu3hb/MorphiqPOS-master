@@ -1,9 +1,33 @@
+import { negocio, partesDeDomicilio } from './negocio'
+
 // Datos de ejemplo, pero creíbles, para MorphiqPOS (punto de venta de un restaurante mexicano).
 // Todo cuadra: la venta por hora suma la venta del día, las propinas por mesero suman el total,
 // el ticket promedio es venta entre tickets. El «ahora» es fijo: las 19:40 del día en que se abre.
 
-/** `qr` es a dónde lleva el código del ticket: se cambia por cliente (su carta, su Instagram, su encuesta). */
-export const NEGOCIO = { nombre: 'MorphiqPOS', sucursal: 'Roma Norte', direccion: 'Orizaba 118', telefono: '55 5550 0142', rfc: 'XAXX010101000', mesas: 22, qr: 'https://morphiq.com.mx' } as const
+/**
+ * De qué restaurante es todo esto. Lo que la dueña cambia en «El negocio» se lee aquí al momento; lo demás es de muestra.
+ * `qr` es a dónde lleva el código del ticket: se cambia por cliente (su carta, su Instagram, su encuesta).
+ */
+export const NEGOCIO = {
+  get nombre() {
+    return negocio().nombre
+  },
+  /** La zona de la dirección; si no la trae, el nombre: algo que diga dónde se está. */
+  get sucursal() {
+    return partesDeDomicilio(negocio().domicilio).zona || negocio().nombre
+  },
+  get direccion() {
+    return partesDeDomicilio(negocio().domicilio).calle
+  },
+  get telefono() {
+    return negocio().telefono
+  },
+  get rfc() {
+    return negocio().rfc
+  },
+  mesas: 22,
+  qr: 'https://morphiq.com.mx',
+} as const
 
 /** La hora del corte: lo de antes ya pasó, lo de después es pronóstico. */
 export const AHORA = { hora: 19, minuto: 40, texto: '19:40' } as const

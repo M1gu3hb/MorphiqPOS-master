@@ -1,3 +1,4 @@
+import { conMarca } from '~/data/negocio'
 import { fechaDePapel, NEGOCIO } from '~/data/restaurante'
 
 import { ANCHO_LOGO, cuadroDeQr, letraIncrustada, logoEnPuntos, logoEnTrazo, papelEnPuntos, qrEnPuntos, qrEnTrazo, type Mapa } from './imagenes-papel'
@@ -56,6 +57,7 @@ const CP850: Record<string, number> = {
   Á: 0xb5, É: 0x90, Í: 0xd6, Ó: 0xe0, Ú: 0xe9, Ü: 0x9a, Ñ: 0xa5,
   '¿': 0xa8, '¡': 0xad, '°': 0xf8, ª: 0xa6, º: 0xa7, '·': 0xfa, '×': 0x9e,
   à: 0x85, è: 0x8a, ì: 0x8d, ò: 0x95, ù: 0x97, ç: 0x87, Ç: 0x80,
+  â: 0x83, ê: 0x88, î: 0x8c, ô: 0x93, û: 0x96, ä: 0x84, ë: 0x89, ï: 0x8b, ö: 0x94, Ä: 0x8e, Ö: 0x99,
 }
 // CP437 tiene las minúsculas en el mismo lugar, pero de las mayúsculas acentuadas sólo É, Ñ, Ü y Ç (las demás van sin
 // acento) y no tiene ×.
@@ -70,6 +72,12 @@ const PARECIDOS: Record<string, string> = {
   '\u2018': "'", '\u2019': "'", '\u201c': '"', '\u201d': '"', '\u2013': '-', '\u2014': '-', '\u2212': '-', '\u2026': '...', '€': 'EUR',
 }
 
+/** Una letra que la página no tiene sale sin su acento: «Ã» es «A». Si ni así, «?». */
+const sinAcento = (ch: string) => {
+  const c = ch.normalize('NFD').codePointAt(0) ?? 0x3f
+  return c >= 0x20 && c < 0x7f ? c : 0x3f
+}
+
 /** Un texto en bytes de la página `pagina` (una letra, un byte: el ancho se mide después de esto). */
 export function codificar(texto: string, pagina: PaginaDeCodigos = 'cp850'): number[] {
   const out: number[] = []
@@ -81,8 +89,8 @@ export function codificar(texto: string, pagina: PaginaDeCodigos = 'cp850'): num
     }
     const c = ch.codePointAt(0) ?? 63
     if (c >= 0x20 && c < 0x7f) out.push(c)
-    else if (pagina === 'windows1252' || pagina === 'iso88591') out.push(c >= 0xa0 && c <= 0xff ? c : 0x3f)
-    else out.push((pagina === 'cp437' ? CP437 : CP850)[ch] ?? 0x3f)
+    else if (pagina === 'windows1252' || pagina === 'iso88591') out.push(c >= 0xa0 && c <= 0xff ? c : sinAcento(ch))
+    else out.push((pagina === 'cp437' ? CP437 : CP850)[ch] ?? sinAcento(ch))
   }
   return out
 }
@@ -136,7 +144,12 @@ function acomodar(partes: readonly Parte[], columnas: number): Renglon[] {
   for (const p of partes) {
     if (p.tipo === 'logo' || p.tipo === 'guiones') r.push({ tipo: p.tipo })
     else if (p.tipo === 'qr') r.push({ tipo: 'qr', dato: p.dato })
-    else if (p.tipo === 'centro') for (const l of partir(p.texto, columnas)) letras(l, '', { centrado: true, fuerte: p.fuerte })
+    else if (p.tipo === 'nombre') {
+      // En grande mientras quepa en dos renglones; uno larguísimo va en negrita, para no llenar el papel.
+      const enGrande = partir(p.texto, columnas / 2)
+      const grande = enGrande.length <= 2
+      for (const l of grande ? enGrande : partir(p.texto, columnas)) letras(l, '', { centrado: true, fuerte: true, grande })
+    } else if (p.tipo === 'centro') for (const l of partir(p.texto, columnas)) letras(l, '', { centrado: true, fuerte: p.fuerte })
     else if (p.tipo === 'texto') for (const l of partir(p.texto, columnas)) letras(l)
     else if (p.tipo === 'platillo') fila(`${String(p.cant).padEnd(cifras)}  `, p.nombre, p.importe)
     else if (p.tipo === 'suma') fila('', p.nombre, p.valor)
@@ -205,7 +218,8 @@ export class Hoja {
       else {
         const logo = logoEnPuntos(this.cabezal)
         if (logo) imagen(logo)
-        else letras({ tipo: 'letras', izq: NEGOCIO.nombre, der: '', centrado: true, fuerte: true, grande: true })
+        // Si su nombre ya va en el renglón de abajo, no se repite.
+        else if (conMarca()) letras({ tipo: 'letras', izq: NEGOCIO.nombre, der: '', centrado: true, fuerte: true, grande: true })
       }
     }
     const corte = this.o.corte ?? 'parcial-con-avance'
@@ -233,8 +247,9 @@ export class Hoja {
       .map((r) => {
         if (r.tipo === 'guiones') return '<hr>'
         if (r.tipo === 'logo') {
-          const svg = logoEnTrazo()
-          return svg ? `<div class="l">${svg}</div>` : `<p class="c f g">${esc(NEGOCIO.nombre)}</p>`
+          const logo = logoEnTrazo()
+          if (!logo) return conMarca() ? `<p class="c f g">${esc(NEGOCIO.nombre)}</p>` : ''
+          return `<div class="l"${logo.ancho === ANCHO_LOGO ? '' : ` style="width:${mm(anchoMm * logo.ancho)}"`}>${logo.html}</div>`
         }
         if (r.tipo === 'qr') {
           const { lado, d } = qrEnTrazo(r.dato)
@@ -248,7 +263,7 @@ export class Hoja {
     const fuente = letraIncrustada()
     return `<!doctype html><html lang="es-MX"><head><meta charset="utf-8"><style>${
       fuente ? `@font-face{font-family:"Geist Mono";src:url(${fuente}) format("woff2");font-weight:100 900}` : ''
-    }@page{margin:0;size:${anchoMm}mm auto}body{margin:0;padding:2mm 0;width:${anchoMm}mm;font:${letra.toFixed(2)}mm/1.6 "Geist Mono",ui-monospace,Consolas,monospace;color:#000}p{display:flex;justify-content:space-between;margin:0 auto;width:${mm(area)};white-space:pre}hr{width:${mm(area)};margin:.8em auto;border:0;border-top:.3mm dashed #000}.c{justify-content:center}.f{font-weight:700}.g{font-size:${GRANDE}em;line-height:1.35}.l{width:${mm(anchoMm * ANCHO_LOGO)};margin:0 auto 1em}svg{display:block;width:100%;height:auto}.q{margin:1em auto .8em}</style></head><body>${filas}</body></html>`
+    }@page{margin:0;size:${anchoMm}mm auto}body{margin:0;padding:2mm 0;width:${anchoMm}mm;font:${letra.toFixed(2)}mm/1.6 "Geist Mono",ui-monospace,Consolas,monospace;color:#000}p{display:flex;justify-content:space-between;margin:0 auto;width:${mm(area)};white-space:pre}hr{width:${mm(area)};margin:.8em auto;border:0;border-top:.3mm dashed #000}.c{justify-content:center}.f{font-weight:700}.g{font-size:${GRANDE}em;line-height:1.35}.l{width:${mm(anchoMm * ANCHO_LOGO)};margin:0 auto 1em}svg,img{display:block;width:100%;height:auto}.q{margin:1em auto .8em}</style></head><body>${filas}</body></html>`
   }
 }
 

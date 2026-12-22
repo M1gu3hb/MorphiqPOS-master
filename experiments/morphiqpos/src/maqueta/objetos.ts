@@ -1,7 +1,8 @@
 import * as T from 'three'
 
 import type { Vestido } from './escena'
-import { encaja, GIRO, type Taller } from './taller'
+import { LETRERO, PAPEL, pintaLetrero, pintaPapel } from './pintado'
+import { GIRO, type Taller } from './taller'
 
 // LOS TRECE OBJETOS de la maqueta: uno por sección de la configuración. El `id` es el de `site/configuracion.ts`.
 
@@ -12,28 +13,21 @@ const LETRA = 'Geist, sans-serif'
 const cada = <X>(lista: readonly X[], haz: (x: X, i: number) => void) => lista.forEach(haz)
 
 /** El negocio: el letrero con su logo y su nombre. */
-export function letrero(t: Taller, { noche, tono, nombre, logo, soloLogo }: Vestido) {
+export function letrero(t: Taller, v: Vestido) {
+  const { noche, tono } = v
   t.objeto('negocio', 1.9, 3.62, -3.72, () => {
-    const cara = t.tela(1400, 300, (c, w, h) => {
-      c.fillStyle = tono.letrero
-      c.fillRect(0, 0, w, h)
-      if (soloLogo && logo) return encaja(c, logo, 60, 14, w - 120, h - 28)
-      const lado = logo ? 200 : 0
-      const aire = logo ? 34 : 0
-      c.fillStyle = noche ? '#ffe2b0' : '#fff6e6'
-      c.textBaseline = 'middle'
-      c.font = `500 158px ${LETRA}`
-      // Un nombre largo se achica hasta caber; nunca se corta.
-      const cabe = w - 120 - lado - aire
-      const talla = Math.min(158, (158 * cabe) / Math.max(1, c.measureText(nombre).width))
-      c.font = `500 ${talla}px ${LETRA}`
-      const x = (w - c.measureText(nombre).width - lado - aire) / 2
-      if (logo) encaja(c, logo, x, 50, lado, lado)
-      c.fillText(nombre, x + lado + aire, h / 2 + 8)
-    })
+    const cara = t.tela(
+      ...LETRERO,
+      (c, w, h) => {
+        c.fillStyle = tono.letrero
+        c.fillRect(0, 0, w, h)
+        if (!v.enBlanco) pintaLetrero(c, w, h, v)
+      },
+      'letrero',
+    )
     cada([-2, 2], (x) => t.tubo(0.05, 0.05, 0.5, TINTA, x, 0.1, 0))
     t.caja(5.4, 1.2, 0.26, 0.12, tono.letrero, 0, 0.86, 0)
-    t.lamina(5.05, 1.08, noche ? new T.MeshBasicMaterial({ map: cara, toneMapped: false }) : t.material('#ffffff', { map: cara, roughness: 0.4 }), 0, 0.86, 0.14)
+    t.lamina(5.05, 1.08, noche ? new T.MeshBasicMaterial({ map: cara, toneMapped: false }) : t.material('#ffffff', { map: cara, roughness: 0.4 }), 0, 0.86, 0.14).name = 'letrero'
     const foco = noche ? t.luz('#ffe0a8', 1) : t.material('#ffcf7d', { roughness: 0.2, clearcoat: 0.8, emissive: '#ff9d2e', emissiveIntensity: 0.35 })
     for (let i = 0; i < 12; i++) t.bola(0.075, foco, -2.5 + (i * 5) / 11, 1.52, 0)
   })
@@ -145,7 +139,7 @@ export function aparatos(t: Taller, { mesas }: Vestido) {
 }
 
 /** Ticket y folios: la impresora con su papel. */
-export function ticket(t: Taller, { tinta }: Vestido) {
+export function ticket(t: Taller, { tinta, enBlanco }: Vestido) {
   t.objeto('ticket', 3.72, 1.17, -0.42, (g) => {
     g.rotation.y = 0.1
     t.caja(0.95, 0.56, 0.8, 0.13, '#34333b', 0, 0.31, 0)
@@ -153,10 +147,10 @@ export function ticket(t: Taller, { tinta }: Vestido) {
     t.caja(0.62, 0.22, 0.05, 0.02, '#141318', 0, 0.26, 0.39)
     t.tubo(0.085, 0.085, 0.52, '#fdfcf8', 0, 0.26, 0.385).rotation.z = GIRO
     cada([-0.27, 0.27], (x) => (t.tubo(0.08, 0.08, 0.03, NARANJA, x, 0.26, 0.39).rotation.z = GIRO))
-    const cara = t.tela(300, 460, (c, w, h) => {
+    const cara = t.tela(...PAPEL, (c, w, h) => {
       c.fillStyle = '#fffefa'
       c.fillRect(0, 0, w, h)
-      if (tinta) encaja(c, tinta, 60, 10, w - 120, 112)
+      if (tinta && !enBlanco) pintaPapel(c, w, tinta)
       c.fillStyle = TINTA
       cada([[130, 150], [156, 110]] as const, ([y, a]) => c.fillRect(w / 2 - a / 2, y, a, 9))
       for (let i = 0; i < 5; i++) {
@@ -167,7 +161,9 @@ export function ticket(t: Taller, { tinta }: Vestido) {
       c.fillRect(186, 386, 78, 18)
     })
     const papel = t.material('#fffefa')
-    t.pon(new T.BoxGeometry(0.54, 0.82, 0.012), [papel, papel, papel, papel, t.material('#ffffff', { map: cara, roughness: 0.9 }), papel], 0, 1.03, 0.05).rotation.x = -0.1
+    const hoja = t.pon(new T.BoxGeometry(0.54, 0.82, 0.012), [papel, papel, papel, papel, t.material('#ffffff', { map: cara, roughness: 0.9 }), papel], 0, 1.03, 0.05)
+    hoja.rotation.x = -0.1
+    hoja.name = 'papel'
     t.bola(0.022, t.luz('#8df0a8', 1.2), -0.38, 0.47, 0.4)
   })
 }

@@ -1,6 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
 
-import { NEGOCIO } from '~/data/restaurante'
 import { Autorizacion } from '~/ui/autorizar'
 import { Avisos } from '~/ui/aviso'
 import { Guia } from '~/ui/guia'
@@ -13,6 +12,7 @@ import { usePantallaEncendida } from './despierta'
 import { BotonTema, Configuracion, Engrane, ID_PANEL, Quien } from './herramientas'
 import { Navegacion } from './navegacion'
 import { useNav } from './nav'
+import { useSucursal } from './negocio-vivo'
 import { MedidorCosto } from './panel/costo'
 import { PanelPersonalizacion } from './panel/panel'
 import { BotonPantallaCompleta } from './pantalla-completa'
@@ -26,6 +26,7 @@ import { CASA } from './routes'
 // que lleva todo eso, y la cabecera desaparece: la pantalla gana su alto.
 
 function Cabecera() {
+  const sucursal = useSucursal()
   const { cabecera } = usePrefs()
   const persona = usePersona()
   return (
@@ -45,7 +46,7 @@ function Cabecera() {
           </span>
         </Enlace>
         <span className="a-etiqueta hidden truncate sm:block" data-viaja="lugar" translate="no">
-          {NEGOCIO.sucursal}
+          {sucursal}
         </span>
       </div>
       <div className="flex items-center gap-1 min-[360px]:gap-2">

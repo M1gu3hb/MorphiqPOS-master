@@ -1,4 +1,4 @@
-import type { Sitio } from './viva'
+import type { Esquinas, Sitio } from './viva'
 
 // Lo escribe scripts/imagenes-maqueta.mjs: no se edita a mano.
 export const SITIOS: Readonly<Record<string, Sitio>> = {
@@ -15,4 +15,18 @@ export const SITIOS: Readonly<Record<string, Sitio>> = {
   portal: { caja: [0.4148, 0.5121, 0.5449, 0.756], rotulo: { x: 0.5489, y: 0.6682 } },
   datos: { caja: [0.6262, 0.6487, 0.7643, 0.812], rotulo: { x: 0.7683, y: 0.7532 } },
   apariencia: { caja: [0.095, 0.5449, 0.2687, 0.7056], rotulo: { x: 0.2727, y: 0.6477 } },
+}
+
+/** En la maqueta, las cuatro esquinas de lo que lleva letras. */
+export const ESQUINAS: Readonly<Record<'letrero' | 'canto' | 'papel', Esquinas>> = {
+  canto: [[0.0699, 0.6912], [0.3544, 0.7759], [0.355, 0.8078], [0.0717, 0.7219]],
+  letrero: [[0.5545, 0.0729], [0.8697, 0.1277], [0.8652, 0.2235], [0.5539, 0.1647]],
+  papel: [[0.7325, 0.4288], [0.7697, 0.4351], [0.7659, 0.511], [0.729, 0.5044]],
+}
+
+/** En la fachada de frente, su recuadro: [izquierda, arriba, derecha, abajo]. */
+export const FRENTE: Readonly<Record<'letrero' | 'canto' | 'placa', readonly [number, number, number, number]>> = {
+  canto: [0.0586, 0.8412, 0.583, 0.8884],
+  placa: [0.5603, 0.4685, 0.6705, 0.5864],
+  letrero: [0.1336, 0.1189, 0.8664, 0.3536],
 }

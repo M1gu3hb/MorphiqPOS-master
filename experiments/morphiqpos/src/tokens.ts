@@ -88,6 +88,11 @@ export const TONOS_MAQUETA: Record<PaletaId | 'morphiq', TonoMaqueta> = {
 /** La imagen de la maqueta con esos colores: lo que se ve antes del 3D, o en su lugar. */
 export const imagenMaqueta = (paleta: PaletaId | null, tema: Tema) => `/morphiqpos/assets/maqueta/${paleta ?? 'morphiq'}-${tema === 'dark' ? 'noche' : 'dia'}.webp`
 
+/** La fachada de «El negocio» con esos colores y sin letras: en la versión ligera se pintan encima. */
+export const imagenFachada = (paleta: PaletaId | null, tema: Tema) => `/morphiqpos/assets/fachada/${paleta ?? 'morphiq'}-${tema === 'dark' ? 'noche' : 'dia'}.webp`
+/** La maqueta sin nada escrito: la que se ve antes del 3D, o en su lugar, cuando el negocio ya no es el de muestra. */
+export const imagenMaquetaEnBlanco = (paleta: PaletaId | null, tema: Tema) => `/morphiqpos/assets/maqueta/blanco/${paleta ?? 'morphiq'}-${tema === 'dark' ? 'noche' : 'dia'}.webp`
+
 // ─── Tema: tinta, cristal y estados ─────────────────────────────────────────
 
 export const TEMAS: Record<Tema, Record<string, string>> = {

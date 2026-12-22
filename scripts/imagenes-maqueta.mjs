@@ -1,7 +1,11 @@
-// Las imágenes de la maqueta de la configuración (assets/maqueta/<tono>-<dia|noche>.webp): lo que se ve mientras carga la
-// maqueta viva y lo que se queda en un equipo sin tarjeta de video. Salen del mismo código que la viva
-// (src/maqueta), así una releva a la otra sin brincos. Se corre a mano cuando cambia la maqueta:
-//   PLAYWRIGHT=<ruta a playwright/package.json> node scripts/imagenes-maqueta.mjs [carpeta] [tono…]
+// Las imágenes de la maqueta y de la fachada: lo que se ve mientras carga el 3D y lo que se queda en la versión ligera o
+// en un equipo sin tarjeta de video. Salen del mismo código que las vivas (src/maqueta), así una releva a la otra sin
+// brincos. Tres juegos, de cada color, de día y de noche:
+//   maqueta   assets/maqueta/<tono>-<luz>.webp          con el restaurante de muestra
+//   blanco    assets/maqueta/blanco/<tono>-<luz>.webp   sin nada escrito: encima se pinta el negocio que sea
+//   fachada   assets/fachada/<tono>-<luz>.webp          de frente y sin letras, para «El negocio»
+// Se corre a mano cuando cambia el 3D:
+//   PLAYWRIGHT=<ruta a playwright/package.json> node scripts/imagenes-maqueta.mjs [maqueta] [blanco] [fachada] [--tonos=lima,uva]
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -11,21 +15,30 @@ import { build } from 'esbuild';
 
 const raiz = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = path.join(raiz, 'experiments/morphiqpos/src');
-const [, , salida = path.join(raiz, 'experiments/morphiqpos/assets/maqueta'), ...pedidos] = process.argv;
+const assets = path.join(raiz, 'experiments/morphiqpos/assets');
+const args = process.argv.slice(2);
+const tonosPedidos = args.find((a) => a.startsWith('--tonos='))?.slice(8).split(',');
+const JUEGOS = { maqueta: 'maqueta', blanco: 'maqueta/blanco', fachada: 'fachada' };
+const pedidos = args.filter((a) => a in JUEGOS);
+const juegos = pedidos.length ? pedidos : Object.keys(JUEGOS);
 const { chromium } = createRequire(process.env.PLAYWRIGHT ?? import.meta.url)('playwright');
 
 const contents = `
 import { montar } from '~/maqueta/viva'
+import { montarFachada } from '~/maqueta/fachada-viva'
 import { TONOS_MAQUETA } from '~/tokens'
 import { NEGOCIO } from '~/data/restaurante'
 window.TONOS = Object.keys(TONOS_MAQUETA)
 const trae = async (src) => { const i = new Image(); i.src = src; await i.decode(); return i }
-window.foto = async (tono, noche, logo, tinta) => {
+const lienzo = (id) => document.getElementById(id)
+const alPerder = () => { throw new Error('se perdió la tarjeta') }
+window.foto = async (juego, tono, noche, logo, tinta) => {
   await document.fonts.load('500 40px Geist')
-  const lienzo = document.querySelector('canvas')
-  const viva = (window.viva ??= montar({ lienzo, alPerder() {} }))
-  await viva.vestir({ noche, tono: TONOS_MAQUETA[tono], nombre: NEGOCIO.nombre, direccion: NEGOCIO.direccion + ', ' + NEGOCIO.sucursal, logo: await trae(logo), soloLogo: true, mesas: NEGOCIO.mesas, tinta: await trae(tinta) })
-  return lienzo.toDataURL('image/webp', 0.86)
+  const v = { noche, tono: TONOS_MAQUETA[tono], nombre: NEGOCIO.nombre, direccion: NEGOCIO.direccion + ', ' + NEGOCIO.sucursal, calle: NEGOCIO.direccion, logo: await trae(logo), soloLogo: true, mesas: NEGOCIO.mesas, tinta: await trae(tinta), enBlanco: juego !== 'maqueta' }
+  const id = juego === 'fachada' ? 'fachada' : 'maqueta'
+  const viva = (window[id + 'Viva'] ??= id === 'fachada' ? montarFachada({ lienzo: lienzo(id), alPerder, frente: true }) : montar({ lienzo: lienzo(id), alPerder }))
+  await viva.vestir(v)
+  return lienzo(id).toDataURL('image/webp', 0.86)
 }`;
 const js = (await build({ stdin: { contents, resolveDir: src, loader: 'ts' }, bundle: true, write: false, format: 'iife', alias: { '~': src }, logLevel: 'error' })).outputFiles[0].text;
 const datos = async (tipo, f) => `data:${tipo};base64,${(await readFile(path.join(raiz, f))).toString('base64')}`;
@@ -34,23 +47,47 @@ const logo = await datos('image/svg+xml', 'site/brand/logo/morphiq-full-oscuro-s
 const tinta = await datos('image/svg+xml', 'site/brand/logo/morphiq-ticket-una-tinta-icon.svg');
 
 const b = await chromium.launch({ channel: 'chromium', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] });
-const p = await b.newPage({ viewport: { width: 1700, height: 1240 } });
+const p = await b.newPage({ viewport: { width: 1700, height: 2300 } });
 p.on('pageerror', (e) => { console.error(e.message); process.exitCode = 1; });
-await p.setContent(`<style>@font-face{font-family:Geist;src:url(${letra});font-weight:100 900}canvas{width:1640px;height:1180px}</style><canvas></canvas>`);
+await p.setContent(`<style>@font-face{font-family:Geist;src:url(${letra});font-weight:100 900}canvas{display:block}#maqueta{width:1640px;height:1180px}#fachada{width:1400px;height:930px}</style><canvas id="maqueta"></canvas><canvas id="fachada"></canvas>`);
 await p.addScriptTag({ content: js });
-await mkdir(salida, { recursive: true });
-for (const tono of pedidos.length ? pedidos : await p.evaluate(() => window.TONOS))
-  for (const noche of [false, true]) {
-    const t = Date.now();
-    const img = Buffer.from((await p.evaluate((a) => window.foto(...a), [tono, noche, logo, tinta])).split(',')[1], 'base64');
-    const nombre = `${tono}-${noche ? 'noche' : 'dia'}.webp`;
-    await writeFile(path.join(salida, nombre), img);
-    console.log(nombre, `${Math.round(img.length / 1024)} KB`, `${Date.now() - t} ms`);
-  }
-// Dónde queda cada objeto en la imagen, para poder tocarlo en la versión ligera.
-const sitios = await p.evaluate(() => window.viva.medir());
+for (const juego of juegos) {
+  const salida = path.join(assets, JUEGOS[juego]);
+  await mkdir(salida, { recursive: true });
+  for (const tono of tonosPedidos ?? (await p.evaluate(() => window.TONOS)))
+    for (const noche of [false, true]) {
+      const t = Date.now();
+      const img = Buffer.from((await p.evaluate((a) => window.foto(...a), [juego, tono, noche, logo, tinta])).split(',')[1], 'base64');
+      const nombre = `${tono}-${noche ? 'noche' : 'dia'}.webp`;
+      await writeFile(path.join(salida, nombre), img);
+      console.log(juego, nombre, `${Math.round(img.length / 1024)} KB`, `${Date.now() - t} ms`);
+    }
+}
+
+// Dónde queda cada cosa en la imagen: para tocar los objetos y para pintar las letras encima. Sólo con todo completo.
 const n = (x) => Number(x.toFixed(4));
-const renglones = Object.entries(sitios).map(([id, s]) => `  ${id}: { caja: [${s.caja.map(n).join(', ')}], rotulo: { x: ${n(s.rotulo.x)}, y: ${n(s.rotulo.y)} } },`);
-if (process.argv.length < 3) await writeFile(path.join(src, 'maqueta/sitios.ts'), `import type { Sitio } from './viva'\n\n// Lo escribe scripts/imagenes-maqueta.mjs: no se edita a mano.\nexport const SITIOS: Readonly<Record<string, Sitio>> = {\n${renglones.join('\n')}\n}\n`);
+const lista = (l) => `[${l.map((x) => (Array.isArray(x) ? lista(x) : n(x))).join(', ')}]`;
+if (juegos.length === 3 && !tonosPedidos) {
+  const { sitios, esquinas, frente } = await p.evaluate(() => ({ sitios: window.maquetaViva.medir(), esquinas: window.maquetaViva.esquinas(), frente: window.fachadaViva.esquinas() }));
+  const renglones = Object.entries(sitios).map(([id, s]) => `  ${id}: { caja: ${lista(s.caja)}, rotulo: { x: ${n(s.rotulo.x)}, y: ${n(s.rotulo.y)} } },`);
+  const cajaDe = (e) => { const xs = e.map((q) => q[0]); const ys = e.map((q) => q[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+  await writeFile(path.join(src, 'maqueta/sitios.ts'), `import type { Esquinas, Sitio } from './viva'
+
+// Lo escribe scripts/imagenes-maqueta.mjs: no se edita a mano.
+export const SITIOS: Readonly<Record<string, Sitio>> = {
+${renglones.join('\n')}
+}
+
+/** En la maqueta, las cuatro esquinas de lo que lleva letras. */
+export const ESQUINAS: Readonly<Record<'letrero' | 'canto' | 'papel', Esquinas>> = {
+${Object.entries(esquinas).map(([k, e]) => `  ${k}: ${lista(e)},`).join('\n')}
+}
+
+/** En la fachada de frente, su recuadro: [izquierda, arriba, derecha, abajo]. */
+export const FRENTE: Readonly<Record<'letrero' | 'canto' | 'placa', readonly [number, number, number, number]>> = {
+${Object.entries(frente).map(([k, e]) => `  ${k}: ${lista(cajaDe(e))},`).join('\n')}
+}
+`);
+}
 console.log(await p.evaluate(() => { const g = document.querySelector('canvas').getContext('webgl2'); const x = g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : '' }));
 await b.close();

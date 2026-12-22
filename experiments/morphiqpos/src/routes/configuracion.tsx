@@ -1,6 +1,9 @@
 import { ArrowRight01Icon, Cancel01Icon, Search01Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useId, useRef, useState } from 'react'
 
+import { conMarca, type Negocio } from '~/data/negocio'
+import { mxn0 } from '~/data/restaurante'
+import { useNegocio } from '~/site/negocio-vivo'
 import { pedirPapel, ponerRenglon, quitarRenglon, useAjustesPapel } from '~/site/papel-negocio'
 import { AJUSTES, buscarAjustes, type Ajuste } from '~/site/buscar-ajustes'
 import { SECCIONES, type Seccion } from '~/site/configuracion'
@@ -64,6 +67,17 @@ function Va({ a, valor, alAbrir }: { a: Ajuste; valor: string; alAbrir: () => vo
   )
 }
 
+/** Lo que dice cada ajuste de «El negocio» en el buscador. */
+const DEL_NEGOCIO: Record<string, (n: Negocio) => string> = {
+  nombre: (n) => n.nombre,
+  logo: (n) => (n.logo || conMarca(n) ? '' : 'Sin logo'),
+  domicilio: (n) => n.domicilio,
+  telefono: (n) => n.telefono,
+  rfc: (n) => n.rfc,
+  meta: (n) => mxn0(n.metaDia / 100),
+  'cambio-dia': (n) => `${n.cambioDia}:00`,
+}
+
 /** A qué sección se entró: si se vuelve de ella, la maqueta empieza de cerca y se aleja. Se toma una sola vez. */
 let entro: Seccion | null = null
 function tomarRegreso() {
@@ -74,6 +88,7 @@ function tomarRegreso() {
 
 export default function Configuracion() {
   const { tema, paleta, sonido, movimiento, version } = usePrefs()
+  const n = useNegocio()
   const ajustes = useAjustesPapel()
   const turno = useSesion()
   const rollo = usePapel()
@@ -95,11 +110,13 @@ export default function Configuracion() {
   const folio = numeroDeFolio(turno)
   const noche = tema === 'dark'
   const valores: Record<string, string> = {
+    negocio: n.nombre,
     ticket: `Sigue el ${folio}`,
     apariencia: `${paleta ? `${PALETAS[paleta].nombre}, ` : ''}${noche ? 'de noche' : 'de día'}`.replace(/^d/, 'D'),
     avisos: SONIDO[sonido],
   }
   const valorDe = (a: Ajuste): string => {
+    if (a.id in DEL_NEGOCIO) return DEL_NEGOCIO[a.id]!(n)
     if (a.id === 'folio') return String(folio)
     if (a.id === 'folio-corte') return String(numeroDeCorte(turno))
     if (a.id === 'rollo') return `${rollo} mm`

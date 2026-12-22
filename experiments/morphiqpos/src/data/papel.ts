@@ -42,7 +42,9 @@ export type AjustesPapel = Readonly<{
   corteDesde: number
 }>
 
-const SIN_DATOS = ['direccion', 'telefono', 'rfc'] as const
+/** Lo que el papel empieza a decir en cuanto el negocio pone lo suyo. */
+export const CABEZA_PROPIA: readonly RenglonPapel[] = ['direccion', 'telefono', 'rfc']
+const SIN_DATOS = CABEZA_PROPIA
 /** Los papeles de siempre. */
 export const DE_FABRICA: AjustesPapel = {
   fuera: { ticket: SIN_DATOS, precuenta: SIN_DATOS, comanda: [], corte: [] },

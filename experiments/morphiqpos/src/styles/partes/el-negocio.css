@@ -1,0 +1,696 @@
+/* El negocio (P02): la fachada grande, el ticket que cuelga de arriba y una sola mesa de vidrio abajo. */
+.ng {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 292px;
+  grid-template-rows: minmax(0, 1fr) auto;
+  column-gap: 20px;
+  height: calc(100dvh - 41px);
+  min-height: 640px;
+  margin-bottom: -81px;
+}
+.ng-cabeza {
+  grid-area: 1 / 1;
+  align-self: start;
+  padding-top: 32px;
+  z-index: 3;
+}
+.ng-cabeza h1 {
+  margin-top: 6px;
+  font-size: clamp(2rem, 4.2vw, 3.6rem);
+  font-weight: 300;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+}
+.ng-calle {
+  grid-area: 1 / 1;
+  position: relative;
+  min-height: 0;
+  margin: 44px -160px -20px -64px;
+}
+.ng-calle > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.2s linear;
+}
+.ng-calle > canvas[data-lista] {
+  opacity: 1;
+}
+.ng-calle:has(.ng-frente) {
+  margin: 84px -34px -44px -22px;
+}
+.ng-frente {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+/* La imagen entera dentro del hueco, y sus letras en el lugar que miden sobre ella. */
+.ng-frente > div {
+  position: relative;
+  width: min(100cqw, 100cqh * 1400 / 930);
+  aspect-ratio: 1400 / 930;
+}
+.ng-frente img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ng-frente canvas {
+  position: absolute;
+}
+
+/* ── El ticket: cuelga de la orilla de arriba ── */
+.ng-rollo {
+  grid-area: 1 / 2;
+  position: relative;
+  min-height: 0;
+  margin-top: -31px;
+}
+.ng-papel .s-recibo {
+  width: 288px;
+  padding: 58px 19px 34px;
+  font-size: 0.8125rem;
+  --p: 7px;
+  -webkit-mask: radial-gradient(circle var(--p) at 50% 100%, #0000 97%, #000) 0 100% / 18px 100% repeat-x;
+  mask: radial-gradient(circle var(--p) at 50% 100%, #0000 97%, #000) 0 100% / 18px 100% repeat-x;
+  background: linear-gradient(rgb(40 44 70 / 0.16), transparent 34px), linear-gradient(90deg, rgb(40 50 90 / 0.05), transparent 14% 86%, rgb(40 50 90 / 0.07)), var(--a-solido);
+}
+/* Lo que se acaba de escribir se marca un momento donde cae. */
+.ng-papel [data-clave] {
+  border-radius: 5px;
+  transition: background-color 0.5s;
+}
+.ng-papel[data-brilla='nombre'] [data-clave='nombre'],
+.ng-papel[data-brilla='logo'] [data-clave='logo'],
+.ng-papel[data-brilla='domicilio'] :is([data-clave='direccion'], [data-clave='sucursal']),
+.ng-papel[data-brilla='telefono'] [data-clave='telefono'],
+.ng-papel[data-brilla='rfc'] [data-clave='rfc'] {
+  background: rgb(47 91 255 / 0.13);
+}
+/* Lo que se quitó del ticket en «Ticket y folios». */
+.ng-papel[data-quitados~='logo'] [data-clave='logo'],
+.ng-papel[data-quitados~='direccion'] [data-clave='direccion'],
+.ng-papel[data-quitados~='sucursal'] [data-clave='sucursal'],
+.ng-papel[data-quitados~='telefono'] [data-clave='telefono'],
+.ng-papel[data-quitados~='rfc'] [data-clave='rfc'],
+.ng-papel[data-quitados~='desglose'] [data-clave='desglose'] {
+  opacity: 0.28;
+}
+
+/* ── La mesa de vidrio ── */
+.ng-mesa {
+  grid-area: 2 / 1 / 3 / -1;
+  z-index: 2;
+}
+.ng-panel {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr) 196px 208px;
+  gap: 0 30px;
+  padding: 20px 28px 22px;
+  border-radius: 32px;
+}
+.ng-rotulo,
+.ng-campo > span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  height: 20px;
+  font-size: 0.8125rem;
+  color: var(--a-tinta-suave);
+  white-space: nowrap;
+}
+.ng-guardado {
+  display: inline-flex;
+  gap: 8px;
+  color: var(--a-tinta);
+}
+.ng-guardado button {
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ng-campos {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 14px 14px;
+  align-content: space-between;
+}
+.ng-campo {
+  display: grid;
+  gap: 5px;
+}
+.ng-campo input {
+  text-overflow: ellipsis;
+}
+.ng-campo input:focus {
+  outline: 2px solid var(--a-tinta);
+  outline-offset: 0;
+}
+.ng-logo {
+  display: grid;
+  grid-template-rows: 20px 1fr auto;
+  gap: 5px;
+}
+.ng-logo .a-boton {
+  width: 100%;
+  margin-top: 6px;
+}
+.ng-fondos {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-radius: 16px;
+  overflow: hidden;
+  min-height: 84px;
+  box-shadow: 0 0 0 1px rgb(var(--a-sombra) / 0.1), 0 6px 16px rgb(var(--a-sombra) / 0.12);
+}
+.ng-fondos button {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.ng-fondos [data-fondo='tinta'] {
+  background: repeating-linear-gradient(90deg, transparent 0 5px, rgb(20 22 40 / 0.05) 5px 6px), #f4f1ea;
+}
+.ng-fondos img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+/* Sin logo va el nombre, en letras. */
+.ng-fondos span {
+  max-width: 88%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #17131f;
+}
+.ng-fondos [data-fondo='oscuro'] span {
+  color: #fbf3e6;
+}
+.ng-fondos[data-ancho] {
+  grid-template-columns: none;
+  grid-template-rows: repeat(3, 1fr);
+}
+.ng-fondos[data-ancho] button {
+  height: 28px;
+}
+.ng-fondos[data-ancho] img {
+  width: 116px;
+  height: 22px;
+}
+.ng-meta,
+.ng-hora {
+  position: relative;
+  display: grid;
+  grid-template-rows: 20px 50px 1fr auto;
+}
+.ng-meta::before {
+  content: '';
+  position: absolute;
+  inset: 2px auto 2px -15px;
+  width: 1px;
+  background: var(--a-linea, rgb(var(--a-sombra) / 0.14));
+}
+.ng-fila {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ng-fila .ng-guardado {
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.ng-fila .a-cifra-signo {
+  padding-top: 0.46em;
+}
+/* La cifra de la meta es larga: aquí va en el segundo renglón de abajo, que está libre. */
+.ng-meta > .ng-guardado {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+.ng-cifra {
+  font-size: 2.6rem;
+  font-weight: 250;
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+.ng .a-deslizador {
+  align-self: end;
+}
+.ng .a-deslizador-barras {
+  height: 38px;
+}
+.ng-meta p,
+.ng-hora p {
+  min-height: 2.7em;
+  margin-top: 8px;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--a-tinta-suave);
+  text-wrap: balance;
+}
+.ng-hora .ng-cifra {
+  position: relative;
+  top: 7px;
+}
+
+/* ── Terminal y tablet acostada: la misma escena, la mesa más apretada ── */
+@media (min-width: 1024px) and (orientation: landscape) and (max-width: 1279px), (min-width: 1024px) and (max-height: 800px) {
+  .ng-cabeza h1 {
+    font-size: 2.8rem;
+  }
+  .ng-calle {
+    margin: 42px -130px -18px -50px;
+  }
+  .ng-panel {
+    grid-template-columns: 168px minmax(0, 1fr) 164px 180px;
+    gap: 0 24px;
+    padding: 16px 22px 18px;
+  }
+  .ng-meta::before {
+    left: -12px;
+  }
+  .ng-campos {
+    gap: 14px 10px;
+  }
+  .ng-fila {
+    gap: 6px;
+  }
+  .ng-fila .ng-guardado {
+    gap: 6px;
+    font-size: 0.71875rem;
+  }
+  .ng-campo input {
+    padding-inline: 13px;
+    font-size: 0.875rem;
+  }
+  .ng-papel .s-recibo {
+    padding-top: 48px;
+    line-height: 1.55;
+  }
+}
+@media (min-width: 1024px) and (orientation: landscape) and (max-width: 1279px) {
+  .ng {
+    grid-template-columns: minmax(0, 1fr) 252px;
+  }
+  .ng-papel .s-recibo {
+    width: 252px;
+    padding-inline: 16px;
+    font-size: 0.71875rem;
+  }
+  .ng-panel {
+    grid-template-columns: 168px minmax(0, 1fr) 158px 168px;
+    gap: 0 24px;
+  }
+  .ng-campos {
+    gap: 12px 10px;
+  }
+  .ng-campo input {
+    padding-inline: 13px;
+    font-size: 0.875rem;
+  }
+  .ng-cifra {
+    font-size: 2.25rem;
+  }
+}
+/* La terminal de 1024: los datos en un renglón y el resto en otro. */
+@media (min-width: 1024px) and (orientation: landscape) and (max-width: 1120px) {
+  .ng-panel {
+    grid-template-columns: 240px minmax(0, 1fr) minmax(0, 1.16fr);
+    gap: 12px 24px;
+  }
+  .ng-campos {
+    grid-area: 1 / 1 / 2 / -1;
+    grid-template-columns: 1fr 1.3fr 0.86fr 0.94fr;
+  }
+  .ng-campo[data-campo='domicilio'] {
+    order: -1;
+  }
+  .ng-campo[data-campo='nombre'] {
+    order: -2;
+  }
+  .ng-logo {
+    grid-template: 20px 44px / 96px minmax(0, 1fr);
+    gap: 5px 10px;
+    align-content: start;
+  }
+  .ng-logo .ng-rotulo {
+    grid-column: 1 / -1;
+  }
+  .ng-logo .a-boton {
+    margin: 0;
+  }
+  .ng-fondos {
+    min-height: 44px;
+  }
+  .ng-fondos img {
+    width: 24px;
+    height: 24px;
+  }
+  .ng-fondos[data-ancho] button {
+    height: auto;
+  }
+  .ng-fondos[data-ancho] img {
+    width: 60px;
+    height: 12px;
+  }
+  .ng-meta,
+  .ng-hora {
+    grid-template: 20px 38px auto / auto minmax(0, 1fr);
+    column-gap: 18px;
+  }
+  .ng-meta > .ng-guardado {
+    inset: 0 0 auto auto;
+  }
+  .ng-meta > :is(.ng-rotulo, p),
+  .ng-hora > :is(.ng-rotulo, p) {
+    grid-column: 1 / -1;
+  }
+  .ng-meta p,
+  .ng-hora p {
+    min-height: 0;
+    margin-top: 7px;
+    white-space: nowrap;
+    font-size: 0.75rem;
+  }
+  .ng-cifra {
+    font-size: 2rem;
+  }
+  .ng .a-deslizador-barras {
+    height: 32px;
+  }
+}
+
+/* ── Tablet parada: la fachada a todo lo ancho; abajo, la mesa y el ticket lado a lado ── */
+@media (min-width: 700px) and (max-width: 1023px), (min-width: 700px) and (orientation: portrait) {
+  .ng {
+    grid-template-columns: minmax(0, 1fr) 256px;
+    grid-template-rows: auto 374px auto;
+    height: auto;
+    min-height: 0;
+    margin-bottom: 0;
+  }
+  .ng-cabeza {
+    grid-area: 1 / 1 / 2 / -1;
+    padding-top: 8px;
+  }
+  .ng-calle,
+  .ng-calle:has(.ng-frente) {
+    grid-area: 2 / 1 / 3 / -1;
+    margin: -66px -20px -12px;
+  }
+  .ng-mesa {
+    grid-area: 3 / 1;
+  }
+  .ng-rollo {
+    grid-area: 3 / 2;
+    margin-top: 0;
+  }
+  .ng-papel .s-recibo {
+    width: 256px;
+    padding: 32px 16px 34px;
+    font-size: 0.75rem;
+    -webkit-mask: radial-gradient(circle var(--p) at 50% 0, #0000 97%, #000) 0 0 / 18.29px 51% repeat-x, radial-gradient(circle var(--p) at 50% 100%, #0000 97%, #000) 0 100% / 18.29px 51% repeat-x;
+    mask: radial-gradient(circle var(--p) at 50% 0, #0000 97%, #000) 0 0 / 18.29px 51% repeat-x, radial-gradient(circle var(--p) at 50% 100%, #0000 97%, #000) 0 100% / 18.29px 51% repeat-x;
+    background: linear-gradient(90deg, rgb(40 50 90 / 0.05), transparent 14% 86%, rgb(40 50 90 / 0.07)), var(--a-solido);
+  }
+  .ng-panel {
+    grid-template-columns: 172px minmax(0, 1fr);
+    gap: 24px 26px;
+    padding: 22px 24px 20px;
+  }
+  .ng-campos {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .ng-campo[data-campo='telefono'] {
+    order: 1;
+  }
+  .ng-campo[data-campo='rfc'] {
+    order: 2;
+  }
+  .ng-logo {
+    grid-template-rows: 20px 1fr auto;
+  }
+  .ng-fondos {
+    grid-template-columns: none;
+    grid-template-rows: repeat(3, 1fr);
+  }
+  .ng-fondos[data-ancho] button {
+    height: auto;
+  }
+  .ng-hora {
+    position: relative;
+  }
+  .ng-meta::before,
+  .ng-hora::before {
+    content: '';
+    position: absolute;
+    inset: -13px 0 auto;
+    width: auto;
+    height: 1px;
+    background: rgb(var(--a-sombra) / 0.16);
+  }
+  .ng-hora::before {
+    left: -26px;
+  }
+  .ng .a-deslizador {
+    margin-top: 6px;
+  }
+}
+
+/* ── Teléfono: arriba la muestra, abajo la lista; al tocar un renglón se escribe en una hoja y la muestra sigue a la vista ── */
+@media (max-width: 699px) {
+  .ng {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+    margin-bottom: 0;
+  }
+  .ng-cabeza {
+    padding-top: 4px;
+  }
+  .ng-cabeza h1 {
+    font-size: 2.3rem;
+  }
+  .ng-calle,
+  .ng-calle:has(.ng-frente) {
+    flex: none;
+    height: 262px;
+    margin: -20px -16px -4px;
+    transition: transform 0.42s cubic-bezier(0.23, 1, 0.32, 1), opacity 0.2s;
+  }
+  .ng-calle:has(.ng-frente) {
+    height: 250px;
+    margin: 0 -8px 8px;
+  }
+  .ng-panel {
+    display: block;
+    padding: 18px 20px 8px;
+    border-radius: 28px;
+  }
+  .ng-logo {
+    grid-template: 20px 48px / 132px minmax(0, 1fr);
+    gap: 6px 12px;
+  }
+  .ng-logo .ng-rotulo {
+    grid-column: 1 / -1;
+  }
+  .ng-logo .a-boton {
+    margin: 0;
+  }
+  .ng-fondos {
+    min-height: 48px;
+  }
+  .ng-fondos img {
+    width: 30px;
+    height: 30px;
+  }
+  .ng-fondos[data-ancho] button {
+    height: 16px;
+  }
+  .ng-fondos[data-ancho] img {
+    width: 74px;
+    height: 13px;
+  }
+  .ng-lista {
+    display: flex;
+    flex-direction: column;
+    margin-top: 10px;
+  }
+  .ng-lista li:nth-child(2) {
+    order: 1;
+  }
+  .ng-lista li:nth-child(4) {
+    order: 2;
+  }
+  .ng-lista li + li {
+    border-top: 1px solid rgb(var(--a-sombra) / 0.12);
+  }
+  .ng-lista button {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 54px;
+    text-align: left;
+    font-size: 1rem;
+  }
+  .ng-lista b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: right;
+    font-weight: 400;
+    color: var(--a-tinta-suave);
+  }
+  .ng-lista svg {
+    color: var(--a-tinta-suave);
+  }
+  .ng-rollo {
+    order: 1;
+    margin: 26px 0;
+    display: grid;
+    justify-items: center;
+  }
+  .ng-dia {
+    order: 2;
+  }
+  .ng-papel .s-recibo {
+    padding-top: 34px;
+    -webkit-mask: radial-gradient(circle var(--p) at 50% 0, #0000 97%, #000) 0 0 / 18px 51% repeat-x, radial-gradient(circle var(--p) at 50% 100%, #0000 97%, #000) 0 100% / 18px 51% repeat-x;
+    mask: radial-gradient(circle var(--p) at 50% 0, #0000 97%, #000) 0 0 / 18px 51% repeat-x, radial-gradient(circle var(--p) at 50% 100%, #0000 97%, #000) 0 100% / 18px 51% repeat-x;
+    background: linear-gradient(90deg, rgb(40 50 90 / 0.05), transparent 14% 86%, rgb(40 50 90 / 0.07)), var(--a-solido);
+  }
+  .ng-dia {
+    display: block;
+  }
+  .ng-meta,
+  .ng-hora {
+    grid-template-rows: 20px 56px auto auto;
+  }
+  .ng-hora {
+    margin-top: 22px;
+    padding-top: 20px;
+    border-top: 1px solid rgb(var(--a-sombra) / 0.12);
+  }
+  .ng-meta::before {
+    content: none;
+  }
+  .ng-meta > .ng-guardado {
+    inset: 0 0 auto auto;
+  }
+  .ng-fondos[data-ancho] span {
+    font-size: 0.6875rem;
+  }
+  .ng-meta p,
+  .ng-hora p {
+    min-height: 0;
+    padding-bottom: 12px;
+    font-size: 0.875rem;
+  }
+  .ng-cifra {
+    font-size: 3rem;
+  }
+  .ng .a-deslizador {
+    margin-top: 12px;
+  }
+  .ng .a-deslizador-barras {
+    height: 48px;
+  }
+
+  /* Escribiendo: la hoja sube con el teclado del teléfono debajo. */
+  .ng-hoja {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 32px 32px 0 0;
+    background: var(--a-solido);
+    color: var(--a-solido-tinta, var(--a-tinta));
+    box-shadow: 0 -18px 50px rgb(var(--a-sombra) / 0.28);
+  }
+  .ng-hoja::backdrop {
+    background: transparent;
+  }
+  .ng-hoja > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    align-items: end;
+    padding: 20px 18px calc(18px + var(--teclado, 0px));
+  }
+  .ng-hoja-titulo {
+    grid-column: 1 / -1;
+    font-size: 1.25rem;
+    font-weight: 300;
+    letter-spacing: -0.02em;
+  }
+  .ng-hoja .ng-campo > span:empty {
+    display: none;
+  }
+  .ng-hoja .ng-campo input {
+    height: 52px;
+    font-size: 1.0625rem;
+  }
+  .ng-hoja .a-boton {
+    height: 52px;
+  }
+  .ng[data-hoja-abierta] .ng-calle[data-fuera] {
+    transform: translateY(-40%);
+    opacity: 0;
+  }
+  .ng[data-hoja-abierta] .ng-panel,
+  .ng:has(.ng-calle[data-fuera]) .ng-cabeza {
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .ng-rollo[data-al-frente] {
+    position: fixed;
+    z-index: 5;
+    inset: 116px 0 auto;
+    margin: 0;
+  }
+  .ng-rollo[data-al-frente] .s-recibo {
+    zoom: 1.14;
+  }
+}
+@media (max-width: 359px) {
+  .ng-calle,
+  .ng-calle:has(.ng-frente) {
+    height: 214px;
+  }
+  .ng-logo {
+    grid-template-columns: 76px minmax(0, 1fr);
+  }
+  .ng-fondos[data-ancho] img {
+    width: 56px;
+  }
+  .ng-fondos img {
+    width: 22px;
+  }
+  .ng-logo .a-boton {
+    padding-inline: 12px;
+  }
+}

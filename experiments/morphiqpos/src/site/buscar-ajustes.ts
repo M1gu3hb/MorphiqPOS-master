@@ -37,6 +37,13 @@ const TAMBIEN: Partial<Record<RenglonPapel, string>> = {
 }
 
 export const AJUSTES: readonly Ajuste[] = [
+  { id: 'nombre', nombre: 'Nombre del negocio', seccion: 'negocio', palabras: 'restaurante marca letrero local' },
+  { id: 'logo', nombre: 'Logo del negocio', seccion: 'negocio', palabras: 'marca imagen letrero dibujo' },
+  { id: 'domicilio', nombre: 'Dirección del negocio', seccion: 'negocio', palabras: 'ubicación domicilio calle colonia sucursal' },
+  { id: 'telefono', nombre: 'Teléfono del negocio', seccion: 'negocio', palabras: 'número celular whatsapp' },
+  { id: 'rfc', nombre: 'RFC del negocio', seccion: 'negocio', palabras: 'factura fiscal' },
+  { id: 'meta', nombre: 'Meta del día', seccion: 'negocio', palabras: 'venta objetivo cuánto vender' },
+  { id: 'cambio-dia', nombre: 'Hora en que cambia el día', seccion: 'negocio', palabras: 'madrugada medianoche corte cierre' },
   { id: 'folio', nombre: 'Siguiente folio', seccion: 'ticket', palabras: 'número consecutivo ticket', papel: 'ticket' },
   { id: 'folio-corte', nombre: 'Siguiente corte', seccion: 'ticket', palabras: 'número folio consecutivo caja', papel: 'corte' },
   { id: 'mensaje', nombre: 'Mensaje al final', seccion: 'ticket', palabras: 'gracias despedida frase texto', papel: 'ticket' },

@@ -1,17 +1,21 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { NEGOCIO_DE_FABRICA, type Negocio } from '~/data/negocio'
 import { NEGOCIO } from '~/data/restaurante'
 import type { Vestido } from '~/maqueta/escena'
-import { SITIOS } from '~/maqueta/sitios'
+import { CANTO, LETRERO, PAPEL, pintaCanto, pintaInclinado, pintaLetrero, pintaPapel } from '~/maqueta/pintado'
+import { ESQUINAS, SITIOS } from '~/maqueta/sitios'
 import { pideTarjeta } from '~/maqueta/tarjeta'
 import type { Lugar, Viva } from '~/maqueta/viva'
-import { imagenMaqueta, TONOS_MAQUETA } from '~/tokens'
+import { useNegocio } from '~/site/negocio-vivo'
 import { usePrefs } from '~/site/prefs'
+import { imagenMaqueta, imagenMaquetaEnBlanco, TONOS_MAQUETA } from '~/tokens'
 
-import { ARCHIVOS_LOGO, hayLogo } from './logo'
+import { useRotulos } from './rotulos'
 
 // La maqueta del negocio en la pantalla. Primero se ve su imagen (una por color, de día y de noche); la viva se carga
-// aparte y, cuando ya dibujó, toma su lugar sin que se note: las dos salen del mismo código. En la versión ligera, sin
+// aparte y, cuando ya dibujó, toma su lugar sin que se note: las dos salen del mismo código. Lo que la dueña puso en «El
+// negocio» se lee en el letrero, en el canto y en el papel, también sobre la imagen. En la versión ligera, sin
 // tarjeta de video o si algo falla, se queda la imagen, que también se toca: `SITIOS` dice dónde está cada objeto.
 
 type Props = {
@@ -26,18 +30,21 @@ type Props = {
   alTocar: (id: string) => void
 }
 
-const trae = async (archivo: string) => {
-  if (!hayLogo(archivo)) return null
-  const img = new Image()
-  img.src = ARCHIVOS_LOGO.carpeta + archivo
-  await img.decode()
-  return img
-}
+/** ¿Se ve igual que en su imagen? Con lo de fábrica, sí; con lo de otro negocio, va la de sin letras y se le pintan. */
+const deMuestra = (n: Negocio) => !n.logo && n.nombre === NEGOCIO_DE_FABRICA.nombre && n.domicilio === NEGOCIO_DE_FABRICA.domicilio
 
-/** Lo del negocio que se ve en la maqueta. El letrero es oscuro: va el logo de letras claras. */
-async function vestido(tono: keyof typeof TONOS_MAQUETA, noche: boolean): Promise<Vestido> {
-  const [logo, tinta] = await Promise.all([trae(ARCHIVOS_LOGO.ui('full', 'oscura')), trae(ARCHIVOS_LOGO.ticket('icon')), document.fonts.load('500 40px Geist'), document.fonts.load('300 40px Geist')])
-  return { noche, tono: TONOS_MAQUETA[tono], nombre: NEGOCIO.nombre, direccion: `${NEGOCIO.direccion}, ${NEGOCIO.sucursal}`, mesas: NEGOCIO.mesas, logo, soloLogo: logo !== null, tinta }
+/** Las letras del negocio encima de la imagen sin letras, con la misma inclinación que en el 3D. */
+function Pintadas({ v }: { v: Vestido }) {
+  const lienzo = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const c = lienzo.current?.getContext('2d')
+    if (!c) return
+    c.clearRect(0, 0, c.canvas.width, c.canvas.height)
+    pintaInclinado(c, ESQUINAS.letrero, LETRERO, (l, w, h) => pintaLetrero(l, w, h, v))
+    pintaInclinado(c, ESQUINAS.canto, CANTO, (l, w, h) => pintaCanto(l, w, h, v))
+    if (v.tinta) pintaInclinado(c, ESQUINAS.papel, PAPEL, (l, w) => pintaPapel(l, w, v.tinta!), 6)
+  }, [v])
+  return <canvas ref={lienzo} className="cf-pintadas" width={1640} height={1180} />
 }
 
 /** Lo que tarda la pantalla en entrar (ms): hasta entonces no se le quita nada. */
@@ -50,6 +57,9 @@ export function Maqueta({ levantado, cerca, regresa, sePuede, alSenalar, alTocar
   const { tema, paleta, movimiento, version } = usePrefs()
   const tono = paleta ?? 'morphiq'
   const noche = tema === 'dark'
+  const muestra = deMuestra(useNegocio())
+  const rotulos = useRotulos()
+  const v = useMemo<Vestido | null>(() => rotulos && { ...rotulos, noche, tono: TONOS_MAQUETA[tono], mesas: NEGOCIO.mesas }, [rotulos, noche, tono])
   const lienzo = useRef<HTMLCanvasElement>(null)
   const [viva, setViva] = useState<Viva | null>(null)
   const [lista, setLista] = useState(false)
@@ -98,10 +108,10 @@ export function Maqueta({ levantado, cerca, regresa, sePuede, alSenalar, alTocar
   }, [ligera])
 
   useEffect(() => {
-    if (!viva) return
+    if (!viva || !v) return
     let sigue = true
-    vestido(tono, noche)
-      .then((v) => (sigue ? viva.vestir(v) : undefined))
+    viva
+      .vestir(v)
       .then(() => {
         if (!sigue) return
         if (porRegresar.current) viva.desdeCerca(porRegresar.current)
@@ -112,7 +122,7 @@ export function Maqueta({ levantado, cerca, regresa, sePuede, alSenalar, alTocar
     return () => {
       sigue = false
     }
-  }, [viva, tono, noche])
+  }, [viva, v])
 
   useEffect(() => viva?.quieta(movimiento === 'calma'), [viva, movimiento])
   const id = levantado?.id ?? null
@@ -138,7 +148,8 @@ export function Maqueta({ levantado, cerca, regresa, sePuede, alSenalar, alTocar
   const rotulo = lista ? lugar : levantado && SITIOS[levantado.id]?.rotulo
   return (
     <figure aria-hidden className="cf-escena" data-lista={lista ? '' : undefined} data-cerca={cerca ? '' : undefined} data-regresa={sinImagen ? '' : undefined}>
-      <img src={imagenMaqueta(paleta, tema)} alt="" width={1640} height={1180} draggable={false} />
+      <img src={muestra ? imagenMaqueta(paleta, tema) : imagenMaquetaEnBlanco(paleta, tema)} alt="" width={1640} height={1180} draggable={false} />
+      {!muestra && v && <Pintadas v={v} />}
       {/* Al desmontar la viva, su lienzo ya no sirve para otra: cada versión estrena el suyo. */}
       <canvas
         key={version}

@@ -3,29 +3,25 @@ import * as T from 'three'
 import type { TonoMaqueta } from '~/tokens'
 
 import { avisos, aparatos, apariencia, caja, cocina, datos, insumos, letrero, mostrador, personas, portal, salon, ticket, ventas } from './objetos'
+import { CANTO, pintaCanto, type Rotulos } from './pintado'
 import { GIRO, Taller } from './taller'
 
 // EL RESTAURANTE EN MINIATURA (P01, aprobado el 22-12-2026). El local y sus trece objetos: uno por sección de la
 // configuración. Se viste con lo del negocio: su logo, su nombre, su dirección y los colores de su paleta.
 
-export type Vestido = {
+export type Vestido = Rotulos & {
   noche: boolean
   tono: TonoMaqueta
-  nombre: string
-  direccion: string
   /** Cuántas mesas dice la tablet. */
   mesas: number
-  /** El logo que va en el letrero; sin `soloLogo` lleva el nombre a un lado. */
-  logo: HTMLImageElement | null
-  soloLogo: boolean
-  /** El de una tinta, para el papel. */
-  tinta: HTMLImageElement | null
+  /** Sin nada del negocio escrito: para las imágenes de la versión ligera, que lo pinta encima. */
+  enBlanco?: boolean
 }
 
 const MURO = '#f7efe3'
-const LETRA = 'Geist, sans-serif'
 
-function local(t: Taller, { noche, tono, direccion }: Vestido) {
+function local(t: Taller, v: Vestido) {
+  const { tono } = v
   const piso = t.tela(1024, 720, (c, w, h) => {
     const [n, m] = [14, 10]
     for (let i = 0; i < n; i++)
@@ -37,15 +33,10 @@ function local(t: Taller, { noche, tono, direccion }: Vestido) {
   t.caja(11.2, 0.5, 8, 0.24, '#fffaf2', 0, -0.27, 0)
   t.lamina(10.5, 7.3, t.material('#ffffff', { map: piso, roughness: 0.5, clearcoat: 0.25 }), 0, -0.012, 0.02).rotation.x = -GIRO
 
-  if (direccion) {
-    const placa = t.tela(1400, 110, (c, w, h) => {
-      c.fillStyle = noche ? '#ffe8cf' : '#5a4a3c'
-      c.font = `500 74px ${LETRA}`
-      c.textBaseline = 'middle'
-      c.fillText(direccion, 0, h / 2 + 4, w)
-    })
-    t.lamina(4.6, 0.361, new T.MeshBasicMaterial({ map: placa, transparent: true, toneMapped: false }), -2.75, -0.265, 4.012).receiveShadow = false
-  }
+  const canto = t.tela(...CANTO, (c, w, h) => void (v.enBlanco || pintaCanto(c, w, h, v)))
+  const placa = t.lamina(4.6, 0.361, new T.MeshBasicMaterial({ map: canto, transparent: true, toneMapped: false }), -2.75, -0.265, 4.012)
+  placa.receiveShadow = false
+  placa.name = 'canto'
 
   // El muro del fondo, con el hueco del pase.
   const fondo = new T.Shape([new T.Vector2(-5.4, 0), new T.Vector2(5.4, 0), new T.Vector2(5.4, 3.3)])

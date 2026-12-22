@@ -48,6 +48,8 @@ export const useAjustesPapel = () =>
     return () => void oyentes.delete(o)
   }, ajustesPapel)
 
+/** Todas las listas de una vez: al estrenar el negocio y al deshacerlo. */
+export const ponerFuera = (fuera: AjustesPapel['fuera']) => poner({ fuera })
 const conFuera = (papel: PapelId, lista: readonly RenglonPapel[]) => poner({ fuera: { ...ajustesPapel().fuera, [papel]: lista } })
 export const quitarRenglon = (papel: PapelId, r: RenglonPapel) => conFuera(papel, [...ajustesPapel().fuera[papel].filter((x) => x !== r), r])
 export const ponerRenglon = (papel: PapelId, r: RenglonPapel) => conFuera(papel, ajustesPapel().fuera[papel].filter((x) => x !== r))

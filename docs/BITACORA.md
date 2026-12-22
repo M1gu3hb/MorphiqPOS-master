@@ -2,6 +2,18 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 22 de diciembre de 2026 · P02, «El negocio», construida
+
+- **Lo que se escribe se ve puesto.** Nombre, logo, dirección, teléfono y RFC cambian al momento la fachada, el ticket, la maqueta de la portada y lo que la app dice de dónde está. La meta cambia la de «El día». Se guarda solo, y «Deshacer» sale junto a lo que se tocó.
+- **Un logo, tres fondos.** De una imagen salen el de fondo claro, el del letrero y el de una tinta para el ticket. Se le quita el fondo blanco y sólo se aclara u oscurece lo que se perdería. Tocar uno cambia sólo ése.
+- **El ticket estrena cabeza** con el primer dato propio: logo o nombre, dirección, teléfono y RFC. Antes de eso sale igual que siempre, byte por byte. Lo que después se quite en «Ticket y folios» se queda quitado.
+- **Versión ligera:** la fachada de frente, ya dibujada, con el nombre, el logo y la placa pintados encima. También es la que sale sin tarjeta de video, sin bajar el 3D. La portada ligera ya dice el nombre de cualquier negocio.
+- **Las imágenes salen del mismo código:** `scripts/imagenes-maqueta.mjs` hace la maqueta, la maqueta sin letras y la fachada (42 en total). Las 14 de la portada no cambiaron.
+- **Otra persona del equipo la revisó y encontró diez fallas, ya corregidas y con prueba.** Las que más se notaban: en el teléfono, Enter cerraba la hoja y la volvía a abrir; cambiar sólo el logo del ticket lo imprimía de otro tamaño; borrar el nombre y salir cambiaba el ticket; y si un logo no cabía, ya no se guardaba nada más. La térmica imprimía «?» en nombres como «Crêperie».
+- **Probado aquí:** once tamaños de pantalla, de noche, ligera, sin tarjeta de video, con movimiento reducido y con un nombre de 56 letras; ticket en 80 y 58 mm, térmica, PDF y para compartir.
+- **Todavía no:** lo guardado vive en este aparato hasta que se conecte el motor, y la hora en que cambia el día se guarda, pero aún no mueve ninguna cuenta. Correo, horario y quitar el logo esperan el «va» de `faltantes.jpg`.
+- **Sin comprobar:** un teléfono, una tablet, una impresora y un lector de pantalla de verdad.
+
 ## 22 de diciembre de 2026 · Motor, pieza 5: caja y corte
 
 Fuente: el maestro, `edce1cd4`. Va en `packages/domain/src/caja`. Ninguna pantalla la usa todavía.
@@ -258,7 +270,7 @@ Aprobada por Miguel el 22-12-2026 y construida. Se abre desde el engrane de Conf
 1. El repo se queda público (decisión 4): revisar llaves y datos de clientes en cada pieza antes de subirla.
 2. Hecho: fuera lo que era sólo del laboratorio (portada, rutas, comandos que apuntaban a archivos que no vinieron, su dirección). `/` lleva a `/morphiqpos`. Comprobado: con el mismo cambio de dirección en el laboratorio, la construcción sólo difiere en `index.html`. `api/_lib/lab.js` ya está recortado.
 3. Fase 2: ya se probó cómo empaquetar el motor en Vercel (decisión 6). Sigue `packages/contracts` y `packages/domain`, revisados pieza por pieza.
-4. Primera tanda de imágenes: P00 aprobada y construida el 22-12-2026. El engrane de Configuración sale solo cuando una sección de `src/site/configuracion.ts` tenga su `abrir`. El modo automático ya prende y apaga la cocina y el salón simulados; con el motor, moverá ventas de verdad (Fase 4). Falta: que cada botón diga su nombre al mantener el dedo. P04 (ticket) aprobada y construida el 22-12-2026. Sigue P01 (portada de la configuración).
+4. Primera tanda de imágenes: P00 aprobada y construida el 22-12-2026. El engrane de Configuración sale solo cuando una sección de `src/site/configuracion.ts` tenga su `abrir`. El modo automático ya prende y apaga la cocina y el salón simulados; con el motor, moverá ventas de verdad (Fase 4). Falta: que cada botón diga su nombre al mantener el dedo. P04 (ticket) aprobada y construida el 22-12-2026. P01 (portada) y P02 (el negocio), aprobadas y construidas el 22-12-2026. Esperan su «va»: lo que le falta a P02 y P24 (abrir caja).
 
 ## Para poner a andar el repo en otra computadora
 

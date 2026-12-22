@@ -4,7 +4,6 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { GlassLayer, GlassLens } from '@/components/liquid-glass'
 import { getGlassEngine } from '@/components/liquid-glass/engine'
 import { esNueva, faseDeComanda } from '~/data/cocina'
-import { NEGOCIO } from '~/data/restaurante'
 import { useFondoMedida } from '~/fondo/fondo'
 import { cx, Ico, useMedia, vars } from '~/ui/base'
 import { LogoMorphiq, SIMBOLO_EN_FULL } from '~/ui/logo'
@@ -13,6 +12,7 @@ import { Menu, MenuDisparo, MenuGrupo, MenuGrupoRadio, MenuLista, MenuRadio, Men
 import { esMia } from './cocina-avisa'
 import { BotonTema, Configuracion, Engrane, Quien } from './herramientas'
 import { conUnaSolaParada, plegarLateral, useNav } from './nav'
+import { useSucursal } from './negocio-vivo'
 import { BotonPantallaCompleta } from './pantalla-completa'
 import { usePersona } from './persona'
 import { useAnimacion, useEfectivo, usePrefs } from './prefs'
@@ -83,6 +83,7 @@ export function Navegacion() {
   const conLente = useAnimacion('indicador') && barra !== 'cristal' && motor
   const persona = usePersona()
   const pendientes = usePendientes()
+  const sucursal = useSucursal()
 
   // Cada quien ve las pantallas de su rol, en el orden del turno y por grupo (routes.ts).
   const grupos = useMemo(() => {
@@ -163,7 +164,7 @@ export function Navegacion() {
           </Enlace>
           {!plegada && (
             <span className="a-etiqueta a-nav-lugar" data-viaja="lugar" translate="no">
-              {NEGOCIO.sucursal}
+              {sucursal}
             </span>
           )}
           <button type="button" className="a-redondo a-nav-pliega" aria-label={plegada ? 'Abrir la barra con nombres' : 'Plegar la barra a íconos'} aria-expanded={!plegada} onClick={() => plegarLateral(!plegada)}>

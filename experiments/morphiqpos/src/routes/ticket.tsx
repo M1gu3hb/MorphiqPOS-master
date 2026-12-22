@@ -117,7 +117,7 @@ export default function Ticket() {
   const folio = numeroDeFolio(turno)
   const corte = numeroDeCorte(turno)
   const fuera = ajustes.fuera[papel]
-  const todas = useMemo(() => muestra(papel, folio, corte, true), [papel, folio, corte, ajustes.mensaje])
+  const todas = useMemo(() => muestra(papel, folio, corte, true), [papel, folio, corte, ajustes])
   const tiras = [...new Set(todas.flatMap((p) => (p.clave && fuera.includes(p.clave) ? [p.clave] : [])))]
 
   const conTeclado = () => !!document.activeElement?.matches(':focus-visible')

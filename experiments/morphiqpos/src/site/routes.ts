@@ -125,6 +125,16 @@ export const RUTAS = {
     roles: ['duena'],
     carga: () => import('~/routes/configuracion'),
   },
+  'el-negocio': {
+    titulo: 'El negocio',
+    corto: 'El negocio',
+    resumen: 'Tu nombre, tu logo y tu dirección, ya puestos en el local y en el ticket.',
+    paleta: 'electrico',
+    icono: Store01Icon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => import('~/routes/el-negocio'),
+  },
   ticket: {
     titulo: 'Ticket y folios',
     corto: 'Ticket',

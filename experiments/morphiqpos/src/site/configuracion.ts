@@ -1,4 +1,4 @@
-import { CashierIcon, IdentityCardIcon, Invoice03Icon, KitchenUtensilsIcon, PaintBucketIcon, QrCodeIcon, ReceiptDollarIcon, Table01Icon, VolumeHighIcon } from '@hugeicons/core-free-icons'
+import { CashierIcon, IdentityCardIcon, Invoice03Icon, KitchenUtensilsIcon, PaintBucketIcon, QrCodeIcon, ReceiptDollarIcon, Store01Icon, Table01Icon, VolumeHighIcon } from '@hugeicons/core-free-icons'
 
 import type { Rol } from '~/data/personal'
 
@@ -25,6 +25,7 @@ export type Seccion = {
 }
 
 export const SECCIONES: readonly Seccion[] = [
+  { id: 'negocio', nombre: 'El negocio', icono: Store01Icon, pantalla: 'el-negocio', abrir: () => navegar('el-negocio') },
   { id: 'salon', nombre: 'Zonas y mesas', icono: Table01Icon, de: 'mesas' },
   { id: 'cocina', nombre: 'Estaciones y tiempos', icono: KitchenUtensilsIcon, de: 'cocina' },
   { id: 'cobro', nombre: 'Propina y descuentos', icono: ReceiptDollarIcon, de: 'cobrar' },

@@ -1,0 +1,426 @@
+/* Abrir caja (boceto de P24): a la izquierda, una sola respuesta enorme; a la derecha, el mostrador con sus cajones. */
+.ac {
+  position: relative;
+  display: grid;
+  grid-template-columns: 430px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: calc(100dvh - 41px);
+  min-height: 640px;
+  margin-bottom: -81px;
+}
+.ac-mostrador {
+  position: absolute;
+  --sangra: 190px;
+  --corre: 34px;
+  inset: -31px -35px -14px 150px;
+}
+.ac-mostrador canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.2s linear;
+}
+.ac-mostrador canvas[data-lista] {
+  opacity: 1;
+}
+.ac-frente,
+.ac-frente > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.ac-frente text {
+  font-family: Geist, sans-serif;
+}
+.ac-cabeza {
+  grid-area: 1 / 1;
+  padding-top: 32px;
+  z-index: 2;
+}
+.ac-cabeza h1 {
+  font-size: 1.75rem;
+  font-weight: 300;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.ac-dice {
+  grid-area: 2 / 1;
+  align-self: center;
+  z-index: 2;
+}
+.ac-antes {
+  font-size: 1.1875rem;
+  letter-spacing: -0.01em;
+}
+.ac-cifra,
+.ac-palabra {
+  font-size: 9rem !important;
+  font-weight: 200;
+  line-height: 1.04;
+  letter-spacing: -0.06em;
+  white-space: nowrap;
+}
+.ac-palabra {
+  margin-left: -0.05em;
+}
+.ac-cifra > [aria-hidden]:first-child {
+  padding-top: 0.36em;
+  font-size: 0.34em;
+}
+.ac-grande[data-larga] .ac-cifra {
+  font-size: 6.1rem !important;
+}
+/* Con una sola caja no hay lista: la respuesta se queda a la misma altura. */
+.ac[data-sola] .ac-dice {
+  align-self: start;
+  margin-top: 104px;
+}
+.ac-despues {
+  max-width: 25rem;
+  margin-top: 10px;
+  font-size: 1.0625rem;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.ac-despues > span {
+  display: block;
+}
+.ac-deshacer {
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ac-pie {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 22px;
+}
+.ac-pie > .a-boton:first-of-type {
+  min-width: 13.5rem;
+}
+.ac-fallo {
+  flex-basis: 100%;
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+/* Cargando: la silueta de lo que viene, sin letras ni números inventados. */
+.ac[data-estado='cargando'] canvas {
+  filter: grayscale(1) brightness(1.35) contrast(0.55);
+  opacity: 0.6;
+}
+.ac[data-estado='cargando'] :is(.ac-pie, .ac-lista svg) {
+  visibility: hidden;
+}
+.ac[data-estado='cargando'] :is(.ac-antes, .ac-grande, .ac-grande *, .ac-lista strong, .ac-lista button > span) {
+  color: transparent !important;
+}
+.ac[data-estado='cargando'] :is(.ac-antes, .ac-grande, .ac-lista strong, .ac-lista button > span) {
+  justify-self: start;
+  width: fit-content;
+  border-radius: 10px;
+  background: rgb(var(--a-sombra) / 0.09);
+  line-height: 1.1;
+}
+.ac[data-estado='cargando'] .ac-grande {
+  margin-top: 12px;
+  border-radius: 28px;
+}
+.ac[data-estado='cargando'] .ac-cajita {
+  background: rgb(var(--a-sombra) / 0.16);
+}
+.ac-lista-hueco {
+  grid-area: 3 / 1;
+  z-index: 2;
+}
+.ac-lista {
+  padding: 8px;
+  border-radius: 28px;
+}
+.ac-lista button {
+  display: grid;
+  grid-template-columns: 30px minmax(4.5rem, 1fr) fit-content(58%) 16px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 0 14px;
+  border-radius: 20px;
+  text-align: left;
+}
+.ac-lista button[aria-pressed='true'] {
+  background: var(--a-cristal-fuerte);
+}
+.ac-lista strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+.ac-lista button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 0.9375rem;
+  color: var(--a-tinta-suave);
+}
+.ac-quien b,
+.ac-quien small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--a-tinta);
+}
+.ac-quien small {
+  font-size: 0.8125rem;
+  color: var(--a-tinta-suave);
+}
+.ac-lista svg {
+  color: var(--a-tinta-suave);
+}
+.ac-cajita {
+  position: relative;
+  width: 30px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--caja);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 -2px 0 rgb(0 0 0 / 0.14);
+}
+.ac-cajita::after {
+  content: '';
+  position: absolute;
+  inset: 6px 12px 7px 5px;
+  border-radius: 2px;
+  background: #fbf3e6;
+}
+.ac-teclado {
+  padding: 16px;
+  border-radius: 28px;
+}
+
+/* La versión ligera: el mostrador ya dibujado, más angosto y sin meterse debajo de las letras. */
+.ac[data-version='ligera'] .ac-mostrador {
+  inset: 0 -10px 0 440px;
+}
+
+/* La terminal del mostrador y la tablet acostada: lo mismo, más apretado. */
+@media (min-width: 1024px) and (orientation: landscape) and (max-width: 1279px), (min-width: 1024px) and (max-height: 800px) {
+  .ac {
+    grid-template-columns: 384px minmax(0, 1fr);
+    min-height: 600px;
+  }
+  .ac-mostrador {
+    --sangra: 170px;
+    --corre: 20px;
+    inset-inline: 150px -35px;
+  }
+  .ac[data-version='ligera'] .ac-mostrador {
+    inset-inline: 392px -10px;
+  }
+  .ac-cabeza {
+    padding-top: 14px;
+  }
+  .ac-cifra,
+  .ac-palabra {
+    font-size: 7.5rem !important;
+  }
+  .ac-despues {
+    max-width: 21rem;
+    font-size: 1rem;
+  }
+  .ac-pie {
+    margin-top: 16px;
+  }
+  .ac-pie > .a-boton:first-of-type {
+    min-width: 11.5rem;
+  }
+  .ac-lista button {
+    min-height: 54px;
+  }
+  .ac-grande[data-larga] .ac-cifra {
+    font-size: 5.2rem !important;
+  }
+}
+@media (min-width: 1024px) and (orientation: landscape) and (max-width: 1120px) {
+  .ac {
+    grid-template-columns: 350px minmax(0, 1fr);
+  }
+  .ac-mostrador {
+    --sangra: 130px;
+    --corre: 6px;
+    inset-inline: 190px -35px;
+  }
+  .ac[data-version='ligera'] .ac-mostrador {
+    inset-inline: 356px -14px;
+  }
+  .ac-cifra,
+  .ac-palabra {
+    font-size: 6.75rem !important;
+  }
+}
+
+/* La tablet de pie: el mostrador arriba, la respuesta y las cajas lado a lado. */
+@media (min-width: 700px) and (max-width: 1023px), (min-width: 700px) and (orientation: portrait) {
+  .ac {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    grid-template-rows: auto 540px auto;
+    gap: 0 28px;
+    height: auto;
+    min-height: 0;
+    margin-bottom: 0;
+  }
+  .ac-mostrador,
+  .ac[data-version='ligera'] .ac-mostrador {
+    --sangra: 0px;
+    --corre: 0px;
+    position: relative;
+    grid-area: 2 / 1 / 3 / -1;
+    inset: auto;
+    margin: -60px -24px 0;
+  }
+  .ac[data-version='ligera'] .ac-mostrador {
+    margin: -20px 0 10px;
+  }
+  .ac-frente {
+    inset: -90px 0;
+    height: auto;
+  }
+  .ac-cabeza {
+    padding-top: 10px;
+  }
+  .ac-cabeza h1 {
+    font-size: 2.3rem;
+  }
+  .ac-dice {
+    grid-area: 3 / 1;
+    align-self: start;
+  }
+  .ac-cifra,
+  .ac-palabra {
+    font-size: 7.5rem !important;
+  }
+  .ac-lista-hueco {
+    grid-area: 3 / 2;
+    align-self: start;
+  }
+}
+
+/* El teléfono: el mostrador, la respuesta y debajo las demás cajas. */
+@media (max-width: 699px) {
+  .ac {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+    margin-bottom: 0;
+  }
+  .ac-cabeza {
+    order: -2;
+    padding-top: 4px;
+  }
+  .ac-cabeza h1 {
+    font-size: 1.75rem;
+  }
+  .ac-mostrador,
+  .ac[data-version='ligera'] .ac-mostrador {
+    --sangra: 0px;
+    --corre: 0px;
+    position: relative;
+    --corre: 8px;
+    order: -1;
+    inset: auto;
+    height: 316px;
+    margin: -40px -16px 0;
+  }
+  .ac[data-version='ligera'] .ac-mostrador {
+    height: 262px;
+    margin: 0 -14px;
+  }
+  .ac-frente {
+    inset: -62px 0 -72px;
+    height: auto;
+  }
+  .ac-dice {
+    align-self: stretch;
+    margin-top: -8px;
+  }
+  .ac-antes {
+    font-size: 1.0625rem;
+  }
+  .ac-cifra,
+  .ac-palabra {
+    font-size: 5.75rem !important;
+  }
+  .ac-despues {
+    margin-top: 6px;
+    font-size: 1rem;
+  }
+  .ac-pie {
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .ac-pie > .a-boton {
+    flex: 1 1 auto;
+  }
+  .ac-pie > .a-boton:first-of-type {
+    min-width: 12rem;
+  }
+  .ac-lista-hueco {
+    margin-top: 22px;
+  }
+  .ac-grande[data-larga] .ac-cifra {
+    font-size: 4.7rem !important;
+  }
+  .ac[data-sola] .ac-dice {
+    margin-top: 10px;
+  }
+  /* Otra cantidad: el teclado sube desde abajo y el mostrador le hace lugar. */
+  .ac[data-teclado] .ac-mostrador {
+    height: 206px;
+    margin-top: -30px;
+  }
+  .ac[data-teclado] .ac-lista-hueco {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 60;
+    margin: 0;
+  }
+  .ac[data-teclado] .ac-teclado {
+    padding: 12px 16px 24px;
+    border-radius: 30px 30px 0 0;
+    background: var(--a-solido);
+  }
+  .ac[data-teclado] .ac-teclado button {
+    height: 50px;
+  }
+}
+@media (max-width: 359px) {
+  .ac-mostrador,
+  .ac[data-version='ligera'] .ac-mostrador {
+    height: 230px;
+  }
+  .ac-cifra,
+  .ac-palabra {
+    font-size: 4.75rem !important;
+  }
+  .ac-grande[data-larga] .ac-cifra {
+    font-size: 3.8rem !important;
+  }
+  .ac .a-segmentado button {
+    padding-inline: 11px;
+  }
+  .ac-quien,
+  .ac-quien b {
+    font-size: 0.8125rem;
+  }
+}
