@@ -105,8 +105,12 @@ export const imagenVentas = (corte: 'larga' | 'corta', tema: Tema) => `/morphiqp
 export const TEMAS: Record<Tema, Record<string, string>> = {
   light: {
     tinta: '#15161c',
-    'tinta-suave': '#4b4f5e',
-    'tinta-tenue': '#4e515c',
+    // Los textos chicos: se leen a más de 4.5:1 también sobre las manchas más vivas de cada paleta.
+    'tinta-suave': '#2b2e3a',
+    'tinta-tenue': '#2b2e3a',
+    // La entrada con PIN conserva las suyas: esa pantalla no cambia.
+    'puerta-suave': '#4b4f5e',
+    'puerta-tenue': '#4e515c',
     // Cristal lechoso: relleno translúcido, filo interior claro y brillo arriba (la luz viene de arriba).
     cristal: 'rgb(255 255 255 / 0.6)',
     'cristal-fuerte': 'rgb(255 255 255 / 0.82)',
@@ -138,6 +142,8 @@ export const TEMAS: Record<Tema, Record<string, string>> = {
     tinta: '#f8f0e8',
     'tinta-suave': '#c2b3a7',
     'tinta-tenue': '#bfb5ac',
+    'puerta-suave': '#c2b3a7',
+    'puerta-tenue': '#bfb5ac',
     // Cristal ahumado.
     cristal: 'rgb(46 36 30 / 0.56)',
     'cristal-fuerte': 'rgb(40 31 26 / 0.84)',

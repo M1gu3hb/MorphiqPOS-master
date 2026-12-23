@@ -2,6 +2,16 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 23 de diciembre de 2026 · Textos chicos más oscuros
+
+De día, las letras chicas de todo el punto de venta pasan a un gris más oscuro. De noche no cambia nada.
+
+- **La entrada con PIN conserva su gris:** se comparó pieza por pieza, de día y de noche, y es la misma.
+- El portal del cliente usa sus propias tintas y tampoco cambia.
+
+- Pruebas: 591 de pantalla y 912 del motor, tipos en 0. Medido en pantalla en las seis paletas, computadora y teléfono: de 564 textos chicos, los que quedaban abajo de 4.5:1 pasan de 179 a 8.
+- **Falta:** esos ocho son las pestañas de arriba a la derecha («Salón, Terraza, Barra» en Mesas y «Ayer» en Día) con las paletas Uva y Eléctrico. Ahí el fondo es muy vivo y no lo arregla ningún gris: hay que aclarar el riel de las pestañas.
+
 ## 23 de diciembre de 2026 · El reloj de las reservas
 
 En **Mesas → Reservar**, la hora se elige girando un reloj de ruleta. Antes eran cinco botones con horas fijas.

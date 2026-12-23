@@ -47,6 +47,11 @@
 .a-puerta {
   /* El aire entre piezas sale del alto de la ventana: cabe en un teléfono bajo sin desplazarse. */
   --g: clamp(12px, 2.9vh, 30px);
+  /* Sus letras chicas conservan su gris, también dentro del teclado de cristal (partes/materiales.css). */
+  --a-tinta-suave: var(--a-puerta-suave);
+  --a-tinta-tenue: var(--a-puerta-tenue);
+  --a-mat-tinta-suave-base: var(--a-puerta-suave);
+  --a-mat-tinta-tenue-base: var(--a-puerta-tenue);
   position: fixed;
   inset: 0;
   z-index: 60;
