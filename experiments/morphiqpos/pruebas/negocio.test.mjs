@@ -54,7 +54,7 @@ test('hasta la primera coma es la calle; lo demás, la zona', () => {
 test('lo guardado que no sirve vuelve a lo de fábrica', () => {
   const n = m.leerNegocio({ nombre: '   ', domicilio: 7, metaDia: 1.5, cambioDia: 99, propio: 'sí' }, { claro: 'https://otro.sitio/logo.png' })
   assert.deepEqual(n, { ...m.NEGOCIO_DE_FABRICA, cambioDia: 9 })
-  assert.equal(m.leerNegocio({ metaDia: 90_000_000 }).metaDia, m.META.max)
+  assert.equal(m.leerNegocio({ metaDia: 90_000_000_000 }).metaDia, m.META.max)
 })
 test('sólo se aceptan logos que viajan dentro', () => {
   const bueno = { claro: 'data:image/webp;base64,AAAA', oscuro: 'data:image/png;base64,AAAA', tinta: 'data:image/png;base64,AAAA', forma: 2, formaTinta: 1, seLee: false }

@@ -2,6 +2,17 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 23 de diciembre de 2026 · La meta del día, sin límite
+
+La barra de la meta, en **El negocio**, ya no se topa en $100,000. Es una regla que se desliza bajo una marca fija y no se acaba.
+
+- Despacio va de $500 en $500. Con prisa se aleja y cada raya vale más. Tocando la cifra se escribe exacta, hasta ocho cifras.
+- Lo más bajo deslizando es $500. Un alfiler marca lo que se vendió ayer.
+- Es una pieza nueva de la Vitrina, «Regla sin fin». Con calma o en la ligera se queda donde la deja el dedo.
+
+- Pruebas: 551 de pantalla y 912 del motor, tipos en 0. En navegador: computadora, terminales, tableta, 390, 360 y 320, noche y ligera, con metas de $5,000, $250,000 y $2,000,000, también en el medidor de Día.
+- **Falta:** un aparato de verdad, lector de pantalla y otros navegadores. En Día, con la meta ya cumplida, el texto de abajo todavía dice que va a llegar.
+
 ## 23 de diciembre de 2026 · P03, Ventas y cobro
 
 Cómo se cobra, visto en una cuenta de $100: propina, descuentos, quién cobra y el IVA. Se abre en Configuración → Ventas y cobro.

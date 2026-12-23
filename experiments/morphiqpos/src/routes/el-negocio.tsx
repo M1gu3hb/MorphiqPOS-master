@@ -10,11 +10,11 @@ import { usePrefs } from '~/site/prefs'
 import { Enlace } from '~/site/router'
 import { TONOS_MAQUETA } from '~/tokens'
 import { Ico, useMedia } from '~/ui/base'
-import { Cifra } from '~/ui/cifra'
 import { Boton } from '~/ui/controles'
 import { CAMPO, Deslizador } from '~/ui/entradas'
 import { Fachada } from '~/ui/fachada'
 import { cabezaDeMuestra } from '~/ui/papeles'
+import { ReglaSinFin } from '~/ui/regla-sin-fin'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
 import { PapelImpreso } from '~/ui/ticket'
 
@@ -267,11 +267,16 @@ export default function ElNegocio() {
     <>
       <div className="ng-meta" data-de="metaDia">
         <span className="ng-rotulo">Meta del día</span>
-        <div className="ng-fila">
-          <Cifra className="ng-cifra" valor={enPesos(n.metaDia)} prefijo="$" />
-        </div>
-        <Deslizador valor={n.metaDia} alCambiar={(v) => cambia('metaDia', { metaDia: v })} min={META.min} max={META.max} paso={META.paso} etiqueta="Meta del día" texto={pesos(enPesos(n.metaDia))} />
-        <p>Ayer vendiste {pesos(DIAS.ayer.venta)}</p>
+        <ReglaSinFin
+          className="ng-fila ng-cifra"
+          nombre="metaDia"
+          etiqueta="Meta del día"
+          valor={enPesos(n.metaDia)}
+          alCambiar={(v) => cambia('metaDia', { metaDia: v * 100 })}
+          paso={enPesos(META.paso)}
+          marca={DIAS.ayer.venta}
+        />
+        <p className="a-sinfin-ayer">Ayer vendiste {pesos(DIAS.ayer.venta)}</p>
         {guardado('metaDia') || noGuardado('metaDia')}
       </div>
       <div

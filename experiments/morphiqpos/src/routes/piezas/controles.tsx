@@ -19,6 +19,7 @@ import { Suelta, Tarjeta } from '~/ui/tarjeta'
 import type { EstiloEstados } from '~/site/prefs'
 
 import { Estado, Seccion } from './marco'
+import { PiezaReglaSinFin } from './regla-sin-fin'
 
 // Las piezas de control de la librería (Componentes): estados, píldoras, botones, segmentado, contador, interruptor,
 // deslizadores, perillas, dial, progreso, línea de tiempo, fecha y teclado, cada una con sus estados (normal, encima,
@@ -756,6 +757,8 @@ export function PiezasControles({ i }: { i: number }) {
       <Seccion i={i + 26} titulo="Línea de tiempo" nota="Una regla de horas que se arrastra bajo una aguja fija y cae en cuartos de hora al soltar. Es un slider: flechas de 15 en 15 minutos, Re Pág y Av Pág de hora en hora.">
         <Tiempos i={i + 27} />
       </Seccion>
+
+      <PiezaReglaSinFin i={i + 28} />
 
       <Seccion i={i + 28} titulo="Selector de fecha" nota="El mes en rejilla de seis semanas, la fecha elegida en una píldora que viaja con resorte y flechas para cambiar de mes. Se maneja entero con teclado.">
         <Fechas i={i + 29} />

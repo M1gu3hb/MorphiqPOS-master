@@ -1,0 +1,162 @@
+/* La regla sin fin (ui/regla-sin-fin.tsx): las barras del deslizador de siempre, pero que no se acaban. Pasan bajo la marca y
+   se pierden hacia los dos lados. Lo que va cuadro a cuadro (lugar, alto y qué tanto se ve) lo pone la pieza. */
+.a-sinfin {
+  position: relative;
+  height: 4.5rem;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  border-radius: var(--a-r-chico);
+  -webkit-tap-highlight-color: transparent;
+}
+.a-sinfin[data-en-mano] {
+  cursor: grabbing;
+}
+.a-sinfin:focus-visible {
+  outline: 2px solid var(--a-anillo);
+  outline-offset: 6px;
+}
+.a-sinfin-cinta {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.7) 13%, #000 28%, #000 72%, rgb(0 0 0 / 0.7) 87%, transparent);
+  mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.7) 13%, #000 28%, #000 72%, rgb(0 0 0 / 0.7) 87%, transparent);
+}
+.a-sinfin-cinta > div {
+  position: absolute;
+  inset: 0 auto auto 50%;
+}
+.a-sinfin-cinta > div:first-child {
+  inset: auto auto 0 50%;
+  height: var(--sinfin-barras, 38px);
+}
+.a-sinfin-cinta i {
+  position: absolute;
+  bottom: 0;
+  left: -1.5px;
+  width: 3px;
+  height: 100%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--a-tinta) 22%, transparent);
+  transform-origin: 50% 100%;
+  opacity: 0;
+}
+.a-sinfin-cinta i[data-llena] {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--a-tinta) 78%, white), var(--a-tinta));
+}
+.a-sinfin-cinta span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--a-tinta-suave);
+  opacity: 0;
+}
+/* El alfiler de ayer: la misma bolita va junto a su texto. */
+.a-sinfin-cinta b {
+  position: absolute;
+  width: 1.5px;
+  background: var(--a-tinta-suave);
+  bottom: 0;
+  left: calc(50% - 0.75px);
+  height: calc(var(--sinfin-barras, 38px) + 3px);
+}
+.a-sinfin-cinta b::before,
+.a-sinfin-ayer::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--a-tinta-suave);
+  border-radius: 50%;
+  background: var(--a-solido);
+}
+.a-sinfin-cinta b::before {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  margin-left: -4px;
+}
+.a-sinfin-ayer::before {
+  display: inline-block;
+  margin-right: 6px;
+}
+.a-sinfin-marca {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 6px;
+  height: calc(var(--sinfin-barras, 38px) + 6px);
+  margin-left: -3px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--a-acento) 80%, white), var(--a-acento));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    inset 0 0 0 1px rgb(0 0 0 / 0.1),
+    0 4px 12px -2px color-mix(in srgb, var(--a-acento) 60%, transparent);
+  pointer-events: none;
+  transition: scale 160ms var(--ease-out);
+}
+.a-sinfin[data-en-mano] .a-sinfin-marca {
+  scale: 1.35 1.04;
+}
+[data-movimiento='calma'] .a-sinfin-marca {
+  transition: none;
+}
+.a-sinfin[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* ── La cifra: se lee como siempre; al tocarla se escribe ahí mismo ── */
+/* (La entrada de la tarjeta es una sola vez: al pasar de leerla a escribirla no vuelve a llegar.) */
+.a-sinfin-cifra[data-tocada] .a-cifra {
+  animation: none !important;
+}
+.a-sinfin-cifra > button {
+  display: block;
+  margin: -6px -10px;
+  padding: 6px 10px;
+  border-radius: var(--a-r-chico);
+  text-align: left;
+  cursor: text;
+  transition: background-color 160ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-sinfin-cifra > button:not(:disabled):hover {
+    background: var(--a-cristal-hundido);
+  }
+}
+.a-sinfin-cifra > label {
+  display: flex;
+  align-items: baseline;
+  margin: -6px -10px;
+  padding: 6px 10px;
+  border-radius: var(--a-r-chico);
+  background: var(--a-cristal-hundido);
+  box-shadow: inset 0 0 0 1.5px var(--a-anillo);
+}
+.a-sinfin-cifra > label > span {
+  align-self: flex-start;
+  margin-right: 0.08em;
+  padding-top: 0.3em;
+  font-size: 0.42em;
+  font-weight: 400;
+  color: var(--a-tinta-suave);
+}
+.a-sinfin-cifra input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  height: 0.95em;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  background: none;
+  caret-color: var(--a-acento);
+}

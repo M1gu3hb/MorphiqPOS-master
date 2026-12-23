@@ -310,8 +310,20 @@
   letter-spacing: -0.045em;
   font-variant-numeric: tabular-nums;
 }
-.ng .a-deslizador {
+.ng .a-deslizador,
+.ng .a-sinfin {
   align-self: end;
+}
+.ng .a-sinfin {
+  --sinfin-barras: 48px;
+  height: 5.25rem;
+}
+/* Desde un millón la cifra se hace más chica para caber en su columna. */
+.ng-cifra[data-largo='7'] {
+  font-size: 2.1rem;
+}
+.ng-cifra[data-largo='8'] {
+  font-size: 1.85rem;
 }
 .ng .a-deslizador-barras {
   height: 38px;
@@ -325,7 +337,8 @@
   color: var(--a-tinta-suave);
   text-wrap: balance;
 }
-.ng-hora .ng-cifra {
+.ng-hora .ng-cifra,
+.ng-meta .ng-cifra {
   position: relative;
   top: 7px;
 }
@@ -428,10 +441,25 @@
     grid-template: 20px 38px auto / auto minmax(0, 1fr);
     column-gap: 18px;
   }
-  .ng-meta > .ng-guardado {
-    inset: 0 0 auto auto;
+  /* La regla toma también el alto del rótulo: sus números van arriba, y «Guardado» a la derecha de lo de ayer. */
+  .ng .a-sinfin {
+    --sinfin-barras: 34px;
+    grid-area: 1 / 2 / 3 / 3;
+    height: 58px;
   }
-  .ng-meta > :is(.ng-rotulo, p),
+  .ng-meta > .ng-guardado {
+    inset: auto 0 0 auto;
+    font-size: 0.75rem;
+  }
+  .ng-meta > .ng-rotulo {
+    grid-area: 1 / 1;
+  }
+  .ng-meta > .ng-cifra {
+    grid-area: 2 / 1;
+  }
+  .ng-meta > p {
+    grid-area: 3 / 1 / 4 / -1;
+  }
   .ng-hora > :is(.ng-rotulo, p) {
     grid-column: 1 / -1;
   }
@@ -442,7 +470,8 @@
     white-space: nowrap;
     font-size: 0.75rem;
   }
-  .ng-cifra {
+  .ng-cifra,
+  .ng-cifra[data-largo='7'] {
     font-size: 2rem;
   }
   .ng .a-deslizador-barras {
@@ -502,6 +531,9 @@
   .ng-fondos {
     grid-template-columns: none;
     grid-template-rows: repeat(3, 1fr);
+  }
+  .ng .a-sinfin {
+    margin-top: 12px;
   }
   .ng-fondos[data-ancho] button {
     height: auto;
@@ -664,7 +696,8 @@
     padding-bottom: 12px;
     font-size: 0.875rem;
   }
-  .ng-cifra {
+  .ng-cifra,
+  .ng-cifra[data-largo] {
     font-size: 3rem;
   }
   .ng .a-deslizador {
@@ -672,6 +705,9 @@
   }
   .ng .a-deslizador-barras {
     height: 48px;
+  }
+  .ng .a-sinfin {
+    margin-top: 8px;
   }
 
   /* Escribiendo: la hoja sube con el teclado del teléfono debajo. */

@@ -45,7 +45,7 @@ export type Negocio = Readonly<{
 export type TextoNegocio = 'nombre' | 'telefono' | 'domicilio' | 'rfc' | 'correo' | 'horario'
 
 export const LARGO: Readonly<Record<TextoNegocio, number>> = { nombre: 60, telefono: 24, domicilio: 90, rfc: 13, correo: 60, horario: 24 }
-export const META = { min: 3_000_000, max: 10_000_000, paso: 500_000 } as const
+export const META = { min: 100, max: 9_999_999_900, paso: 50_000 } as const
 export const CAMBIO_DIA = { min: 0, max: 9 } as const
 
 /** El restaurante de muestra. Abre con foto; un negocio de verdad empieza sin ella y la enciende cuando tenga las suyas. */
