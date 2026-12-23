@@ -1,0 +1,490 @@
+/* P05 · Cajas: la misma forma que «Abrir caja». Aquí, sólo lo que se suma. */
+.cj {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.cj-cabeza {
+  grid-area: 1 / 1;
+  padding-top: 32px;
+  z-index: 3;
+}
+.cj-cabeza h1 {
+  width: fit-content;
+  margin: 6px 0 18px;
+  outline-offset: 4px;
+  font-size: clamp(2rem, 4.2vw, 3.6rem);
+  font-weight: 300;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+}
+.cj .ac-cifra {
+  font-size: 8.25rem !important;
+}
+.cj .ac-palabra {
+  --cabe: 52rem;
+  --talla: 5.8rem;
+}
+.cj .ac-grande[data-larga] .ac-cifra {
+  font-size: 5.9rem !important;
+}
+/* En retiros la cifra queda a la altura de la mesa: más chica, para no pisarla. */
+@media (min-width: 1200px) and (min-height: 801px) {
+  .cj[data-parte='retiros'] .ac-cifra {
+    font-size: 7.25rem !important;
+  }
+}
+.cj .ac-pie {
+  margin-top: 16px;
+}
+.cj .ac-nota {
+  margin-top: 12px;
+  font-size: 0.9375rem;
+}
+.cj .ac-nota .ac-enlace {
+  margin-left: 8px;
+}
+.cj-desliza {
+  width: 290px;
+}
+/* Sin signo adelante, la primera es la cifra; el de porciento va chico y arriba, como el de pesos. */
+.cj[data-parte='corte'] .ac-cifra > [aria-hidden]:first-child {
+  padding-top: 0;
+  font-size: 1em;
+}
+.cj[data-parte='corte'] .ac-cifra > [aria-hidden]:last-child {
+  align-self: flex-start;
+  margin-left: 0.16em;
+  padding-top: 0.36em;
+  font-size: 0.34em;
+}
+.cj-abajo {
+  align-self: end;
+}
+/* El líquido de los selectores se sale de la tarjeta por abajo: que no alargue la página. */
+.cj-abajo:has(.cj-reglas) {
+  overflow: clip;
+  overflow-clip-margin: 14px;
+}
+
+/* La cifra no se mueve al elegir otra caja: sólo crece la lista, hacia arriba. */
+@media (min-width: 1024px) and (orientation: landscape) {
+  .cj[data-parte='abrir'] .ac-dice {
+    align-self: start;
+    margin-top: 32px;
+  }
+}
+
+/* La ligera del candado y los tarros, de frente: cabe entera en su hueco. */
+.cj .ac-mostrador canvas.ac-frente {
+  --sangra: 0px;
+  --corre: 0px;
+}
+
+/* ── Las cajas ── */
+.cj-pies {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+.cj-pies > .a-boton {
+  min-width: 13.5rem;
+}
+.cj-mas {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 10px 0 14px;
+  border-radius: 16px;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.cj-tope {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding-left: 14px;
+  font-size: 1.0625rem;
+  color: var(--a-tinta-suave);
+}
+.cj-lista {
+  padding: 8px;
+  border-radius: 28px;
+}
+.cj-lista ul {
+  max-height: 336px;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  border-radius: 20px;
+}
+.cj-lista li {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  min-height: 48px;
+  border-radius: 18px;
+}
+.cj-lista li[data-elegida] {
+  background: var(--a-cristal-fuerte);
+}
+.cj-lista li[data-arrastra] {
+  z-index: 2;
+  background: var(--a-solido);
+  box-shadow: 0 1px 2px rgb(var(--a-sombra) / 0.16), 0 16px 30px -10px rgb(var(--a-sombra) / 0.42);
+}
+.cj-fila {
+  grid-column: 1 / 4;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 6px 0 14px;
+  border-radius: 18px;
+  text-align: left;
+}
+.cj-todas .cj-fila {
+  grid-column: 1 / -1;
+  padding-right: 48px;
+}
+.cj-fila strong,
+.cj-nombre {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+.cj-fila > span {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--a-tinta-suave);
+}
+.cj-tiras {
+  display: flex;
+  gap: 1.5px;
+  width: 30px;
+  height: 20px;
+  overflow: hidden;
+  border-radius: 5px;
+}
+.cj-tiras b {
+  flex: 1;
+}
+.cj-suya {
+  display: grid;
+  place-items: center;
+  height: 48px;
+  padding: 0 6px 0 14px;
+}
+.cj-nombre {
+  width: 100%;
+  height: 36px;
+  padding: 0 6px;
+  border-radius: 10px;
+  outline: 0;
+  background: transparent;
+}
+.cj-nombre:focus {
+  box-shadow: inset 0 0 0 1.5px var(--a-anillo);
+}
+.cj-nombre[aria-invalid='true'] {
+  color: var(--a-mal-texto);
+  box-shadow: inset 0 0 0 1.5px var(--a-mal);
+  animation: cj-tiembla 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+@keyframes cj-tiembla {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+.cj-quitar,
+.cj-asa {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 44px;
+  border-radius: 14px;
+  color: var(--a-tinta-suave);
+}
+.cj-quitar {
+  color: var(--a-tinta);
+}
+.cj-asa {
+  cursor: grab;
+  touch-action: none;
+}
+.cj-lista small {
+  grid-column: 1 / -1;
+  padding: 0 14px 11px 56px;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  color: var(--a-mal-texto);
+  text-wrap: balance;
+}
+.cj-lista .cj-quitada {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 16px 0 56px;
+  font-size: 0.9375rem;
+  color: var(--a-tinta-suave);
+}
+.cj-quitada .ac-enlace {
+  color: var(--a-tinta);
+}
+.cj-colores {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 10px 8px;
+}
+.cj-colores button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 40px;
+  border-radius: 12px;
+}
+.cj-colores button::before {
+  content: '';
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: var(--caja);
+}
+.cj-colores button[aria-checked='true']::before {
+  box-shadow: 0 0 0 2.5px var(--a-solido), 0 0 0 4.5px var(--a-tinta);
+}
+
+/* ── Lo demás de retiros y del corte ── */
+.cj-reglas {
+  display: grid;
+  padding: 8px 12px 8px 22px;
+  border-radius: 28px;
+}
+.cj-reglas > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 62px;
+  font-size: 1rem;
+}
+.cj-reglas > div + div {
+  border-top: 1px solid var(--a-raya);
+}
+.cj-reglas .a-selector {
+  min-width: 10.5rem;
+}
+.cj-reglas .a-interruptor {
+  margin-right: 4px;
+}
+.cj-pct {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+.cj-pct input {
+  width: 2.6rem;
+  outline: 0;
+  background: transparent;
+  text-align: right;
+}
+.cj .ac-teclado > .a-boton {
+  width: 100%;
+  margin-top: 12px;
+}
+
+/* ── Cargando ── */
+.cj-hueso-cifra {
+  display: block;
+  width: 330px;
+  height: 112px;
+  margin: 14px 0 12px;
+  border-radius: 28px;
+}
+.cj-hueso-pie {
+  width: 326px;
+  height: 48px;
+  border-radius: 999px;
+}
+.cj-hueso-fila {
+  grid-column: 1 / -1;
+  width: var(--w);
+  height: 18px;
+  margin-left: 14px;
+  border-radius: 9px;
+}
+
+@media (min-width: 1024px) and (orientation: landscape) and (max-width: 1279px), (min-width: 1024px) and (max-height: 800px) {
+  .cj-cabeza {
+    padding-top: 12px;
+  }
+  .cj-cabeza h1 {
+    margin: 2px 0 12px;
+    font-size: 2.6rem;
+  }
+  .cj[data-parte='abrir'] .ac-dice {
+    margin-top: 10px;
+  }
+  .cj .ac-cifra {
+    font-size: 6.75rem !important;
+  }
+  .cj .ac-palabra {
+    --cabe: 44rem;
+    --talla: 6.75rem;
+  }
+  .cj .ac-pie {
+    margin-top: 12px;
+  }
+  .cj .ac-nota {
+    margin-top: 8px;
+  }
+  .cj .ac-grande[data-larga] .ac-cifra {
+    font-size: 4.9rem !important;
+  }
+  .cj-lista li,
+  .cj-fila,
+  .cj-suya {
+    min-height: 44px;
+    height: auto;
+  }
+  .cj-lista ul {
+    max-height: 312px;
+  }
+  .cj-pies {
+    margin-top: 12px;
+  }
+  .cj-reglas > div {
+    min-height: 58px;
+  }
+}
+@media (min-width: 1024px) and (orientation: landscape) and (max-width: 1120px) {
+  .cj-pies > .a-boton {
+    min-width: 11rem;
+  }
+  .cj-reglas {
+    padding-left: 18px;
+  }
+  .cj-reglas .a-selector {
+    min-width: 9rem;
+  }
+}
+
+@media (min-width: 700px) and (max-width: 1023px), (min-width: 700px) and (orientation: portrait) {
+  .cj {
+    grid-template-rows: auto 505px auto;
+  }
+  .cj-cabeza {
+    grid-area: 1 / 1 / 2 / -1;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding-top: 10px;
+  }
+  .cj-cabeza > .cf-regreso {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .cj-cabeza h1 {
+    margin: 6px 0 0;
+    font-size: 2.9rem;
+  }
+  .cj-pies {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .cj-mas {
+    justify-content: center;
+  }
+  .cj-tope {
+    justify-content: center;
+    padding: 0;
+  }
+  .cj .ac-cifra {
+    font-size: 7.25rem !important;
+  }
+  .cj-abajo {
+    grid-area: 3 / 2;
+    align-self: start;
+  }
+}
+
+@media (max-width: 699px) {
+  .cj-cabeza {
+    order: -2;
+    padding-top: 0;
+  }
+  .cj-cabeza h1 {
+    margin: 4px 0 12px;
+    font-size: 2.3rem;
+  }
+  .cj .ac-mostrador,
+  .cj:has(.ac-frente) .ac-mostrador {
+    height: 262px;
+    margin-top: -22px;
+  }
+  .cj:has(.ac-frente) .ac-mostrador {
+    height: 232px;
+    margin-top: 0;
+    margin-bottom: 16px;
+  }
+  .cj .ac-cifra {
+    font-size: 5.5rem !important;
+  }
+  .cj .ac-palabra {
+    --talla: 5.5rem;
+  }
+  .cj .ac-grande[data-larga] .ac-cifra {
+    font-size: 4.4rem !important;
+  }
+  .cj .ac-pie > .a-segmentado {
+    max-width: 100%;
+  }
+  .cj .ac-nota {
+    margin-top: 10px;
+  }
+  .cj-desliza {
+    width: 100%;
+  }
+  .cj-abajo {
+    align-self: stretch;
+    margin-top: 16px;
+  }
+  .cj-pies {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .cj-mas {
+    justify-content: center;
+  }
+  .cj-tope {
+    justify-content: center;
+    padding: 0;
+  }
+  .cj-lista ul {
+    max-height: none;
+  }
+  .cj-lista li,
+  .cj-fila,
+  .cj-suya {
+    min-height: 52px;
+  }
+  .cj[data-teclado] .ac-teclado > .a-boton {
+    height: 52px;
+  }
+}

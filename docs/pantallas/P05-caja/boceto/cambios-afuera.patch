@@ -1,0 +1,149 @@
+--- a/experiments/morphiqpos/src/maqueta/cajones-pintado.ts
++++ b/experiments/morphiqpos/src/maqueta/cajones-pintado.ts
+@@ -18,6 +18,12 @@
+   pila: readonly Cajon[]
+   /** De las apiladas, la que se tocó: se levanta. */
+   asoma?: string
++  /** P05: desde cuánto pide PIN un retiro (0, siempre). */
++  retiro?: number
++  /** P05: qué parte de la propina va a cocina. */
++  cocina?: number
++  /** P05: vistos de frente, para la ligera. */
++  frente?: boolean
+ }
+ 
+ export const TINTA = '#17131f'
+--- a/experiments/morphiqpos/src/maqueta/cajones-vivos.ts
++++ b/experiments/morphiqpos/src/maqueta/cajones-vivos.ts
+@@ -4,7 +4,7 @@
+ import { RESORTES } from '~/tokens'
+ 
+ import { armarMostrador, coloca, type Mostrador } from './cajones'
+-import { poses, VISTA, type Pose } from './cajones-lugares'
++import { DE_FRENTE, poses, VISTA as DE_LADO, type Pose } from './cajones-lugares'
+ import type { Escena } from './cajones-pintado'
+ import { Muelle } from './muelle'
+ import { PIDE_3D, pideTarjeta } from './tarjeta'
+@@ -29,7 +29,7 @@
+ const entre = (a: number, b: number, t: number) => a + (b - a) * t
+ const mismaPose = (a: Pose, b: Pose) => a.x === b.x && a.y === b.y && a.z === b.z && a.k === b.k && a.giro === b.giro
+ /** Lo que obliga a armarlo otra vez; lo demás sólo se mueve. */
+-const armadoDe = ({ aqui, pila }: Escena, noche: boolean) => JSON.stringify([noche, !aqui || !!aqui.ayer, pila.length, [aqui, ...pila].filter((c) => c !== null).sort((a, b) => a.id.localeCompare(b.id))])
++const armadoDe = ({ aqui, pila, retiro, cocina }: Escena, noche: boolean) => JSON.stringify([noche, retiro, cocina, !aqui || !!aqui.ayer, pila.length, [aqui, ...pila].filter((c) => c !== null).sort((a, b) => a.id.localeCompare(b.id))])
+ 
+ function poseAhora({ de, a, va, sale }: Viaje): Pose {
+   const t = va.valor
+@@ -48,7 +48,8 @@
+ }
+ 
+ /** Lanza un error si el equipo no tiene con qué dibujarlo: ahí va el de la versión ligera. */
+-export function montarMostrador({ lienzo, alPerder }: { lienzo: HTMLCanvasElement; alPerder: () => void }): MostradorVivo {
++export function montarMostrador({ lienzo, alPerder, deFrente }: { lienzo: HTMLCanvasElement; alPerder: () => void; deFrente?: boolean }): MostradorVivo {
++  const VISTA = deFrente ? DE_FRENTE : DE_LADO
+   const context = pideTarjeta(lienzo)
+   if (!context) throw new Error('Sin tarjeta de video para el mostrador')
+   const dibujo = new T.WebGLRenderer({ canvas: lienzo, context, ...PIDE_3D })
+--- a/experiments/morphiqpos/src/maqueta/cajones.ts
++++ b/experiments/morphiqpos/src/maqueta/cajones.ts
+@@ -2,6 +2,8 @@
+ 
+ import { ALTO, apiladas, AQUI, PILA, type Pose } from './cajones-lugares'
+ import { BILLETES, CREMA, cuantosDe, LETRA, MAX_BILLETES, MAX_MONEDAS, pintaFecha, pintaIniciales, pintaRotulo, TINTA, type Cajon, type Escena } from './cajones-pintado'
++import { candadoDelCajon, retiro, tarros } from '~/p05/adornos'
++
+ import { GIRO, Taller } from './taller'
+ 
+ // LOS CAJONES: el mostrador con las cajas del negocio. La que está debajo de la pantalla es la de este aparato; las demás
+@@ -258,7 +260,7 @@
+ 
+ export type Mostrador = { taller: Taller; muebles: ReadonlyMap<string, Mueble>; pantalla: T.Group }
+ 
+-export function armarMostrador({ aqui, pila }: Escena, noche: boolean): Mostrador {
++export function armarMostrador({ aqui, pila, retiro: desde, cocina, frente }: Escena, noche: boolean): Mostrador {
+   const t = new Taller(noche)
+   // La cubierta del mostrador.
+   t.caja(10.2, 0.34, 7.2, 0.17, '#f6ecdd', 0.7, -0.18, 0.35)
+@@ -272,6 +274,9 @@
+   else t.sombra(AQUI.x, 0.004, AQUI.z - 0.5, 2.1, 1.9, 0.42)
+   const k = apiladas(pila.length)
+   if (pila.length) t.sombra(PILA.x, 0.004, PILA.z + 0.1, 4.4 * k, 3.7 * k, 0.5)
++  if (desde) retiro(t, desde)
++  if (desde === 0 && aqui) muebles.get(aqui.id)?.gaveta.add(candadoDelCajon(t))
++  if (cocina !== undefined) tarros(t, cocina, frente)
+   alumbra(t)
+   return { taller: t, muebles, pantalla: suya }
+ }
+--- a/experiments/morphiqpos/src/site/routes.ts
++++ b/experiments/morphiqpos/src/site/routes.ts
+@@ -137,6 +137,16 @@
+     roles: ['duena'],
+     carga: () => import('~/routes/el-negocio'),
+   },
++  cajas: {
++    titulo: 'Cajas',
++    corto: 'Cajas',
++    resumen: 'Cuáles hay, con cuánto abren y qué pide PIN.',
++    paleta: 'electrico',
++    icono: CreditCardIcon,
++    grupo: 'admin',
++    roles: ['duena'],
++    carga: () => import('~/routes/cajas'),
++  },
+   ticket: {
+     titulo: 'Ticket y folios',
+     corto: 'Ticket',
+--- a/experiments/morphiqpos/src/styles/app.css
++++ b/experiments/morphiqpos/src/styles/app.css
+@@ -1816,6 +1816,7 @@
+ @import './partes/configuracion.css';
+ @import './partes/el-negocio.css';
+ @import './partes/abrir-caja.css';
++@import './partes/p05.css';
+ @import './partes/idavuelta.css';
+ @import './partes/guia.css';
+ @import './partes/gerencia.css';
+--- a/experiments/morphiqpos/src/ui/mostrador.tsx
++++ b/experiments/morphiqpos/src/ui/mostrador.tsx
+@@ -15,11 +15,13 @@
+ export function Mostrador(p: Props) {
+   const { version } = usePrefs()
+   const [sin3D, setSin3D] = useState(false)
+-  if (version === 'ligera' || sin3D) return <MostradorDeFrente {...p} />
+-  return <EnTresD {...p} alFallar={() => setSin3D(true)} />
++  // P05: el candado y los tarros todavía no están en la hoja de la ligera; aquí se fotografían de frente, quietos.
++  const deFrente = version === 'ligera' && (p.escena.retiro !== undefined || p.escena.cocina !== undefined)
++  if ((version === 'ligera' && !deFrente) || sin3D) return <MostradorDeFrente {...p} />
++  return <EnTresD key={String(deFrente)} {...p} deFrente={deFrente} alFallar={() => setSin3D(true)} />
+ }
+ 
+-function EnTresD({ escena, alTocar, alFallar }: Props & { alFallar: () => void }) {
++function EnTresD({ escena, alTocar, alFallar, deFrente }: Props & { alFallar: () => void; deFrente?: boolean }) {
+   const { tema, movimiento } = usePrefs()
+   const lienzo = useRef<HTMLCanvasElement>(null)
+   const [vivo, setVivo] = useState<MostradorVivo | null>(null)
+@@ -35,7 +37,7 @@
+     Promise.all([import('~/maqueta/cajones-vivos'), letrasListas()])
+       .then(([{ montarMostrador }]) => {
+         if (!sigue || !lienzo.current) return
+-        mio = montarMostrador({ lienzo: lienzo.current, alPerder: cae })
++        mio = montarMostrador({ lienzo: lienzo.current, alPerder: cae, deFrente })
+         setVivo(mio)
+       })
+       // Sin red, también.
+@@ -52,7 +54,7 @@
+     if (!vivo) return
+     let sigue = true
+     vivo
+-      .vestir(escena, tema === 'dark')
++      .vestir(deFrente ? { ...escena, frente: true } : escena, tema === 'dark')
+       .then(() => sigue && setLista(true))
+       .catch(() => sigue && falla.current())
+     return () => {
+@@ -66,6 +68,7 @@
+       ref={lienzo}
+       aria-hidden
+       data-lista={lista ? '' : undefined}
++      className={deFrente ? 'ac-frente' : undefined}
+       onPointerMove={(e) => {
+         if (e.pointerType === 'mouse') e.currentTarget.style.cursor = senalada(e) ? 'pointer' : ''
+       }}
