@@ -1,4 +1,5 @@
 import { Cancel01Icon } from '@hugeicons/core-free-icons'
+import { bindPersistentLayer } from '@ui-sdk/core'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 
 import { GlassToast, GlassToastAction, GlassToastDescription, GlassToaster, GlassToastTitle, createToaster } from '@/components/liquid-glass/glass-toast'
@@ -129,6 +130,9 @@ export function avisar(a: Omit<Aviso, 'id' | 'sale'>) {
   return id
 }
 
+/** Tocar un aviso no se lleva el foco: la comanda del teléfono y las demás tarjetas se cierran al perderlo. */
+const sinFoco = (e: { preventDefault: () => void }) => e.preventDefault()
+
 /** El color del icono: sólo «alerta» y «mal» lo tiñen; lo demás va en tinta suave. */
 const COLOR_ICONO = { bien: 'text-tinta-suave', alerta: 'text-[var(--a-alerta-texto)]', mal: 'text-[var(--a-mal-texto)]' } as const
 
@@ -167,11 +171,15 @@ function Uno({ aviso, lugar, pausado, calma, alMedir }: { aviso: Aviso; lugar: L
       alMedir(aviso.id, alto)
     }
     mide()
-    if (calma) el.setAttribute('data-aparece', '')
-    else {
-      el.setAttribute('data-brota', '')
-      mueveBarra('data-suelta')
+    const [nace, entrada] = calma ? ['data-aparece', 'a-aviso-dice'] : ['data-brota', 'a-aviso-abre']
+    el.setAttribute(nace, '')
+    if (!calma) mueveBarra('data-suelta')
+    // Ya que llegó, se le quita: si la capa se vuelve a subir (ver <Avisos />), no entra otra vez.
+    const llego = (e: AnimationEvent) => {
+      if (e.target === el && e.animationName === entrada) el.removeAttribute(nace)
     }
+    el.addEventListener('animationend', llego)
+    el.addEventListener('animationcancel', llego)
     const ro = new ResizeObserver(mide)
     ro.observe(f)
     return () => ro.disconnect()
@@ -309,6 +317,7 @@ function DesdeLaBarra({ avisos, suelo, calma }: { avisos: readonly Aviso[]; suel
       className="a-avisos-pila"
       data-abierta={enLista ? '' : undefined}
       style={{ '--a-avisos-suelo': `${suelo + HUECO}px`, '--a-avisos-alto': `${altoPila}px` } as CSSProperties}
+      onMouseDown={sinFoco}
       onPointerEnter={(e) => e.pointerType === 'mouse' && setEncima(true)}
       onPointerLeave={(e) => e.pointerType === 'mouse' && setEncima(false)}
       onFocus={() => setAbierta(true)}
@@ -353,7 +362,7 @@ function Llegar({ suelo, calma }: { suelo: number; calma: boolean }) {
               <GlassToastTitle />
               <GlassToastDescription />
             </div>
-            <GlassToastAction className="a-aviso-accion-kit" />
+            <GlassToastAction className="a-aviso-accion-kit" onMouseDown={sinFoco} />
           </GlassToast>
         )
       }}
@@ -363,13 +372,25 @@ function Llegar({ suelo, calma }: { suelo: number; calma: boolean }) {
 
 // ─── El contenedor ─────────────────────────────────────────────────────────
 
-/** Cuánto hay de la orilla de abajo de la pantalla al borde de arriba de lo flotante que los avisos no deben tapar, en px: la barra flotante o, en el teléfono con la comanda a la vista, la píldora «Ver comanda» que va sobre ella. Con la barra de lado, un margen. */
+/** Dónde queda en la pantalla algo de una tarjeta. Lo de adentro llega deslizándose: se cuenta su lugar, no por dónde va. */
+const arribaDe = (el: HTMLElement | null, tarjeta: Element): number => (!el || el === tarjeta ? tarjeta.getBoundingClientRect().top : el.offsetTop + arribaDe(el.offsetParent as HTMLElement | null, tarjeta))
+
+/** Cuánto hay de la orilla de abajo de la pantalla al borde de arriba de lo flotante que los avisos no deben tapar, en px: la barra flotante o, en el teléfono con la comanda a la vista, la píldora «Ver comanda» que va sobre ella; con la comanda abierta, su botón de enviar. Con la barra de lado, un margen. */
 function useSuelo() {
   const [suelo, setSuelo] = useState(0)
   const { forma } = useNav()
   useLayoutEffect(() => {
     const nav = document.querySelector<HTMLElement>('.a-barra-flotante')
+    let comanda: Element | null = null
     const mide = () => {
+      const enviar = document.querySelector<HTMLElement>('.a-comanda-menu [data-guia="enviar"]')
+      const abierta = enviar?.offsetHeight ? enviar.closest('.a-comanda-menu') : null
+      if (abierta !== comanda) {
+        comanda = abierta
+        crece.disconnect()
+        if (comanda) crece.observe(comanda)
+      }
+      if (abierta) return setSuelo(Math.max(0, Math.round(window.innerHeight - arribaDe(enviar, abierta))))
       // La píldora (`.a-carrito`) se monta y se oculta según la ruta: se busca en cada medida. `offsetTop` ignora
       // sus transformaciones (entra y sale con escala y desplazamiento), así que no depende del momento.
       const carrito = document.querySelector<HTMLElement>('.a-carrito:not([data-oculto])')
@@ -378,6 +399,8 @@ function useSuelo() {
       const r = nav?.getBoundingClientRect()
       setSuelo(nav && r?.height ? Math.round(window.innerHeight - r.bottom + nav.offsetHeight) : 16)
     }
+    // La comanda abierta cambia de alto con lo que se le agrega.
+    const crece = new ResizeObserver(mide)
     mide()
     const ro = nav ? new ResizeObserver(mide) : null
     if (nav) ro!.observe(nav)
@@ -387,6 +410,7 @@ function useSuelo() {
     window.addEventListener('resize', mide)
     return () => {
       ro?.disconnect()
+      crece.disconnect()
       mo.disconnect()
       window.removeEventListener('resize', mide)
     }
@@ -432,6 +456,34 @@ export function Avisos() {
     if (abierto && document.querySelector('dialog:modal')) el.hidePopover()
     if (!el.matches(':popover-open')) el.showPopover()
   }, [ultimo])
+  // Un menú o una tarjeta que se abre después quedaría encima (en el teléfono, la comanda): el kit vuelve a subir
+  // esta capa cada vez, y no toma un toque en ella como un toque fuera.
+  useEffect(() => (ref.current ? bindPersistentLayer(ref.current) : undefined), [modo])
+  // Una hoja sí lo tapa: con ella abierta no se podría tocar y estorbaría. Al cerrarla, si sigue ahí, vuelve.
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let tapan: readonly HTMLDialogElement[] = []
+    const abre = (e: Event) => {
+      if (!(e.target instanceof HTMLDialogElement) || (e as ToggleEvent).newState !== 'open') return
+      const seVe = el.matches(':popover-open')
+      if (!seVe && !tapan.length) return
+      tapan = seVe ? [e.target] : [...tapan, e.target]
+      if (seVe) el.hidePopover()
+    }
+    const cierra = (e: Event) => {
+      if (!tapan.length || (e as ToggleEvent).newState !== 'closed') return
+      // La que React quita de la página no dice que se cerró.
+      tapan = tapan.filter((d) => d !== e.target && d.isConnected && d.open)
+      if (!tapan.length && lista.length && !el.matches(':popover-open')) el.showPopover()
+    }
+    document.addEventListener('beforetoggle', abre, true)
+    document.addEventListener('toggle', cierra, true)
+    return () => {
+      document.removeEventListener('beforetoggle', abre, true)
+      document.removeEventListener('toggle', cierra, true)
+    }
+  }, [modo])
 
   if (modo === 'llegar') return <Llegar suelo={suelo} calma={calma} />
   return (
