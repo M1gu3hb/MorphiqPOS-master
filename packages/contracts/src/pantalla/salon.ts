@@ -7,7 +7,13 @@ export interface SesionEnPantalla {
   readonly nombre: string;
   readonly rol: Rol;
   readonly negocio: string;
+  /** Nula en un aparato nuevo cuando el negocio tiene varias: la dueña elige con `elegir-sucursal`. */
   readonly sucursal: string | null;
+}
+
+/** La respuesta de `sucursales`: entre cuáles se puede elegir. */
+export interface SucursalesEnPantalla {
+  readonly sucursales: readonly { readonly id: string; readonly nombre: string }[];
 }
 
 /** Los estados de `mesas.estado`. La base tiene un `check` con estos mismos. */
@@ -28,9 +34,35 @@ export type EstadoDeMesa = (typeof ESTADOS_DE_MESA)[number];
 export type FormaDeMesa = 'redonda' | 'cuadrada' | 'rectangular';
 export type TamanoDeMesa = 'chica' | 'mediana' | 'grande';
 
+/** Una pestaña del mapa: «Piso 1», «Balcón». */
+export interface PisoDelSalon {
+  readonly id: string;
+  readonly nombre: string;
+  readonly orden: number;
+}
+
 export interface ZonaDelSalon {
   readonly id: string;
   readonly nombre: string;
+  readonly orden?: number;
+  /** En qué piso está. Nulo si el mapa no tiene pisos. */
+  readonly pisoId?: string | null;
+}
+
+/** Cómo se dibuja una mesa. En los puntos del plano: 100 de ancho, y una redonda de cuatro mide 11. */
+export interface AcomodoDeMesa {
+  /** Su centro. */
+  readonly x: number;
+  readonly y: number;
+  /** Lo que ocupa con sus sillas, ya girada. */
+  readonly ancho: number;
+  readonly alto: number;
+  /** En grados. */
+  readonly giro: number;
+  /** Cuántas sillas hay arriba, a la derecha, abajo y a la izquierda. Juntas son su `capacidad`. */
+  readonly sillas: readonly [number, number, number, number];
+  /** Un banco de barra. */
+  readonly banco: boolean;
 }
 
 export interface MesaDelSalon {
@@ -42,8 +74,11 @@ export interface MesaDelSalon {
   readonly capacidad: number;
   readonly forma: FormaDeMesa;
   readonly tamano: TamanoDeMesa;
+  /** La esquina de arriba a la izquierda, en los puntos del motor viejo. Con `acomodo` no hacen falta. */
   readonly x: number;
   readonly y: number;
+  /** Nulo si no se ha acomodado en el mapa nuevo, o si después la movió el motor viejo. */
+  readonly acomodo?: AcomodoDeMesa | null;
   readonly estado: EstadoDeMesa;
   readonly personas: number;
   /** Instante ISO en que se ocupó. */
@@ -52,9 +87,29 @@ export interface MesaDelSalon {
   readonly atiende: string | null;
   /** La mesa principal del grupo, si está unida a otra. */
   readonly unidaA: string | null;
+  /** Con ella se pide todo lo de la cuenta. En un grupo sólo la tiene la principal. */
+  readonly cuentaId: string | null;
+  /** Lo que lleva la cuenta, en centavos. */
+  readonly consumoCentavos: number;
+  /** Ya se le llevó la cuenta: falta cobrarla. */
+  readonly cuentaEnMesa: boolean;
+  /** Quien la apartó para hoy. */
+  readonly reserva: ReservaEnPantalla | null;
+  /** Por qué está fuera de servicio, si lo está. */
+  readonly fuera: string | null;
+}
+
+export interface ReservaEnPantalla {
+  readonly id: string;
+  /** «HH:MM», hora del negocio. */
+  readonly hora: string;
+  readonly nombre: string;
+  readonly personas: number;
 }
 
 export interface Salon {
+  /** En su orden, sólo los que tienen mesas. Vacío: el mapa es uno solo. */
+  readonly pisos?: readonly PisoDelSalon[];
   readonly zonas: readonly ZonaDelSalon[];
   readonly mesas: readonly MesaDelSalon[];
 }

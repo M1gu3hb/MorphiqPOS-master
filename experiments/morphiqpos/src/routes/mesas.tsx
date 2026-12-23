@@ -7,10 +7,11 @@ import { AHORA, enServicio, esperaCobro, type EstadoMesa, MESEROS, mxn, mxn0, SA
 import { ESTADOS, estadoVisual, horaDeLlegada, mesaDeMuestra, META_ESPERA, MOMENTOS, ORDEN_ESTADOS, PLANO, ZONAS, type Mesa, type Zona } from '~/data/salon'
 import { personaActual } from '~/site/persona'
 import { capacidades, hayCamara } from '~/site/capacidades'
+import { MOTOR } from '~/site/datos/encendido'
 import { seMueve, usePrefs } from '~/site/prefs'
 import { mesaDelCodigo, tomarMesaPedida, useMesaPedida } from '~/site/qr'
 import { hrefDe, navegar } from '~/site/router'
-import { abrirMesa, atender, consumoDe, elegirMesa, liberarMesa, limpiarMesa, lineasDe, llamar, llevarCuenta, moverCuenta, moverReserva, pasarMesa, pedirCuenta, ponerFuera, quitarFuera, recibeCuenta, restaurarMesa, restaurarReserva, rondasDe, separarMesas, servirMesa, sesion, unirMesas, useSesion, type Sesion } from '~/site/sesion'
+import { abrirMesa, atender, consumoDe, elegirMesa, exigir, liberarMesa, limpiarMesa, lineasDe, llamar, llevarCuenta, moverCuenta, moverReserva, pasarMesa, pedirCuenta, ponerFuera, quitarFuera, recibeCuenta, restaurarMesa, restaurarReserva, rondasDe, separarMesas, servirMesa, sesion, unirMesas, useSesion, type Sesion } from '~/site/sesion'
 import { momento } from '~/momentos'
 import { avisar } from '~/ui/aviso'
 import { cx, Ico, teclasRadio, useMedia, vars, type IconoDe } from '~/ui/base'
@@ -36,7 +37,8 @@ import { RESORTES, resorteCss } from '~/tokens'
 // despliega deslizando su asa (lo elige el panel, «Estados en Mesas»).
 
 type Filtro = 'todo' | Zona
-const FILTROS: readonly { value: Filtro; label: string }[] = [{ value: 'todo', label: 'Todo' }, ...(Object.keys(ZONAS) as Zona[]).map((z) => ({ value: z, label: ZONAS[z].nombre }))]
+/** Las zonas que hay ahora: con el motor son las del negocio y llegan con sus mesas. */
+const filtrosDe = (zonas: typeof ZONAS): readonly { value: Filtro; label: string }[] => [{ value: 'todo', label: 'Todo' }, ...(Object.keys(zonas) as Zona[]).map((z) => ({ value: z, label: zonas[z].nombre }))]
 
 const personas = (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`
 const mesasDe = (n: number) => `${n} ${n === 1 ? 'mesa' : 'mesas'}`
@@ -70,11 +72,16 @@ function paresUnidos(mesas: readonly Mesa[]): ParUnido[] {
   const sale = (m: Mesa) => (m.forma === 'larga' ? m.w * 0.47 : m.forma === 'banco' ? m.w * 0.43 : m.w * 0.355)
   const px = (u: number) => `${(u / PLANO.ancho) * 100}%`
   const py = (u: number) => `${(u / PLANO.alto) * 100}%`
+  const vistos = new Set<string>()
   return mesas
-    .filter((a) => estadoVisual(a) === 'unida' && a.unidaCon !== undefined && a.n < a.unidaCon)
-    .flatMap((a) => {
-      const b = mesas.find((x) => x.n === a.unidaCon)
-      if (!b || estadoVisual(b) !== 'unida') return []
+    .filter((m) => estadoVisual(m) === 'unida' && m.unidaCon !== undefined)
+    .flatMap((m) => {
+      const con = mesas.find((x) => x.n === m.unidaCon)
+      if (!con || estadoVisual(con) !== 'unida') return []
+      // Cada par una vez: las dos se señalan. En un grupo de tres, la tercera señala a la que trae la cuenta y ésta a otra.
+      const [a, b] = m.n < con.n ? [m, con] : [con, m]
+      if (vistos.has(`${a.n}-${b.n}`)) return []
+      vistos.add(`${a.n}-${b.n}`)
       const x0 = Math.min(a.x - a.w / 2, b.x - b.w / 2) - pad
       const x1 = Math.max(a.x + a.w / 2, b.x + b.w / 2) + pad
       const y0 = Math.min(a.y - a.h / 2, b.y - b.h / 2) - pad
@@ -135,19 +142,26 @@ function Plano({ mesas, filtro, resalta, elegida, puede, alElegir }: { mesas: re
     <>
       {/* De tablet para arriba: el plano, con cada mesa en su lugar. */}
       <div className="relative pt-7 max-sm:hidden">
-        <p aria-hidden className="a-etiqueta absolute top-0 left-0">
-          Salón
-        </p>
-        <p aria-hidden className="a-etiqueta absolute top-0 left-[64%]">
-          Terraza
-        </p>
+        {/* Con el motor sólo están las zonas que el negocio tiene, con su nombre (site/datos/traducir.ts). */}
+        {ZONAS.salon && (
+          <p aria-hidden className="a-etiqueta absolute top-0 left-0">
+            {ZONAS.salon.nombre}
+          </p>
+        )}
+        {ZONAS.terraza && (
+          <p aria-hidden className="a-etiqueta absolute top-0 left-[64%]">
+            {ZONAS.terraza.nombre}
+          </p>
+        )}
         <div className="a-plano">
-          <span aria-hidden className="absolute top-[2%] left-[61%] h-[72%] w-px bg-raya" />
+          {ZONAS.terraza && <span aria-hidden className={cx('absolute top-[2%] left-[61%] w-px bg-raya', ZONAS.barra ? 'h-[72%]' : 'h-[94%]')} />}
           {/* Su rótulo va en el eje de la barra, pegado a su arranque: nombra el mueble, no la fila de bancos. */}
-          <span aria-hidden className="a-etiqueta absolute top-[96.4%] right-[36.75%] -translate-y-1/2">
-            Barra
-          </span>
-          <span aria-hidden className="a-hundido absolute top-[94.2%] left-[64.5%] h-[5%] w-[35%] rounded-full" />
+          {ZONAS.barra && (
+            <span aria-hidden className="a-etiqueta absolute top-[96.4%] right-[36.75%] -translate-y-1/2">
+              {ZONAS.barra.nombre}
+            </span>
+          )}
+          {ZONAS.barra?.mueble && <span aria-hidden className="a-hundido absolute top-[94.2%] left-[64.5%] h-[5%] w-[35%] rounded-full" />}
           <Unidas mesas={mesas} apagadas={(resalta !== null && resalta !== 'unida') || puede !== undefined} />
           {mesas.map((m) => (
             <MesaObjeto key={m.n} mesa={m} enPlano elegida={m.n === elegida} apagada={fuera(m)} noRecibe={puede !== undefined && !puede(m)} alElegir={alElegir} />
@@ -461,7 +475,8 @@ function Servicio({ mesa, s }: { mesa: Mesa; s: Sesion }) {
   const nuevas = piezasDe(lineasDe(s, mesa.n).filter((l) => !l.enviada))
   return (
     <>
-      {consumo > 0 || v !== 'sentada' ? (
+      {/* `parcial`: el motor todavía no manda desde cuándo esperan ni desde cuándo pidieron la cuenta; no se enseñan en cero. */}
+      {consumo > 0 || (v !== 'sentada' && !mesa.parcial) ? (
         <>
           <p className="a-etiqueta mt-6">Consumo</p>
           <Cifra key={mesa.n} valor={consumo} decimales={2} prefijo="$" lectura={mxn(consumo)} ya className="mt-1 text-[2.75rem]" />
@@ -489,8 +504,8 @@ function Servicio({ mesa, s }: { mesa: Mesa; s: Sesion }) {
         )}
       </dl>
       {rondas.length > 0 && <EnCocina rondas={rondas} />}
-      {v === 'esperando' && <Espera mesa={mesa} />}
-      <Tiempo mesa={mesa} />
+      {v === 'esperando' && !mesa.parcial && <Espera mesa={mesa} />}
+      {!mesa.parcial && <Tiempo mesa={mesa} />}
     </>
   )
 }
@@ -547,7 +562,7 @@ function MasAcciones({ mesa, s, alMudar, alTerminar }: { mesa: Mesa; s: Sesion; 
   const rondas = rondasDe(s, mesa.n)
   const sirve = rondas.some((c) => !c.envio && !c.salio)
   // Se abrió la que no era, o se sentaron y se fueron: mientras no hayan pedido nada, se libera.
-  const libera = muda && rondas.length === 0 && lineasDe(s, mesa.n).length === 0 && consumoDe(s, mesa.n) === 0
+  const libera = muda && (!mesa.parcial || mesa.estado === 'sentada') && rondas.length === 0 && lineasDe(s, mesa.n).length === 0 && consumoDe(s, mesa.n) === 0
   return (
     <Menu>
       <MenuBoton redondo talla="chico" className="-mt-1 shrink-0" aria-label={`Más acciones de la mesa ${mesa.n}`}>
@@ -574,9 +589,9 @@ function MasAcciones({ mesa, s, alMudar, alTerminar }: { mesa: Mesa; s: Sesion; 
           <MenuSubBoton icono={UserSwitchIcon}>Pasar a otro mesero</MenuSubBoton>
           <MenuSubLista>
             <MenuGrupo>
-              <MenuRotulo>La atiende {MESEROS[mesa.mesero].corto}</MenuRotulo>
+              <MenuRotulo>{MESEROS[mesa.mesero].nadie ? 'Nadie la atiende' : `La atiende ${MESEROS[mesa.mesero].corto}`}</MenuRotulo>
               {MESEROS.map((m, i) =>
-                i === mesa.mesero ? null : (
+                i === mesa.mesero || m.nadie ? null : (
                   <MenuOpcion
                     key={m.nombre}
                     onSelect={() => {
@@ -665,7 +680,7 @@ function MasAcciones({ mesa, s, alMudar, alTerminar }: { mesa: Mesa; s: Sesion; 
             Liberar la mesa
           </MenuOpcion>
         )}
-        {llama && (
+        {llama && !MOTOR && (
           // En el restaurante la llamada llega de la mesa (su botón o su QR). Aquí no hay mesa de verdad: se simula.
           <>
             <MenuRaya />
@@ -743,11 +758,13 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alReservar }: { mesa: Mesa
             <p className="mt-6 text-[0.9375rem] font-medium">Quién atiende</p>
             {/* Sólo uno atiende: un grupo de radios (una parada de Tab, flechas para cambiar). */}
             <div role="radiogroup" aria-label="Quién atiende" className="mt-3 flex flex-wrap gap-2">
-              {MESEROS.map((m, i) => (
-                <button key={m.nombre} type="button" role="radio" aria-checked={i === mesero} tabIndex={i === mesero ? 0 : -1} onKeyDown={teclasRadio} onClick={() => setMesero(i)} className={cx('a-pestana', i !== mesero && 'a-hundido')}>
-                  {m.corto}
-                </button>
-              ))}
+              {MESEROS.map((m, i) =>
+                m.nadie ? null : (
+                  <button key={m.nombre} type="button" role="radio" aria-checked={i === mesero} tabIndex={i === mesero ? 0 : -1} onKeyDown={teclasRadio} onClick={() => setMesero(i)} className={cx('a-pestana', i !== mesero && 'a-hundido')}>
+                    {m.corto}
+                  </button>
+                ),
+              )}
             </div>
           </>
         )}
@@ -831,11 +848,13 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alReservar }: { mesa: Mesa
   if (mesa.estado === 'limpiar')
     return (
       <div>
-        {mesa.cobrado === undefined ? cabeza(`Por limpiar · se mudaron ${hace(mesa.pagoHace)}`, undefined, 'Se cambiaron de mesa y su cuenta se fue con ellos: falta limpiarla.') : cabeza(`Por limpiar · cobrada ${hace(mesa.pagoHace)}`)}
+        {mesa.parcial ? cabeza() : mesa.cobrado === undefined ? cabeza(`Por limpiar · se mudaron ${hace(mesa.pagoHace)}`, undefined, 'Se cambiaron de mesa y su cuenta se fue con ellos: falta limpiarla.') : cabeza(`Por limpiar · cobrada ${hace(mesa.pagoHace)}`)}
         <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-5">
-          <Dato nombre="Se cobró">
-            <span className="tabular-nums">{mesa.cobrado ? mxn(mesa.cobrado) : 'Nada: la cuenta sigue abierta'}</span>
-          </Dato>
+          {!mesa.parcial && (
+            <Dato nombre="Se cobró">
+              <span className="tabular-nums">{mesa.cobrado ? mxn(mesa.cobrado) : 'Nada: la cuenta sigue abierta'}</span>
+            </Dato>
+          )}
           <Dato nombre="Atendió">
             <Mesero i={mesa.mesero} />
           </Dato>
@@ -880,7 +899,7 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alReservar }: { mesa: Mesa
 
   // De aquí en adelante, una mesa con gente (sentada, esperando, comiendo, cuenta, por cobrar, llamando o unida).
   const otra = mesa.estado === 'unida' && mesa.unidaCon !== undefined ? s.mesas.find((m) => m.n === mesa.unidaCon) : undefined
-  const sinCuenta = mesa.estado === 'unida' && consumo === 0 && otra && consumoDe(s, otra.n) > 0
+  const sinCuenta = mesa.estado === 'unida' && otra && (mesa.parcial ? mesa.antes === 'libre' : consumo === 0 && consumoDe(s, otra.n) > 0)
   const cuentaPedida = esperaCobro(v)
   // «Tomar orden» es el botón principal en estas mesas; en las demás va como secundario (sin repetirlo). Mientras
   // esperan la comida también: servir se hace en la ronda que ya salió («En cocina»), no antes de que salga.
@@ -997,7 +1016,7 @@ function pendientesDe(mesas: readonly Mesa[]): Pendiente[] {
     [(m) => estadoVisual(m) === 'cobrar', () => ({ que: 'Ya tiene la cuenta: cóbrale', icono: Invoice01Icon })],
     [(m) => estadoVisual(m) === 'cuenta', (m) => ({ que: 'Pidió la cuenta: llévasela', cuando: m.cuentaHace ? `hace ${m.cuentaHace} min` : undefined, icono: Invoice01Icon })],
     [(m) => estadoVisual(m) === 'esperando' && (m.espera ?? 0) >= META_ESPERA, (m) => ({ que: 'Espera su comida de más', cuando: `${m.espera} min`, icono: Clock01Icon })],
-    [(m) => m.estado === 'limpiar', (m) => ({ que: 'Falta limpiarla', cuando: m.cobrado === undefined ? 'se mudaron' : `cobrada ${hace(m.pagoHace)}`, icono: Table01Icon })],
+    [(m) => m.estado === 'limpiar', (m) => ({ que: 'Falta limpiarla', cuando: m.parcial ? undefined : m.cobrado === undefined ? 'se mudaron' : `cobrada ${hace(m.pagoHace)}`, icono: Table01Icon })],
   ]
   const vistas = new Set<number>()
   return pasos.flatMap(([es, dice]) =>
@@ -1031,7 +1050,9 @@ function Resumen({ s, alElegir, alReservar }: { s: Sesion; alElegir: (m: Mesa) =
           <h2 className="a-etiqueta">Qué sigue</h2>
           {pendientes.length > 0 && <p className="a-etiqueta tabular-nums">{pendientes.length === 1 ? '1 mesa' : `${pendientes.length} mesas`}</p>}
         </div>
-        {pendientes.length === 0 ? (
+        {s.sinMesas !== undefined && s.mesas.length === 0 ? (
+          <p className="mt-3 text-[0.9375rem] text-pretty text-suave">{s.sinMesas}</p>
+        ) : pendientes.length === 0 ? (
           // Vacío que enseña: qué es esta lista y cómo se empieza.
           <p className="mt-3 text-[0.9375rem] text-pretty text-suave">
             <span className="font-medium text-tinta">Todo al día.</span> Aquí sale la mesa que llama, la comida lista y las cuentas por llevar. Para sentar gente, toca una mesa libre en el plano.
@@ -1050,7 +1071,8 @@ function Resumen({ s, alElegir, alReservar }: { s: Sesion; alElegir: (m: Mesa) =
                       {que}
                     </span>
                     <span className="a-etiqueta block tabular-nums">
-                      {MESEROS[m.mesero].corto} · {ZONAS[m.zona].nombre.toLowerCase()}
+                      {!MESEROS[m.mesero].nadie && <>{MESEROS[m.mesero].corto} · </>}
+                      {ZONAS[m.zona].nombre.toLowerCase()}
                       {cuando ? ` · ${cuando}` : ''}
                     </span>
                   </span>
@@ -1087,7 +1109,7 @@ function Resumen({ s, alElegir, alReservar }: { s: Sesion; alElegir: (m: Mesa) =
           </Boton>
         </div>
         {reservas.length === 0 ? (
-          <p className="mt-3 text-[0.875rem] text-pretty text-suave">Nadie ha reservado. Con «Nueva» se guarda una mesa a nombre de alguien, a su hora.</p>
+          <p className="mt-3 text-[0.875rem] text-pretty text-suave">{MOTOR ? 'Nadie ha reservado para hoy. Apartar una mesa desde aquí todavía no pasa por el servidor.' : 'Nadie ha reservado. Con «Nueva» se guarda una mesa a nombre de alguien, a su hora.'}</p>
         ) : (
           <ul className="mt-2 grid gap-1">
             {reservas.map((m) => (
@@ -1185,7 +1207,11 @@ function BandaMudanza({ mudanza, mesas, caben, destinos, alElegir, alCancelar }:
 
 export default function Mesas() {
   const s = useSesion()
-  const [filtro, setFiltro] = useState<Filtro>('todo')
+  const [elegido, setFiltro] = useState<Filtro>('todo')
+  const zonas = ZONAS
+  const filtros = useMemo(() => filtrosDe(zonas), [zonas])
+  // Si la zona que se miraba ya no está, se ven todas.
+  const filtro = elegido !== 'todo' && !zonas[elegido] ? 'todo' : elegido
   const [elegida, setElegida] = useState<number | null>(null)
   const [resalta, setResalta] = useState<EstadoMesa | null>(null)
   const { leyendaMesas: leyenda } = usePrefs()
@@ -1206,6 +1232,7 @@ export default function Mesas() {
   const caben = mudanza?.que === 'cuenta' ? (seMuda?.comensales ?? 0) : (seMuda?.reserva?.personas ?? 0)
   const recibe = (m: Mesa) => (mudanza?.que === 'cuenta' ? recibeCuenta(m) : m.estado === 'libre') && m.sillas >= caben
   const empezarMudanza = (m: Mudanza) => {
+    exigir(m.que === 'cuenta' ? 'moverCuenta' : 'moverReserva')
     setMudanza(m)
     setFiltro('todo')
     setResalta(null)
@@ -1285,6 +1312,10 @@ export default function Mesas() {
 
   // Reservar: desde una mesa libre (ya puesta) o desde «Nueva», eligiéndola en la hoja.
   const [reservando, setReservando] = useState<{ mesa: number | null } | null>(null)
+  const reservar = (n: number | null) => {
+    exigir('reservarMesa')
+    setReservando({ mesa: n })
+  }
   const mesaReserva = useRef<number | null>(null)
   if (reservando) mesaReserva.current = reservando.mesa
 
@@ -1320,7 +1351,8 @@ export default function Mesas() {
       <Suelta i={0} className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 pt-4 pb-6 sm:pt-8 sm:pb-8">
         <div>
           <p className="a-etiqueta tabular-nums">
-            {AHORA.texto} · {libres === 1 ? '1 mesa libre' : `${libres} mesas libres`}
+            {AHORA.texto}
+            {(s.sinMesas === undefined || s.mesas.length > 0) && <> · {libres === 1 ? '1 mesa libre' : `${libres} mesas libres`}</>}
           </p>
           <h1 className="mt-1.5 text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">Mapa de mesas</h1>
         </div>
@@ -1331,7 +1363,7 @@ export default function Mesas() {
             </Boton>
           )}
           {leyenda === 'menu' && <LeyendaMenu mesas={s.mesas} resalta={resalta} alResaltar={setResalta} />}
-          <Segmentado etiqueta="Zona" opciones={FILTROS} valor={filtro} alCambiar={setFiltro} talla="md" />
+          <Segmentado etiqueta="Zona" opciones={filtros} valor={filtro} alCambiar={setFiltro} talla="md" />
         </div>
       </Suelta>
 
@@ -1367,11 +1399,11 @@ export default function Mesas() {
                 </button>
               </div>
               <div className="mt-6">
-                <Detalle key={`${mesa.n}-${claveDe(mesa)}`} mesa={mesa} s={s} irA={setElegida} alMudar={empezarMudanza} alReservar={(n) => setReservando({ mesa: n })} />
+                <Detalle key={`${mesa.n}-${claveDe(mesa)}`} mesa={mesa} s={s} irA={setElegida} alMudar={empezarMudanza} alReservar={reservar} />
               </div>
             </Tarjeta>
           ) : (
-            <Resumen s={s} alElegir={alElegir} alReservar={() => setReservando({ mesa: null })} />
+            <Resumen s={s} alElegir={alElegir} alReservar={() => reservar(null)} />
           )}
         </div>
       </div>
@@ -1380,7 +1412,7 @@ export default function Mesas() {
         <Hoja abierta={mesa !== null} alCerrar={() => setElegida(null)} lado="derecha" titulo={enHoja ? `Mesa ${enHoja.n}` : 'Mesa'} nota={enHoja ? subtitulo(enHoja) : undefined}>
           {/* `contents`: no cambia el acomodo; sólo da con qué encontrar el título de la hoja. */}
           <div ref={cuerpoHoja} className="contents">
-            {enHoja && <Detalle key={`${enHoja.n}-${claveDe(enHoja)}`} mesa={enHoja} s={s} alTerminar={() => setElegida(null)} irA={setElegida} alMudar={empezarMudanza} alReservar={(n) => setReservando({ mesa: n })} />}
+            {enHoja && <Detalle key={`${enHoja.n}-${claveDe(enHoja)}`} mesa={enHoja} s={s} alTerminar={() => setElegida(null)} irA={setElegida} alMudar={empezarMudanza} alReservar={reservar} />}
           </div>
         </Hoja>
       )}

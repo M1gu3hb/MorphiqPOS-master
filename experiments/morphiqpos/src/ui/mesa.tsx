@@ -64,12 +64,14 @@ const NOMBRE_DICHO: Record<Mesa['estado'], string> = {
 export const dicho = (m: Mesa) => {
   const v = estadoVisual(m)
   const lugar = `Mesa ${m.n}, ${ZONAS[m.zona].nombre.toLowerCase()}`
-  const gente = `${plural(m.comensales, 'persona', 'personas')}, ${plural(m.minutos, 'minuto', 'minutos')}, ${mxn0(m.consumo)}`
+  // `parcial`: lo que el motor todavía no manda (desde cuándo esperan o pidieron la cuenta) no se dice.
+  const gente = `${plural(m.comensales, 'persona', 'personas')}, ${plural(m.minutos, 'minuto', 'minutos')}${m.parcial && m.consumo === 0 ? '' : `, ${mxn0(m.consumo)}`}`
   let resto: string
   if (v === 'libre') resto = `${plural(m.sillas, 'lugar', 'lugares')}`
   else if (v === 'reservada') resto = m.reserva ? `a las ${m.reserva.hora} para ${m.reserva.personas}` : ''
   else if (v === 'fuera') resto = m.motivo ?? ''
-  else if (v === 'limpiar') resto = m.pagoHace ? `se cobró hace ${plural(m.pagoHace, 'minuto', 'minutos')}` : 'se acaba de cobrar'
+  else if (v === 'limpiar') resto = m.parcial ? '' : m.pagoHace ? `se cobró hace ${plural(m.pagoHace, 'minuto', 'minutos')}` : 'se acaba de cobrar'
+  else if (m.parcial && v !== 'unida') resto = gente
   else if (v === 'esperando') resto = `${gente}, esperan la comida hace ${m.espera ?? 0} de ${META_ESPERA} minutos`
   else if (v === 'cuenta' || v === 'cobrar') resto = `${gente}, la pidieron hace ${plural(m.cuentaHace ?? 0, 'minuto', 'minutos')}`
   else if (v === 'unida') resto = `con la mesa ${m.unidaCon}, ${gente}`
@@ -85,12 +87,12 @@ export const datoDe = (m: Mesa, corto = false) => {
   if (v === 'libre') return corto ? `${m.sillas} lug.` : undefined
   if (v === 'reservada') return m.reserva?.hora
   if (v === 'fuera') return corto ? 'fuera' : undefined
-  if (v === 'limpiar') return corto ? 'limpiar' : `${m.pagoHace ?? 0}\u00a0min`
+  if (v === 'limpiar') return corto ? 'limpiar' : m.parcial ? undefined : `${m.pagoHace ?? 0}\u00a0min`
   if (v === 'unida') return `con ${m.unidaCon}`
   // Lo que pide que alguien vaya: la comida ya salió, o la comanda no llegó.
   if (m.cocina?.fase === 'listo' && (v === 'esperando' || v === 'comiendo')) return 'lista'
   if (m.cocina?.fase === 'fallo') return 'no llegó'
-  if (v === 'esperando') return `${m.espera ?? 0}\u00a0min`
+  if (v === 'esperando' && !m.parcial) return `${m.espera ?? 0}\u00a0min`
   return `${m.minutos}\u00a0min`
 }
 

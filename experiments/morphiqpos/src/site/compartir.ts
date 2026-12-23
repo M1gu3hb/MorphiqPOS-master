@@ -1,5 +1,5 @@
-import { conMarca } from '~/data/negocio'
-import { mxn, NEGOCIO } from '~/data/restaurante'
+import { logoDiceNombre, negocio } from '~/data/negocio'
+import { mxn } from '~/data/restaurante'
 import { GRANDE, hojaDeTicket, type Hoja } from '~/ui/escpos'
 import { ANCHO_QR, logoEnDibujo, qrEnTrazo, traerImagenes } from '~/ui/imagenes-papel'
 import { partesDeTicket, type DatosTicket } from '~/ui/papeles'
@@ -14,7 +14,7 @@ export type Compartido = 'compartido' | 'cancelado' | 'no'
 export function textoDeTicket(t: DatosTicket): string {
   return partesDeTicket(t)
     .flatMap((p) => {
-      if (p.tipo === 'logo') return conMarca() ? [NEGOCIO.nombre] : []
+      if (p.tipo === 'logo') return logoDiceNombre() ? [negocio().nombre.trim()] : []
       if (p.tipo === 'guiones') return ['']
       if (p.tipo === 'platillo') return [`${p.cant} ${p.nombre}: $${p.importe}`]
       if (p.tipo === 'suma' || p.tipo === 'total') return [`${p.nombre}: ${p.valor}`]
@@ -83,9 +83,9 @@ export async function imagenDeHoja(hoja: Hoja, { recta = false } = {}): Promise<
         y += cuadro * lado + letra * 0.8
         return
       }
-      if (r.tipo === 'logo' && !conMarca()) return
+      if (r.tipo === 'logo' && !logoDiceNombre()) return
       // Lo que queda son letras (y el nombre, si el logo no llegó).
-      const t = r.tipo === 'letras' ? r : { izq: NEGOCIO.nombre, der: '', centrado: true, fuerte: true, grande: true }
+      const t = r.tipo === 'letras' ? r : { izq: negocio().nombre.trim(), der: '', centrado: true, fuerte: true, grande: true }
       const px = letra * (t.grande ? GRANDE : t.centrado ? 0.93 : 1)
       const alto = letra * (t.grande ? GRANDE * 1.3 : t.centrado ? 1.45 : 1.65)
       // El total se separa un poco de las sumas.

@@ -558,7 +558,7 @@ function Entrada_() {
       <Campo nombre="Revelación" nota={movimiento === 'calma' ? 'Con el movimiento en «calma» la entrada sólo se funde.' : elegida.nota}>
         <Segmentado etiqueta="Revelación de la entrada" opciones={REVELACIONES_PANEL} valor={revelacion} alCambiar={(v) => setPersonal('revelacion', v)} talla="md" />
       </Campo>
-      <Campo nombre="Verla otra vez" nota={persona ? `Sales y el PIN de ${persona.corto} se escribe solo: la entrada se repite sin recargar.` : undefined}>
+      <Campo nombre="Verla otra vez" nota={persona ? (persona.pin ? `Sales y el PIN de ${persona.corto} se escribe solo: la entrada se repite sin recargar.` : 'Sales, y al volver escribes tu PIN.') : undefined}>
         <Boton tono="secundario" talla="chico" data-sonido="ninguno" onClick={() => salir(true)}>
           Repetir la entrada
         </Boton>
@@ -778,7 +778,16 @@ function IdaYVuelta() {
 const CAJAS: readonly { value: CajaAlEmpezar; label: string }[] = [
   { value: 'abierta', label: 'Abierta' },
   { value: 'cerrada', label: 'Cerrada' },
+  { value: 'ayer', label: 'De ayer' },
+  { value: 'ocupadas', label: 'Ocupadas' },
 ]
+/** Lo que se dice de cada una: en el panel, y al cambiarla. */
+const DE_LA_CAJA: Record<CajaAlEmpezar, { nota: string; titulo: string; detalle: string }> = {
+  abierta: { nota: 'El turno ya está abierto, con su fondo y un par de movimientos.', titulo: 'La caja quedó abierta', detalle: 'Con el turno de ejemplo, en lugar del que llevabas.' },
+  cerrada: { nota: 'Cobrar y Corte piden abrirla: cuál caja y con cuánto.', titulo: 'La caja quedó cerrada', detalle: 'El turno que llevabas se quitó; Cobrar y Corte piden abrir uno.' },
+  ayer: { nota: 'Alguien la dejó abierta anoche: no cobra hasta hacer su corte.', titulo: 'La caja quedó abierta desde ayer', detalle: 'Cobrar pide hacer su corte antes.' },
+  ocupadas: { nota: 'Todas las cajas están abiertas en otros aparatos.', titulo: 'Todas las cajas quedaron ocupadas', detalle: 'Cobrar y Corte piden traer una.' },
+}
 const DIVISIONES: readonly { value: ModoDividir; label: string }[] = [
   { value: 'iguales', label: 'Partes iguales' },
   { value: 'platillos', label: 'Cada quien lo suyo' },
@@ -788,7 +797,7 @@ function CajaYGerencia() {
   const p = usePrefs()
   return (
     <Seccion id="caja" titulo="Caja y gerencia" nota="Con qué caja empieza el turno de ejemplo, hasta dónde descuenta quien cobra sin pedir permiso y cómo se parte una cuenta.">
-      <Campo nombre="La caja al empezar" nota={p.cajaAlEmpezar === 'cerrada' ? 'Cobrar y Corte piden abrir el turno: quién abre y con cuánto fondo.' : 'El turno ya está abierto, con su fondo y un par de movimientos.'}>
+      <Campo nombre="La caja al empezar" nota={DE_LA_CAJA[p.cajaAlEmpezar].nota}>
         <Segmentado
           etiqueta="La caja al empezar"
           opciones={CAJAS}
@@ -797,10 +806,10 @@ function CajaYGerencia() {
             const antes = p.cajaAlEmpezar
             setPersonal('cajaAlEmpezar', v)
             // Cambia la caja que ya estaba en marcha por la de ejemplo: se dice y se puede deshacer.
-            const deshacer = ponerCajaDeEjemplo(v === 'abierta')
+            const deshacer = ponerCajaDeEjemplo(v)
             avisar({
-              titulo: v === 'abierta' ? 'La caja quedó abierta' : 'La caja quedó cerrada',
-              detalle: v === 'abierta' ? 'Con el turno de ejemplo, en lugar del que llevabas.' : 'El turno que llevabas se quitó; Cobrar y Corte piden abrir uno.',
+              titulo: DE_LA_CAJA[v].titulo,
+              detalle: DE_LA_CAJA[v].detalle,
               accion: {
                 texto: 'Deshacer',
                 alHacer: () => {

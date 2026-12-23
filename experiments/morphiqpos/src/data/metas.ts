@@ -47,7 +47,7 @@ export const ACUM_AYER = (() => {
 
 export const SEMANA_LARGA = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'] as const
 export const SEMANA_CORTA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'] as const
-export const HORAS_SALON = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22] as const
+export const HORAS_SALON: readonly number[] = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
 
 // Cada día pesa distinto, y cada hora tiene su curva: pico de comida a las 14 y de cena a las 20 y 21.
 const PESO_DIA = [0.56, 0.5, 0.62, 0.7, 0.92, 1, 0.84]

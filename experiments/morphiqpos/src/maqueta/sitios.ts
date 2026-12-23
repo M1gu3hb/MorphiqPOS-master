@@ -25,8 +25,9 @@ export const ESQUINAS: Readonly<Record<'letrero' | 'canto' | 'papel', Esquinas>>
 }
 
 /** En la fachada de frente, su recuadro: [izquierda, arriba, derecha, abajo]. */
-export const FRENTE: Readonly<Record<'letrero' | 'canto' | 'placa', readonly [number, number, number, number]>> = {
+export const FRENTE: Readonly<Record<'letrero' | 'canto' | 'placa' | 'cartel', readonly [number, number, number, number]>> = {
   canto: [0.0586, 0.8412, 0.583, 0.8884],
+  cartel: [0.7247, 0.5063, 0.7998, 0.5757],
   placa: [0.5603, 0.4685, 0.6705, 0.5864],
   letrero: [0.1336, 0.1189, 0.8664, 0.3536],
 }

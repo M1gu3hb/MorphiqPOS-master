@@ -4,6 +4,8 @@ import type { ComponentType } from 'react'
 import type { Rol } from '~/data/personal'
 import type { PaletaId } from '~/tokens'
 
+import { conectada, MOTOR } from './datos/encendido'
+
 // Las pantallas de MorphiqPOS. Cada una trae su paleta: al navegar, el gradiente se funde hacia la siguiente.
 // `carga` es perezosa: cada pantalla es su propio trozo de JavaScript.
 
@@ -165,10 +167,10 @@ export const esRuta = (k: string): k is RutaId => k in RUTAS
 /** El orden de la navegación: el del turno (servicio, caja, administración), no el de la lista. */
 export const ORDEN_RUTAS: readonly RutaId[] = ['mesas', 'orden', 'cocina', 'cobrar', 'corte', 'dashboard', 'negocio', '', 'componentes']
 
-/** A dónde llega cada rol al entrar. */
-export const CASA: Record<Rol, RutaId> = { duena: 'dashboard', caja: 'cobrar', mesero: 'mesas', cocina: 'cocina' }
+/** A dónde llega cada rol al entrar. Con el motor, por ahora, a las mesas: «El día» y «Cobrar» todavía son de ejemplo. */
+export const CASA: Record<Rol, RutaId> = MOTOR ? { duena: 'mesas', caja: 'mesas', mesero: 'mesas', cocina: 'cocina' } : { duena: 'dashboard', caja: 'cobrar', mesero: 'mesas', cocina: 'cocina' }
 
-export const puede = (rol: Rol, k: RutaId) => (RUTAS[k].roles as readonly Rol[]).includes(rol)
+export const puede = (rol: Rol, k: RutaId) => conectada(k) && (RUTAS[k].roles as readonly Rol[]).includes(rol)
 /** Las pantallas de un rol, en el orden del turno. */
 export const rutasDe = (rol: Rol) => ORDEN_RUTAS.filter((k) => puede(rol, k))
 

@@ -7,16 +7,21 @@ import type { FondoLogo, LogoNegocio } from '~/data/negocio'
 /** Lo que se acepta. Un SVG se dibuja como imagen: así no corre nada de lo que traiga dentro. */
 const TIPOS = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']
 export const ACEPTA = TIPOS.join(',')
-const PESO_MAXIMO = 8 * 1024 * 1024
+const MEGA = 1024 * 1024
+const PESO_MAXIMO = 5 * MEGA
 /** Lo más grande que se guarda, en px: de sobra para el letrero y para un ticket de 80 mm. */
 const LADO = 720
 const ALTO = 420
 /** De un SVG sin medidas se dibuja de este ancho. */
 const SIN_MEDIDAS = 720
 
-export type FalloLogo = 'tipo' | 'peso' | 'abrir' | 'vacio'
+export type FalloLogo = 'tipo' | 'otra' | 'peso' | 'abrir' | 'vacio'
 export class LogoNoSirve extends Error {
-  constructor(readonly por: FalloLogo) {
+  /** `megas`: lo que pesa, si fue por eso. */
+  constructor(
+    readonly por: FalloLogo,
+    readonly megas = 0,
+  ) {
     super(por)
   }
 }
@@ -158,9 +163,39 @@ export function paraFondo(p: Puntos, fondo: 'claro' | 'oscuro', luzFondo: number
 /** Qué tan ancho es el trazo con que se dibuja el contorno de lo claro, en partes del ancho. */
 const CONTORNO = 0.012
 
+/** Qué parte de la orilla de una mancha clara tiene que dar a lo oscuro para contar como metida en él. */
+const METIDA = 0.8
+
+/** Lo claro metido en lo oscuro (el punto amarillo de un triángulo azul) se vuelve papel: en negro se perdería. */
+function ahueca(clase: Uint8Array, w: number, h: number) {
+  const n = w * h
+  const visto = new Uint8Array(n)
+  for (let s = 0; s < n; s++) {
+    if (clase[s] !== 1 || visto[s]) continue
+    visto[s] = 1
+    const mancha = [s]
+    let [oscuro, orilla] = [0, 0]
+    for (let q = 0; q < mancha.length; q++) {
+      const j = mancha[q]!
+      const x = j % w
+      for (const v of [x > 0 ? j - 1 : -1, x < w - 1 ? j + 1 : -1, j - w, j + w < n ? j + w : -1]) {
+        if (v < 0 || clase[v] !== 1) {
+          orilla++
+          if (v >= 0 && clase[v] === 2) oscuro++
+        } else if (!visto[v]) {
+          visto[v] = 1
+          mancha.push(v)
+        }
+      }
+    }
+    if (oscuro / orilla > METIDA) for (const j of mancha) clase[j] = 0
+  }
+}
+
 /**
- * En una tinta: lo que se distingue del papel va en negro y lo casi blanco se queda en papel. Si lo oscuro va encima de
- * un color claro (letras negras en un círculo amarillo), lo claro queda sólo en contorno, para que se lea.
+ * En una tinta: lo que se distingue del papel va en negro y lo casi blanco se queda en papel, igual que lo claro metido en
+ * lo oscuro. Si lo oscuro va encima de un color claro (letras negras en un círculo amarillo), lo claro queda sólo en
+ * contorno, para que se lea.
  */
 export function enUnaTinta(p: Puntos): Puntos {
   const { ancho: w, alto: h, px } = p
@@ -177,6 +212,7 @@ export function enUnaTinta(p: Puntos): Puntos {
     if (c < 2.7) claros++
     else oscuros++
   }
+  ahueca(clase, w, h)
   const total = Math.max(1, claros + oscuros)
   const conContorno = oscuros / total > 0.08 && claros / total > 0.2
   const r = Math.max(1, Math.round(w * CONTORNO))
@@ -194,10 +230,45 @@ export function enUnaTinta(p: Puntos): Puntos {
   return { ancho: w, alto: h, px: sale }
 }
 
-/** En una tinta casi no queda nada, o queda una mancha: en el ticket no se va a entender. */
-export function noSeLee(tinta: Puntos): boolean {
+/** Cuánto de su recuadro tiene que llenar una mancha para que perder lo de adentro la deje sin sentido. */
+const MANCHA = 0.5
+/** Lo que se busca a cada lado de una línea para saber si sigue ahí, en puntos. */
+const CERCA = 3
+
+/**
+ * De las líneas que el logo tiene por dentro (un color junto a otro), qué parte sigue viéndose en una tinta; y cuántas
+ * son, contra lo que mide su orilla. Un círculo dorado con una hoja café adentro queda como un círculo negro: 0.
+ */
+function loDeAdentro(p: Puntos, tinta: Puntos) {
+  const { ancho: w, alto: h, px } = p
+  const tapado = (j: number) => px[j * 4 + 3]! > 200
+  const distinto = (a: number, b: number) => Math.max(Math.abs(px[a * 4]! - px[b * 4]!), Math.abs(px[a * 4 + 1]! - px[b * 4 + 1]!), Math.abs(px[a * 4 + 2]! - px[b * 4 + 2]!)) > 28
+  const negro = (j: number) => tinta.px[j * 4 + 3]! > 128
+  let [lineas, quedan, orilla] = [0, 0, 0]
+  // De renglón en renglón y de columna en columna: una línea se nota al pasar de un lado al otro.
+  const recorre = (vueltas: number, largo: number, en: (v: number, k: number) => number) => {
+    for (let v = 0; v < vueltas; v++)
+      for (let k = CERCA; k < largo - CERCA; k++) {
+        const [a, b] = [en(v, k - 1), en(v, k + 1)]
+        if (tapado(a) !== tapado(b)) orilla++
+        else if (tapado(a) && distinto(a, b)) {
+          lineas++
+          if (negro(en(v, k - CERCA)) !== negro(en(v, k + CERCA))) quedan++
+        }
+      }
+  }
+  recorre(h, w, (y, x) => y * w + x)
+  recorre(w, h, (x, y) => y * w + x)
+  return { quedan: lineas ? quedan / lineas : 1, pesan: lineas / Math.max(1, orilla) }
+}
+
+/** En una tinta casi no queda nada, o queda una mancha que perdió su dibujo: en el ticket no se va a entender. */
+export function noSeLee(p: Puntos, tinta: Puntos): boolean {
   const lleno = cuenta(tinta, (i) => tinta.px[i + 3]! > 128) / (tinta.ancho * tinta.alto)
-  return lleno < 0.015 || lleno > 0.86
+  if (lleno < 0.015 || lleno > 0.86) return true
+  if (lleno < MANCHA) return false
+  const { quedan, pesan } = loDeAdentro(p, tinta)
+  return pesan > 0.3 && quedan < 0.3
 }
 
 // ─── Del archivo a los puntos, y de regreso ─────────────────────────────────
@@ -212,8 +283,9 @@ function enLienzo(ancho: number, alto: number) {
 }
 
 async function abre(archivo: File): Promise<Puntos> {
-  if (!TIPOS.includes(archivo.type)) throw new LogoNoSirve('tipo')
-  if (archivo.size > PESO_MAXIMO) throw new LogoNoSirve('peso')
+  if (!TIPOS.includes(archivo.type)) throw new LogoNoSirve(archivo.type.startsWith('image/') ? 'otra' : 'tipo')
+  // Hacia arriba: uno apenas pasado no dice «pesa 5».
+  if (archivo.size > PESO_MAXIMO) throw new LogoNoSirve('peso', Math.ceil((archivo.size / MEGA) * 10) / 10)
   const url = URL.createObjectURL(archivo)
   try {
     const img = new Image()
@@ -256,25 +328,24 @@ function encoge(p: Puntos): Puntos {
 /** En WebP pesa la quinta parte; donde el navegador no sabe hacerlo, regresa PNG solo. La tinta siempre en PNG: nítida. */
 const texto = (p: Puntos, tinta = false) => conLienzo(p).toDataURL(tinta ? 'image/png' : 'image/webp', 0.92)
 
-export type LogoHecho = { logo: LogoNegocio; seLee: boolean }
-
 /** De un archivo salen los tres. `luzLetrero`: qué tan claro es el fondo del letrero, de 0 a 1. */
-export async function hacerLogo(archivo: File, luzLetrero: number): Promise<LogoHecho> {
+export async function hacerLogo(archivo: File, luzLetrero: number): Promise<LogoNegocio> {
   const limpio = recorta(sinFondo(await abre(archivo)))
   if (!limpio) throw new LogoNoSirve('vacio')
   const p = encoge(limpio)
   const tinta = enUnaTinta(p)
-  return { logo: { claro: texto(paraFondo(p, 'claro', 1)), oscuro: texto(paraFondo(p, 'oscuro', luzLetrero)), tinta: texto(tinta, true), forma: p.ancho / p.alto, formaTinta: p.ancho / p.alto }, seLee: !noSeLee(tinta) }
+  const forma = p.ancho / p.alto
+  return { claro: texto(paraFondo(p, 'claro', 1)), oscuro: texto(paraFondo(p, 'oscuro', luzLetrero)), tinta: texto(tinta, true), forma, formaTinta: forma, seLee: !noSeLee(p, tinta) }
 }
 
 /** Cambia sólo uno de los tres, con la imagen tal como viene (al del ticket sí se le pone una tinta). */
-export async function cambiarUno(antes: LogoNegocio, fondo: FondoLogo, archivo: File): Promise<LogoHecho> {
+export async function cambiarUno(antes: LogoNegocio, fondo: FondoLogo, archivo: File): Promise<LogoNegocio> {
   const limpio = recorta(sinFondo(await abre(archivo)))
   if (!limpio) throw new LogoNoSirve('vacio')
   const p = encoge(limpio)
-  if (fondo !== 'tinta') return { logo: { ...antes, [fondo]: texto(p) }, seLee: true }
+  if (fondo !== 'tinta') return { ...antes, [fondo]: texto(p) }
   const tinta = enUnaTinta(p)
-  return { logo: { ...antes, tinta: texto(tinta, true), formaTinta: p.ancho / p.alto }, seLee: !noSeLee(tinta) }
+  return { ...antes, tinta: texto(tinta, true), formaTinta: p.ancho / p.alto, seLee: !noSeLee(p, tinta) }
 }
 
 /** Qué tan claro es un color «#rrggbb», de 0 a 1. */

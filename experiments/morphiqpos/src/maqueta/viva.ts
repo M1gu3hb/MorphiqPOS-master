@@ -1,9 +1,10 @@
 import * as T from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
-import { RESORTES, type Resorte } from '~/tokens'
+import { RESORTES } from '~/tokens'
 
 import { armar, type Vestido } from './escena'
+import { Muelle } from './muelle'
 import { PIDE_3D, pideTarjeta } from './tarjeta'
 import type { Taller } from './taller'
 
@@ -39,30 +40,6 @@ export type Viva = {
 }
 
 type Opciones = { lienzo: HTMLCanvasElement; alPerder: () => void }
-
-/** Un valor que llega a su meta con la física de los resortes de la app. */
-class Muelle {
-  valor = 0
-  meta = 0
-  private v = 0
-  constructor(private readonly r: Resorte) {}
-  paso(dt: number) {
-    const pasos = Math.max(1, Math.ceil(dt / 0.008))
-    const h = dt / pasos
-    for (let i = 0; i < pasos; i++) {
-      this.v += ((this.meta - this.valor) * this.r.rigidez - this.v * this.r.amortiguacion) * (h / this.r.masa)
-      this.valor += this.v * h
-    }
-    if (Math.abs(this.meta - this.valor) + Math.abs(this.v) * 0.05 < 0.0008) this.salta(this.meta)
-  }
-  salta(a: number) {
-    this.valor = this.meta = a
-    this.v = 0
-  }
-  get quieto() {
-    return this.valor === this.meta && this.v === 0
-  }
-}
 
 /** Deja que la pantalla atienda lo suyo antes de seguir. */
 const respira = () => new Promise<void>((sigue) => setTimeout(sigue))

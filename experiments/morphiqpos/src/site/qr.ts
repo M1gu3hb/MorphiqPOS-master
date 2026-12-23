@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react'
 
 import { NEGOCIO } from '~/data/restaurante'
 
+import { MOTOR } from './datos/encendido'
+
 // El QR de una mesa y la mesa que se pidió abrir desde fuera de Mesas.
 //
 // El QR de cada mesa lleva la dirección del POS con la mesa: https://…/morphiqpos/mesas?mesa=7. Así sirve dos veces:
@@ -24,7 +26,8 @@ export function mesaDelCodigo(texto: string): number | null {
       if (m && RUTAS_CON_MESA.test(url.pathname) && /^\d{1,3}$/.test(m)) n = Number(m)
     } catch {}
   }
-  return n !== null && n >= 1 && n <= NEGOCIO.mesas ? n : null
+  // Con el motor, qué mesas hay lo dice el servidor: aquí sólo se pide que sea un número de mesa.
+  return n !== null && n >= 1 && (MOTOR || n <= NEGOCIO.mesas) ? n : null
 }
 
 /** La dirección que lleva el QR de la mesa `n`. */

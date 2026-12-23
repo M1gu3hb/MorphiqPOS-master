@@ -1,5 +1,5 @@
-import { conMarca } from '~/data/negocio'
-import { fechaDePapel, NEGOCIO } from '~/data/restaurante'
+import { logoDiceNombre, negocio } from '~/data/negocio'
+import { fechaDePapel } from '~/data/restaurante'
 
 import { ANCHO_LOGO, cuadroDeQr, letraIncrustada, logoEnPuntos, logoEnTrazo, papelEnPuntos, qrEnPuntos, qrEnTrazo, type Mapa } from './imagenes-papel'
 import { partesDeCorte, partesDePrueba, partesDeTicket, type DatosCorte, type DatosTicket, type Parte } from './papeles'
@@ -219,7 +219,7 @@ export class Hoja {
         const logo = logoEnPuntos(this.cabezal)
         if (logo) imagen(logo)
         // Si su nombre ya va en el renglón de abajo, no se repite.
-        else if (conMarca()) letras({ tipo: 'letras', izq: NEGOCIO.nombre, der: '', centrado: true, fuerte: true, grande: true })
+        else if (logoDiceNombre()) letras({ tipo: 'letras', izq: negocio().nombre.trim(), der: '', centrado: true, fuerte: true, grande: true })
       }
     }
     const corte = this.o.corte ?? 'parcial-con-avance'
@@ -248,7 +248,7 @@ export class Hoja {
         if (r.tipo === 'guiones') return '<hr>'
         if (r.tipo === 'logo') {
           const logo = logoEnTrazo()
-          if (!logo) return conMarca() ? `<p class="c f g">${esc(NEGOCIO.nombre)}</p>` : ''
+          if (!logo) return logoDiceNombre() ? `<p class="c f g">${esc(negocio().nombre.trim())}</p>` : ''
           return `<div class="l"${logo.ancho === ANCHO_LOGO ? '' : ` style="width:${mm(anchoMm * logo.ancho)}"`}>${logo.html}</div>`
         }
         if (r.tipo === 'qr') {

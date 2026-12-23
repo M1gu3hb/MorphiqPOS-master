@@ -1,0 +1,109 @@
+import type { SesionEnPantalla } from '@morphiqpos/contracts'
+
+import { alCambiarConexion, hayRed } from '../idavuelta'
+import type { Puerta } from './acceso'
+import { ponerLugar } from './lugar'
+import { empezarSalon, olvidarSalon, traerMesas } from './mesas-vivas'
+import { FalloMotor, pedir, SIN_RESPUESTA } from './motor'
+import { personaDeSesion } from './puestos'
+
+// LA PUERTA CON EL MOTOR: el PIN lo compara el servidor, que además abre y cierra la sesión (una cookie que la pantalla no
+// ve). Lo que no sea «ese PIN no es de nadie» se dice en la línea donde la entrada ya da sus avisos.
+
+// Entrar y salir van en fila: si la respuesta de «salir» llegara después de la de «entrar», borraría la cookie recién puesta.
+let fila: Promise<unknown> = Promise.resolve()
+function enFila<T>(hacer: () => Promise<T>): Promise<T> {
+  const esta = fila.then(hacer)
+  fila = esta.catch(() => undefined)
+  return esta
+}
+
+/**
+ * Se salió sin red: la sesión sigue abierta en el servidor hasta que se le pueda avisar, o hasta que entre alguien más. Se
+ * anota en el aparato: aunque se cierre la pestaña, se cierra la próxima vez que se abra.
+ */
+const CLAVE = 'morphiqpos-por-cerrar'
+let sinDisco = false
+const porCerrar = {
+  hay: () => {
+    try {
+      return localStorage.getItem(CLAVE) !== null
+    } catch {
+      return sinDisco
+    }
+  },
+  anotar: (si: boolean) => {
+    try {
+      if (si) localStorage.setItem(CLAVE, '1')
+      else localStorage.removeItem(CLAVE)
+    } catch {
+      sinDisco = si // Sin almacenamiento, sólo lo sabe esta página.
+    }
+  },
+}
+/** Lo más que la entrada espera a las mesas para enseñarlas ya puestas (ms). */
+const CON_MESAS = 600
+
+/** Las demás pestañas de este aparato comparten la cookie: al entrar o salir en una, las otras vuelven a preguntar. */
+let canal: BroadcastChannel | null = null
+export function alCambiarEnOtraPestana(hacer: () => void) {
+  canal?.addEventListener('message', hacer)
+  return () => canal?.removeEventListener('message', hacer)
+}
+
+/** Por qué no se pudo entrar, en la línea donde la entrada ya da sus avisos. Sin texto: ese PIN no es de nadie. */
+export function porQueNo(e: unknown): string | undefined {
+  if (!(e instanceof FalloMotor)) return 'No se pudo entrar. Prueba otra vez'
+  if (e.codigo === 'NO_AUTENTICADO') return undefined
+  if (e.codigo === SIN_RESPUESTA) return hayRed() ? 'No contesta el servidor. Prueba otra vez' : 'Sin conexión. Escríbelo otra vez al volver'
+  if (e.codigo === 'DEMASIADOS_INTENTOS') return `Demasiados intentos. Espera ${cuanto(e.esperaSegundos ?? 60)}`
+  // Venció el código con que se abre el sitio: al recargar, lo vuelve a pedir.
+  if (e.codigo === 'SIN_PERMISO') return 'Falta el código del sitio. Recarga la página'
+  return 'No se pudo entrar. Prueba otra vez'
+}
+
+function cuanto(segundos: number) {
+  if (segundos < 60) return `${Math.max(1, Math.ceil(segundos))} s`
+  const min = Math.ceil(segundos / 60)
+  return min < 90 ? `${min} min` : `${Math.ceil(min / 60)} horas`
+}
+
+export const servidor: Puerta = {
+  async probarPin(pin) {
+    try {
+      const { datos } = await enFila(() => pedir<SesionEnPantalla>('entrar', { pin }))
+      // Al entrar alguien, el servidor cierra la sesión anterior de este aparato.
+      porCerrar.anotar(false)
+      const persona = personaDeSesion(datos)
+      if (!persona) {
+        servidor.cerrarSesion()
+        return { persona: null, aviso: 'Tu puesto todavía no tiene pantalla aquí' }
+      }
+      ponerLugar(datos)
+      canal?.postMessage('entró')
+      empezarSalon(persona)
+      // Si algo sale mal aquí no se pierde: el vigía las vuelve a pedir en cuanto se monta el POS, y es quien lo dice.
+      if (persona.rol !== 'cocina') await Promise.race([traerMesas().catch(() => undefined), new Promise((listo) => window.setTimeout(listo, CON_MESAS))])
+      return { persona }
+    } catch (e) {
+      return { persona: null, aviso: porQueNo(e) }
+    }
+  },
+  cerrarSesion() {
+    olvidarSalon()
+    porCerrar.anotar(true)
+    void enFila(async () => {
+      if (!porCerrar.hay()) return
+      await pedir('salir')
+      porCerrar.anotar(false)
+      canal?.postMessage('salió')
+    }).catch(() => undefined) // Sin red: lo repite lo de abajo.
+  },
+}
+/** Una vez, al abrir la página: se oye a las otras pestañas y se cierra lo que quedó por cerrar (ahora, o al volver la red). */
+export function prepararAcceso() {
+  if (typeof BroadcastChannel !== 'undefined') canal = new BroadcastChannel('morphiqpos-sesion')
+  const pendiente = () => porCerrar.hay() && hayRed() && servidor.cerrarSesion()
+  alCambiarConexion(pendiente)
+  pendiente()
+}

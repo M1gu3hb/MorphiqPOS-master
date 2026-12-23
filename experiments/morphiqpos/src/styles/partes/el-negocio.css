@@ -26,7 +26,7 @@
   grid-area: 1 / 1;
   position: relative;
   min-height: 0;
-  margin: 44px -160px -20px -64px;
+  margin: 44px -134px -4px -90px;
 }
 .ng-calle > canvas {
   position: absolute;
@@ -70,6 +70,8 @@
   position: relative;
   min-height: 0;
   margin-top: -31px;
+  /* Si no cabe completo, se mete detrás de la mesa: nunca se lee a través del vidrio. */
+  clip-path: inset(0 -60px 4px);
 }
 .ng-papel .s-recibo {
   width: 288px;
@@ -89,16 +91,17 @@
 .ng-papel[data-brilla='logo'] [data-clave='logo'],
 .ng-papel[data-brilla='domicilio'] :is([data-clave='direccion'], [data-clave='sucursal']),
 .ng-papel[data-brilla='telefono'] [data-clave='telefono'],
+.ng-papel[data-brilla='correo'] [data-clave='correo'],
 .ng-papel[data-brilla='rfc'] [data-clave='rfc'] {
   background: rgb(47 91 255 / 0.13);
 }
 /* Lo que se quitó del ticket en «Ticket y folios». */
-.ng-papel[data-quitados~='logo'] [data-clave='logo'],
 .ng-papel[data-quitados~='direccion'] [data-clave='direccion'],
 .ng-papel[data-quitados~='sucursal'] [data-clave='sucursal'],
 .ng-papel[data-quitados~='telefono'] [data-clave='telefono'],
+.ng-papel[data-quitados~='correo'] [data-clave='correo'],
 .ng-papel[data-quitados~='rfc'] [data-clave='rfc'],
-.ng-papel[data-quitados~='desglose'] [data-clave='desglose'] {
+.ng-papel[data-quitados~='desglose'] .s-recibo-sumas > div:not([data-total]) {
   opacity: 0.28;
 }
 
@@ -129,20 +132,44 @@
   gap: 8px;
   color: var(--a-tinta);
 }
-.ng-guardado button {
+.ng-guardado button,
+.ng-liga {
   font-weight: 500;
+  color: var(--a-tinta);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.ng-fallo {
+  font-weight: 500;
+  color: var(--a-mal-texto);
 }
 .ng-campos {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 14px 14px;
+  gap: 8px 14px;
   align-content: space-between;
 }
 .ng-campo {
+  position: relative;
   display: grid;
   gap: 5px;
+}
+.ng-campo input[aria-invalid],
+.ng-campo input[aria-invalid]:focus {
+  outline: 2px solid var(--a-mal);
+  outline-offset: 0;
+}
+.ng-reintenta {
+  position: absolute;
+  right: 6px;
+  bottom: 0;
+  z-index: 1;
+  height: 44px;
+  padding-inline: 8px;
+  font-size: 0.8125rem;
+}
+.ng-campo:has(.ng-reintenta) input {
+  padding-right: 92px;
 }
 .ng-campo input {
   text-overflow: ellipsis;
@@ -152,15 +179,33 @@
   outline-offset: 0;
 }
 .ng-logo {
-  display: grid;
-  grid-template-rows: 20px 1fr auto;
+  display: flex;
+  flex-direction: column;
   gap: 5px;
 }
 .ng-logo .a-boton {
   width: 100%;
   margin-top: 6px;
 }
+/* Debajo del logo: si ya trae el nombre, o lo que salió mal con él. Nunca las dos cosas. */
+.ng-nota {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  min-height: 38px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.ng-nota[data-fila] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.ng-nota + .a-boton {
+  margin-top: 0;
+}
 .ng-fondos {
+  flex: 1;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   border-radius: 16px;
@@ -201,8 +246,24 @@
   grid-template-columns: none;
   grid-template-rows: repeat(3, 1fr);
 }
+.ng-fondos [data-mal] {
+  border-radius: 0 16px 16px 0;
+  box-shadow: inset 0 0 0 2.5px var(--a-mal);
+}
+.ng-fondos[data-ancho] [data-mal] {
+  border-radius: 0 0 16px 16px;
+}
+.ng-fondos:not([data-ancho]) span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font-size: 0.6875rem;
+}
 .ng-fondos[data-ancho] button {
-  height: 28px;
+  min-height: 28px;
 }
 .ng-fondos[data-ancho] img {
   width: 116px;
@@ -275,18 +336,24 @@
     font-size: 2.8rem;
   }
   .ng-calle {
-    margin: 42px -130px -18px -50px;
+    margin: 42px -110px -8px -70px;
   }
   .ng-panel {
     grid-template-columns: 168px minmax(0, 1fr) 164px 180px;
     gap: 0 24px;
-    padding: 16px 22px 18px;
+    padding: 14px 22px 16px;
   }
   .ng-meta::before {
     left: -12px;
   }
   .ng-campos {
-    gap: 14px 10px;
+    gap: 6px 10px;
+  }
+  .ng-campo {
+    gap: 3px;
+  }
+  .ng-fondos {
+    min-height: 66px;
   }
   .ng-fila {
     gap: 6px;
@@ -300,8 +367,14 @@
     font-size: 0.875rem;
   }
   .ng-papel .s-recibo {
-    padding-top: 48px;
-    line-height: 1.55;
+    padding-top: 44px;
+    line-height: 1.45;
+  }
+}
+/* Bajita: el ticket enseña lo que se está editando y el total; las sumas se saltan. */
+@media (min-width: 1024px) and (orientation: landscape) and (max-height: 800px) {
+  .ng-papel .s-recibo-sumas > div:not([data-total]) {
+    display: none;
   }
 }
 @media (min-width: 1024px) and (orientation: landscape) and (max-width: 1279px) {
@@ -317,9 +390,6 @@
     grid-template-columns: 168px minmax(0, 1fr) 158px 168px;
     gap: 0 24px;
   }
-  .ng-campos {
-    gap: 12px 10px;
-  }
   .ng-campo input {
     padding-inline: 13px;
     font-size: 0.875rem;
@@ -328,46 +398,30 @@
     font-size: 2.25rem;
   }
 }
-/* La terminal de 1024: los datos en un renglón y el resto en otro. */
+/* La terminal de 1024: el logo a un lado; los datos en dos renglones y el día debajo. */
 @media (min-width: 1024px) and (orientation: landscape) and (max-width: 1120px) {
   .ng-panel {
-    grid-template-columns: 240px minmax(0, 1fr) minmax(0, 1.16fr);
-    gap: 12px 24px;
-  }
-  .ng-campos {
-    grid-area: 1 / 1 / 2 / -1;
-    grid-template-columns: 1fr 1.3fr 0.86fr 0.94fr;
-  }
-  .ng-campo[data-campo='domicilio'] {
-    order: -1;
-  }
-  .ng-campo[data-campo='nombre'] {
-    order: -2;
+    grid-template-columns: 174px minmax(0, 1fr) minmax(0, 1.16fr);
+    gap: 12px 22px;
   }
   .ng-logo {
-    grid-template: 20px 44px / 96px minmax(0, 1fr);
-    gap: 5px 10px;
-    align-content: start;
+    grid-row: 1 / 3;
   }
-  .ng-logo .ng-rotulo {
-    grid-column: 1 / -1;
+  .ng-campos {
+    grid-area: 1 / 2 / 2 / -1;
+    grid-template-columns: 1fr 1.2fr 1fr;
   }
-  .ng-logo .a-boton {
-    margin: 0;
+  .ng-campo[data-campo='nombre'] {
+    order: -3;
   }
-  .ng-fondos {
-    min-height: 44px;
+  .ng-campo[data-campo='domicilio'] {
+    order: -2;
   }
-  .ng-fondos img {
-    width: 24px;
-    height: 24px;
+  .ng-campo[data-campo='correo'] {
+    order: -1;
   }
-  .ng-fondos[data-ancho] button {
-    height: auto;
-  }
-  .ng-fondos[data-ancho] img {
-    width: 60px;
-    height: 12px;
+  .ng-meta::before {
+    content: none;
   }
   .ng-meta,
   .ng-hora {
@@ -420,6 +474,7 @@
   .ng-rollo {
     grid-area: 3 / 2;
     margin-top: 0;
+    clip-path: none;
   }
   .ng-papel .s-recibo {
     width: 256px;
@@ -443,9 +498,6 @@
   }
   .ng-campo[data-campo='rfc'] {
     order: 2;
-  }
-  .ng-logo {
-    grid-template-rows: 20px 1fr auto;
   }
   .ng-fondos {
     grid-template-columns: none;
@@ -506,8 +558,15 @@
     border-radius: 28px;
   }
   .ng-logo {
+    display: grid;
     grid-template: 20px 48px / 132px minmax(0, 1fr);
     gap: 6px 12px;
+  }
+  .ng-nota {
+    grid-column: 1 / -1;
+    order: 1;
+    min-height: 46px;
+    font-size: 0.875rem;
   }
   .ng-logo .ng-rotulo {
     grid-column: 1 / -1;
@@ -534,11 +593,9 @@
     flex-direction: column;
     margin-top: 10px;
   }
-  .ng-lista li:nth-child(2) {
-    order: 1;
-  }
-  .ng-lista li:nth-child(4) {
-    order: 2;
+  .ng-logo:has(.ng-nota) + .ng-lista {
+    margin-top: 6px;
+    border-top: 1px solid rgb(var(--a-sombra) / 0.12);
   }
   .ng-lista li + li {
     border-top: 1px solid rgb(var(--a-sombra) / 0.12);
@@ -567,6 +624,7 @@
   .ng-rollo {
     order: 1;
     margin: 26px 0;
+    clip-path: none;
     display: grid;
     justify-items: center;
   }

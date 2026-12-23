@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react'
 
-import { equipo, LARGO_PIN, PERSONAS, ponerEquipo, type Persona, type Rol } from '~/data/personal'
+import { deCorto, equipo, LARGO_PIN, nombreLimpio, PERSONAS, ponerEquipo, type Persona, type Rol } from '~/data/personal'
+
+import { MOTOR } from './datos/encendido'
 
 // El equipo del restaurante, vivo: la dueña ve quién está en turno, cambia un PIN, da de alta o de baja en «Negocio».
 // Se guarda en este equipo (localStorage) para que el PIN nuevo sirva en la entrada la próxima vez. Es interfaz, no
@@ -23,7 +25,7 @@ function leer(): readonly Persona[] | null {
   }
 }
 
-const guardado = typeof localStorage === 'undefined' ? null : leer()
+const guardado = MOTOR || typeof localStorage === 'undefined' ? null : leer()
 if (guardado) ponerEquipo(guardado)
 
 const oyentes = new Set<() => void>()
@@ -59,11 +61,10 @@ export const PUESTOS: Record<Rol, string> = { mesero: 'Servicio', caja: 'Caja', 
 let serie = 0
 /** Alguien nuevo en el equipo. Devuelve su id, o `null` si el PIN no sirve. */
 export function altaPersona({ nombre, rol, pin }: { nombre: string; rol: Rol; pin: string }) {
-  const limpio = nombre.trim().replace(/\s+/g, ' ')
+  const limpio = nombreLimpio(nombre)
   if (limpio.length < 2 || !pinBien(pin) || duenoDelPin(pin)) return null
-  const palabras = limpio.split(' ')
   const id = `p-${Date.now().toString(36)}-${++serie}`
-  const persona: Persona = { id, nombre: limpio, corto: palabras[0], iniciales: (palabras[0][0] + (palabras[1]?.[0] ?? palabras[0][1] ?? '')).toUpperCase(), rol, puesto: PUESTOS[rol], pin }
+  const persona: Persona = { id, nombre: limpio, ...deCorto(limpio), rol, puesto: PUESTOS[rol], pin }
   poner([...equipo(), persona])
   return id
 }

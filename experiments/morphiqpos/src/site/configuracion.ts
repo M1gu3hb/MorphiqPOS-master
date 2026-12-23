@@ -2,6 +2,7 @@ import { CashierIcon, IdentityCardIcon, Invoice03Icon, KitchenUtensilsIcon, Pain
 
 import type { Rol } from '~/data/personal'
 
+import { conectada } from './datos/encendido'
 import { abrirPanel } from './panel/estado'
 import { navegar } from './router'
 import type { Icono, RutaId } from './routes'
@@ -40,8 +41,8 @@ export const SECCIONES: readonly Seccion[] = [
 /** La portada, con todas las secciones y la maqueta del negocio (P01). */
 export const abrirPortada = () => navegar('configuracion')
 
-/** Quién configura el negocio: gerencia. */
-export const configura = (rol: Rol | undefined) => rol === 'duena'
+/** Quién configura el negocio: gerencia. Con el motor, cuando lo que se cambie se guarde en el servidor. */
+export const configura = (rol: Rol | undefined) => rol === 'duena' && conectada('configuracion')
 
 /** Lo que el menú enseña en `ruta`: lo de esta pantalla y lo más usado, sólo lo que ya se puede abrir. */
 export function menuDe(ruta: RutaId, secciones: readonly Seccion[] = SECCIONES) {

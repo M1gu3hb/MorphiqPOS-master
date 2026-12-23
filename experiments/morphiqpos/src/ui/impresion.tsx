@@ -280,6 +280,8 @@ export function Impresion({
 
   useLayoutEffect(
     () => () => {
+      // Se salió a media impresión: lo que venía después ya no tiene papel que mover.
+      gen.current++
       anims.current.alto?.cancel()
       anims.current.hoja?.cancel()
     },

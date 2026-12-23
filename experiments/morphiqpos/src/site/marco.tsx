@@ -8,6 +8,7 @@ import { SinRed } from '~/ui/sin-red'
 
 import { arrancarAvisosDeCocina } from './cocina-avisa'
 import { arrancarCocinaSimulada } from './cocina-simulada'
+import { arrancarMotor } from './datos/vigia'
 import { usePantallaEncendida } from './despierta'
 import { BotonTema, Configuracion, Engrane, ID_PANEL, Quien } from './herramientas'
 import { Navegacion } from './navegacion'
@@ -65,10 +66,11 @@ export function Marco({ children }: { children: ReactNode }) {
   const { pantallaEncendida } = usePrefs()
   usePantallaEncendida(pantallaEncendida === 'turno')
   const { forma } = useNav()
-  // El otro lado del turno: la red, la cocina y el resto del salón, simulados; y los avisos de lo que contestan.
+  // El otro lado del turno: la red, la cocina y el resto del salón, simulados (o el servidor, con el motor encendido); y
+  // los avisos de lo que contestan.
   useEffect(() => {
     const sinAvisos = arrancarAvisosDeCocina()
-    const sinCocina = arrancarCocinaSimulada()
+    const sinCocina = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? arrancarMotor() : arrancarCocinaSimulada()
     return () => {
       sinAvisos()
       sinCocina()

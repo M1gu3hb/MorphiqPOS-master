@@ -1,69 +1,54 @@
-import { ArrowLeft01Icon, ArrowRight01Icon, ImageUpload01Icon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent } from 'react'
 
-import { CAMBIO_DIA, escrito, LARGO, META, type FondoLogo, type Negocio, type TextoNegocio } from '~/data/negocio'
+import { CAMBIO_DIA, escrito, LARGO, META, type Negocio, type TextoNegocio } from '~/data/negocio'
 import { DIAS } from '~/data/restaurante'
 import { momento } from '~/momentos'
-import { ACEPTA, cambiarUno, hacerLogo, LogoNoSirve, luzDe, type FalloLogo } from '~/site/logo-negocio'
-import { cambiarNegocio, comoEsta, cuidaNombre, deshacerNegocio, useNegocio, type Antes } from '~/site/negocio-vivo'
+import { cambiarNegocio, comoEsta, cuidaNombre, dejarSoloElNombre, deshacerNegocio, useNegocio, type Antes } from '~/site/negocio-vivo'
 import { useAjustesPapel } from '~/site/papel-negocio'
 import { usePrefs } from '~/site/prefs'
 import { Enlace } from '~/site/router'
 import { TONOS_MAQUETA } from '~/tokens'
-import { avisar } from '~/ui/aviso'
 import { Ico, useMedia } from '~/ui/base'
 import { Cifra } from '~/ui/cifra'
 import { Boton } from '~/ui/controles'
 import { CAMPO, Deslizador } from '~/ui/entradas'
 import { Fachada } from '~/ui/fachada'
 import { cabezaDeMuestra } from '~/ui/papeles'
-import { logoPuesto, type LogoPuesto } from '~/ui/rotulos'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
 import { PapelImpreso } from '~/ui/ticket'
 
-// EL NEGOCIO (P02, aprobada el 22-12-2026). Lo que se escribe abajo se lee arriba, al momento: en el letrero, en la placa,
-// en el canto de la banqueta y en el ticket. No hay botón de guardar: se guarda solo y se puede deshacer ahí mismo.
+import { LogoDelNegocio, type FalloDelLogo } from './piezas/logo-del-negocio'
 
-const CAMPOS: readonly { id: TextoNegocio; nombre: string; modo?: 'tel'; auto?: string }[] = [
-  { id: 'nombre', nombre: 'Nombre' },
-  { id: 'telefono', nombre: 'Teléfono', modo: 'tel' },
-  { id: 'domicilio', nombre: 'Dirección' },
-  { id: 'rfc', nombre: 'RFC' },
+// EL NEGOCIO (P02, aprobada el 22-12-2026). Lo que se escribe abajo se lee arriba, al momento: en el letrero, en la placa,
+// en la puerta, en el canto de la banqueta y en el ticket. No hay botón de guardar: se guarda solo y se puede deshacer ahí
+// mismo; si algo sale mal, se dice junto a su dato.
+
+type Campo = { id: TextoNegocio; nombre: string; modo?: 'tel' | 'email'; mayus: 'characters' | 'words' | 'off' }
+const CAMPOS: readonly Campo[] = [
+  { id: 'nombre', nombre: 'Nombre', mayus: 'words' },
+  { id: 'telefono', nombre: 'Teléfono', modo: 'tel', mayus: 'off' },
+  { id: 'domicilio', nombre: 'Dirección', mayus: 'words' },
+  { id: 'rfc', nombre: 'RFC', mayus: 'characters' },
+  { id: 'correo', nombre: 'Correo', modo: 'email', mayus: 'off' },
+  { id: 'horario', nombre: 'Horario', mayus: 'off' },
 ]
+/** En el teléfono van en una lista: primero lo que se ve en la fachada. */
+const EN_LISTA = (['nombre', 'domicilio', 'correo', 'horario', 'telefono', 'rfc'] as const).map((id) => CAMPOS.find((c) => c.id === id)!)
+/** Lo que sólo sale en el ticket: en el teléfono, al escribirlo, el ticket pasa al frente. */
+const EN_TICKET: readonly TextoNegocio[] = ['telefono', 'correo', 'rfc']
+
 /** Lo que se acaba de tocar: cómo estaba antes y si ya quedó guardado. */
-type Toque = { que: keyof Negocio; antes: Antes; listo: boolean }
+type Toque = { que: keyof Negocio; antes: Antes; estado: 'va' | 'listo' | 'fallo' }
+/** Lo que se deshace junto. */
+const JUNTOS: Partial<Record<keyof Negocio, readonly (keyof Negocio)[]>> = { logo: ['logo', 'logoConNombre'] }
 
 const enPesos = (centavos: number) => centavos / 100
 const pesos = (n: number) => `$${n.toLocaleString('es-MX')}`
-const FALLOS_LOGO: Record<FalloLogo, { titulo: string; detalle: string }> = {
-  tipo: { titulo: 'Ese archivo no es una imagen', detalle: 'Sirven PNG, JPG, WebP y SVG.' },
-  peso: { titulo: 'Ese logo pesa demasiado', detalle: 'Tiene que pesar menos de 8 MB.' },
-  abrir: { titulo: 'No se pudo abrir ese logo', detalle: 'Prueba a guardarlo otra vez como PNG.' },
-  vacio: { titulo: 'Ese logo está en blanco', detalle: 'No se encontró ningún dibujo en la imagen.' },
-}
 /** Qué día es la madrugada, si el día cambia a las 0, a la 1 o después. */
 const DE_QUE_DIA = ['Después de medianoche ya es del día nuevo', 'Lo de antes de la 1 de la mañana cuenta como ayer', 'Lo que cobres a la 1 de la mañana cuenta como ayer'] as const
 /** Lo que las luces siguen prendidas después de soltar la hora (ms). */
 const SE_APAGA = 700
-
-/** El mismo logo sobre lo que va a estar: la pantalla, el letrero y el papel. Tocar uno cambia sólo ése. */
-function Fondos({ logo, suyo, nombre, letrero, ocupado, alTocar }: { logo: LogoPuesto | null; suyo: boolean; nombre: string; letrero: string; ocupado: boolean; alTocar: (f: FondoLogo) => void }) {
-  const tres = [
-    ['claro', 'Sobre fondo claro', '#ffffff'],
-    ['oscuro', 'Sobre fondo oscuro', letrero],
-    ['tinta', 'En el ticket', undefined],
-  ] as const
-  // Un logo ancho y las letras se ven mejor en tres renglones que en tres cuadros.
-  return (
-    <div className="ng-fondos" data-ancho={!logo || logo.forma > 1.8 ? '' : undefined}>
-      {tres.map(([k, donde, fondo]) => (
-        <button key={k} type="button" disabled={ocupado} aria-label={`${donde}: ${suyo ? 'cambiar sólo este' : 'poner tu logo'}`} data-fondo={k} style={{ background: fondo }} onClick={() => alTocar(k)}>
-          {logo ? <img src={logo[k]} alt="" draggable={false} /> : <span translate="no">{nombre}</span>}
-        </button>
-      ))}
-    </div>
-  )
-}
 
 /** El ticket, con lo del negocio en la cabeza. Lo que la dueña quitó en «Ticket y folios» se ve tenue. */
 function Papel({ brilla }: { brilla: string | null }) {
@@ -111,16 +96,13 @@ export default function ElNegocio() {
   }
   const [hoja, setHoja] = useState<TextoNegocio | null>(null)
   const [mueve, setMueve] = useState(false)
-  const [ocupado, setOcupado] = useState(false)
+  const [falloLogo, setFalloLogo] = useState<FalloDelLogo | null>(null)
   const raiz = useRef<HTMLDivElement>(null)
-  const archivo = useRef<HTMLInputElement>(null)
-  const paraFondo = useRef<FondoLogo | null>(null)
   const apaga = useRef(0)
   const abajo = useRef(0)
   const abierta = movil ? hoja : null
   const teclado = useTeclado(abierta !== null)
   const letrero = TONOS_MAQUETA[paleta ?? 'morphiq'].letrero
-  const logo = logoPuesto(n)
 
   // Al irse, un nombre vacío vuelve al que tenía.
   useEffect(
@@ -131,40 +113,66 @@ export default function ElNegocio() {
     [],
   )
 
-  const noCupo = (que: keyof Negocio) =>
-    avisar({ titulo: 'No se pudo guardar', detalle: `Este aparato ya no tiene espacio. ${que === 'logo' ? 'Tu logo se queda como estaba.' : 'El cambio se pierde al cerrar.'}`, tono: 'mal' })
   const cambia = (que: keyof Negocio, valor: Partial<Negocio>) => {
     // Al deshacer se vuelve a como estaba al empezar con ese dato, no a la letra de antes.
     const previo = vigente.current
     const antes = previo?.que === que ? previo.antes : comoEsta()
-    setToque({ que, antes, listo: false })
+    setToque({ que, antes, estado: 'va' })
+    setFalloLogo(null)
     cambiarNegocio(valor, (bien) => {
       const t = vigente.current
-      if (bien) return void (t?.que === que && setToque({ ...t, listo: true }))
+      if (!bien) momento('error')
       // El logo que no cabe no se pone: sigue valiendo el de antes, con su «Deshacer».
-      setToque(que === 'logo' ? previo : null)
-      noCupo(que)
+      if (!bien && que === 'logo') {
+        setToque(previo)
+        return setFalloLogo({ por: 'cupo' })
+      }
+      if (t?.que === que) setToque({ ...t, estado: bien ? 'listo' : 'fallo' })
     })
   }
   const deshacer = () => {
     if (!toque) return
     momento('deshacer')
     const { que, antes } = toque
-    deshacerNegocio(antes, [que], (bien) => !bien && noCupo(que))
+    deshacerNegocio(antes, JUNTOS[que] ?? [que], (bien) => {
+      if (bien) return
+      momento('error')
+      if (que === 'logo') setFalloLogo({ por: 'cupo' })
+      else setToque({ que, antes, estado: 'fallo' })
+    })
     setToque(null)
     // El botón se va con el aviso: el foco vuelve a lo que se deshizo.
-    raiz.current?.querySelector<HTMLElement>(`[name="${que}"], [data-de="${que}"] input, [data-de="${que}"] .a-boton`)?.focus({ preventScroll: true })
+    raiz.current?.querySelector<HTMLElement>(`[name="${que}"], [data-de="${que}"] input:not([hidden]), [data-de="${que}"] .a-boton`)?.focus({ preventScroll: true })
+  }
+  const reintentar = () => {
+    if (!toque) return
+    momento('toque')
+    cambia(toque.que, {})
   }
   // Con el nombre borrado no hay nada guardado que decir: al salir vuelve el que tenía.
-  const yaQuedo = !!toque?.listo && !(toque.que === 'nombre' && !n.nombre.trim())
-  const guardado = (que: keyof Negocio) =>
+  const yaQuedo = toque?.estado === 'listo' && !(toque.que === 'nombre' && !n.nombre.trim())
+  const fallo = toque?.estado === 'fallo' ? toque.que : null
+  const guardado = (que: keyof Negocio, dice = 'Guardado') =>
     yaQuedo &&
     toque?.que === que && (
       <span className="ng-guardado">
-        Guardado
+        {dice}
         <button type="button" onClick={deshacer}>
           Deshacer
         </button>
+      </span>
+    )
+  const noGuardado = (que: keyof Negocio, conBoton = true) =>
+    fallo === que && (
+      <span className="ng-guardado">
+        <span className="ng-fallo" role="alert">
+          No se guardó
+        </span>
+        {conBoton && (
+          <button type="button" onClick={reintentar}>
+            Reintentar
+          </button>
+        )}
       </span>
     )
 
@@ -179,23 +187,30 @@ export default function ElNegocio() {
   const deja = (id: TextoNegocio) => () => {
     if (id === 'nombre' && cuidaNombre()) setToque(null)
   }
-  const campo = ({ id, nombre, modo }: (typeof CAMPOS)[number], enHoja = false) => (
+  const campo = ({ id, nombre, modo, mayus }: Campo, enHoja = false) => (
     <div key={id} className="ng-campo" data-campo={id}>
       <span>
         {!enHoja && <label htmlFor={`ng-${id}`}>{nombre}</label>}
         {guardado(id)}
+        {noGuardado(id, false)}
       </span>
+      {fallo === id && !enHoja && (
+        <button type="button" className="ng-liga ng-reintenta" onClick={reintentar}>
+          Reintentar
+        </button>
+      )}
       <input
         id={`ng-${id}`}
         name={id}
         type="text"
         aria-label={enHoja ? nombre : undefined}
+        aria-invalid={fallo === id || undefined}
         className={CAMPO}
         value={n[id]}
         maxLength={id === 'rfc' ? undefined : LARGO[id]}
         inputMode={modo}
         enterKeyHint="done"
-        autoCapitalize={id === 'rfc' ? 'characters' : 'words'}
+        autoCapitalize={mayus}
         autoComplete="off"
         spellCheck={false}
         onChange={escribe(id)}
@@ -213,42 +228,33 @@ export default function ElNegocio() {
   )
 
   // ── El logo ──
-  const pideLogo = (fondo: FondoLogo | null) => {
-    // Sólo hay uno que cambiar si ya puso el suyo; si no, de esa imagen salen los tres.
-    paraFondo.current = n.logo ? fondo : null
-    archivo.current?.click()
-  }
-  const ponLogo = async (e: ChangeEvent<HTMLInputElement>) => {
-    const f = e.currentTarget.files?.[0]
-    // Vacío otra vez: elegir el mismo archivo tiene que volver a contar.
-    e.currentTarget.value = ''
-    if (!f) return
-    setOcupado(true)
-    try {
-      const fondo = paraFondo.current
-      const { logo: nuevo, seLee } = fondo && n.logo ? await cambiarUno(n.logo, fondo, f) : await hacerLogo(f, luzDe(letrero))
-      momento('opcion')
-      cambia('logo', { logo: nuevo })
-      if (!seLee) avisar({ titulo: 'En el ticket casi no se va a leer', detalle: 'Toca ese fondo y sube tu logo en un solo color.', tono: 'alerta' })
-    } catch (x) {
-      momento('error')
-      avisar({ ...FALLOS_LOGO[x instanceof LogoNoSirve ? x.por : 'abrir'], tono: 'mal' })
-    } finally {
-      setOcupado(false)
-    }
-  }
   const parteLogo = (
-    <div className="ng-logo" data-de="logo">
-      <span className="ng-rotulo">
-        Logo
-        {guardado('logo')}
-      </span>
-      <Fondos logo={logo} suyo={n.logo !== null} nombre={n.nombre} letrero={letrero} ocupado={ocupado} alTocar={pideLogo} />
-      <Boton antes={ImageUpload01Icon} cargando={ocupado} onClick={() => pideLogo(null)}>
-        {logo ? 'Cambiar logo' : 'Poner logo'}
-      </Boton>
-      <input ref={archivo} type="file" accept={ACEPTA} hidden onChange={(e) => void ponLogo(e)} />
-    </div>
+    <LogoDelNegocio
+      n={n}
+      letrero={letrero}
+      guardado={guardado('logo', n.logo ? undefined : 'Quitado') || noGuardado('logoConNombre')}
+      fallo={falloLogo}
+      alFallar={setFalloLogo}
+      alPoner={(cambio) => cambia('logo', cambio)}
+      alQuitar={() => {
+        momento('quitar')
+        cambia('logo', { logo: null, logoConNombre: false })
+        raiz.current?.querySelector<HTMLElement>('.ng-logo .a-boton')?.focus({ preventScroll: true })
+      }}
+      alDecirNombre={(loTrae) => {
+        // El interruptor ya dice cómo quedó: no hace falta un «Guardado», y se regresa con otro toque.
+        momento(loTrae ? 'encender' : 'apagar')
+        setToque({ que: 'logoConNombre', antes: comoEsta(), estado: 'va' })
+        cambia('logoConNombre', { logoConNombre: loTrae })
+      }}
+      alDejarNombre={() => {
+        momento('opcion')
+        const antes = comoEsta()
+        dejarSoloElNombre()
+        setToque({ que: 'logo', antes, estado: 'listo' })
+        raiz.current?.querySelector<HTMLElement>('.ng-logo .a-boton')?.focus({ preventScroll: true })
+      }}
+    />
   )
 
   // ── El día ──
@@ -266,7 +272,7 @@ export default function ElNegocio() {
         </div>
         <Deslizador valor={n.metaDia} alCambiar={(v) => cambia('metaDia', { metaDia: v })} min={META.min} max={META.max} paso={META.paso} etiqueta="Meta del día" texto={pesos(enPesos(n.metaDia))} />
         <p>Ayer vendiste {pesos(DIAS.ayer.venta)}</p>
-        {guardado('metaDia')}
+        {guardado('metaDia') || noGuardado('metaDia')}
       </div>
       <div
         className="ng-hora"
@@ -280,7 +286,7 @@ export default function ElNegocio() {
         <span className="ng-rotulo">El día cambia a las</span>
         <div className="ng-fila">
           <span className="ng-cifra">{n.cambioDia}:00</span>
-          {guardado('cambioDia')}
+          {guardado('cambioDia') || noGuardado('cambioDia')}
         </div>
         <Deslizador valor={n.cambioDia} alCambiar={(v) => cambia('cambioDia', { cambioDia: v })} min={CAMBIO_DIA.min} max={CAMBIO_DIA.max} etiqueta="Hora en que cambia el día" texto={`${n.cambioDia}:00`} />
         <p>{DE_QUE_DIA[Math.min(n.cambioDia, 2)]}</p>
@@ -318,7 +324,7 @@ export default function ElNegocio() {
     antesHoja.current = null
   }, [abierta])
 
-  const enTicket = abierta === 'telefono' || abierta === 'rfc'
+  const enTicket = abierta !== null && EN_TICKET.includes(abierta)
   const deLaHoja = CAMPOS.find((c) => c.id === abierta)
   return (
     <div ref={raiz} className="ng" data-version={version} data-hoja-abierta={abierta ? '' : undefined}>
@@ -333,7 +339,7 @@ export default function ElNegocio() {
         <Fachada prendida={mueve} />
       </figure>
       <div className="ng-rollo" data-al-frente={enTicket ? '' : undefined}>
-        <Papel brilla={abierta ?? toque?.que ?? null} />
+        <Papel brilla={fallo ? null : (abierta ?? toque?.que ?? null)} />
       </div>
       {movil ? (
         <>
@@ -341,11 +347,11 @@ export default function ElNegocio() {
             <div inert={abierta !== null}>
               {parteLogo}
               <ul className="ng-lista">
-                {CAMPOS.map((c) => (
+                {EN_LISTA.map((c) => (
                   <li key={c.id} data-campo={c.id}>
                     <button type="button" data-renglon={c.id} onClick={() => abreHoja(c.id)}>
                       <span>{c.nombre}</span>
-                      <b translate="no">{n[c.id]}</b>
+                      {fallo === c.id ? <b className="ng-fallo">No se guardó</b> : <b translate="no">{n[c.id]}</b>}
                       <Ico icon={ArrowRight01Icon} size={16} />
                     </button>
                   </li>
@@ -374,7 +380,7 @@ export default function ElNegocio() {
                   {deLaHoja.nombre}
                 </span>
                 {campo(deLaHoja, true)}
-                <Boton onClick={cierraHoja}>Listo</Boton>
+                {fallo === deLaHoja.id ? <Boton onClick={reintentar}>Reintentar</Boton> : <Boton onClick={cierraHoja}>Listo</Boton>}
               </div>
             </dialog>
           )}

@@ -1,5 +1,5 @@
 import { CABEZA_PROPIA, type PapelId, type RenglonPapel } from '~/data/papel'
-import { conMarca, partesDeDomicilio } from '~/data/negocio'
+import { conMarca, logoDiceNombre, partesDeDomicilio } from '~/data/negocio'
 import { mxn, NEGOCIO } from '~/data/restaurante'
 import { totalesTicket, TICKET } from '~/data/muestras'
 import { negocio } from '~/site/negocio-vivo'
@@ -13,7 +13,7 @@ import { ajustesPapel } from '~/site/papel-negocio'
 // El ticket corto es el de la marca: logo, sucursal, mesa y orden, fecha, platillos, sumas, total, QR y gracias. Lo
 // demás (quién atendió, cliente, descuento, propina, pago, cambio, COPIA) sale sólo cuando existe, con el mismo estilo.
 // Lo que vale cero no se imprime. En cuanto el negocio pone lo suyo («El negocio», P02), la cabeza es la suya: logo,
-// nombre, dirección en un renglón, teléfono y RFC, y una línea de guiones antes de la mesa.
+// nombre, dirección en un renglón, teléfono, correo y RFC, y una línea de guiones antes de la mesa.
 
 export type Parte = (
   /** El logo de una tinta. */
@@ -92,9 +92,8 @@ type Opciones = {
 function deQuien(suyo: boolean, sinLogo: boolean): Parte[] {
   if (!suyo) return [{ tipo: 'logo', clave: 'logo' }]
   const n = negocio()
-  const marca = conMarca(n)
-  const p: Parte[] = marca || n.logo ? [{ tipo: 'logo', clave: 'logo' }] : []
-  if (!marca || sinLogo) p.push({ tipo: 'nombre', texto: n.nombre.trim() })
+  const p: Parte[] = conMarca(n) || n.logo ? [{ tipo: 'logo', clave: 'logo' }] : []
+  if (!logoDiceNombre(n) || sinLogo) p.push({ tipo: 'nombre', texto: n.nombre.trim() })
   return p
 }
 
@@ -119,9 +118,10 @@ function cabeza(papel: 'ticket' | 'precuenta', t: DatosTicket, titulo: string | 
   const fuera = quitadosDe(papel, suyo)
   const p = deQuien(suyo, fuera.includes('logo'))
   if (suyo) {
-    const { telefono, rfc } = negocio()
+    const { telefono, correo, rfc } = negocio()
     p.push(...dondeEsta(fuera))
     if (telefono.trim()) p.push({ tipo: 'centro', texto: `Tel. ${telefono.trim()}`, clave: 'telefono' })
+    if (correo) p.push({ tipo: 'centro', texto: correo, clave: 'correo' })
     if (rfc) p.push({ tipo: 'centro', texto: `RFC ${rfc}`, clave: 'rfc' })
     p.push({ tipo: 'guiones' })
   }
@@ -131,6 +131,7 @@ function cabeza(papel: 'ticket' | 'precuenta', t: DatosTicket, titulo: string | 
       { tipo: 'centro', texto: NEGOCIO.sucursal, clave: 'sucursal' },
       { tipo: 'centro', texto: NEGOCIO.direccion, clave: 'direccion' },
       { tipo: 'centro', texto: `Tel. ${NEGOCIO.telefono}`, clave: 'telefono' },
+      { tipo: 'centro', texto: negocio().correo, clave: 'correo' },
       { tipo: 'centro', texto: `RFC ${NEGOCIO.rfc}`, clave: 'rfc' },
     )
   p.push({ tipo: 'centro', texto: `Mesa ${t.mesa} · Orden ${t.folio}` }, { tipo: 'centro', texto: t.fecha })
@@ -190,12 +191,14 @@ export function ticketDeMuestra(lineas: DatosTicket['lineas'] = TICKET.lineas): 
 
 /**
  * El ticket para «El negocio»: la cabeza con sus datos y la cuenta hasta el total. Trae también lo que se quitó en «Ticket
- * y folios», con su lista: ahí se ve tenue, para que no parezca que se perdió.
+ * y folios», con su lista: ahí se ve tenue, para que no parezca que se perdió. El logo quitado sí se va: en su lugar queda
+ * el nombre.
  */
 export function cabezaDeMuestra(): { partes: Parte[]; quitados: RenglonPapel[] } {
   const todas = partesDeTicket(ticketDeMuestra(TICKET.lineas.slice(0, 3)), { todo: true, suyo: true })
-  const partes = todas.slice(0, todas.findIndex((p) => p.tipo === 'total') + 1)
-  return { partes, quitados: quitadosDe('ticket', true).filter((r) => partes.some((p) => p.clave === r)) }
+  const quitados = quitadosDe('ticket', true)
+  const partes = todas.slice(0, todas.findIndex((p) => p.tipo === 'total') + 1).filter((p) => p.tipo !== 'logo' || !quitados.includes('logo'))
+  return { partes, quitados: quitados.filter((r) => partes.some((p) => p.clave === r)) }
 }
 
 // ─── El corte de caja ───────────────────────────────────────────────────────

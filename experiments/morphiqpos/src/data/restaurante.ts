@@ -1,3 +1,5 @@
+import { MOTOR } from '~/site/datos/encendido'
+
 import { negocio, partesDeDomicilio } from './negocio'
 
 // Datos de ejemplo, pero creíbles, para MorphiqPOS (punto de venta de un restaurante mexicano).
@@ -30,19 +32,37 @@ export const NEGOCIO = {
 } as const
 
 /** La hora del corte: lo de antes ya pasó, lo de después es pronóstico. */
-export const AHORA = { hora: 19, minuto: 40, texto: '19:40' } as const
+export const AHORA: Readonly<{ hora: number; minuto: number; texto: string }> = MOTOR ? relojDePared() : { hora: 19, minuto: 40, texto: '19:40' }
+
+/** Con el motor encendido, la hora es la de verdad: la de este aparato, cada vez que se lee. */
+function relojDePared() {
+  const dos = (n: number) => String(n).padStart(2, '0')
+  return {
+    get hora() {
+      return new Date().getHours()
+    },
+    get minuto() {
+      return new Date().getMinutes()
+    },
+    get texto() {
+      return `${dos(this.hora)}:${dos(this.minuto)}`
+    },
+  }
+}
 
 const ARRANQUE = Date.now()
+/** Los minutos que lleva abierta la página: lo que avanza la hora del ejemplo (la de verdad avanza sola). */
+const minutosAbierta = () => (MOTOR ? 0 : Math.floor((Date.now() - ARRANQUE) / 60_000))
 /** La hora del turno para lo que pasa mientras la página está abierta: las 19:40 del ejemplo más lo que lleve abierta. */
 export function horaDelTurno() {
-  const min = AHORA.hora * 60 + AHORA.minuto + Math.floor((Date.now() - ARRANQUE) / 60_000)
+  const min = AHORA.hora * 60 + AHORA.minuto + minutosAbierta()
   return `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
 }
 /** La fecha y la hora del turno como van en un papel impreso: «21/12/2026 14:08». */
 export function fechaDePapel() {
-  const d = new Date(ARRANQUE)
+  const d = new Date(MOTOR ? Date.now() : ARRANQUE)
   // Con los minutos de más, `setHours` pasa solo de día si el turno llega a medianoche.
-  d.setHours(AHORA.hora, AHORA.minuto + Math.floor((Date.now() - ARRANQUE) / 60_000))
+  d.setHours(AHORA.hora, AHORA.minuto + minutosAbierta())
   const dos = (n: number) => String(n).padStart(2, '0')
   return `${dos(d.getDate())}/${dos(d.getMonth() + 1)}/${d.getFullYear()} ${dos(d.getHours())}:${dos(d.getMinutes())}`
 }
@@ -174,14 +194,22 @@ export const PLATILLOS = [
   { nombre: 'Pulpo zarandeado', categoria: 'Del mar', precio: 395, vendidos: 17 },
 ] as const
 
+/** Quien atiende mesas. `nadie`: la mesa que todavía no tomó nadie; no es una persona que se pueda elegir. */
+export type Mesero = Readonly<{ nombre: string; corto: string; iniciales: string; propina: number; mesas: number; venta: number; nadie?: true }>
+
 /** Propinas del día por mesero: suman DIAS.hoy.propinas. */
-export const MESEROS = [
+const MESEROS_EJEMPLO: readonly Mesero[] = [
   { nombre: 'Itzel Ramírez', corto: 'Itzel', iniciales: 'IR', propina: 1486, mesas: 9, venta: 12870 },
   { nombre: 'Ramiro Cárdenas', corto: 'Ramiro', iniciales: 'RC', propina: 1204.5, mesas: 8, venta: 10950 },
   { nombre: 'Miguel Solís', corto: 'Miguel', iniciales: 'MS', propina: 1038, mesas: 7, venta: 9436.5 },
   { nombre: 'Emiliano Ortega', corto: 'Emiliano', iniciales: 'EO', propina: 842, mesas: 6, venta: 7980 },
   { nombre: 'Paola Méndez', corto: 'Paola', iniciales: 'PM', propina: 642, mesas: 5, venta: 6150 },
-] as const
+]
+/** Los de ahora. Con el motor los ponen las mesas que llegan (site/datos/mesas-vivas.ts). */
+export let MESEROS: readonly Mesero[] = MOTOR ? [] : MESEROS_EJEMPLO
+export const ponerMeseros = (lista: readonly Mesero[]) => {
+  MESEROS = lista
+}
 
 export const PAGOS = [
   { metodo: 'Tarjeta', parte: 0.62 },

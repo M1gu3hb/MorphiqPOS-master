@@ -23,7 +23,7 @@ const ruta = (archivo: string) => ARCHIVOS_LOGO.carpeta + archivo
 const MARCA: LogoPuesto = { claro: ruta(DE_LA_MARCA.claro), oscuro: ruta(DE_LA_MARCA.oscuro), tinta: ruta(DE_LA_MARCA.tinta), forma: 3, conNombre: true }
 
 export function logoPuesto(n: Negocio): LogoPuesto | null {
-  if (n.logo) return { ...n.logo, conNombre: false }
+  if (n.logo) return { ...n.logo, conNombre: n.logoConNombre }
   return conMarca(n) && Object.values(DE_LA_MARCA).every(hayLogo) ? MARCA : null
 }
 
@@ -45,7 +45,7 @@ const SIN_IMAGENES: Imagenes = { logo: null, tinta: null, soloLogo: false }
  * Los rótulos listos para pintarse, o `null` mientras llegan las letras y el logo por primera vez. Después, un logo nuevo
  * releva al de antes cuando ya se puede dibujar; lo escrito cambia al momento.
  */
-export function useRotulos(): (Rotulos & { calle: string }) | null {
+export function useRotulos(): (Rotulos & { calle: string; horario: string }) | null {
   const n = useNegocio()
   const puesto = logoPuesto(n)
   const oscuro = puesto?.oscuro
@@ -67,6 +67,6 @@ export function useRotulos(): (Rotulos & { calle: string }) | null {
     if (!imagenes) return null
     // Se cambió el nombre de la muestra: su logo dice otra cosa y se va enseguida, sin esperar al que sigue.
     const vigente = oscuro ? imagenes : SIN_IMAGENES
-    return { ...vigente, nombre: n.nombre.trim(), direccion: domicilioLimpio(n.domicilio), calle: partesDeDomicilio(n.domicilio).calle }
-  }, [imagenes, oscuro, n.nombre, n.domicilio])
+    return { ...vigente, nombre: n.nombre.trim(), direccion: domicilioLimpio(n.domicilio), calle: partesDeDomicilio(n.domicilio).calle, horario: n.horario.trim() }
+  }, [imagenes, oscuro, n.nombre, n.domicilio, n.horario])
 }

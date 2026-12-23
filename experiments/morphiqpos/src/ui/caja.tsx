@@ -1,112 +1,25 @@
-import { ArrowRight01Icon, Cancel01Icon, MoneyReceive01Icon, MoneySend01Icon, SquareUnlock02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, MoneyReceive01Icon, MoneySend01Icon, Undo02Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useState } from 'react'
 
-import { CONCEPTOS_ENTRADA, CONCEPTOS_SALIDA, METODOS, MOTIVOS_TICKET, TURNO } from '~/data/caja'
-import { horaDelTurno, mxn, mxn0 } from '~/data/restaurante'
+import { CONCEPTOS_ENTRADA, CONCEPTOS_SALIDA, METODOS, MOTIVOS_TICKET } from '~/data/caja'
+import { mxn } from '~/data/restaurante'
 import { momento } from '~/momentos'
-import { usePersona } from '~/site/persona'
-import { abrirTurno, cancelarTicket, quitarMovimiento, reabrirTurno, registrarMovimiento, ticketsDe, useSesion, type Ticket } from '~/site/sesion'
+import { cancelarTicket, pagosDelTurno, quitarMovimiento, registrarMovimiento, ticketsDe, useSesion, type Ticket } from '~/site/sesion'
 
 import { pedirAutorizacion, quienFirma } from './autorizar'
 import { avisar } from './aviso'
-import { cx, Ico } from './base'
-import { Boton, BotonLiquido, Segmentado } from './controles'
+import { cx } from './base'
+import { Boton, Segmentado } from './controles'
 import { Teclado, teclear } from './entradas'
 import { Estado } from './estado'
 import { Hoja } from './hoja'
 import { Motivos } from './motivos'
-import { Suelta, Tarjeta } from './tarjeta'
 import { Tecleada, vistoDe } from './tecleada'
 
-// La caja, fuera del cobro y del corte: abrirla (sin turno abierto no se cobra), lo que entra y sale del cajón sin
-// ser venta, y los tickets del turno, que se pueden cancelar con su porqué y el PIN de gerencia.
+// La caja, fuera del cobro y del corte: lo que entra y sale del cajón sin ser venta, y los tickets del turno, que se
+// pueden cancelar con su porqué y el PIN de gerencia. Abrirla está en routes/piezas/abrir-caja.tsx.
 
 const centavos = (n: number) => Math.round(n * 100) / 100
-
-// ─── Abrir la caja ──────────────────────────────────────────────────────────
-
-/**
- * La caja está cerrada: lo que se ve en Cobrar y en Corte hasta abrir el turno. Se cuenta el fondo (el efectivo con
- * que se empieza) y se abre; contra ese fondo se compara el corte al cerrar. La abre caja o la dueña; si la abre
- * alguien más, gerencia lo autoriza.
- */
-export function CajaCerrada({ donde }: { donde: 'cobrar' | 'corte' }) {
-  const s = useSesion()
-  const persona = usePersona()
-  const [escrito, setEscrito] = useState('')
-  const fondo = centavos(Number(escrito || 0))
-  const sinContar = escrito === ''
-  const dif = centavos(fondo - s.fondoDejado)
-  const puede = persona?.rol === 'caja' || persona?.rol === 'duena'
-  const quien = persona?.nombre ?? TURNO.cajera
-
-  const abrir = async (boton: HTMLElement) => {
-    if (!puede && !(await pedirAutorizacion({ que: 'Abrir la caja', cifra: fondo, detalle: 'Fondo con el que empieza el turno' }))) return
-    momento('turnoAbierto', { desde: boton })
-    abrirTurno(fondo, quien)
-    avisar({ titulo: 'Caja abierta', detalle: `Fondo ${mxn(fondo)} · ${persona?.corto ?? 'Caja'} · ${horaDelTurno()}`, icono: SquareUnlock02Icon })
-  }
-
-  return (
-    <div className="grid grid-cols-1 items-start gap-x-4 gap-y-4 pt-4 lg:grid-cols-12">
-      <Suelta i={0} className="min-w-0 lg:col-span-7 lg:pt-4">
-        <p className="a-etiqueta">
-          {donde === 'cobrar' ? 'Cobrar' : 'Corte de caja'} · {TURNO.caja}
-        </p>
-        <h1 tabIndex={-1} className="mt-1.5 rounded-control text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em] text-balance outline-offset-4">
-          La caja está cerrada
-        </h1>
-        <p className="mt-3 max-w-[46ch] text-[0.9375rem] text-pretty text-suave">
-          Para cobrar se abre el turno. Cuenta el efectivo con el que empiezas: ese es el <span className="font-medium text-tinta">fondo</span>, y contra él se compara el cajón al hacer el corte.
-        </p>
-        <div className="pt-6 lg:pt-10">
-          <p className="a-etiqueta">Fondo con el que abres</p>
-          <p className="sr-only" role="status">
-            {sinContar ? 'Sin contar' : `Fondo ${mxn(fondo)}`}
-          </p>
-          <Tecleada texto={vistoDe(escrito || '0')} apagada={sinContar} className="-my-[0.05em] text-[clamp(4rem,9.6vw,8.5rem)]" />
-          <p className="mt-1 flex min-h-[1.5rem] flex-wrap items-center gap-x-3 gap-y-1 text-[0.9375rem] text-suave">
-            {sinContar ? (
-              <span>
-                El último corte dejó <span className="font-medium text-tinta tabular-nums">{mxn(s.fondoDejado)}</span> en el cajón.
-              </span>
-            ) : (
-              <Estado key={dif === 0 ? 'cuadra' : dif < 0 ? 'falta' : 'sobra'} tono={dif === 0 ? 'bien' : 'alerta'} talla="grande">
-                {dif === 0 ? 'Es lo que dejó el último corte' : `${dif < 0 ? 'Faltan' : 'Sobran'} ${mxn(Math.abs(dif))} contra lo que se dejó`}
-              </Estado>
-            )}
-          </p>
-        </div>
-        {s.turnoPrevio && (
-          <p className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 text-[0.9375rem] text-suave">
-            El turno de {s.turnoPrevio.quien.split(' ')[0]} ya se cerró.
-            <Boton tono="fantasma" talla="chico" antes={Undo02Icon} onClick={reabrirTurno}>
-              Reabrirlo
-            </Boton>
-          </p>
-        )}
-      </Suelta>
-
-      <Tarjeta i={1} hueco="lg:sticky lg:top-4 lg:col-span-5 lg:col-start-8" className="flex flex-col p-5 sm:p-6">
-        <h2 className="text-[1.375rem] font-light tracking-[-0.025em]">Cuenta el fondo</h2>
-        <p className="a-etiqueta mt-1">Billetes y monedas que hay en el cajón antes de la primera venta.</p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          {[s.fondoDejado, ...[1000, 2000, 3000].filter((v) => v !== s.fondoDejado)].slice(0, 3).map((v, i) => (
-            <button key={v} type="button" aria-pressed={!sinContar && fondo === v} className={cx('a-pestana', (sinContar || fondo !== v) && 'a-hundido')} onClick={() => setEscrito(String(v))}>
-              {mxn0(v)}
-              {i === 0 && <span className={cx('font-normal', !sinContar && fondo === v ? 'opacity-80' : 'text-suave')}>lo que se dejó</span>}
-            </button>
-          ))}
-        </div>
-        <Teclado className="mt-4" etiqueta="Fondo de caja" alPulsar={(t) => setEscrito((e) => teclear(e, t))} />
-        <BotonLiquido icono={ArrowRight01Icon} disabled={sinContar} onClick={(e) => abrir(e.currentTarget)} className="mt-4 w-full">
-          {puede ? 'Abrir caja' : 'Abrir con PIN de gerencia'} {!sinContar && <span className="font-normal tabular-nums opacity-80">· {mxn(fondo)}</span>}
-        </BotonLiquido>
-        <p className="a-etiqueta mt-3 text-center text-pretty">{sinContar ? 'Cuenta el fondo para poder abrir.' : `Abre ${quien} · ${horaDelTurno()}`}</p>
-      </Tarjeta>
-    </div>
-  )
-}
 
 // ─── Entradas y salidas de efectivo ─────────────────────────────────────────
 
@@ -142,8 +55,8 @@ export function HojaMovimiento({ abierta, alCerrar, enCajon }: { abierta: boolea
       accion: {
         texto: 'Deshacer',
         alHacer: () => {
-          quitarMovimiento(id)
-          avisar({ titulo: 'Movimiento quitado', detalle: `${concepto} · ${mxn(monto)}`, icono: Undo02Icon })
+          if (quitarMovimiento(id)) avisar({ titulo: 'Movimiento quitado', detalle: `${concepto} · ${mxn(monto)}`, icono: Undo02Icon })
+          else avisar({ titulo: 'Ya no se puede quitar', detalle: 'Su turno ya se cerró.', tono: 'alerta', icono: Cancel01Icon })
         },
       },
     })
@@ -261,7 +174,7 @@ export function HojaTickets({ abierta, alCerrar }: { abierta: boolean; alCerrar:
   useEffect(() => {
     if (!abierta) setAbierto(null)
   }, [abierta])
-  const tickets = ticketsDe(s, (s.turno ?? s.turnoPrevio)?.desde ?? 0)
+  const tickets = ticketsDe(pagosDelTurno(s))
   return (
     <Hoja abierta={abierta} alCerrar={alCerrar} lado="derecha" titulo="Tickets del turno" nota="Los últimos cobros. Si uno se cobró mal, se cancela aquí y se vuelve a cobrar la mesa.">
       {tickets.length === 0 ? (

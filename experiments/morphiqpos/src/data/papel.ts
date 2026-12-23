@@ -11,6 +11,7 @@ export const RENGLONES = {
   sucursal: 'Sucursal',
   direccion: 'Dirección',
   telefono: 'Teléfono',
+  correo: 'Correo',
   rfc: 'RFC',
   atendio: 'Quién atendió',
   cliente: 'Cliente',
@@ -24,8 +25,8 @@ export type RenglonPapel = keyof typeof RENGLONES
 
 /** Cuáles de esos puede llevar cada papel, en el orden en que salen. */
 export const PAPEL_TIENE: Readonly<Record<PapelId, readonly RenglonPapel[]>> = {
-  ticket: ['logo', 'sucursal', 'direccion', 'telefono', 'rfc', 'atendio', 'cliente', 'desglose', 'pago', 'qr', 'mensaje'],
-  precuenta: ['logo', 'sucursal', 'direccion', 'telefono', 'rfc', 'atendio', 'cliente', 'desglose', 'qr', 'mensaje'],
+  ticket: ['logo', 'sucursal', 'direccion', 'telefono', 'correo', 'rfc', 'atendio', 'cliente', 'desglose', 'pago', 'qr', 'mensaje'],
+  precuenta: ['logo', 'sucursal', 'direccion', 'telefono', 'correo', 'rfc', 'atendio', 'cliente', 'desglose', 'qr', 'mensaje'],
   comanda: ['atendio'],
   corte: ['logo', 'sucursal', 'entrega'],
 }
@@ -43,7 +44,7 @@ export type AjustesPapel = Readonly<{
 }>
 
 /** Lo que el papel empieza a decir en cuanto el negocio pone lo suyo. */
-export const CABEZA_PROPIA: readonly RenglonPapel[] = ['direccion', 'telefono', 'rfc']
+export const CABEZA_PROPIA: readonly RenglonPapel[] = ['direccion', 'telefono', 'correo', 'rfc']
 const SIN_DATOS = CABEZA_PROPIA
 /** Los papeles de siempre. */
 export const DE_FABRICA: AjustesPapel = {
@@ -67,6 +68,12 @@ const objeto = (v: unknown): Record<string, unknown> => (v && typeof v === 'obje
 const numero = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0)
 const porPapel = <T>(f: (p: PapelId) => T) => Object.fromEntries(PAPELES_ID.map((p) => [p, f(p)])) as Record<PapelId, T>
 
+/**
+ * Lo que se guardó antes de que el papel supiera del correo: si no llevaba ninguno de los otros datos del negocio, el correo
+ * tampoco va.
+ */
+const conElCorreo = (lista: readonly RenglonPapel[]) => (CABEZA_PROPIA.every((r) => r === 'correo' || lista.includes(r)) ? [...lista, 'correo' as const] : lista)
+
 /** Lo guardado, revisado: lo que no sirve vuelve a lo de fábrica. */
 export function leerAjustesPapel(crudo: unknown): AjustesPapel {
   const c = objeto(crudo)
@@ -75,7 +82,9 @@ export function leerAjustesPapel(crudo: unknown): AjustesPapel {
   return {
     fuera: porPapel((p) => {
       const lista = fuera[p]
-      return Array.isArray(lista) ? lista.filter((r): r is RenglonPapel => typeof r === 'string' && Object.hasOwn(RENGLONES, r)) : DE_FABRICA.fuera[p]
+      if (!Array.isArray(lista)) return DE_FABRICA.fuera[p]
+      const buena = lista.filter((r): r is RenglonPapel => typeof r === 'string' && Object.hasOwn(RENGLONES, r))
+      return c.sabeDelCorreo !== true && PAPEL_TIENE[p].includes('correo') && !buena.includes('correo') ? conElCorreo(buena) : buena
     }),
     copias: porPapel((p) => {
       const n = copias[p]

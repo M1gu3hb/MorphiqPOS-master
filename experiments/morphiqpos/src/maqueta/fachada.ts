@@ -2,12 +2,12 @@ import * as T from 'three'
 
 import type { Vestido } from './escena'
 import { insumos, letrero, salon } from './objetos'
-import { CANTO_CALLE, LETRA_CANTO, pintaCanto, pintaLetrero, pintaPlaca, PLACA } from './pintado'
+import { CANTO_CALLE, CARTEL, LETRA_CANTO, pintaCanto, pintaCartel, pintaLetrero, pintaPlaca, PLACA } from './pintado'
 import { GIRO, Taller } from './taller'
 
 // LA FACHADA (P02, aprobada el 22-12-2026). El mismo restaurante de la portada, visto desde la calle: el mismo letrero, las
 // mismas sillas y los mismos colores de la paleta. Lo que se escribe en «El negocio» se lee aquí: el nombre y el logo en el
-// letrero, la calle y el número en la placa de la entrada y la dirección en el canto de la banqueta.
+// letrero, la calle y el número en la placa de la entrada, el horario en la puerta y la dirección en el canto de la banqueta.
 
 const MURO = '#f7efe3'
 const TINTA = '#1b1a22'
@@ -15,6 +15,8 @@ const TINTA = '#1b1a22'
 export type VestidoFachada = Vestido & {
   /** La calle con su número, para la placa. */
   calle: string
+  /** A qué horas abre, en el cartel de la puerta. Sin él no hay cartel. */
+  horario: string
   /** Las luces prendidas aunque la pantalla esté en claro: al mover la hora en que cambia el día. */
   prendida?: boolean
 }
@@ -36,9 +38,10 @@ const PINTA = {
       if (!v.enBlanco) pintaPlaca(c, w, h, v.calle)
     }
   },
+  cartel: (v: VestidoFachada) => (c: CanvasRenderingContext2D, w: number, h: number) => void (v.enBlanco || pintaCartel(c, w, h, v.horario)),
 }
 export function repinta(t: Taller, v: VestidoFachada) {
-  for (const nombre of ['letrero', 'canto', 'placa'] as const) t.repinta(nombre, PINTA[nombre](v))
+  for (const nombre of ['letrero', 'canto', 'placa', 'cartel'] as const) t.repinta(nombre, PINTA[nombre](v))
 }
 
 function banqueta(t: Taller, v: VestidoFachada) {
@@ -129,6 +132,7 @@ function local(t: Taller, v: VestidoFachada) {
   hoja.holes.push(redondo(-0.5, 0.95, 0.5, 2.44, 0.1, new T.Path()))
   t.placa(hoja, 0.08, 0.02, zoclo, px, 0, -0.2)
   t.lamina(1, 1.5, cristal, px, 1.7, -0.14)
+  t.lamina(0.86, 0.53, t.material('#ffffff', { map: t.tela(...CARTEL, PINTA.cartel(v), 'cartel'), roughness: 0.7, transparent: true }), px, 1.86, -0.07).name = 'cartel'
   t.caja(0.06, 0.62, 0.06, 0.03, t.material('#e9b14a', { metalness: 0.65, roughness: 0.24, clearcoat: 0.6 }), px - 0.62, 1.3, 0)
   t.caja(1.8, 0.1, 0.7, 0.04, '#fffaf2', px, 0.05, 0.3)
 

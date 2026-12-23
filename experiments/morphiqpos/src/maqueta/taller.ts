@@ -133,6 +133,7 @@ export class Taller {
     o.position.set(x, y, z)
     o.renderOrder = 2
     this.escena.add(o)
+    return o
   }
 
   desmontar() {

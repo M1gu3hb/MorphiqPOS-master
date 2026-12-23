@@ -25,7 +25,7 @@ No hay «antes»: esta pantalla no existe hoy. Se llega tocando el letrero de la
 - `ligera.jpg` y `ligera-noche.jpg`: la fachada de frente, ya dibujada, con el nombre y el logo encima. Sin 3D.
 - `telefono-otros.jpg`: ligera, de noche y el más angosto (320).
 - `dificiles.jpg`: nombre larguísimo (dos renglones), logo muy ancho (sube arriba del nombre) y sin logo (va el nombre).
-- `faltantes.jpg` **(espera el «va»)**: correo y horario; el logo que ya trae el nombre, quitarlo, el que no se lee en el ticket y el archivo que no sirve; cargando, sin conexión y no se guardó. Cada aviso, junto a su dato. Los 5 MB son propuesta.
+- `faltantes.jpg`: correo y horario; el logo que ya trae el nombre, quitarlo, el que no se lee en el ticket y el archivo que no sirve; cargando, sin conexión y no se guardó. Cada aviso, junto a su dato. 
 
 «Fonda Maíz», «Marea Alta» y «La Perla del Pacífico» son inventados.
 
@@ -37,7 +37,8 @@ Fondo, navegación, `Tarjeta`, `Boton`, `Cifra`, `Deslizador`, campos y ticket r
 
 **Distinto de la imagen:** el «Guardado · Deshacer» de la meta va debajo de «Ayer vendiste», porque la cifra es larga.
 
+**Lo de `faltantes.jpg`, construido el mismo día:** correo y horario; el logo que ya trae el nombre; quitar el logo; el que no se lee en el ticket; el archivo que no sirve (hasta 5 MB) y lo que no se pudo guardar en el aparato. «Cargando» y «Sin conexión» llegan con el servidor.
+
 ## Falta
 - Guardar en el servidor: el comando con permiso, su auditoría y la sucursal desde la sesión.
-- Lo de `faltantes.jpg`, cuando tenga su «va».
 - Un aparato y un lector de pantalla de verdad.

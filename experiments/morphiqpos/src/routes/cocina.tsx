@@ -5,6 +5,7 @@ import { enCocina, ESTACIONES, estacionDe, reloj, RITMO, urgenciaDe, type Comand
 import { platillo } from '~/data/menu'
 import { COCINA, MESEROS } from '~/data/restaurante'
 import { momento } from '~/momentos'
+import { MOTOR } from '~/site/datos/encendido'
 import { enCarta, useCarta } from '~/site/carta'
 import { usePantallaEncendida } from '~/site/despierta'
 import { usePrefs } from '~/site/prefs'
@@ -273,20 +274,23 @@ export default function Cocina() {
                 </Estado>
               </li>
             )}
-            {atrasadas + porApurar === 0 && (
+            {/* Con el motor las comandas todavía no llegan aquí: ni «todo en tiempo», ni el promedio de ejemplo. */}
+            {atrasadas + porApurar === 0 && !MOTOR && (
               <li>
                 <Estado tono="bien" talla="grande">
                   Todo en tiempo
                 </Estado>
               </li>
             )}
-            <li className="text-[0.9375rem] text-suave max-sm:hidden">
-              Promedio de hoy{' '}
-              <span className="font-medium text-tinta tabular-nums">
-                {COCINA.minutos}&nbsp;min {COCINA.segundos}&nbsp;s
-              </span>{' '}
-              · meta {COCINA.meta}&nbsp;min
-            </li>
+            {!MOTOR && (
+              <li className="text-[0.9375rem] text-suave max-sm:hidden">
+                Promedio de hoy{' '}
+                <span className="font-medium text-tinta tabular-nums">
+                  {COCINA.minutos}&nbsp;min {COCINA.segundos}&nbsp;s
+                </span>{' '}
+                · meta {COCINA.meta}&nbsp;min
+              </li>
+            )}
           </ul>
         </Suelta>
       </div>
@@ -340,14 +344,16 @@ export default function Cocina() {
           </Menu>
         </div>
         {/* Lo que se acabó: se marca aquí y la carta de los meseros lo sabe al momento. */}
-        <Boton tono="secundario" talla="chico" className="g-agotados" antes={Alert02Icon} aria-haspopup="dialog" onClick={() => setVerAgotados(true)}>
-          Agotados
-          {agotados > 0 && (
-            <span key={agotados} className="a-brinca inline-block font-normal text-suave tabular-nums">
-              {agotados}
-            </span>
-          )}
-        </Boton>
+        {!MOTOR && (
+          <Boton tono="secundario" talla="chico" className="g-agotados" antes={Alert02Icon} aria-haspopup="dialog" onClick={() => setVerAgotados(true)}>
+            Agotados
+            {agotados > 0 && (
+              <span key={agotados} className="a-brinca inline-block font-normal text-suave tabular-nums">
+                {agotados}
+              </span>
+            )}
+          </Boton>
+        )}
       </Suelta>
 
       {/* La rejilla siempre está: al salir la última ficha se pliega en su sitio y entonces aparece el aviso. */}
@@ -361,8 +367,8 @@ export default function Cocina() {
           <span aria-hidden className="grid size-14 place-items-center rounded-full bg-hundido text-bien">
             <Ico icon={Tick02Icon} size={26} />
           </span>
-          <h2 className="mt-5 text-[1.5rem] font-light tracking-[-0.03em]">{filtro === 'todo' ? 'Cocina al corriente' : `Nada pendiente en ${ESTACIONES[filtro].nombre.toLowerCase()}`}</h2>
-          <p className="a-etiqueta mt-2 max-w-[40ch] text-pretty">Las comandas nuevas aparecen aquí en cuanto el mesero las envía desde Tomar orden.</p>
+          <h2 className="mt-5 text-[1.5rem] font-light tracking-[-0.03em]">{MOTOR ? 'Aquí van a llegar las comandas' : filtro === 'todo' ? 'Cocina al corriente' : `Nada pendiente en ${ESTACIONES[filtro].nombre.toLowerCase()}`}</h2>
+          <p className="a-etiqueta mt-2 max-w-[40ch] text-pretty">{MOTOR ? 'Todavía no se mandan por el servidor: por ahora, la cocina sigue con sus comandas de siempre.' : 'Las comandas nuevas aparecen aquí en cuanto el mesero las envía desde Tomar orden.'}</p>
         </Tarjeta>
       )}
       <HojaAgotados abierta={verAgotados} alCerrar={() => setVerAgotados(false)} />

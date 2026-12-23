@@ -150,7 +150,18 @@ function suscribir(o: () => void) {
 }
 
 /** ¿Hay red? La del navegador, o lo que diga el panel («Simular sin conexión»). */
-export const enLinea = () => !(typeof navigator !== 'undefined' && navigator.onLine === false) && !prefs().sinConexion
+export const hayRed = () => !(typeof navigator !== 'undefined' && navigator.onLine === false) && !prefs().sinConexion
+
+// Con el motor encendido puede haber red y que el servidor no conteste: para quien atiende es lo mismo, sin conexión.
+let contesta = true
+/** Lo dice quien le pregunta al motor (site/datos/vigia.ts). En la demostración siempre contesta. */
+export function ponerContesta(si: boolean) {
+  if (si === contesta) return
+  contesta = si
+  oyentes.forEach((f) => f())
+}
+/** ¿Se puede mandar algo ahora mismo? */
+export const enLinea = () => contesta && hayRed()
 export const useEnLinea = () => useSyncExternalStore(suscribir, enLinea, () => true)
 /** Avisa cuando cambia la conexión (o cualquier preferencia: quien escucha vuelve a preguntar `enLinea`). */
 export const alCambiarConexion = suscribir

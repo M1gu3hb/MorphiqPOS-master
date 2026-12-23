@@ -5,6 +5,8 @@ import { cached } from '@/site/load'
 import { momento } from '~/momentos'
 import { PALETAS, TIEMPOS, type PaletaId } from '~/tokens'
 
+import { conectada } from './datos/encendido'
+import { Todavia } from './datos/todavia'
 import { efectivo, seMueve } from './prefs'
 import { esRuta, RUTAS, tituloDe, type RutaId } from './routes'
 
@@ -161,6 +163,7 @@ export function ponerRuta(k: RutaId) {
 
 /** Va a otra pantalla. `desde` es el control presionado: de ahí nace el giro de la transición líquida. */
 export function navegar(k: RutaId, desde?: Element | null) {
+  if (!conectada(k)) throw new Todavia(k, `«${RUTAS[k].titulo}» todavía no está lista`, 'Aún no trabaja con el servidor. Lo que hiciste hasta aquí sigue igual.')
   // Con una transición a medias, el último destino pedido se guarda y se va ahí al terminar (no se pierde ni se apila).
   if (enCamino) {
     if (k === rumbo) return

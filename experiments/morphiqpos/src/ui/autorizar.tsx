@@ -46,7 +46,7 @@ export function pedirAutorizacion({ siempre, ...p }: Asunto & { siempre?: boolea
 export const quienFirma = () => personaActual()?.corto ?? 'Caja'
 
 /** El PIN de prueba que se enseña: el de gerencia, como esté ahora (la dueña lo puede cambiar en «Negocio»). */
-const dePrueba = () => equipo().find((p) => p.rol === 'duena')!
+const dePrueba = () => equipo().find((p) => p.rol === 'duena')
 const TONOS = [0, 2, 4, 7]
 const TIEMBLA = 440
 
@@ -182,16 +182,19 @@ export function Autorizacion() {
         <div className="a-autoriza-placa a-hundido mt-4 w-full max-w-[19rem] rounded-tarjeta p-3">
           <Teclado entero callado etiqueta="Teclado del PIN de gerencia" className="a-teclado-pin" deshabilitado={estado === 'si'} alPulsar={pulsar} />
         </div>
-        <button type="button" className="a-pista mt-4" onClick={() => teclear(DE_PRUEBA.pin)} aria-label={`Usar el PIN de prueba de gerencia, ${DE_PRUEBA.pin.split('').join(' ')}`}>
-          <span className="a-pista-inicial" aria-hidden>
-            <Ico icon={SquareLock02Icon} size={15} />
-          </span>
-          <span className="a-pista-nombre">PIN de prueba</span>
-          <span className="a-pista-puesto">{DE_PRUEBA.corto}</span>
-          <span className="a-pista-pin" translate="no">
-            {DE_PRUEBA.pin}
-          </span>
-        </button>
+        {/* Con el motor no hay PIN de prueba que enseñar. */}
+        {DE_PRUEBA && (
+          <button type="button" className="a-pista mt-4" onClick={() => teclear(DE_PRUEBA.pin)} aria-label={`Usar el PIN de prueba de gerencia, ${DE_PRUEBA.pin.split('').join(' ')}`}>
+            <span className="a-pista-inicial" aria-hidden>
+              <Ico icon={SquareLock02Icon} size={15} />
+            </span>
+            <span className="a-pista-nombre">PIN de prueba</span>
+            <span className="a-pista-puesto">{DE_PRUEBA.corto}</span>
+            <span className="a-pista-pin" translate="no">
+              {DE_PRUEBA.pin}
+            </span>
+          </button>
+        )}
       </div>
     </Hoja>
   )

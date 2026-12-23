@@ -2,6 +2,29 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 22 de diciembre de 2026 · P24, «Abrir caja», construida, y lo que le faltaba a «El negocio»
+
+**Abrir caja**
+- **Sin caja abierta no se cobra.** Cobrar y Corte enseñan los cajones: el de este aparato bajo la pantalla y los demás apilados, con las iniciales de quien los tiene. Se elige la cantidad y el cajón se llena con esos billetes.
+- **Cada caja lleva su propio turno, su fondo y su corte.** Antes la demostración sólo sabía de una.
+- **La caja de otro** se puede traer a este aparato con permiso de gerencia, y deshacerlo. El turno sigue siendo de quien la abrió. Con una caja abierta aquí, no se trae otra.
+- **La que se quedó abierta de ayer** no cobra hasta hacer su corte. Mientras, se puede usar otra. Al cerrar sale «Abrir la de hoy».
+- **En Corte**, el botón «Cajas» enseña cómo están todas.
+- **Versión ligera:** el mismo mostrador de frente, con un dibujo de día y otro de noche. También es la que sale sin tarjeta de video.
+- **Para verla:** panel de la demostración → «La caja al empezar».
+- **Corregido al probar:** un turno nuevo podía repetir el número de corte y contar cobros del anterior. Y un error que ya venía en la pantalla original: salir de Corte mientras el papel empezaba a imprimirse dejaba una falla escondida.
+- **Otra persona del equipo la revisó y encontró ocho fallas, ya corregidas y probadas.** La seria: desde «Cajas», «Hacer el corte» podía abrir el de otra caja. También: escribir después de tocar una cantidad se le pegaba a la anterior; un mesero podía reabrir una caja sin gerencia; Inicio decía «cerrada» con otra caja cobrando; y deshacer un movimiento no hacía nada si ya se había cambiado de caja.
+- **Todavía no:** «Cargando» y «Sin red, por guardar» llegan al conectar el servidor. Agregar y quitar cajas, y fijar una sola vez con cuánto abren, van en P05.
+
+**El negocio, lo que faltaba**
+- Correo y horario; el logo que ya trae el nombre; quitar el logo; aviso si no se lee en el ticket, si el archivo no sirve (hasta 5 MB) o si no se pudo guardar.
+
+**La costura con el motor**
+- Lo que hacían las pantallas con sus datos se partió en `src/site/datos/`: una salida es la demostración y la otra, el servidor. Se escoge al construir (`MOTOR=1`) y está **apagada**: en lo publicado no sale ni una petición al motor.
+- Encendida y en pruebas, ya se entra con PIN y se ven las mesas de la base. Lo que todavía no tiene comando lo dice; nada finge guardarse.
+
+**Sin comprobar:** un teléfono, una tablet y un lector de pantalla de verdad.
+
 ## 22 de diciembre de 2026 · P02, «El negocio», construida
 
 - **Lo que se escribe se ve puesto.** Nombre, logo, dirección, teléfono y RFC cambian al momento la fachada, el ticket, la maqueta de la portada y lo que la app dice de dónde está. La meta cambia la de «El día». Se guarda solo, y «Deshacer» sale junto a lo que se tocó.
@@ -11,7 +34,7 @@ Qué se hizo y qué sigue. Lo más nuevo arriba.
 - **Las imágenes salen del mismo código:** `scripts/imagenes-maqueta.mjs` hace la maqueta, la maqueta sin letras y la fachada (42 en total). Las 14 de la portada no cambiaron.
 - **Otra persona del equipo la revisó y encontró diez fallas, ya corregidas y con prueba.** Las que más se notaban: en el teléfono, Enter cerraba la hoja y la volvía a abrir; cambiar sólo el logo del ticket lo imprimía de otro tamaño; borrar el nombre y salir cambiaba el ticket; y si un logo no cabía, ya no se guardaba nada más. La térmica imprimía «?» en nombres como «Crêperie».
 - **Probado aquí:** once tamaños de pantalla, de noche, ligera, sin tarjeta de video, con movimiento reducido y con un nombre de 56 letras; ticket en 80 y 58 mm, térmica, PDF y para compartir.
-- **Todavía no:** lo guardado vive en este aparato hasta que se conecte el motor, y la hora en que cambia el día se guarda, pero aún no mueve ninguna cuenta. Correo, horario y quitar el logo esperan el «va» de `faltantes.jpg`.
+- **Todavía no:** lo guardado vive en este aparato hasta que se conecte el motor, y la hora en que cambia el día se guarda, pero aún no mueve ninguna cuenta. Correo, horario y quitar el logo llegaron después (arriba).
 - **Sin comprobar:** un teléfono, una tablet, una impresora y un lector de pantalla de verdad.
 
 ## 22 de diciembre de 2026 · Motor, pieza 5: caja y corte
@@ -270,7 +293,7 @@ Aprobada por Miguel el 22-12-2026 y construida. Se abre desde el engrane de Conf
 1. El repo se queda público (decisión 4): revisar llaves y datos de clientes en cada pieza antes de subirla.
 2. Hecho: fuera lo que era sólo del laboratorio (portada, rutas, comandos que apuntaban a archivos que no vinieron, su dirección). `/` lleva a `/morphiqpos`. Comprobado: con el mismo cambio de dirección en el laboratorio, la construcción sólo difiere en `index.html`. `api/_lib/lab.js` ya está recortado.
 3. Fase 2: ya se probó cómo empaquetar el motor en Vercel (decisión 6). Sigue `packages/contracts` y `packages/domain`, revisados pieza por pieza.
-4. Primera tanda de imágenes: P00 aprobada y construida el 22-12-2026. El engrane de Configuración sale solo cuando una sección de `src/site/configuracion.ts` tenga su `abrir`. El modo automático ya prende y apaga la cocina y el salón simulados; con el motor, moverá ventas de verdad (Fase 4). Falta: que cada botón diga su nombre al mantener el dedo. P04 (ticket) aprobada y construida el 22-12-2026. P01 (portada) y P02 (el negocio), aprobadas y construidas el 22-12-2026. Esperan su «va»: lo que le falta a P02 y P24 (abrir caja).
+4. Primera tanda de imágenes: P00 aprobada y construida el 22-12-2026. El engrane de Configuración sale solo cuando una sección de `src/site/configuracion.ts` tenga su `abrir`. El modo automático ya prende y apaga la cocina y el salón simulados; con el motor, moverá ventas de verdad (Fase 4). Falta: que cada botón diga su nombre al mantener el dedo. P04 (ticket) aprobada y construida el 22-12-2026. P01 (portada) y P02 (el negocio), aprobadas y construidas el 22-12-2026. P24 (abrir caja) y lo que le faltaba a P02, aprobadas y construidas el 22-12-2026. Siguen las imágenes de P06 (mapa de mesas) y P05 (cajas).
 
 ## Para poner a andar el repo en otra computadora
 

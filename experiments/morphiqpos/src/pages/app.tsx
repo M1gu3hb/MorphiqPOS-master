@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { GlassStyles } from '@/components/liquid-glass'
 import { Fondo } from '~/fondo/fondo'
 import { cargaViva, cuandoToque, entregarTeclas, soltarCarga } from '~/site/carga'
+import { prepararMotor } from '~/site/datos/vigia'
 import { Entrada, prepararPuerta } from '~/site/entrada'
 import { Marco } from '~/site/marco'
 import { personaActual, usePuerta } from '~/site/persona'
@@ -116,7 +117,8 @@ function App() {
                 </div>
               }
             >
-              {!ajena && <Pantalla />}
+              {/* Con el motor puede relevarse a quien está sin pasar por la entrada (otra pestaña): la pantalla empieza de nuevo. */}
+              {!ajena && <Pantalla key={persona.id} />}
             </Suspense>
           </Limite>
         </Marco>
@@ -130,6 +132,7 @@ function App() {
 // fondo nace en papel: la luz llega con la entrada.
 const quien = personaActual()
 if (quien && !puede(quien.rol, claveDe(location.pathname))) ponerRuta(CASA[quien.rol])
+if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) prepararMotor()
 prepararPuerta()
 const conCarga = cargaViva()
 if (!conCarga) armarse()

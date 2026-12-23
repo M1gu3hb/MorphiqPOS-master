@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 import { leerNegocio, negocio, ponerNegocio, type Negocio } from '~/data/negocio'
-import { CABEZA_PROPIA, type AjustesPapel, type RenglonPapel } from '~/data/papel'
+import { CABEZA_PROPIA, PAPEL_TIENE, PAPELES_ID, type AjustesPapel, type RenglonPapel } from '~/data/papel'
 import { NEGOCIO } from '~/data/restaurante'
 
 import { ajustesPapel, ponerFuera } from './papel-negocio'
@@ -112,7 +112,7 @@ if (typeof window !== 'undefined') {
 }
 
 /** Lo que, al ponerlo, hace suyo al negocio. */
-const SUYO: readonly (keyof Negocio)[] = ['nombre', 'domicilio', 'telefono', 'rfc', 'logo']
+const SUYO: readonly (keyof Negocio)[] = ['nombre', 'domicilio', 'telefono', 'correo', 'rfc', 'logo']
 
 function aplica(n: Negocio, listo?: (bien: boolean) => void) {
   ponerNegocio(n)
@@ -121,6 +121,18 @@ function aplica(n: Negocio, listo?: (bien: boolean) => void) {
   reloj = setTimeout(guardar, PAUSA)
   avisa()
 }
+
+/** En sus papeles va el logo o sólo el nombre: en cada uno, lo que diga `va`. */
+function logoEnPapeles(va: (fueraDeEse: keyof AjustesPapel['fuera']) => boolean) {
+  const { fuera } = ajustesPapel()
+  const de = (p: (typeof PAPELES_ID)[number]): readonly RenglonPapel[] => {
+    if (!PAPEL_TIENE[p].includes('logo') || va(p) !== fuera[p].includes('logo')) return fuera[p]
+    return va(p) ? fuera[p].filter((r) => r !== 'logo') : [...fuera[p], 'logo']
+  }
+  ponerFuera({ ticket: de('ticket'), precuenta: de('precuenta'), comanda: de('comanda'), corte: de('corte') })
+}
+/** En una tinta el logo no se entiende: los papeles llevan sólo el nombre. */
+export const dejarSoloElNombre = () => logoEnPapeles(() => false)
 
 /**
  * Cambia algo del negocio: se ve ya y se guarda al dejar de mover. La primera vez que pone algo suyo, el ticket y la
@@ -135,6 +147,8 @@ export function cambiarNegocio(cambio: Partial<Negocio>, listo?: (bien: boolean)
     const sin = (l: readonly RenglonPapel[]) => l.filter((r) => !CABEZA_PROPIA.includes(r))
     ponerFuera({ ...fuera, ticket: sin(fuera.ticket), precuenta: sin(fuera.precuenta) })
   }
+  // El de antes no se entendía en el papel; éste sí, o ya no hay ninguno: deja de estar quitado.
+  if (cambio.logo !== undefined && antes.logo && !antes.logo.seLee && cambio.logo?.seLee !== false) logoEnPapeles(() => true)
   aplica({ ...antes, ...cambio, propio: antes.propio || estrena }, listo)
 }
 
@@ -148,6 +162,7 @@ export function deshacerNegocio(a: Antes, claves: readonly (keyof Negocio)[], li
   const n: Negocio = { ...negocio(), ...vuelve }
   const nadaSuyo = !a.negocio.propio && SUYO.every((k) => n[k] === a.negocio[k])
   if (nadaSuyo) ponerFuera(a.fuera)
+  else if (claves.includes('logo')) logoEnPapeles((p) => !a.fuera[p].includes('logo'))
   aplica({ ...n, propio: n.propio && !nadaSuyo }, listo)
 }
 

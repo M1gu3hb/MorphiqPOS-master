@@ -14,7 +14,24 @@ export const METODOS: Record<Metodo, { nombre: string }> = {
 /** Lo vendido hoy por método (suma DIAS.hoy.venta). */
 export const VENTA_POR_METODO: Record<Metodo, number> = { tarjeta: 29379.5, efectivo: 12794.5, transferencia: 5212.5 }
 
-export const TURNO = { caja: 'Caja 1', cajera: 'Miguel Solís', abrio: '13:00', tickets: DIAS.hoy.tickets, folio: 'MP-C-0213' } as const
+export const TURNO = { cajera: 'Miguel Solís', abrio: '13:00', folio: 'MP-C-0213' } as const
+
+/** Lo que ya llevaba vendido un turno del ejemplo al abrir la página. */
+export type CifrasDelTurno = { venta: Record<Metodo, number>; tickets: number; propinas: number }
+export const SIN_CIFRAS: CifrasDelTurno = { venta: { tarjeta: 0, efectivo: 0, transferencia: 0 }, tickets: 0, propinas: 0 }
+export const CIFRAS_EJEMPLO: Record<'hoy' | 'ayer', CifrasDelTurno> = {
+  hoy: { venta: VENTA_POR_METODO, tickets: DIAS.hoy.tickets, propinas: DIAS.hoy.propinas },
+  /** Suma DIAS.ayer.venta. */
+  ayer: { venta: { tarjeta: 38526.5, efectivo: 16778.5, transferencia: 6835 }, tickets: DIAS.ayer.tickets, propinas: DIAS.ayer.propinas },
+}
+
+/** Quién tiene las demás cajas en el ejemplo, desde qué hora y en qué aparato. */
+export const OTROS_TURNOS = [
+  { quien: 'Ramiro Cárdenas', abrio: '13:20', donde: 'Terminal 3', folio: 'MP-C-0210' },
+  { quien: 'Itzel Ramírez', abrio: '13:00', donde: 'Terminal 2', folio: 'MP-C-0212' },
+  { quien: 'Tomás Aguilar', abrio: '12:30', donde: 'Tablet de la terraza', folio: 'MP-C-0211' },
+  { quien: 'Paola Méndez', abrio: '13:45', donde: 'Tablet 2', folio: 'MP-C-0209' },
+] as const
 
 /** Lo que entró y salió del cajón además de las ventas. */
 export const MOVIMIENTOS_CAJA: readonly { hora: string; concepto: string; monto: number }[] = [

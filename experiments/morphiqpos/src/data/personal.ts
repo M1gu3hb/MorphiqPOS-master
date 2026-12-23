@@ -1,3 +1,5 @@
+import { MOTOR } from '~/site/datos/encendido'
+
 // Las personas de ejemplo del turno y su rol. El PIN es de prueba y es interfaz, no seguridad: el candado de
 // verdad del laboratorio es `middleware.js`. Cada PIN es de una sola persona: con cuatro toques se sabe quién entra.
 
@@ -43,10 +45,19 @@ export const LARGO_PIN = 4
 
 // El equipo que cuenta es el vivo: la dueña cambia un PIN o da de alta a alguien en «Negocio» (site/equipo.ts) y la
 // entrada y la autorización de gerencia ya lo conocen.
-let vivo: readonly Persona[] = PERSONAS
+// Con el motor encendido no hay equipo de ejemplo: ni sus nombres ni sus PIN salen en ningún lado.
+let vivo: readonly Persona[] = MOTOR ? [] : PERSONAS
 export const equipo = () => vivo
 export const ponerEquipo = (p: readonly Persona[]) => {
   vivo = p
+}
+
+/** Un nombre como se guarda: sin espacios de más. */
+export const nombreLimpio = (nombre: string) => nombre.trim().replace(/\s+/g, ' ')
+/** Cómo se le dice de corto a alguien («Itzel») y sus iniciales («IR»). */
+export function deCorto(nombre: string) {
+  const palabras = nombre.split(' ')
+  return { corto: palabras[0], iniciales: (palabras[0][0] + (palabras[1]?.[0] ?? palabras[0][1] ?? '')).toUpperCase() }
 }
 
 export const personaDe = (id: string | null | undefined) => vivo.find((p) => p.id === id) ?? null

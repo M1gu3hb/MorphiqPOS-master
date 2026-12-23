@@ -9,10 +9,15 @@ import { AHORA, COCINA, MESAS, MESEROS, type EstadoMesa } from './restaurante'
 export type Zona = 'salon' | 'terraza' | 'barra'
 export type Forma = 'redonda' | 'cuadrada' | 'larga' | 'banco'
 
-export const ZONAS: Record<Zona, { nombre: string }> = {
+/** Las zonas del plano. Son tres lugares fijos; con el motor llevan el nombre de las del negocio y sólo están las que tiene. */
+export type Zonas = Readonly<Record<Zona, { nombre: string; /** Con su barra dibujada bajo los bancos. */ mueble?: boolean }>>
+export let ZONAS: Zonas = {
   salon: { nombre: 'Salón' },
   terraza: { nombre: 'Terraza' },
-  barra: { nombre: 'Barra' },
+  barra: { nombre: 'Barra', mueble: true },
+}
+export const ponerZonas = (z: Zonas) => {
+  ZONAS = z
 }
 
 /** El plano mide 100 × 62 unidades; cada mesa da su centro y su tamaño en esas unidades. */
@@ -51,6 +56,11 @@ export type Mesa = {
   cobrado?: number
   pagoHace?: number
   reserva?: { hora: string; nombre: string; personas: number }
+  /**
+   * El motor la manda sin lo que todavía no sabe (cuánto se cobró, desde cuándo esperan, pidieron la cuenta o falta
+   * limpiarla): eso no se enseña, en vez de enseñarse en cero.
+   */
+  parcial?: true
   /** Lo que la mesa tiene en cocina ahora mismo (lo pone la sesión): la ronda que más le importa al mesero. */
   cocina?: CocinaDeMesa
 }
@@ -63,7 +73,7 @@ type Lugar = [zona: Zona, forma: Forma, sillas: number, x: number, y: number]
 /** Quién atiende cada mesa en el ejemplo (índice en MESEROS). Itzel, la mesera de prueba, lleva la 5, la 10 y la 15. */
 export const meseroDe = (n: number) => (n * 3) % MESEROS.length
 
-const TAMANO: Record<Forma, (sillas: number) => [number, number]> = {
+export const TAMANO: Record<Forma, (sillas: number) => [number, number]> = {
   redonda: (s) => (s <= 2 ? [9, 9] : [11, 11]),
   cuadrada: () => [11, 11],
   larga: (s) => (s >= 8 ? [20, 10.5] : [16, 10.5]),

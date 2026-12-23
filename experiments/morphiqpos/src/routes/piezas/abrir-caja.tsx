@@ -1,0 +1,424 @@
+import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+
+import { inicialesDe, montosDe, otroDia, type CajaDelNegocio } from '~/data/cajas'
+import { mxn0 } from '~/data/restaurante'
+import type { Cajon, Escena } from '~/maqueta/cajones-pintado'
+import { momento } from '~/momentos'
+import { cajasDelNegocio } from '~/site/cajas'
+import { SIN_RED, useEnLinea } from '~/site/idavuelta'
+import { usePersona } from '~/site/persona'
+import { navegar } from '~/site/router'
+import { abrirTurno, cajaDe, cajaQueCobra, reabrirTurno, traerCaja, usarCaja, useSesion, type OtraCaja, type Sesion } from '~/site/sesion'
+import { pedirAutorizacion } from '~/ui/autorizar'
+import { cx, Ico, vars } from '~/ui/base'
+import { Boton, Segmentado } from '~/ui/controles'
+import { Teclado, teclear } from '~/ui/entradas'
+import { Mostrador } from '~/ui/mostrador'
+import { Suelta, Tarjeta } from '~/ui/tarjeta'
+import { Tecleada, vistoDe } from '~/ui/tecleada'
+
+// ABRIR CAJA. Una sola respuesta enorme por momento: con cuánto abre, quién la tiene, que ya está aquí, o que se quedó
+// abierta de otro día. El mostrador enseña lo mismo con sus cajones, y tocar un cajón es tocar su renglón.
+
+/**
+ * `elegir`: libre, a punto de abrir. `espera`: hay que cerrar antes la de este aparato (cobra en una a la vez).
+ * `ocupada`: la tiene otro aparato. `ayer`: se quedó abierta de otro día. `llenas`: todas están en otros aparatos.
+ */
+type Paso = 'elegir' | 'abierta' | 'ocupada' | 'traida' | 'ayer' | 'espera' | 'llenas'
+type Dice = { antes: string; grande: ReactNode; letras?: string; despues?: readonly ReactNode[]; pie?: ReactNode; nota?: ReactNode; lee: string }
+
+const corto = (nombre: string) => nombre.split(' ')[0] ?? nombre
+const pesos = (n: number) => `$${n.toLocaleString('es-MX')}`
+const NOMBRE_LARGO = 18
+const CIFRA_LARGA = 100_000
+/** El segundo golpe de un doble toque no cuenta para el botón que acaba de aparecer ahí mismo (ms). */
+const DOBLE_TOQUE = 350
+
+function pasoDe(s: Sesion, id: string | null, traida: boolean): Paso {
+  if (id === null) return 'llenas'
+  const { turno, donde } = cajaDe(s, id)
+  const cobra = cajaQueCobra(s)
+  if (!turno) return cobra === null ? 'elegir' : 'espera'
+  if (donde) return cobra === null ? 'ocupada' : 'espera'
+  return turno.dia ? 'ayer' : traida ? 'traida' : 'abierta'
+}
+
+const cajonDe = (c: CajaDelNegocio, { turno, donde }: OtraCaja, aqui: boolean): Cajon => ({
+  id: c.id,
+  nombre: c.nombre,
+  color: c.color,
+  ...(turno && { llave: inicialesDe(turno.quien) }),
+  ...(aqui && turno?.dia && !donde && { ayer: otroDia(turno.dia, new Date()).papel }),
+})
+
+// ─── Las cajas del negocio ──────────────────────────────────────────────────
+
+/** De quién es, o si está libre. */
+function Quien({ turno, donde, aqui }: Pick<OtraCaja, 'turno' | 'donde'> & { aqui: boolean }) {
+  if (!turno) return <span>{aqui ? 'En este aparato' : 'Libre'}</span>
+  const dia = turno.dia && otroDia(turno.dia, new Date()).corto
+  return (
+    <span className="ac-quien">
+      <b translate="no">{turno.quien}</b>
+      <small>{dia ? `Desde ${dia}` : donde ? `Desde las ${turno.abrio}` : 'En este aparato'}</small>
+    </span>
+  )
+}
+
+function Lista({ s, cajas, elegida, aqui, alElegir }: { s: Sesion; cajas: readonly CajaDelNegocio[]; elegida: string | null; aqui: string | null; alElegir: (id: string) => void }) {
+  return (
+    <Tarjeta i={2} hueco="ac-lista-hueco" className="ac-lista">
+      <ul aria-label="Cajas del negocio">
+        {cajas.map((c) => {
+          const { turno, donde } = cajaDe(s, c.id)
+          return (
+            <li key={c.id}>
+              <button type="button" aria-pressed={c.id === elegida} onClick={() => alElegir(c.id)}>
+                <i aria-hidden className="ac-cajita" style={{ '--caja': c.color } as CSSProperties} />
+                <strong translate="no">{c.nombre}</strong>
+                <Quien turno={turno} donde={donde} aqui={c.id === aqui} />
+                <Ico icon={ArrowRight01Icon} size={16} />
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </Tarjeta>
+  )
+}
+
+// ─── La pantalla ────────────────────────────────────────────────────────────
+
+/** `alSeguir`: ya se puede con lo que se venía a hacer en esta pantalla (cobrar, o el corte). */
+export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSeguir: () => void }) {
+  const s = useSesion()
+  const persona = usePersona()
+  const enLinea = useEnLinea()
+  const { cajas, monto } = cajasDelNegocio()
+  const libre = cajas.find((c) => !cajaDe(s, c.id).turno)
+  const [elegida, setElegida] = useState(() => cajaQueCobra(s) ?? s.aqui ?? libre?.id ?? null)
+  const [recien, setRecien] = useState<{ id: string; de: string; deshacer: () => void } | null>(null)
+  const [escrito, setEscrito] = useState(() => String((elegida && cajaDe(s, elegida).fondoDejado) ?? monto))
+  const [teclado, setTeclado] = useState(false)
+  // La primera tecla empieza una cantidad nueva; las demás la siguen.
+  const [empieza, setEmpieza] = useState(true)
+  const [mandando, setMandando] = useState(false)
+  const [fallo, setFallo] = useState(false)
+  const cifra = useRef<HTMLDivElement>(null)
+  const titulo = useRef<HTMLHeadingElement>(null)
+
+  const fondo = Number(escrito || 0)
+  const caja = cajas.find((c) => c.id === elegida)
+  const suya = elegida === null ? null : cajaDe(s, elegida)
+  const turno = suya?.turno ?? null
+  const paso = pasoDe(s, elegida, recien?.id === elegida)
+  const cobra = cajas.find((c) => c.id === cajaQueCobra(s))
+  /** La que se ve debajo de la pantalla: la que se va a abrir, o la de este aparato. */
+  const aqui = paso === 'elegir' ? elegida : s.aqui
+  const abriendo = paso === 'elegir' && teclado
+  const sinRed = fallo && !enLinea
+
+  const escena = useMemo<Escena>(() => {
+    const suCajon = (c: CajaDelNegocio) => cajonDe(c, cajaDe(s, c.id), c.id === aqui)
+    const mia = cajas.find((c) => c.id === aqui)
+    return {
+      aqui: mia ? suCajon(mia) : null,
+      ...(paso === 'elegir' && { fondo }),
+      pila: cajas.filter((c) => c.id !== aqui).map(suCajon),
+      ...(elegida !== null && elegida !== aqui && { asoma: elegida }),
+    }
+  }, [s, cajas, aqui, paso, fondo, elegida])
+
+  // Al cambiar el paso, sus botones son otros. Si el que se tocó se fue, el foco va al título.
+  const cambio = useRef({ paso, a: 0 })
+  useEffect(() => {
+    if (cambio.current.paso === paso) return
+    cambio.current = { paso, a: performance.now() }
+    if (document.activeElement === document.body) titulo.current?.focus({ preventScroll: true })
+  }, [paso])
+
+  const elegir = (id: string) => {
+    const c = cajaDe(s, id)
+    setElegida(id)
+    setRecien(null)
+    setTeclado(false)
+    setFallo(false)
+    setEscrito(String(c.fondoDejado ?? monto))
+    setEmpieza(true)
+    // Una de este aparato, o una libre sin otra abierta, se pone debajo de la pantalla. Las demás sólo se enseñan.
+    if (!c.donde && id !== s.aqui && (c.turno || !cobra)) usarCaja(id)
+    momento('opcion')
+  }
+  const alTocar = (id: string) => {
+    if (id !== elegida) elegir(id)
+  }
+
+  /** Sin red se dice pronto; con red, sigue. */
+  const llega = async () => {
+    if (enLinea) return true
+    setMandando(true)
+    await new Promise((va) => setTimeout(va, SIN_RED))
+    setMandando(false)
+    setFallo(true)
+    momento('error')
+    return false
+  }
+  /** Quien atiende mesas necesita a gerencia para dejar una caja abierta: nueva o la que se acaba de cerrar. */
+  const puede = persona?.rol === 'caja' || persona?.rol === 'duena'
+  const reabrir = async () => {
+    if (!caja || (!puede && !(await pedirAutorizacion({ que: `Reabrir ${caja.nombre}`, detalle: `El turno que cerró ${suya?.turnoPrevio?.quien}` })))) return
+    reabrirTurno()
+  }
+  const abrir = async () => {
+    if (!caja || mandando) return
+    if (!puede && !(await pedirAutorizacion({ que: `Abrir ${caja.nombre}`, cifra: fondo, detalle: 'Fondo con el que empieza el turno' }))) return
+    if (!(await llega())) return
+    usarCaja(caja.id)
+    abrirTurno(fondo, persona?.nombre ?? 'Caja')
+    setTeclado(false)
+    momento('turnoAbierto', { desde: cifra.current ?? undefined })
+  }
+  const traer = async () => {
+    if (!caja || !turno || !suya?.donde || mandando) return
+    if (!(await pedirAutorizacion({ que: `Traer ${caja.nombre} a este aparato`, detalle: `La tiene ${turno.quien} en ${suya.donde}` }))) return
+    if (!(await llega())) return
+    const deshacer = traerCaja(caja.id)
+    if (!deshacer) return
+    setRecien({ id: caja.id, de: suya.donde, deshacer })
+    momento('turnoAbierto', { desde: cifra.current ?? undefined })
+  }
+  const pulsar = (t: string) => {
+    setEscrito((e) => teclear(empieza && t !== 'borrar' ? '' : e, t))
+    setEmpieza(false)
+    setFallo(false)
+  }
+  const teclea = (si: boolean) => {
+    setTeclado(si)
+    setEmpieza(true)
+  }
+
+  // En la computadora y la terminal, la cantidad también se escribe sin tocar «Otro». Escape guarda el teclado.
+  const oye = useRef<(e: KeyboardEvent) => void>(() => {})
+  oye.current = (e) => {
+    if (paso !== 'elegir' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open], [role="dialog"], [role="menu"]')) return
+    if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]')) return
+    if (e.key === 'Escape' && teclado) return teclea(false)
+    if (!/^\d$/.test(e.key) && !(e.key === 'Backspace' && teclado)) return
+    e.preventDefault()
+    if (!teclado) setTeclado(true)
+    pulsar(e.key === 'Backspace' ? 'borrar' : e.key)
+  }
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => oye.current(e)
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [])
+
+  const aCobrar = () => (donde === 'cobrar' ? alSeguir() : navegar('cobrar'))
+  const alCorte = (id: string) => {
+    usarCaja(id)
+    if (donde === 'corte') alSeguir()
+    else navegar('corte')
+  }
+
+  const dice = ((): Dice => {
+    const nombre = caja?.nombre ?? ''
+    const dia = turno?.dia ? otroDia(turno.dia, new Date()) : null
+    const listo = (
+      <>
+        <Boton onClick={aCobrar}>Empezar a cobrar</Boton>
+        {donde === 'corte' && (
+          <Boton tono="secundario" onClick={() => elegida && alCorte(elegida)}>
+            Hacer el corte
+          </Boton>
+        )}
+      </>
+    )
+    const desde = turno && `${dia ? `Desde ${dia.corto}` : `Desde las ${turno.abrio}`}, en ${suya?.donde}.`
+    switch (paso) {
+      case 'elegir': {
+        const montos = montosDe(monto)
+        const falta = suya?.fondoDejado == null ? 0 : fondo - suya.fondoDejado
+        const previo = suya?.turnoPrevio
+        return {
+          antes: `${nombre} abre con`,
+          grande: <Tecleada texto={vistoDe(escrito)} apagada={!escrito} className="ac-cifra" />,
+          lee: `${nombre} abre con ${pesos(fondo)}`,
+          pie: (
+            <>
+              <div
+                // Con «Otro» ya elegido, tocarlo otra vez vuelve a sacar el teclado.
+                onClick={(e) => e.target instanceof Element && e.target.closest('button')?.textContent === 'Otro' && !teclado && teclea(true)}
+              >
+                <Segmentado
+                  etiqueta="Fondo de caja"
+                  opciones={[...montos.map((m) => ({ value: String(m), label: mxn0(m) })), { value: 'otro', label: 'Otro' }]}
+                  valor={teclado || !montos.includes(fondo) ? 'otro' : String(fondo)}
+                  alCambiar={(v) => {
+                    if (v === 'otro') return teclea(true)
+                    setTeclado(false)
+                    setFallo(false)
+                    setEscrito(v)
+                    setEmpieza(true)
+                  }}
+                />
+              </div>
+              <Boton disabled={!escrito} aria-busy={mandando || undefined} onClick={abrir}>
+                {sinRed ? 'Reintentar' : `Abrir ${nombre.length > NOMBRE_LARGO ? 'esta caja' : nombre}`}
+              </Boton>
+            </>
+          ),
+          nota: sinRed ? (
+            <b role="alert">No se abrió. No hay conexión.</b>
+          ) : falta !== 0 ? (
+            `${falta < 0 ? 'Faltan' : 'Sobran'} ${pesos(Math.abs(falta))} contra lo que se dejó.`
+          ) : previo && !previo.dia ? (
+            <>
+              El turno de {corto(previo.quien)} ya se cerró.{' '}
+              <button type="button" className="ac-enlace" onClick={reabrir}>
+                Reabrirlo
+              </button>
+            </>
+          ) : null,
+        }
+      }
+      case 'abierta':
+        return {
+          antes: `${nombre} abrió con`,
+          grande: <Tecleada texto={vistoDe(String(turno?.fondo ?? 0))} className="ac-cifra" />,
+          despues: [`${turno?.quien}, ${turno?.abrio}`],
+          pie: listo,
+          lee: `${nombre} abrió con ${pesos(turno?.fondo ?? 0)}`,
+        }
+      case 'ocupada': {
+        const mia = cajas.find((c) => c.id === s.aqui)
+        const quien = corto(turno?.quien ?? '')
+        return {
+          antes: `${nombre} la tiene`,
+          grande: quien,
+          letras: quien,
+          despues: [desde, 'Si la traes, allá ya no se cobra.'],
+          lee: `${nombre} la tiene ${turno?.quien}`,
+          pie: (
+            <>
+              <Boton aria-busy={mandando || undefined} onClick={traer}>
+                {sinRed ? 'Reintentar' : 'Traer a este aparato'}
+              </Boton>
+              {mia && (
+                <Boton tono="secundario" onClick={() => elegir(mia.id)}>
+                  Usar {mia.nombre}
+                </Boton>
+              )}
+            </>
+          ),
+          nota: sinRed ? <b role="alert">No se trajo. No hay conexión.</b> : null,
+        }
+      }
+      case 'traida':
+        return {
+          antes: `${nombre} ya está`,
+          grande: 'Aquí',
+          letras: 'Aquí',
+          despues: [
+            <>
+              {recien?.de} se quedó sin caja.{' '}
+              <button
+                type="button"
+                className="ac-enlace"
+                onClick={() => {
+                  recien?.deshacer()
+                  setRecien(null)
+                  momento('deshacer')
+                }}
+              >
+                Deshacer
+              </button>
+            </>,
+          ],
+          pie: listo,
+          lee: `${nombre} ya está aquí`,
+        }
+      case 'ayer':
+        return {
+          antes: `${nombre} sigue abierta desde`,
+          grande: dia?.grande,
+          letras: dia?.grande,
+          despues: [`La abrió ${turno?.quien} ${dia?.completo}.`, 'Haz su corte antes de cobrar.'],
+          lee: `${nombre} sigue abierta desde ${dia?.corto}`,
+          pie: (
+            <>
+              <Boton onClick={() => elegida && alCorte(elegida)}>Hacer el corte</Boton>
+              {libre && !cobra && (
+                <Boton tono="secundario" onClick={() => elegir(libre.id)}>
+                  Usar {libre.nombre}
+                </Boton>
+              )}
+            </>
+          ),
+        }
+      case 'espera': {
+        const quien = turno ? corto(turno.quien) : 'Libre'
+        return {
+          antes: turno ? `${nombre} la tiene` : `${nombre} está`,
+          grande: quien,
+          letras: quien,
+          despues: [...(desde ? [desde] : []), `Haz el corte de ${cobra?.nombre} para ${turno ? 'traerla' : 'abrirla'}.`],
+          lee: turno ? `${nombre} la tiene ${turno.quien}` : `${nombre} está libre`,
+          pie: (
+            <>
+              <Boton onClick={() => cobra && alCorte(cobra.id)}>Hacer el corte</Boton>
+              <Boton tono="secundario" onClick={() => cobra && elegir(cobra.id)}>
+                Seguir en {cobra?.nombre}
+              </Boton>
+            </>
+          ),
+        }
+      }
+      case 'llenas': {
+        const cuantas = `${cajas.length} de ${cajas.length}`
+        return { antes: 'Cajas abiertas', grande: cuantas, letras: cuantas, despues: ['Trae una a este aparato,', 'o haz el corte de alguna para abrir otra.'], lee: `${cuantas} cajas abiertas` }
+      }
+    }
+  })()
+
+  return (
+    <div className="ac" data-paso={paso} data-teclado={abriendo ? '' : undefined} data-sola={cajas.length === 1 ? '' : undefined}>
+      <figure className="ac-mostrador">
+        <Mostrador escena={escena} alTocar={alTocar} />
+      </figure>
+      <Suelta i={0} className="ac-cabeza">
+        <h1 ref={titulo} tabIndex={-1}>{donde === 'corte' && paso !== 'elegir' ? 'Cajas' : 'Abrir caja'}</h1>
+      </Suelta>
+      <Suelta i={1} className="ac-dice">
+        <p className="sr-only" role="status">
+          {dice.lee}
+        </p>
+        <p className="ac-antes">{dice.antes}</p>
+        <div ref={cifra} data-larga={(turno?.fondo ?? fondo) >= CIFRA_LARGA ? '' : undefined} className={cx('ac-grande', dice.letras && 'ac-palabra')} style={dice.letras ? vars({ '--letras': dice.letras.length }) : undefined}>
+          {dice.grande}
+        </div>
+        {dice.despues && (
+          <p className="ac-despues">
+            {dice.despues.map((f, i) => (
+              <span key={i}>{f}</span>
+            ))}
+          </p>
+        )}
+        {dice.pie && (
+          <div key={paso} className="ac-pie" onClickCapture={(e) => performance.now() - cambio.current.a < DOBLE_TOQUE && e.stopPropagation()}>
+            {dice.pie}
+          </div>
+        )}
+        {dice.nota && <p className="ac-nota">{dice.nota}</p>}
+      </Suelta>
+      {abriendo ? (
+        <Tarjeta i={2} hueco="ac-lista-hueco" className="ac-teclado">
+          <Teclado entero etiqueta="Fondo de caja" alPulsar={pulsar} />
+        </Tarjeta>
+      ) : (
+        cajas.length > 1 && <Lista s={s} cajas={cajas} elegida={elegida} aqui={aqui} alElegir={elegir} />
+      )}
+    </div>
+  )
+}

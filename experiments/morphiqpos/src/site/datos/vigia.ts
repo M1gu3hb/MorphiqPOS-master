@@ -1,0 +1,199 @@
+import type { SesionEnPantalla } from '@morphiqpos/contracts'
+
+import { avisar } from '~/ui/aviso'
+
+import { alCambiarConexion, hayRed, ponerContesta } from '../idavuelta'
+import { personaActual, puerta, relevar, salir, volverALaEntrada } from '../persona'
+import { alCambiarEnOtraPestana, prepararAcceso } from './acceso-servidor'
+import { ponerLugar, recordarLugar } from './lugar'
+import { empezarSalon, noHayMesas, pasoUnMinuto, traerMesas } from './mesas-vivas'
+import { FalloMotor, pedir, SERVIDOR, SIN_RESPUESTA } from './motor'
+import { personaDeSesion } from './puestos'
+import { Todavia } from './todavia'
+
+// EL VIGÍA: con el motor encendido, mientras alguien está dentro, le pregunta al servidor qué cambió. Es lo que en la
+// demostración hace la cocina simulada (site/cocina-simulada.ts).
+//
+// · Cada pocos segundos, las mesas. Con la pestaña escondida, nada; al volver la pantalla o la red, de inmediato.
+// · Quién entró lo dice la cookie, no la pantalla: se pregunta al recargar, al volver y cuando otra pestaña entra o sale.
+//   Si ya no vale, la pantalla vuelve a la entrada; si es de otra persona, pasa a ser suya.
+// · Preguntar no es usar: si nadie ha tocado nada desde la vez pasada, se dice, y la sesión de gerencia vence a su hora
+//   aunque las mesas sigan a la vista. Tocar la pantalla sí cuenta, aunque lo tocado no le pida nada al servidor.
+// · Lo que llega no le arranca a nadie lo que está tocando: espera a que suelte.
+
+/** Cada cuánto se preguntan las mesas, y cada cuánto si la sesión sigue (cocina, que no ve mesas) (ms). */
+const CADA = 5000
+const CADA_COCINA = 60_000
+/** Si no contesta, cada vez se espera más, hasta esto (ms). */
+const LO_MAS = 60_000
+/** Seguidas sin contestar para decir «Sin conexión»: una sola puede ser un tropiezo. */
+const SIN_CONTESTAR = 2
+/** Desde el último toque hasta que lo ajeno puede moverse, y lo más que se le hace esperar (ms). */
+const SUELTO = 1200
+const AGUANTA = 15_000
+/** Un menú abierto: moverle las mesas de abajo cambiaría lo que se está eligiendo. */
+const MENU_ABIERTO = '[role="menu"]:popover-open, [data-glass-popup][role="dialog"]:popover-open'
+
+const esperar = (ms: number) => new Promise<void>((listo) => window.setTimeout(listo, ms))
+
+/** Antes de pintar: de qué restaurante es y, si alguien ya estaba dentro, sus mesas como las recuerda la pestaña. */
+export function prepararMotor() {
+  prepararAcceso()
+  recordarLugar()
+  const persona = personaActual()
+  if (persona) empezarSalon(persona)
+}
+
+export function arrancarMotor() {
+  let vivo = true
+  let reloj = 0
+  let minutero = 0
+  let fallos = 0
+  let preguntando = false
+  let otraVez = false
+  /** Quien acaba de teclear su PIN no hace falta preguntarlo; quien recargó, sí. */
+  let quienEs = puerta().fase === 'dentro'
+  let hubo = hayRed()
+  let yaDicho = ''
+
+  // ── Lo que se está tocando ──
+  let abajo = false
+  let toque = -SUELTO
+  let toques = 0
+  let toquesContados = 0
+  const toca = (e: Event) => {
+    abajo = e.type === 'pointerdown'
+    toques++
+    toque = performance.now()
+  }
+  const TOQUES = ['pointerdown', 'pointerup', 'pointercancel', 'keydown'] as const
+  const tocando = () => abajo || performance.now() - toque < SUELTO || document.querySelector(MENU_ABIERTO) !== null
+  async function cuandoSuelte() {
+    const t0 = performance.now()
+    while (vivo && tocando() && performance.now() - t0 < AGUANTA) await esperar(150)
+  }
+
+  // ── Preguntar ──
+  const programar = (ms: number) => {
+    window.clearTimeout(reloj)
+    if (vivo && !document.hidden && hayRed()) reloj = window.setTimeout(() => void vuelta(), ms)
+  }
+  const yaMismo = (quien: boolean) => {
+    quienEs ||= quien
+    if (preguntando) otraVez = true
+    else programar(0)
+  }
+
+  async function vuelta() {
+    const { fase, persona } = puerta()
+    if (fase === 'entrando') return programar(400)
+    if (fase !== 'dentro' || !persona || preguntando) return
+    preguntando = true
+    let sigue = persona.rol === 'cocina' ? CADA_COCINA : CADA
+    try {
+      await preguntar()
+      fallos = 0
+      yaDicho = ''
+    } catch (e) {
+      // Lo que contestó tarde, cuando ya salió o entró alguien más, no es de quien está ahora.
+      if (sigueSiendo(persona.id)) sigue = alFallar(e, sigue)
+    }
+    preguntando = false
+    programar(otraVez ? 0 : sigue)
+    otraVez = false
+  }
+
+  const sigueSiendo = (id: string) => vivo && puerta().fase === 'dentro' && personaActual()?.id === id
+
+  async function preguntar() {
+    let persona = personaActual()!
+    const van = toques
+    const sola = van === toquesContados
+    if (quienEs || persona.rol === 'cocina') {
+      const { datos } = await pedir<SesionEnPantalla>('sesion', {}, sola)
+      if (!sigueSiendo(persona.id)) return
+      quienEs = false
+      const real = personaDeSesion(datos)
+      if (!real) return salir()
+      ponerLugar(datos)
+      if (real.id !== persona.id) {
+        relevar(real)
+        empezarSalon(real)
+        persona = real
+      }
+    }
+    if (persona.rol !== 'cocina') await traerMesas(cuandoSuelte, sola)
+    toquesContados = van // Ya llegó: esos toques el servidor los contó como uso.
+  }
+
+  /** Qué se hace con cada «no», y cuánto se espera para volver a preguntar. */
+  function alFallar(e: unknown, sigue: number): number {
+    const codigo = e instanceof FalloMotor ? e.codigo : SERVIDOR
+    if (!(e instanceof FalloMotor)) console.error(e)
+    if (codigo === 'NO_AUTENTICADO') {
+      // Una hoja abierta vive encima de todo: se cierra para que se vea volver la entrada.
+      document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach((d) => d.close())
+      volverALaEntrada()
+      return sigue
+    }
+    if (codigo === SIN_RESPUESTA || codigo === SERVIDOR) {
+      fallos++
+      if (fallos >= SIN_CONTESTAR) ponerContesta(false)
+      return Math.min(LO_MAS, sigue * 2 ** fallos)
+    }
+    // Contestó que no (su puesto, su plan, su sucursal, el código del sitio): se dice una vez, con sus palabras.
+    const porque = e instanceof Error && e.message ? e.message : 'El servidor no dio las mesas.'
+    if (porque !== yaDicho) {
+      yaDicho = porque
+      noHayMesas(porque)
+      avisar({ titulo: 'No se pueden ver las mesas', detalle: porque, tono: 'alerta' })
+    }
+    return LO_MAS
+  }
+
+  // ── Cuándo, además de cada pocos segundos ──
+  const alVerse = () => {
+    abajo = false
+    if (document.hidden) return window.clearTimeout(reloj)
+    pasoUnMinuto()
+    yaMismo(true)
+  }
+  const alaRed = () => {
+    const hay = hayRed()
+    if (hay && !hubo) yaMismo(false)
+    hubo = hay
+  }
+  const minuto = () => {
+    if (!document.hidden && !tocando()) pasoUnMinuto()
+    minutero = window.setTimeout(minuto, 60_050 - (Date.now() % 60_000))
+  }
+
+  // ── Lo que todavía no se guarda ──
+  const loQueFalta = (e: ErrorEvent | PromiseRejectionEvent) => {
+    const error: unknown = 'reason' in e ? e.reason : e.error
+    if (!(error instanceof Todavia)) return
+    e.preventDefault()
+    avisar({ titulo: error.titulo, detalle: error.detalle, tono: 'alerta' })
+  }
+
+  TOQUES.forEach((t) => window.addEventListener(t, toca, { capture: true, passive: true }))
+  document.addEventListener('visibilitychange', alVerse)
+  window.addEventListener('error', loQueFalta)
+  window.addEventListener('unhandledrejection', loQueFalta)
+  const sinRed = alCambiarConexion(alaRed)
+  const sinPestanas = alCambiarEnOtraPestana(() => yaMismo(true))
+  programar(quienEs ? 0 : CADA)
+  minuto()
+
+  return () => {
+    vivo = false
+    window.clearTimeout(reloj)
+    window.clearTimeout(minutero)
+    TOQUES.forEach((t) => window.removeEventListener(t, toca, { capture: true }))
+    document.removeEventListener('visibilitychange', alVerse)
+    window.removeEventListener('error', loQueFalta)
+    window.removeEventListener('unhandledrejection', loQueFalta)
+    sinRed()
+    sinPestanas()
+  }
+}

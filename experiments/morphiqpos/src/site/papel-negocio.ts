@@ -35,7 +35,7 @@ function poner(cambio: Partial<AjustesPapel>) {
   const a = { ...ajustesPapel(), ...cambio }
   ponerAjustesPapel(a)
   try {
-    localStorage.setItem(CLAVE, JSON.stringify(a))
+    localStorage.setItem(CLAVE, JSON.stringify({ ...a, sabeDelCorreo: true }))
   } catch {
     // Sin almacenamiento el cambio vive mientras dure la página.
   }

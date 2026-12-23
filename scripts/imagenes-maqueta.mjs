@@ -6,6 +6,7 @@
 //   fachada   assets/fachada/<tono>-<luz>.webp          de frente y sin letras, para «El negocio»
 // Se corre a mano cuando cambia el 3D:
 //   PLAYWRIGHT=<ruta a playwright/package.json> node scripts/imagenes-maqueta.mjs [maqueta] [blanco] [fachada] [--tonos=lima,uva]
+//   … medir   no hace imágenes: sólo vuelve a medir dónde quedan las letras (src/maqueta/sitios.ts)
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -20,7 +21,8 @@ const args = process.argv.slice(2);
 const tonosPedidos = args.find((a) => a.startsWith('--tonos='))?.slice(8).split(',');
 const JUEGOS = { maqueta: 'maqueta', blanco: 'maqueta/blanco', fachada: 'fachada' };
 const pedidos = args.filter((a) => a in JUEGOS);
-const juegos = pedidos.length ? pedidos : Object.keys(JUEGOS);
+const soloMedir = args.includes('medir');
+const juegos = soloMedir ? [] : pedidos.length ? pedidos : Object.keys(JUEGOS);
 const { chromium } = createRequire(process.env.PLAYWRIGHT ?? import.meta.url)('playwright');
 
 const contents = `
@@ -34,7 +36,7 @@ const lienzo = (id) => document.getElementById(id)
 const alPerder = () => { throw new Error('se perdió la tarjeta') }
 window.foto = async (juego, tono, noche, logo, tinta) => {
   await document.fonts.load('500 40px Geist')
-  const v = { noche, tono: TONOS_MAQUETA[tono], nombre: NEGOCIO.nombre, direccion: NEGOCIO.direccion + ', ' + NEGOCIO.sucursal, calle: NEGOCIO.direccion, logo: await trae(logo), soloLogo: true, mesas: NEGOCIO.mesas, tinta: await trae(tinta), enBlanco: juego !== 'maqueta' }
+  const v = { noche, tono: TONOS_MAQUETA[tono], nombre: NEGOCIO.nombre, direccion: NEGOCIO.direccion + ', ' + NEGOCIO.sucursal, calle: NEGOCIO.direccion, horario: '', logo: await trae(logo), soloLogo: true, mesas: NEGOCIO.mesas, tinta: await trae(tinta), enBlanco: juego !== 'maqueta' }
   const id = juego === 'fachada' ? 'fachada' : 'maqueta'
   const viva = (window[id + 'Viva'] ??= id === 'fachada' ? montarFachada({ lienzo: lienzo(id), alPerder, frente: true }) : montar({ lienzo: lienzo(id), alPerder }))
   await viva.vestir(v)
@@ -67,7 +69,8 @@ for (const juego of juegos) {
 // Dónde queda cada cosa en la imagen: para tocar los objetos y para pintar las letras encima. Sólo con todo completo.
 const n = (x) => Number(x.toFixed(4));
 const lista = (l) => `[${l.map((x) => (Array.isArray(x) ? lista(x) : n(x))).join(', ')}]`;
-if (juegos.length === 3 && !tonosPedidos) {
+if (soloMedir) for (const juego of ['maqueta', 'fachada']) await p.evaluate((a) => window.foto(...a), [juego, 'morphiq', false, logo, tinta]);
+if (soloMedir || (juegos.length === 3 && !tonosPedidos)) {
   const { sitios, esquinas, frente } = await p.evaluate(() => ({ sitios: window.maquetaViva.medir(), esquinas: window.maquetaViva.esquinas(), frente: window.fachadaViva.esquinas() }));
   const renglones = Object.entries(sitios).map(([id, s]) => `  ${id}: { caja: ${lista(s.caja)}, rotulo: { x: ${n(s.rotulo.x)}, y: ${n(s.rotulo.y)} } },`);
   const cajaDe = (e) => { const xs = e.map((q) => q[0]); const ys = e.map((q) => q[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
@@ -84,7 +87,7 @@ ${Object.entries(esquinas).map(([k, e]) => `  ${k}: ${lista(e)},`).join('\n')}
 }
 
 /** En la fachada de frente, su recuadro: [izquierda, arriba, derecha, abajo]. */
-export const FRENTE: Readonly<Record<'letrero' | 'canto' | 'placa', readonly [number, number, number, number]>> = {
+export const FRENTE: Readonly<Record<'letrero' | 'canto' | 'placa' | 'cartel', readonly [number, number, number, number]>> = {
 ${Object.entries(frente).map(([k, e]) => `  ${k}: ${lista(cajaDe(e))},`).join('\n')}
 }
 `);

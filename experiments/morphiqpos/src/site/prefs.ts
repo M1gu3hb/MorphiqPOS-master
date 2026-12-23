@@ -78,9 +78,9 @@ export const SIM_COCINA: readonly SimCocina[] = ['recibe', 'sinRespuesta', 'resp
 export type RitmoCocina = 'demo' | 'real'
 export const RITMOS_COCINA: readonly RitmoCocina[] = ['demo', 'real']
 /** …y la terminal de tarjeta al mandarle un cobro. */
-/** Cómo está la caja al abrir la página: con el turno de ejemplo ya abierto, o cerrada (hay que abrirla para cobrar). */
-export type CajaAlEmpezar = 'abierta' | 'cerrada'
-export const CAJAS_AL_EMPEZAR: readonly CajaAlEmpezar[] = ['abierta', 'cerrada']
+/** Cómo está la caja al abrir la página: con el turno de ejemplo, cerrada, abierta desde ayer, o todas en otros aparatos. */
+export type CajaAlEmpezar = 'abierta' | 'cerrada' | 'ayer' | 'ocupadas'
+export const CAJAS_AL_EMPEZAR: readonly CajaAlEmpezar[] = ['abierta', 'cerrada', 'ayer', 'ocupadas']
 /** Cómo se parte una cuenta por omisión: en partes iguales o cada quien lo suyo. */
 export type ModoDividir = 'iguales' | 'platillos'
 export const MODOS_DIVIDIR: readonly ModoDividir[] = ['iguales', 'platillos']

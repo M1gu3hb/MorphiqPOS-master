@@ -11,12 +11,11 @@ import { enCamino, idDeTrabajo, useIdaVuelta, type Vuelta } from '~/site/idavuel
 import { ajustesPapel } from '~/site/papel-negocio'
 import { animacionActiva, seMueve, usePrefs, type ModoDividir } from '~/site/prefs'
 import { asomar } from '~/site/router'
-import { brutoDe, cobrarMesa, consumoDe, descuentoDe, elegirMesa, folioNuevo, lineasDe, registrarPago, sesion, useSesion, type Descuento } from '~/site/sesion'
+import { brutoDe, cajaQueCobra, cobrarMesa, consumoDe, descuentoDe, elegirMesa, folioNuevo, lineasDe, registrarPago, sesion, useSesion, usarCaja, type Descuento } from '~/site/sesion'
 import { diceTerminal, terminalSimulada, type Cobro, type FalloTerminal } from '~/site/terminal'
 import { PALETAS, RESORTES, resorteCss, type PaletaId } from '~/tokens'
 import { avisar } from '~/ui/aviso'
 import { cx, Ico, useMedia, vars } from '~/ui/base'
-import { CajaCerrada } from '~/ui/caja'
 import { Cifra } from '~/ui/cifra'
 import { clienteDeMesa, HojaCliente } from '~/ui/cuenta/cliente'
 import { HojaDescuento, nombreDescuento, pctTexto } from '~/ui/cuenta/descuento'
@@ -40,6 +39,8 @@ import { partesDeTicket, renglonesDe, type DatosTicket } from '~/ui/papeles'
 import { PapelTicket } from '~/ui/ticket'
 import { ElegirMesa } from '~/ui/elegir-mesa'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
+
+import { AbrirCaja } from './piezas/abrir-caja'
 
 // Cobrar: el total enorme directo sobre el gradiente, y a su lado la forma de pago con su teclado. Debajo del total,
 // una sola tarjeta con lo que se ajusta antes de cobrar: la propina (las de siempre o una propia, en porcentaje o en
@@ -492,9 +493,16 @@ export default function Cobrar() {
     return () => asomar(null)
   }, [recibo])
 
+  // Sin una caja abierta hoy no se cobra. «Abrir caja» se queda a la vista hasta «Empezar a cobrar».
+  const [cajas, setCajas] = useState(false)
+  const caja = cajaQueCobra(s)
+  if (caja === null && !recibo && !cajas) setCajas(true)
+  useEffect(() => {
+    if (caja !== null && !cajas) usarCaja(caja)
+  }, [caja, cajas])
+
   if (recibo) return <Exito recibo={recibo} />
-  // Sin turno abierto no se cobra: primero se cuenta el fondo (ui/caja.tsx).
-  if (!s.turno) return <CajaCerrada donde="cobrar" />
+  if (caja === null || cajas) return <AbrirCaja donde="cobrar" alSeguir={() => setCajas(false)} />
 
   // Con consumo, aunque un descuento lo deje en cero: esa cuenta también se cierra.
   if (enServicio(mesa.estado) && brutoDe(s, mesa.n) > 0) return <Cuenta key={mesa.n} alTerminar={setRecibo} />

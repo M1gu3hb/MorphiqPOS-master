@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { NEGOCIO } from '~/data/restaurante'
 import type { VestidoFachada } from '~/maqueta/fachada'
 import type { Fachada as Viva } from '~/maqueta/fachada-viva'
-import { CANTO_CALLE, LETRA_CANTO, LETRERO, PLACA, pintaCanto, pintaLetrero, pintaPlaca } from '~/maqueta/pintado'
+import { CANTO_CALLE, CARTEL, LETRA_CANTO, LETRERO, PLACA, pintaCanto, pintaCartel, pintaLetrero, pintaPlaca } from '~/maqueta/pintado'
 import { FRENTE } from '~/maqueta/sitios'
 import { pideTarjeta } from '~/maqueta/tarjeta'
 import { usePrefs } from '~/site/prefs'
@@ -36,7 +36,8 @@ function EnTresD({ v, alFallar }: { v: VestidoFachada | null; alFallar: () => vo
     let mia: Viva | null = null
     const cae = () => sigue && falla.current()
     // Sin tarjeta de video ni se baja: va la de frente.
-    if (!lienzo.current || !pideTarjeta(lienzo.current)) return cae() || undefined
+    const tarjeta = lienzo.current && pideTarjeta(lienzo.current)
+    if (!tarjeta) return cae() || undefined
     import('~/maqueta/fachada-viva')
       .then(({ montarFachada }) => {
         if (!sigue || !lienzo.current) return
@@ -47,7 +48,9 @@ function EnTresD({ v, alFallar }: { v: VestidoFachada | null; alFallar: () => vo
       .catch(cae)
     return () => {
       sigue = false
-      mia?.desmontar()
+      if (mia) mia.desmontar()
+      // Se salió antes de que llegara el 3D: la tarjeta ya pedida se devuelve.
+      else tarjeta.getExtension('WEBGL_lose_context')?.loseContext()
     }
   }, [])
   useEffect(() => {
@@ -65,13 +68,14 @@ function EnTresD({ v, alFallar }: { v: VestidoFachada | null; alFallar: () => vo
 }
 
 type Rotulo = keyof typeof FRENTE
-const TAMANOS: Record<Rotulo, readonly [number, number]> = { letrero: LETRERO, canto: CANTO_CALLE, placa: PLACA }
+const TAMANOS: Record<Rotulo, readonly [number, number]> = { letrero: LETRERO, canto: CANTO_CALLE, placa: PLACA, cartel: CARTEL }
 
 function DeFrente({ v }: { v: VestidoFachada | null }) {
   const { tema, paleta } = usePrefs()
   const letrero = useRef<HTMLCanvasElement>(null)
   const canto = useRef<HTMLCanvasElement>(null)
   const placa = useRef<HTMLCanvasElement>(null)
+  const cartel = useRef<HTMLCanvasElement>(null)
   const luz = v?.prendida ? 'dark' : tema
   // La de noche se trae antes, para que al mover la hora las luces se prendan sin esperar.
   useEffect(() => {
@@ -89,8 +93,9 @@ function DeFrente({ v }: { v: VestidoFachada | null }) {
     en(letrero.current, (c, w, h) => pintaLetrero(c, w, h, { ...v, noche }))
     en(canto.current, (c, w, h) => pintaCanto(c, w, h, { ...v, noche }, LETRA_CANTO))
     en(placa.current, (c, w, h) => pintaPlaca(c, w, h, v.calle))
+    en(cartel.current, (c, w, h) => pintaCartel(c, w, h, v.horario))
   }, [v])
-  const lienzos = { letrero, canto, placa }
+  const lienzos = { letrero, canto, placa, cartel }
   return (
     <div className="ng-frente" aria-hidden>
       <div>

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import { LARGO_PIN, personaDelPin, ROLES, type Persona } from '~/data/personal'
+import { LARGO_PIN, ROLES, type Persona } from '~/data/personal'
 import { useEquipo } from '~/site/equipo'
 import { horaDelTurno, NEGOCIO } from '~/data/restaurante'
 import { veloFondo } from '~/fondo/fondo'
@@ -11,6 +11,8 @@ import { Teclado } from '~/ui/entradas'
 import { LogoMorphiq, SIMBOLO_EN_FULL } from '~/ui/logo'
 
 import { iconoListo, soltarCarga } from './carga'
+import { probarPin, type Acceso } from './datos/acceso'
+import { MOTOR } from './datos/encendido'
 import { asentar, cerrar, entrar, medirSitios, puerta, repetido, usePuerta, type Sitios } from './persona'
 import { prefs, seMueve } from './prefs'
 import { claveDe, ponerRuta, precargar } from './router'
@@ -31,6 +33,10 @@ import { CASA, puede, type RutaId } from './routes'
 // · En «calma» (y con «reducir movimiento»): un fundido. Nada viaja.
 //
 // Es interfaz, no seguridad: la pista de abajo enseña los PIN de prueba (site/persona.ts).
+//
+// Con el motor encendido el PIN lo compara el servidor (site/datos/acceso.ts). El gesto es el mismo; sólo cambia que entre
+// el cuarto dígito y lo que sigue se espera su respuesta. Lo que no sea «ese PIN no es de nadie» (sin red, demasiados
+// intentos) lo dice la misma línea, y la pista no enseña a nadie.
 
 /** Cuánto asoma el gradiente con la puerta cerrada, según cómo se abre; cada dígito lo abre otro poco. */
 const REPOSO = { iris: 0.2, domo: 0.21, cortina: 0.2, fundido: 0.16 } as const
@@ -39,6 +45,10 @@ const POR_DIGITO = 0.03
 const TONOS = [0, 2, 4, 7]
 /** Lo que se ve la cifra antes de volverse cuenta (ms). */
 const CIFRA_A_LA_VISTA = 560
+/** Lo que alcanza a verse el cuarto dígito antes de que pase lo que sigue (ms). */
+const CUARTO_A_LA_VISTA = 200
+/** Si el servidor tarda más que esto en contestar, la línea lo dice (ms). */
+const YA_TARDA = 1200
 /** Al teclearse solo (la pista, o «Repetir la entrada»): el ritmo de una mano (ms entre dígitos). */
 const RITMO = 150
 
@@ -143,6 +153,20 @@ function estirar(el: HTMLElement | null, de: DOMRect | null, a: DOMRect | null, 
 
 // ─── La pantalla ────────────────────────────────────────────────────────────
 
+/** Con el motor no se enseña a nadie, pero su sitio se guarda: sin él, el teclado y todo lo demás bajarían. */
+function PistaVacia() {
+  return (
+    <li style={{ visibility: 'hidden' }}>
+      <span className="a-pista">
+        <span className="a-pista-inicial" />
+        <span className="a-pista-nombre">&nbsp;</span>
+        <span className="a-pista-puesto">&nbsp;</span>
+        <span className="a-pista-pin">&nbsp;</span>
+      </span>
+    </li>
+  )
+}
+
 type Estado = 'pide' | 'tiembla' | 'vacia' | 'abre' | 'vuelve'
 
 export function Entrada() {
@@ -155,6 +179,8 @@ export function Entrada() {
   const [pin, setPin] = useState('')
   const [vista, setVista] = useState(-1)
   const [fallos, setFallos] = useState(0)
+  // Por qué no se entró, cuando no es que el PIN esté mal. Sólo con el motor.
+  const [aviso, setAviso] = useState<string | null>(null)
   const [quien, setQuien] = useState<Persona | null>(regreso ? persona : null)
   const [fuera, setFuera] = useState(false)
   // La placa del teclado suelta una hoja de vidrio al abrir, y la recibe al volver: mientras vuela, la placa no se ve.
@@ -172,7 +198,7 @@ export function Entrada() {
   const hoja = useRef<HTMLDivElement>(null)
   // Lo último escrito y lo que está en marcha, para los oyentes y los relojes (no esperan al siguiente render).
   const escrito = useRef('')
-  const vivo = useRef<Estado>(estado)
+  const vivo = useRef<Estado | 'espera'>(estado)
   const relojes = useRef<number[]>([])
   const luego = (fn: () => void, ms: number) => void relojes.current.push(window.setTimeout(fn, ms))
   const pasar = (e: Estado) => {
@@ -249,7 +275,7 @@ export function Entrada() {
 
   // ── Teclear ──
   function pulsar(t: string, desde?: HTMLElement | null) {
-    if (puerta().fase !== 'cerrada' || vivo.current === 'abre' || vivo.current === 'vuelve') return
+    if (puerta().fase !== 'cerrada' || vivo.current === 'abre' || vivo.current === 'vuelve' || vivo.current === 'espera') return
     // Teclear mientras las cuentas tiemblan no espera: empieza de nuevo.
     if (vivo.current !== 'pide') {
       relojes.current.forEach((r) => window.clearTimeout(r))
@@ -269,15 +295,25 @@ export function Entrada() {
     momento('pin', { desde: tecla }, { tono: TONOS[nuevo.length - 1] })
     escribir(nuevo)
     if (nuevo.length < LARGO_PIN) return
-    const p = personaDelPin(nuevo)
-    // El cuarto dígito alcanza a verse antes de que pase lo que sigue.
-    if (p) {
-      vivo.current = 'abre'
-      luego(() => abrir(p), 200)
-    } else {
-      vivo.current = 'tiembla'
-      luego(fallar, 200)
-    }
+    const r = probarPin(nuevo)
+    if (r instanceof Promise) void esperarRespuesta(r)
+    else seguir(r, CUARTO_A_LA_VISTA)
+  }
+
+  /** El cuarto dígito alcanza a verse (`ms`) antes de que pase lo que sigue. */
+  function seguir({ persona: p, aviso: porque }: Acceso, ms: number) {
+    vivo.current = p ? 'abre' : 'tiembla'
+    luego(() => (p ? abrir(p) : fallar(porque)), ms)
+  }
+
+  /** El servidor compara: las cuatro cuentas se quedan llenas hasta que conteste, y mientras no se teclea otra cosa. */
+  async function esperarRespuesta(r: Promise<Acceso>) {
+    vivo.current = 'espera'
+    const t0 = performance.now()
+    const tarda = window.setTimeout(() => raiz.current && setAviso('Un momento…'), YA_TARDA)
+    const acceso = await r
+    window.clearTimeout(tarda)
+    if (raiz.current) seguir(acceso, Math.max(0, t0 + CUARTO_A_LA_VISTA - performance.now()))
   }
 
   /** Se teclea solo, al ritmo de una mano: la pista de abajo y «Repetir la entrada» del panel. */
@@ -340,10 +376,11 @@ export function Entrada() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fase, repite, estado])
 
-  // ── No es de nadie ──
-  function fallar() {
+  // ── No es de nadie (o no se pudo saber: `porque`) ──
+  function fallar(porque?: string) {
     pasar('tiembla')
-    setFallos((n) => n + 1)
+    if (!porque) setFallos((n) => n + 1)
+    setAviso(porque ?? null)
     momento('pinMal', { desde: cuentas.current })
     asomar(0, 760, placa.current)
     luego(() => {
@@ -432,11 +469,13 @@ export function Entrada() {
     ? vuelve
       ? 'Tu turno queda como lo dejaste'
       : `${quien.puesto} · ${ROLES[quien.rol].frase}`
-    : fallos === 0
-      ? 'Escribe tu PIN de cuatro dígitos'
-      : fallos === 1
-        ? 'Ese PIN no abre ningún turno. Prueba otra vez'
-        : 'Ese tampoco. Abajo están los de prueba'
+    : (aviso ??
+      (fallos === 0
+        ? 'Escribe tu PIN de cuatro dígitos'
+        : // Con el motor no hay PIN de prueba abajo: el segundo fallo dice lo mismo que el primero.
+          fallos === 1 || MOTOR
+          ? 'Ese PIN no abre ningún turno. Prueba otra vez'
+          : 'Ese tampoco. Abajo están los de prueba'))
   // Lo que oye el lector: el avance del PIN sin leer los dígitos, el error con la misma frase de la pantalla (que dice qué
   // hacer) y quién entró.
   const anuncio = abre && quien ? `Entró ${quien.nombre}, ${quien.puesto.toLowerCase()}.` : estado === 'tiembla' ? `${linea}.` : estado === 'pide' && pin.length > 0 ? `${pin.length} de ${LARGO_PIN}` : ''
@@ -453,7 +492,8 @@ export function Entrada() {
             </div>
           </div>
           <p {...entra(1, 'a-etiqueta a-puerta-lugar')} translate="no">
-            {NEGOCIO.sucursal} · {hora}
+            {NEGOCIO.sucursal && `${NEGOCIO.sucursal} · `}
+            {hora}
           </p>
           <div {...entra(2)}>
             <div ref={saludo} className="a-puerta-saludo">
@@ -487,9 +527,10 @@ export function Entrada() {
               <Teclado entero callado etiqueta="Teclado del PIN" className="a-teclado-pin" alPulsar={pulsar} />
             </div>
           </div>
-          <div {...entra(5, 'a-puerta-pista')}>
-            <p className="a-puerta-pista-rotulo">PIN de prueba · toca a alguien para entrar</p>
+          <div {...entra(5, 'a-puerta-pista')} aria-hidden={MOTOR || undefined}>
+            <p className="a-puerta-pista-rotulo">{MOTOR ? '\u00a0' : 'PIN de prueba · toca a alguien para entrar'}</p>
             <ul>
+              {MOTOR && <PistaVacia />}
               {deMuestra.map((p) => (
                 <li key={p.id}>
                   <button type="button" className="a-pista" aria-label={`Entrar como ${p.nombre}, ${p.puesto.toLowerCase()}. PIN de prueba ${p.pin.split('').join(' ')}`} onClick={() => teclear(p.pin)}>

@@ -28,14 +28,20 @@ Las personas y las cajas son inventadas.
 ## Piezas
 Fondo, navegación, `Tarjeta`, `Boton`, `Cifra`, `Segmentado` y `Teclado` reales. Paleta Uva. Los cajones son código (`boceto/cajones.ts`). Un solo botón negro: el paso que sigue.
 
-## Decide Miguel
-1. **Traer una caja ajena.** Recomiendo que gerencia lo haga sola y los demás con PIN, y que el turno siga siendo de quien la abrió. Lo segundo ya está dibujado; el PIN, no.
-2. **Cuántas cajas a la vez.** Está dibujado con cuatro. Recomiendo que el número salga de las cajas que el negocio dé de alta.
+## Construida el 22-12-2026
+Sale en **Cobrar** y en **Corte** cuando este aparato no tiene caja abierta. En Corte, el botón «Cajas» enseña las demás.
 
-## Falta al construir
-- La cantidad que sale puesta debe ser la que dejó el último corte. Si se cambia, el motor ya anota la diferencia; no está dibujado cómo se avisa.
-- El PIN de quien no puede abrir solo: no está dibujado.
-- Traer una caja: no encontré ese comando en el motor. Necesita permiso, auditoría y que dos aparatos no la tomen a la vez.
-- Si es más vieja que ayer, en grande va el día («Viernes»).
-- La ligera usa una imagen por caso. En la app, piezas sueltas por caja y color.
-- Más de cuatro cajas, un aparato y un lector de pantalla de verdad.
+- `src/routes/piezas/abrir-caja.tsx`, `src/ui/mostrador.tsx` (3D), `src/ui/mostrador-de-frente.tsx` (ligera), `src/maqueta/cajones*.ts`, `src/data/cajas.ts` y `src/site/cajas.ts`.
+- **Para verla:** panel de la demostración → «La caja al empezar»: Abierta, Cerrada, De ayer, Ocupadas.
+- **Ligera:** un dibujo de día y otro de noche con las piezas sueltas (`assets/cajas/`). El color de cada caja se pone al momento, con la misma luz que en 3D. Si cambian los cajones: `node scripts/imagenes-cajas.mjs`.
+
+**Así quedó lo que faltaba decidir**
+- Abren la dueña y la caja. A los demás les pide el PIN de gerencia.
+- Traer la caja de otro pide gerencia. El turno sigue siendo de quien la abrió.
+- Sale puesta la cantidad que dejó el último corte. Si no es la misma, dice cuánto falta o sobra.
+- Si es más vieja que ayer, dice el día («desde el viernes»).
+
+## Falta
+- «Cargando» y «Sin red, por guardar»: salen cuando la pantalla se conecte al servidor. Hoy no espera a nadie.
+- Agregar y quitar cajas, y fijar una sola vez con cuánto abren: P05.
+- Un aparato y un lector de pantalla de verdad.

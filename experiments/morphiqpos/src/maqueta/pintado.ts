@@ -21,6 +21,7 @@ export const LETRERO = [1400, 300] as const
 export const CANTO = [1400, 110] as const
 export const PAPEL = [300, 460] as const
 export const PLACA = [536, 392] as const
+export const CARTEL = [420, 260] as const
 /** El canto de la banqueta es más largo que el de la maqueta. */
 export const CANTO_CALLE = [2000, 120] as const
 export const LETRA_CANTO = 84
@@ -122,6 +123,27 @@ export function pintaPlaca(c: Lienzo, w: number, h: number, calleCompleta: strin
   if (!numero) return escribe(calle, 500, 110, h / 2)
   escribe(calle, 500, 78, h * 0.27)
   escribe(numero, 600, 190, h * 0.65)
+}
+
+/** «13:00 a 23:00» va en dos renglones, a la mitad; uno más largo, como se pueda. */
+export function enLaPuerta(horario: string): readonly string[] {
+  const [, abre, cierra] = /^(\S.*?)\s*(?:\ba\b|[-–—])\s*(\S.*)$/.exec(horario) ?? []
+  if (abre && cierra) return [abre, `a ${cierra}`]
+  return horario.length > 9 && horario.includes(' ') ? enDos(horario) : [horario]
+}
+/** El cartelito de la puerta: a qué horas abre. Sin horario no hay cartel. */
+export function pintaCartel(c: Lienzo, w: number, h: number, horario: string) {
+  if (!horario) return
+  c.fillStyle = '#fffaf2'
+  c.beginPath()
+  c.roundRect(0, 0, w, h, 26)
+  c.fill()
+  const renglones = enLaPuerta(horario)
+  c.fillStyle = '#1b1a22'
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.font = `700 ${Math.min(...renglones.map((r) => queQuepa(c, r, 700, 104, w - 44)))}px ${LETRA}`
+  renglones.forEach((r, i) => c.fillText(r, w / 2, h / 2 + (i - (renglones.length - 1) / 2) * 102))
 }
 
 /** El logo en la cabeza del papel de la impresora. */
