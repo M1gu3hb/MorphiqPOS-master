@@ -669,10 +669,14 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alReservar }: { mesa: Mesa
     </div>
   )
 
-  if (mesa.estado === 'libre')
+  // Desde su código, una mesa sin abrir también llama: se abre aquí mismo, y al abrirla deja de llamar.
+  const llaman = mesa.estado === 'llamando' ? `Llaman al mesero ${hace(mesa.llamada?.hace)}` : undefined
+  const es = llaman && v === 'libre' ? 'libre' : llaman && v === 'reservada' && mesa.reserva ? 'reservada' : mesa.estado
+
+  if (es === 'libre')
     return (
       <div>
-        {cabeza(`Libre · ${mesa.sillas === 1 ? '1 lugar' : `${mesa.sillas} lugares`}`)}
+        {cabeza(llaman ?? `Libre · ${mesa.sillas === 1 ? '1 lugar' : `${mesa.sillas} lugares`}`)}
         <div className="mt-6 flex items-center justify-between gap-4">
           <p className="text-[0.9375rem] font-medium">Comensales</p>
           <Contador talla="grande" etiqueta="Comensales" valor={comensales} min={1} max={mesa.sillas} alCambiar={setComensales} />
@@ -722,12 +726,12 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alReservar }: { mesa: Mesa
       </div>
     )
 
-  if (mesa.estado === 'reservada' && mesa.reserva) {
+  if (es === 'reservada' && mesa.reserva) {
     const [h, min] = mesa.reserva.hora.split(':').map(Number)
     const faltan = h * 60 + min - (AHORA.hora * 60 + AHORA.minuto)
     return (
       <div>
-        {cabeza()}
+        {cabeza(llaman)}
         <div className="mt-6 flex items-end justify-between gap-4">
           <Matriz texto={mesa.reserva.hora} alto={46} lectura={`Reserva a las ${mesa.reserva.hora}`} />
           <p className="a-etiqueta pb-1 tabular-nums">{faltan > 0 ? `Faltan ${faltan} min` : 'Ya es hora'}</p>
@@ -934,7 +938,7 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alReservar }: { mesa: Mesa
 }
 
 /** Los estados con gente comparten ficha (el consumo no vuelve a contar desde cero); los demás la reinician. */
-const claveDe = (m: Mesa) => (enServicio(m.estado) ? 'servicio' : m.estado)
+const claveDe = (m: Mesa) => (enServicio(estadoVisual(m)) ? 'servicio' : estadoVisual(m))
 
 const subtitulo = (m: Mesa) => `${zonas()[m.zona].nombre} · ${FORMAS[m.forma]}${m.forma === 'banco' ? '' : ` para ${m.sillas}`}`
 
@@ -970,7 +974,7 @@ const CABEN_PENDIENTES = 6
  * del día viven en «El día»: aquí sólo lo que se puede hacer desde el plano.
  */
 function Resumen({ s, alElegir, alReservar }: { s: Sesion; alElegir: (m: Mesa) => void; alReservar: () => void }) {
-  const sentadas = s.mesas.filter((m) => enServicio(m.estado))
+  const sentadas = s.mesas.filter((m) => enServicio(estadoVisual(m)))
   const comensales = sentadas.reduce((t, m) => t + m.comensales, 0)
   const lugares = s.mesas.reduce((t, m) => t + m.sillas, 0)
   const reservas = s.mesas.filter((m) => m.estado === 'reservada' && m.reserva).sort((a, b) => a.reserva!.hora.localeCompare(b.reserva!.hora))

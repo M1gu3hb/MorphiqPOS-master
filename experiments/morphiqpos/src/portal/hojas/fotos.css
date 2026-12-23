@@ -1,0 +1,76 @@
+/* ── La foto del platillo: cómo se acomoda. Cómo se deshace y de dónde sale su color, en partes/foto-mancha.css ── */
+.p-platillo[data-foto] {
+  isolation: isolate;
+}
+/* El más pedido la lleva arriba y se deshace en su color antes del texto. */
+.p-grande[data-foto] {
+  --foto-alto: 13rem;
+  padding-top: calc(var(--foto-alto) - 0.75rem);
+  color: var(--a-tinta);
+  background: none;
+}
+.p-grande[data-foto] p {
+  color: var(--p-tinta-2);
+}
+/* Los demás, en un cuadro a la derecha con su «+» encima. */
+.p-platillo[data-foto]:not(.p-grande) {
+  grid-template-columns: minmax(0, 1fr) 6rem;
+  min-height: 8rem;
+}
+.p-platillo[data-foto]:not(.p-grande) > .a-foto {
+  inset: 1rem 0 auto auto;
+  width: 6rem;
+  height: 6rem;
+  border-radius: min(22px, var(--p-r-tarjeta, 22px));
+}
+:is(.p-platillo[data-foto]:not(.p-grande), .i-platillo, .b-platillo, .g-cuadro) > .a-foto > img {
+  height: 100%;
+  mask-image: none;
+}
+.p-platillo[data-foto]:not(.p-grande) > .p-lado {
+  justify-content: flex-end;
+}
+.p-platillo[data-foto]:not(.p-grande) .p-mas {
+  margin: 0 -6px -4px 0;
+}
+.p-platillo[data-foto]:not(.p-grande) .p-mas:not([data-tiene]) {
+  background: var(--p-luz);
+}
+.p-dice > .p-precio {
+  display: block;
+  margin-top: 0.5rem;
+}
+.p-platillo[data-agotado] > .a-foto {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+/* En la hoja del platillo, de orilla a orilla: se deshace en el color de la hoja. */
+.p-hoja-foto {
+  position: relative;
+  display: block;
+  height: 232px;
+  margin: -28px calc(var(--p-orilla) * -1) 4px;
+  background-image: none !important;
+}
+.p-hoja-foto.a-foto {
+  inset: auto;
+  z-index: 0;
+  border-radius: 0;
+}
+.p-hoja-foto > img {
+  height: 100%;
+}
+.p-hoja-foto::after {
+  display: none;
+}
+.p .p-credito {
+  margin-top: 22px;
+  color: var(--p-tinta-2);
+  font-size: 0.8125rem;
+}
+.p-credito a {
+  display: inline-block;
+  padding-block: 12px;
+  color: inherit;
+  text-underline-offset: 3px;
+}

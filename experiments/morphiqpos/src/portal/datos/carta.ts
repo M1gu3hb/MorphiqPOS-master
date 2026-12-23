@@ -1,0 +1,61 @@
+import { cartaViva, GRUPOS, MARCAS, type Categoria, type Opciones, type Platillo as DelMenu } from '~/data/menu'
+
+import { fotoDe } from './fotos'
+import type { Grupo, Platillo } from './tipos'
+
+// La carta que ve el comensal: la misma del punto de venta, en centavos y con sus grupos adentro.
+
+const aCentavos = (pesos: number) => Math.round(pesos * 100)
+const grupoDe = (id: keyof typeof GRUPOS): Grupo => ({ ...GRUPOS[id], id, opciones: GRUPOS[id].opciones.map((o) => (o.precio ? { ...o, precio: aCentavos(o.precio) } : { id: o.id, nombre: o.nombre })) })
+
+export const cartaDelMenu = (platillos: readonly DelMenu[] = cartaViva()): readonly Platillo[] =>
+  platillos.filter((p) => !p.baja).map(({ baja: _, grupos, ...p }) => ({ ...p, precio: aCentavos(p.precio), foto: fotoDe(p.id), ...(grupos && { grupos: grupos.map(grupoDe) }) }))
+
+/** Lo que se suma con un solo toque. */
+export const opcionesDe = (p: Platillo): Opciones => opcionesLimpias(p, {})
+
+/** Sólo lo que ese platillo ofrece: lo ajeno se cae y, donde hay que elegir una, siempre va una. */
+export function opcionesLimpias(p: Platillo, o: Opciones): Opciones {
+  const limpias: Opciones = {}
+  for (const g of p.grupos ?? []) {
+    const hay = [...new Set(o[g.id] ?? [])].filter((id) => g.opciones.some((x) => x.id === id))
+    if (g.modo === 'varias') hay.length && (limpias[g.id] = hay)
+    else limpias[g.id] = [hay[0] ?? g.defecto ?? g.opciones[0].id]
+  }
+  return limpias
+}
+
+/** Una pieza con sus extras. */
+export const precioDe = (p: Platillo, o: Opciones) => (p.grupos ?? []).reduce((s, g) => s + g.opciones.reduce((x, op) => x + (op.precio && o[g.id]?.includes(op.id) ? op.precio : 0), 0), p.precio)
+
+/** «Tres cuartos · con aguacate»: igual que lo dice Orden. Lo que es de siempre no se dice. */
+export function resumenDe(p: Platillo, o: Opciones, nota?: string) {
+  const partes: string[] = []
+  for (const g of p.grupos ?? [])
+    for (const x of g.opciones) {
+      if (!o[g.id]?.includes(x.id)) continue
+      const dice = x.nombre.toLowerCase()
+      if (g.id === 'sin') partes.push(`sin ${dice}`)
+      else if (g.id === 'extras') partes.push(`con ${dice}`)
+      else if (g.id === 'picante') x.id !== g.defecto && partes.push(`picante ${dice}`)
+      else partes.push(dice)
+    }
+  if (nota) partes.push(`«${nota}»`)
+  const t = partes.join(' · ')
+  return t && t[0].toUpperCase() + t.slice(1)
+}
+
+/** Sin acentos ni mayúsculas: «tuetano» encuentra «Tuétano». */
+const llano = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+/** Lo que coincide con todas las palabras: primero por su nombre, luego por lo que lleva, su marca o su sección. */
+export function busca(texto: string, carta: readonly Platillo[], secciones: Partial<Record<Categoria, string>> = {}): readonly Platillo[] {
+  const palabras = llano(texto).split(/\s+/).filter(Boolean)
+  if (!palabras.length) return []
+  const pesa = (p: Platillo) => {
+    const nombre = llano(p.nombre)
+    const todo = llano([p.nombre, p.nota, secciones[p.categoria] ?? p.categoria, ...(p.marcas ?? []).map((m) => MARCAS[m])].join(' '))
+    if (!palabras.every((x) => todo.includes(x))) return 0
+    return 1 + palabras.filter((x) => nombre.includes(x)).length + (nombre.startsWith(palabras[0]) ? 1 : 0)
+  }
+  return carta.map((p) => [pesa(p), p] as const).filter(([n]) => n).sort((a, b) => b[0] - a[0]).map(([, p]) => p)
+}

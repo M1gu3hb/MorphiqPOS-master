@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 
+import { arrancaEntrada } from '~/portal/entrada'
 import { Autorizacion } from '~/ui/autorizar'
 import { Avisos } from '~/ui/aviso'
 import { Guia } from '~/ui/guia'
@@ -71,9 +72,12 @@ export function Marco({ children }: { children: ReactNode }) {
   useEffect(() => {
     const sinAvisos = arrancarAvisosDeCocina()
     const sinCocina = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? arrancarMotor() : arrancarCocinaSimulada()
+    // Lo que piden los teléfonos de la mesa. Con el motor llega del servidor, no de este aparato.
+    const sinPortal = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? () => {} : arrancaEntrada()
     return () => {
       sinAvisos()
       sinCocina()
+      sinPortal()
     }
   }, [])
   return (

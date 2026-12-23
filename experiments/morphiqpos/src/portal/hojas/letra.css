@@ -1,0 +1,103 @@
+/* ── Letra grande ─────────────────────────────────────────────────────── */
+/* Quien agranda la letra de su teléfono (hasta el doble) usa todo igual: los botones pasan a su propio renglón y los títulos
+   dejan de crecer cuando llenan el ancho. El ancho se mide en letras (`rem`): con la letra de fábrica ni en 320 se aplica. */
+@container portal (width < 19rem) {
+  .p .p-muelle {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .p .p-muelle[data-traza] .p-pedido {
+    height: auto;
+    min-height: 58px;
+    flex: 1 0 100%;
+    order: -1;
+    padding-block: 6px;
+  }
+  .p .p-muelle[data-traza] .p-toca {
+    display: flex;
+    width: auto;
+    height: auto;
+    min-height: 50px;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 4px 8px;
+  }
+  .p-rollo {
+    --pie: 158px;
+    padding-bottom: 176px;
+  }
+  .p[data-dice] .p-rollo {
+    --pie: 236px;
+    padding-bottom: 254px;
+  }
+  .p-tira button {
+    font-size: min(calc(3.125rem * var(--p-titulo-escala, 1)), 14cqw);
+  }
+  .p-grande h3 {
+    font-size: min(calc(2.0625rem * var(--p-titulo-escala, 1)), 10.5cqw);
+  }
+  .p .p-vista h2,
+  .p-valora h2,
+  .p-parado h1,
+  .p .p-hoja h2 {
+    font-size: min(calc(2.75rem * var(--p-titulo-escala, 1)), 12.5cqw);
+  }
+  /* La letra de cada silla cabe en su silla; el nombre completo está abajo. */
+  .p-silla {
+    font-size: min(0.8125rem, 15px);
+  }
+  .p-plato-n {
+    font-size: min(0.6875rem, 13px);
+  }
+  .p-persona ul,
+  .p .p-nada {
+    padding-left: 0;
+  }
+  .p-vista-pie,
+  .p-hoja-pie {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .p-total {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 12px;
+  }
+  .p .a-boton.p-ancho {
+    height: auto;
+    min-height: 56px;
+    flex: 1 0 100%;
+    padding-block: 8px;
+    white-space: normal;
+  }
+  .p .p-hoja-pie .p-largo {
+    display: none;
+  }
+  .p-cuantos {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .p-seg {
+    flex-wrap: wrap;
+  }
+  .p-propina .p-seg button {
+    flex-basis: 30%;
+  }
+  .p-extras {
+    grid-template-columns: 1fr;
+  }
+  .p-nombre {
+    flex-wrap: wrap;
+  }
+  .p-papel :is(p, li) {
+    flex-wrap: wrap;
+  }
+  .p-papel li > :last-child {
+    margin-left: auto;
+  }
+}

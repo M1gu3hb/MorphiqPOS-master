@@ -1,0 +1,274 @@
+/* ═══ EN GRANDE ═══ */
+.g-carta {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.g-cabeza {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px var(--p-orilla) 0;
+}
+.g-cabeza .p-cabeza-mesa {
+  margin-left: auto;
+}
+.g-cabeza .p-buscar {
+  position: static;
+  margin-right: -6px;
+}
+.g-tira {
+  display: flex;
+  flex-shrink: 0;
+  gap: 20px;
+  overflow: auto hidden;
+  padding: 0 var(--p-orilla);
+  scroll-padding: 0 36px;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 34px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 34px), transparent);
+}
+.g-tira button {
+  min-width: 44px;
+  height: 46px;
+  flex-shrink: 0;
+  padding: 0;
+  color: color-mix(in srgb, var(--a-tinta) 66%, transparent);
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 1rem;
+}
+.g-tira button[aria-current] {
+  color: var(--a-tinta);
+  background: linear-gradient(currentColor, currentColor) 0 calc(100% - 8px) / 100% 1.5px no-repeat;
+}
+.g-rollo {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  container-type: size;
+}
+.g-lamina {
+  position: relative;
+  display: flex;
+  height: 100cqh;
+  min-height: 420px;
+  flex-direction: column;
+  padding: 6px 12px 102px;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.g-cuadro {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  border-radius: var(--p-r-tarjeta);
+}
+.g-cuadro img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.g-dice,
+.g-pie {
+  pointer-events: none;
+}
+.g-dice {
+  padding: 18px 8px 0;
+}
+.g-lamina h3 {
+  font-size: calc(2.625rem * var(--p-titulo-escala));
+  font-weight: 300;
+  letter-spacing: -0.05em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+.g-lamina[data-largo] h3 {
+  font-size: calc(2.125rem * var(--p-titulo-escala));
+}
+.g-dice p {
+  margin-top: 8px;
+  color: var(--p-tinta-2);
+  font-size: 1rem;
+  text-wrap: pretty;
+}
+.g-pie {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 0;
+}
+.g-pie .p-precio {
+  margin-right: auto;
+  font-size: 1.875rem;
+  font-weight: 300;
+  letter-spacing: -0.045em;
+}
+.g-pie .p-mas {
+  pointer-events: auto;
+}
+.p-mas[data-largo] {
+  display: flex;
+  width: auto;
+  height: 52px;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 0 20px 0 24px;
+}
+.p-mas[data-largo] b {
+  font-weight: 500;
+}
+.p[data-diseno='grande'] .p-mas:not([data-tiene]) {
+  color: #fff;
+  background: color-mix(in srgb, var(--a-cat-punto) 74%, #15161c);
+  box-shadow: none;
+}
+[data-theme='dark'] .p[data-diseno='grande'] .p-mas:not([data-tiene]) {
+  color: #15110e;
+  background: var(--a-cat-punto);
+}
+.p[data-diseno='grande'][data-uno] .p-mas {
+  color: var(--p-sobre-punto) !important;
+  background: var(--p-punto) !important;
+  box-shadow: inset 0 0 0 1.5px var(--p-filo);
+}
+/* Sin foto: el nombre ocupa el cuadro y un plato se asoma. */
+.g-lamina:not([data-foto]) .g-cuadro {
+  position: absolute;
+  inset: 6px 12px 102px;
+  background: linear-gradient(150deg, var(--a-cat-de), var(--a-cat-a));
+}
+.g-lamina:not([data-foto]) .g-dice {
+  position: relative;
+  margin-top: auto;
+  padding: 0 14px;
+}
+.g-lamina:not([data-foto]) .g-pie {
+  position: relative;
+  padding: 14px 14px 16px;
+}
+.g-lamina:not([data-foto]) h3 {
+  font-size: calc(3.75rem * var(--p-titulo-escala));
+}
+.g-lamina:not([data-foto])[data-largo] h3 {
+  font-size: calc(3.125rem * var(--p-titulo-escala));
+}
+.g-lamina[data-largo='mucho'] h3,
+.g-lamina:not([data-foto])[data-largo='mucho'] h3 {
+  font-size: calc(2rem * var(--p-titulo-escala));
+}
+.g-lamina:not([data-foto]) p {
+  color: var(--a-cat-tinta);
+}
+.p .g-plato {
+  position: absolute;
+  top: -44px;
+  right: -70px;
+  width: min(82cqw, 52cqh);
+  box-shadow: inset 0 0 0 1px rgb(20 20 30 / 0.07), inset 0 0 0 26px rgb(20 20 30 / 0.03), 0 30px 50px -16px rgb(0 0 0 / 0.5);
+}
+/* Con un nombre larguísimo el plato se hace a un lado: la letra nunca queda encima de la loza. */
+.p .g-lamina[data-largo='mucho'] .g-plato {
+  width: min(44cqw, 27cqh);
+}
+.p .g-plato .p-plato-comida {
+  inset: 15%;
+  background: radial-gradient(circle at 34% 28%, color-mix(in oklab, var(--a-cat-punto), #fff 24%), color-mix(in oklab, var(--a-cat-punto), var(--a-cat-a) 46%) 82%);
+  box-shadow: inset 0 10px 22px rgb(20 20 30 / 0.2);
+}
+.p .g-saludo {
+  position: absolute;
+  z-index: 1;
+  top: 18px;
+  left: 18px;
+  max-width: 13ch;
+}
+/* Sobre una foto no se sabe qué color queda detrás: el saludo lleva su papel. */
+.p .g-lamina[data-foto] .g-saludo {
+  max-width: calc(100% - 36px);
+  padding: 6px 12px;
+  border-radius: min(16px, var(--p-r-boton, 16px));
+  color: var(--a-tinta);
+  background: var(--p-luz);
+}
+.g-portada .g-dice {
+  padding-bottom: 8px;
+}
+.p .g-casa {
+  margin: 0;
+  color: var(--a-tinta);
+  font-family: var(--p-titulo);
+  font-weight: var(--p-titulo-peso);
+  letter-spacing: var(--p-titulo-aire);
+  line-height: var(--p-titulo-renglon);
+  text-transform: var(--p-titulo-caja);
+  font-size: calc(4rem * var(--p-titulo-escala));
+}
+.g-lamina[data-agotado] h3 {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+.p[data-diseno='grande'] .p-hoja-caja {
+  color: var(--a-tinta);
+  background: var(--p-luz);
+}
+.p[data-diseno='grande'] .p-hoja-foto {
+  height: 262px;
+}
+.p[data-diseno='grande'] .p-vista h2 {
+  font-size: calc(3.75rem * var(--p-titulo-escala));
+}
+/* Aquí y no en tallas.css, que se lee antes: en 320 un precio de siete cifras y «Sumar» caben en el renglón. */
+@container portal (width < 350px) {
+  .g-pie .p-precio {
+    font-size: 1.5rem;
+  }
+  .p-mas[data-largo] {
+    padding: 0 14px 0 18px;
+  }
+}
+@container portal (width < 19rem) {
+  .g-lamina {
+    min-height: max-content;
+    padding-bottom: 146px;
+  }
+  /* Lo que sigue se desvanece antes de los botones. */
+  .g-rollo {
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 150px), transparent calc(100% - 112px));
+    mask-image: linear-gradient(#000 calc(100% - 150px), transparent calc(100% - 112px));
+  }
+  .p .g-lamina .g-plato {
+    width: min(44cqw, 27cqh);
+  }
+  .p[data-diseno='grande'] .p-vista h2 {
+    font-size: min(calc(3.75rem * var(--p-titulo-escala)), 15cqw);
+  }
+  .g-lamina[data-foto] .g-cuadro {
+    min-height: 110px;
+  }
+  .g-lamina:not([data-foto]) .g-cuadro {
+    inset-block-end: 146px;
+  }
+  .p .g-lamina h3 {
+    font-size: min(calc(2.625rem * var(--p-titulo-escala)), 11.5cqw);
+  }
+  .p .g-casa {
+    font-size: min(calc(4rem * var(--p-titulo-escala)), 18cqw);
+  }
+  .g-pie {
+    flex-wrap: wrap;
+  }
+  .p-mas[data-largo] {
+    height: auto;
+    min-height: 52px;
+  }
+}

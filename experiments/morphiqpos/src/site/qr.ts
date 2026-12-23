@@ -5,12 +5,13 @@ import { sesion } from './sesion'
 
 // El QR de una mesa y la mesa que se pidió abrir desde fuera de Mesas.
 //
-// El QR de cada mesa lleva la dirección del POS con la mesa: https://…/morphiqpos/mesas?mesa=7. Así sirve dos veces:
-// con la cámara del teléfono abre el POS en esa mesa, y con el lector del POS (ui/lector-qr.tsx) abre la mesa sin
-// salir. También se aceptan «mesa:7», «Mesa 7» o el número solo, por si las etiquetas ya impresas dicen otra cosa.
+// El QR de cada mesa lleva la dirección del portal con la mesa: https://…/morphiqpos/portal?mesa=7. Así sirve dos veces:
+// con la cámara del teléfono, el cliente abre la carta de su mesa; con el lector del POS (ui/lector-qr.tsx), el mesero abre
+// la mesa sin salir. Los de antes (…/mesas?mesa=7) siguen abriendo el POS, y también se aceptan «mesa:7», «Mesa 7» o el
+// número solo, por si las etiquetas ya impresas dicen otra cosa.
 // Un aviso del sistema que se toca (el service worker) y la dirección con ?mesa= al abrir el POS llegan aquí también.
 
-const RUTAS_CON_MESA = /\/(morphiqpos|aura)\/(mesas|orden|cobrar)\/?$/
+const RUTAS_CON_MESA = /\/(morphiqpos|aura)\/(mesas|orden|cobrar|portal)\/?$/
 
 /** La mesa que dice un código, o `null` si no es de una mesa que esté ahora en el mapa. */
 export function mesaDelCodigo(texto: string): number | null {
@@ -30,7 +31,7 @@ export function mesaDelCodigo(texto: string): number | null {
 }
 
 /** La dirección que lleva el QR de la mesa `n`. */
-export const direccionDeMesa = (n: number, origen = typeof location === 'undefined' ? 'https://morphiqpos-master.vercel.app' : location.origin) => `${origen}/morphiqpos/mesas?mesa=${n}`
+export const direccionDeMesa = (n: number, origen = typeof location === 'undefined' ? 'https://morphiqpos-master.vercel.app' : location.origin) => `${origen}/morphiqpos/portal?mesa=${n}`
 
 // ─── La mesa pedida ─────────────────────────────────────────────────────────
 

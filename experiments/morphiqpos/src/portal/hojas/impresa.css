@@ -1,0 +1,364 @@
+/* ═══ CARTA IMPRESA ═══ */
+.p[data-diseno='impresa'] {
+  --p-raya: color-mix(in srgb, var(--p-letra, var(--a-tinta)) 58%, transparent);
+}
+.p[data-diseno='impresa']::after {
+  content: '';
+  position: absolute;
+  inset: 9px;
+  z-index: 5;
+  border: 3px double var(--p-raya);
+  /* Redondo aunque lo demás vaya recto: así no lo corta la esquina del teléfono. */
+  border-radius: 30px;
+  pointer-events: none;
+}
+.i-carta {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 26px 0 92px;
+}
+.i-cabeza {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 0 24px;
+}
+.i-cabeza .p-casa {
+  font-size: calc(1.625rem * var(--p-titulo-escala));
+  letter-spacing: 0.02em;
+}
+.i-cabeza .p-cabeza-mesa {
+  gap: 9px;
+  font-weight: inherit;
+}
+.i-cabeza .p-cabeza-mesa .p-mesa {
+  order: -1;
+  width: 42px;
+}
+.p[data-diseno='impresa'] .p-mesa[data-talla='mini'] .p-tabla {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--p-raya);
+}
+.i-cabeza .p-buscar {
+  position: static;
+  width: 44px;
+  height: 44px;
+  margin-right: -11px;
+  justify-self: end;
+  background: none;
+  box-shadow: none !important;
+}
+.i-portada {
+  display: block;
+  width: calc(100% - 48px);
+  height: 118px;
+  margin: 10px 24px 0;
+  object-fit: cover;
+  border-radius: calc(var(--p-r-tarjeta) * 0.6);
+}
+.p .i-saludo {
+  padding: 10px 34px 0;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--p-tinta-2);
+}
+.i-hojas {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  margin: 8px 12px 0;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.i-hoja {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  flex-shrink: 0;
+  overflow: hidden auto;
+  padding: 0 16px 18px;
+  scroll-snap-align: start;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
+}
+.i-titulo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  padding: 6px 0 14px;
+  margin-bottom: 8px;
+  background: linear-gradient(var(--p-raya), var(--p-raya)) 50% calc(100% - 4px) / 54px 1px no-repeat;
+}
+.i-titulo h2 {
+  color: var(--p-letra, var(--a-tinta));
+  font-size: calc(2.75rem * var(--p-titulo-escala));
+  font-weight: 300;
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+  text-align: center;
+}
+.i-titulo button {
+  min-width: 44px;
+  min-height: 48px;
+  padding: 0;
+  color: var(--p-tinta-2);
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 0.875rem;
+}
+.i-titulo span:last-child {
+  text-align: right;
+}
+.i-platillo {
+  position: relative;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 0;
+}
+/* Con cinco platillos la página se llena; con menos, no se desparraman. */
+.i-hoja::after {
+  content: '';
+  flex: max(0, 5 - var(--n)) 0 0px;
+}
+.i-platillo[data-foto] {
+  padding-left: 72px;
+}
+.i-foto.a-foto {
+  inset: 50% auto auto 0;
+  z-index: 0;
+  width: 60px;
+  height: 60px;
+  translate: 0 -50%;
+  border-radius: calc(var(--p-r-tarjeta) * 0.6);
+}
+.i-titulo h2:focus {
+  outline: none;
+}
+.i-linea {
+  display: flex;
+  align-items: last baseline;
+  gap: 7px;
+  pointer-events: none;
+}
+.i-linea h3 {
+  min-width: 0;
+  flex: 0 1 auto;
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.2;
+  text-wrap: pretty;
+}
+.p[data-letra='clasica'] .i-linea h3 {
+  font-weight: 400;
+}
+.i-linea i {
+  height: 3px;
+  min-width: 14px;
+  flex: 1;
+  background: radial-gradient(circle at 1.5px 1.5px, var(--p-raya) 1px, transparent 1.4px) 0 0 / 6px 3px repeat-x;
+}
+/* Sin precio, los puntos no llevan a ningún lado. */
+.i-linea i:last-child {
+  display: none;
+}
+.i-linea > span {
+  font-size: 1.25rem;
+}
+.i-abajo {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.i-abajo p {
+  flex: 1;
+  color: var(--p-tinta-2);
+  font-size: 1rem;
+  line-height: 1.25;
+  text-wrap: pretty;
+}
+.i-abajo em {
+  display: block;
+  color: var(--p-letra, var(--a-tinta));
+  font-style: normal;
+}
+.i-abajo > :is(.p-mas) {
+  pointer-events: auto;
+}
+.p .i-carta .p-mas {
+  width: 44px;
+  height: 44px;
+  margin: -5px -10px -9px 0;
+  color: var(--p-letra, var(--a-tinta));
+  background: none !important;
+  box-shadow: none !important;
+}
+.i-carta .p-mas[data-tiene] span {
+  display: grid;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  color: var(--p-sobre-punto, #fff);
+  background: var(--p-punto, #15161c);
+  border-radius: var(--p-r-boton);
+  font-size: 0.9375rem;
+}
+.i-platillo[data-agotado] h3 {
+  color: var(--p-tinta-2);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.p-muelle[data-traza='renglon'] {
+  inset: auto 24px 24px;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--p-raya);
+}
+.p-muelle[data-traza='renglon'] .p-toca {
+  width: auto;
+  height: 50px;
+  flex: 1;
+  background: none;
+  box-shadow: none;
+  font-size: 1rem;
+  font-weight: inherit;
+}
+.p-muelle[data-traza='renglon'] .p-pedido {
+  height: 50px;
+  flex: none;
+  padding: 0 18px;
+  box-shadow: none;
+}
+.p-muelle[data-traza='renglon'] .p-pedido-dice {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+.p-muelle[data-traza='renglon'] .p-pedido-dice :is(b, small) {
+  font-size: 1rem;
+  font-weight: inherit;
+}
+.p[data-diseno='impresa'] .p-vista {
+  inset: 12px;
+}
+.p[data-diseno='impresa'] .p-vista-cab {
+  position: relative;
+  justify-content: center;
+  padding: 22px 16px 14px;
+  margin-bottom: 6px;
+  background: linear-gradient(var(--p-raya), var(--p-raya)) 50% 100% / 54px 1px no-repeat;
+}
+.p[data-diseno='impresa'] .p-vista-cab h2 {
+  color: var(--p-letra, var(--a-tinta));
+  font-size: calc(2.75rem * var(--p-titulo-escala));
+}
+.p[data-diseno='impresa'] .p-vista-cab .p-cierra {
+  position: absolute;
+  right: 8px;
+  background: none;
+  box-shadow: none;
+}
+.p[data-diseno='impresa'] .p-mesa:not([data-talla='mini']) .p-tabla {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--p-raya);
+}
+/* Todo a línea, como grabado: sólo lo tuyo va lleno. */
+.p[data-diseno='impresa'] :is(.p-quien, .p-mesa:not([data-talla='mini']) .p-silla[data-suya]) {
+  color: var(--p-letra, var(--a-tinta));
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--p-letra, var(--a-tinta));
+  font-weight: inherit;
+}
+.p[data-diseno='impresa'] .p-mesa:not([data-talla='mini']) .p-silla:not([data-suya]) {
+  background: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--p-raya) 50%, transparent);
+}
+.p[data-diseno='impresa'] :is(.p-persona[data-yo] .p-quien, .p-mesa:not([data-talla='mini']) .p-silla[data-yo]) {
+  color: var(--p-sobre-punto, var(--p-papel));
+  background: var(--p-punto, var(--a-tinta));
+}
+.p[data-diseno='impresa'] .p-mesa:not([data-talla='mini']) .p-plato-comida {
+  background: var(--p-punto, var(--a-tinta));
+}
+.p[data-diseno='impresa'] .p-persona h3 {
+  font-weight: inherit;
+  font-size: 1.25rem;
+}
+.p[data-diseno='impresa'] .p-papel {
+  padding: 8px 4px 4px;
+  color: inherit;
+  background: none;
+  clip-path: none;
+  filter: none;
+}
+.p[data-diseno='impresa'] :is(.p-papel-prop, .p-papel-total) {
+  border-top: 1px solid var(--p-raya) !important;
+}
+.p[data-diseno='impresa'] .p-papel-prop + .p-papel-total {
+  border-top: 0 !important;
+}
+.p[data-diseno='impresa'] .p-papel-mio {
+  color: var(--p-tinta-2);
+}
+.p[data-diseno='impresa'] .p-hoja-caja {
+  background: var(--p-papel);
+  color: var(--a-tinta);
+}
+.p[data-diseno='impresa'] .p-hoja h2 {
+  padding-inline: 44px;
+  color: var(--p-letra, var(--a-tinta));
+  text-align: center;
+}
+.p[data-diseno='impresa'] :is(.p-hoja-nota, .p-hoja .p-marcas) {
+  text-align: center;
+}
+.p[data-diseno='impresa'] .p-hoja-pie {
+  padding: 12px 24px 26px;
+}
+.p[data-diseno='impresa'] .p-hoja .p-cierra {
+  background: none;
+  box-shadow: none;
+}
+@container portal (width < 19rem) {
+  .i-carta {
+    padding-bottom: 148px;
+  }
+  .i-cabeza {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    text-align: center;
+  }
+  .i-cabeza .p-casa {
+    font-size: min(calc(1.625rem * var(--p-titulo-escala)), 9cqw);
+  }
+  .i-cabeza .p-cabeza-mesa .p-mesa {
+    display: none;
+  }
+  /* El nombre de la sección en su renglón; abajo, la de antes y la que sigue. */
+  .i-titulo {
+    grid-template-columns: 1fr 1fr;
+  }
+  .i-titulo h2 {
+    grid-column: 1 / -1;
+    order: -1;
+    font-size: min(calc(2.75rem * var(--p-titulo-escala)), 12.5cqw);
+  }
+  .p[data-diseno='impresa'] .p-vista-cab h2 {
+    font-size: min(calc(2.75rem * var(--p-titulo-escala)), 13cqw);
+  }
+  .p-muelle[data-traza='renglon'] .p-pedido-dice {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+  }
+}

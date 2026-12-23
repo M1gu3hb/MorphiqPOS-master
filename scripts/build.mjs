@@ -4,6 +4,7 @@
 //   *.html                    páginas → dist/<slug>/
 //   assets/                   archivos estáticos → dist/<slug>/assets/
 //   src/pages/*.{js,ts,tsx}   módulos de página (ESM, con código compartido) → dist/<slug>/js/
+//   src/aparte/*.tsx          páginas con su propio paquete: no comparten pedazos con las demás → dist/<slug>/js/
 //   src/standalone/*.js       bundles autónomos (IIFE, todo incluido) → dist/<slug>/js/
 //   src/styles/*.css          hojas con Tailwind CSS v4 (@import 'tailwindcss') → dist/<slug>/css/
 //   src/banner.txt            (opcional) aviso que encabeza cada bundle de páginas: licencias de código ajeno
@@ -86,6 +87,7 @@ export async function buildAll() {
     const common = { bundle: true, minify: !dev, sourcemap: dev, target: 'es2020', logLevel: 'warning', loader: { '.png': 'dataurl', '.webp': 'dataurl' }, legalComments: 'none', jsx: 'automatic', plugins: [raw], define: { __LOGOS__: JSON.stringify(LOGOS), __MOTOR__: JSON.stringify(process.env.MOTOR === '1') } }; // __MOTOR__: la pantalla contra el servidor (MOTOR=1); sin él, el restaurante de ejemplo de siempre
     const pages = await js(path.join(dir, 'src/pages'), PAGE);
     if (pages.length) await build({ ...common, banner, entryPoints: pages, outdir: path.join(out, 'js'), format: 'esm', splitting: true, chunkNames: 'chunk-[hash]' });
+    for (const entry of await js(path.join(dir, 'src/aparte'), PAGE)) await build({ ...common, entryPoints: [entry], outdir: path.join(out, 'js'), format: 'esm', splitting: true, chunkNames: `chunk-${path.parse(entry).name}-[hash]` });
     for (const entry of await js(path.join(dir, 'src/standalone'))) await build({ ...common, entryPoints: [entry], outfile: path.join(out, 'js', path.basename(entry)), format: 'iife', define: { ...common.define, 'import.meta.url': JSON.stringify(`${ORIGEN}/${slug}/js/`), __BUILD__: JSON.stringify(BUILD) } }); // un IIFE no tiene import.meta: sin esto, las librerías que lo leen al cargar rompen el bundle. __BUILD__: la versión del build (el service worker de morphiqpos la lleva para que cada publicación lo reemplace)
     await tailwind(dir, out);
   }

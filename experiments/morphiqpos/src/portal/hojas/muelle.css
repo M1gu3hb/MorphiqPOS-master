@@ -1,0 +1,158 @@
+/* ── El muelle: llamar, la mesa, la cuenta ─────────────────────────────── */
+.p-muelle {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 3;
+  display: flex;
+  gap: 8px;
+  padding: 34px 12px calc(14px + env(safe-area-inset-bottom));
+}
+.p-toca,
+.p-pedido {
+  height: 64px;
+  border: 0;
+  border-radius: min(24px, var(--p-r-boton, 24px));
+  color: var(--a-tinta);
+  background: var(--a-solido-cristal, color-mix(in srgb, var(--p-luz) 92%, transparent));
+  box-shadow: inset 0 0 0 1px var(--a-filo), inset 0 1.5px 0 var(--a-brillo), var(--a-sombra-flotante);
+  font: inherit;
+  transition: transform 160ms var(--ease-out, ease-out);
+}
+.p-toca:active,
+.p-pedido:active {
+  transform: scale(0.97);
+}
+.p-toca {
+  position: relative;
+  display: grid;
+  width: 70px;
+  flex-shrink: 0;
+  place-content: center;
+  justify-items: center;
+  gap: 3px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.p-toca[data-llama] {
+  color: var(--a-alerta-texto);
+}
+.p-toca[data-llama]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--a-alerta);
+  border-radius: inherit;
+  animation: p-onda 2.2s var(--ease-out, ease-out) infinite;
+}
+.p-pedido {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 13px;
+  padding: 0 14px;
+  text-align: left;
+}
+.p-pedido .p-mesa {
+  width: 58px;
+}
+.p-pedido-dice {
+  display: grid;
+  min-width: 0;
+  line-height: 1.2;
+}
+.p-pedido-dice b {
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.p-pedido-dice small {
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.82;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.p-pedido[data-lleno] {
+  color: var(--p-sobre-punto, #fff);
+  background: var(--p-punto, #15161c);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 0 0 1.5px var(--p-filo, transparent), var(--a-sombra-flotante);
+}
+[data-theme='dark'] .p-pedido[data-lleno] {
+  color: var(--p-sobre-punto, #15110e);
+  background: var(--p-punto, #f8f0e8);
+}
+.p-pedido[data-lleno] .p-pedido-dice small {
+  opacity: 1;
+}
+.p-pedido[data-lleno] .p-tabla {
+  background: rgb(255 255 255 / 0.14);
+}
+[data-theme='dark'] .p-plato {
+  background: #efe6dc;
+}
+[data-theme='dark'] .p-pedido[data-lleno] .p-silla[data-suya],
+[data-theme='dark'] .p-pedido[data-lleno] .p-plato-comida {
+  background: color-mix(in oklab, var(--a-cat-punto), #15110e 26%);
+}
+[data-theme='dark'] .p-pedido[data-lleno] .p-tabla {
+  background: rgb(20 14 10 / 0.12);
+}
+.p-pedido[data-lleno] .p-silla:not([data-suya]) {
+  background: rgb(255 255 255 / 0.3);
+}
+.p-pedido[data-lleno] .p-silla[data-suya],
+.p-pedido[data-lleno] .p-plato-comida {
+  background: var(--a-cat-a);
+}
+[data-theme='dark'] .p-pedido[data-lleno] .p-silla:not([data-suya]) {
+  background: rgb(20 14 10 / 0.26);
+}
+/* Lo que pasa en la mesa se dice aquí mismo, encima del muelle. */
+.p-dicho {
+  position: absolute;
+  inset: auto 12px calc(100% - 26px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 16px !important;
+  background: color-mix(in srgb, var(--p-luz) 94%, transparent);
+  border-radius: min(18px, var(--p-r-boton, 18px));
+  box-shadow: inset 0 0 0 1px var(--a-filo), var(--a-sombra-control);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-wrap: pretty;
+}
+.p-dicho:empty {
+  display: none;
+}
+/* En La mesa, La cuenta y el platillo va en su renglón, arriba del botón. */
+.p-dicho[data-suelto] {
+  position: static;
+  margin: 8px 14px 0 !important;
+}
+.p[data-ver] .p-toca {
+  display: flex;
+  width: auto;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-size: 0.9375rem;
+}
+.p-vuela {
+  position: absolute;
+  top: -26px;
+  left: -26px;
+  z-index: 9;
+  width: 52px;
+  height: 52px;
+  pointer-events: none;
+  border: 7px solid #fff;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, var(--a-cat-de), var(--a-cat-a) 78%);
+  box-shadow: 0 10px 22px -6px rgb(20 20 30 / 0.4);
+}

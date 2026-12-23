@@ -1,0 +1,71 @@
+/* MorphiqPOS · LA FOTO QUE SE DESHACE EN SU COLOR. El tratamiento, sin saber dónde se usa: lo comparten la tarjeta de Orden,
+   su ficha y el portal. La pieza es ui/platillo-foto.tsx y el color sale de ui/mancha.ts.
+   - `.a-foto` llena a su dueño (que lleva `position: relative; isolation: isolate`) y queda detrás de todo: es la mancha.
+   - Su `img` es la foto nítida. Se deshace con una máscara antes de llegar al texto, sin raya y sin velo.
+   - El texto nunca toca la foto nítida: va sobre la mancha, que ya viene con la claridad acotada.
+   Se acomoda con `--foto-alto` y con una de las dos maneras de deshacerse: hacia abajo o hacia adentro desde su esquina. */
+
+:root {
+  --foto-se-deshace-abajo: linear-gradient(#000 40%, rgb(0 0 0 / 0.92) 52%, rgb(0 0 0 / 0.7) 65%, rgb(0 0 0 / 0.4) 77%, rgb(0 0 0 / 0.15) 88%, rgb(0 0 0 / 0.04) 95%, transparent);
+  /* Dos degradados: va siempre con `mask-composite: intersect`. */
+  --foto-se-deshace-esquina:
+    linear-gradient(270deg, #000 38%, rgb(0 0 0 / 0.9) 52%, rgb(0 0 0 / 0.62) 67%, rgb(0 0 0 / 0.3) 81%, rgb(0 0 0 / 0.08) 93%, transparent),
+    linear-gradient(#000 45%, rgb(0 0 0 / 0.88) 58%, rgb(0 0 0 / 0.55) 74%, rgb(0 0 0 / 0.18) 90%, transparent);
+}
+
+.a-foto {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--mancha-dia) center / cover;
+}
+[data-theme='dark'] .a-foto {
+  background-image: var(--mancha-noche);
+}
+/* El canto de la tarjeta va encima de la foto: el filo claro de siempre o, si ya está en la comanda, el aro de su sección. */
+.a-foto::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 0 var(--a-brillo);
+}
+.a-platillo[data-tiene] > .a-foto::after {
+  box-shadow:
+    inset 0 0 0 2px var(--a-cat-punto),
+    inset 0 0 0 3px var(--a-filo);
+}
+
+/* ── La foto nítida ──────────────────────────────────────────────────────── */
+.a-foto > img {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 100%;
+  height: calc(var(--foto-alto, 7.5rem) + 0.125rem);
+  object-fit: cover;
+  mask-image: var(--foto-se-deshace-abajo);
+  mask-repeat: no-repeat;
+  opacity: 0;
+  transition: opacity 320ms var(--ease-out);
+}
+.a-foto > img[data-lista] {
+  opacity: 1;
+}
+
+/* ── Estados ─────────────────────────────────────────────────────────────── */
+/* Agotado: la foto se queda sin color, como la tarjeta. */
+.a-platillo[data-agotado] > .a-foto {
+  filter: grayscale(1);
+}
+.a-platillo[data-agotado] > .a-foto > img[data-lista] {
+  opacity: 0.5;
+}
+[data-movimiento='calma'] .a-foto > img {
+  transition-duration: 120ms;
+}

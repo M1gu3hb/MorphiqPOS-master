@@ -1,0 +1,95 @@
+/* MorphiqPOS · El portal del comensal. Se mide por la caja en que vive (container queries): el teléfono del comensal, o el
+   de «Portal QR» en Configuración. Sin WebGL ni desenfoques: letra, color y la mesa. Se anima sólo `transform` y `opacity`.
+   Los colores, las letras y las esquinas llegan como `--p-*` desde estilos.ts; lo que va después de cada coma es lo de fábrica. */
+
+.p {
+  --p-orilla: 20px;
+  --p-luz: #fffefb;
+  --p-tinta-2: color-mix(in srgb, var(--a-tinta) 80%, transparent);
+  position: relative;
+  isolation: isolate;
+  container: portal / size;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  color: var(--a-tinta);
+  background: var(--p-papel, var(--a-papel));
+  font-family: var(--p-texto, 'Geist', ui-sans-serif, system-ui, sans-serif);
+  font-size-adjust: var(--p-texto-ajuste, none);
+  font-size: 1rem;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+}
+[data-theme='dark'] .p {
+  --p-luz: #17110e;
+  --p-tinta-2: color-mix(in srgb, var(--a-tinta) 88%, transparent);
+}
+.p :is(h1, h2, h3, p, ul, fieldset, legend) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  list-style: none;
+}
+.p button {
+  touch-action: manipulation;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.p-ico {
+  flex-shrink: 0;
+}
+/* La carta se queda montada debajo de lo que se abra, para volver justo a donde iba. */
+.p-plano {
+  display: contents;
+}
+.p-encima {
+  display: contents;
+}
+.p:not([data-vista='carta']) .p-plano {
+  visibility: hidden;
+}
+/* Un color para todo, o el que el negocio le puso a una sección: lo lleno va de ese color tal cual. */
+.p[data-uno] {
+  --p-lleno: var(--p-punto);
+}
+.p-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── El fondo: una malla por sección; al bajar, la de la siguiente sube con sus platillos ── */
+.p-fondo {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: -1;
+}
+.p-capa {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background:
+    radial-gradient(86% 52% at 0% 0%, var(--p-luz) 0%, color-mix(in srgb, var(--p-luz) 86%, transparent) 34%, transparent 100%),
+    radial-gradient(80% 44% at 100% 0%, var(--a-cat-de) 0%, transparent 100%),
+    radial-gradient(120% 56% at 100% 100%, var(--a-cat-a) 0%, transparent 100%),
+    radial-gradient(90% 50% at 0% 78%, color-mix(in oklab, var(--a-cat-de), var(--p-luz) 46%) 0%, transparent 100%),
+    color-mix(in oklab, var(--a-cat-de), var(--a-cat-a) 26%);
+}
+.p-capa[data-capa] {
+  opacity: 1;
+}
+.p-capa[data-capa] ~ .p-capa[data-capa] {
+  top: -170px;
+  -webkit-mask-image: linear-gradient(transparent, #000 170px);
+  mask-image: linear-gradient(transparent, #000 170px);
+}
+.p-capa[data-tinte] {
+  background: var(--claro);
+  transition: opacity 420ms var(--ease-out, ease-out);
+}
+[data-theme='dark'] .p-capa[data-tinte] {
+  background: var(--oscuro);
+}
+.p-capa[data-ve],
+.p[data-vista='parado'] .p-capa {
+  opacity: 1;
+}

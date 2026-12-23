@@ -1,5 +1,5 @@
 // El IVA, apagado de fábrica: no se ve en ninguna pantalla ni papel. Encendido se desglosa como siempre. El total es el mismo de
-// los dos modos, al centavo, en Orden, Cobrar, el ticket, la precuenta y el corte. Corre con `npm test`.
+// los dos modos, al centavo, en Orden, Cobrar, el ticket, la precuenta, el portal y el corte. Corre con `npm test`.
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -31,6 +31,7 @@ before(async () => {
   const contents = `export * from '~/site/sesion'; export { desgloseDe, nombreDelPrecio, ponerIva, SIN_IVA } from '~/data/iva'; export { MAPA_DE_SIEMPRE } from '~/data/mapa'
     export { cobroDe, cobrarParte } from '~/site/cobro'; export { buscarAjustes } from '~/site/buscar-ajustes'; export { SECCIONES } from '~/site/configuracion'
     export { partesDeTicket, partesDePrecuenta, ticketDeMuestra } from '~/ui/papeles'; export { textoDeTicket } from '~/site/compartir'
+    export { cuentaDe as cuentaDelPortal } from '~/portal/datos/cuenta'
     import { createElement } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'
     import Orden from '~/routes/orden'; import Cobrar from '~/routes/cobrar'; import Ticket from '~/routes/ticket'; import Corte from '~/routes/corte'
     const dibuja = (C) => () => renderToStaticMarkup(createElement(C))
@@ -102,12 +103,13 @@ test('apagado o encendido, el total es el mismo, con y sin descuento', async () 
         v.ponerDescuento(n, rebaja)
         v.elegirMesa(n)
         const s = v.sesion()
-        return { orden: paga(v, 'orden'), cobrar: paga(v, 'cobrar'), ticket: sumas(v.partesDeTicket(ticketDe(v, n))).at(-1)[1], precuenta: sumas(v.partesDePrecuenta(ticketDe(v, n))).at(-1)[1] }
+        const enElPortal = { mesa: { abierta: true }, rondas: [], lineas: [], pagado: 0, rebaja: Math.round(v.descuentoDe(s, n) * 100), delMesero: [{ nombre: 'Consumo', cantidad: 1, importe: Math.round(v.brutoDe(s, n) * 100) }] }
+        return { orden: paga(v, 'orden'), cobrar: paga(v, 'cobrar'), ticket: sumas(v.partesDeTicket(ticketDe(v, n))).at(-1)[1], precuenta: sumas(v.partesDePrecuenta(ticketDe(v, n))).at(-1)[1], portal: v.cuentaDelPortal(enElPortal, null, null, []).total }
       })
       const total = sin.cuentaDe(sin.sesion(), n)
       assert.deepEqual(apagado, encendido, `mesa ${n}`)
       assert.ok(apagado.cobrar, `Cobrar dice el total de la mesa ${n}`)
-      assert.deepEqual([apagado.orden, apagado.ticket, apagado.precuenta], [dinero(total), dinero(total), dinero(total)])
+      assert.deepEqual([apagado.orden, apagado.ticket, apagado.precuenta, apagado.portal], [dinero(total), dinero(total), dinero(total), Math.round(total * 100)])
     }
 })
 

@@ -1,0 +1,285 @@
+/* ── La carta ─────────────────────────────────────────────────────────── */
+.p-rollo {
+  position: absolute;
+  inset: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: var(--alto, 180px) 0 118px;
+  /* Con el teclado, lo que se elige no queda debajo de los nombres ni del muelle. */
+  scroll-padding: var(--corte, 180px) 0 calc(var(--pie, 104px) + 8px);
+  scrollbar-width: none;
+  /* Lo que pasa por debajo del nombre de la sección y del muelle se desvanece: nunca se encima una letra con otra. */
+  -webkit-mask-image: linear-gradient(transparent calc(var(--corte, 180px) - 22px), #000 calc(var(--corte, 180px) - 2px), #000 calc(100% - var(--pie, 104px)), transparent calc(100% - var(--pie, 104px) + 30px));
+  mask-image: linear-gradient(transparent calc(var(--corte, 180px) - 22px), #000 calc(var(--corte, 180px) - 2px), #000 calc(100% - var(--pie, 104px)), transparent calc(100% - var(--pie, 104px) + 30px));
+}
+.p[data-dice] .p-rollo {
+  --pie: 146px;
+  padding-bottom: 168px;
+}
+.p-tope {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  transform: translateY(var(--sube, 0));
+  pointer-events: none;
+}
+.p-tope > * {
+  pointer-events: auto;
+}
+.p-tope > :is(.p-cabeza, .p-bienvenida) {
+  opacity: var(--cabeza, 1);
+}
+.p-cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px var(--p-orilla) 0;
+}
+.p-casa {
+  display: block;
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.p-cabeza small {
+  display: block;
+  color: var(--p-tinta-2);
+  font-size: 0.8125rem;
+}
+.p-cabeza-mesa {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.p-cabeza-mesa .p-mesa {
+  width: 50px;
+}
+.p-bienvenida {
+  padding: 14px var(--p-orilla) 0 !important;
+  max-width: 34ch;
+  color: var(--p-tinta-2);
+  font-size: 0.9375rem;
+  text-wrap: pretty;
+}
+
+/* Los nombres de las secciones son el título y la navegación. */
+.p-tira-caja {
+  position: relative;
+}
+.p-tira-vista {
+  overflow: hidden;
+  padding: 20px 0 12px var(--p-orilla);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--p-orilla), #000 calc(100% - 116px), transparent calc(100% - 66px));
+  mask-image: linear-gradient(90deg, transparent, #000 var(--p-orilla), #000 calc(100% - 116px), transparent calc(100% - 66px));
+}
+.p-tira {
+  display: flex;
+  gap: 20px;
+  width: max-content;
+  transform: translateX(var(--x, 0));
+}
+.p-tira button {
+  --ve: 0;
+  height: 56px;
+  padding: 0;
+  color: color-mix(in srgb, var(--a-tinta) calc(58% + 42% * var(--ve)), transparent);
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: calc(3.125rem * var(--p-titulo-escala, 1));
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.055em;
+  white-space: nowrap;
+}
+.p-buscar {
+  position: absolute;
+  top: 26px;
+  right: 16px;
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  color: var(--a-tinta);
+  background: var(--a-cristal-fuerte);
+  border: 0;
+  border-radius: var(--p-r-boton, 50%);
+  box-shadow: inset 0 0 0 1px var(--a-filo), var(--a-sombra-control);
+}
+
+.p-seccion {
+  padding: 0 var(--p-orilla);
+}
+.p-seccion + .p-seccion {
+  padding-top: 40px;
+}
+.p-platillo {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  padding: 17px 0 15px;
+  border-bottom: 1px solid color-mix(in srgb, var(--a-tinta) 14%, transparent);
+}
+.p-platillo:last-child {
+  border-bottom: 0;
+}
+.p-abre {
+  position: absolute;
+  inset: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--a-r-control);
+}
+.p-dice,
+.p-lado {
+  pointer-events: none;
+}
+.p-platillo h3 {
+  font-size: 1.125rem;
+  font-weight: 500;
+  line-height: 1.22;
+  letter-spacing: -0.02em;
+  text-wrap: pretty;
+}
+.p-platillo p {
+  margin-top: 3px;
+  color: var(--p-tinta-2);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.p .p-marcas {
+  margin-top: 5px;
+  color: var(--a-tinta);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.p-lado {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+.p-precio {
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.p-accion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.p-accion > * {
+  pointer-events: auto;
+}
+.p-mas {
+  position: relative;
+  display: grid;
+  width: 46px;
+  height: 46px;
+  margin: -2px -4px -2px 0;
+  place-items: center;
+  color: var(--a-tinta);
+  background: var(--a-cristal-fuerte);
+  border: 0;
+  border-radius: var(--p-r-boton, 50%);
+  box-shadow: inset 0 0 0 1px var(--a-filo), inset 0 1.5px 0 var(--a-brillo), var(--a-sombra-control);
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: transform 160ms var(--ease-out, ease-out);
+}
+.p-mas:active {
+  transform: scale(0.92);
+}
+.p-mas[data-tiene] {
+  color: var(--p-sobre-punto, #fff);
+  background: var(--p-lleno, color-mix(in srgb, var(--a-cat-punto) 74%, #15161c));
+  box-shadow: inset 0 0 0 1.5px var(--p-filo, transparent), var(--a-sombra-control);
+}
+[data-theme='dark'] .p-mas[data-tiene] {
+  color: var(--p-sobre-punto, #15110e);
+  background: var(--p-lleno, var(--a-cat-punto));
+}
+.p-quienes {
+  display: flex;
+}
+.p-quienes .p-quien + .p-quien {
+  margin-left: -8px;
+}
+.p-quien {
+  display: grid;
+  width: var(--t);
+  height: var(--t);
+  flex-shrink: 0;
+  place-items: center;
+  color: var(--a-cat-tinta);
+  background: linear-gradient(150deg, var(--a-cat-de), var(--a-cat-a));
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--p-luz), 0 2px 6px rgb(var(--a-sombra) / 0.18);
+  font-size: calc(var(--t) * 0.44);
+  font-weight: 600;
+}
+
+/* El más pedido de la sección: su ficha, con el gradiente de la carta del punto de venta. */
+.p-grande {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  margin: 0 calc(var(--p-orilla) * -1 + 12px) 8px;
+  padding: 20px 20px 18px;
+  color: var(--a-cat-tinta);
+  background: linear-gradient(150deg, var(--a-cat-de), var(--a-cat-a));
+  border: 0;
+  border-radius: var(--p-r-tarjeta, var(--a-r-tarjeta));
+  box-shadow: inset 0 0 0 1px var(--a-filo), inset 0 1.5px 0 var(--a-brillo), var(--a-sombra-tarjeta);
+}
+.p-grande .p-abre {
+  border-radius: inherit;
+}
+.p-grande h3 {
+  margin-top: 6px;
+  font-size: calc(2.0625rem * var(--p-titulo-escala, 1));
+  font-weight: 300;
+  line-height: 1.04;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.p-grande p {
+  margin-top: 10px;
+  color: color-mix(in srgb, var(--a-cat-tinta) 88%, var(--a-cat-a));
+}
+.p-lomas {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.p-grande .p-lado {
+  flex-direction: row;
+  align-items: center;
+}
+.p-grande .p-precio {
+  font-size: 1.625rem;
+  font-weight: 300;
+  letter-spacing: -0.04em;
+}
+.p-grande .p-mas {
+  width: 52px;
+  height: 52px;
+}
+.p-platillo[data-agotado] :is(h3, .p-precio) {
+  color: color-mix(in srgb, var(--a-tinta) 72%, transparent);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.p .p-aire {
+  padding: 24px var(--p-orilla);
+  max-width: 34ch;
+  font-size: 1.0625rem;
+  text-wrap: pretty;
+}

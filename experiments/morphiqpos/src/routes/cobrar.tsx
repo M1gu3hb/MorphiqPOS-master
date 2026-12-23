@@ -9,6 +9,7 @@ import { enServicio, esperaCobro, fechaDePapel, MESEROS, mxn, mxn0, NEGOCIO } fr
 import { estadoVisual } from '~/data/salon'
 import { mallaCss } from '~/fondo/malla'
 import { momento } from '~/momentos'
+import { usePropinaDelPortal } from '~/portal/pos/propina'
 import { cobrarParte, cobroDe, propinaDe, type Ajuste } from '~/site/cobro'
 import { enCamino, idDeTrabajo, useIdaVuelta, type Vuelta } from '~/site/idavuelta'
 import { ajustesPapel } from '~/site/papel-negocio'
@@ -68,6 +69,8 @@ function guionDe(metodo: Metodo, cambio: boolean, cifra: () => void, fin: () => 
   return cambio ? [[0, 'entra'], [300, cifra], [600, 'cambio'], ...cierre(1500, fin)] : [[0, 'entra'], ...cierre(900, fin)]
 }
 
+/** Con la que empieza la caja si la mesa no eligió otra en su teléfono. */
+const PROPINA_DE_SIEMPRE: Propina = { modo: 'pct', valor: 10 }
 const PROPINAS_RAPIDAS = [0, 10, 15, 20].map((p) => ({ value: String(p), label: p === 0 ? 'Sin propina' : `${p}\u00a0%` }))
 
 /** El porcentaje que es la propina del consumo, con un decimal si no es entero. */
@@ -203,16 +206,31 @@ function ConTransferencia({ mesa, aPagar }: { mesa: number; aPagar: number }) {
  * La propina, compacta: las de siempre en el segmentado (el mismo vidrio que la forma de pago) y «Otra» para un
  * porcentaje o un monto propio, que se abre como menú líquido desde su botón. El monto siempre a la vista.
  */
-function PropinaCompacta({ propina, consumo, alCambiar }: { propina: Propina; consumo: number; alCambiar: (p: Propina) => void }) {
+function PropinaCompacta({ propina, eligio, consumo, alCambiar }: { propina: Propina; /** La que la mesa eligió en su teléfono. */ eligio: Propina | null; consumo: number; alCambiar: (p: Propina) => void }) {
   const rapida = propina.modo === 'pct' && PROPINAS_RAPIDAS.some((o) => Number(o.value) === propina.valor) ? String(propina.valor) : 'otra'
   const monto = propinaDe(propina, consumo)
   const propia = rapida === 'otra'
+  const dijo = eligio && `Eligió ${eligio.modo === 'pct' ? pctTexto(eligio.valor) : mxn(eligio.valor)}`
   // En el teléfono, el segmentado mediano: «Sin propina · 10 · 15 · 20 %» cabe hasta en 360 px.
   const chico = useMedia('(max-width: 639.98px)')
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="a-etiqueta">Propina</h2>
+        <h2 className="a-etiqueta">
+          Propina
+          {eligio && (
+            <>
+              <span aria-hidden> · </span>
+              {eligio.modo === propina.modo && eligio.valor === propina.valor ? (
+                <span className="text-tinta">{dijo}</span>
+              ) : (
+                <button type="button" aria-label={`${dijo}. Usar esta propina`} onClick={() => alCambiar(eligio)} className="relative cursor-pointer rounded-control text-tinta underline decoration-1 underline-offset-4 outline-offset-4 after:absolute after:-inset-3.5">
+                  {dijo}
+                </button>
+              )}
+            </>
+          )}
+        </h2>
         <p className="text-[0.9375rem] text-suave tabular-nums">
           {propina.modo === 'monto' && <span>{pctTexto(pctDe(propina, consumo))} · </span>}
           <span key={monto} className="a-brinca inline-block font-medium text-tinta">
@@ -564,8 +582,13 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
   const { formaPago, dividir } = usePrefs()
   // Lo que se elige antes de cobrar: la propina, y dividir parejo o cada quien lo suyo (el panel dice con cuál se
   // empieza). Al cobrar la primera parte se queda en la sesión, con la mesa (site/cobro.ts).
-  const [elegido, setElegido] = useState<Ajuste>({ propina: { modo: 'pct', valor: 10 }, partes: 1, modo: dividir, reparto: {} })
+  // La propina que la mesa elige en su teléfono llega puesta, también con la cuenta ya abierta aquí. En cuanto alguien la
+  // cambia en la caja, manda la de la caja; y mientras un cobro va en camino no se mueve (`enCurso`).
+  const eligio = usePropinaDelPortal(mesa.n)
+  const [elegido, setElegido] = useState<Omit<Ajuste, 'propina'> & { propina: Propina | null }>({ propina: null, partes: 1, modo: dividir, reparto: {} })
+  const [enCurso, setEnCurso] = useState<Propina | null>(null)
   const elegir = (cambio: Partial<Ajuste>) => setElegido((e) => ({ ...e, ...cambio }))
+  const ajuste = useMemo((): Ajuste => ({ ...elegido, propina: elegido.propina ?? enCurso ?? eligio ?? PROPINA_DE_SIEMPRE }), [elegido, enCurso, eligio])
   const [hoja, setHoja] = useState<'descuento' | 'cliente' | 'repartir' | null>(null)
   const [escrito, setEscrito] = useState('')
   // La terminal de tarjeta: el cobro va y vuelve, y sólo cuenta cuando ella contesta «aprobado».
@@ -583,7 +606,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
   const entrega = useRef(false)
   const ocupado = terminal.ocupada || fase !== 'reposo'
 
-  const cobro = useMemo(() => cobroDe(s, mesa.n, elegido), [s, mesa.n, elegido])
+  const cobro = useMemo(() => cobroDe(s, mesa.n, ajuste), [s, mesa.n, ajuste])
   const { cuenta: consumo, montoPropina, total, montos, pagadas, falta, sigue, aPagar, ultima } = cobro
   const { propina, partes, modo, reparto } = cobro.ajuste
   const bruto = brutoDe(s, mesa.n)
@@ -638,6 +661,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
     if (metodo === 'tarjeta') terminal.cerrar()
     setEscrito('')
     if (!ultima) {
+      setEnCurso(null)
       reiniciar()
       setContar(false)
       asomar(null)
@@ -670,6 +694,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
   // ¿El botón vuelve a mandar el mismo cobro que no pasó? (Si cambió el monto, es otro cobro.)
   const reintenta = metodo === 'tarjeta' && terminal.fase === 'fallo' && terminal.trabajo?.monto === aPagar
   const alCobrar = () => {
+    setEnCurso(propina)
     const conEscena = animacionActiva('cobro')
     if (metodo === 'tarjeta') {
       // Nada se da por cobrado todavía: el monto viaja a la terminal y la escena la sigue paso a paso.
@@ -692,7 +717,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
   }
   // Lo que la terminal va contestando: la escena avanza con ella y, si no se cobró, todo vuelve a su sitio con el porqué.
   useEffect(() => {
-    if (terminal.fase === 'quieta') return
+    if (terminal.fase === 'quieta') return setEnCurso(null)
     const d = diceTerminal(terminal)
     const dicho = [d.titulo.replace(/[.…]+$/, ''), d.detalle].filter(Boolean).join('. ')
     setAlerta(terminal.fase === 'fallo' ? dicho : '')
@@ -704,6 +729,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
       else cobrar()
     } else if (terminal.fase === 'fallo') {
       enEscena.current = false
+      setEnCurso(null)
       reiniciar()
       asomar(null)
       momento('error')
@@ -813,7 +839,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
         <div inert={empezada || ocupado} data-apagado={empezada || ocupado ? '' : undefined} className="a-cobro-lado min-w-0 lg:col-span-7 lg:col-start-1">
           <Tarjeta i={2} className="a-cobro-ajustes grid divide-y divide-raya px-6 sm:px-7">
             <div className="py-5 sm:py-6">
-              <PropinaCompacta propina={propina} consumo={consumo} alCambiar={(p) => elegir({ propina: p })} />
+              <PropinaCompacta propina={propina} eligio={eligio} consumo={consumo} alCambiar={(p) => elegir({ propina: p })} />
             </div>
             <div className="py-5" data-abierto={partes > 1 ? '' : undefined}>
               <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">

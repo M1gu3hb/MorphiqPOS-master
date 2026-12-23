@@ -1,0 +1,118 @@
+/* Los diseños del portal y lo que el negocio cambia. Todo cuelga de los atributos de `.p`; el aprobado («A color», sin
+   cambios) no usa nada de aquí. */
+
+.p-tema {
+  display: contents;
+}
+
+/* ── La letra ── */
+.p:not([data-letra='limpia']) :is(.p-tira button, .p-grande h3, .p-hoja h2, .p-vista h2, .p-parado h1, .p-nota-dicha, .p-camino b, .p-avisado b, .i-titulo h2, .g-lamina h3, .b-seccion h2, .p-casa, .p-parado-casa) {
+  font-family: var(--p-titulo);
+  font-weight: var(--p-titulo-peso);
+  letter-spacing: var(--p-titulo-aire);
+  line-height: var(--p-titulo-renglon);
+  text-transform: var(--p-titulo-caja);
+  font-size-adjust: none;
+  font-variant-numeric: lining-nums;
+}
+.p:not([data-letra='limpia']) :is(.p-casa, .p-parado-casa) {
+  font-size: calc(1.375rem * var(--p-titulo-escala));
+  letter-spacing: 0;
+}
+.p:not([data-letra='limpia']) :is(.p-total b, .p-papel-total b, .p-grande .p-precio) {
+  letter-spacing: -0.02em;
+}
+.p[data-letra='rotulo'] :is(.p-total b, .p-papel-total b, .g-pie .p-precio, .p-grande .p-precio) {
+  font-family: var(--p-titulo);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+/* ── El color: uno solo para todo, con su aro cuando hace falta ── */
+.p[data-uno] [data-categoria] {
+  --a-cat-de: var(--p-de);
+  --a-cat-a: var(--p-a);
+  --a-cat-punto: var(--p-punto);
+  --a-cat-tinta: var(--a-tinta);
+}
+.p[data-uno] .a-boton[data-tono='primario'] {
+  color: var(--p-sobre-punto);
+  background: var(--p-punto);
+  box-shadow: inset 0 0 0 1.5px var(--p-filo), var(--a-sombra-control);
+}
+.p[data-uno] .a-boton[data-tono='primario']::after {
+  display: none;
+}
+.p[data-uno] .p-pedido[data-lleno] :is(.p-tabla, .p-silla:not([data-suya])) {
+  background: color-mix(in srgb, var(--p-sobre-punto) 24%, transparent);
+}
+.p[data-uno] .p-pedido[data-lleno] :is(.p-silla[data-suya], .p-plato-comida) {
+  background: var(--p-sobre-punto);
+}
+/* La ficha va del color; el fondo, del mismo pero más claro, para que la ficha no se pierda. */
+.p[data-uno] .p-capa[data-capa] {
+  background:
+    radial-gradient(86% 52% at 0% 0%, var(--p-luz) 0%, color-mix(in srgb, var(--p-luz) 86%, transparent) 34%, transparent 100%),
+    radial-gradient(120% 56% at 100% 100%, color-mix(in oklab, var(--p-a), var(--p-luz) 30%) 0%, transparent 100%),
+    color-mix(in oklab, var(--p-de), var(--p-luz) 46%);
+}
+.p[data-uno] .p-capa[data-tinte] {
+  background:
+    radial-gradient(86% 52% at 0% 0%, var(--p-luz) 0%, color-mix(in srgb, var(--p-luz) 86%, transparent) 34%, transparent 100%),
+    radial-gradient(120% 56% at 100% 100%, var(--p-a) 0%, transparent 100%),
+    var(--p-de);
+}
+.p[data-uno] .p-mesa[data-talla='mini'] :is(.p-silla[data-suya], .p-plato-comida) {
+  background: var(--p-filo);
+}
+
+/* ── El fondo ── */
+.p:is([data-fondo='liso'], [data-fondo='papel'], [data-fondo='noche']) .p-fondo > .p-capa {
+  display: none;
+}
+.p[data-fondo='papel'] {
+  --p-luz: #fffaf0;
+}
+[data-theme='dark'] .p[data-fondo='papel'] {
+  --p-luz: #241d17;
+}
+.p[data-fondo='papel'] .p-fondo {
+  background:
+    radial-gradient(120% 80% at 50% 40%, transparent 55%, rgb(120 84 40 / 0.1)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .33 0 0 0 0 .2 0 0 0 .5 -.18'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='.34'/%3E%3C/svg%3E");
+}
+.p[data-fondo='noche'] {
+  --p-luz: #1f1b18;
+}
+.p:is([data-fondo='liso'], [data-fondo='papel']) :is(.p-mas:not([data-tiene]), .p-buscar, .p-cierra) {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--a-tinta) 22%, transparent);
+}
+/* Sin color atrás, lo que se escribe y se toca lleva su orilla. */
+.p:not([data-fondo='color']) :is(.p-campo:not([data-alergia]) :is(input, textarea), .p-cuantos) {
+  background: color-mix(in srgb, var(--a-tinta) 3%, var(--p-luz));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a-tinta) 26%, transparent);
+}
+.p:not([data-fondo='color']) .p-mesa:not([data-talla='mini']) .p-tabla {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a-tinta) 16%, transparent), var(--a-sombra-control);
+}
+
+/* ── Logo y portada ── */
+.p .p-logo {
+  display: block;
+  height: 34px;
+  width: auto;
+}
+/* El negocio sube uno para fondo claro y otro para oscuro. */
+.p-logo[data-para='dark'],
+[data-theme='dark'] .p-logo[data-para='light'] {
+  display: none !important;
+}
+[data-theme='dark'] .p-logo[data-para='dark'] {
+  display: block !important;
+}
+.p-portada {
+  display: block;
+  width: 100%;
+  height: 148px;
+  object-fit: cover;
+}

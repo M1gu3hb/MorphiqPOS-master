@@ -1,0 +1,59 @@
+/* ── Cuando no se puede ───────────────────────────────────────────────── */
+.p-parado {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 24px var(--p-orilla) calc(40px + env(safe-area-inset-bottom));
+}
+.p-parado-casa {
+  position: absolute;
+  top: 18px;
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.p-parado .p-parado-mesa {
+  width: 72%;
+  margin: auto;
+  opacity: 0.9;
+}
+.p-parado h1 {
+  font-size: calc(2.75rem * var(--p-titulo-escala, 1));
+  font-weight: 300;
+  line-height: 1.02;
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+}
+.p .p-parado p {
+  margin: 14px 0 20px;
+  max-width: 30ch;
+  font-size: 1.0625rem;
+  text-wrap: pretty;
+}
+.p .p-parado .a-boton.p-ancho {
+  flex: none;
+}
+.p-huesos {
+  display: grid;
+  gap: 12px;
+  padding: 0 var(--p-orilla);
+}
+.p-huesos i {
+  height: 74px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--p-luz) 46%, transparent);
+  animation: p-espera 1.4s ease-in-out infinite alternate;
+}
+.p-huesos i[data-gran] {
+  height: 214px;
+  margin: 0 -8px;
+  border-radius: var(--p-r-tarjeta, var(--a-r-tarjeta));
+}
+@keyframes p-espera {
+  to {
+    opacity: 0.45;
+  }
+}

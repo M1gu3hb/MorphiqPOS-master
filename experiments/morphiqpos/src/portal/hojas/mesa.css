@@ -1,0 +1,153 @@
+/* ── La mesa ──────────────────────────────────────────────────────────── */
+.p-mesa {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10.5;
+  flex-shrink: 0;
+}
+.p-tabla {
+  position: absolute;
+  inset: 14.5% 3.5%;
+  background: var(--a-cristal-fuerte);
+  border-radius: min(22px, var(--p-r-tarjeta, 22px));
+  box-shadow: inset 0 0 0 1px var(--a-filo), inset 0 1.5px 0 var(--a-brillo), var(--a-sombra-tarjeta);
+}
+.p-silla {
+  position: absolute;
+  display: grid;
+  width: 17.4%;
+  height: 10%;
+  place-items: center;
+  translate: -50% -50%;
+  color: var(--a-cat-tinta);
+  background: color-mix(in srgb, var(--a-tinta) 17%, transparent);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+  transition: background-color 300ms ease;
+}
+.p-silla[data-suya] {
+  background: linear-gradient(150deg, var(--a-cat-de), var(--a-cat-a));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a-cat-punto) 40%, transparent);
+}
+.p-silla[data-yo] {
+  box-shadow: 0 0 0 2px var(--a-tinta);
+}
+.p-lugar {
+  position: absolute;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 5px;
+  justify-content: center;
+  translate: -50% 0;
+}
+.p-lugar[data-n='1'] {
+  grid-template-columns: auto;
+}
+.p-lugar[data-lado='arriba'] {
+  top: 10%;
+}
+.p-lugar[data-lado='abajo'] {
+  bottom: 10%;
+}
+.p-plato {
+  position: relative;
+  display: block;
+  width: 41px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgb(20 20 30 / 0.07), 0 1px 1px rgb(20 20 30 / 0.1), 0 5px 10px -3px rgb(20 20 30 / 0.24);
+}
+.p-plato-comida {
+  position: absolute;
+  inset: 17%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, var(--a-cat-de), var(--a-cat-a) 78%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a-cat-punto) 34%, transparent);
+}
+/* Mientras no se pide, el lugar está apartado: un plato por servir. */
+.p-plato[data-estado='por-pedir'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--a-cat-punto) 78%, transparent);
+}
+.p-plato[data-estado='por-pedir'] .p-plato-comida {
+  opacity: 0.78;
+  box-shadow: none;
+}
+.p-plato[data-estado='pedido'] .p-plato-comida {
+  opacity: 0.4;
+  filter: saturate(0.55);
+}
+.p-plato-n {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  min-width: 19px;
+  height: 19px;
+  place-items: center;
+  color: #fff;
+  background: #15161c;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.p-mesa-onda {
+  position: absolute;
+  inset: -4%;
+  border: 2px solid var(--a-alerta);
+  border-radius: 34px;
+  opacity: 0;
+}
+.p-mesa[data-llama] .p-mesa-onda {
+  opacity: 0.85;
+  animation: p-onda 2.2s var(--ease-out, ease-out) infinite;
+}
+@keyframes p-onda {
+  0% {
+    transform: scale(0.95);
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.06);
+    opacity: 0;
+  }
+}
+.p-mesa[data-talla='mini'] .p-tabla {
+  inset: 20% 3.5%;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--a-filo);
+}
+.p-mesa[data-talla='mini'] .p-silla {
+  width: 20%;
+  height: 12%;
+  box-shadow: none;
+}
+.p-mesa[data-talla='mini'] .p-silla[data-suya] {
+  background: var(--a-cat-punto);
+}
+.p-mesa[data-talla='mini'] .p-plato {
+  width: 7px;
+  box-shadow: none;
+}
+.p-mesa[data-talla='mini'] .p-plato-comida {
+  inset: 0;
+  opacity: 1;
+  background: var(--a-cat-punto);
+  box-shadow: none;
+}
+.p-mesa[data-talla='mini'] .p-lugar {
+  gap: 2px;
+}
+.p-mesa[data-talla='mini'] .p-mesa-onda {
+  inset: -8%;
+  border-width: 1.5px;
+  border-radius: 12px;
+}

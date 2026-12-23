@@ -1,0 +1,69 @@
+/* ── ¿Cómo estuvo? ─────────────────────────────────────────────────────── */
+.p-valora {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 34px;
+  text-align: center;
+}
+/* En un teléfono bajo se recorre; nada se aplasta. */
+.p-valora > * {
+  flex-shrink: 0;
+}
+.p-valora h2 {
+  font-size: calc(2.75rem * var(--p-titulo-escala, 1));
+}
+.p-gran-plato {
+  width: min(92cqw, 58cqh, 380px);
+  margin-top: 18px;
+  overflow: visible;
+}
+.p-taco,
+.p-migas {
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.p-taco {
+  transform: scale(0.5);
+  transform-origin: 0 0;
+  transition: transform 320ms var(--a-resorte-firme, ease-out), opacity 200ms ease;
+}
+:is(.p-taco, .p-migas)[data-ve] {
+  opacity: 1;
+  transform: none;
+}
+.p .p-nota-dicha {
+  margin-top: 14px;
+  font-size: calc(1.625rem * var(--p-titulo-escala, 1));
+  font-weight: 300;
+  letter-spacing: -0.035em;
+}
+.p-riel {
+  width: min(100%, 300px);
+  height: 46px;
+  margin: 4px 0 0;
+  appearance: none;
+  background: none;
+}
+.p-riel::-webkit-slider-runnable-track {
+  height: 14px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--a-tinta) calc(var(--v) * 100%), color-mix(in srgb, var(--a-tinta) 14%, transparent) 0);
+}
+.p-riel::-webkit-slider-thumb {
+  width: 34px;
+  height: 34px;
+  margin-top: -10px;
+  appearance: none;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(20 20 30 / 0.2), 0 6px 12px -3px rgb(20 20 30 / 0.36);
+}
+.p-valora .p-campo {
+  width: 100%;
+  margin-top: 14px;
+  text-align: left;
+}
+.p-valora .p-campo textarea {
+  background: color-mix(in srgb, var(--p-luz) 60%, transparent);
+}

@@ -2,6 +2,22 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 23 de diciembre de 2026 · P26, el portal del cliente, construido con cuatro diseños
+
+El cliente lee el código de su mesa y desde su teléfono ve la carta, pide con los demás, llama a su mesero, pide la cuenta y dice cómo estuvo. En la muestra se abre en `/morphiqpos/portal?mesa=7`.
+
+- **Cuatro diseños:** «A color» (de fábrica), Carta impresa, En grande y De barra. Se elige con `&diseno=`; la pantalla para personalizarlo es P08, ya aprobada y en construcción.
+- **Sigue a la cuenta, no al número de mesa.** Con mesas unidas se cobra en la que lleva la cuenta. Si la mudan, el teléfono va con ella y lo dice. Un código que ya no existe no deja pedir.
+- **Nadie recibe lo de otros.** Sólo se sienta quien lee el código. Una página que quedó abierta se queda en «Esta cuenta ya se cerró» y no recibe nada de los siguientes. En una mesa que nadie ha abierto, con 15 minutos sin tocar se borra lo juntado.
+- **En Mesas:** la mesa late cuando quieren pedir. Si está libre, ofrece abrirla. **En Cobrar:** la propina que eligió el cliente llega puesta, aunque Cobrar ya esté abierto, y la caja la puede cambiar.
+- **Un pedido no se da por recibido si el punto de venta no lo tiene.** Lo agotado o con precio nuevo se dice antes de enviar.
+- El portal es una página aparte: al punto de venta le suma 9.5 KB comprimidos.
+
+La revisión de quien no lo construyó encontró once fallas, cinco graves (mesas unidas, mesa libre, código viejo, cuenta mudada y alergia sin guardar). Están corregidas. Al cerrarlas salieron otras de privacidad: tres en la misma vuelta y una más en la segunda revisión, la de la página que se queda abierta. Todas llevan prueba.
+
+- Pruebas: 450 de pantalla y 859 del motor, tipos en 0. En navegador, sobre la copia que se publica: la cuenta completa, sentarse, pedir entre dos teléfonos, letra al doble, contraste y teclado en los cuatro diseños, y 24 aperturas seguidas del punto de venta.
+- **Falta:** un teléfono de verdad, Safari y otros navegadores. **En la muestra, el teléfono sólo se conecta con el punto de venta abierto en el mismo aparato;** entre aparatos llega con el servidor. La calificación se guarda, pero todavía no hay dónde leerla.
+
 ## 23 de diciembre de 2026 · Servidor: monto fijo de cada caja, IVA por cuenta y quién cobró
 
 **Sigue apagado.** Nada se aplicó en la nube: las migraciones 505 a 508 sólo agregan columnas.

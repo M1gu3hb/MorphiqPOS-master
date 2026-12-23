@@ -1,0 +1,84 @@
+/* ── Tallas ───────────────────────────────────────────────────────────── */
+@container portal (width < 350px) {
+  .p-tira button,
+  .p-vista h2 {
+    font-size: calc(2.625rem * var(--p-titulo-escala, 1));
+  }
+  .p-grande h3 {
+    font-size: calc(1.75rem * var(--p-titulo-escala, 1));
+  }
+  .p-hoja h2 {
+    font-size: calc(2rem * var(--p-titulo-escala, 1));
+  }
+  .p-toca {
+    width: 60px;
+  }
+  .p-muelle {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .p-pedido {
+    gap: 9px;
+    padding: 0 10px;
+  }
+  .p-pedido .p-mesa {
+    width: 46px;
+  }
+  .p-plato {
+    width: 32px;
+  }
+  .p-largo {
+    display: none;
+  }
+  .p-seg button {
+    min-width: 45px;
+    padding: 0 3px;
+    font-size: 0.875rem;
+  }
+  .p-valora h2,
+  .p-parado h1 {
+    font-size: calc(2.25rem * var(--p-titulo-escala, 1));
+  }
+  .p-vista-pie {
+    gap: 12px;
+  }
+}
+/* En una pantalla ancha (alguien pasó la liga) la carta no se estira: se queda del ancho de un teléfono grande. */
+@container portal (width > 560px) {
+  .p-rollo,
+  .p-tope,
+  .p-muelle,
+  .p-hoja-caja,
+  .p-vista {
+    right: calc(50cqw - 260px);
+    left: calc(50cqw - 260px);
+  }
+}
+
+/* Versión ligera: sin sombras largas ni fundidos entre secciones; y en «calma» nada se desplaza. */
+[data-version='ligera'] .p :is(.p-grande, .p-pedido, .p-toca, .p-tabla) {
+  box-shadow: inset 0 0 0 1px var(--a-filo), 0 1px 2px rgb(var(--a-sombra) / 0.14);
+}
+:is([data-movimiento='calma'], [data-version='ligera']) .p-capa[data-capa] ~ .p-capa[data-capa] {
+  top: 0;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+[data-movimiento='calma'] .p :is(*, ::before, ::after) {
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+}
+[data-movimiento='calma'] :is(.p-mesa[data-llama] .p-mesa-onda, .p-toca[data-llama]::after) {
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: reduce) {
+  .p :is(*, ::before, ::after) {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+  :is(.p-mesa[data-llama] .p-mesa-onda, .p-toca[data-llama]::after) {
+    opacity: 0.85;
+  }
+}
