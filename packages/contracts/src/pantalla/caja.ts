@@ -1,3 +1,4 @@
+import type { ReglasDeCaja } from './cajas-del-negocio.ts';
 import type { FormaDePago } from './cuenta.ts';
 
 /** La caja y su corte, como los ve quien cobra. Los importes, en centavos. */
@@ -86,7 +87,31 @@ export interface CorteEnPantalla {
     readonly devueltoCentavos: number;
   }[];
   readonly ventaCentavos: number;
+  /**
+   * El IVA que va dentro de la venta, por tasa y de mayor a menor. Hay más de una si el negocio lo cambió con
+   * cuentas abiertas.
+   */
+  readonly iva: readonly {
+    readonly puntosBase: number;
+    /** Lo vendido con esa tasa, con su IVA. */
+    readonly ventaCentavos: number;
+    readonly impuestosCentavos: number;
+  }[];
   readonly propinaCentavos: number;
+  /**
+   * Lo que cobró cada quien, para cuadrar el dinero; ya sin lo devuelto y primero quien cobró más. Sumado, da
+   * la venta y la propina de arriba. Va en negativo si aquí sólo se devolvió lo que cobró en otra caja.
+   */
+  readonly personas: readonly {
+    /** Nulo, como su nombre, en lo muy viejo: no se sabe quién lo cobró. */
+    readonly empleoId: string | null;
+    readonly nombre: string | null;
+    /** En cuántas cuentas cobró, enteras o una parte. */
+    readonly cuentas: number;
+    readonly ventaCentavos: number;
+    /** La que pasó por sus manos. No es la que le toca: ésa es de quien atiende la mesa. */
+    readonly propinaCobradaCentavos: number;
+  }[];
   readonly cuentasCobradas: number;
   readonly cuentasCanceladas: number;
   /** De dónde sale lo que debería haber: `fondo`, `ventas`, `propinas`, `devoluciones` y cada movimiento. */
@@ -156,7 +181,7 @@ export interface CajasEnPantalla {
     /** El mismo que en `libres`. Nulo en las muy viejas. */
     readonly lugar: number | null;
     readonly nombre: string;
-    /** El que le puso el negocio. Nulo si no le ha puesto: entonces sale de su `lugar`. */
+    /** Uno de `COLORES_DE_CAJA`, `#2f7d74`. Nulo si no le han puesto: entonces sale de su `lugar`. */
     readonly color: string | null;
     readonly abrio: string | null;
     readonly abiertaEn: string;
@@ -175,13 +200,17 @@ export interface CajasEnPantalla {
     /** Desde 1, y siempre el mismo para la misma caja. */
     readonly lugar: number;
     readonly nombre: string;
-    /** El que le puso el negocio. Nulo si no le ha puesto: entonces sale de su `lugar`. */
+    /** Uno de `COLORES_DE_CAJA`, `#2f7d74`. Nulo si no le han puesto: entonces sale de su `lugar`. */
     readonly color: string | null;
     /** Lo que dejó su último corte. Nulo si es la primera vez, o si a quien pregunta no le toca verlo. */
     readonly dejadoCentavos: number | null;
+    /** Con cuánto abre: lo suyo o, si no tiene, lo de todas. Nulo si no hay nada fijado. */
+    readonly abreConCentavos: number | null;
   }[];
   /** Con cuánto abren siempre las cajas del negocio. Nulo si no lo ha fijado. */
   readonly fondoFijoCentavos: number | null;
+  /** Lo que se decidió sobre retiros y corte. Nulo para quien sólo atiende mesas. */
+  readonly reglas: ReglasDeCaja | null;
   /** El último corte de este aparato: lo que dejó y cómo reabrirlo. */
   readonly ultimoCorte: {
     readonly cajaId: string;
@@ -197,6 +226,8 @@ export interface CajaAbierta {
   /** Lo que dejó su último corte, o nulo si es la primera vez. */
   readonly esperadoCentavos: number | null;
   readonly diferenciaCentavos: number;
+  /** Lo que tenía fijado esa caja, aunque se haya abierto con otra cantidad. Nulo si nada. */
+  readonly fondoFijoCentavos: number | null;
 }
 
 export interface CajaCerrada {
@@ -204,3 +235,13 @@ export interface CajaCerrada {
   /** Quedan cuentas sin cobrar para otra caja, dicho para leerse. */
   readonly aviso: string | null;
 }
+
+/** La moneda más chica que se cuenta en un corte. */
+export const MONEDA_MAS_CHICA_CENTAVOS = 50;
+
+/**
+ * Si el corte cuadra: lo que falta o sobra no llega a una moneda, así que contando no se puede corregir. La
+ * diferencia exacta se guarda igual.
+ */
+export const cuadra = (diferenciaCentavos: number | bigint): boolean =>
+  diferenciaCentavos > -MONEDA_MAS_CHICA_CENTAVOS && diferenciaCentavos < MONEDA_MAS_CHICA_CENTAVOS;

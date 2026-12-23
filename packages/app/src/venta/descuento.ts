@@ -4,6 +4,7 @@ import { cuentaAbierta } from '@morphiqpos/domain/cocina';
 import { evaluarDescuento, puedeAutorizar } from '@morphiqpos/domain/venta';
 import { z } from 'zod';
 
+import type { Ajustes } from '../ajustes.ts';
 import { definirComando } from '../definicion.ts';
 import { TOPE_CENTAVOS, id, motivoEntrada } from '../entradas.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
@@ -16,8 +17,13 @@ import { cambioEnLaCuenta } from './ver-cuenta.ts';
 const CIEN_POR_CIENTO = 10_000;
 
 /** Quién responde por un descuento: quien lo pide, si le alcanza su tope, o quien pone su PIN y lo cubre. */
-async function quienResponde(ctx: Contexto, montoCentavos: bigint, base: bigint): Promise<string> {
-  const tope = await topesDelNegocio(ctx.tx, ctx.ambito.organizacionId);
+async function quienResponde(
+  ctx: Contexto,
+  { venta }: Ajustes,
+  montoCentavos: bigint,
+  base: bigint,
+): Promise<string> {
+  const tope = await topesDelNegocio(ctx.tx, ctx.ambito.organizacionId, venta);
   const { veredicto } = evaluarDescuento({
     baseCentavos: base,
     descuentoCentavos: montoCentavos,
@@ -58,6 +64,9 @@ export const descontar = definirComando({
     if (!cuentaAbierta(cuenta.estado)) {
       throw new ErrorDominio(CODIGOS_ERROR.ORDEN_NO_EDITABLE, 'Esa cuenta ya se cobró o se canceló.');
     }
+    if (descuento !== null && !ajustes.venta.descuentosActivos) {
+      throw new ErrorDominio(CODIGOS_ERROR.DESCUENTOS_APAGADOS, 'Este negocio no hace descuentos.');
+    }
     const nuevo = descuento === null ? null : { ...descuento, valor: BigInt(descuento.valor) };
     const renglones = await repoRenglones.leerRenglones(ctx.tx, ctx.ambito.organizacionId, cuentaId);
     const { base } = loQueSuma(renglones.filter((renglon) => !renglon.anulada));
@@ -69,7 +78,7 @@ export const descontar = definirComando({
       nuevo && {
         ...nuevo,
         pideId: ctx.ambito.empleoId,
-        autorizaId: await quienResponde(ctx, montoCentavos, base),
+        autorizaId: await quienResponde(ctx, ajustes, montoCentavos, base),
       },
     );
     ctx.auditar({

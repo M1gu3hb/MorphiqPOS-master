@@ -44,6 +44,7 @@ export {
   QUIENES_PAGAN,
   type AccionDeCaja,
   type QuienPaga,
+  type ReglasDeSalida,
 } from './quien-puede.ts';
 export {
   cambiosDelCorte,

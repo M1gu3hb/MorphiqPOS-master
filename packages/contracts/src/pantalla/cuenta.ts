@@ -1,3 +1,5 @@
+import type { DatosParaLlevar } from './para-llevar.ts';
+
 /** La cuenta de una mesa, como la ve quien la atiende y quien la cobra. Los importes, en centavos. */
 
 /** `pendiente`: por empezar. `entregado`: servido. */
@@ -49,6 +51,8 @@ export interface CuentaEnPantalla {
   readonly mesaId: string | null;
   /** Los números de sus mesas. Vacío si ya se cobró. */
   readonly mesas: readonly number[];
+  /** Nulo si es de una mesa. */
+  readonly paraLlevar: DatosParaLlevar | null;
   readonly personas: number;
   readonly nombre: string | null;
   readonly atiende: string | null;
@@ -70,6 +74,12 @@ export interface CuentaEnPantalla {
   readonly impuestosCentavos: number;
   /** `true`: el IVA ya va dentro del precio y sólo se informa. */
   readonly impuestoIncluido: boolean;
+  /** Con el que se abrió la cuenta, aunque el negocio ya tenga otro. */
+  readonly iva: {
+    /** 1600 es 16 %. Nulo si no se sabe con cuál se cobró: se dice sólo «IVA». */
+    readonly puntosBase: number | null;
+    readonly incluido: boolean;
+  };
   readonly totalCentavos: number;
   /** Cuántas veces se llevó a la mesa. */
   readonly vecesImpresa: number;
@@ -96,6 +106,8 @@ export interface PagoEnPantalla {
   readonly propinaCentavos: number;
   readonly recibidoCentavos: number | null;
   readonly cambioCentavos: number;
+  /** Quién lo cobró. En una cuenta dividida puede ser otra persona en cada parte. Nulo si no se sabe. */
+  readonly cobro: string | null;
   readonly cobradoEn: string;
   readonly devuelto: boolean;
 }

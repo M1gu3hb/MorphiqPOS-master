@@ -168,15 +168,13 @@ describe('cobrar', () => {
     }
   });
 
-  it('sólo la caja y gerencia; una cuenta o una caja de otra sucursal no existen', async () => {
+  it('la cocina no cobra; una cuenta o una caja de otra sucursal no existen', async () => {
     const { cajaId } = await abrir();
     const { id: cuentaId } = await atender(s, 1, [['Sopa']]);
     const entrada = { cuentaId, totalCentavos: 9_633, pagos: [efectivo(9_633)] };
-    for (const quien of ['Mesera', 'Cocinero'] as const) {
-      expect(await s.como(quien).intenta(cobrar, entrada)).toMatchObject({
-        error: { codigo: 'SIN_PERMISO' },
-      });
-    }
+    expect(await s.como('Cocinero').intenta(cobrar, entrada)).toMatchObject({
+      error: { codigo: 'SIN_PERMISO' },
+    });
     await obtenerDb()
       .updateTable('sesiones_caja')
       .set({ sucursal_id: s.ajena.sucursalId })
@@ -213,6 +211,38 @@ describe('cobrar', () => {
     expect(await sinAparato.intenta(cobrar, entrada)).toMatchObject(regla('CAJA_SIN_ELEGIR'));
     await sinAparato.hace(cobrar, { ...entrada, cajaId });
     expect((await pagosDe(cuentaId)).map((p) => p.sesion_caja_id)).toEqual([cajaId]);
+  });
+
+  it('el mesero cobra a su nombre, y su dinero entra a la caja abierta; sin caja, no cobra', async () => {
+    // La mesa es de la Mesera: cobra quien cobra, no quien atiende.
+    const mesero = s.como('Otro mesero', { aparato: 'piso' });
+    const { id: cuentaId } = await atender(s, 1, [['Sopa']]);
+    const entrada = {
+      cuentaId,
+      totalCentavos: 9_633,
+      pagos: [efectivo(5_000), tarjeta(4_633, { propinaCentavos: 1_000 })],
+    };
+    expect(await mesero.intenta(cobrar, entrada)).toMatchObject(regla('CAJA_CERRADA'));
+    expect(await pagosDe(cuentaId)).toEqual([]);
+
+    const { cajaId } = await abrir(100_000);
+    await mesero.hace(cobrar, entrada);
+    const cuenta = await obtenerDb()
+      .selectFrom('ordenes')
+      .select(['empleado_cobra_id as cobra', 'sesion_caja_id as caja'])
+      .where('id', '=', cuentaId)
+      .executeTakeFirstOrThrow();
+    expect(cuenta).toEqual({ cobra: s.empleo('Otro mesero'), caja: cajaId });
+    expect((await pagosDe(cuentaId)).map((p) => p.sesion_caja_id)).toEqual([cajaId, cajaId]);
+    // Lo ve la caja en su turno: el efectivo está en su cajón.
+    expect(await enCajon()).toBe(105_000);
+    const { payload } = await obtenerDb()
+      .selectFrom('auditoria')
+      .select('payload')
+      .where('entidad_id', '=', cuentaId)
+      .where('accion', '=', 'cuenta.cobrar')
+      .executeTakeFirstOrThrow();
+    expect(payload).toMatchObject({ empleoId: s.empleo('Otro mesero'), cajaId });
   });
 
   it('con algo sin mandar no se cobra', async () => {
@@ -445,6 +475,21 @@ describe('dividir', () => {
     });
     // La cuenta cambió: aquella división ya no vale.
     expect(cuenta.partes).toEqual([]);
+  });
+
+  it('a quien no le tocó nada le salen $0, también con centavos nones y con descuento', async () => {
+    const { id: cuentaId, renglones } = await atender(s, 1, [['Tacos'], ['Sopa', 2]]);
+    const reparto = renglones.map(({ id: lineaId, cantidad: piezas }, i) => ({ lineaId, persona: i + 1, piezas }));
+    const partes = async () =>
+      (await s.como('Mesera').hace(dividirCuenta, { cuentaId, personas: 3, reparto })).partes.map(
+        (parte) => parte.totalCentavos,
+      );
+    expect(await partes()).toEqual([17_201, 19_266, 0]);
+    const descuento = { tipo: 'monto' as const, valor: 1_000, motivo: 'Cliente frecuente' };
+    await s.como('Mesera', { autoriza: 'Gerente' }).hace(descontar, { cuentaId, descuento });
+    const conDescuento = await partes();
+    expect(conDescuento[2]).toBe(0);
+    expect(conDescuento.reduce((a, b) => a + b, 0)).toBe(35_467);
   });
 });
 

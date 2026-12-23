@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { crearComando, type PeticionComando } from './comando.ts';
 import { definirComando, type ContextoComando } from './definicion.ts';
+import { Cruce } from './fallos.ts';
 import { ambitoDeCajero, BaseFalsa, type TxFalsa } from './pruebas/dobles.ts';
 
 const ORDEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -161,13 +162,34 @@ describe('dos a la vez', () => {
     },
   );
 
-  it('se rinde al tercer intento, y otro error no se repite', async () => {
+  it('al tercer intento dice que alguien más lo estaba cambiando; otro error no se repite', async () => {
     const consola = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     base.erroresAlEmpezar = [conCodigo('40P01'), conCodigo('40P01'), conCodigo('40P01')];
-    expect(codigoDe(await correr())).toBe('ERROR_INTERNO');
+    expect(await correr()).toMatchObject({
+      ok: false,
+      error: {
+        codigo: 'CONFLICTO_ESTADO',
+        mensaje: 'Alguien más estaba cambiando lo mismo. Vuelve a intentarlo.',
+      },
+    });
+    expect(base.auditoria.map((fila) => fila.payload['resultado'])).toEqual(['conflicto']);
     base.erroresAlEmpezar = [conCodigo('23505')];
     expect(codigoDe(await correr())).toBe('ERROR_INTERNO');
     expect(base.transacciones).toBe(4);
+    consola.mockRestore();
+  });
+
+  it('si lo que se cruzó fue una mesa, lo dice; y con la misma clave se puede repetir', async () => {
+    const consola = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const bueno = cuerpo;
+    cuerpo = () => Promise.reject(new Cruce('Alguien más movió esa mesa. Vuelve a intentarlo.'));
+    expect(await correr()).toMatchObject({
+      error: { codigo: 'CONFLICTO_ESTADO', mensaje: 'Alguien más movió esa mesa. Vuelve a intentarlo.' },
+    });
+    expect(corridas).toHaveLength(3);
+    expect(base.confirmadas).toBe(0);
+    cuerpo = bueno;
+    expect(await correr()).toMatchObject({ ok: true, reintento: false });
     consola.mockRestore();
   });
 });

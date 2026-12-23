@@ -548,6 +548,11 @@ export interface PagoDeCaja {
   readonly metodo: FormaDePago;
   readonly montoCentavos: bigint;
   readonly propinaCentavos: bigint;
+  /** El IVA de su cuenta, en puntos base. Nulo si no lo trae. */
+  readonly ivaBp: number | null;
+  /** Quién lo cobró: lo dice el pago y, si no, su cuenta. */
+  readonly cobraId: string | null;
+  readonly cobra: string | null;
 }
 
 /** Las que entran al corte. El crédito y los puntos del motor viejo no mueven dinero de la caja. */
@@ -560,11 +565,14 @@ export async function cobrosDe(
   cajaId: string,
 ): Promise<readonly PagoDeCaja[]> {
   const { rows } = await sql<PagoDeCaja>`
-    select orden_id as "ordenId", metodo, monto_centavos as "montoCentavos",
-           propina_centavos as "propinaCentavos"
-      from pagos
-     where organizacion_id = ${organizacionId} and sesion_caja_id = ${cajaId}
-       and estado = 'confirmado' and metodo = any(${FORMAS}::text[])
+    select p.orden_id as "ordenId", p.metodo, p.monto_centavos as "montoCentavos",
+           p.propina_centavos as "propinaCentavos", o.iva_bp as "ivaBp",
+           e.id as "cobraId", n.nombre as cobra
+      from pagos p join ordenes o on o.id = p.orden_id
+      left join empleos e on e.id = coalesce(p.empleado_cobra_id, o.empleado_cobra_id)
+      left join personas n on n.id = e.persona_id
+     where p.organizacion_id = ${organizacionId} and p.sesion_caja_id = ${cajaId}
+       and p.estado = 'confirmado' and p.metodo = any(${FORMAS}::text[])
   `.execute(tx);
   return rows;
 }
@@ -576,11 +584,15 @@ export async function devolucionesDe(
   cajaId: string,
 ): Promise<readonly PagoDeCaja[]> {
   const { rows } = await sql<PagoDeCaja>`
-    select orden_id as "ordenId", metodo, monto_centavos - propina_centavos as "montoCentavos",
-           propina_centavos as "propinaCentavos"
-      from devoluciones
-     where organizacion_id = ${organizacionId} and sesion_caja_id = ${cajaId}
-       and metodo = any(${FORMAS}::text[])
+    select d.orden_id as "ordenId", d.metodo, d.monto_centavos - d.propina_centavos as "montoCentavos",
+           d.propina_centavos as "propinaCentavos", o.iva_bp as "ivaBp",
+           e.id as "cobraId", n.nombre as cobra
+      from devoluciones d join ordenes o on o.id = d.orden_id
+      left join pagos p on p.id = d.pago_id
+      left join empleos e on e.id = coalesce(p.empleado_cobra_id, o.empleado_cobra_id)
+      left join personas n on n.id = e.persona_id
+     where d.organizacion_id = ${organizacionId} and d.sesion_caja_id = ${cajaId}
+       and d.metodo = any(${FORMAS}::text[])
   `.execute(tx);
   return rows;
 }
@@ -627,21 +639,28 @@ export async function cuentasCobradasEn(
   return rows;
 }
 
-/** Las cuentas de una sucursal que tienen algo por cobrar, con el número de su mesa. */
+/** Las cuentas de una sucursal que tienen algo por cobrar: el número de su mesa, o el de su pedido. */
 export async function cuentasSinCobrar(
   tx: Transaccion,
   organizacionId: string,
   sucursalId: string,
-): Promise<readonly number[]> {
-  const { rows } = await sql<{ numero: number }>`
-    select m.numero from mesas m
+): Promise<{ readonly mesas: readonly number[]; readonly paraLlevar: readonly number[] }> {
+  const { rows } = await sql<{ numero: number; esMesa: boolean }>`
+    select m.numero, true as "esMesa" from mesas m
      where m.organizacion_id = ${organizacionId} and m.sucursal_id = ${sucursalId}
        and m.orden_activa_id is not null
        and exists (select 1 from orden_lineas l
                     where l.orden_id = m.orden_activa_id and l.anulada_en is null)
-     order by m.numero
+    union all
+    select o.numero_pedido, false from ordenes o
+     where o.organizacion_id = ${organizacionId} and o.sucursal_id = ${sucursalId}
+       and o.canal = 'llevar' and o.mesa_id is null and o.numero_pedido is not null
+       and o.estado in ('confirmada', 'en_preparacion', 'lista', 'cuenta_solicitada', 'parcialmente_pagada')
+       and exists (select 1 from orden_lineas l where l.orden_id = o.id and l.anulada_en is null)
+     order by 1
   `.execute(tx);
-  return rows.map(({ numero }) => numero);
+  const numeros = (deMesa: boolean) => rows.filter((r) => r.esMesa === deMesa).map((r) => r.numero);
+  return { mesas: numeros(true), paraLlevar: numeros(false) };
 }
 
 export interface CanceladoSinCobrar {

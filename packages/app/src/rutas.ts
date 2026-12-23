@@ -9,6 +9,7 @@ import {
 } from './caja/cajas-del-negocio.ts';
 import { cerrarCaja, reabrirCaja } from './caja/cerrar.ts';
 import { deshacerMovimiento, moverCaja } from './caja/mover.ts';
+import { fijarReglas } from './caja/reglas.ts';
 import { devolverCaja, traerCaja } from './caja/traer.ts';
 import { verCaja } from './caja/ver.ts';
 import { moverPlatillos, regresarPlatillos } from './cocina/mover.ts';
@@ -35,7 +36,11 @@ import { cancelarRenglon } from './orden/cancelar.ts';
 import { enviarACocina } from './orden/enviar.ts';
 import { guardarRenglones } from './orden/guardar.ts';
 import { verCarta } from './orden/ver-carta.ts';
+import { entregarParaLlevar } from './para-llevar/entregar.ts';
+import { abrirParaLlevar, cambiarParaLlevar, descartarParaLlevar } from './para-llevar/tomar.ts';
+import { verParaLlevar } from './para-llevar/ver.ts';
 import { verSalon } from './salon/ver-salon.ts';
+import { fijarAjustesDeVenta, verAjustesDeVenta } from './venta/ajustes-de-venta.ts';
 import { cancelarCobro } from './venta/cancelar-cobro.ts';
 import { cobrar } from './venta/cobrar.ts';
 import { ponerCortesia } from './venta/cortesia.ts';
@@ -77,11 +82,20 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'pedir-cuenta': rutaDeComando(pedirCuenta),
   'llevar-cuenta': rutaDeComando(llevarCuenta),
 
+  'para-llevar': rutaDeComando(verParaLlevar),
+  'abrir-para-llevar': rutaDeComando(abrirParaLlevar),
+  'cambiar-para-llevar': rutaDeComando(cambiarParaLlevar),
+  'descartar-para-llevar': rutaDeComando(descartarParaLlevar),
+  'entregar-para-llevar': rutaDeComando(entregarParaLlevar),
+
   descuento: rutaDeComando(descontar),
   cortesia: rutaDeComando(ponerCortesia),
   'dividir-cuenta': rutaDeComando(dividirCuenta),
   cobrar: rutaDeComando(cobrar),
   'cancelar-cobro': rutaDeComando(cancelarCobro),
+
+  'ajustes-de-venta': rutaDeComando(verAjustesDeVenta),
+  'fijar-ajustes-de-venta': rutaDeComando(fijarAjustesDeVenta),
 
   caja: rutaDeComando(verCaja),
   'abrir-caja': rutaDeComando(abrirCaja),
@@ -98,6 +112,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'ordenar-cajas': rutaDeComando(ordenarCajas),
   'quitar-caja': rutaDeComando(quitarCaja),
   'fijar-fondo': rutaDeComando(fijarFondo),
+  'fijar-reglas-de-caja': rutaDeComando(fijarReglas),
 
   cocina: rutaDeComando(verCocina),
   'mover-platillos': rutaDeComando(moverPlatillos),

@@ -1,17 +1,20 @@
-import { CODIGOS_ERROR, ErrorDominio, type CobroHecho } from '@morphiqpos/contracts';
+import { CODIGOS_ERROR, ErrorDominio, type CobroHecho, type FormaDePago } from '@morphiqpos/contracts';
 import { repoCobros, repoCocina, repoCuentas, repoRenglones } from '@morphiqpos/data';
 import { exigirCajaDeHoy } from '@morphiqpos/domain/caja';
 import { cuentaAbierta, estadoAlCobrar } from '@morphiqpos/domain/cocina';
 import { exigirTotalVigente, repartirPagos } from '@morphiqpos/domain/venta';
 import { z } from 'zod';
 
+import type { Ajustes } from '../ajustes.ts';
 import { apartarCaja, comoCajaDelTurno, exigirCaja } from '../caja/elegir.ts';
 import { ponerAlDia } from '../cocina/al-dia.ts';
 import { definirComando } from '../definicion.ts';
 import { aNumero, centavosEntrada, id } from '../entradas.ts';
+import { elNegocioNo } from '../fallos.ts';
 import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
-import { DE_LA_CAJA } from '../mesas/roles.ts';
+import { DE_LA_CAJA, DEL_PISO } from '../mesas/roles.ts';
 import { vaciarMesas } from '../mesas/soltar.ts';
+import { mandarLoNuevo } from '../orden/enviar.ts';
 import { exigirCuentaCobrable } from './pedir-cuenta.ts';
 import { cuentaEnPantalla } from './ver-cuenta.ts';
 
@@ -33,6 +36,22 @@ function parteACobrar(
   );
 }
 
+/** Que el negocio deje cobrar así: a ese puesto, con eso y con propina. */
+function exigirComoSeCobra(
+  { venta }: Ajustes,
+  rol: string,
+  pagos: readonly { readonly metodo: FormaDePago; readonly propinaCentavos?: number | undefined }[],
+): void {
+  if (venta.cobran === 'caja' && !DE_LA_CAJA.some((uno) => uno === rol)) {
+    throw elNegocioNo('Aquí sólo cobra la caja.');
+  }
+  const apagada = pagos.find(({ metodo }) => !venta.formasDePago.includes(metodo));
+  if (apagada !== undefined) throw elNegocioNo(`Este negocio no cobra con ${apagada.metodo}.`);
+  if (!venta.propina.activa && pagos.some(({ propinaCentavos = 0 }) => propinaCentavos > 0)) {
+    throw new ErrorDominio(CODIGOS_ERROR.PROPINA_NO_PERMITIDA, 'En este negocio no se cobra propina.');
+  }
+}
+
 const pago = z.strictObject({
   metodo: z.enum(['efectivo', 'tarjeta', 'transferencia']),
   /** De la cuenta, sin la propina. */
@@ -43,12 +62,15 @@ const pago = z.strictObject({
   referencia: z.string().trim().min(1).max(80).optional(),
 });
 
-/** Cobra una cuenta o una de sus partes. Con todo pagado, la mesa queda por limpiar. */
+/**
+ * Cobra una cuenta o una de sus partes. Con todo pagado, la mesa queda por limpiar. El mesero también cobra,
+ * a su nombre, si el negocio no lo dejó sólo en la caja.
+ */
 export const cobrar = definirComando({
   nombre: 'cuenta.cobrar',
   entidad: 'orden',
   escribe: true,
-  roles: DE_LA_CAJA,
+  roles: DEL_PISO,
   pideGerencia: true,
   sucursal: { cuentaId: 'ordenes', cajaId: 'sesiones_caja' },
   entrada: z.object({
@@ -62,12 +84,16 @@ export const cobrar = definirComando({
   }),
   ejecutar: async (ctx: Contexto, entrada): Promise<CobroHecho> => {
     const { tx, ambito, ahora } = ctx;
-    const { organizacionId, empleoId } = ambito;
+    const { organizacionId, empleoId, rol } = ambito;
     const { cuentaId } = entrada;
-    const { cuenta, mesas, ajustes } = await apartarCuenta(ctx, cuentaId);
+    const apartadaLaCuenta = await apartarCuenta(ctx, cuentaId);
+    const { cuenta, mesas, ajustes } = apartadaLaCuenta;
+    exigirComoSeCobra(ajustes, rol, entrada.pagos);
     if (!cuentaAbierta(cuenta.estado) && cuenta.estado !== 'parcialmente_pagada') {
       throw new ErrorDominio(CODIGOS_ERROR.ORDEN_NO_EDITABLE, 'Esa cuenta ya se cobró o se canceló.');
     }
+    // Quien paga antes de llevárselo: o hay cobro y sale a cocina, o ninguna de las dos.
+    if (cuenta.paraLlevar) await mandarLoNuevo(ctx, apartadaLaCuenta);
     exigirCuentaCobrable(await repoRenglones.leerRenglones(tx, organizacionId, cuentaId));
     const partes = await repoCuentas.leerPartes(tx, organizacionId, cuentaId);
     const parte = parteACobrar(partes, entrada.parte);
@@ -91,7 +117,14 @@ export const cobrar = definirComando({
     await ctx.paso('guardar_pagos', () =>
       repoCobros.guardarPagos(
         tx,
-        { organizacionId, cuentaId, cajaId: caja.id, parte: parte?.indice ?? null, ahora },
+        {
+          organizacionId,
+          cuentaId,
+          cajaId: caja.id,
+          parte: parte?.indice ?? null,
+          cobraId: empleoId,
+          ahora,
+        },
         pagos,
       ),
     );
@@ -102,7 +135,8 @@ export const cobrar = definirComando({
     let folio = cuenta.folio;
     if (terminada) {
       folio = await tomarFolio();
-      await servirLoListo(ctx, cuentaId);
+      // Lo de para llevar espera listo a que se lo den a su dueño.
+      if (!cuenta.paraLlevar) await servirLoListo(ctx, cuentaId);
       await repoCobros.cerrarCobrada(tx, {
         organizacionId,
         cuentaId,

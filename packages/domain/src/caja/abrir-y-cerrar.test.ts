@@ -79,26 +79,36 @@ describe('revisarCuentasAlCerrar', () => {
   const sola = { otrasAbiertas: 0, esDeOtroDia: false };
 
   it('sin cuentas por cobrar cierra sin avisos', () => {
-    expect(revisarCuentasAlCerrar({ cuentas: 0, mesas: [] }, sola)).toBeNull();
+    expect(revisarCuentasAlCerrar({ mesas: [], paraLlevar: [] }, sola)).toBeNull();
   });
 
   it('la última caja no cierra, y dice qué mesas faltan', () => {
-    const cerrar = (mesas: number[]) => () => revisarCuentasAlCerrar({ cuentas: 3, mesas }, sola);
+    const cerrar = (mesas: number[]) => () => revisarCuentasAlCerrar({ mesas, paraLlevar: [] }, sola);
     expect(cerrar([3])).toThrow(falla('TRANSICION_INVALIDA'));
     expect(cerrar([3])).toThrow(/en la mesa 3:/);
     expect(cerrar([1, 2])).toThrow(/en las mesas 1 y 2:/);
     expect(cerrar([1, 2, 5])).toThrow(/en las mesas 1, 2 y 5:/);
-    expect(cerrar([])).toThrow(/^Quedan cuentas sin cobrar: cóbralas/);
+  });
+
+  it('dice también los que son para llevar', () => {
+    const cerrar = (mesas: number[], paraLlevar: number[]) => () =>
+      revisarCuentasAlCerrar({ mesas, paraLlevar }, sola);
+    expect(cerrar([3], [5])).toThrow(/ en la mesa 3 y el para llevar 5: cóbralas/);
+    expect(cerrar([], [5])).toThrow(/ en el para llevar 5:/);
+    expect(cerrar([1, 2], [4, 5, 6])).toThrow(/ en las mesas 1 y 2 y los para llevar 4, 5 y 6:/);
+    expect(revisarCuentasAlCerrar({ mesas: [], paraLlevar: [5] }, { ...sola, otrasAbiertas: 1 })).toBe(
+      'Quedan cuentas sin cobrar en el para llevar 5: las cobrará la otra caja abierta.',
+    );
   });
 
   it('con otra caja abierta, cierra y avisa quién las cobra', () => {
-    expect(revisarCuentasAlCerrar({ cuentas: 1, mesas: [3] }, { otrasAbiertas: 1, esDeOtroDia: false })).toBe(
+    expect(revisarCuentasAlCerrar({ mesas: [3], paraLlevar: [] }, { ...sola, otrasAbiertas: 1 })).toBe(
       'Quedan cuentas sin cobrar en la mesa 3: las cobrará la otra caja abierta.',
     );
   });
 
   it('la de otro día siempre puede cerrar: ya no cobra, y si tampoco cerrara no habría salida', () => {
-    expect(revisarCuentasAlCerrar({ cuentas: 1, mesas: [3] }, { otrasAbiertas: 0, esDeOtroDia: true })).toBe(
+    expect(revisarCuentasAlCerrar({ mesas: [3], paraLlevar: [] }, { ...sola, esDeOtroDia: true })).toBe(
       'Quedan cuentas sin cobrar en la mesa 3: las cobrará la caja de hoy.',
     );
   });

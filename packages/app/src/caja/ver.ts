@@ -1,4 +1,4 @@
-import { CODIGOS_ERROR, ErrorDominio, type CajasEnPantalla } from '@morphiqpos/contracts';
+import { CODIGOS_ERROR, colorDeCaja, ErrorDominio, type CajasEnPantalla } from '@morphiqpos/contracts';
 import { repoCajas } from '@morphiqpos/data';
 import { folioVisible } from '@morphiqpos/domain/venta';
 import { z } from 'zod';
@@ -25,10 +25,11 @@ export async function cajasEnPantalla(ctx: Contexto, cajaId?: string): Promise<C
   const fondoFijoCentavos = ajustes.fondoFijo === null ? null : aNumero(ajustes.fondoFijo);
   const abiertas = await repoCajas.cajasAbiertas(tx, organizacionId, sucursalId);
   const libres = (await repoCajas.cajasLibres(tx, organizacionId, sucursalId)).map(
-    ({ lugar, nombre, color, dejadoCentavos }) => ({
+    ({ lugar, nombre, color, dejadoCentavos, fondoFijoCentavos: suyo }) => ({
       lugar,
       nombre,
-      color,
+      color: colorDeCaja(color),
+      abreConCentavos: suyo === null ? fondoFijoCentavos : aNumero(suyo),
       dejadoCentavos: veImportes && dejadoCentavos !== null ? aNumero(dejadoCentavos) : null,
     }),
   );
@@ -36,7 +37,7 @@ export async function cajasEnPantalla(ctx: Contexto, cajaId?: string): Promise<C
     id: caja.id,
     lugar: caja.lugar,
     nombre: caja.nombre,
-    color: caja.color,
+    color: colorDeCaja(caja.color),
     abrio: caja.abrio,
     abiertaEn: caja.abiertaEn.toISOString(),
     esDeOtroDia: esperaSuCorte(caja, ahora, ajustes),
@@ -46,7 +47,7 @@ export async function cajasEnPantalla(ctx: Contexto, cajaId?: string): Promise<C
     vieneDe: caja.vieneDe,
   }));
   if (!veImportes) {
-    return { caja: null, abiertas: lista, libres, fondoFijoCentavos, ultimoCorte: null };
+    return { caja: null, abiertas: lista, libres, fondoFijoCentavos, reglas: null, ultimoCorte: null };
   }
 
   const posibles = cajasPosibles(ctx, ajustes, abiertas);
@@ -66,6 +67,7 @@ export async function cajasEnPantalla(ctx: Contexto, cajaId?: string): Promise<C
     abiertas: lista,
     libres,
     fondoFijoCentavos,
+    reglas: ajustes.reglas,
     ultimoCorte:
       ultimo?.cierre == null
         ? null

@@ -29,12 +29,14 @@ type Descuento = repoCuentas.DescuentoDeCuenta;
 /** `nuevo`: el descuento que se acaba de autorizar para esta cuenta, o nulo para quitar el que tenía. */
 export async function recalcularCuenta(
   ctx: Contexto,
-  cuenta: Pick<repoCuentas.CuentaApartada, 'id' | 'descuento'>,
-  { impuesto }: Ajustes,
+  cuenta: Pick<repoCuentas.CuentaApartada, 'id' | 'descuento' | 'iva'>,
+  { impuestoSinAnotar, venta }: Ajustes,
   nuevo?: Descuento | null,
 ): Promise<CuentaRecalculada> {
   const { tx, ahora } = ctx;
   const { organizacionId } = ctx.ambito;
+  // Con el que se abrió. A la que no lo trae se le anota desde aquí, para que ya no brinque.
+  const impuesto = cuenta.iva ?? impuestoSinAnotar;
   const renglones = (await repoRenglones.leerRenglones(tx, organizacionId, cuenta.id)).filter(
     (renglon) => !renglon.anulada,
   );
@@ -42,7 +44,7 @@ export async function recalcularCuenta(
   const { importes, base } = loQueSuma(renglones);
   const { descuento, montoCentavos, quitado, recortado } =
     nuevo === undefined
-      ? await elQueTenia(tx, organizacionId, cuenta.descuento, base)
+      ? await elQueTenia(tx, organizacionId, cuenta.descuento, base, venta)
       : { descuento: nuevo, montoCentavos: enCentavos(nuevo, base), quitado: null, recortado: false };
   const reparto = repartirDescuento(montoCentavos, importes);
 
@@ -85,6 +87,8 @@ export async function recalcularCuenta(
       costo_total_centavos: totales.costoTotalCentavos,
       utilidad_centavos: utilidad,
       margen_bp: margen(utilidad, sinIva),
+      iva_bp: impuesto.tasaPuntosBase,
+      iva_incluido: impuesto.incluidoEnPrecio,
       ...columnasDelDescuento(descuento),
     },
     ahora,
@@ -127,6 +131,7 @@ async function elQueTenia(
   organizacionId: string,
   descuento: repoCuentas.DescuentoPuesto | null,
   base: bigint,
+  venta: Ajustes['venta'],
 ): Promise<DescuentoVigente> {
   if (descuento === null) return { descuento, montoCentavos: 0n, quitado: null, recortado: false };
   const quitarlo = (quitado: PorqueSeQuita): DescuentoVigente => ({
@@ -136,7 +141,7 @@ async function elQueTenia(
     recortado: false,
   });
   const pedido = enCentavos(descuento, base);
-  const tope = await topeDeQuien(tx, organizacionId, descuento.autorizaId);
+  const tope = await topeDeQuien(tx, organizacionId, descuento.autorizaId, venta);
   if (descuento.tipo === 'monto') {
     const quitado = porQueSeQuitaElDescuento(pedido, base, [tope]);
     return quitado === null

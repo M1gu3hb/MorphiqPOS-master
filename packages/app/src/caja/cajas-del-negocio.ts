@@ -1,5 +1,11 @@
-import { CODIGOS_ERROR, ErrorDominio, type CajasDelNegocio } from '@morphiqpos/contracts';
-import { repoCajas, repoCajasDelNegocio } from '@morphiqpos/data';
+import {
+  CODIGOS_ERROR,
+  colorDeCaja,
+  ErrorDominio,
+  nombreDelColor,
+  type CajasDelNegocio,
+} from '@morphiqpos/contracts';
+import { repoAjustes, repoCajas, repoCajasDelNegocio } from '@morphiqpos/data';
 import { z } from 'zod';
 
 import { CLAVE_FONDO_FIJO, leerAjustes } from '../ajustes.ts';
@@ -18,22 +24,34 @@ const COMUN = { entidad: 'sucursal', escribe: true, roles: DE_LA_DIRECCION } as 
 
 const lugar = z.number().int().min(1).max(LUGARES_DE_CAJA);
 const nombre = z.string().trim().min(1).max(40);
-/** El nombre de un color de la pantalla: `coral`, `verde-2`. Aquí sólo se guarda. */
-const color = z.string().regex(/^[a-z][a-z0-9-]{0,23}$/);
+/** Llega el color y se guarda su nombre. */
+const color = z.string().transform((elegido, ctx) => {
+  const suNombre = nombreDelColor(elegido);
+  if (suNombre !== null) return suNombre;
+  ctx.addIssue({ code: 'custom', message: 'Ese color no está en la lista.' });
+  return z.NEVER;
+});
+const enCentavos = (monto: bigint | null) => (monto === null ? null : aNumero(monto));
 
 async function enPantalla(ctx: Contexto, sucursalId: string): Promise<CajasDelNegocio> {
   const { tx, ambito, ahora } = ctx;
   const { organizacionId } = ambito;
   const cajas = await repoCajasDelNegocio.leerCajasDelNegocio(tx, organizacionId, sucursalId);
-  const { fondoFijo } = await leerAjustes(tx, organizacionId, ahora);
-  const puesta = (una: Caja) => ({ lugar: una.lugar, nombre: una.nombre, color: una.color });
+  const { fondoFijo, reglas } = await leerAjustes(tx, organizacionId, ahora);
+  const puesta = (una: Caja) => ({
+    lugar: una.lugar,
+    nombre: una.nombre,
+    color: colorDeCaja(una.color),
+    fondoFijoCentavos: enCentavos(una.fondoFijoCentavos),
+  });
   return {
     cajas: cajas
       .filter((una) => una.activa)
       .map((una) => ({ ...puesta(una), abierta: una.abierta })),
     quitadas: cajas.filter((una) => !una.activa && una.conocida).map(puesta),
     tope: LUGARES_DE_CAJA,
-    fondoFijoCentavos: fondoFijo === null ? null : aNumero(fondoFijo),
+    fondoFijoCentavos: enCentavos(fondoFijo),
+    reglas,
   };
 }
 
@@ -124,6 +142,8 @@ export const agregarCaja = definirComando({
         lugar: nueva.lugar,
         nombre: queda,
         color: entrada.color ?? vuelve?.color ?? null,
+        // La que vuelve abre como antes; una nueva no hereda lo de quien estuvo en su lugar.
+        fondo_fijo_centavos: vuelve?.fondoFijoCentavos ?? null,
         orden: puestas.length,
       },
     ]);
@@ -143,8 +163,14 @@ export const cambiarCaja = definirComando({
   ...COMUN,
   nombre: 'caja.cambiar',
   entrada: z
-    .object({ lugar, nombre: nombre.optional(), color: color.nullable().optional() })
-    .refine((e) => e.nombre !== undefined || e.color !== undefined, 'Di qué cambia.'),
+    .object({
+      lugar,
+      nombre: nombre.optional(),
+      color: color.nullable().optional(),
+      /** Con cuánto abre ella. Nulo: como todas. */
+      fondoFijoCentavos: centavosEntrada.nullable().optional(),
+    })
+    .refine(({ lugar: _, ...cambio }) => Object.values(cambio).some((uno) => uno !== undefined), 'Di qué cambia.'),
   ejecutar: async (ctx: Contexto, entrada): Promise<CajasDelNegocio> => {
     const { tx } = ctx;
     const { organizacionId, sucursalId, puestas } = await apartar(ctx);
@@ -153,16 +179,30 @@ export const cambiarCaja = definirComando({
     const queda = {
       nombre: entrada.nombre ?? antes.nombre,
       color: entrada.color === undefined ? antes.color : entrada.color,
+      fondoFijoCentavos:
+        entrada.fondoFijoCentavos === undefined
+          ? enCentavos(antes.fondoFijoCentavos)
+          : entrada.fondoFijoCentavos,
     };
     await repoCajasDelNegocio.guardarCajas(tx, organizacionId, sucursalId, [
-      { lugar: antes.lugar, ...queda },
+      {
+        lugar: antes.lugar,
+        nombre: queda.nombre,
+        color: queda.color,
+        fondo_fijo_centavos:
+          queda.fondoFijoCentavos === null ? null : BigInt(queda.fondoFijoCentavos),
+      },
     ]);
     await repoCajasDelNegocio.pasarNombres(tx, organizacionId, sucursalId);
     ctx.auditar({
       entidadId: sucursalId,
       payload: {
         lugar: antes.lugar,
-        antes: { nombre: antes.nombre, color: antes.color },
+        antes: {
+          nombre: antes.nombre,
+          color: antes.color,
+          fondoFijoCentavos: enCentavos(antes.fondoFijoCentavos),
+        },
         despues: queda,
       },
     });
@@ -258,11 +298,11 @@ export const fijarFondo = definirComando({
     const { tx, ambito, ahora } = ctx;
     const { organizacionId } = ambito;
     const { fondoFijo } = await leerAjustes(tx, organizacionId, ahora);
-    await repoCajasDelNegocio.guardarAjuste(tx, organizacionId, CLAVE_FONDO_FIJO, fondoFijoCentavos);
+    await repoAjustes.guardarAjustes(tx, organizacionId, { [CLAVE_FONDO_FIJO]: fondoFijoCentavos });
     ctx.auditar({
       entidadId: organizacionId,
       payload: {
-        antesCentavos: fondoFijo === null ? null : aNumero(fondoFijo),
+        antesCentavos: enCentavos(fondoFijo),
         despuesCentavos: fondoFijoCentavos,
       },
     });

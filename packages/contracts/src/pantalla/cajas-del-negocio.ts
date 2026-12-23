@@ -4,8 +4,28 @@ export interface CajaPuesta {
   /** Con él se le habla a esa caja. No cambia al reordenarlas ni al cambiarle el nombre. */
   readonly lugar: number;
   readonly nombre: string;
-  /** El nombre del color, el que le puso la pantalla. Nulo si no le han puesto. */
+  /** Uno de `COLORES_DE_CAJA`, `#2f7d74`. Nulo si no le han puesto. */
   readonly color: string | null;
+  /** Con cuánto abre ella, en centavos. Nulo: como todas. */
+  readonly fondoFijoCentavos: number | null;
+}
+
+/** Lo que se decide una vez sobre el dinero de las cajas: «Retiros y corte». */
+export interface ReglasDeCaja {
+  /** Desde cuánto pide PIN un retiro. Cero: siempre. Nulo: no se ha puesto, y no lo pide. */
+  readonly retiroCentavos: number | null;
+  /** Quién le paga a proveedores con dinero de la caja sin pedir PIN. `ambos`: la caja y el almacén. */
+  readonly pagan: 'ambos' | 'caja' | 'almacen' | 'gerencia';
+  /** Lo ya mandado a cocina: con el PIN de gerencia, o sólo gerencia desde su sesión. */
+  readonly cancela: 'pin' | 'gerencia';
+  /** Qué parte de la propina va a cocina, de 0 a 50 %. */
+  readonly cocina: number;
+  /** Lo que cobra el banco, en centésimas de punto (350 es 3.5 %), hasta 1000. Nulo si no se ha puesto. */
+  readonly comision: number | null;
+  /** En qué sale el corte. */
+  readonly sale: 'ambos' | 'papel' | 'pdf';
+  /** Si la caja ve los costos. */
+  readonly costos: boolean;
 }
 
 /** La respuesta de `cajas` y de todo lo que las cambia. */
@@ -19,6 +39,7 @@ export interface CajasDelNegocio {
   readonly quitadas: readonly CajaPuesta[];
   /** Cuántas caben en una sucursal. */
   readonly tope: number;
-  /** Con cuánto abren siempre, en centavos. Es uno para todo el negocio. Nulo si no se ha fijado. */
+  /** Con cuánto abren todas, en centavos. Es uno para todo el negocio. Nulo si no se ha fijado. */
   readonly fondoFijoCentavos: number | null;
+  readonly reglas: ReglasDeCaja;
 }

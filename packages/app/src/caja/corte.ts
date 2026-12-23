@@ -12,8 +12,10 @@ import { folioVisible } from '@morphiqpos/domain/venta';
 import type { Ajustes } from '../ajustes.ts';
 import { aNumero } from '../entradas.ts';
 import type { Contexto } from '../mesas/apartar.ts';
+import { ivaDeLaVenta } from '../venta/iva.ts';
 import { leerDevueltos } from './devueltos.ts';
 import { esperaSuCorte } from './elegir.ts';
+import { cobradoPorPersona } from './por-persona.ts';
 
 type Caja = repoCajas.CajaGuardada;
 
@@ -21,15 +23,19 @@ type Caja = repoCajas.CajaGuardada;
 const DIAS_ATRAS = 8;
 const UN_DIA_MS = 24 * 60 * 60 * 1000;
 
-/** El corte de una caja, de sus pagos y movimientos. Es el único lugar que dice cuánto debe haber. */
-export async function corteDe({ tx, ambito }: Contexto, caja: Caja): Promise<Corte> {
+async function leerParaElCorte({ tx, ambito }: Contexto, caja: Caja) {
   const { organizacionId } = ambito;
-  return calcularCorte({
+  return {
     fondoCentavos: caja.fondoCentavos,
     cobros: await repoCajas.cobrosDe(tx, organizacionId, caja.id),
     devoluciones: await repoCajas.devolucionesDe(tx, organizacionId, caja.id),
     movimientos: (await repoCajas.movimientosDe(tx, organizacionId, caja.id)).map(comoMovimiento),
-  });
+  };
+}
+
+/** El corte de una caja, de sus pagos y movimientos. Es el único lugar que dice cuánto debe haber. */
+export async function corteDe(ctx: Contexto, caja: Caja): Promise<Corte> {
+  return calcularCorte(await leerParaElCorte(ctx, caja));
 }
 
 export function comoMovimiento({ tipo, montoCentavos, motivo, deshaceId }: repoCajas.MovimientoGuardado) {
@@ -44,8 +50,9 @@ export async function cajaEnPantalla(
 ): Promise<CajaEnPantalla> {
   const { tx, ambito, ahora } = ctx;
   const { organizacionId } = ambito;
-  const { prefijo } = ajustes;
-  const corte = await corteDe(ctx, caja);
+  const { prefijo, impuestoSinAnotar } = ajustes;
+  const datos = await leerParaElCorte(ctx, caja);
+  const corte = calcularCorte(datos);
   const movimientos = await repoCajas.movimientosDe(tx, organizacionId, caja.id);
   const cuentas = await repoCajas.cuentasCobradasEn(tx, organizacionId, caja.id);
   const propina = await repoPropinas.propinaDe(tx, organizacionId, caja.sucursalId);
@@ -57,7 +64,11 @@ export async function cajaEnPantalla(
     abrio: caja.abrio,
     abiertaEn: caja.abiertaEn.toISOString(),
     esDeOtroDia: esperaSuCorte(caja, ahora, ajustes),
-    corte: comoSeVe(corte),
+    corte: {
+      ...comoSeVe(corte),
+      iva: ivaDeLaVenta(datos.cobros, datos.devoluciones, impuestoSinAnotar.tasaPuntosBase),
+      personas: cobradoPorPersona(datos.cobros, datos.devoluciones),
+    },
     movimientos: movimientos.map(({ esPropinaDelViejo: _, ...m }) => ({
       ...m,
       montoCentavos: aNumero(m.montoCentavos),
@@ -87,7 +98,7 @@ export async function cajaEnPantalla(
   };
 }
 
-function comoSeVe(corte: Corte): CorteEnPantalla {
+function comoSeVe(corte: Corte): Omit<CorteEnPantalla, 'iva' | 'personas'> {
   return {
     formasDePago: corte.formasDePago.map((forma) => ({
       metodo: forma.metodo,

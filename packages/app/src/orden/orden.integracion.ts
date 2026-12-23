@@ -45,6 +45,12 @@ const ids = (comandas: Awaited<ReturnType<typeof cocina>>) =>
 
 describe('tomar la orden', () => {
   it('el precio sale de la carta con sus opciones, y la cuenta suma al centavo', async () => {
+    // Un negocio que cobra IVA: la utilidad va sin él.
+    await obtenerDb()
+      .updateTable('ordenes')
+      .set({ iva_bp: 1600, iva_incluido: true })
+      .where('id', '=', cuentaId)
+      .execute();
     const cuenta = await pedir(
       de('Arrachera', 2, {
         opciones: [s.opcion('Término · Medio'), s.opcion('Extras · Queso'), s.opcion('Extras · Aguacate')],

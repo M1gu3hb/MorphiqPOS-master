@@ -37,7 +37,10 @@ export interface Salida {
 
 export type Ruta = (llamada: Llamada) => Promise<Salida>;
 
-export function crearPuerta(rutas: Readonly<Record<string, Ruta>>, entornoDe: () => Entorno) {
+export function crearPuerta(
+  rutas: Readonly<Record<string, Ruta>>,
+  arrancar: () => Entorno | Promise<Entorno>,
+) {
   const lista = new Map(Object.entries(rutas));
 
   return async function atender(
@@ -55,7 +58,7 @@ export function crearPuerta(rutas: Readonly<Record<string, Ruta>>, entornoDe: ()
     if (ruta === undefined) return rechazar(404, 'NO_ENCONTRADO', 'Esa acción no existe.');
 
     try {
-      const entorno = entornoDe();
+      const entorno = await arrancar();
       if (peticion.metodo !== 'POST') return rechazar(405, 'ENTRADA_INVALIDA', 'Usa POST.');
       if (!vieneDeLaApp(cabeceras, entorno.origenes)) {
         return rechazar(403, 'SIN_PERMISO', 'Esta petición no viene de la aplicación.');

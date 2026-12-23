@@ -7,6 +7,7 @@ import {
   prepararEntregaDePropina,
   prepararMovimiento,
   type MovimientoDeCaja,
+  type ReglasDeSalida,
 } from '@morphiqpos/domain/caja';
 import { z } from 'zod';
 
@@ -66,6 +67,12 @@ async function anotar(
   return cajaEnPantalla(ctx, caja, ajustes);
 }
 
+/** Lo que el negocio decidió sobre el dinero que sale. */
+const deSalida = ({ reglas }: Ajustes): ReglasDeSalida => ({
+  retiroConPinDesde: reglas.retiroCentavos === null ? null : BigInt(reglas.retiroCentavos),
+  pagaProveedores: reglas.pagan,
+});
+
 /** Efectivo que entra o sale sin ser una venta. */
 export const moverCaja = definirComando({
   nombre: 'caja.mover',
@@ -86,7 +93,7 @@ export const moverCaja = definirComando({
     const { tx, ambito, ahora } = ctx;
     const { organizacionId, rol } = ambito;
     const ajustes = await leerAjustes(tx, organizacionId, ahora);
-    exigirPermiso(ctx, permisoParaMover(rol, tipo, BigInt(montoCentavos), ajustes));
+    exigirPermiso(ctx, permisoParaMover(rol, tipo, BigInt(montoCentavos), deSalida(ajustes)));
     // Dos cajas no entregan la misma propina: la segunda espera y ve lo que quedó.
     if (tipo === 'propina_entregada') {
       await repoPropinas.apartarPropinas(tx, organizacionId, { sucursalId: sucursalDe(ambito) });

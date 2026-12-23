@@ -84,17 +84,14 @@ export const cerrarCaja = definirComando({
     const suya = exigirCaja(caja);
     exigirSiEsAjena(ctx, suya);
 
-    const mesas = await repoCajas.cuentasSinCobrar(tx, organizacionId, sucursalId);
-    const aviso = revisarCuentasAlCerrar(
-      { cuentas: mesas.length, mesas },
-      {
-        // La que espera su corte no cobra: no cuenta como la que se queda a cobrar las mesas.
-        otrasAbiertas: abiertas.filter(
-          (una) => una.id !== suya.id && !esperaSuCorte(una, ahora, ajustes),
-        ).length,
-        esDeOtroDia: esperaSuCorte(suya, ahora, ajustes),
-      },
-    );
+    const sinCobrar = await repoCajas.cuentasSinCobrar(tx, organizacionId, sucursalId);
+    const aviso = revisarCuentasAlCerrar(sinCobrar, {
+      // La que espera su corte no cobra: no cuenta como la que se queda a cobrar las mesas.
+      otrasAbiertas: abiertas.filter(
+        (una) => una.id !== suya.id && !esperaSuCorte(una, ahora, ajustes),
+      ).length,
+      esDeOtroDia: esperaSuCorte(suya, ahora, ajustes),
+    });
     const { esperadoCentavos } = await corteDe(ctx, suya);
     const cierre = conConteo(esperadoCentavos, entrada, entrada.fondoDeMananaCentavos);
     // Una caja reabierta conserva su folio: es el mismo corte, corregido.
@@ -119,7 +116,8 @@ export const cerrarCaja = definirComando({
         contadoCentavos: String(cierre.contadoCentavos),
         diferenciaCentavos: String(cierre.diferenciaCentavos),
         retiradoCentavos: String(cierre.retiradoCentavos),
-        mesasSinCobrar: mesas,
+        mesasSinCobrar: sinCobrar.mesas,
+        paraLlevarSinCobrar: sinCobrar.paraLlevar,
       },
     });
     const cerrada = exigirCaja(await repoCajas.leerCaja(tx, organizacionId, suya.id));

@@ -2,9 +2,12 @@ import type { CuentaEnPantalla } from '@morphiqpos/contracts';
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
+import { prometidaDe } from './para-llevar.ts';
 
 /** La cuenta completa en una consulta. El folio, y si el descuento está topado, los dice una regla. */
-export type CuentaLeida = Omit<CuentaEnPantalla, 'folio' | 'impuestoIncluido' | 'descuento'> & {
+export type CuentaLeida = Omit<CuentaEnPantalla, 'folio' | 'impuestoIncluido' | 'iva' | 'descuento'> & {
+  /** Nulo si la cuenta no trae el suyo. */
+  readonly iva: { readonly puntosBase: number; readonly incluido: boolean } | null;
   readonly descuento: Omit<NonNullable<CuentaEnPantalla['descuento']>, 'topado'> | null;
   readonly serie: string;
   readonly folio: number | null;
@@ -16,6 +19,7 @@ export async function leerCuenta(
   tx: Transaccion,
   organizacionId: string,
   cuentaId: string,
+  zona: string,
 ): Promise<CuentaLeida | null> {
   const { rows } = await sql<{ cuenta: CuentaLeida }>`
     with renglones as (
@@ -40,6 +44,9 @@ export async function leerCuenta(
                     on m.organizacion_id = p.organizacion_id and m.activa
                    and coalesce(m.unida_a_mesa_id, m.id) = p.id
                  where p.organizacion_id = o.organizacion_id and p.orden_activa_id = o.id),
+      'paraLlevar', case when o.canal = 'llevar' and o.mesa_id is null and o.numero_pedido is not null
+        then json_build_object('numero', o.numero_pedido, 'nombre', o.nombre_pedido,
+                               'telefono', o.telefono_pedido, 'prometida', ${prometidaDe(zona)}) end,
       'subtotalCentavos', o.subtotal_centavos,
       'cortesiasCentavos', (select coalesce(sum(r.subtotal_centavos), 0)::bigint from renglones r
                              where r.cortesia_motivo is not null and r.anulada_en is null),
@@ -48,6 +55,8 @@ export async function leerCuenta(
         'autorizo', pd.nombre,
         'montoCentavos', (select coalesce(sum(r.descuento_centavos), 0)::bigint from renglones r
                            where r.cortesia_motivo is null and r.anulada_en is null)) end,
+      'iva', case when o.iva_bp is null then null else json_build_object(
+        'puntosBase', o.iva_bp, 'incluido', o.iva_incluido) end,
       'impuestosCentavos', o.impuestos_centavos, 'totalCentavos', o.total_centavos,
       'vecesImpresa', o.precuentas_impresas,
       'partes', (select coalesce(json_agg(json_build_object(
@@ -58,6 +67,8 @@ export async function leerCuenta(
                           'id', g.id, 'parte', g.parte, 'metodo', g.metodo,
                           'montoCentavos', g.monto_centavos, 'propinaCentavos', g.propina_centavos,
                           'recibidoCentavos', g.recibido_centavos, 'cambioCentavos', g.cambio_centavos,
+                          'cobro', (select p.nombre from empleos e join personas p on p.id = e.persona_id
+                                     where e.id = coalesce(g.empleado_cobra_id, o.empleado_cobra_id)),
                           'cobradoEn', to_char(g.created_at at time zone 'UTC', ${UTC}),
                           'devuelto', g.estado = 'reembolsado' or exists (
                             select 1 from devoluciones d where d.pago_id = g.id)

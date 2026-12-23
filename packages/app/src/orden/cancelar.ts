@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { ponerAlDia } from '../cocina/al-dia.ts';
 import { definirComando } from '../definicion.ts';
 import { id, motivoEntrada, piezasEntrada } from '../entradas.ts';
+import { elNegocioNo } from '../fallos.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
 import { apartarCuenta, quien, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
@@ -41,14 +42,15 @@ export const cancelarRenglon = definirComando({
     const renglones = await repoRenglones.leerRenglones(tx, organizacionId, cuentaId);
     const renglon = renglones.find((uno) => uno.id === lineaId && !uno.anulada);
     if (renglon === undefined) throw lineaNoEncontrada();
-    const autorizaId = exigirPermiso(
-      ctx,
-      permisoParaCambiar(ambito.rol, 'cancelar', {
-        estadoDeLaCuenta: cuenta.estado,
-        enviado: renglon.enviado,
-        esCortesia: renglon.cortesia !== null,
-      }),
-    );
+    const permiso = permisoParaCambiar(ambito.rol, 'cancelar', {
+      estadoDeLaCuenta: cuenta.estado,
+      enviado: renglon.enviado,
+      esCortesia: renglon.cortesia !== null,
+    });
+    if (permiso === 'con_pin' && ajustes.reglas.cancela === 'gerencia') {
+      throw elNegocioNo('Lo que ya se mandó sólo lo cancela gerencia.');
+    }
+    const autorizaId = exigirPermiso(ctx, permiso);
 
     const { anulada, restante } = partirLineaParaAnular(renglon, entrada.piezas?.toString());
     const canceladoId =

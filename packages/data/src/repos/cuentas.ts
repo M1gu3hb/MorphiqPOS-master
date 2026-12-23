@@ -20,10 +20,17 @@ export interface DescuentoPuesto extends DescuentoDeCuenta {
   readonly montoCentavos: bigint;
 }
 
+export interface IvaDeCuenta {
+  /** En puntos base: 1600 es 16 %. */
+  readonly tasaPuntosBase: number;
+  readonly incluidoEnPrecio: boolean;
+}
+
 export interface CuentaApartada {
   readonly id: string;
   readonly sucursalId: string;
   readonly mesaId: string | null;
+  readonly paraLlevar: boolean;
   readonly estado: string;
   readonly personas: number;
   readonly serie: string;
@@ -33,6 +40,8 @@ export interface CuentaApartada {
   readonly descuentoCentavos: bigint;
   readonly totalCentavos: bigint;
   readonly descuento: DescuentoPuesto | null;
+  /** Con el que se abrió. Nulo si no lo trae: vale el del negocio. */
+  readonly iva: IvaDeCuenta | null;
 }
 
 /** Con la cuenta ya apartada: antes, otro podría estar cambiando sus renglones. */
@@ -70,6 +79,7 @@ export async function apartarCuentas(
     id: o.id,
     sucursalId: o.sucursal_id,
     mesaId: o.mesa_id,
+    paraLlevar: o.canal === 'llevar' && o.mesa_id === null,
     estado: o.estado,
     personas: o.personas,
     serie: o.serie,
@@ -78,6 +88,10 @@ export async function apartarCuentas(
     subtotalCentavos: o.subtotal_centavos,
     descuentoCentavos: o.descuento_centavos,
     totalCentavos: o.total_centavos,
+    iva:
+      o.iva_bp === null || o.iva_incluido === null
+        ? null
+        : { tasaPuntosBase: o.iva_bp, incluidoEnPrecio: o.iva_incluido },
     descuento:
       o.descuento_tipo === null
         ? null
@@ -103,6 +117,7 @@ export async function crearCuenta(
     readonly atiendeId: string;
     readonly nombre: string | null;
     readonly unionId: string | null;
+    readonly iva: IvaDeCuenta;
     readonly ahora: Date;
   },
 ): Promise<string> {
@@ -117,6 +132,8 @@ export async function crearCuenta(
       empleado_atiende_id: datos.atiendeId,
       cliente_nombre: datos.nombre,
       union_id: datos.unionId,
+      iva_bp: datos.iva.tasaPuntosBase,
+      iva_incluido: datos.iva.incluidoEnPrecio,
       estrategia_captura: 'mesa',
       estrategia_cumplimiento: 'preparacion',
       created_at: datos.ahora,
@@ -236,6 +253,31 @@ export async function leerTopes(
     .selectFrom('topes_descuento')
     .select(['rol', 'tope_bp as topeBp', 'tope_centavos as topeCentavos'])
     .where('organizacion_id', '=', organizacionId)
+    .execute();
+}
+
+export async function guardarTopes(
+  tx: Transaccion,
+  organizacionId: string,
+  topes: readonly TopeGuardado[],
+): Promise<void> {
+  await tx
+    .insertInto('topes_descuento')
+    .values(
+      topes.map(({ rol, topeBp, topeCentavos }) => ({
+        organizacion_id: organizacionId,
+        rol,
+        tope_bp: topeBp,
+        tope_centavos: topeCentavos,
+      })),
+    )
+    .onConflict((ya) =>
+      ya.columns(['organizacion_id', 'rol']).doUpdateSet((e) => ({
+        tope_bp: e.ref('excluded.tope_bp'),
+        tope_centavos: e.ref('excluded.tope_centavos'),
+        actualizado_en: sql<Date>`now()`,
+      })),
+    )
     .execute();
 }
 

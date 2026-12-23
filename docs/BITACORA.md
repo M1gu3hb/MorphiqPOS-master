@@ -2,6 +2,23 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 23 de diciembre de 2026 · Servidor: monto fijo de cada caja, IVA por cuenta y quién cobró
+
+**Sigue apagado.** Nada se aplicó en la nube: las migraciones 505 a 508 sólo agregan columnas.
+
+| Pieza | Qué se trajo y qué cambió |
+|---|---|
+| Cajas | Cada una guarda su monto fijo; lo pone el servidor al abrir. Cambiarlo no toca un turno abierto |
+| IVA | Sin nada guardado es 0. Quien ya tenía 16 % lo conserva. Cada cuenta guarda el suyo al abrirse |
+| Para llevar | Se cobra y sale a cocina en la misma operación, o no pasa ninguna de las dos |
+| Cobros | Cada pago guarda quién lo cobró. El corte lo dice por persona |
+| Permisos | El puesto se revisa antes que los datos. Lo de otra sucursal contesta como si no existiera |
+
+- Pruebas: 859 sin base y 333 con Postgres desde cero. Se descompuso el código en 46 lugares para ver si las pruebas lo notaban: 44 a la primera, y las otras 2 ya tienen la suya.
+- Lo revisó quien no lo escribió, también con base: dos aparatos cobrando a la vez el mismo pedido, 12 vueltas, siempre entró un solo cobro.
+- **Encontró cuatro fallas que se corrigen en la siguiente entrega, antes de conectar Ventas y cobro:** una cuenta sin IVA anotado cambia si se mueve el ajuste; un corte ya hecho cambia su renglón de IVA; con dos cajas abiertas, el mesero no puede cobrar solo; y bajar el tope recorta un descuento ya dado.
+- **Al encenderlo:** primero las migraciones y luego el código. Mientras viva el viejo, no tomar para llevar aquí donde se cierre con él: no los ve al cerrar.
+
 ## 23 de diciembre de 2026 · P05, «Cajas», construida, y el IVA apagado de fábrica
 
 **Cajas** (Configuración, Cajas)

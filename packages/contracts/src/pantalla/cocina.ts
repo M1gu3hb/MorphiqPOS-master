@@ -1,4 +1,5 @@
 import type { EstadoDelPlatillo, OpcionesElegidas } from './cuenta.ts';
+import type { EtiquetaParaLlevar } from './para-llevar.ts';
 
 /** Lo que cocina tiene en curso, y lo que acaba de salir. */
 
@@ -18,6 +19,8 @@ export interface ComandaEnPantalla {
   readonly cuentaId: string;
   /** Nulo si no es de una mesa. */
   readonly mesa: number | null;
+  /** Es para llevar: se empaca, y se sirve cuando vengan por él. */
+  readonly paraLlevar: EtiquetaParaLlevar | null;
   readonly ronda: number | null;
   readonly estacion: { readonly id: string | null; readonly nombre: string; readonly color: string };
   /** Quien la atiende. */

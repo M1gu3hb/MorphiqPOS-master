@@ -4,6 +4,7 @@ import type { MesaDeSala } from '@morphiqpos/domain/sala';
 
 import { leerAjustes, type Ajustes } from '../ajustes.ts';
 import type { ContextoComando } from '../definicion.ts';
+import { Cruce } from '../fallos.ts';
 
 /**
  * El orden de los candados, siempre el mismo para que dos acciones nunca se esperen entre sí:
@@ -20,10 +21,7 @@ export interface Apartado {
   readonly ajustes: Ajustes;
 }
 
-/** Otro aparato cambió algo entre que se vio y se apartó: el envoltorio lo vuelve a intentar. */
-export class Cruce extends Error {
-  readonly code = '40001';
-}
+export const mesaMovida = () => new Cruce('Alguien más movió esa mesa. Vuelve a intentarlo.');
 
 const retrato = (mesas: readonly repoSala.MesaApartada[]): string =>
   JSON.stringify(mesas.map(({ id, cuentaId, unidaA }) => [id, cuentaId, unidaA]));
@@ -49,7 +47,7 @@ export async function apartarMesas(ctx: Contexto, mesaIds: readonly string[]): P
     vistas.map((mesa) => mesa.id),
   );
   const mesas = await leer();
-  if (retrato(mesas) !== retrato(vistas)) throw new Cruce();
+  if (retrato(mesas) !== retrato(vistas)) throw mesaMovida();
   return { mesas, cuentas, ajustes };
 }
 

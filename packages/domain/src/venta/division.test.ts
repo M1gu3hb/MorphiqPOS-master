@@ -62,6 +62,30 @@ describe('dividir por platillo', () => {
   });
 });
 
+describe('a quien no le toca nada', () => {
+  it('con centavos nones paga cero, nunca un centavo ni menos', () => {
+    for (let total = 1n; total <= 10_001n; total += 40n) {
+      const [ana, beto, caro] = repartirElPago(total, 0n, [5_000n, 5_001n, 0n]).map((p) => p.consumoCentavos);
+      expect(caro).toBe(0n);
+      expect((ana ?? 0n) + (beto ?? 0n)).toBe(total);
+    }
+    expect(repartirElPago(10_001n, 0n, [1n, 1n, 0n]).map((p) => p.consumoCentavos)).toEqual([5_001n, 5_000n, 0n]);
+    expect(consumoPorPersona([5_001n, 5_000n, 0n], 0n)).toEqual([5_001n, 5_000n, 0n]);
+  });
+
+  it('nadie queda en negativo, repartan como repartan', () => {
+    let semilla = 7;
+    const n = (tope: number) => (semilla = (semilla * 48_271) % 2_147_483_647) % tope;
+    for (let vuelta = 0; vuelta < 2_000; vuelta += 1) {
+      const suyo = Array.from({ length: 2 + n(5) }, () => (n(3) === 0 ? 0n : BigInt(n(20_000))));
+      const total = BigInt(n(60_000));
+      const partes = repartirElPago(total, 0n, consumoPorPersona(suyo, BigInt(n(2) * n(9_999))));
+      expect(partes.every((p) => p.consumoCentavos >= 0n)).toBe(true);
+      expect(suma(partes.map((p) => p.consumoCentavos))).toBe(total);
+    }
+  });
+});
+
 describe('lo que no deja pasar', () => {
   const cuenta = [linea('a', 2, 20_000n), linea('b', 1, 5_000n)];
 

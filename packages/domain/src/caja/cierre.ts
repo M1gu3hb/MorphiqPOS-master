@@ -82,10 +82,10 @@ function importeInvalido(mensaje: string, detalles: Readonly<Record<string, stri
   return new ErrorDominio(CODIGOS_ERROR.IMPORTE_INVALIDO, mensaje, detalles);
 }
 
+/** Los números, sin repetir y en orden. */
 export interface CuentasSinCobrar {
-  readonly cuentas: number;
-  /** Los números de mesa, sin repetir y en orden. */
   readonly mesas: readonly number[];
+  readonly paraLlevar: readonly number[];
 }
 
 /**
@@ -96,23 +96,29 @@ export interface CuentasSinCobrar {
  * Devuelve el aviso, o `null` si no hay nada que avisar.
  */
 export function revisarCuentasAlCerrar(
-  { cuentas, mesas }: CuentasSinCobrar,
+  { mesas, paraLlevar }: CuentasSinCobrar,
   caja: { readonly otrasAbiertas: number; readonly esDeOtroDia: boolean },
 ): string | null {
+  const cuentas = mesas.length + paraLlevar.length;
   if (cuentas === 0) return null;
-  const donde = `Quedan cuentas sin cobrar${mesas.length === 0 ? '' : ` en ${lasMesas(mesas)}`}`;
+  const cuales = [
+    ...numerados(mesas, 'la mesa', 'las mesas'),
+    ...numerados(paraLlevar, 'el para llevar', 'los para llevar'),
+  ];
+  const donde = `Quedan cuentas sin cobrar en ${cuales.join(' y ')}`;
   if (caja.otrasAbiertas > 0) return `${donde}: las cobrará la otra caja abierta.`;
   if (caja.esDeOtroDia) return `${donde}: las cobrará la caja de hoy.`;
   throw new ErrorDominio(
     CODIGOS_ERROR.TRANSICION_INVALIDA,
     `${donde}: cóbralas antes de cerrar la última caja abierta.`,
-    { cuentasVivas: cuentas, mesas: mesas.join(', ') },
+    { cuentasVivas: cuentas, mesas: mesas.join(', '), paraLlevar: paraLlevar.join(', ') },
   );
 }
 
-/** «la mesa 3», «las mesas 1 y 2», «las mesas 1, 2 y 5». */
-function lasMesas(mesas: readonly number[]): string {
-  const numeros = mesas.map(String);
-  if (numeros.length === 1) return `la mesa ${numeros[0] ?? ''}`;
-  return `las mesas ${numeros.slice(0, -1).join(', ')} y ${numeros.at(-1) ?? ''}`;
+/** «la mesa 3», «las mesas 1 y 2», «las mesas 1, 2 y 5». Vacío si no hay. */
+function numerados(cuales: readonly number[], uno: string, varios: string): readonly string[] {
+  const numeros = cuales.map(String);
+  const ultimo = numeros.pop();
+  if (ultimo === undefined) return [];
+  return [numeros.length === 0 ? `${uno} ${ultimo}` : `${varios} ${numeros.join(', ')} y ${ultimo}`];
 }

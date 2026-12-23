@@ -22,6 +22,13 @@ describe('lo que se guarda no lleva secretos', () => {
     });
   });
 
+  it('el teléfono de un cliente tampoco se guarda; que lo dio, sí', () => {
+    expect(sanear({ telefono: '55 1234 5678', conTelefono: true })).toEqual({
+      telefono: '[redactado]',
+      conTelefono: true,
+    });
+  });
+
   it('tapa la firma del supervisor y conserva su número de un solo uso', () => {
     expect(sanear({ autorizacion: 'cuerpo.firma' })).toEqual({ autorizacion: '[redactado]' });
     expect(sanear({ autorizacion: 'abc123' })).toEqual({ autorizacion: 'abc123' });

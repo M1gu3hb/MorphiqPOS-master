@@ -53,6 +53,7 @@ export const abrirMesa = definirComando({
       atiendeId: ambito.empleoId,
       nombre: reserva?.nombre ?? null,
       unionId,
+      iva: ajustes.impuesto,
       ahora,
     });
     if (unionId !== null) {

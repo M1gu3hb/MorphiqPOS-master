@@ -2,6 +2,7 @@ import type { CocinaEnPantalla } from '@morphiqpos/contracts';
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
+import { prometidaDe } from './para-llevar.ts';
 
 /** Las comandas y sus platillos. Se escriben con su cuenta ya apartada. */
 
@@ -221,10 +222,14 @@ export async function cocinaEnCurso(
   sucursalId: string,
   empleadoId: string,
   desde: Date,
+  zona: string,
 ): Promise<CocinaEnPantalla> {
   const { rows } = await sql<CocinaEnPantalla>`
     select coalesce(json_agg(json_build_object(
              'id', c.id, 'cuentaId', c.orden_id, 'mesa', m.numero, 'ronda', c.ronda,
+             'paraLlevar', case when o.canal = 'llevar' and c.mesa_id is null and o.numero_pedido is not null
+               then json_build_object('numero', o.numero_pedido, 'nombre', o.nombre_pedido,
+                                      'prometida', ${prometidaDe(zona)}) end,
              'estacion', json_build_object('id', c.estacion_preparacion_id,
                                            'nombre', coalesce(c.estacion_nombre, 'Cocina'),
                                            'color', coalesce(c.estacion_color, '#4A5568')),

@@ -4,7 +4,7 @@ import type { ZodType } from 'zod';
 import { auditar } from './auditoria.ts';
 import type { Autoriza, ContextoComando, DefinicionComando } from './definicion.ts';
 import { fallo, validar } from './errores.ts';
-import { PasoInexistente, Rechazo, Reintento, SinRastro, type Rastro } from './fallos.ts';
+import { Cruce, PasoInexistente, Rechazo, Reintento, SinRastro, type Rastro } from './fallos.ts';
 import { claseDelFallo, codigoDe, correlationIdDe, registrar } from './observabilidad.ts';
 import type { RepositorioComandos } from './repositorio.ts';
 import { huella } from './saneado.ts';
@@ -47,6 +47,7 @@ const CLAVE_MAXIMA = 200;
  */
 const CRUCES: ReadonlySet<string | null> = new Set(['40P01', '40001', '55P03']);
 const INTENTOS = 3;
+const SE_CRUZO = 'Alguien más estaba cambiando lo mismo. Vuelve a intentarlo.';
 
 export function crearComando<TX>(deps: Dependencias<TX>) {
   const ahora = deps.ahora ?? (() => new Date());
@@ -247,6 +248,12 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
         const datos = { ...error.detalles, regla: error.codigo };
         const regla = { codigo: 'REGLA_DE_NEGOCIO', mensaje: error.message, datos } as const;
         return { ok: false, error: regla, correlationId };
+      }
+      if (CRUCES.has(codigoDe(error))) {
+        await anotarRechazo('CONFLICTO_ESTADO', 'conflicto');
+        anotarFallo('alerta', error);
+        const mensaje = error instanceof Cruce ? error.message : SE_CRUZO;
+        return { ok: false, error: { codigo: 'CONFLICTO_ESTADO', mensaje }, correlationId };
       }
       await anotarRechazo('ERROR_INTERNO', 'error');
       anotarFallo('error', error);

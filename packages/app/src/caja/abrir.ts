@@ -54,7 +54,8 @@ export const abrirCaja = definirComando({
   roles: DEL_PISO,
   pideGerencia: true,
   entrada: z.object({
-    fondoCentavos: centavosEntrada,
+    /** Lo que se contó en el cajón. Sin decirlo, abre con lo fijo. */
+    fondoCentavos: centavosEntrada.optional(),
     /** Cuál, de las que están libres. Sin decirlo, la primera. */
     lugar: z.number().int().min(1).optional(),
   }),
@@ -73,8 +74,14 @@ export const abrirCaja = definirComando({
     const libres = await repoCajas.cajasLibres(tx, organizacionId, sucursalId, { apartar: true });
     const abiertas = await repoCajas.cajasAbiertas(tx, organizacionId, sucursalId);
     const suya = libres.find((una) => lugar === undefined || una.lugar === lugar);
+    // Lo fijo sale de aquí, no de la pantalla: así se sabe si abrió con otra cantidad.
+    const fijo = suya?.fondoFijoCentavos ?? ajustes.fondoFijo;
+    const fondo = fondoCentavos ?? fijo;
+    if (fondo === null) {
+      throw new ErrorDominio(CODIGOS_ERROR.IMPORTE_INVALIDO, 'Escribe con cuánto abre.');
+    }
     const apertura = conFondo(
-      fondoCentavos,
+      fondo,
       suya?.dejadoCentavos ?? null,
       abiertas.some(
         (caja) => caja.terminalId === terminalId && !esperaSuCorte(caja, ahora, ajustes),
@@ -106,6 +113,7 @@ export const abrirCaja = definirComando({
       esperadoCentavos:
         apertura.esperadoCentavos === null ? null : aNumero(apertura.esperadoCentavos),
       diferenciaCentavos: aNumero(apertura.diferenciaCentavos),
+      fondoFijoCentavos: fijo === null ? null : aNumero(fijo),
     };
     ctx.auditar({ entidadId: cajaId, payload: { ...abierta, lugar: suya.lugar } });
     return abierta;

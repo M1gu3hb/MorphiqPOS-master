@@ -93,8 +93,8 @@ describe('varias cajas', () => {
       })
       .execute();
     expect((await cajero().hace(verCaja, {})).libres).toEqual([
-      { lugar: 1, nombre: 'Principal', color: null, dejadoCentavos: null },
-      { lugar: 2, nombre: 'Caja 2', color: null, dejadoCentavos: null },
+      { lugar: 1, nombre: 'Principal', color: null, dejadoCentavos: null, abreConCentavos: null },
+      { lugar: 2, nombre: 'Caja 2', color: null, dejadoCentavos: null, abreConCentavos: null },
     ]);
     await cajero().hace(abrirCaja, { fondoCentavos: 5_000, lugar: 2 });
     expect(await gerente().intenta(abrirCaja, { fondoCentavos: 0, lugar: 2 })).toMatchObject(
@@ -265,19 +265,17 @@ describe('mover efectivo', () => {
 
   it('a proveedores les paga la caja sola si el negocio lo dijo; si no, o si está dañado, con PIN', async () => {
     await abrir(200_000);
-    for (const paga_proveedores of ['gerencia', 'almacen', 'cualquiera', null]) {
-      await configurar({ paga_proveedores });
+    for (const cajero_paga_del_cajon of [false, 'sí', null]) {
+      await configurar({ cajero_paga_del_cajon, almacen_paga_del_cajon: true });
       expect(await mover('gasto', 80_000)).toMatchObject(regla('PIN_DE_GERENCIA_REQUERIDO'));
     }
-    for (const paga_proveedores of ['caja', 'ambos']) {
-      await configurar({ paga_proveedores });
-      const { movimientos } = await cajero().hace(moverCaja, {
-        tipo: 'gasto',
-        montoCentavos: 80_000,
-        motivo: 'Para el hielo',
-      });
-      expect(movimientos.at(-1)).toMatchObject({ montoCentavos: -80_000, autorizo: null });
-    }
+    await configurar({ cajero_paga_del_cajon: true });
+    const { movimientos } = await cajero().hace(moverCaja, {
+      tipo: 'gasto',
+      montoCentavos: 80_000,
+      motivo: 'Para el hielo',
+    });
+    expect(movimientos.at(-1)).toMatchObject({ montoCentavos: -80_000, autorizo: null });
     expect(await mover('ajuste', 100)).toMatchObject(regla('PIN_DE_GERENCIA_REQUERIDO'));
   });
 

@@ -10,9 +10,9 @@ import {
   apartarCuenta,
   apartarMesas,
   comoDeSala,
-  Cruce,
   cuentaNoEncontrada,
   grupoDe,
+  mesaMovida,
   mesaNoEncontrada,
   principalDe,
   quien,
@@ -36,7 +36,7 @@ export const cambiarDeMesa = definirComando({
     if (deId === undefined) throw cuentaNoEncontrada();
     const { mesas, ajustes } = await apartarMesas(ctx, [deId, mesaId]);
     const origen = principalDe(mesas, deId);
-    if (origen.cuentaId !== cuentaId) throw new Cruce();
+    if (origen.cuentaId !== cuentaId) throw mesaMovida();
     if (grupoDe(mesas, origen).length > 1) {
       throw new ErrorDominio(
         CODIGOS_ERROR.UNION_DE_MESAS_INVALIDA,

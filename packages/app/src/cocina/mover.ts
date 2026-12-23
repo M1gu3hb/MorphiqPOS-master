@@ -13,6 +13,7 @@ import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
 import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
 import { DE_LA_COCINA } from '../mesas/roles.ts';
+import { exigirQueSePuedaEntregar } from '../para-llevar/reglas.ts';
 import { ponerAlDia } from './al-dia.ts';
 
 export interface PlatillosMovidos {
@@ -69,6 +70,7 @@ export const moverPlatillos = definirComando({
   ejecutar: async (ctx: Contexto, entrada) =>
     mover(ctx, entrada, (desde, cuenta) => {
       const estado = avanzarPlatillo(desde, entrada.hacia);
+      if (estado === 'entregado') exigirQueSePuedaEntregar(cuenta);
       if (estado !== 'listo' || desde === 'listo') return estado;
       return estadoAlTerminar({
         cobrada: !cuentaAbierta(cuenta.estado) && cuenta.estado !== 'parcialmente_pagada',

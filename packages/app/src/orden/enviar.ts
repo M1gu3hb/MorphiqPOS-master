@@ -7,7 +7,7 @@ import { ponerAlDia } from '../cocina/al-dia.ts';
 import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
-import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
+import { apartarCuenta, type Contexto, type CuentaConSusMesas } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
 import { cuentaEnPantalla } from '../venta/ver-cuenta.ts';
 
@@ -40,50 +40,55 @@ export const enviarACocina = definirComando({
   sucursal: { cuentaId: 'ordenes' },
   entrada: z.object({ cuentaId: id }),
   ejecutar: async (ctx: Contexto, { cuentaId }): Promise<EnviadoACocina> => {
-    const { tx, ambito, ahora } = ctx;
-    const { organizacionId } = ambito;
-    const { cuenta, mesas, ajustes } = await apartarCuenta(ctx, cuentaId);
+    const apartada = await apartarCuenta(ctx, cuentaId);
     exigirPermiso(
       ctx,
-      permisoParaCambiar(ambito.rol, 'agregar', {
-        estadoDeLaCuenta: cuenta.estado,
+      permisoParaCambiar(ctx.ambito.rol, 'agregar', {
+        estadoDeLaCuenta: apartada.cuenta.estado,
         enviado: false,
         esCortesia: false,
       }),
     );
-    const vivos = (await repoRenglones.leerRenglones(tx, organizacionId, cuentaId)).filter(
-      (renglon) => !renglon.anulada,
-    );
-    const salen = porMandar(vivos.map((r) => ({ ...r, vaDespues: r.marcha === 'retenida' })));
-    const piezas = salen.reduce((suma, renglon) => suma + Number(renglon.cantidad), 0);
-    let ronda: number | null = null;
-
-    if (salen.length > 0) {
-      const aCocina = salen.filter((renglon) => areasDe(renglon.area).length > 0);
-      await repoRenglones.marcarEnviados(
-        tx,
-        organizacionId,
-        {
-          aCocina: aCocina.map((renglon) => renglon.id),
-          servidos: salen.filter((renglon) => !aCocina.includes(renglon)).map(({ id }) => id),
-        },
-        ahora,
-      );
-      if (aCocina.length > 0) {
-        ronda = await repoCocina.siguienteRonda(tx, organizacionId, cuentaId);
-        await crearComandas(ctx, cuenta, ronda, aCocina);
-      }
-      await repoCuentas.escribirCuenta(tx, organizacionId, cuentaId, { estado: 'confirmada' }, ahora);
-      const vuelve = VUELVE_A_PEDIR.includes(mesas[0]?.estado);
-      await ponerAlDia(ctx, cuentaId, mesas, vuelve ? 'ocupada' : undefined);
-    }
-    ctx.auditar({
-      entidadId: cuentaId,
-      payload: { ronda, piezas, renglones: salen.map((renglon) => renglon.id) },
-    });
-    return { ronda, piezas, cuenta: await cuentaEnPantalla(ctx, cuentaId, ajustes) };
+    const { ronda, piezas, renglones } = await mandarLoNuevo(ctx, apartada);
+    ctx.auditar({ entidadId: cuentaId, payload: { ronda, piezas, renglones } });
+    return { ronda, piezas, cuenta: await cuentaEnPantalla(ctx, cuentaId, apartada.ajustes) };
   },
 });
+
+/** Manda lo que no se ha mandado, con la cuenta ya apartada y abierta. */
+export async function mandarLoNuevo(ctx: Contexto, { cuenta, mesas }: CuentaConSusMesas) {
+  const { tx, ambito, ahora } = ctx;
+  const { organizacionId } = ambito;
+  const vivos = (await repoRenglones.leerRenglones(tx, organizacionId, cuenta.id)).filter(
+    (renglon) => !renglon.anulada,
+  );
+  // Para llevar no hay tiempos: se empaca todo junto.
+  const espera = (marcha: string) => marcha === 'retenida' && !cuenta.paraLlevar;
+  const salen = porMandar(vivos.map((r) => ({ ...r, vaDespues: espera(r.marcha) })));
+  const piezas = salen.reduce((suma, renglon) => suma + Number(renglon.cantidad), 0);
+  let ronda: number | null = null;
+
+  if (salen.length > 0) {
+    const aCocina = salen.filter((renglon) => areasDe(renglon.area).length > 0);
+    await repoRenglones.marcarEnviados(
+      tx,
+      organizacionId,
+      {
+        aCocina: aCocina.map((renglon) => renglon.id),
+        servidos: salen.filter((renglon) => !aCocina.includes(renglon)).map(({ id }) => id),
+      },
+      ahora,
+    );
+    if (aCocina.length > 0) {
+      ronda = await repoCocina.siguienteRonda(tx, organizacionId, cuenta.id);
+      await crearComandas(ctx, cuenta, ronda, aCocina);
+    }
+    await repoCuentas.escribirCuenta(tx, organizacionId, cuenta.id, { estado: 'confirmada' }, ahora);
+    const vuelve = VUELVE_A_PEDIR.includes(mesas[0]?.estado);
+    await ponerAlDia(ctx, cuenta.id, mesas, vuelve ? 'ocupada' : undefined);
+  }
+  return { ronda, piezas, renglones: salen.map((renglon) => renglon.id) };
+}
 
 async function crearComandas(
   { tx, ambito, ahora }: Contexto,

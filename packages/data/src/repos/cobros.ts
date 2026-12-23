@@ -21,6 +21,7 @@ export async function guardarPagos(
     readonly cuentaId: string;
     readonly cajaId: string;
     readonly parte: number | null;
+    readonly cobraId: string;
     readonly ahora: Date;
   },
   pagos: readonly PagoNuevo[],
@@ -34,6 +35,7 @@ export async function guardarPagos(
         orden_id: donde.cuentaId,
         sesion_caja_id: donde.cajaId,
         parte: donde.parte,
+        empleado_cobra_id: donde.cobraId,
         metodo: pago.metodo,
         monto_centavos: pago.montoCentavos,
         propina_centavos: pago.propinaCentavos,

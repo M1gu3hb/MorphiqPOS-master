@@ -1,3 +1,4 @@
+import { COLORES_DE_CAJA } from '@morphiqpos/contracts';
 import { cerrarDb, obtenerDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -13,6 +14,7 @@ import {
   verCajasDelNegocio,
 } from './cajas-del-negocio.ts';
 import { cerrarCaja, reabrirCaja } from './cerrar.ts';
+import { REGLAS_DE_FABRICA } from './reglas-guardadas.ts';
 import { verCaja } from './ver.ts';
 
 /** Las cajas en la configuración del negocio, y lo que cambia al abrir y al ver los cortes. */
@@ -22,6 +24,8 @@ beforeEach(async () => {
   s = await servicioDePrueba();
 });
 afterAll(cerrarDb);
+
+const { verde: VERDE, naranja: NARANJA, azul: AZUL } = COLORES_DE_CAJA;
 
 const duena = (senas = {}) => s.como('Dueña', senas);
 const cajero = (senas = {}) => s.como('Cajero', { aparato: 'caja', ...senas });
@@ -59,31 +63,42 @@ const deUnaSucursal = () =>
 describe('las cajas del negocio', () => {
   it('se agregan, se nombran, se pintan y se ordenan; y así salen al abrir', async () => {
     expect(await ver()).toEqual({
-      cajas: [{ lugar: 1, nombre: 'Caja 1', color: null, abierta: false }],
+      cajas: [{ lugar: 1, nombre: 'Caja 1', color: null, fondoFijoCentavos: null, abierta: false }],
       quitadas: [],
       tope: 4,
       fondoFijoCentavos: null,
+      reglas: REGLAS_DE_FABRICA,
     });
-    await duena().hace(cambiarCaja, { lugar: 1, nombre: ' Barra ', color: 'verde' });
-    await duena().hace(agregarCaja, { nombre: 'Salón', color: 'coral' });
+    await duena().hace(cambiarCaja, { lugar: 1, nombre: ' Barra ', color: VERDE });
+    await duena().hace(agregarCaja, { nombre: 'Salón', color: NARANJA });
     expect(await duena().hace(agregarCaja, {})).toMatchObject({
       cajas: [{ nombre: 'Barra' }, { nombre: 'Salón' }, { lugar: 3, nombre: 'Caja 3', color: null }],
     });
     await duena().hace(ordenarCajas, { lugares: [3, 1, 2] });
+    // La pantalla habla de colores; la base guarda su nombre.
+    const guardados = await obtenerDb()
+      .selectFrom('cajas')
+      .select('color')
+      .where('sucursal_id', '=', s.negocio.sucursalId)
+      .orderBy('lugar')
+      .execute();
+    expect(guardados.map((una) => una.color)).toEqual(['verde', 'naranja', null]);
     // El color y el nombre se cambian cada uno por su lado.
-    await duena().hace(cambiarCaja, { lugar: 2, color: 'azul' });
+    await duena().hace(cambiarCaja, { lugar: 2, color: AZUL });
     await duena().hace(cambiarCaja, { lugar: 1, color: null });
     expect(await libres()).toEqual([
       [3, 'Caja 3', null],
       [1, 'Barra', null],
-      [2, 'Salón', 'azul'],
+      [2, 'Salón', AZUL],
     ]);
     // Sin decir cuál, abre la primera que se ve.
     await cajero().hace(abrirCaja, { fondoCentavos: 0 });
     expect(await cajero().hace(verCaja, {})).toMatchObject({
       abiertas: [{ lugar: 3, nombre: 'Caja 3', color: null }],
-      libres: [{ lugar: 1 }, { lugar: 2, color: 'azul' }],
+      libres: [{ lugar: 1 }, { lugar: 2, color: AZUL }],
     });
+    await duena().hace(cambiarCaja, { lugar: 3, color: NARANJA });
+    expect((await cajero().hace(verCaja, {})).abiertas).toMatchObject([{ lugar: 3, color: NARANJA }]);
     // Una nueva va al final, después de ordenarlas.
     await duena().hace(agregarCaja, { nombre: 'Terraza' });
     expect(await nombres()).toEqual(['Caja 3', 'Barra', 'Salón', 'Terraza']);
@@ -110,7 +125,12 @@ describe('las cajas del negocio', () => {
         regla('CONFIGURACION_CONFLICTO'),
       );
     }
-    for (const entrada of [{ lugar: 1 }, { lugar: 5, nombre: 'X' }, { lugar: 1, color: '#fff;' }]) {
+    for (const entrada of [
+      { lugar: 1 },
+      { lugar: 5, nombre: 'X' },
+      { lugar: 1, color: '#ffffff' },
+      { lugar: 1, color: 'verde' },
+    ]) {
       expect(await duena().intenta(cambiarCaja, entrada)).toMatchObject({
         error: { codigo: 'ENTRADA_INVALIDA' },
       });
@@ -171,12 +191,12 @@ describe('las cajas del negocio', () => {
 
 describe('quitar una caja', () => {
   it('no se borra: ya no se abre, sus cortes siguen y puede volver igual', async () => {
-    await duena().hace(agregarCaja, { nombre: 'Salón', color: 'coral' });
+    await duena().hace(agregarCaja, { nombre: 'Salón', color: NARANJA });
     await duena().hace(agregarCaja, { nombre: 'Terraza' });
     const corte = await turno(2);
     expect(await duena().hace(quitarCaja, { lugar: 2 })).toMatchObject({
       cajas: [{ lugar: 1 }, { lugar: 3, nombre: 'Terraza' }],
-      quitadas: [{ lugar: 2, nombre: 'Salón', color: 'coral' }],
+      quitadas: [{ lugar: 2, nombre: 'Salón', color: NARANJA }],
     });
     expect((await libres()).map(([lugar]) => lugar)).toEqual([1, 3]);
     expect(await cajero().intenta(abrirCaja, { fondoCentavos: 0, lugar: 2 })).toMatchObject(
@@ -196,7 +216,7 @@ describe('quitar una caja', () => {
     }
 
     expect(await duena().hace(agregarCaja, { lugar: 2 })).toMatchObject({
-      cajas: [{ lugar: 1 }, { lugar: 3 }, { lugar: 2, nombre: 'Salón', color: 'coral' }],
+      cajas: [{ lugar: 1 }, { lugar: 3 }, { lugar: 2, nombre: 'Salón', color: NARANJA }],
       quitadas: [],
     });
     // Y con lo que había dejado.
@@ -249,7 +269,7 @@ describe('quitar una caja', () => {
     for (const nombre of ['Salón', 'Terraza', 'Evento']) await duena().hace(agregarCaja, { nombre });
     const corte = await turno(4);
     await duena().hace(quitarCaja, { lugar: 4 });
-    expect(await duena().hace(agregarCaja, { nombre: 'Para llevar', color: 'azul' })).toMatchObject({
+    expect(await duena().hace(agregarCaja, { nombre: 'Para llevar', color: AZUL })).toMatchObject({
       cajas: [{ lugar: 1 }, { lugar: 2 }, { lugar: 3 }, { lugar: 4, nombre: 'Para llevar' }],
       quitadas: [],
     });
@@ -257,8 +277,9 @@ describe('quitar una caja', () => {
     expect((await cajero().hace(verCaja, {})).libres.at(-1)).toEqual({
       lugar: 4,
       nombre: 'Para llevar',
-      color: 'azul',
+      color: AZUL,
       dejadoCentavos: null,
+      abreConCentavos: null,
     });
     expect(
       await s
@@ -325,4 +346,76 @@ it('con cuánto abren siempre: se fija una vez, se cambia y se quita', async () 
       error: { codigo: 'ENTRADA_INVALIDA' },
     });
   }
+});
+
+describe('con cuánto abre cada caja', () => {
+  const montos = async () => (await ver()).cajas.map((una) => [una.lugar, una.fondoFijoCentavos]);
+  const abreCon = async () =>
+    (await cajero().hace(verCaja, {})).libres.map((una) => [una.lugar, una.abreConCentavos]);
+  const abrir = (entrada: { fondoCentavos?: number; lugar?: number }) => cajero().hace(abrirCaja, entrada);
+  const anotado = async (cajaId: string) =>
+    (
+      await obtenerDb()
+        .selectFrom('auditoria')
+        .select('payload')
+        .where('accion', '=', 'caja.abrir')
+        .where('entidad_id', '=', cajaId)
+        .executeTakeFirstOrThrow()
+    ).payload;
+
+  it('con lo de todas, y la que tiene lo suyo con lo suyo; cambiarle el nombre no lo quita', async () => {
+    await duena().hace(agregarCaja, { nombre: 'Terraza' });
+    expect(await abreCon()).toEqual([[1, null], [2, null]]);
+    await duena().hace(fijarFondo, { fondoFijoCentavos: 200_000 });
+    await duena().hace(cambiarCaja, { lugar: 2, fondoFijoCentavos: 50_000 });
+    await duena().hace(cambiarCaja, { lugar: 2, nombre: 'Patio' });
+    expect(await montos()).toEqual([[1, null], [2, 50_000]]);
+    expect(await abreCon()).toEqual([[1, 200_000], [2, 50_000]]);
+    await duena().hace(cambiarCaja, { lugar: 2, fondoFijoCentavos: 0 });
+    expect(await abreCon()).toEqual([[1, 200_000], [2, 0]]);
+    await duena().hace(cambiarCaja, { lugar: 2, fondoFijoCentavos: null });
+    expect(await abreCon()).toEqual([[1, 200_000], [2, 200_000]]);
+  });
+
+  it('el servidor pone lo fijo; si se abre con otra cantidad, quedan las dos anotadas', async () => {
+    expect(await cajero().intenta(abrirCaja, {})).toMatchObject(regla('IMPORTE_INVALIDO'));
+    await duena().hace(fijarFondo, { fondoFijoCentavos: 200_000 });
+    await duena().hace(cambiarCaja, { lugar: 1, fondoFijoCentavos: 80_000 });
+    const una = await abrir({});
+    expect(una).toMatchObject({ fondoCentavos: 80_000, fondoFijoCentavos: 80_000 });
+    await cajero().hace(cerrarCaja, { cajaId: una.cajaId, contadoCentavos: 80_000, fondoDeMananaCentavos: 0 });
+    const otra = await abrir({ fondoCentavos: 75_000 });
+    expect(await anotado(otra.cajaId)).toMatchObject({ fondoCentavos: 75_000, fondoFijoCentavos: 80_000 });
+    // Cambiar lo fijo no toca el turno que ya empezó.
+    await duena().hace(cambiarCaja, { lugar: 1, fondoFijoCentavos: 10_000 });
+    expect((await cajero().hace(verCaja, {})).caja?.corte.esperadoCentavos).toBe(75_000);
+  });
+
+  it('la que se quita vuelve con lo suyo; otra puesta en su lugar no lo hereda', async () => {
+    for (const nombre of ['Dos', 'Tres', 'Cuatro']) await duena().hace(agregarCaja, { nombre });
+    await turno(4);
+    await duena().hace(cambiarCaja, { lugar: 4, fondoFijoCentavos: 90_000 });
+    await duena().hace(cambiarCaja, { lugar: 3, fondoFijoCentavos: 30_000 });
+    await duena().hace(quitarCaja, { lugar: 4 });
+    expect((await ver()).quitadas).toMatchObject([{ lugar: 4, fondoFijoCentavos: 90_000 }]);
+    await duena().hace(agregarCaja, { lugar: 4 });
+    expect(await montos()).toEqual([[1, null], [2, null], [3, 30_000], [4, 90_000]]);
+    await duena().hace(quitarCaja, { lugar: 4 });
+    await duena().hace(agregarCaja, { nombre: 'Nueva' });
+    expect(await montos()).toEqual([[1, null], [2, null], [3, 30_000], [4, null]]);
+  });
+
+  it('sólo una cantidad que quepa, y sólo la dirección', async () => {
+    for (const fondoFijoCentavos of [-1, 0.5, '200', 1_000_000_001]) {
+      expect(await duena().intenta(cambiarCaja, { lugar: 1, fondoFijoCentavos })).toMatchObject({
+        error: { codigo: 'ENTRADA_INVALIDA' },
+      });
+    }
+    expect(await duena().intenta(cambiarCaja, { lugar: 1 })).toMatchObject({ error: { codigo: 'ENTRADA_INVALIDA' } });
+    for (const quien of ['Gerente', 'Cajero'] as const) {
+      expect(await s.como(quien).intenta(cambiarCaja, { lugar: 1, fondoFijoCentavos: 1 })).toMatchObject({
+        error: { codigo: 'SIN_PERMISO' },
+      });
+    }
+  });
 });

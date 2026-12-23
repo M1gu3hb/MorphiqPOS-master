@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { definirComando } from '../definicion.ts';
 import { id, piezasEntrada } from '../entradas.ts';
+import { elNegocioNo } from '../fallos.ts';
 import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
 import { exigirCuentaCobrable } from './pedir-cuenta.ts';
@@ -80,6 +81,9 @@ export const dividirCuenta = definirComando({
     const { cuentaId, personas, reparto } = entrada;
     const { organizacionId } = ctx.ambito;
     const { cuenta, ajustes } = await apartarCuenta(ctx, cuentaId);
+    if (personas > 1 && !ajustes.venta.dividir) {
+      throw elNegocioNo('En este negocio las cuentas no se dividen.');
+    }
     if (!cuentaAbierta(cuenta.estado)) {
       throw new ErrorDominio(
         CODIGOS_ERROR.ORDEN_NO_EDITABLE,

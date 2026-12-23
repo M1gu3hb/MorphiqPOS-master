@@ -278,6 +278,26 @@ describe('cambiar de mesa y pasarla', () => {
     for (const uno of intentos) expect(uno).toMatchObject(regla('MESA_NO_DISPONIBLE'));
   });
 
+  it('cuatro personas mueven a la misma gente: quien no pudo sabe que otra la movió', async () => {
+    const { cuentaId } = await abrir(1);
+    const intentos = await Promise.all(
+      [2, 3, 4, 5].map((numero) =>
+        s.como('Mesera').intenta(cambiarDeMesa, { cuentaId, mesaId: s.mesa(numero) }),
+      ),
+    );
+    const movidas = intentos.filter((uno) => uno.ok).length;
+    expect(movidas).toBeGreaterThan(0);
+    for (const uno of intentos.filter((otro) => !otro.ok)) {
+      expect(uno).toMatchObject({
+        error: { codigo: 'CONFLICTO_ESTADO', mensaje: 'Alguien más movió esa mesa. Vuelve a intentarlo.' },
+      });
+    }
+    // La cuenta está en una sola mesa, y cada una que dejó quedó por limpiar.
+    const mesas = Object.values(await salon());
+    expect(mesas.filter((una) => una?.cuentaId === cuentaId)).toHaveLength(1);
+    expect(mesas.filter((una) => una?.estado === 'limpieza')).toHaveLength(movidas);
+  });
+
   it('pasa la mesa a otra persona del piso, con todo su grupo, y lo deja escrito', async () => {
     const { cuentaId } = await abrir(1);
     await s.como('Mesera').hace(unirMesas, { mesas: [s.mesa(1), s.mesa(2)] });

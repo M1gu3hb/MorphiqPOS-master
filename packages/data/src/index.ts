@@ -2,6 +2,8 @@
 export { cerrarDb, conTransaccion, obtenerDb, type Transaccion } from './cliente.ts';
 export type { Esquema } from './esquema.ts';
 export { esFalloDeConexion, leyendoConReintento } from './reintento-de-conexion.ts';
+export { migracionesQueFaltan } from './migraciones/necesarias.ts';
+export * as repoAjustes from './repos/ajustes.ts';
 export * as repoCajas from './repos/cajas.ts';
 export * as repoCajasDelNegocio from './repos/cajas-del-negocio.ts';
 export * as repoCarta from './repos/carta.ts';
@@ -14,6 +16,7 @@ export * as repoDevoluciones from './repos/devoluciones.ts';
 export * as repoIdentidad from './repos/identidad.ts';
 export * as repoLimite from './repos/limite.ts';
 export * as repoMapa from './repos/mapa.ts';
+export * as repoParaLlevar from './repos/para-llevar.ts';
 export * as repoPropinas from './repos/propinas.ts';
 export * as repoRenglones from './repos/renglones.ts';
 export * as repoReservas from './repos/reservas.ts';

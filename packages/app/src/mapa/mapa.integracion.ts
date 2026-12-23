@@ -482,9 +482,9 @@ it('por la puerta de verdad: entra con su PIN, agrega una caja y una mesa, y las
     return aparato;
   };
   const deLaDuena = await aparatoDe('Dueña');
-  expect(await deLaDuena.pedir('agregar-caja', { nombre: 'Terraza', color: 'coral' }, nuevo())).toMatchObject({
+  expect(await deLaDuena.pedir('agregar-caja', { nombre: 'Terraza', color: '#cf4f7d' }, nuevo())).toMatchObject({
     estado: 200,
-    cuerpo: { datos: { cajas: [{ nombre: 'Caja 1' }, { nombre: 'Terraza', color: 'coral' }] } },
+    cuerpo: { datos: { cajas: [{ nombre: 'Caja 1' }, { nombre: 'Terraza', color: '#cf4f7d' }] } },
   });
   const mapa = await deLaDuena.pedir('mapa');
   const { version } = (mapa.cuerpo as { datos: MapaDeMesas }).datos;

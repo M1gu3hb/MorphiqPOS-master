@@ -136,6 +136,7 @@ export const unirMesas = definirComando({
         mesas: nuevas.map((mesa) => mesa.numero),
         cuentaId: queda?.id ?? null,
         descuentoQuitado,
+        iva: ivaDistinto(apartado, queda),
       },
     });
     if (queda !== undefined) {
@@ -159,6 +160,20 @@ export const unirMesas = definirComando({
     return { mesaId: principal.id, cuentaId: queda?.id ?? null, descuentoQuitado };
   },
 });
+
+/** Con qué IVA se quedó y cuál traían las otras, si no era el mismo. Manda el de la cuenta que se queda. */
+function ivaDistinto({ cuentas, ajustes }: Apartado, queda: repoCuentas.CuentaApartada | undefined) {
+  if (queda === undefined) return null;
+  const suyo = ({ iva }: repoCuentas.CuentaApartada) => {
+    const { tasaPuntosBase, incluidoEnPrecio } = iva ?? ajustes.impuestoSinAnotar;
+    return { puntosBase: tasaPuntosBase, incluido: incluidoEnPrecio };
+  };
+  const manda = suyo(queda);
+  const otras = cuentas
+    .map((cuenta) => ({ cuentaId: cuenta.id, ...suyo(cuenta) }))
+    .filter(({ puntosBase, incluido }) => puntosBase !== manda.puntosBase || incluido !== manda.incluido);
+  return otras.length === 0 ? null : { queda: manda, otras };
+}
 
 const personasDe = ({ cuentas }: Apartado): number =>
   cuentas.reduce((suma, cuenta) => suma + cuenta.personas, 0);

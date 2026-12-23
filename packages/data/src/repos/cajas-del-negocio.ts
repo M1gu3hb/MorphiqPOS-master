@@ -1,6 +1,7 @@
 import { sql, type RawBuilder } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
+import { guardarAjustes } from './ajustes.ts';
 
 /**
  * Las cajas que tiene una sucursal, estén abiertas o no: cuántas, cómo se llaman, su color y su orden.
@@ -35,6 +36,8 @@ export interface CajaDelNegocio {
   readonly abierta: boolean;
   /** Lo que se quedó en su cajón en su último corte, o nulo si nunca se ha cortado. */
   readonly dejadoCentavos: bigint | null;
+  /** Con cuánto abre ella. Nulo: con lo de todas. */
+  readonly fondoFijoCentavos: bigint | null;
 }
 
 /** Los cuatro lugares de una sucursal, en el orden que les puso. */
@@ -56,7 +59,8 @@ export async function leerCajasDelNegocio(
               where c.organizacion_id = s.organizacion_id and c.sucursal_id = s.id
                 and c.lugar = n.lugar and c.estado = 'abierta'
            ) as abierta,
-           u.dejado as "dejadoCentavos"
+           u.dejado as "dejadoCentavos",
+           k.fondo_fijo_centavos as "fondoFijoCentavos"
       from sucursales s
      cross join lateral generate_series(1, ${LUGARES_DE_CAJA}::int) as n(lugar)
       left join cajas k on k.sucursal_id = s.id and k.lugar = n.lugar
@@ -101,6 +105,7 @@ export async function guardarCajas(
     readonly color?: string | null;
     readonly orden?: number;
     readonly activa?: boolean;
+    readonly fondo_fijo_centavos?: bigint | null;
   }[],
 ): Promise<void> {
   for (const { lugar, ...cambio } of cajas) {
@@ -171,26 +176,5 @@ export async function pasarNombres(
   const cajas = await leerCajasDelNegocio(tx, organizacionId, sucursalId);
   const cupo = Math.max(0, ...cajas.filter((una) => una.activa).map((una) => una.lugar));
   const nombres = [...cajas].sort((a, b) => a.lugar - b.lugar).slice(0, cupo);
-  await guardarAjuste(
-    tx,
-    organizacionId,
-    'nombres_de_cajas',
-    nombres.map((una) => una.nombre),
-  );
-}
-
-/** Cambia un solo ajuste del negocio y deja los demás como estaban. Nulo: lo quita. */
-export async function guardarAjuste(
-  tx: Transaccion,
-  organizacionId: string,
-  clave: string,
-  valor: number | readonly string[] | null,
-): Promise<void> {
-  const nuevo = JSON.stringify(valor === null ? {} : { [clave]: valor });
-  await sql`
-    insert into configuracion as cf (organizacion_id, valores)
-    values (${organizacionId}, ${nuevo}::jsonb)
-    on conflict (organizacion_id) do update
-       set version = cf.version + 1, valores = (cf.valores - ${clave}::text) || excluded.valores
-  `.execute(tx);
+  await guardarAjustes(tx, organizacionId, { nombres_de_cajas: nombres.map((una) => una.nombre) });
 }

@@ -142,6 +142,7 @@ export interface Cajas {
   activa: Generated<boolean>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+  fondo_fijo_centavos: bigint | null;
 }
 
 export interface CarritoMesaLineas {
@@ -1452,6 +1453,9 @@ export interface Ordenes {
   descuento_motivo: string | null;
   descuento_pide_id: string | null;
   descuento_autoriza_id: string | null;
+  iva_bp: number | null;
+  iva_incluido: boolean | null;
+  prometida_para: Date | null;
 }
 
 export interface OrganizacionModulos {
@@ -1493,6 +1497,7 @@ export interface Pagos {
   created_at: Generated<Date>;
   parte: number | null;
   propina_entregada_en: Date | null;
+  empleado_cobra_id: string | null;
 }
 
 export interface PagosAProveedor {
