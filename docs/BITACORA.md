@@ -2,6 +2,15 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 22 de diciembre de 2026 · La primera entrada tarda menos
+
+- **Qué pasaba:** la primera vez que un navegador abría el punto de venta, se quedaba quieto unos segundos después del PIN. Es lo que Windows tarda en preparar el vidrio. Las siguientes veces entra al instante.
+- **Qué se hizo:** el vidrio se empieza a preparar mientras se ve el PIN, sin esperarlo. La pantalla de entrada se ve igual.
+- **Medido en una computadora cargada** (mediana de cinco): con el PIN a los 3 segundos, de 14.9 a 9.2 s; tecleado enseguida, de 15.7 a 13.1 s; a los 12 segundos, 2.2 s, que es lo normal.
+- **Excepción anotada:** `engine.ts` es del kit, que no se edita. Aquí sólo se le agregó una función (`prepareGlassEngine`), porque desde afuera no se podía. El dibujo del vidrio no cambió.
+- **Todavía no:** quien teclea el PIN de inmediato sigue esperando. Falta medirlo en una tableta y en un teléfono de verdad.
+- **P06, el mapa de mesas,** quedó aprobado. Sus imágenes y su boceto están en `docs/pantallas/P06-salon/`.
+
 ## 22 de diciembre de 2026 · P24, «Abrir caja», construida, y lo que le faltaba a «El negocio»
 
 **Abrir caja**

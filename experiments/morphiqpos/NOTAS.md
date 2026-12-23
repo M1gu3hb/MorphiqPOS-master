@@ -279,7 +279,8 @@ fondo en WebGL y CSS; en «Auto» el propio fondo baja de nivel si no sostiene 5
 
 Se usa lo que el repo ya trae: React 19, Tailwind 4, `@number-flow/react` (MIT), `@hugeicons/react` +
 `core-free-icons` (MIT), `@ui-sdk/*` y el kit Liquid Glass UI (MIT, se importa de
-`experiments/liquid/src/components/liquid-glass/` sin editarlo). Después se sumaron dos: `jsqr` (Apache-2.0, lee el QR
+`experiments/liquid/src/components/liquid-glass/` sin editarlo, salvo `prepareGlassEngine` en `engine.ts`: sólo se agregó, para
+preparar el vidrio durante el PIN). Después se sumaron dos: `jsqr` (Apache-2.0, lee el QR
 de las mesas) y `uqr` (MIT, sin dependencias, hace el QR del ticket). La letra del ticket es Geist Mono (OFL, sólo el
 archivo y su licencia en `site/fonts/`).
 

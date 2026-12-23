@@ -2,6 +2,7 @@ import { Component, Suspense, use, useEffect, useLayoutEffect, useState, type Re
 import { createRoot } from 'react-dom/client'
 
 import { GlassStyles } from '@/components/liquid-glass'
+import { prepareGlassEngine } from '@/components/liquid-glass/engine'
 import { Fondo } from '~/fondo/fondo'
 import { cargaViva, cuandoToque, entregarTeclas, soltarCarga } from '~/site/carga'
 import { prepararMotor } from '~/site/datos/vigia'
@@ -92,6 +93,9 @@ function App() {
   useLayoutEffect(() => {
     if (abierto) sostenerVidrios(document.body)
   }, [abierto])
+  // El vidrio tarda en compilarse la primera vez que un navegador lo ve (unos 10 s en Windows). Se empieza aquí, mientras se
+  // ve el PIN y sin esperarlo, para que al entrar ya esté. Va después del fondo, que se compila primero.
+  useEffect(() => prepareGlassEngine(), [])
   // El sonido: el primer toque lo desbloquea y un solo oyente decide qué suena al tocar (sonido/clic.ts). Desde la
   // entrada: el primer dígito del PIN ya suena.
   useEffect(() => {

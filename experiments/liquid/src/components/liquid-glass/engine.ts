@@ -1691,7 +1691,12 @@ void main() {
 }
 `
 
-function createEngine(): GlassEngine | null {
+/**
+ * The engine's context and its program, asked to compile and not waited for. The program is a long
+ * one: the first time a browser meets it, Windows takes many seconds to compile it. The browser does
+ * that on threads of its own, and the page only stops when it asks how it went (createEngine does).
+ */
+function startEngine() {
   const glCanvas = document.createElement('canvas')
   const gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!gl) return null
@@ -1709,6 +1714,15 @@ function createEngine(): GlassEngine | null {
   gl.attachShader(program, vs)
   gl.attachShader(program, fs)
   gl.linkProgram(program)
+  return { glCanvas, gl, compile, vs, fs, program }
+}
+
+function createEngine(): GlassEngine | null {
+  // (A context lost while it waited has nothing left to ask: it is made anew.)
+  const ready = started && !started.gl.isContextLost() ? started : startEngine()
+  started = null
+  if (!ready) return null
+  const { glCanvas, gl, compile, vs, fs, program } = ready
   // A shader's own status is asked for only when linking fails: every such question waits for
   // the GPU, and a program that linked has answered it.
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
@@ -3576,6 +3590,19 @@ function createEngine(): GlassEngine | null {
 }
 
 let engine: GlassEngine | null | undefined
+/** What prepareGlassEngine started, until the engine is made from it. */
+let started: ReturnType<typeof startEngine> = null
+
+/**
+ * Starts the shared engine's compiling ahead of time, without waiting for it: call it while the
+ * page has nothing of glass to show yet. The engine is still made on first use, as always.
+ */
+export function prepareGlassEngine() {
+  if (typeof window === 'undefined' || engine !== undefined || started) return
+  started = startEngine()
+  // Sent now: left in the queue, it would not begin until something else was drawn.
+  started?.gl.flush()
+}
 
 /** The shared engine (created on first use, client only). `null` = no WebGL2: use the CSS look. */
 export function getGlassEngine(): GlassEngine | null {

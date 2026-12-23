@@ -1,0 +1,243 @@
+--- a/data/salon.ts
++++ b/data/salon.ts
+@@ -53,6 +53,10 @@
+   reserva?: { hora: string; nombre: string; personas: number }
+   /** Lo que la mesa tiene en cocina ahora mismo (lo pone la sesión): la ronda que más le importa al mesero. */
+   cocina?: CocinaDeMesa
++  /** P06: cómo le dicen, en vez del número. */
++  nombre?: string
++  /** P06: cuántas sillas en cada lado (arriba, derecha, abajo, izquierda). Sin esto, van como siempre. */
++  lados?: readonly [number, number, number, number]
+ }
+ 
+ /** La ida y vuelta con cocina, resumida para la mesa: en qué va, cuántas piezas lleva hechas y desde cuándo. */
+@@ -63,7 +67,7 @@
+ /** Quién atiende cada mesa en el ejemplo (índice en MESEROS). Itzel, la mesera de prueba, lleva la 5, la 10 y la 15. */
+ export const meseroDe = (n: number) => (n * 3) % MESEROS.length
+ 
+-const TAMANO: Record<Forma, (sillas: number) => [number, number]> = {
++export const TAMANO: Record<Forma, (sillas: number) => [number, number]> = {
+   redonda: (s) => (s <= 2 ? [9, 9] : [11, 11]),
+   cuadrada: () => [11, 11],
+   larga: (s) => (s >= 8 ? [20, 10.5] : [16, 10.5]),
+--- a/ui/mesa.tsx
++++ b/ui/mesa.tsx
+@@ -23,9 +23,47 @@
+ 
+ type Silla = { x: number; y: number; w: number; h: number; giro: number }
+ 
++/** Una silla mide siempre lo mismo, crezca lo que crezca la mesa (en puntos del plano). */
++const SILLA = { w: 3.3, h: 1.1, orilla: 0.6, mete: 1.6 }
++
++/** P06: la mesa que creció. Mismas sillas que la de siempre, repartidas en su orilla. */
++function sillasDeGrande(m: Mesa): Silla[] {
++  if (m.forma === 'cuadrada') return sillasPorLado(m, [0, 1, 2, 3].map((k) => Math.floor((m.sillas + 3 - k) / 4)) as unknown as [number, number, number, number])
++  return Array.from({ length: m.sillas }, (_, k) => {
++    const giro = 360 / m.sillas / 2 + (k * 360) / m.sillas
++    const r = (giro * Math.PI) / 180
++    const radio = 50 - (SILLA.orilla / m.w) * 100
++    return { x: 50 + radio * Math.sin(r), y: 50 - radio * Math.cos(r), w: (SILLA.w / m.w) * 100, h: (SILLA.h / m.h) * 100, giro }
++  })
++}
++
++/** P06: tantas sillas en cada lado, repartidas parejo. */
++function sillasPorLado(m: Mesa, lados: readonly [number, number, number, number]): Silla[] {
++  const w = (SILLA.w / m.w) * 100
++  const h = (SILLA.h / m.h) * 100
++  const ox = (SILLA.orilla / m.w) * 100
++  const oy = (SILLA.orilla / m.h) * 100
++  return lados.flatMap((cuantas, lado) =>
++    Array.from({ length: cuantas }, (_, k) => {
++      const t = 12 + ((k + 0.5) / cuantas) * 76
++      return { x: lado === 1 ? 100 - ox : lado === 3 ? ox : t, y: lado === 0 ? oy : lado === 2 ? 100 - oy : t, w, h, giro: lado * 90 }
++    }),
++  )
++}
++
++/** P06: la tabla de una mesa que creció deja a sus sillas el mismo lugar que una de siempre. */
++function huecoDeTabla(m: Mesa): string | undefined {
++  const x = (SILLA.mete / m.w) * 100
++  const y = (SILLA.mete / m.h) * 100
++  if (m.forma === 'larga') return m.lados && (m.lados[1] || m.lados[3]) ? `${y}% ${x}%` : undefined
++  return m.forma !== 'banco' && m.w > 11 ? `${y}% ${x}%` : undefined
++}
++
+ /** Dónde va cada silla, en % de la caja de la mesa. */
+ function sillasDe(m: Mesa): Silla[] {
+   if (m.forma === 'banco') return []
++  if (m.lados) return sillasPorLado(m, m.lados)
++  if (m.w > 11 && m.forma !== 'larga') return sillasDeGrande(m)
+   if (m.forma === 'larga') {
+     const porLado = Math.ceil(m.sillas / 2)
+     const ancho = (86 / porLado) * 0.6
+@@ -63,7 +101,7 @@
+ /** Lo que dice el lector de pantalla: la mesa, su estado y lo que importa de ese estado. */
+ export const dicho = (m: Mesa) => {
+   const v = estadoVisual(m)
+-  const lugar = `Mesa ${m.n}, ${ZONAS[m.zona].nombre.toLowerCase()}`
++  const lugar = `${m.nombre ?? `Mesa ${m.n}`}, ${(ZONAS[m.zona]?.nombre ?? "otro piso").toLowerCase()}`
+   const gente = `${plural(m.comensales, 'persona', 'personas')}, ${plural(m.minutos, 'minuto', 'minutos')}, ${mxn0(m.consumo)}`
+   let resto: string
+   if (v === 'libre') resto = `${plural(m.sillas, 'lugar', 'lugares')}`
+@@ -177,11 +215,11 @@
+         />
+       ))}
+       <span className="a-mesa-llama" />
+-      <span className="a-mesa-tabla" data-estado={v}>
++      <span className="a-mesa-tabla" data-estado={v} style={{ inset: huecoDeTabla(mesa) }}>
+         <Capas />
+         <Trazo mesa={mesa} radio={RADIO[mesa.forma]} />
+-        {!sinNumero && <span className="a-mesa-numero">{mesa.n}</span>}
+-        {!sinNumero && dato && <span className="a-mesa-dato">{dato}</span>}
++        {!sinNumero && <span className={mesa.nombre ? 'a-mesa-numero a-mesa-nombre' : 'a-mesa-numero'} style={mesa.nombre ? ({ '--letras': Math.max(...mesa.nombre.split(' ').map((p) => p.length)), '--ancho': mesa.nombre.split(' ').length > 2 ? 68 : 80 } as CSSProperties) : undefined}>{mesa.nombre ?? mesa.n}</span>}
++        {!sinNumero && dato && !mesa.nombre && <span className="a-mesa-dato">{dato}</span>}
+       </span>
+       <Marcas mesa={mesa} enPlano={enPlano} />
+     </>
+--- a/routes/mesas.tsx
++++ b/routes/mesas.tsx
+@@ -25,6 +25,10 @@
+ import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableNota, DesplegableTitulo, Menu, MenuBoton, MenuGrupo, MenuLista, MenuOpcion, MenuRaya, MenuRotulo, MenuSub, MenuSubBoton, MenuSubLista } from '~/ui/menus'
+ import { FiguraMesa, MesaObjeto } from '~/ui/mesa'
+ import { HojaReserva } from '~/ui/mesas/reserva'
++import { DIARIO } from '~/p06/casos'
++import { conPendientes } from '~/p06/pestanas'
++import { Suelo } from '~/p06/plano'
++import { deLaPestana } from '~/p06/salon'
+ import { Suelta, Tarjeta } from '~/ui/tarjeta'
+ import { ICONO_PASE, RondaCocina } from '~/ui/vuelta-cocina'
+ import { RESORTES, resorteCss } from '~/tokens'
+@@ -92,7 +96,7 @@
+  * El contorno común y el puente de dos mesas unidas, por debajo de las mesas. Al separarlas, el par no se quita de golpe:
+  * se queda un momento con `data-sale` y se cierra hacia el centro (la inversa de su entrada, partes/mesas.css).
+  */
+-function Unidas({ mesas, apagadas }: { mesas: readonly Mesa[]; apagadas: boolean }) {
++export function Unidas({ mesas, apagadas }: { mesas: readonly Mesa[]; apagadas: boolean }) {
+   const actuales = useMemo(() => paresUnidos(mesas), [mesas])
+   const [previos, setPrevios] = useState(actuales)
+   const [salen, setSalen] = useState<readonly ParUnido[]>([])
+@@ -127,27 +131,38 @@
+   )
+ }
+ 
+-function Plano({ mesas, filtro, resalta, elegida, puede, alElegir }: { mesas: readonly Mesa[]; filtro: Filtro; resalta: EstadoMesa | null; elegida: number | null; puede?: (m: Mesa) => boolean; alElegir: (m: Mesa) => void }) {
++function Plano({ mesas, filtro, resalta, elegida, puede, alElegir, piso }: { /** P06: la pestaña que se ve, cuando hay varias. */ piso?: string; mesas: readonly Mesa[]; filtro: Filtro; resalta: EstadoMesa | null; elegida: number | null; puede?: (m: Mesa) => boolean; alElegir: (m: Mesa) => void }) {
+   // Lo que no entra en el filtro, no es del estado resaltado o (en una mudanza) no puede recibir, se queda tenue.
+   const tenue = (m: Mesa) => (resalta !== null && m.estado !== resalta) || (puede !== undefined && !puede(m))
+   const fuera = (m: Mesa) => (filtro !== 'todo' && m.zona !== filtro) || tenue(m)
++  const otro = DIARIO && piso !== 'p1' && piso ? deLaPestana(DIARIO, piso) : null
++  const zonas = otro ? otro.secciones.map((x) => ({ z: x.id, nombre: x.nombre })) : (Object.keys(ZONAS) as Zona[]).map((z) => ({ z: z as string, nombre: ZONAS[z].nombre }))
+   return (
+     <>
+       {/* De tablet para arriba: el plano, con cada mesa en su lugar. */}
+       <div className="relative pt-7 max-sm:hidden">
+-        <p aria-hidden className="a-etiqueta absolute top-0 left-0">
+-          Salón
+-        </p>
+-        <p aria-hidden className="a-etiqueta absolute top-0 left-[64%]">
+-          Terraza
+-        </p>
++        {!otro && (
++          <>
++            <p aria-hidden className="a-etiqueta absolute top-0 left-0">
++              Salón
++            </p>
++            <p aria-hidden className="a-etiqueta absolute top-0 left-[64%]">
++              Terraza
++            </p>
++          </>
++        )}
+         <div className="a-plano">
++          {otro && <Suelo secciones={otro.secciones} lugares={otro.lugar} alto={otro.alto} rotulo={(x, style, className) => <span key={x.id} aria-hidden className={cx('a-etiqueta absolute', className)} style={style}>{x.nombre}</span>} />}
++          {!otro && (
++            <>
+           <span aria-hidden className="absolute top-[2%] left-[61%] h-[72%] w-px bg-raya" />
+           {/* Su rótulo va en el eje de la barra, pegado a su arranque: nombra el mueble, no la fila de bancos. */}
+           <span aria-hidden className="a-etiqueta absolute top-[96.4%] right-[36.75%] -translate-y-1/2">
+             Barra
+           </span>
+           <span aria-hidden className="a-hundido absolute top-[94.2%] left-[64.5%] h-[5%] w-[35%] rounded-full" />
++            </>
++          )}
+           <Unidas mesas={mesas} apagadas={(resalta !== null && resalta !== 'unida') || puede !== undefined} />
+           {mesas.map((m) => (
+             <MesaObjeto key={m.n} mesa={m} enPlano elegida={m.n === elegida} apagada={fuera(m)} noRecibe={puede !== undefined && !puede(m)} alElegir={alElegir} />
+@@ -156,11 +171,11 @@
+       </div>
+       {/* En el teléfono no cabe un plano que se pueda tocar: las mismas mesas, en filas por zona. */}
+       <div className="grid gap-6 sm:hidden">
+-        {(Object.keys(ZONAS) as Zona[])
+-          .filter((z) => filtro === 'todo' || z === filtro)
+-          .map((z) => (
++        {zonas
++          .filter(({ z }) => filtro === 'todo' || z === filtro)
++          .map(({ z, nombre }) => (
+             <div key={z}>
+-              <p className="a-etiqueta">{ZONAS[z].nombre}</p>
++              <p className="a-etiqueta">{nombre}</p>
+               <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-3">
+                 {mesas
+                   .filter((m) => m.zona === z)
+@@ -1187,6 +1202,11 @@
+   const s = useSesion()
+   const [filtro, setFiltro] = useState<Filtro>('todo')
+   const [elegida, setElegida] = useState<number | null>(null)
++  // P06: con más de un piso, las pestañas van donde estaba el filtro de zona. Con uno, todo queda igual que hoy.
++  const [piso, setPiso] = useState('p1')
++  const delPiso = (id: string) => (id === 'p1' ? s.mesas : (deLaPestana(DIARIO!, id).mesas as unknown as readonly Mesa[]))
++  const piden = (id: string) => (id === piso ? 0 : delPiso(id).filter((m) => ['llamando', 'cuenta', 'cobrar'].includes(m.estado)).length)
++  const aLaVista = DIARIO ? delPiso(piso) : s.mesas
+   const [resalta, setResalta] = useState<EstadoMesa | null>(null)
+   const { leyendaMesas: leyenda } = usePrefs()
+   // En pantallas anchas el detalle vive junto al plano; en las demás sale en una hoja.
+@@ -1331,7 +1351,11 @@
+             </Boton>
+           )}
+           {leyenda === 'menu' && <LeyendaMenu mesas={s.mesas} resalta={resalta} alResaltar={setResalta} />}
+-          <Segmentado etiqueta="Zona" opciones={FILTROS} valor={filtro} alCambiar={setFiltro} talla="md" />
++          {DIARIO ? (
++            <Segmentado etiqueta="Piso" opciones={DIARIO.pestanas.map((p) => ({ value: p.id, label: conPendientes(p.nombre, piden(p.id)) }))} valor={piso} alCambiar={setPiso} talla="md" />
++          ) : (
++            <Segmentado etiqueta="Zona" opciones={FILTROS} valor={filtro} alCambiar={setFiltro} talla="md" />
++          )}
+         </div>
+       </Suelta>
+ 
+@@ -1339,7 +1363,7 @@
+         <Tarjeta i={0} hueco="xl:col-span-8" className="p-5 sm:p-7">
+           <div ref={plano} className="g-plano scroll-mt-24">
+             <BandaMudanza mudanza={mudanza} mesas={s.mesas} caben={caben} destinos={mudanza ? s.mesas.filter((m) => m.n !== mudanza.de && recibe(m)) : SIN_DESTINOS} alElegir={mudar} alCancelar={cancelarMudanza} />
+-            <Plano mesas={s.mesas} filtro={filtro} resalta={resalta} elegida={mudanza ? mudanza.de : elegida} puede={mudanza ? (m) => m.n === mudanza.de || recibe(m) : undefined} alElegir={alElegir} />
++            <Plano piso={DIARIO ? piso : undefined} mesas={aLaVista} filtro={filtro} resalta={resalta} elegida={mudanza ? mudanza.de : elegida} puede={mudanza ? (m) => m.n === mudanza.de || recibe(m) : undefined} alElegir={alElegir} />
+           </div>
+           {leyenda === 'plegable' && <LeyendaPlegable mesas={s.mesas} resalta={resalta} alResaltar={setResalta} />}
+         </Tarjeta>
+--- a/site/routes.ts
++++ b/site/routes.ts
+@@ -135,6 +135,16 @@
+     roles: ['duena'],
+     carga: () => import('~/routes/el-negocio'),
+   },
++  salon: {
++    titulo: 'Salón',
++    corto: 'Salón',
++    resumen: 'Tus mesas, tus secciones y tus pisos.',
++    paleta: 'electrico',
++    icono: Table01Icon,
++    grupo: 'admin',
++    roles: ['duena'],
++    carga: () => import('~/p06/editor'),
++  },
+   ticket: {
+     titulo: 'Ticket y folios',
+     corto: 'Ticket',
+--- a/styles/app.css
++++ b/styles/app.css
+@@ -1805,6 +1805,7 @@
+ @import './partes/morph.css';
+ @import './partes/graficas.css';
+ @import './partes/construccion.css';
++@import './partes/p06.css';
+ @import './partes/mesas.css';
+ @import './partes/piezas-controles.css';
+ @import './partes/piezas-superficies.css';
