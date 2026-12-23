@@ -2,6 +2,19 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 23 de diciembre de 2026 · P32, la carta con foto
+
+Los platillos de Orden pueden llevar su foto. Se elige una vez para todo el negocio en **Negocio → Carta**, «Fotos en Tomar orden»: Con foto, Desenfoque (sólo sus colores) o Sin foto.
+
+- **La muestra abre con foto.** Un negocio de verdad empieza sin ellas y las enciende cuando tenga las suyas. El que ya era suyo no cambia solo.
+- La foto se deshace antes de llegar al texto, así que nombre y precio se leen sobre cualquiera. El platillo sin foto lleva el color de su sección, sin dejar hueco.
+- La caja de «Personalizar» también la lleva. Si la foto no llega, se queda su color.
+- Son 14 fotos con licencia libre. Autores y licencias, en `docs/FOTOS.md`.
+
+- Pruebas: 458 de pantalla y 859 del motor, tipos en 0. En navegador: día, noche, 390, 360, 320 y ligera; sumar, personalizar y las tres maneras. Contraste con foto: 4.84 el menor.
+- La primera corrida del motor dio una falla por tiempo: una prueba que lee las migraciones pasó de 5 segundos. Sola tarda 0.1, y la suite completa pasó al repetirla.
+- **Falta:** un aparato de verdad. Subir las fotos propias llega con P17. En desenfoque y sin foto, las marcas de Betabel de noche quedan en 4.57, como ya estaban.
+
 ## 23 de diciembre de 2026 · P26, el portal del cliente, construido con cuatro diseños
 
 El cliente lee el código de su mesa y desde su teléfono ve la carta, pide con los demás, llama a su mesero, pide la cuenta y dice cómo estuvo. En la muestra se abre en `/morphiqpos/portal?mesa=7`.

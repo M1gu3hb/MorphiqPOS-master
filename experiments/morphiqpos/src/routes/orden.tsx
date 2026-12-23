@@ -27,6 +27,7 @@ import { useConstruye } from '~/ui/construir'
 import { retrasarEntradas, useConLaGota, useEstirar } from '~/ui/estirar'
 import { calentarGota, soltarGota, type Destino } from '~/ui/gota'
 import { ElegirMesa } from '~/ui/elegir-mesa'
+import { PlatilloFoto, SombraSinFoto, useModoFoto } from '~/ui/platillo-foto'
 import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableNota, DesplegableTitulo } from '~/ui/menus'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
 import { cocinaEnCorto, mostrarRonda, RondaCocina, SelloCocina } from '~/ui/vuelta-cocina'
@@ -144,6 +145,8 @@ function Ficha({
 }) {
   const ficha = useRef<HTMLElement>(null)
   const construye = useConstruye()
+  // Sin foto (el negocio no las usa, o el platillo no tiene) la tarjeta es la de siempre, con el color de su sección.
+  const foto = useModoFoto(p.id)
   // De dónde sale la gota: la seña «+» o la tecla «+» del contador.
   const origen = () => origenDe(ficha.current)
   // Al bajar a cero el contador se desmonta: el foco pasa al toque de la ficha en vez de caer en <body>.
@@ -152,8 +155,9 @@ function Ficha({
     alCambiar(n, origen())
   }
   return (
-    <li className="a-hueco" data-construye={construye ? '' : undefined} style={vars({ '--i': i })}>
+    <li className="a-hueco" data-foto={foto} data-construye={construye ? '' : undefined} style={vars({ '--i': i })}>
       <article ref={ficha} data-ficha={p.id} className="a-cristal a-entra a-platillo flex min-h-[10.75rem] flex-col p-4" data-talla="ficha" data-categoria={p.categoria} data-tiene={cantidad > 0 ? '' : undefined} data-agotado={p.agotado ? '' : undefined}>
+        {foto ? <PlatilloFoto id={p.id} modo={foto} tallas="(min-width: 640px) 17rem, 12rem" /> : <SombraSinFoto />}
         {/* Las marcas son meta en texto, no fichas de color: lo que manda en la ficha es el nombre. */}
         {p.marcas && (
           <p className="mb-2 flex flex-wrap items-baseline gap-x-2.5 text-[0.75rem] leading-tight font-medium text-suave">
@@ -248,9 +252,11 @@ function PersonalizarAqui({ p, alAgregar }: { p: Platillo; alAgregar: AlAgregarO
 
 function CajaEleccion({ p, alAgregar, alCerrar }: { p: Platillo; alAgregar: AlAgregarOpciones; alCerrar: () => void }) {
   const e = useEleccion(p)
+  const foto = useModoFoto(p.id)
   return (
     <>
-      <div className="px-1">
+      <div className={cx('px-1', foto && 'a-ficha-cabeza')}>
+        {foto && <PlatilloFoto id={p.id} modo={foto} tallas="12rem" />}
         <DesplegableTitulo>{p.nombre}</DesplegableTitulo>
         <DesplegableNota className="mt-1">{p.nota}</DesplegableNota>
       </div>

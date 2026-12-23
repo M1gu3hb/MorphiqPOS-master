@@ -1,0 +1,149 @@
+/* MorphiqPOS · La foto en la carta: dónde y cómo se acomoda en la tarjeta de Orden y en su ficha.
+   Cómo se deshace la foto y de dónde sale su color: partes/foto-mancha.css. Sin foto, nada de esto se usa. */
+
+/* ── En Orden ────────────────────────────────────────────────────────────── */
+/* La tarjeta mira su propio ancho: angosta, la foto va arriba; con lugar, a la derecha y sin crecer ni un píxel. */
+.a-hueco[data-foto] {
+  container: ficha / inline-size;
+}
+.a-hueco[data-foto='foto'] > .a-platillo {
+  --foto-alto: 6.875rem;
+  padding-top: var(--foto-alto);
+}
+.a-hueco[data-foto='foto'] > .a-platillo:not(:has(> p:first-of-type + h3)) {
+  /* Sin marcas la foto baja lo que ellas ocupan: los nombres de un renglón quedan parejos. */
+  --foto-alto: 8.25rem;
+}
+/* El que no tiene foto, entre otros que sí: su lugar lo ocupa el color de su sección, más vivo arriba y deshecho a la misma
+   altura que las fotos. Así el renglón queda parejo aunque sólo uno tenga foto, y nada parece faltar. */
+ul:has(> .a-hueco[data-foto='foto']) > .a-hueco:not([data-foto]) {
+  container: ficha / inline-size;
+}
+ul:has(> .a-hueco[data-foto='foto']) > .a-hueco:not([data-foto]) > .a-platillo {
+  --foto-alto: 6.875rem;
+  isolation: isolate;
+  padding-top: var(--foto-alto);
+}
+ul:has(> .a-hueco[data-foto='foto']) > .a-hueco:not([data-foto]) > .a-platillo:not(:has(> p:first-of-type + h3)) {
+  --foto-alto: 8.25rem;
+}
+ul:has(> .a-hueco[data-foto='foto']) > .a-hueco:not([data-foto]) > .a-platillo::before {
+  content: '';
+  position: absolute;
+  inset: 1px 1px auto auto;
+  z-index: -1;
+  width: calc(100% - 2px);
+  height: var(--foto-alto);
+  border-radius: calc(var(--a-r-ficha) - 1px) calc(var(--a-r-ficha) - 1px) 0 0;
+  background:
+    radial-gradient(90% 120% at 18% 0%, color-mix(in oklab, var(--a-cat-de) 70%, white), transparent 70%),
+    linear-gradient(150deg, color-mix(in oklab, var(--a-cat-punto) 42%, var(--a-cat-de)), color-mix(in oklab, var(--a-cat-punto) 74%, var(--a-cat-a)));
+  mask-image: var(--foto-se-deshace-abajo);
+  mask-repeat: no-repeat;
+  pointer-events: none;
+}
+[data-theme='dark'] ul:has(> .a-hueco[data-foto='foto']) > .a-hueco:not([data-foto]) > .a-platillo::before {
+  background: linear-gradient(150deg, color-mix(in oklab, var(--a-cat-punto) 46%, var(--a-cat-de)), color-mix(in oklab, var(--a-cat-punto) 30%, var(--a-cat-a)));
+}
+@container ficha (min-width: 18.5rem) {
+  ul:has(> .a-hueco[data-foto='foto']) > .a-hueco > .a-platillo.a-platillo.a-platillo {
+    padding-top: 1rem;
+  }
+  .a-hueco[data-foto='foto'] > .a-platillo > :is(p, h3),
+  ul:has(> .a-hueco[data-foto='foto']) > .a-hueco > .a-platillo > :is(p, h3) {
+    max-width: 55%;
+  }
+  ul:has(> .a-hueco[data-foto='foto']) > .a-hueco:not([data-foto]) > .a-platillo.a-platillo::before {
+    width: 50%;
+    height: 7.25rem;
+    border-radius: 0 calc(var(--a-r-ficha) - 1px) 0 0;
+    mask-image: var(--foto-se-deshace-esquina);
+    mask-composite: intersect;
+    clip-path: inset(0 0 0 2px);
+  }
+  .a-hueco[data-foto='foto'] > .a-platillo > .a-foto > img {
+    width: 50%;
+    height: 7.25rem;
+    mask-image: var(--foto-se-deshace-esquina);
+    mask-composite: intersect;
+    clip-path: inset(0 0 0 2px);
+  }
+}
+
+/* De noche la tinta va justa sobre la mancha más clara y la cola de la foto alcanza a asomarse tras el primer renglón. Una sombra
+   honda detrás del texto, y sólo ahí: empieza donde la foto ya se deshizo, así que la foto no se apaga. */
+[data-theme='dark'] .a-hueco[data-foto] > .a-platillo > .a-foto::after {
+  --hondo: rgb(0 0 0 / 0.2);
+  background: linear-gradient(transparent calc(var(--foto-alto, 0rem) - 1.375rem), var(--hondo) calc(var(--foto-alto, 0rem) - 0.125rem));
+}
+/* La misma, para el que no tiene foto y va entre otros que sí: su texto se acomoda como el de los demás. Es un elemento y no un
+   ::after porque ahí vive el anillo del borde de las tarjetas (partes/materiales.css), que trae su máscara. */
+.a-foto-sombra {
+  display: none;
+}
+[data-theme='dark'] ul:has(> .a-hueco[data-foto='foto']) > .a-hueco:not([data-foto]) > .a-platillo > .a-foto-sombra {
+  --hondo: rgb(0 0 0 / 0.2);
+  display: block;
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: calc(var(--a-r-ficha) - 1px);
+  background: linear-gradient(transparent calc(var(--foto-alto) - 1.375rem), var(--hondo) calc(var(--foto-alto) - 0.125rem));
+  pointer-events: none;
+}
+@container ficha (min-width: 18.5rem) {
+  [data-theme='dark'] .a-hueco[data-foto='foto'] > .a-platillo > .a-foto::after,
+  [data-theme='dark'] ul:has(> .a-hueco[data-foto='foto']) > .a-hueco:not([data-foto]) > .a-platillo > .a-foto-sombra {
+    background: linear-gradient(90deg, var(--hondo) 50%, transparent 66%);
+  }
+}
+
+/* ── En la ficha (Personalizar) ──────────────────────────────────────────── */
+/* La foto entra por la esquina, junto al nombre, y se deshace en el vidrio de la caja: así casi no pide alto y todo lo
+   que se elige sigue a la vista en una terminal bajita. */
+.a-ficha-cabeza {
+  position: relative;
+  isolation: isolate;
+  min-height: 4.75rem;
+  padding-right: 48%;
+}
+.a-ficha-cabeza > .a-foto {
+  inset: -1.125rem -1.125rem auto auto;
+  width: 58%;
+  height: 7.75rem;
+  border-radius: 0 1.75rem 0 0;
+  mask-image:
+    linear-gradient(270deg, #000 42%, rgb(0 0 0 / 0.88) 55%, rgb(0 0 0 / 0.55) 70%, rgb(0 0 0 / 0.2) 86%, transparent),
+    linear-gradient(#000 46%, rgb(0 0 0 / 0.86) 60%, rgb(0 0 0 / 0.5) 76%, rgb(0 0 0 / 0.16) 91%, transparent);
+  mask-composite: intersect;
+  mask-repeat: no-repeat;
+  clip-path: inset(0 0 0 2px);
+}
+.a-ficha-cabeza > .a-foto::after {
+  display: none;
+}
+.a-ficha-cabeza > .a-foto > img {
+  height: 100%;
+  mask-image: none;
+}
+
+/* ── En Negocio → Carta: las tres maneras, en chico y con el mismo platillo ── */
+.a-muestra-foto {
+  position: relative;
+  display: flex;
+  align-items: end;
+  height: 100%;
+  isolation: isolate;
+  padding: 0 0.5rem 0.4375rem;
+  color: var(--a-cat-tinta);
+  background: linear-gradient(150deg, var(--a-cat-de), var(--a-cat-a));
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.a-panel-teja-muestra:has(.a-muestra-foto) {
+  height: 5.25rem;
+}
+.a-muestra-foto > .a-foto {
+  --foto-alto: 3.25rem;
+}

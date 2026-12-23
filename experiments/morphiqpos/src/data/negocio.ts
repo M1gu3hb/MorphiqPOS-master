@@ -1,3 +1,5 @@
+import { MOTOR } from '~/site/datos/encendido'
+
 // Lo que el negocio dice de sí mismo: cómo se llama, su logo, dónde está, cómo encontrarlo, a qué horas abre, su RFC,
 // cuánto quiere vender al día y a qué hora cambia el día. Lo cambia la dueña en «El negocio» (site/negocio-vivo.ts lo guarda) y lo leen el
 // letrero de la configuración, los papeles y lo que dice la app de dónde está (`NEGOCIO`, en restaurante.ts).
@@ -16,6 +18,10 @@ export type LogoNegocio = Readonly<{
 export type FondoLogo = 'claro' | 'oscuro' | 'tinta'
 export const FONDOS_LOGO: readonly FondoLogo[] = ['claro', 'oscuro', 'tinta']
 
+/** Lo que llevan las tarjetas de la carta: el color de su sección, la foto del platillo, o sólo los colores de esa foto. */
+export type FotosDeLaCarta = 'sin' | 'foto' | 'mancha'
+export const FOTOS_DE_LA_CARTA: readonly FotosDeLaCarta[] = ['foto', 'mancha', 'sin']
+
 export type Negocio = Readonly<{
   nombre: string
   /** Como se escribe, de corrido: «Orizaba 118, Roma Norte». Hasta la primera coma es la calle. */
@@ -29,6 +35,7 @@ export type Negocio = Readonly<{
   metaDia: number
   /** La hora en que empieza un día nuevo: lo de antes cuenta como ayer. */
   cambioDia: number
+  fotos: FotosDeLaCarta
   logo: LogoNegocio | null
   /** Su logo ya trae el nombre escrito: no se repite a un lado. */
   logoConNombre: boolean
@@ -41,7 +48,7 @@ export const LARGO: Readonly<Record<TextoNegocio, number>> = { nombre: 60, telef
 export const META = { min: 3_000_000, max: 10_000_000, paso: 500_000 } as const
 export const CAMBIO_DIA = { min: 0, max: 9 } as const
 
-/** El restaurante de muestra. */
+/** El restaurante de muestra. Abre con foto; un negocio de verdad empieza sin ella y la enciende cuando tenga las suyas. */
 export const NEGOCIO_DE_FABRICA: Negocio = {
   nombre: 'MorphiqPOS',
   domicilio: 'Orizaba 118, Roma Norte',
@@ -51,6 +58,7 @@ export const NEGOCIO_DE_FABRICA: Negocio = {
   horario: '13:00 a 23:00',
   metaDia: 6_500_000,
   cambioDia: 5,
+  fotos: MOTOR ? 'sin' : 'foto',
   logo: null,
   logoConNombre: false,
   propio: false,
@@ -118,6 +126,8 @@ export function leerNegocio(crudo: unknown, logo: unknown = null): Negocio {
     horario: nuevo('horario'),
     metaDia: entero(c.metaDia, META, f.metaDia),
     cambioDia: entero(c.cambioDia, CAMBIO_DIA, f.cambioDia),
+    // El que ya era suyo antes de que hubiera fotos no las estrena sin pedirlas.
+    fotos: FOTOS_DE_LA_CARTA.find((x) => x === c.fotos) ?? (c.propio === true ? 'sin' : f.fotos),
     logo: leerLogo(logo),
     logoConNombre: c.logoConNombre === true,
     propio: c.propio === true,

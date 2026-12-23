@@ -1796,6 +1796,8 @@ html:has(.a-dialogo[open]) {
 @import './partes/materiales.css';
 @import './partes/categorias.css';
 @import './partes/fichas.css';
+@import './partes/foto-mancha.css';
+@import './partes/fotos.css';
 @import './partes/cifras.css';
 @import './partes/panel.css';
 @import './partes/gota.css';

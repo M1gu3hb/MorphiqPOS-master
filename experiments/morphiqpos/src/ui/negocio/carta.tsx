@@ -16,6 +16,7 @@ import { Hoja } from '../hoja'
 import { Motivos } from '../motivos'
 import { Tarjeta } from '../tarjeta'
 import { Tecleada, vistoDe } from '../tecleada'
+import { FotosDeCarta } from './fotos-carta'
 
 // La carta, para la dueña: cambiar un precio, marcar lo que se agotó, dar de alta y de baja. Es la misma carta
 // del turno (site/carta.ts): lo que se cambia aquí ya lo trae «Tomar orden», y lo que cocina agota allá sale aquí.
@@ -269,7 +270,8 @@ export function Carta() {
             </ul>
           )}
         </Tarjeta>
-        <Tarjeta i={3} className="p-6 sm:p-7">
+        <FotosDeCarta carta={carta} />
+        <Tarjeta i={4} className="p-6 sm:p-7">
           <h2 className="a-etiqueta">Fuera de la carta</h2>
           {bajas.length === 0 ? (
             <p className="mt-3 text-[0.9375rem] text-pretty text-suave">Lo que quites de la carta se guarda aquí, por si vuelve la temporada.</p>
