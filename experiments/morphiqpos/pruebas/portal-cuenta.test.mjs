@@ -420,6 +420,105 @@ test('con una parte ya pagada, el teléfono dice cuánto va y cuánto falta', as
   assert.deepEqual([v.pagado + v.falta, v.falta], [enCaja(n), Math.round(m.consumoDe(m.sesion(), n) * 100)])
 })
 
+test('con partes ya pagadas, al teléfono le falta lo mismo que a la caja: también de la propina', async () => {
+  const aCentavos = (pesos) => Math.round(pesos * 100)
+  for (const [propina, iva] of [
+    [{ modo: 'monto', valor: 100 }, { puntosBase: 0, incluido: true }],
+    [{ modo: 'monto', valor: 33.33 }, { puntosBase: 1600, incluido: false }],
+    [{ modo: 'pct', valor: 12.5 }, { puntosBase: 1600, incluido: false }],
+    [{ modo: 'pct', valor: 15 }, { puntosBase: 0, incluido: true }],
+    [{ modo: 'pct', valor: 0 }, { puntosBase: 0, incluido: true }],
+  ]) {
+    m.guardarVenta({ ...m.ventaGuardada(), iva })
+    const { n, p } = await sentados()
+    await pide(p, 'ribeye', 'cerveza')
+    await manda(n)
+    // La mesa la pide desde su teléfono con esa propina, y la caja cobra en tres.
+    await p.hacer({ que: 'cuenta', propina: propina.modo === 'pct' ? propina : { ...propina, valor: aCentavos(propina.valor) } })
+    await pasa()
+    const enCobrar = () => m.cobroDe(m.sesion(), n, { propina, partes: 3, modo: 'iguales', reparto: {} })
+    const cuadra = (donde) => {
+      const f = p.foto()
+      const v = m.cuentaDelPortal(f, f.yo, f.cuenta?.propina ?? null, f.carta)
+      const c = enCobrar()
+      assert.equal(v.total, aCentavos(c.falta), `${JSON.stringify([propina, iva])}: ${donde}`)
+      assert.deepEqual([v.consumo, v.consumo - v.pagado + v.propina], [enCaja(n), v.total], `${donde}: los renglones suman lo que falta`)
+      assert.ok(v.pagado >= 0 && v.propina >= 0 && v.total >= 0, donde)
+      return v
+    }
+    assert.equal(cuadra('nadie ha pagado').propina, aCentavos(enCobrar().montoPropina))
+    const cobra = () => m.cobrarParte(n, enCobrar(), 'efectivo')
+    cobra()
+    await pasa()
+    const queda = cuadra('una parte')
+    assert.ok(propina.valor ? queda.propina > 0 && queda.propina < aCentavos(enCobrar().montoPropina) : queda.propina === 0, 'sólo lo que falta de la propina')
+    await pide(p, 'guacamole')
+    await manda(n)
+    cuadra('una parte, y pidieron algo más')
+    m.ponerDescuento(n, { tipo: 'pct', valor: 20, motivo: 'Tardó', autorizo: 'Gerencia' })
+    await pasa()
+    cuadra('con descuento')
+    cobra()
+    await pasa()
+    cuadra('dos partes')
+    m.ponerDescuento(n, { tipo: 'pct', valor: 90, motivo: 'Tardó', autorizo: 'Gerencia' })
+    await pasa()
+    assert.equal(cuadra('ya pagaron de más').total, 0)
+    m.cobrarMesa(n)
+    m.limpiarMesa(n)
+    await pasa()
+  }
+})
+
+test('con el IVA aparte, el teléfono lo suma igual que la caja y dice cuánto es', async () => {
+  m.guardarVenta({ ...m.ventaGuardada(), iva: { puntosBase: 1600, incluido: false } })
+  const { n, p } = await sentados()
+  const ve = () => { const f = p.foto(); return m.cuentaDelPortal(f, f.yo, null, f.carta) }
+  await pide(p, 'guacamole')
+  await manda(n)
+  const base = Math.round(m.brutoDe(m.sesion(), n) * 100)
+  assert.deepEqual([ve().rebaja, ve().iva, ve().total], [0, Math.round((base * 16) / 100), enCaja(n)])
+  m.ponerDescuento(n, { tipo: 'pct', valor: 10, motivo: 'Cumpleaños', autorizo: 'Gerencia' })
+  await pasa()
+  assert.equal(ve().rebaja, Math.round(base / 10), 'el descuento no se come el IVA')
+  assert.equal(ve().total, enCaja(n))
+  m.cobrarParte(n, m.cobroDe(m.sesion(), n, { propina: { modo: 'pct', valor: 10 }, partes: 2, modo: 'iguales', reparto: {} }), 'efectivo')
+  await pasa()
+  assert.deepEqual([ve().consumo, ve().falta], [enCaja(n), Math.round(m.consumoDe(m.sesion(), n) * 100)], 'lo pagado ya traía su IVA')
+  m.guardarVenta({ ...m.ventaGuardada(), iva: { puntosBase: 0, incluido: true } })
+  await pasa()
+  assert.equal(ve().consumo, enCaja(n), 'la cuenta sigue con el que se abrió')
+})
+
+test('el teléfono ofrece la propina como está en Ventas y cobro, y cambia sin volver a entrar', async () => {
+  const { p } = await sentados()
+  const ofrece = () => [p.foto().puede.propina, ...p.foto().puede.porcentajes]
+  const pone = async (propina) => {
+    t.entorno().disco.setItem(m.CLAVE_DE_VENTAS, JSON.stringify({ ...m.VENTA_DE_FABRICA, propina: { ...m.VENTA_DE_FABRICA.propina, ...propina } }))
+    await pasa()
+  }
+  assert.deepEqual(ofrece(), [true, 10, 15, 20])
+  await pone({ sugeridas: [12, 18, 25], puesta: 18 })
+  assert.deepEqual(ofrece(), [true, 12, 18, 25])
+  await pone({ elige: 'caja' })
+  assert.equal(ofrece()[0], false, 'sólo la caja la elige')
+  await pone({ elige: 'todos' })
+  assert.equal(ofrece()[0], true)
+  await pone({ activa: false })
+  assert.equal(ofrece()[0], false, 'apagada')
+})
+
+test('con la propina apagada, un teléfono que se quedó atrás no la mete', async () => {
+  const { n, p } = await sentados()
+  await pide(p, 'ribeye')
+  await manda(n)
+  t.entorno().disco.setItem(m.CLAVE_DE_VENTAS, JSON.stringify({ ...m.VENTA_DE_FABRICA, propina: { ...m.VENTA_DE_FABRICA.propina, activa: false } }))
+  await pasa()
+  await p.hacer({ que: 'cuenta', propina: { modo: 'pct', valor: 20 } })
+  await pasa()
+  assert.equal(m.propinaDelPortal(n, t.entorno()), null)
+})
+
 test('la propina que eligieron le llega a la caja', async () => {
   const { n, p } = await sentados()
   await pide(p, 'ribeye')

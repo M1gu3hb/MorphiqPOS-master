@@ -21,8 +21,8 @@ export const propinaDe = (p: Propina | null, consumo: number) => (!p ? 0 : p.mod
 export const porPedir = <T extends Pick<LineaVista, 'ronda' | 'acabo'>>(l: readonly T[]) => l.filter((x) => !x.ronda && !x.acabo)
 
 export type Renglon = { nombre: string; cantidad: number; importe: number }
-/** La cuenta como va en el papel: lo que el punto de venta ya tiene, y nada más. Lo mismo, junto. La propina va sobre lo que falta. */
-export function cuentaDe(e: Pick<Foto, 'rondas' | 'delMesero' | 'rebaja' | 'pagado'> & { lineas: readonly Linea[]; mesa: { abierta: boolean } }, yo: string | null, propina: Propina | null, carta: readonly Platillo[] = cartaDelMenu()) {
+/** La cuenta como va en el papel: lo que el punto de venta ya tiene, y nada más. Lo mismo, junto. Con una parte pagada, falta lo que diga la caja. */
+export function cuentaDe(e: Pick<Foto, 'rondas' | 'delMesero' | 'rebaja' | 'ivaAparte' | 'pagado' | 'dejan'> & { lineas: readonly Linea[]; mesa: { abierta: boolean } }, yo: string | null, propina: Propina | null, carta: readonly Platillo[] = cartaDelMenu()) {
   const recibidas = new Set(e.mesa.abierta ? e.rondas.filter((r) => r.llego).map((r) => r.id) : [])
   const pedidas = e.lineas.filter((l) => l.ronda && recibidas.has(l.ronda))
   const juntos = new Map<string, Renglon>()
@@ -31,9 +31,11 @@ export function cuentaDe(e: Pick<Foto, 'rondas' | 'delMesero' | 'rebaja' | 'paga
     juntos.set(x.nombre, va ? { ...va, cantidad: va.cantidad + x.cantidad, importe: va.importe + x.importe } : x)
   }
   const renglones = [...juntos.values()]
-  const consumo = Math.max(0, renglones.reduce((s, r) => s + r.importe, 0) - e.rebaja)
+  const base = Math.max(0, renglones.reduce((s, r) => s + r.importe, 0) - e.rebaja)
+  const iva = Math.round((base * e.ivaAparte) / 10_000)
+  const consumo = base + iva
   const pagado = Math.min(e.pagado, consumo)
   const falta = consumo - pagado
-  const deja = propinaDe(propina, falta)
-  return { renglones, rebaja: e.rebaja, consumo, pagado, falta, propina: deja, total: falta + deja, mio: suma(pedidas.filter((l) => l.de === yo)) }
+  const deja = e.dejan ?? propinaDe(propina, consumo)
+  return { renglones, rebaja: e.rebaja, iva, consumo, pagado, falta, propina: deja, total: falta + deja, mio: suma(pedidas.filter((l) => l.de === yo)) }
 }

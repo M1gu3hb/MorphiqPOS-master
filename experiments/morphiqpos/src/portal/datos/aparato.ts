@@ -1,4 +1,5 @@
 import { leerNegocio } from '~/data/negocio'
+import { CLAVE_DE_VENTAS, leerVentas } from '~/data/ventas'
 
 import { leerEstilo } from '../estilos'
 import { cambiaCuenta, candadoDe, CANDADO_POS, claveDeCuenta, CLAVE_CONFIG, leeCuenta, leeJson, type Entorno } from './almacen'
@@ -77,7 +78,11 @@ export function creaAparato({ mesa, entorno: t, carta: impresa = cartaDelMenu() 
 
   function leeConfig() {
     const x = (leeJson(t.disco, CLAVE_CONFIG) ?? {}) as Record<'guardado' | 'puede' | 'colores', unknown>
-    return { guardado: leerEstilo(x.guardado), colores: leerColores(x.colores), puede: leerAjustes(x.puede), negocio: deCasa(t) }
+    const suyo = leerAjustes(x.puede)
+    // La propina es la de Ventas y cobro: sus porcentajes, y sólo si está encendida y el cliente también la elige.
+    const { propina } = leerVentas(leeJson(t.disco, CLAVE_DE_VENTAS))
+    const puede = { ...suyo, propina: suyo.propina && propina.activa && propina.elige !== 'caja', porcentajes: propina.sugeridas }
+    return { guardado: leerEstilo(x.guardado), colores: leerColores(x.colores), puede, negocio: deCasa(t) }
   }
   const ctx = () => ({ ahora: t.ahora(), carta, puede: config.puede })
   /** Quien estrena una mesa. Con el punto de venta abierto, él dice si está abierta; la de ejemplo sale con su gente una sola vez. */
@@ -134,7 +139,9 @@ export function creaAparato({ mesa, entorno: t, carta: impresa = cartaDelMenu() 
       tarda: tarda(e, t.ahora()),
       delMesero: e.delMesero,
       rebaja: e.rebaja,
+      ivaAparte: e.ivaAparte,
       pagado: e.pagado,
+      dejan: e.dejan,
       dice: loDicho(e, t.ahora()),
     }
   }
@@ -267,7 +274,7 @@ export function creaAparato({ mesa, entorno: t, carta: impresa = cartaDelMenu() 
 
   const sueltan = [
     t.oye((clave) => {
-      const ajustes = clave === null || clave === CLAVE_CONFIG || clave === CLAVE_NEGOCIO || clave === CLAVE_LOGO
+      const ajustes = clave === null || clave === CLAVE_CONFIG || clave === CLAVE_DE_VENTAS || clave === CLAVE_NEGOCIO || clave === CLAVE_LOGO
       if (ajustes) config = leeConfig()
       if (clave === null || clave === CLAVE_CODIGOS) carta = alDia(impresa, leeCodigos(t).carta)
       if (n !== null && (clave === null || clave === CLAVE_CODIGOS || (cuenta && clave === claveDeCuenta(cuenta.visita)))) mira()

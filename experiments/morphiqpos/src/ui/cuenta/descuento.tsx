@@ -2,12 +2,14 @@ import { Discount01Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useState } from 'react'
 
 import { MOTIVOS_DESCUENTO } from '~/data/caja'
+import { conIva } from '~/data/iva'
 import { mxn, mxn0 } from '~/data/restaurante'
+import { pasaDelTope, topeDe } from '~/data/ventas'
 import { momento } from '~/momentos'
 import { personaActual, usePersona } from '~/site/persona'
-import { prefs, usePrefs } from '~/site/prefs'
 import { laMesa, mesaEnFrase } from '~/site/nombres'
-import { brutoDe, montoDescuento, nombreDeMesa, pctDescuento, ponerDescuento, sesion, useSesion, type Descuento } from '~/site/sesion'
+import { brutoDe, centavos, ivaDe, montoDescuento, nombreDeMesa, pctDescuento, ponerDescuento, sesion, useSesion, type Descuento } from '~/site/sesion'
+import { useVentaGuardada, ventaGuardada } from '~/site/venta-guardada'
 
 import { pedirAutorizacion, quienFirma } from '../autorizar'
 import { avisar } from '../aviso'
@@ -18,8 +20,8 @@ import { Hoja } from '../hoja'
 import { Motivos } from '../motivos'
 import { Tecleada, vistoDe } from '../tecleada'
 
-// El descuento a toda la cuenta: un porcentaje o un monto, con su porqué. Hasta el tope (panel → «Caja y gerencia»)
-// lo aplica quien cobra; arriba de eso, lo autoriza gerencia con su PIN. La hoja lo dice antes de tocar el botón.
+// El descuento a toda la cuenta: un porcentaje o un monto, con su porqué. Hasta el tope de su puesto (Ventas y
+// cobro) lo aplica quien cobra; arriba de eso, lo autoriza gerencia con su PIN. La hoja lo dice antes de tocar el botón.
 
 const TIPOS = [
   { value: 'pct', label: 'Porcentaje' },
@@ -40,16 +42,20 @@ export async function reponerDescuento(mesa: number, d: Descuento | null) {
   if (!d) return ponerDescuento(mesa, null, quienFirma())
   const bruto = brutoDe(sesion(), mesa)
   if (d.tipo === 'monto' && d.valor > bruto) return avisar({ titulo: 'El descuento no volvió', detalle: `Es más que la cuenta, que va en ${mxn(bruto)}.`, tono: 'alerta', icono: Discount01Icon })
-  const pide = !!d.autorizo || esDuena() || pctDescuento(d, bruto) > prefs().topeDescuento + 1e-9
+  const rol = personaActual()?.rol
+  const pide = !!d.autorizo || esDuena() || pasaDelTope(topeDe(ventaGuardada(), rol), pctDescuento(d, bruto), montoDescuento(d, bruto))
   const g = pide ? await pedirAutorizacion(asunto(mesa, d, bruto)) : null
-  if (!pide || g) ponerDescuento(mesa, { ...d, autorizo: g?.corto }, quienFirma())
+  if (!pide || g) ponerDescuento(mesa, { ...d, autorizo: g?.corto, rol }, quienFirma())
 }
 
 export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; alCerrar: () => void; mesa: number }) {
   const s = useSesion()
-  const { topeDescuento } = usePrefs()
   const persona = usePersona()
+  const tope = topeDe(useVentaGuardada(), persona?.rol)
+  const hasta = [pctTexto(tope.puntosBase / 100), ...(tope.centavos === null ? [] : [mxn0(tope.centavos / 100)])].join(' o ')
   const bruto = brutoDe(s, mesa)
+  /** Lo que se cobra por ese consumo: con el IVA de esta cuenta, si va aparte. */
+  const cuenta = (consumo: number) => mxn(conIva(centavos(consumo), ivaDe(s, mesa)))
   const actual = s.descuentos[mesa]
   const [tipo, setTipo] = useState<Descuento['tipo']>('pct')
   const [escrito, setEscrito] = useState('')
@@ -71,7 +77,7 @@ export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; a
   const monto = montoDescuento(propuesto, bruto)
   const pct = pctDescuento(propuesto, bruto)
   const pasado = tipo === 'pct' ? valor > 100 : valor > bruto
-  const pideGerencia = pct > topeDescuento + 1e-9
+  const pideGerencia = pasaDelTope(tope, pct, monto)
   const lista = valor > 0 && !pasado && !!motivo
 
   const aplicar = async (boton: HTMLElement) => {
@@ -83,7 +89,7 @@ export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; a
       autorizo = g.corto
     }
     const previo = actual ?? null
-    ponerDescuento(mesa, { tipo, valor, motivo, autorizo }, quienFirma())
+    ponerDescuento(mesa, { tipo, valor, motivo, autorizo, rol: persona?.rol }, quienFirma())
     momento('descuento', { desde: boton })
     alCerrar()
     avisar({
@@ -98,7 +104,7 @@ export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; a
     ponerDescuento(mesa, null, quienFirma())
     momento('deshacer')
     alCerrar()
-    avisar({ titulo: `Descuento quitado · ${mesaEnFrase(mesa)}`, detalle: `La cuenta vuelve a ${mxn(bruto)}`, icono: Discount01Icon, accion: { texto: 'Deshacer', alHacer: () => void reponerDescuento(mesa, actual) } })
+    avisar({ titulo: `Descuento quitado · ${mesaEnFrase(mesa)}`, detalle: `La cuenta vuelve a ${cuenta(bruto)}`, icono: Discount01Icon, accion: { texto: 'Deshacer', alHacer: () => void reponerDescuento(mesa, actual) } })
   }
 
   return (
@@ -115,13 +121,17 @@ export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; a
                 ? 'Hasta 100\u00a0%'
                 : 'Más que el consumo'
               : !valor
-                ? `Hasta ${pctTexto(topeDescuento)} lo aplicas tú.`
+                ? persona?.rol === 'duena'
+                  ? 'Queda anotado con tu nombre.'
+                  : !tope.puntosBase
+                    ? 'Cualquier descuento lo autoriza gerencia.'
+                    : `Hasta ${hasta} lo aplicas tú.`
                 : !motivo
                   ? 'Elige el motivo: queda en el reporte.'
                   : pideGerencia
                     ? persona?.rol === 'duena'
                       ? 'Pasa del tope: queda con tu nombre.'
-                      : `Pasa de ${pctTexto(topeDescuento)}: lo autoriza gerencia.`
+                      : `Pasa de ${hasta}: lo autoriza gerencia.`
                     : 'Queda anotado con tu nombre.'}
           </p>
           {actual && (
@@ -154,7 +164,7 @@ export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; a
               <>
                 {tipo === 'pct' ? <span className="font-medium text-tinta tabular-nums">−{mxn(monto)}</span> : <span className="font-medium text-tinta tabular-nums">{pctTexto(Math.round(pct * 10) / 10)}</span>}
                 <br />
-                queda en <span className="font-medium text-tinta tabular-nums">{mxn(bruto - monto)}</span>
+                queda en <span className="font-medium text-tinta tabular-nums">{cuenta(bruto - monto)}</span>
               </>
             ) : (
               'Elige cuánto'

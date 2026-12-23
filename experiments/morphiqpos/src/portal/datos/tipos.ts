@@ -61,8 +61,12 @@ export type Estado = {
   cuenta: (Avisado & { propina: Propina | null }) | null
   delMesero: readonly DelMesero[]
   rebaja: number
+  /** El IVA que se suma a la carta, en puntos base. 0: no hay, o ya va en los precios. */
+  ivaAparte: number
   /** Lo que ya se pagó de una cuenta que se cobra en partes. */
   pagado: number
+  /** Lo que falta de la propina con que se está cobrando. `null`: nadie ha pagado, y la propina es la que elija la mesa. */
+  dejan: number | null
   dice?: Dice
   /** Las claves de los últimos gestos: el mismo dos veces cuenta una. */
   intentos: readonly string[]
@@ -98,7 +102,7 @@ export type Aviso =
   /** Lo que quedó de un pedido después de que el mesero lo revisó. Lo que ya no viene, se quitó; `acabo`: porque ya no hay. */
   | { que: 'quedan'; ronda: string; lineas: Readonly<Record<string, Queda>>; acabo?: readonly string[] }
   | { que: 'atendida' }
-  | { que: 'cuenta'; delMesero: readonly DelMesero[]; rebaja: number; pagado: number }
+  | { que: 'cuenta'; delMesero: readonly DelMesero[]; rebaja: number; ivaAparte: number; pagado: number; dejan: number | null }
 /** Un renglón como está en la comanda. */
 export type Queda = { cantidad: number; opciones: Opciones; precio: number; nota?: string }
 
@@ -154,7 +158,10 @@ export type Foto = {
   tarda: boolean
   delMesero: readonly DelMesero[]
   rebaja: number
+  /** El IVA que se suma a la carta, en puntos base. 0: no hay, o ya va en los precios. */
+  ivaAparte: number
   pagado: number
+  dejan: number | null
   dice: Dice | null
 }
 

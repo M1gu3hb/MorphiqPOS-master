@@ -13,6 +13,7 @@ import { MOTOR } from '~/site/datos/encendido'
 import { seMueve, usePrefs } from '~/site/prefs'
 import { mesaDelCodigo, tomarMesaPedida, useMesaPedida } from '~/site/qr'
 import { hrefDe, navegar } from '~/site/router'
+import { puede } from '~/site/routes'
 import { abrirMesa, atender, cobroAbierto, consumoDe, elegirMesa, exigir, liberarMesa, limpiarMesa, lineasDe, llamar, llevarCuenta, moverCuenta, moverReserva, nombreDeMesa, pasarMesa, pedirCuenta, ponerFuera, quitarFuera, recibeCuenta, restaurarMesa, restaurarReserva, rondasDe, separarMesas, servirMesa, sesion, unirMesas, useSesion, zonas, type Sesion } from '~/site/sesion'
 import { momento } from '~/momentos'
 import { avisar } from '~/ui/aviso'
@@ -643,6 +644,7 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alReservar }: { mesa: Mesa
   // A la mesera no se le pregunta (son sus mesas); caja y la dueña sí pueden asignarla a otro.
   const quien = personaActual()
   const soloYo = quien?.rol === 'mesero' && quien.mesero != null
+  const cobra = cobraQuienEsta()
   const [mesero, setMesero] = useState(() => quien?.mesero ?? mesa.mesero)
   const v = estadoVisual(mesa)
   const p = TONO[mesa.estado]
@@ -901,9 +903,13 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alReservar }: { mesa: Mesa
             Llevar la cuenta
           </Boton>
         ) : v === 'cobrar' ? (
-          <Boton tono="acento" antes={Invoice01Icon} onClick={cobrar}>
-            Cobrar
-          </Boton>
+          cobra ? (
+            <Boton tono="acento" antes={Invoice01Icon} onClick={cobrar}>
+              Cobrar
+            </Boton>
+          ) : (
+            <p className="a-etiqueta self-center">La cobra la caja.</p>
+          )
         ) : (
           <Boton icono={ArrowRight01Icon} onClick={orden}>
             Tomar orden
@@ -927,7 +933,7 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alReservar }: { mesa: Mesa
             Tomar orden
           </Boton>
         )}
-        {mesa.estado === 'unida' && !sinCuenta && consumo > 0 && (
+        {mesa.estado === 'unida' && !sinCuenta && consumo > 0 && cobra && (
           <Boton tono="secundario" antes={Invoice01Icon} onClick={cobrar}>
             Cobrar
           </Boton>
@@ -942,6 +948,12 @@ const claveDe = (m: Mesa) => (enServicio(estadoVisual(m)) ? 'servicio' : estadoV
 
 const subtitulo = (m: Mesa) => `${zonas()[m.zona].nombre} · ${FORMAS[m.forma]}${m.forma === 'banco' ? '' : ` para ${m.sillas}`}`
 
+/** En «Ventas y cobro» se puede decir que sólo cobre la caja: al mesero ya no se le ofrece. */
+function cobraQuienEsta() {
+  const quien = personaActual()
+  return !quien || puede(quien.rol, 'cobrar')
+}
+
 type Pendiente = { mesa: Mesa; que: string; cuando?: string; icono: IconoDe; urge?: boolean }
 
 /** Lo que pide atención en el salón, en el orden en que conviene atenderlo. Una mesa sale una sola vez, con lo que más urge. */
@@ -950,7 +962,7 @@ function pendientesDe(mesas: readonly Mesa[]): Pendiente[] {
     [(m) => m.estado === 'llamando', (m) => ({ que: m.llamada?.motivo === 'tiempo' ? 'Se pasó su tiempo de espera' : 'Llama al mesero', cuando: hace(m.llamada?.hace), icono: Notification03Icon, urge: true })],
     [(m) => m.cocina?.fase === 'fallo', () => ({ que: 'Su comanda no llegó a cocina', icono: Alert02Icon, urge: true })],
     [(m) => m.cocina?.fase === 'listo', () => ({ que: 'Su comida está lista: llévala', icono: ICONO_PASE, urge: true })],
-    [(m) => estadoVisual(m) === 'cobrar', () => ({ que: 'Ya tiene la cuenta: cóbrale', icono: Invoice01Icon })],
+    [(m) => estadoVisual(m) === 'cobrar', () => ({ que: cobraQuienEsta() ? 'Ya tiene la cuenta: cóbrale' : 'Ya tiene la cuenta: la cobra la caja', icono: Invoice01Icon })],
     [(m) => estadoVisual(m) === 'cuenta', (m) => ({ que: 'Pidió la cuenta: llévasela', cuando: m.cuentaHace ? `hace ${m.cuentaHace} min` : undefined, icono: Invoice01Icon })],
     [(m) => estadoVisual(m) === 'esperando' && (m.espera ?? 0) >= META_ESPERA, (m) => ({ que: 'Espera su comida de más', cuando: `${m.espera} min`, icono: Clock01Icon })],
     [(m) => m.estado === 'limpiar', (m) => ({ que: 'Falta limpiarla', cuando: m.parcial ? undefined : m.cobrado === undefined ? 'se mudaron' : `cobrada ${hace(m.pagoHace)}`, icono: Table01Icon })],

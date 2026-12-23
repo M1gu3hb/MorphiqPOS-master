@@ -36,6 +36,7 @@ export function OtraCifra({
   nombre,
   accion,
   alUsar,
+  pie,
   ancho = '19rem',
   className,
 }: {
@@ -52,6 +53,8 @@ export function OtraCifra({
   /** El botón que confirma: «Usar esta propina». */
   accion: string
   alUsar: (modo: string, valor: number) => void
+  /** Debajo de «Usar»: a dónde ir a cambiar las de siempre. */
+  pie?: ReactNode
   ancho?: string
   className?: string
 }) {
@@ -121,6 +124,7 @@ export function OtraCifra({
         >
           {accion}
         </Boton>
+        {pie}
       </DesplegableCaja>
     </Desplegable>
   )

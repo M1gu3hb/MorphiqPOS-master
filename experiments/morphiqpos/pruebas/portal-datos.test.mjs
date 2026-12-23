@@ -164,8 +164,8 @@ test('la cuenta: lo pedido, la propina y lo de cada quien, en centavos exactos',
   const otra = d.cuentaDe(llego, 'yo', { modo: 'monto', valor: 5000 })
   assert.equal(otra.total, 165100)
   assert.equal(d.cuentaDe(llego, 'yo', { modo: 'pct', valor: 12.5 }).propina, 20013, 'medio centavo se redondea, nunca queda suelto')
-  const aMedias = d.cuentaDe({ ...llego, pagado: 80000 }, 'yo', { modo: 'pct', valor: 10 })
-  assert.deepEqual([aMedias.consumo, aMedias.pagado, aMedias.falta, aMedias.propina, aMedias.total], [160100, 80000, 80100, 8010, 88110], 'la propina va sobre lo que falta')
+  const aMedias = d.cuentaDe({ ...llego, pagado: 80000, dejan: 7905 }, 'yo', { modo: 'pct', valor: 10 })
+  assert.deepEqual([aMedias.consumo, aMedias.pagado, aMedias.falta, aMedias.propina, aMedias.total], [160100, 80000, 80100, 7905, 88005], 'con una parte pagada, la propina que falta la dice la caja')
 })
 
 test('«Otra» propina se escribe en pesos y se guarda en centavos', () => {

@@ -11,7 +11,9 @@ import { momento } from '~/momentos'
 import { estadoVisual, type Mesa } from '~/data/salon'
 import { enCarta, useCarta } from '~/site/carta'
 import { useNav } from '~/site/nav'
+import { usePersona } from '~/site/persona'
 import { seMueve, useEfectivo, usePrefs } from '~/site/prefs'
+import { puede } from '~/site/routes'
 import { LaMesa, mesaEnFrase } from '~/site/nombres'
 import { agregar, cambiarCantidad, cuentaDe, elegirMesa, enviarACocina, ivaDe, lineasDe, nombreDeMesa, pedirCuenta, porSalir, regresarLinea, reintentarEnvio, restaurarMesa, rondaAbierta, rondasDe, sesion, useSesion } from '~/site/sesion'
 import { avisar } from '~/ui/aviso'
@@ -507,6 +509,8 @@ type Cifras = { piezas: number; porEnviar: number; total: number; totalNuevas: n
 function Comanda({ mesa, cifras, enMenu, espera, alEnviar }: { mesa: Mesa; cifras: Cifras; enMenu?: boolean; espera?: { id: string; ms: number } | null; alEnviar: (e: MouseEvent<HTMLElement>) => void }) {
   const s = useSesion()
   const { colorCategoria } = usePrefs()
+  const persona = usePersona()
+  const cobra = !persona || puede(persona.rol, 'cobrar')
   const lineas = lineasDe(s, mesa.n)
   const nuevas = lineas.filter((l) => !l.enviada)
   // Las rondas que siguen con cocina (van en camino, se cocinan o esperan en el pase), de la más vieja a la más nueva.
@@ -711,9 +715,13 @@ function Comanda({ mesa, cifras, enMenu, espera, alEnviar }: { mesa: Mesa; cifra
         {/* Sobre la tarjeta, el botón líquido; dentro del menú (que ya es vidrio y no se fotografía), el sólido. */}
         {enMenu ? <Boton {...vestido} /> : <BotonLiquido {...vestido} />}
         {esperaCobro(estadoVisual(mesa)) ? (
-          <BotonEnlace a="cobrar" tono="acento" antes={Invoice01Icon}>
-            Cobrar la mesa
-          </BotonEnlace>
+          cobra ? (
+            <BotonEnlace a="cobrar" tono="acento" antes={Invoice01Icon}>
+              Cobrar la mesa
+            </BotonEnlace>
+          ) : (
+            <p className="a-etiqueta py-2 text-center">La cobra la caja.</p>
+          )
         ) : (
           <Boton
             tono="fantasma"

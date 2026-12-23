@@ -31,9 +31,9 @@ before(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'buscador-'))
   const contents = `export * from '~/site/buscar-ajustes'; export { SECCIONES } from '~/site/configuracion'; export { RUTAS } from '~/site/routes'; export { ponerRuta } from '~/site/router'
     export { pedirLugar } from '~/site/lugar'; export { PAPEL_TIENE } from '~/data/papel'; export { SECCIONES as DEL_PANEL } from '~/site/panel/secciones'; export { cajasVivas } from '~/site/reglas-caja'
-    export { LUGARES as DE_CAJAS } from '~/routes/piezas/cajas-estado'; export { LUGARES as DEL_MAPA } from '~/routes/piezas/salon-estado'
-    import { createElement } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import Cajas from '~/routes/cajas'; import Mapa from '~/routes/salon'
-    export const PANTALLAS = { cajas: () => renderToStaticMarkup(createElement(Cajas)), 'mapa-de-mesas': () => renderToStaticMarkup(createElement(Mapa)) }`
+    export { LUGARES as DE_CAJAS } from '~/routes/piezas/cajas-estado'; export { LUGARES as DEL_MAPA } from '~/routes/piezas/salon-estado'; export { LUGARES as DE_VENTAS } from '~/routes/piezas/ventas-estado'
+    import { createElement } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import Cajas from '~/routes/cajas'; import Mapa from '~/routes/salon'; import Ventas from '~/routes/ventas-y-cobro'
+    export const PANTALLAS = { cajas: () => renderToStaticMarkup(createElement(Cajas)), 'mapa-de-mesas': () => renderToStaticMarkup(createElement(Mapa)), 'ventas-y-cobro': () => renderToStaticMarkup(createElement(Ventas)) }`
   await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: path.join(dir, 'm.mjs'), alias: { '~': SRC }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, plugins: [enTexto], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as traer } from 'node:module'; const require = traer(import.meta.url);" } })
 })
 after(() => rm(dir, { recursive: true, force: true }))
@@ -93,14 +93,15 @@ function llega(lugar, pantalla, de = 'configuracion') {
   return m.PANTALLAS[pantalla]()
 }
 const pantallaDe = (a) => m.SECCIONES.find((s) => s.id === a.seccion).pantalla
-const lugaresDe = (pantalla) => ({ cajas: m.DE_CAJAS, 'mapa-de-mesas': m.DEL_MAPA })[pantalla]
-const focoDe = (pantalla, lugar) => (pantalla === 'cajas' ? m.DE_CAJAS[lugar].foco : m.DEL_MAPA[lugar])
+const lugaresDe = (pantalla) => ({ cajas: m.DE_CAJAS, 'mapa-de-mesas': m.DEL_MAPA, 'ventas-y-cobro': m.DE_VENTAS })[pantalla]
+const focoDe = (pantalla, lugar) => (pantalla === 'mapa-de-mesas' ? m.DEL_MAPA[lugar] : lugaresDe(pantalla)[lugar].foco)
 const titulo = (html) => halla(html, 'h1').texto
 
 /** Lo que hay en cada lugar, con las cuatro cajas de muestra: en la computadora y, si es otro, en el teléfono. */
 const HAY = {
   monto: '$2,000', cajas: 'Caben hasta cuatro', colores: /^(Verde|Naranja|Amarillo|Azul|Rosa|Morado|Celeste|Olivo)$/, retiros: '$500', pagan: 'Quién le paga a proveedores con dinero de la caja', cancela: 'Quién cancela lo que ya se mandó a cocina',
   cocina: 'Parte de la propina para cocina', comision: 'Comisión de la terminal, por ciento', sale: 'En qué sale el corte', mesas: 'Añadir mesa', pisos: /^(Piso|Agregar un piso)$/, secciones: /^(Salón|Cambiar el nombre: Salón)/,
+  propina: '10 %', ofrecidas: 'Propina de 10 por ciento', elige: 'Quién elige la propina', descuento: 'Hasta cuánto descuenta el mesero sin PIN', cobran: 'Sí, en su nombre', formas: 'Efectivo', dividir: 'Cómo empieza al dividir la cuenta', iva: 'Tus cuentas llevan IVA',
 }
 
 test('todo lo del buscador existe: su sección, su papel, su renglón, su parte del panel y su lugar', () => {
@@ -167,6 +168,14 @@ test('se encuentran con las palabras de la gente', () => {
     cancelar: ['cancelar platillo', 'cancelar enviado'],
     'propina-cocina': ['propina', 'propina de cocina', 'repartir propina'],
     comision: ['comisión', 'comision terminal', 'comisión de la tarjeta', 'comisión del banco'],
+    propina: ['propina', 'porcentaje de propina', 'propina automática'],
+    propinas: ['propinas', 'opciones de propina', 'propina sugerida'],
+    'propina-elige': ['quién elige la propina', 'el cliente elige propina'],
+    descuento: ['descuento', 'descuentos', 'tope de descuento', 'descuento sin PIN', 'descuento del mesero'],
+    cobran: ['quién cobra', 'mesero cobra', 'cobrar'],
+    formas: ['forma de pago', 'transferencia', 'pago con tarjeta', 'efectivo', 'spei'],
+    dividir: ['dividir cuenta', 'partir la cuenta', 'cuentas separadas', 'partes iguales'],
+    iva: ['IVA', 'iva', 'quitar iva', 'impuesto', 'iva de frontera', '16'],
     'corte-sale': ['papel del corte', 'corte en pdf', 'imprimir corte'],
     mesas: ['mesa nueva', 'agregar mesa', 'quitar mesas', 'mover mesa', 'número de mesa'],
     pisos: ['piso', 'pisos', 'segundo piso', 'planta alta', 'nuevo piso'],
@@ -174,5 +183,5 @@ test('se encuentran con las palabras de la gente', () => {
   }
   assert.deepEqual(Object.keys(PIDEN).sort(), m.AJUSTES.filter((a) => a.lugar).map((a) => a.id).sort())
   for (const [id, pedidos] of Object.entries(PIDEN)) for (const q of pedidos) assert.ok(da(q).includes(id), `«${q}» da ${da(q).join(', ') || 'nada'}`)
-  for (const [q, id] of [['comisión', 'comision'], ['piso', 'pisos'], ['terraza', 'secciones'], ['zona', 'secciones'], ['papel del corte', 'corte-sale'], ['mesa nueva', 'mesas']]) assert.deepEqual(da(q), [id], `«${q}», y nada más`)
+  for (const [q, id] of [['comisión', 'comision'], ['piso', 'pisos'], ['terraza', 'secciones'], ['zona', 'secciones'], ['papel del corte', 'corte-sale'], ['mesa nueva', 'mesas'], ['dividir', 'dividir'], ['spei', 'formas'], ['quién cobra', 'cobran']]) assert.deepEqual(da(q), [id], `«${q}», y nada más`)
 })

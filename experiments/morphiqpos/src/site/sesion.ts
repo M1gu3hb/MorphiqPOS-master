@@ -34,6 +34,7 @@ export {
   descuentoDe,
   ivaDe,
   elegirMesa,
+  empezarCobro,
   folioNuevo,
   latir,
   lineasDe,
@@ -58,8 +59,10 @@ export {
   rondaAbierta,
   rondasDe,
   sacadoSinPin,
+  soltarCobro,
   sesion,
   ticketsDe,
+  useCobrando,
   useSesion,
   zonas,
 } from './datos/estado'

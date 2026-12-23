@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { MOTIVOS_CANCELAR, MOTIVOS_DESCUENTO } from '~/data/caja'
 import { COMANDA_EJEMPLO } from '~/data/menu'
 import { mxn } from '~/data/restaurante'
-import { usePrefs } from '~/site/prefs'
+import { topeDe } from '~/data/ventas'
+import { useVentaGuardada } from '~/site/venta-guardada'
 import { pedirAutorizacion } from '~/ui/autorizar'
 import { Boton } from '~/ui/controles'
 import { HojaRepartir, consumoPorPersona, type Reparto } from '~/ui/cuenta/repartir'
@@ -20,10 +21,10 @@ import { Estado, Seccion } from './marco'
 const PERSONAS = 3
 
 function Autorizar({ i }: { i: number }) {
-  const { topeDescuento } = usePrefs()
+  const tope = topeDe(useVentaGuardada()).puntosBase / 100
   const [firma, setFirma] = useState<string | null>(null)
   const pedir = async () => {
-    const quien = await pedirAutorizacion({ que: 'Descuento de 20 %', detalle: `Mesa 5 · arriba del tope de ${topeDescuento} %`, siempre: true })
+    const quien = await pedirAutorizacion({ que: 'Descuento de 20 %', detalle: `Mesa 5 · arriba del tope de ${tope} %`, siempre: true })
     setFirma(quien ? `Autorizó ${quien.corto}` : 'Se cerró sin autorizar')
   }
   return (

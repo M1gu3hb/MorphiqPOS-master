@@ -1,10 +1,11 @@
 import { CABEZA_PROPIA, mesaDelPapel, type PapelId, type RenglonPapel } from '~/data/papel'
 import { conMarca, logoDiceNombre, partesDeDomicilio } from '~/data/negocio'
 import { mxn, NEGOCIO } from '~/data/restaurante'
-import { desgloseDe, iva, nombreDelIva } from '~/data/iva'
+import { conIva, desgloseDe, nombreDelIva } from '~/data/iva'
 import { TICKET } from '~/data/muestras'
 import { negocio } from '~/site/negocio-vivo'
 import { ajustesPapel } from '~/site/papel-negocio'
+import { ivaDelNegocio } from '~/site/venta-guardada'
 
 // Lo que lleva cada papel que sale de la impresora, de arriba abajo: el ticket, el corte de caja y la hoja de prueba.
 // Es una sola lista de partes, y de ella salen las cuatro versiones: el papel de la pantalla (ui/ticket.tsx), los bytes
@@ -193,8 +194,9 @@ export function partesDeComanda(c: DatosComanda, { todo }: Opciones = {}): Parte
 
 /** El ticket de muestra: el de la galería, el del panel y el que se comparte de prueba. */
 export function ticketDeMuestra(lineas: DatosTicket['lineas'] = TICKET.lineas): DatosTicket {
-  const total = lineas.reduce((s, l) => s + l.total, 0)
-  return { folio: TICKET.folio, mesa: TICKET.mesa, fecha: TICKET.fecha, lineas, ...desgloseDe(total, iva()), propina: 0, propinaPct: 0, total }
+  const iva = ivaDelNegocio()
+  const total = conIva(lineas.reduce((s, l) => s + l.total, 0), iva)
+  return { folio: TICKET.folio, mesa: TICKET.mesa, fecha: TICKET.fecha, lineas, ...desgloseDe(total, iva), propina: 0, propinaPct: 0, total }
 }
 
 /**

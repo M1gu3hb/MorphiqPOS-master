@@ -23,7 +23,7 @@ export function Cuenta({ foto, estilo, dicho, alCerrar, alPedir, alVerMesa }: { 
   const [elige, setElige] = useState<number | 'otra' | null>(ya?.modo === 'monto' ? 'otra' : (ya?.valor ?? null))
   const [otra, setOtra] = useState(ya?.modo === 'monto' ? String(ya.valor / 100) : '')
   const propina: Propina | null = foto.cuenta ? ya : elige === 'otra' ? deTexto(otra) : elige === null ? null : { modo: 'pct', valor: elige }
-  const c = cuentaDe(foto, foto.yo, puede.propina ? propina : null, foto.carta)
+  const c = cuentaDe(foto, foto.yo, foto.cuenta || puede.propina ? propina : null, foto.carta)
   const sinPedir = piezas(porPedir(foto.lineas))
   const sinRecibir = piezas(foto.lineas.filter((l) => l.ronda)) > 0 && !c.renglones.length
   const hay = c.renglones.length > 0
@@ -69,6 +69,12 @@ export function Cuenta({ foto, estilo, dicho, alCerrar, alPedir, alVerMesa }: { 
                 <span className="p-num">−{pesos(c.rebaja)}</span>
               </p>
             )}
+            {c.iva > 0 && (
+              <p className="p-papel-prop">
+                <span>IVA {foto.ivaAparte / 100} %</span>
+                <span className="p-num">{pesos(c.iva)}</span>
+              </p>
+            )}
             {c.pagado > 0 && (
               <>
                 <p className="p-papel-prop">
@@ -83,7 +89,7 @@ export function Cuenta({ foto, estilo, dicho, alCerrar, alPedir, alVerMesa }: { 
             )}
             {c.propina > 0 && (
               <p className="p-papel-prop">
-                <span>{propina?.modo === 'pct' ? `Propina ${propina.valor} %` : 'Propina'}</span>
+                <span>{propina?.modo === 'pct' && foto.dejan === null ? `Propina ${propina.valor} %` : 'Propina'}</span>
                 <span className="p-num">{pesos(c.propina)}</span>
               </p>
             )}
@@ -109,7 +115,7 @@ export function Cuenta({ foto, estilo, dicho, alCerrar, alPedir, alVerMesa }: { 
           </button>
         </p>
       )}
-      {hay && puede.propina && !foto.cuenta && (
+      {hay && puede.propina && !foto.cuenta && foto.dejan === null && (
         <fieldset className="p-grupo p-propina">
           <legend>{mesa.mesero ? `Propina para ${mesa.mesero}` : 'Propina'}</legend>
           <div className="p-seg" role="radiogroup" aria-label="Propina">

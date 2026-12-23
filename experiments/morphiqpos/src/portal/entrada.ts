@@ -1,8 +1,9 @@
 import { cartaViva } from '~/data/menu'
 import { esperaCobro, MESEROS } from '~/data/restaurante'
 import { subyacente, type Mesa } from '~/data/salon'
+import { cobroDe } from '~/site/cobro'
 import { poner } from '~/site/datos/estado'
-import { alCambiarSesion, atender, cuentaDe, lineasDe, llamar, nombreDeMesa, partesPagadas, pedirCuenta, sesion } from '~/site/sesion'
+import { alCambiarSesion, atender, brutoDe, cobroAbierto, descuentoDe, ivaDe, lineasDe, llamar, nombreDeMesa, partesPagadas, pedirCuenta, sesion } from '~/site/sesion'
 
 import { cambiaCuenta, CANDADO_POS, claveDeCuenta, CLAVE_CONFIG, entornoReal, leeCuenta, leeJson, type Entorno } from './datos/almacen'
 import { cambiaCodigos, CLAVE_CODIGOS, cuentaDelCodigo, leeCodigos, type Codigos } from './datos/codigos'
@@ -31,6 +32,18 @@ function suya(visita: string): Mesada {
 const enCentavos = (pesos: number) => Math.round(pesos * 100)
 const mesaDe = (n: number) => sesion().mesas.find((x) => x.n === n)
 
+/** Con una parte ya cobrada, lo pagado y lo que falta de la propina son los de la caja: el teléfono no la calcula otra vez. */
+function yaPagaron(n: number): { pagado: number; dejan: number | null } {
+  const abierto = cobroAbierto(sesion(), n)
+  if (!abierto) return { pagado: 0, dejan: null }
+  const c = cobroDe(sesion(), n, abierto)
+  const falta = enCentavos(c.falta)
+  const dejaron = partesPagadas(sesion(), n).reduce((a, p) => a + enCentavos(p.propina), 0)
+  // Si pagaron de más de un lado, eso cubre lo del otro: así los renglones suman lo que falta.
+  const dejan = Math.min(falta, Math.max(0, enCentavos(c.montoPropina) - dejaron))
+  return { pagado: enCentavos(c.cuenta) + dejan - falta, dejan }
+}
+
 /** Lo que el punto de venta tiene que decirle a los teléfonos de esa cuenta. */
 function avisosPara(m: Mesa, e: Estado, s: Mesada): readonly Aviso[] {
   const { n } = m
@@ -42,6 +55,7 @@ function avisosPara(m: Mesa, e: Estado, s: Mesada): readonly Aviso[] {
   const lineas = e.lineas.filter((l) => l.ronda && s.rondas.has(l.ronda))
   const previo = sesion().previo[n] ?? 0
   const delMesero = [...(previo ? [{ nombre: 'Lo que ya llevaban', cantidad: 1, importe: enCentavos(previo) }] : []), ...demas]
+  const iva = ivaDe(sesion(), n)
   const enCarta = [...quedan.values()].reduce((a, q) => a + q.precio * q.cantidad, 0) + delMesero.reduce((a, x) => a + x.importe, 0)
   return [
     { ...mesa, estado: 'abierta' },
@@ -51,7 +65,7 @@ function avisosPara(m: Mesa, e: Estado, s: Mesada): readonly Aviso[] {
     }),
     ...mias.map((r) => paradaDe(n, r, s)),
     // Descuentos y cortesías van juntos: el total del teléfono es el de la caja.
-    { que: 'cuenta', delMesero, rebaja: Math.max(0, enCarta - enCentavos(cuentaDe(sesion(), n))), pagado: enCentavos(partesPagadas(sesion(), n).reduce((a, p) => a + p.total, 0)) },
+    { que: 'cuenta', delMesero, rebaja: Math.max(0, enCarta - enCentavos(brutoDe(sesion(), n) - descuentoDe(sesion(), n))), ivaAparte: iva.incluido ? 0 : iva.puntosBase, ...yaPagaron(n) },
     ...atendida,
   ]
 }

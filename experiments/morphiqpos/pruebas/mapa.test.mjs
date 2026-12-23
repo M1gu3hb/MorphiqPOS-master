@@ -396,7 +396,9 @@ test('sin nada guardado, la sesión es la de hoy', async () => {
   const v = await ventana()
   const { mapa, ...s } = v.sesion()
   assert.deepEqual(s.mesas.map(({ cocina, espera, ...m }) => m), v.EJEMPLO.mesas.map(({ espera, ...m }) => m))
-  assert.deepEqual(Object.keys(s).sort(), Object.keys(v.EJEMPLO).sort())
+  // Más el IVA con que se abrió cada cuenta: el de fábrica.
+  assert.deepEqual(Object.keys(s).sort(), [...Object.keys(v.EJEMPLO), 'ivas'].sort())
+  assert.ok(Object.values(s.ivas).every((iva) => iva.puntosBase === 0))
   assert.deepEqual(v.zonas(), r.ZONAS)
   assert.equal(v.disco.guardado.size, 0)
   assert.equal(v.nombreDeMesa(5), 'Mesa 5')

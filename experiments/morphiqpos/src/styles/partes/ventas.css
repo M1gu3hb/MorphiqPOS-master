@@ -1,0 +1,234 @@
+/* VENTAS Y COBRO (P03): la forma de Cajas (cajas.css) con la cuenta de $100 en la mesa. Aquí, sólo lo que se suma.
+   `--ver`: de qué forma se ve la mesa viva (maqueta/cuenta-lugares.ts). */
+.vc .ac-mostrador {
+  --ver: larga;
+  --sangra: 210px;
+  --corre: 30px;
+}
+.vc .ac-dice {
+  align-self: start;
+  margin-top: 34px;
+}
+/* Sin signo adelante, la primera es la cifra; el de por ciento va chico y arriba. */
+.vc .ac-cifra > [aria-hidden]:first-child {
+  padding-top: 0;
+  font-size: 1em;
+}
+.vc .ac-cifra > [aria-hidden]:last-child {
+  align-self: flex-start;
+  margin-left: 0.16em;
+  padding-top: 0.36em;
+  font-size: 0.34em;
+}
+.vc .ac-palabra {
+  --talla: 8.25rem;
+  line-height: 1.04;
+}
+/* «Ninguna» no llega hasta la tabla de la cuenta. */
+@media (min-width: 1280px) and (min-height: 801px) {
+  .vc .ac-palabra {
+    --cabe: 49rem;
+  }
+}
+.vc-ofrecidas {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+/* El campo guarda sitio para otro número a la izquierda: así las dos cifras quedan al centro. */
+.cj-pct.vc-ofrecida {
+  padding: 0 19px 0 7px;
+}
+.cj-pct.vc-ofrecida input {
+  width: 1.9rem;
+}
+/* La confirmación del IVA: el único botón negro de la pantalla. */
+.vc .vc-confirma {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+  margin-top: 20px;
+}
+.vc-confirma > p {
+  width: 100%;
+  font-size: 1rem;
+}
+.vc-confirma > p > span {
+  display: block;
+}
+.vc-puestos .cj-fila {
+  grid-column: 1 / -1;
+}
+.vc-puestos .cj-fila > span,
+.vc-gerencia > span {
+  padding-right: 10px;
+}
+.vc-puestos li.vc-gerencia {
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 0 6px 0 14px;
+  color: var(--a-tinta-suave);
+}
+.vc-gerencia strong {
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+.vc-gerencia span {
+  font-size: 1rem;
+}
+/* El gafete de cada puesto, chiquito. */
+.vc-gafete {
+  display: block;
+  width: 27px;
+  height: 20px;
+  border-radius: 5px;
+  background: linear-gradient(var(--suyo) 0 38%, #fff 38%);
+  box-shadow: 0 1px 2px rgb(var(--a-sombra) / 0.35);
+}
+.vc .vc-carga {
+  display: grid;
+  gap: 18px;
+}
+.vc-carga > :nth-child(1) {
+  width: 210px;
+  height: 22px;
+}
+.vc-carga > :nth-child(2) {
+  width: 300px;
+  height: 116px;
+  border-radius: 28px;
+}
+.vc-carga > :nth-child(3) {
+  width: 340px;
+  max-width: 100%;
+  height: 48px;
+  border-radius: 99px;
+}
+
+/* La terminal del mostrador y la tablet acostada: lo mismo, más apretado. */
+@media (min-width: 1024px) and (orientation: landscape) and (max-width: 1279px), (min-width: 1024px) and (max-height: 800px) {
+  .vc .ac-mostrador {
+    --sangra: 180px;
+    --corre: 20px;
+    bottom: -18px;
+  }
+  .vc .ac-dice {
+    margin-top: 16px;
+  }
+  .vc .ac-palabra {
+    --talla: 6.75rem;
+  }
+  .vc .vc-confirma {
+    margin-top: 14px;
+    gap: 10px 18px;
+  }
+}
+@media (min-width: 1024px) and (orientation: landscape) and (max-width: 1120px) {
+  .vc .ac-mostrador {
+    --sangra: 130px;
+    --corre: 10px;
+  }
+  .cj-pct.vc-ofrecida {
+    padding: 0 16px 0 4px;
+  }
+}
+/* La tablet de pie: la mesa arriba, la respuesta y lo suyo lado a lado. */
+@media (min-width: 700px) and (max-width: 1023px), (min-width: 700px) and (orientation: portrait) {
+  .vc {
+    grid-template-rows: auto 610px auto;
+  }
+  .vc .ac-mostrador,
+  .vc:has(.ac-frente) .ac-mostrador {
+    --ver: pie;
+    --sangra: 0px;
+    --corre: 0px;
+    margin: 12px -24px 8px;
+  }
+  .vc .ac-mostrador .ac-frente {
+    inset: 0;
+    height: 100%;
+  }
+  .vc .ac-dice {
+    margin-top: 0;
+  }
+  .vc .ac-palabra {
+    --talla: 7.25rem;
+  }
+}
+/* El teléfono: se acerca a los totales de la cuenta. */
+@media (max-width: 699px) {
+  /* La barra de arriba tapa parte de lo que se toca: crece hacia abajo. */
+  .vc .cf-regreso::after {
+    inset: -8px -12px -29px;
+  }
+  .vc .ac-mostrador {
+    --ver: cerca;
+    --sangra: 0px;
+    --corre: 0px;
+    height: 296px;
+    margin-top: 2px;
+  }
+  .vc:has(.ac-frente) .ac-mostrador {
+    height: 280px;
+    margin-top: 6px;
+    margin-bottom: 14px;
+  }
+  .vc .ac-mostrador .ac-frente {
+    inset: 0;
+    height: 100%;
+  }
+  .vc .ac-dice {
+    margin-top: 0;
+  }
+  .vc .ac-palabra {
+    --talla: 4.9rem;
+  }
+  .vc .ac-cifra {
+    font-size: 4.9rem !important;
+  }
+  /* Junto a una palabra no cabe: lo que se dice de ella va en su renglón. */
+  .vc .ac-palabra ~ .ac-nota {
+    position: static;
+    display: block;
+    max-width: none;
+    margin-top: 14px;
+    text-align: left;
+  }
+  /* Junto a la cifra no cabe: ya se dijo al confirmarlo. */
+  .vc-ademas {
+    display: none;
+  }
+  /* La confirmación sube desde abajo, sobre la barra: se ve junto con el papel. */
+  .vc .vc-confirma {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 60;
+    display: flex;
+    justify-content: flex-start;
+    gap: 10px 22px;
+    max-width: none;
+    margin: 0;
+    padding: 16px 20px max(18px, env(safe-area-inset-bottom));
+    border-radius: 30px 30px 0 0;
+    background: var(--a-solido);
+    text-align: left;
+  }
+  .vc[data-confirma] {
+    padding-bottom: 90px;
+  }
+  .vc[data-confirma] .ac-dice {
+    z-index: 60;
+  }
+}
+/* En el más angosto, las tres que se ofrecen siguen en un renglón. */
+@media (max-width: 359px) {
+  .vc-ofrecidas {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .cj-pct.vc-ofrecida {
+    padding: 0 12px 0 0;
+  }
+}

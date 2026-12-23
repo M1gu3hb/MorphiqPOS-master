@@ -1,18 +1,22 @@
+import type { TopeDeDescuento } from '@morphiqpos/contracts'
 import { useSyncExternalStore } from 'react'
 
 import { CIFRAS_EJEMPLO, PROPINAS_PAGADAS, SIN_CIFRAS, type Metodo } from '~/data/caja'
 import type { Cliente } from '~/data/clientes'
 import { faseDeComanda, hechasDe, idDeRonda, pendiente, type Comanda } from '~/data/cocina'
-import { iva, type Iva } from '~/data/iva'
+import { conIva, type Iva } from '~/data/iva'
 import { conCuenta, estaAbierta, leerMapa, libre, MAPA_DE_SIEMPRE, mismoMapa, puesta, zonasDe, type Mapa } from '~/data/mapa'
 import { totalDe, type Linea } from '~/data/menu'
 import { siguienteNumero } from '~/data/papel'
+import type { Rol } from '~/data/personal'
 import { enServicio } from '~/data/restaurante'
 import { subyacente, ZONAS, type CocinaDeMesa, type Mesa, type Zonas } from '~/data/salon'
+import { pasaDelTope } from '~/data/ventas'
 
 import type { Fase } from '../idavuelta'
 import { ajustesPapel } from '../papel-negocio'
 import type { ModoDividir } from '../prefs'
+import { ivaDelNegocio } from '../venta-guardada'
 import { EJEMPLO } from './ejemplo'
 import { MOTOR } from './encendido'
 
@@ -35,7 +39,7 @@ export type Turno = { abrio: string; quien: string; fondo: number; folio: string
 /** Efectivo que entra o sale del cajón sin ser una venta. */
 export type Movimiento = { id: string; hora: string; concepto: string; monto: number; quien?: string; /** Quién dio su PIN, si lo pedía. */ autorizo?: string; /** El que deshace: suman cero. */ deshace?: string }
 /** Un descuento a toda la cuenta, con su porqué y, si pasó del tope, quién lo autorizó. */
-export type Descuento = { tipo: 'pct' | 'monto'; valor: number; motivo: string; autorizo?: string; /** Hasta qué porcentaje no hacía falta gerencia cuando se dio. */ tope?: number }
+export type Descuento = { tipo: 'pct' | 'monto'; valor: number; motivo: string; autorizo?: string; /** El puesto de quien lo dio. */ rol?: Rol; /** Hasta dónde no le hacía falta gerencia cuando lo dio: con ése se revisa si luego baja la cuenta. */ tope?: TopeDeDescuento }
 /** La propina: un porcentaje de la cuenta o un monto fijo. */
 export type Propina = { modo: 'pct' | 'monto'; valor: number }
 /**
@@ -86,6 +90,8 @@ export type Sesion = EnCaja & {
   ivas?: Readonly<Record<number, Iva>>
   /** Las cuentas a medio cobrar, por su mesa. */
   cobros?: Readonly<Record<number, CobroAbierto>>
+  /** La cuenta que se está cobrando en esta pantalla, desde que se toca «Cobrar» hasta que se deja el recibo. Va con su mesa si la mudan o le cambian el número. `desde`: cuál era al empezar. */
+  cobrando?: Readonly<{ mesa: number; desde: number }>
   cancelaciones: readonly Cancelacion[]
   rebajas: readonly Rebaja[]
   clientes: readonly Cliente[]
@@ -198,15 +204,19 @@ export function conMapa(s: Sesion, antes: Mapa, mapa: Mapa): Sesion {
     descuentos: rellavar(s.descuentos, a),
     ...(s.ivas && { ivas: rellavar(s.ivas, a) }),
     ...(s.cobros && { cobros: rellavar(s.cobros, a) }),
+    ...(s.cobrando && { cobrando: { ...s.cobrando, mesa: a(s.cobrando.mesa) ?? s.cobrando.mesa } }),
     clienteDe: rellavar(s.clienteDe, a),
     cocina,
     rebajas: s.rebajas.map((r) => (a(r.mesa) ?? r.mesa) === r.mesa ? r : { ...r, mesa: a(r.mesa)!, id: r.id.replace(`c-${r.mesa}-`, `c-${a(r.mesa)}-`) }),
   }
 }
 
-/** El ejemplo con el mapa de este aparato. Sin nada guardado, tal cual. */
-function alAbrir(ejemplo: Sesion): Sesion {
+/** El ejemplo con el mapa y el IVA de este aparato. Sin nada guardado, tal cual. */
+function alAbrir(sinIva: Sesion): Sesion {
   const mapa = mapaGuardado()
+  const iva = ivaDelNegocio()
+  const conSuIva = { ...sinIva, ivas: Object.fromEntries(sinIva.mesas.filter(conCuenta).map((m) => [m.n, iva])) }
+  const ejemplo = iva.incluido ? conSuIva : { ...conSuIva, mesas: sinIva.mesas.map((m) => (conCuenta(m) ? { ...m, consumo: conIva(m.consumo, iva) } : m)) }
   return mismoMapa(mapa, MAPA_DE_SIEMPRE) ? { ...ejemplo, mapa: MAPA_DE_SIEMPRE } : conMapa(ejemplo, MAPA_DE_SIEMPRE, mapa)
 }
 
@@ -257,15 +267,15 @@ export const pctDescuento = (d: Descuento | undefined, bruto: number) => (!d || 
  * Por qué un descuento ya no vale con lo que suma la cuenta ahora, o `null`: el de monto se llevaría la cuenta entera (`todo`,
  * aunque lo hayan autorizado), o pasa del tope y nadie lo autorizó.
  */
-export function porQueSeQuita(d: Descuento, bruto: number, tope: number): 'todo' | 'tope' | null {
+export function porQueSeQuita(d: Descuento, bruto: number, tope: TopeDeDescuento): 'todo' | 'tope' | null {
   if (d.tipo === 'monto' && centavos(d.valor) >= centavos(bruto)) return 'todo'
-  return !d.autorizo && pctDescuento(d, bruto) > tope + 1e-9 ? 'tope' : null
+  return !d.autorizo && pasaDelTope(tope, pctDescuento(d, bruto), montoDescuento(d, bruto)) ? 'tope' : null
 }
 export const descuentoDe = (s: Sesion, n: number) => montoDescuento(s.descuentos[n], brutoDe(s, n))
-/** La cuenta completa: su consumo menos el descuento, aunque ya se haya pagado una parte. */
-export const cuentaDe = (s: Sesion, n: number) => centavos(brutoDe(s, n) - descuentoDe(s, n))
-/** Las del ejemplo no lo traen anotado: van con el del negocio. */
-export const ivaDe = (s: Sesion, n: number) => s.ivas?.[n] ?? iva()
+/** El IVA de una cuenta. La mesa que no lo trae todavía no tiene cuenta: sería el de ahora. */
+export const ivaDe = (s: Sesion, n: number) => s.ivas?.[n] ?? ivaDelNegocio()
+/** La cuenta completa: su consumo menos el descuento, con su IVA si va aparte, aunque ya se haya pagado una parte. */
+export const cuentaDe = (s: Sesion, n: number) => conIva(centavos(brutoDe(s, n) - descuentoDe(s, n)), ivaDe(s, n))
 /** Si ya se cobró una parte de su cuenta, cómo va. */
 export const cobroAbierto = (s: Sesion, n: number) => s.cobros?.[n]
 /** La mesa que se está cobrando en partes con ese folio. */
@@ -457,5 +467,12 @@ export type Reserva = NonNullable<Mesa['reserva']>
 export function elegirMesa(n: number) {
   if (n !== estado.mesa) poner({ ...estado, mesa: n })
 }
+/** Se tocó «Cobrar» en esa mesa. */
+export const empezarCobro = (n: number) => poner({ ...estado, cobrando: { mesa: n, desde: n } })
+/** Ya no se está cobrando: se dejó el recibo, no pasó, o la cuenta sigue con otra parte. */
+export function soltarCobro() {
+  if (estado.cobrando) poner({ ...estado, cobrando: undefined })
+}
+export const useCobrando = () => useSyncExternalStore(suscribir, () => estado.cobrando !== undefined)
 /** Vuelve a contar los minutos de espera de las mesas (los relojes de cocina avanzan solos; los del mapa, con esto). */
 export const latir = () => poner({ ...estado })

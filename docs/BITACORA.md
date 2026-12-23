@@ -2,6 +2,21 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 23 de diciembre de 2026 · P03, Ventas y cobro
+
+Cómo se cobra, visto en una cuenta de $100: propina, descuentos, quién cobra y el IVA. Se abre en Configuración → Ventas y cobro.
+
+- **El IVA viene apagado.** Encenderlo, cambiarlo o quitarlo pide el PIN de administración. Se ve en el papel antes de guardarse, y las cuentas abiertas no cambian.
+- **Propina:** con cuánto sale puesta, qué tres porcentajes se ofrecen y quién la elige. El teléfono del cliente ofrece los mismos, y ninguno si está apagada o en «Sólo caja». Lo que la mesa ya eligió se respeta.
+- **Descuentos:** hasta cuánto da cada puesto sin PIN. Lo que estaba en el panel de la demostración se pasó aquí.
+- **Aviso con «Deshacer»:** en teléfono quedaba detrás de la comanda. Ya queda encima, también el de una cortesía.
+- La tarjeta «Primera vez en…» ya cabe en teléfonos de 320 y 360.
+- **Cobrar con un pedido a medio camino.** Desde el portal (P26), un pedido del teléfono que llegaba durante el cobro cerraba la mesa sin cobrarlo o, con tarjeta, anotaba de más en el Corte. Ahora se cobra lo que había al tocar Cobrar; si falta algo, la mesa sigue abierta y dice cuánto. Si se salen de la pantalla con el pago ya recibido o la tarjeta ya aprobada, se anota igual.
+- De la revisión: la hoja de descuento dice el total con IVA, el teléfono muestra lo que falta según la caja, y con «Sólo caja» el mesero que ya estaba en Cobrar sale a Mesas.
+
+- Pruebas: 547 de pantalla y 912 del motor, tipos en 0. En navegador: día, noche, 390, 360, 320 y ligera; propina de fábrica en Cobrar, propina en vivo del cliente e IVA. Abrió 16 de 16 veces, sin la caída que se vio una vez de noche y que sigue sin explicación.
+- **Falta:** un aparato de verdad. Antes de conectar una terminal real: si se salen mientras el banco contesta, el cobro debe guardarse y retomarse al volver.
+
 ## 23 de diciembre de 2026 · Servidor, entrega 7: pagos en partes, propinas y corte
 
 **Está apagado.** El sitio publicado no tiene la base conectada y las migraciones 509 a 512 no se han aplicado en la nube.

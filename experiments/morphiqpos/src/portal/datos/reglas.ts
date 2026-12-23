@@ -12,7 +12,7 @@ export type Contexto = { ahora: number; carta: readonly Platillo[]; puede: Ajust
 export type Paso = { estado: Estado; no: No | null }
 
 export const mesaNueva = ({ n, ahora, visita, nombre = `Mesa ${n}`, sillas = 4, mesero = '', estado = 'abierta' as Estado['estado'] }: { n: number; ahora: number; visita: string; nombre?: string; sillas?: number; mesero?: string; estado?: Estado['estado'] }): Estado => ({
-  v: 1, mesa: { n, nombre, sillas, mesero }, visita, estado, personas: [], lineas: [], rondas: [], llama: null, cuenta: null, delMesero: [], rebaja: 0, pagado: 0, intentos: [], toco: ahora,
+  v: 1, mesa: { n, nombre, sillas, mesero }, visita, estado, personas: [], lineas: [], rondas: [], llama: null, cuenta: null, delMesero: [], rebaja: 0, ivaAparte: 0, pagado: 0, dejan: null, intentos: [], toco: ahora,
 })
 /** Ya acabó, pagada o no: nada de lo que siga es de esta cuenta. */
 export const termino = (e: Pick<Estado, 'estado'>) => e.estado === 'pagada' || e.estado === 'cerrada'
@@ -221,7 +221,7 @@ export function avisa(e: Estado, a: Aviso, ahora: number): Estado {
     case 'atendida':
       return e.llama ? { ...e, llama: null } : e
     case 'cuenta':
-      return JSON.stringify([a.delMesero, a.rebaja, a.pagado]) === JSON.stringify([e.delMesero, e.rebaja, e.pagado]) ? e : { ...e, delMesero: a.delMesero, rebaja: a.rebaja, pagado: a.pagado }
+      return JSON.stringify([a.delMesero, a.rebaja, a.ivaAparte, a.pagado, a.dejan]) === JSON.stringify([e.delMesero, e.rebaja, e.ivaAparte, e.pagado, e.dejan]) ? e : { ...e, delMesero: a.delMesero, rebaja: a.rebaja, ivaAparte: a.ivaAparte, pagado: a.pagado, dejan: a.dejan }
   }
 }
 
@@ -237,7 +237,7 @@ export function vence(e: Estado, ahora: number): Estado {
   const personas = e.personas.filter((p) => !paso(p.toco))
   const tarde = e.rondas.filter((r) => r.fase === 'enviando' && paso(r.pidio)).map((r) => r.id)
   if (personas.length === e.personas.length && !tarde.length) return e
-  if (!personas.length) return { ...e, personas, lineas: [], rondas: [], llama: null, cuenta: null, delMesero: [], rebaja: 0, pagado: 0, dice: undefined }
+  if (!personas.length) return { ...e, personas, lineas: [], rondas: [], llama: null, cuenta: null, delMesero: [], rebaja: 0, pagado: 0, dejan: null, dice: undefined }
   const lineas = e.lineas.filter((l) => personas.some((p) => p.id === l.de) && !(l.ronda && tarde.includes(l.ronda)))
   const rondas = e.rondas.filter((r) => !tarde.includes(r.id) && lineas.some((l) => l.ronda === r.id))
   return { ...e, personas, lineas, rondas, ...(tarde.length && { dice: { que: 'sin-confirmar', cuando: ahora } }) }

@@ -1,13 +1,14 @@
 import { noPuedeSalir, paraManana } from '~/data/caja'
 import { pendiente, piezasDeLineas, type Comanda, type FalloEnvio } from '~/data/cocina'
-import { iva } from '~/data/iva'
 import { conCuenta, mismoMapa, salonDe, seOcultaria, type Mapa, type No } from '~/data/mapa'
 import { platillo, valorDe, type Linea, type Opciones } from '~/data/menu'
 import { horaDelTurno, type EstadoMesa } from '~/data/restaurante'
+import { topeDe } from '~/data/ventas'
 import { subyacente, type Mesa } from '~/data/salon'
 
+import type { CajaAlEmpezar } from '../prefs'
+import { ivaDelNegocio, ventaGuardada } from '../venta-guardada'
 import { cajasGuardadas, CLAVE_DE_CAJAS, seGuardaron, tomarCajas } from '../cajas'
-import { prefs, type CajaAlEmpezar } from '../prefs'
 import { cajasDeEjemplo } from './ejemplo'
 import { MOTOR } from './encendido'
 import { alCambiarSesion, brutoDe, cajaDe, cajaQueCobra, cambioElCajon, centavos, cifrasDelTurno, CLAVE_DEL_MAPA, cobroAbierto, conMapa, consumoDe, cuentaDe, estado, ivaDe, lineasDe, loDelCajon, mapaGuardado, mesaConFolio, montoDescuento, noAlcanzaParaCancelar, noAlcanzaParaDeshacer, nombreDeMesa, numeroDeCorte, partesPagadas, poner as ponerSesion, porCancelar, porCobrar, porDeshacer, porQueSeQuita, porSalir, propinaDelTurno, propinaEnElCajon, propinaPorEntregar, recibeCuenta, rondaAbierta, type Cancelacion, type CobroAbierto, type Descuento, type LoDelCajon, type Movimiento, type OtraCaja, type Pago, type Reserva, type Sesion, type Turno } from './estado'
@@ -34,7 +35,7 @@ function poner(siguiente: Sesion) {
   for (const [clave, d] of Object.entries(siguiente.descuentos)) {
     const n = Number(clave)
     if (estado.descuentos[n] !== d || brutoDe(siguiente, n) >= brutoDe(estado, n)) continue
-    const porque = porQueSeQuita(d, brutoDe(siguiente, n), d.tope ?? prefs().topeDescuento)
+    const porque = porQueSeQuita(d, brutoDe(siguiente, n), d.tope ?? topeDe(ventaGuardada(), d.rol))
     if (porque) s = conConsumo({ ...s, descuentos: sin(s.descuentos, [n]), rebajas: sinSuDescuento(s.rebajas, n), quitado: { mesa: n, descuento: d, porque } }, n)
   }
   ponerSesion(s)
@@ -61,7 +62,7 @@ const cambiarA = (n: number, a: EstadoMesa, extra?: Partial<Mesa>) => estado.mes
 
 /** Sienta gente en una mesa libre o reservada: queda «sentada», todavía sin pedir. */
 export function abrirMesa(n: number, comensales: number, mesero: number) {
-  poner({ ...estado, mesa: n, mesas: conMesa(n, { ...LIMPIA, estado: 'sentada', comensales, mesero, reserva: undefined }), ...sinComanda(n), ivas: { ...estado.ivas, [n]: iva() } })
+  poner({ ...estado, mesa: n, mesas: conMesa(n, { ...LIMPIA, estado: 'sentada', comensales, mesero, reserva: undefined }), ...sinComanda(n), ivas: { ...estado.ivas, [n]: ivaDelNegocio() } })
 }
 
 /** Devuelve `false` si no se puede: con una parte ya cobrada, la cuenta se cierra cobrándola o cancelando ese ticket. */
@@ -157,6 +158,7 @@ export function unirMesas(n: number, con: number) {
   if (!a || !b || b.estado !== 'libre' || a.estado === 'unida') return
   poner({
     ...estado,
+    ivas: { ...estado.ivas, [con]: ivaDe(estado, n) },
     mesas: estado.mesas.map((x) =>
       x.n === n ? { ...x, antes: subyacente(x), estado: 'unida', unidaCon: con, llamada: undefined } : x.n === con ? { ...x, ...LIMPIA, estado: 'unida', antes: 'libre', unidaCon: n, mesero: a.mesero, comensales: Math.min(b.sillas, 2), minutos: a.minutos } : x,
     ),
@@ -461,7 +463,7 @@ const sinSuDescuento = (rebajas: Sesion['rebajas'], n: number) => rebajas.filter
 
 /** Pone (o quita, con `null`) el descuento de una cuenta. Se queda con el tope de hoy: cambiarlo después no toca los ya dados. */
 export function ponerDescuento(n: number, d: Descuento | null, quien = '') {
-  const descuentos = d ? { ...estado.descuentos, [n]: { ...d, tope: prefs().topeDescuento } } : sin(estado.descuentos, [n])
+  const descuentos = d ? { ...estado.descuentos, [n]: { ...d, tope: topeDe(ventaGuardada(), d.rol) } } : sin(estado.descuentos, [n])
   const sig = { ...estado, descuentos }
   const monto = montoDescuento(d ?? undefined, brutoDe(estado, n))
   // En el reporte queda sólo el último descuento de la mesa: cambiarlo no deja dos.
@@ -555,6 +557,7 @@ export function moverCuenta(de: number, a: number) {
     ivas: { ...sin(estado.ivas ?? {}, [de]), [a]: ivaDe(estado, de) },
     clienteDe: lleva(estado.clienteDe),
     ...(estado.cobros && { cobros: lleva(estado.cobros) }),
+    ...(estado.cobrando?.mesa === de && { cobrando: { ...estado.cobrando, mesa: a } }),
     cocina: estado.cocina.map((c) => (c.mesa === de && pendiente(c) ? { ...c, mesa: a } : c)),
   })
   return true

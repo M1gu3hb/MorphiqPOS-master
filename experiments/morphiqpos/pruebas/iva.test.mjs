@@ -23,12 +23,12 @@ const enTexto = {
     b.onLoad({ filter: /.*/, namespace: 'menus' }, () => ({ contents: `export * from '~/ui/menus'; const pasa = ({ children }) => children; export { pasa as Desplegable, pasa as DesplegableCaja, pasa as DesplegableTitulo, pasa as DesplegableNota }; export const DesplegableBoton = () => null`, resolveDir: SRC, loader: 'js' }))
   },
 }
-let dir, serie = 0
+let dir, serie = 0, guardado = null
 before(async () => {
   Object.assign(globalThis, { document: nada, window: nada, innerWidth: 1440, innerHeight: 900 })
-  globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
+  globalThis.localStorage = { getItem: (k) => (k === 'morphiqpos-ventas' ? guardado : null), setItem() {}, removeItem() {} }
   dir = await mkdtemp(path.join(os.tmpdir(), 'iva-'))
-  const contents = `export * from '~/site/sesion'; export { desgloseDe, nombreDelPrecio, ponerIva, SIN_IVA } from '~/data/iva'; export { MAPA_DE_SIEMPRE } from '~/data/mapa'
+  const contents = `export * from '~/site/sesion'; export { desgloseDe, nombreDelPrecio, SIN_IVA } from '~/data/iva'; import { guardarVenta, ventaGuardada } from '~/site/venta-guardada'; export const ponerIva = (iva) => guardarVenta({ ...ventaGuardada(), iva }); export { MAPA_DE_SIEMPRE } from '~/data/mapa'
     export { cobroDe, cobrarParte } from '~/site/cobro'; export { buscarAjustes } from '~/site/buscar-ajustes'; export { SECCIONES } from '~/site/configuracion'
     export { partesDeTicket, partesDePrecuenta, ticketDeMuestra } from '~/ui/papeles'; export { textoDeTicket } from '~/site/compartir'
     export { cuentaDe as cuentaDelPortal } from '~/portal/datos/cuenta'
@@ -48,9 +48,8 @@ const REBAJA = { tipo: 'pct', valor: 10, motivo: 'Cumpleaños' }
 
 /** Una ventana nueva, con el IVA como se pida: de fábrica, encendido, o encendido con otra tasa. */
 async function ventana(iva) {
-  const v = await import(`${pathToFileURL(path.join(dir, 'm.mjs')).href}?v=${++serie}`)
-  if (iva) v.ponerIva({ puntosBase: 1600, incluido: true, ...iva })
-  return v
+  guardado = iva ? JSON.stringify({ iva: { puntosBase: 1600, incluido: true, ...iva } }) : null
+  return import(`${pathToFileURL(path.join(dir, 'm.mjs')).href}?v=${++serie}`)
 }
 const conCuenta = (v) => v.sesion().mesas.filter((m) => v.consumoDe(v.sesion(), m.n) > 0).map((m) => m.n)
 /** Lo que se cobra en una mesa, como lo arma la pantalla al cobrar. */
@@ -73,8 +72,10 @@ test('de fábrica no se ve el IVA, ni un subtotal que sólo existía por él', a
   assert.doesNotMatch(texto(v.papeles()), DE_IVA, 'Ticket y folios')
   for (const f of ['partesDeTicket', 'partesDePrecuenta']) assert.deepEqual(nombres(v[f](v.ticketDeMuestra(), { todo: true })), ['Total'], f)
   assert.doesNotMatch(v.textoDeTicket(v.ticketDeMuestra()), DE_IVA)
-  assert.equal(v.nombreDelPrecio(), 'Precio')
-  for (const p of ['iva', 'subtotal del ticket', 'impuestos precuenta']) assert.deepEqual(v.buscarAjustes(p, v.SECCIONES), [], p)
+  assert.equal(v.nombreDelPrecio(v.SIN_IVA), 'Precio')
+  // El buscador sólo encuentra dónde se enciende; de sus renglones en el papel, nada.
+  assert.deepEqual(v.buscarAjustes('iva', v.SECCIONES).map((a) => a.id), ['iva'])
+  for (const p of ['subtotal del ticket', 'impuestos precuenta']) assert.deepEqual(v.buscarAjustes(p, v.SECCIONES), [], p)
 })
 
 test('encendido se desglosa en todos lados, y suma el total', async () => {
@@ -89,8 +90,8 @@ test('encendido se desglosa en todos lados, y suma el total', async () => {
     }
     assert.match(texto(v.papeles()), new RegExp(`Subtotal [\\d.]+ IVA ${tasa} %`))
     assert.deepEqual(nombres(v.partesDePrecuenta(v.ticketDeMuestra())), ['Subtotal', `IVA ${tasa} %`, 'Total'])
-    assert.equal(v.nombreDelPrecio(), 'Precio, con IVA')
-    assert.deepEqual(v.buscarAjustes('iva', v.SECCIONES).map((a) => a.id), ['ticket-desglose', 'precuenta-desglose'])
+    assert.equal(v.nombreDelPrecio(v.ivaDe(v.sesion(), 5)), 'Precio, con IVA')
+    assert.deepEqual(v.buscarAjustes('iva', v.SECCIONES).map((a) => a.id), ['iva', 'ticket-desglose', 'precuenta-desglose'])
   }
 })
 
@@ -103,7 +104,7 @@ test('apagado o encendido, el total es el mismo, con y sin descuento', async () 
         v.ponerDescuento(n, rebaja)
         v.elegirMesa(n)
         const s = v.sesion()
-        const enElPortal = { mesa: { abierta: true }, rondas: [], lineas: [], pagado: 0, rebaja: Math.round(v.descuentoDe(s, n) * 100), delMesero: [{ nombre: 'Consumo', cantidad: 1, importe: Math.round(v.brutoDe(s, n) * 100) }] }
+        const enElPortal = { mesa: { abierta: true }, rondas: [], lineas: [], ivaAparte: 0, pagado: 0, rebaja: Math.round(v.descuentoDe(s, n) * 100), delMesero: [{ nombre: 'Consumo', cantidad: 1, importe: Math.round(v.brutoDe(s, n) * 100) }] }
         return { orden: paga(v, 'orden'), cobrar: paga(v, 'cobrar'), ticket: sumas(v.partesDeTicket(ticketDe(v, n))).at(-1)[1], precuenta: sumas(v.partesDePrecuenta(ticketDe(v, n))).at(-1)[1], portal: v.cuentaDelPortal(enElPortal, null, null, []).total }
       })
       const total = sin.cuentaDe(sin.sesion(), n)

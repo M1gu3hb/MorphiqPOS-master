@@ -673,6 +673,17 @@
   padding-top: 0;
 }
 
+/* En el teléfono más angosto, las opciones se reparten el renglón: con su aire de siempre se salían de la tarjeta. */
+@media (max-width: 374.98px) {
+  .a-cobro-ajustes .a-segmentado {
+    width: 100%;
+  }
+  .a-cobro-ajustes .a-segmentado button {
+    flex: 1 1 auto;
+    padding-inline: 2px;
+  }
+}
+
 /* En pantallas bajas (1440 × 900, 1024 × 768) todo Cobrar cabe sin desplazar la página, aun con la cuenta
    más larga: la cuenta vive en su menú y lo demás se aprieta. */
 @media (min-width: 1024px) and (max-height: 920px) {

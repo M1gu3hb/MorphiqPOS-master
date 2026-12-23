@@ -97,6 +97,8 @@ export const imagenMaquetaEnBlanco = (paleta: PaletaId | null, tema: Tema) => `/
 export const imagenCajas = (tema: Tema) => `/morphiqpos/assets/cajas/${tema === 'dark' ? 'noche' : 'dia'}.webp`
 /** Lo que se le suma en «Retiros y corte»: el candado y los tarros. */
 export const imagenReglas = (tema: Tema) => `/morphiqpos/assets/cajas/reglas-${tema === 'dark' ? 'noche' : 'dia'}.webp`
+/** Las piezas de la mesa de «Ventas y cobro» (ui/mesa-de-frente.tsx). `corta`: la del teléfono. */
+export const imagenVentas = (corte: 'larga' | 'corta', tema: Tema) => `/morphiqpos/assets/ventas/${corte}-${tema === 'dark' ? 'noche' : 'dia'}.webp`
 
 // ─── Tema: tinta, cristal y estados ─────────────────────────────────────────
 

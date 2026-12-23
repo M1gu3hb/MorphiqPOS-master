@@ -375,12 +375,29 @@ test('lo que falta más lo pagado siempre es la cuenta, pase lo que pase entre p
       libera: () => { const abierta = v.cobroAbierto(v.sesion(), n); if (abierta) assert.equal(v.liberarMesa(n), false) },
       anula: () => { const p = uno(vivos()); if (p) cancela(v, p.folio) },
       turno: () => { v.cerrarTurno(2000); v.abrirTurno(2000, 'Ana') },
+      // Se toca «Cobrar» y, antes de que llegue el pago, pasa algo más: se anota lo que se tomó, y sólo se cierra si no falta nada.
+      aMedias: () => {
+        const c = v.cobroDe(v.sesion(), n, elegido())
+        const t = v.tomarCobro(v.sesion(), n, c, uno(['efectivo', 'tarjeta', 'transferencia']))
+        const pasa = Array.from({ length: 1 + Math.floor(dado() * 3) }, () => uno(['pide', 'anota', 'cancela', 'cortesia', 'descuento', 'muda', 'une', 'separa', 'numero', 'anula']))
+        pasa.forEach((x) => (x === 'anota' ? v.agregar(n, base.platillo, base.opciones, 1) : acciones[x]()))
+        const [habia, debia] = [suma(vivos().map((p) => p.total + p.propina)), v.cobroDe(v.sesion(), n, c.ajuste).falta]
+        const porEnviar = pasa.includes('anota') && v.lineasDe(v.sesion(), n).some((l) => !l.enviada)
+        const r = v.terminarCobro(t)
+        const donde = `semilla ${DESDE + k}, a medias: ${pasa}`
+        assert.equal(suma(vivos().map((p) => p.total + p.propina)), centavos(habia + c.aPagar), donde)
+        assert.deepEqual([r.mesa, r.falta], [n, Math.max(0, centavos(debia - c.aPagar))], donde)
+        assert.equal(r.abierta, !c.ultima || r.falta > 0 || porEnviar, donde)
+        assert.equal(v.mesa(n).estado === 'limpiar', !r.abierta, donde)
+        if (v.cobroAbierto(v.sesion(), n)) assert.equal(v.cobroDe(v.sesion(), n, EN_DOS).falta, r.falta, donde)
+        v.soltarCobro()
+      },
     }
     for (let paso = 0; paso < 120; paso++) {
       if (v.mesa(n).estado === 'limpiar') v.limpiarMesa(n)
       if (v.mesa(n).estado === 'libre') v.abrirMesa(n, 2, 0)
       const cual = uno(Object.keys(acciones))
-      if (cual === 'cobra' && !v.cobroAbierto(v.sesion(), n) && !v.brutoDe(v.sesion(), n)) continue
+      if (['cobra', 'aMedias'].includes(cual) && !v.cobroAbierto(v.sesion(), n) && !v.brutoDe(v.sesion(), n)) continue
       const antes = v.cobroDe(v.sesion(), n, { ...EN_DOS })
       const eran = suma(vivos().map((p) => p.total + p.propina))
       const devuelve = acciones[cual]()
@@ -396,7 +413,7 @@ test('lo que falta más lo pagado siempre es la cuenta, pase lo que pase entre p
       assert.ok(c.montos.every((x) => x >= 0) && c.suConsumo >= 0 && c.suConsumo <= c.aPagar + 1e-9, donde)
       assert.ok(vivos().every((p) => p.total >= 0 && p.propina >= 0), `${donde}: nada se cobra en negativo`)
       if (cual === 'cobra') assert.equal(suma(vivos().map((p) => p.total + p.propina)), centavos(eran + devuelve), `${donde}: entra lo que se cobró`)
-      else if (cual !== 'anula') assert.equal(suma(vivos().map((p) => p.total + p.propina)), eran, `${donde}: sólo cobrar mueve lo cobrado`)
+      else if (!['anula', 'aMedias'].includes(cual)) assert.equal(suma(vivos().map((p) => p.total + p.propina)), eran, `${donde}: sólo cobrar mueve lo cobrado`)
       if (['muda', 'une', 'separa', 'numero', 'libera', 'turno'].includes(cual)) assert.deepEqual([c.falta, c.montos, c.folio], [antes.falta, antes.montos, antes.folio], `${donde}: la cuenta va con la mesa`)
       // Cada cobro abierto es de una mesa que se ve, con gente, y su folio tiene al menos un pago vivo.
       for (const [m, abierto] of Object.entries(s.cobros ?? {})) {

@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { GlassStyles } from '@/components/liquid-glass'
 import { prepareGlassEngine } from '@/components/liquid-glass/engine'
 import { Fondo } from '~/fondo/fondo'
+import { useAjena } from '~/site/ajena'
 import { cargaViva, cuandoToque, entregarTeclas, soltarCarga } from '~/site/carga'
 import { prepararMotor } from '~/site/datos/vigia'
 import { Entrada, prepararPuerta } from '~/site/entrada'
@@ -102,8 +103,8 @@ function App() {
     escucharGestos()
     escucharToques()
   }, [])
-  // Cada quien, sus pantallas: quien llega a una que no es de su rol (un enlace viejo, «atrás») va a la suya.
-  const ajena = fase === 'dentro' && !!persona && !puede(persona.rol, k)
+  // Cada quien, sus pantallas: quien llega a una que no es de su rol (un enlace viejo, «atrás»), o la deja de tener, va a la suya.
+  const ajena = useAjena(persona?.rol, k) && fase === 'dentro'
   useLayoutEffect(() => {
     if (ajena && persona) ponerRuta(CASA[persona.rol])
   }, [ajena, persona])

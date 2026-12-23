@@ -55,6 +55,18 @@
   justify-content: space-between;
   gap: 14px;
 }
+/* En el teléfono angosto los tres botones se llevan el renglón: por dónde va ya lo dice «1 de 3». */
+@container (max-width: 350px) {
+  .a-guia-caja {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .a-guia-manda {
+    justify-content: flex-end;
+  }
+  .a-guia-manda .a-guia-pasos {
+    display: none;
+  }
+}
 /* Con ancho, lo que dice a la izquierda y los pasos a la derecha, en un renglón. */
 @container (min-width: 600px) {
   .a-guia-caja {

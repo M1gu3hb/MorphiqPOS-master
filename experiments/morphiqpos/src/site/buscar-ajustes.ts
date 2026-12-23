@@ -1,7 +1,7 @@
-import { iva } from '~/data/iva'
 import { PAPEL_TIENE, PAPELES_ID, RENGLONES, type PapelId, type RenglonPapel } from '~/data/papel'
 
 import type { Lugar } from './lugar'
+import { ivaDelNegocio } from './venta-guardada'
 
 // EL BUSCADOR DE LA CONFIGURACIÓN: «quitar teléfono del ticket» encuentra ese interruptor sin entrar a ninguna sección.
 // Cada ajuste dice cómo se llama, en qué sección vive y con qué otras palabras lo pide la gente. Sólo va lo que existe.
@@ -64,6 +64,14 @@ export const AJUSTES: readonly Ajuste[] = [
   { id: 'propina-cocina', nombre: 'Propina para cocina', seccion: 'cajas', palabras: 'repartir reparto parte porcentaje cocineros', lugar: 'cocina' },
   { id: 'comision', nombre: 'Comisión de la terminal', seccion: 'cajas', palabras: 'tarjeta banco porcentaje por ciento cobra', lugar: 'comision' },
   { id: 'corte-sale', nombre: 'Papel o PDF del corte', seccion: 'cajas', palabras: 'imprimir impreso hoja sale archivo', lugar: 'sale' },
+  { id: 'propina', nombre: 'Propina que sale puesta', seccion: 'cobro', palabras: 'porcentaje por ciento automática sugerida servicio cobrar cuenta', lugar: 'propina' },
+  { id: 'propinas', nombre: 'Propinas que se ofrecen', seccion: 'cobro', palabras: 'porcentajes por ciento sugeridas opciones', lugar: 'ofrecidas' },
+  { id: 'propina-elige', nombre: 'Quién elige la propina', seccion: 'cobro', palabras: 'cliente mesero caja decide', lugar: 'elige' },
+  { id: 'descuento', nombre: 'Descuento sin PIN', seccion: 'cobro', palabras: 'descuentos rebaja tope límite máximo permiso autorizar gerencia mesero caja hasta cuánto porcentaje', lugar: 'descuento' },
+  { id: 'cobran', nombre: 'Quién cobra', seccion: 'cobro', palabras: 'mesero caja cajera cobrar permiso', lugar: 'cobran' },
+  { id: 'formas', nombre: 'Formas de pago', seccion: 'cobro', palabras: 'efectivo tarjeta transferencia spei terminal pagar métodos aceptar cobrar', lugar: 'formas' },
+  { id: 'dividir', nombre: 'Cómo se divide la cuenta', seccion: 'cobro', palabras: 'dividir partir separar separadas partes iguales cada quien', lugar: 'dividir' },
+  { id: 'iva', nombre: 'IVA', seccion: 'cobro', palabras: 'impuesto impuestos 16 8 frontera incluido desglose fiscal', lugar: 'iva' },
   { id: 'folio', nombre: 'Siguiente folio', seccion: 'ticket', palabras: 'número consecutivo ticket', papel: 'ticket' },
   { id: 'folio-corte', nombre: 'Siguiente corte', seccion: 'ticket', palabras: 'número folio consecutivo caja', papel: 'corte' },
   { id: 'mensaje', nombre: 'Mensaje al final', seccion: 'ticket', palabras: 'gracias despedida frase texto', papel: 'ticket' },
@@ -113,7 +121,7 @@ export function buscarAjustes(pedido: string, secciones: readonly { id: string; 
   const nombres = new Map(secciones.map((s) => [s.id, s.nombre]))
   const puntos = ajustes.flatMap((ajuste) => {
     const seccion = nombres.get(ajuste.seccion)
-    if (seccion === undefined || (esDelIva(ajuste) && !iva().puntosBase)) return []
+    if (seccion === undefined || (esDelIva(ajuste) && !ivaDelNegocio().puntosBase)) return []
     const suyas = enPalabras(ajuste.nombre)
     const otras = enPalabras(`${ajuste.palabras ?? ''} ${seccion}`)
     let suma = 0

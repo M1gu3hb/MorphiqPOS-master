@@ -1,10 +1,11 @@
-import { CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, Settings01Icon, Store01Icon, Table01Icon } from '@hugeicons/core-free-icons'
+import { CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, ReceiptDollarIcon, Settings01Icon, Store01Icon, Table01Icon } from '@hugeicons/core-free-icons'
 import type { ComponentType } from 'react'
 
 import type { Rol } from '~/data/personal'
 import type { PaletaId } from '~/tokens'
 
 import { conectada, MOTOR } from './datos/encendido'
+import { ventaGuardada } from './venta-guardada'
 
 // Las pantallas de MorphiqPOS. Cada una trae su paleta: al navegar, el gradiente se funde hacia la siguiente.
 // `carga` es perezosa: cada pantalla es su propio trozo de JavaScript.
@@ -169,6 +170,17 @@ export const RUTAS = {
     roles: ['duena'],
     carga: () => import('~/routes/cajas'),
   },
+  // Se decide una vez: la propina, los descuentos, quién cobra y si hay IVA. Se entra desde Configuración.
+  'ventas-y-cobro': {
+    titulo: 'Ventas y cobro',
+    corto: 'Ventas y cobro',
+    resumen: 'Propina, descuentos, quién cobra e IVA, en una cuenta de $100.',
+    paleta: 'electrico',
+    icono: ReceiptDollarIcon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => import('~/routes/ventas-y-cobro'),
+  },
   componentes: {
     // («Piezas» se confundía con las «18 piezas» de la comanda, y «Componentes» no es palabra de restaurante.)
     titulo: 'Vitrina',
@@ -192,7 +204,9 @@ export const ORDEN_RUTAS: readonly RutaId[] = ['mesas', 'orden', 'cocina', 'cobr
 /** A dónde llega cada rol al entrar. Con el motor, por ahora, a las mesas: «El día» y «Cobrar» todavía son de ejemplo. */
 export const CASA: Record<Rol, RutaId> = MOTOR ? { duena: 'mesas', caja: 'mesas', mesero: 'mesas', cocina: 'cocina' } : { duena: 'dashboard', caja: 'cobrar', mesero: 'mesas', cocina: 'cocina' }
 
-export const puede = (rol: Rol, k: RutaId) => conectada(k) && (RUTAS[k].roles as readonly Rol[]).includes(rol)
+/** Si el negocio dijo que sólo cobra la caja (Ventas y cobro), el mesero no llega a Cobrar. */
+const leToca = (rol: Rol, k: RutaId) => !(k === 'cobrar' && rol === 'mesero' && ventaGuardada().cobran === 'caja')
+export const puede = (rol: Rol, k: RutaId) => conectada(k) && leToca(rol, k) && (RUTAS[k].roles as readonly Rol[]).includes(rol)
 /** Las pantallas de un rol, en el orden del turno. */
 export const rutasDe = (rol: Rol) => ORDEN_RUTAS.filter((k) => puede(rol, k))
 

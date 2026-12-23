@@ -253,6 +253,13 @@
     flex: 1 1 0;
   }
 }
+/* En el teléfono más angosto dos acciones iguales no caben: cada una mide lo que pide su texto. */
+@media (max-width: 22rem) {
+  .a-morph-acciones .a-morph-accion {
+    flex: 1 1 auto;
+    padding: 0 0.75rem;
+  }
+}
 .a-morph-accion {
   display: inline-flex;
   align-items: center;

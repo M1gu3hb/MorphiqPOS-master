@@ -43,7 +43,6 @@ import {
   type FiltroCocina,
   type FormaPago,
   type Lateral,
-  type ModoDividir,
   type ModoFondo,
   type Navegacion,
   type Revelacion,
@@ -789,11 +788,6 @@ const DE_LA_CAJA: Record<CajaAlEmpezar, { nota: string; titulo: string; detalle:
   ayer: { nota: 'Alguien la dejó abierta anoche: no cobra hasta hacer su corte.', titulo: 'La caja quedó abierta desde ayer', detalle: 'Cobrar pide hacer su corte antes.' },
   ocupadas: { nota: 'Todas las cajas están abiertas en otros aparatos.', titulo: 'Todas las cajas quedaron ocupadas', detalle: 'Cobrar y Corte piden traer una.' },
 }
-const DIVISIONES: readonly { value: ModoDividir; label: string }[] = [
-  { value: 'iguales', label: 'Partes iguales' },
-  { value: 'platillos', label: 'Cada quien lo suyo' },
-]
-
 /** El mapa de ejemplo, con «Deshacer». Si una mesa que se iría tiene cuenta, se queda todo igual y se dice por qué. */
 function volverAlMapaDeEjemplo() {
   const seQueda = (porque: string) => avisar({ titulo: 'El mapa se quedó como estaba', detalle: porque })
@@ -809,7 +803,7 @@ function volverAlMapaDeEjemplo() {
 function CajaYGerencia() {
   const p = usePrefs()
   return (
-    <Seccion id="caja" titulo="Caja y gerencia" nota="Con qué caja empieza el turno de ejemplo, cómo vuelve el mapa de mesas, hasta dónde descuenta quien cobra sin pedir permiso y cómo se parte una cuenta.">
+    <Seccion id="caja" titulo="Caja y gerencia" nota="Con qué caja empieza el turno de ejemplo y cómo vuelve el mapa de mesas. Los descuentos y la división de la cuenta están en Configuración, en Ventas y cobro.">
       <Campo nombre="La caja al empezar" nota={DE_LA_CAJA[p.cajaAlEmpezar].nota}>
         <Segmentado
           etiqueta="La caja al empezar"
@@ -839,18 +833,6 @@ function CajaYGerencia() {
         <Boton tono="secundario" talla="chico" onClick={volverAlMapaDeEjemplo}>
           Volver al de ejemplo
         </Boton>
-      </Campo>
-      <CampoDeslizador
-        nombre="Descuento sin pedir permiso"
-        nota={p.topeDescuento === 0 ? 'Cualquier descuento pide el PIN de gerencia.' : 'Arriba de esto, el descuento pide el PIN de gerencia. Las cortesías y las cancelaciones lo piden siempre.'}
-        clave="topeDescuento"
-        valor={p.topeDescuento}
-        alCambiar={(v) => setPersonal('topeDescuento', v)}
-        mostrar={(v) => `${v} %`}
-        decir={(v) => `${v} por ciento`}
-      />
-      <Campo nombre="Dividir la cuenta" nota="Con qué empieza al pasar de una cuenta a varias. En Cobrar se cambia cuando haga falta.">
-        <Segmentado etiqueta="Cómo se divide la cuenta" opciones={DIVISIONES} valor={p.dividir} alCambiar={(v) => setPersonal('dividir', v)} talla="md" />
       </Campo>
     </Seccion>
   )

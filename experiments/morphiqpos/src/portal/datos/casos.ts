@@ -67,7 +67,7 @@ function mesaDe(caso: Caso, e: Estado): Estado {
     case 'cuenta':
       return { ...pedida(e, 'listo', 7), cuenta: { propina: { modo: 'pct', valor: 15 }, pidio: e.toco, llego: true } }
     case 'a-medias':
-      return { ...pedida(e, 'listo', 7), pagado: 71_500 }
+      return { ...pedida(e, 'listo', 7), pagado: 71_500, dejan: 13_290 }
     case 'pagada':
       return { ...pedida(e, 'listo', 7), estado: 'pagada' }
     default:

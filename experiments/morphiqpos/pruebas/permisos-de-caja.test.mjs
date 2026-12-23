@@ -30,7 +30,7 @@ before(async () => {
   globalThis.screen = nada
   dir = await mkdtemp(path.join(os.tmpdir(), 'permisos-caja-'))
   const contents = `export * from '~/site/sesion'; export * from '~/site/cobro'; export * from '~/data/caja'; export { llevaRetirado, pideSalida, ponerRegla } from '~/site/reglas-caja'; export { entrar } from '~/site/persona'; export { equipo } from '~/data/personal'; export { valorDe } from '~/data/menu'
-    export { exportarPrefs, importarPrefs, prefs, restablecer, setPersonal } from '~/site/prefs'; export { abrirPanel } from '~/site/panel/estado'; export { cuidandoLaCaja } from '~/site/panel/permisos'; export { reponerDescuento } from '~/ui/cuenta/descuento'; export { reponerCortesia } from '~/ui/comanda/hoja-linea'; export { deshacer, reabrirCorte } from '~/ui/caja'; export { pedirAutorizacion } from '~/ui/autorizar'; export { conElDescuento } from '~/ui/cuenta/descuento-avisa'
+    export { exportarPrefs, importarPrefs, prefs, restablecer, setPersonal } from '~/site/prefs'; export { abrirPanel } from '~/site/panel/estado'; export { cuidandoLaCaja } from '~/site/panel/permisos'; export { reponerDescuento } from '~/ui/cuenta/descuento'; export { reponerCortesia } from '~/ui/comanda/hoja-linea'; export { deshacer, reabrirCorte } from '~/ui/caja'; export { pedirAutorizacion } from '~/ui/autorizar'; export { conElDescuento } from '~/ui/cuenta/descuento-avisa'; export { guardarVenta, ventaGuardada } from '~/site/venta-guardada'
     import { createElement } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'
     import Cobrar from '~/routes/cobrar'; import Corte from '~/routes/corte'; import { Autorizacion } from '~/ui/autorizar'; import { Avisos } from '~/ui/aviso'; import { HojaReabrir } from '~/ui/caja'; import { PanelPersonalizacion } from '~/site/panel/panel'
     const dibuja = (C, p) => () => renderToStaticMarkup(createElement(C, p))
@@ -50,6 +50,8 @@ async function ventana({ fondo = 2000, rol = 'caja' } = {}) {
   return v
 }
 const RETIRO = 'Retiro a la caja fuerte'
+/** Hasta qué porcentaje la caja da un descuento sola. */
+const ponerTope = (v, pct) => v.guardarVenta({ ...v.ventaGuardada(), descuentos: { ...v.ventaGuardada().descuentos, topes: { ...v.ventaGuardada().descuentos.topes, cajero: { puntosBase: pct * 100, centavos: null } } } })
 const hay = (v) => v.cifrasDelTurno(v.sesion()).debeHaber
 /** Lo que se pide mientras la hoja del PIN está a la vista; se cierra sin autorizar. */
 async function sinPin(v, va) {
@@ -62,16 +64,16 @@ async function sinPin(v, va) {
 
 test('un descuento en monto se revisa cada vez que baja la cuenta: si ya pasa del tope y nadie lo autorizó, se quita', async () => {
   const v = await ventana()
-  assert.equal(v.porQueSeQuita({ tipo: 'monto', valor: 100, motivo: 'x' }, 1000, 10), null)
-  assert.equal(v.porQueSeQuita({ tipo: 'monto', valor: 100, motivo: 'x' }, 999.99, 10), 'tope')
-  assert.equal(v.porQueSeQuita({ tipo: 'monto', valor: 100, motivo: 'x', autorizo: 'Maydana' }, 999.99, 10), null)
+  assert.equal(v.porQueSeQuita({ tipo: 'monto', valor: 100, motivo: 'x' }, 1000, { puntosBase: 1000, centavos: null }), null)
+  assert.equal(v.porQueSeQuita({ tipo: 'monto', valor: 100, motivo: 'x' }, 999.99, { puntosBase: 1000, centavos: null }), 'tope')
+  assert.equal(v.porQueSeQuita({ tipo: 'monto', valor: 100, motivo: 'x', autorizo: 'Maydana' }, 999.99, { puntosBase: 1000, centavos: null }), null)
   // Aunque lo haya autorizado: nadie autorizó regalar la cuenta entera.
-  assert.equal(v.porQueSeQuita({ tipo: 'monto', valor: 100, motivo: 'x', autorizo: 'Maydana' }, 100, 10), 'todo')
-  assert.equal(v.porQueSeQuita({ tipo: 'monto', valor: 100, motivo: 'x', autorizo: 'Maydana' }, 100.01, 10), null)
+  assert.equal(v.porQueSeQuita({ tipo: 'monto', valor: 100, motivo: 'x', autorizo: 'Maydana' }, 100, { puntosBase: 1000, centavos: null }), 'todo')
+  assert.equal(v.porQueSeQuita({ tipo: 'monto', valor: 100, motivo: 'x', autorizo: 'Maydana' }, 100.01, { puntosBase: 1000, centavos: null }), null)
   // El de porcentaje sigue a la cuenta.
-  assert.equal(v.porQueSeQuita({ tipo: 'pct', valor: 10, motivo: 'x' }, 1, 10), null)
-  assert.equal(v.porQueSeQuita({ tipo: 'pct', valor: 10, motivo: 'x' }, 0, 10), null)
-  assert.equal(v.porQueSeQuita({ tipo: 'pct', valor: 10, motivo: 'x' }, 500, 5), 'tope')
+  assert.equal(v.porQueSeQuita({ tipo: 'pct', valor: 10, motivo: 'x' }, 1, { puntosBase: 1000, centavos: null }), null)
+  assert.equal(v.porQueSeQuita({ tipo: 'pct', valor: 10, motivo: 'x' }, 0, { puntosBase: 1000, centavos: null }), null)
+  assert.equal(v.porQueSeQuita({ tipo: 'pct', valor: 10, motivo: 'x' }, 500, { puntosBase: 500, centavos: null }), 'tope')
 })
 
 test('se quitan platillos: el descuento que ya no cabe se va con su renglón del reporte, y se dice', async () => {
@@ -120,13 +122,13 @@ test('el tope que vale es el de cuando se dio: bajarlo después no quita un desc
   assert.equal(v.brutoDe(v.sesion(), 5), 3491)
   v.ponerDescuento(5, { tipo: 'pct', valor: 10, motivo: 'Tardó' }, 'Ana')
   assert.equal(v.cuentaDe(v.sesion(), 5), 3141.9)
-  v.setPersonal('topeDescuento', 5)
+  ponerTope(v, 5)
   v.cancelarLinea(5, l.id, 1, { motivo: 'Error al capturar', quien: 'Ana', autorizo: 'Maydana' })
   assert.equal(v.cuentaDe(v.sesion(), 5), 3035.7)
   assert.equal(v.sesion().quitado, undefined)
   // Subirlo tampoco le da permiso a uno que ya no cabe en el suyo.
   v.ponerDescuento(5, { tipo: 'monto', valor: 150, motivo: 'Tardó' }, 'Ana')
-  v.setPersonal('topeDescuento', 50)
+  ponerTope(v, 50)
   for (const x of v.lineasDe(v.sesion(), 5).filter((x) => x.enviada).slice(1)) v.cancelarLinea(5, x.id, x.cantidad, { motivo: 'Error al capturar', quien: 'Ana', autorizo: 'Maydana' })
   assert.ok(150 / v.brutoDe(v.sesion(), 5) > 0.05)
   assert.equal(v.sesion().quitado?.porque, 'tope')
@@ -203,11 +205,11 @@ test('«Deshacer» lo pone de nuevo con el tope de hoy', async () => {
   v.ponerDescuento(5, { tipo: 'pct', valor: 10, motivo: 'Tardó' }, 'Ana')
   const suyo = v.sesion().descuentos[5]
   v.ponerDescuento(5, null, 'Ana')
-  v.setPersonal('topeDescuento', 5)
+  ponerTope(v, 5)
   assert.match((await sinPin(v, v.reponerDescuento(5, suyo))).pide, /Lo autoriza gerencia/)
-  v.setPersonal('topeDescuento', 20)
+  ponerTope(v, 20)
   await v.reponerDescuento(5, suyo)
-  assert.equal(v.sesion().descuentos[5].tope, 20)
+  assert.equal(v.sesion().descuentos[5].tope.puntosBase, 2000)
 })
 
 // ─── 2 · «Caja y gerencia» es de la dueña ───────────────────────────────────
@@ -218,7 +220,7 @@ test('en el panel, «Caja y gerencia» sólo la ve la dueña; lo demás es de to
     v.abrirPanel()
     const ve = texto(v.panel())
     assert.equal(ve.includes('Caja y gerencia'), rol === 'duena', String(rol))
-    assert.equal(ve.includes('Descuento sin pedir permiso'), rol === 'duena', String(rol))
+    assert.equal(ve.includes('La caja al empezar'), rol === 'duena', String(rol))
     assert.ok(ve.includes('Apariencia') && ve.includes('Rendimiento'), String(rol))
   }
 })

@@ -2,7 +2,7 @@ import type { Metodo } from '~/data/caja'
 import { consumoPorPersona, repartirSegun } from '~/ui/cuenta/repartir'
 
 import { lugarDe } from './nombres'
-import { centavos, cobroAbierto, cuentaDe, folioNuevo, lineasDe, partesPagadas, porcentajeDe, registrarPago, sesion, type CobroAbierto, type Propina, type Sesion } from './sesion'
+import { centavos, cobrarMesa, cobroAbierto, cuentaDe, empezarCobro, folioNuevo, lineasDe, partesPagadas, porcentajeDe, registrarPago, sesion, type CobroAbierto, type Propina, type Sesion } from './sesion'
 
 // Cuánto se le cobra ahora a una mesa. Se calcula cada vez de la cuenta como está y de lo que ya se pagó, que vive en la
 // sesión: por eso da lo mismo si se fueron a otra pantalla, si la mesa se mudó o si pidieron algo más.
@@ -30,7 +30,7 @@ export type CobroDeMesa = ReturnType<typeof cobroDe>
 /** `elegido` sólo cuenta mientras nadie ha pagado: con una parte cobrada mandan la propina y la división con que se cobró. */
 export function cobroDe(s: Sesion, n: number, elegido: Ajuste) {
   const abierto = cobroAbierto(s, n)
-  const { propina, partes, modo, reparto } = abierto ?? elegido
+  const { propina, partes: dichas, modo, reparto } = abierto ?? elegido
   const pagaron = abierto?.pagaron ?? []
   const cuenta = cuentaDe(s, n)
   const montoPropina = propinaDe(propina, cuenta)
@@ -38,6 +38,8 @@ export function cobroDe(s: Sesion, n: number, elegido: Ajuste) {
   const pagos = partesPagadas(s, n)
   const pagado = pagos.map((p) => centavos(p.total + p.propina))
   const falta = Math.max(0, centavos(total - suma(pagado)))
+  // Ya pagaron todas y entró algo después: lo que falta es una parte más.
+  const partes = falta > 0 && pagaron.length >= dichas ? dichas + 1 : dichas
   const pesos = partes > 1 && modo === 'platillos' ? consumoPorPersona(lineasDe(s, n), s.previo[n] ?? 0, reparto, partes) : Array.from({ length: partes }, () => 1)
   const { montos, recalculada } = montosDe(total, falta, pesos, pagaron, pagado)
   // A quien no le toca nada no se le cobra: se salta, y no detiene a los demás.
@@ -70,11 +72,35 @@ export function cobroDe(s: Sesion, n: number, elegido: Ajuste) {
   }
 }
 
-/** Registra lo que se cobra ahora y devuelve su folio. Si faltan partes, la cuenta queda abierta con ese folio. */
+/** Registra lo que se cobra ahora y devuelve su folio. La cuenta queda abierta con ese folio hasta `cobrarMesa`. */
 export function cobrarParte(n: number, c: CobroDeMesa, metodo: Metodo, cliente?: string) {
   // Ya estaba todo pagado: se cierra sin anotar un cobro de cero.
   if (c.folio && c.aPagar === 0) return c.folio
   const folio = c.folio ?? folioNuevo(sesion())
-  registrarPago({ folio, mesa: n, ...lugarDe(n), metodo, total: c.suConsumo, propina: centavos(c.aPagar - c.suConsumo), cliente }, c.ultima ? undefined : { ...c.ajuste, pagaron: [...c.pagaron, c.sigue] })
+  registrarPago({ folio, mesa: n, ...lugarDe(n), metodo, total: c.suConsumo, propina: centavos(c.aPagar - c.suConsumo), cliente }, { ...c.ajuste, pagaron: [...(cobroAbierto(sesion(), n)?.pagaron ?? []), c.sigue] })
   return folio
+}
+
+/**
+ * Lo que había al tocar «Cobrar»: la cuenta entera, cuánto se cobra y con qué. Eso, y no otra cosa, se anota y sale en el
+ * recibo, aunque la cuenta cambie mientras llega el pago.
+ */
+export type Toma = Readonly<{ s: Sesion; mesa: number; cobro: CobroDeMesa; metodo: Metodo; cliente?: string }>
+export function tomarCobro(s: Sesion, mesa: number, cobro: CobroDeMesa, metodo: Metodo, cliente?: string): Toma {
+  empezarCobro(mesa)
+  return { s, mesa, cobro, metodo, cliente }
+}
+
+/** Llegó el pago: se anota lo que se tomó y se ve cómo está la cuenta ahora. Si no falta nada se cierra; si entró algo, sigue abierta. */
+export function terminarCobro({ s, mesa, cobro, metodo, cliente }: Toma) {
+  // La mesa pudo mudarse mientras tanto: se sigue a la cuenta, no a su número.
+  const n = sesion().cobrando?.mesa ?? mesa
+  const folio = cobrarParte(n, cobro, metodo, cliente)
+  const { falta, deMas } = cobroDe(sesion(), n, cobro.ajuste)
+  const habia = new Map(lineasDe(s, mesa).map((l) => [l.id, l.cantidad]))
+  // Lo que entró y no cuesta tampoco se pierde: todavía hay que mandarlo a cocina.
+  const porEnviar = lineasDe(sesion(), n).some((l) => !l.enviada && l.cantidad > (habia.get(l.id) ?? 0))
+  const abierta = !cobro.ultima || falta > 0 || porEnviar
+  if (!abierta) cobrarMesa(n)
+  return { folio, mesa: n, falta, deMas, abierta }
 }

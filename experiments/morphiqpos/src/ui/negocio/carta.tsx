@@ -6,6 +6,7 @@ import { CATEGORIAS, type Categoria, type Platillo } from '~/data/menu'
 import { mxn, mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { agotar, darDeAlta, darDeBaja, enCarta, ponerPrecio, useCarta } from '~/site/carta'
+import { ivaDelNegocio } from '~/site/venta-guardada'
 
 import { avisar } from '../aviso'
 import { cx, Ico, teclasRadio } from '../base'
@@ -49,7 +50,7 @@ function Editar({ p, alCerrar }: { p: Platillo; alCerrar: () => void }) {
     <>
       <div className="grid gap-4">
         <div>
-          <p className="a-etiqueta">{nombreDelPrecio()}</p>
+          <p className="a-etiqueta">{nombreDelPrecio(ivaDelNegocio())}</p>
           <Tecleada texto={vistoDe(escrito || String(p.precio))} apagada={escrito === ''} anuncio={escrito === '' ? `Precio ${mxn(p.precio)}` : `Precio nuevo ${mxn(nuevo)}`} />
           <p className="a-etiqueta mt-1 tabular-nums" role="status">
             {cambia ? `Antes ${mxn0(p.precio)} · ${nuevo > p.precio ? 'sube' : 'baja'} ${mxn0(Math.abs(nuevo - p.precio))}` : 'Teclea el precio nuevo para cambiarlo.'}
@@ -141,7 +142,7 @@ function useAlta(alCerrar: () => void, abierta: boolean) {
         <input id={`${id}-d`} type="text" name="descripcion" autoComplete="off" value={nota} maxLength={60} onChange={(e) => setNota(e.target.value)} placeholder="Asiento, quesillo y salsa de chile pasilla…" className={cx(CAMPO, 'mt-2')} />
       </div>
       <div>
-        <p className="a-etiqueta">{nombreDelPrecio()}</p>
+        <p className="a-etiqueta">{nombreDelPrecio(ivaDelNegocio())}</p>
         <Tecleada texto={vistoDe(escrito || '0')} apagada={escrito === ''} anuncio={escrito === '' ? 'Sin precio' : `Precio ${mxn(precio)}`} />
       </div>
       <div ref={teclas}>

@@ -14,7 +14,7 @@ const SRC = path.join(AQUI, '..', 'src')
 let dir, m, guardado
 before(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'papel-'))
-  const contents = `export * from '~/data/papel'; export * from '~/data/iva'; export * from '~/ui/papeles'; export { Hoja } from '~/ui/escpos'; export { textoDeTicket } from '~/site/compartir'`
+  const contents = `export * from '~/data/papel'; export { SIN_IVA } from '~/data/iva'; import { guardarVenta, ventaGuardada } from '~/site/venta-guardada'; export const ponerIva = (iva) => guardarVenta({ ...ventaGuardada(), iva }); export * from '~/ui/papeles'; export { Hoja } from '~/ui/escpos'; export { textoDeTicket } from '~/site/compartir'`
   await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: path.join(dir, 'm.mjs'), alias: { '~': SRC }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, define: { 'process.env.NODE_ENV': '"test"' }, logLevel: 'error', plugins: [{ name: 'crudo', setup(b) { b.onResolve({ filter: /^raw:|\?raw$/ }, (a) => ({ path: a.path, namespace: 'crudo' })); b.onLoad({ filter: /.*/, namespace: 'crudo' }, () => ({ contents: 'export default ""' })) } }] })
   m = await import(pathToFileURL(path.join(dir, 'm.mjs')).href)
   guardado = JSON.parse(await readFile(path.join(AQUI, 'papel-de-siempre.json'), 'utf8'))

@@ -30,7 +30,7 @@ before(async () => {
     export const pinta = (caso, q, tema = 'light') => renderToStaticMarkup(createElement(Portal, { puerta: puerta(caso, q), tema }))
     const con = (C, caso, q, mas) => { const foto = puerta(caso, q).foto(); return renderToStaticMarkup(createElement(C, { foto, estilo: estiloDe(foto.guardado), dicho: null, alCerrar: nada, alPedir: nada, alQuitar: nada, alNombrar: nada, alVerMesa: nada, alSumar: nada, alAbrir: nada, ...mas(foto) })) }
     export const mesa = (caso, q, fallo = false) => con(LaMesa, caso, q, () => ({ fallo }))
-    export const cuenta = (caso, q) => con(Cuenta, caso, q, () => ({}))
+    export const cuenta = (caso, q, puede) => con(Cuenta, caso, q, (f) => ({ foto: { ...f, puede: { ...f.puede, ...puede } } }))
     export const hoja = (caso, id, q) => con(HojaPlatillo, caso, q, (f) => ({ p: f.carta.find((p) => p.id === id) }))
     export const buscar = (caso, q) => con(Buscar, caso, q, (f) => ({ secciones: [{ id: 'entradas', nombre: 'Entradas', platillos: f.carta.filter((p) => p.categoria === 'entradas') }] }))`
   await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: path.join(dir, 'm.mjs'), alias: { '~': SRC }, jsx: 'automatic', logLevel: 'error', define: { __LOGOS__: '[]', __MOTOR__: 'false', 'process.env.NODE_ENV': '"production"' }, banner: { js: "import { createRequire as traer } from 'node:module'; const require = traer(import.meta.url);" } })
@@ -139,6 +139,13 @@ test('la propina empieza sin elegir', () => {
   assert.match(h, /Otra/)
   assert.match(m.cuenta('cuenta'), /Cuenta pedida/)
 })
+test('la propina que ya eligieron sigue en su cuenta aunque el negocio la apague; sin elegir, no se ofrece', () => {
+  const total = (h) => texto(h).match(/Propina 15 %|\$[\d,.]+/g)
+  assert.ok(total(m.cuenta('cuenta')).includes('Propina 15 %'))
+  assert.deepEqual(total(m.cuenta('cuenta', '', { propina: false })), total(m.cuenta('cuenta')))
+  assert.doesNotMatch(m.cuenta('listo', '', { propina: false }), /Propina/)
+  assert.match(texto(m.cuenta('listo', '', { porcentajes: [12, 18, 25] })), /12 %[^]*18 %[^]*25 %/)
+})
 test('una foto siempre va con su crédito', () => {
   const h = m.hoja('normal', 'guacamole', 'con=fotos')
   assert.match(h, /Foto: Bernard DUPONT, CC BY-SA 2\.0/)
@@ -181,7 +188,8 @@ test('lo que cambió en el restaurante se dice, y no se quita callado', () => {
 })
 
 test('con una parte pagada, la cuenta dice lo que falta', () => {
-  assert.match(texto(m.cuenta('a-medias')), /Cuenta\n\$1,601\nPagado\n\$715\nFalta\n\$886/)
+  assert.match(texto(m.cuenta('a-medias')), /Cuenta\n\$1,601\nPagado\n\$715\nPropina\n\$132\.90\nFalta\n\$1,018\.90/)
+  assert.doesNotMatch(texto(m.cuenta('a-medias')), /Mejor la dejo|tú dices/, 'la propina ya se decidió al cobrar la primera')
   assert.doesNotMatch(texto(m.cuenta('listo')), /Pagado|Falta/)
 })
 

@@ -14,15 +14,21 @@ import { Hoja } from './hoja'
 // o ya cobrado) pide el PIN de gerencia. Es el mismo gesto de la entrada: cuatro cuentas y el teclado. Se pide con
 // `pedirAutorizacion()` desde donde haga falta y contesta quién autorizó (o `null` si se cerró sin autorizar); la
 // hoja se monta una sola vez en el marco. La dueña no se pide permiso a sí misma: con ella contesta de inmediato.
-// Es interfaz, como el PIN de entrada: no es seguridad.
+// Es interfaz, como el PIN de entrada: no es seguridad. Lo que sí la necesita (el IVA, quién cobra) manda el PIN junto con
+// el cambio (`intenta`) y lo decide quien guarda: si dice que no, la hoja lo enseña y deja escribir otro.
 
 /** Lo que se pide autorizar, por partes: qué, la cifra que mueve (negativa si baja la cuenta) y el motivo. */
 type Asunto = { que: string; detalle?: string; cifra?: number; motivo?: string }
+/** Quién firmó. */
+type Firma = Pick<Persona, 'corto'>
+type Contesta = Readonly<{ ok: true; autorizo: string }> | Readonly<{ ok: false; porque: string }>
 type Como = {
   /** De quién es el PIN. Sin decirlo, de gerencia. */
   de?: keyof typeof DE_QUIEN
+  /** Hace el cambio con ese PIN y contesta quién autorizó o por qué no. Sin ella, lo decide la hoja. */
+  intenta?: (pin: string) => Promise<Contesta>
 }
-type Pedido = Asunto & Como & { resolver: (p: Persona | null) => void }
+type Pedido = Asunto & Como & { resolver: (p: Firma | null) => void }
 const DE_QUIEN = { gerencia: 'gerencia', administracion: 'administración' } as const
 
 let pedido: Pedido | null = null
@@ -38,9 +44,9 @@ function poner(p: Pedido | null) {
 
 /**
  * Pide el PIN de gerencia para `que` («Descuento de 20 % · mesa 5»). Devuelve quién autorizó, o `null`.
- * `siempre`: la hoja sale aunque quien pide sea la dueña (la muestra de la vitrina).
+ * `siempre`: la hoja sale aunque quien pide sea la dueña (la muestra de la vitrina, y lo que nadie cambia sin su PIN).
  */
-export function pedirAutorizacion({ siempre, ...p }: Asunto & Como & { siempre?: boolean }): Promise<Persona | null> {
+export function pedirAutorizacion({ siempre, ...p }: Asunto & Como & { siempre?: boolean }): Promise<Firma | null> {
   const yo = personaActual()
   if (yo?.rol === 'duena' && !siempre) return Promise.resolve(yo)
   pedido?.resolver(null)
@@ -54,6 +60,8 @@ export const quienFirma = () => personaActual()?.corto ?? 'Caja'
 const dePrueba = () => equipo().find((p) => p.rol === 'duena')
 const TONOS = [0, 2, 4, 7]
 const TIEMBLA = 440
+/** Si la respuesta tarda más que esto, se dice que se está comprobando. */
+const YA_TARDA = 500
 
 export function Autorizacion() {
   const DE_PRUEBA = dePrueba()
@@ -63,8 +71,13 @@ export function Autorizacion() {
   if (p && p !== visto) setVisto(p)
   const [pin, setPin] = useState('')
   const [vista, setVista] = useState(-1)
-  const [estado, setEstado] = useState<'pide' | 'tiembla' | 'si'>('pide')
-  const [quien, setQuien] = useState<Persona | null>(null)
+  const [estado, setEstado] = useState<'pide' | 'espera' | 'tiembla' | 'si'>('pide')
+  const [quien, setQuien] = useState<Firma | null>(null)
+  /** Por qué no: se queda escrito hasta la siguiente tecla. */
+  const [porque, setPorque] = useState<string | null>(null)
+  const [tarda, setTarda] = useState(false)
+  /** El cambio que ya salió con su PIN. Aunque se cierre la hoja, contesta lo que de verdad pasó. */
+  const enCamino = useRef<Promise<Firma | null> | null>(null)
   const relojes = useRef<number[]>([])
   const cuentas = useRef<HTMLDivElement>(null)
   const luego = (f: () => void, ms: number) => void relojes.current.push(window.setTimeout(f, ms))
@@ -81,18 +94,56 @@ export function Autorizacion() {
     setVista(-1)
     setEstado('pide')
     setQuien(null)
+    setPorque(null)
+    setTarda(false)
+    enCamino.current = null
     return limpiar
   }, [p])
 
-  const cerrar = (con: Persona | null) => {
+  const cerrar = (con: Firma | null) => {
     if (!pedido) return
     const r = pedido.resolver
+    const pendiente = enCamino.current
+    enCamino.current = null
     poner(null)
-    r(con)
+    if (con || !pendiente) r(con)
+    else void pendiente.then(r)
+  }
+
+  const autorizado = (g: Firma) => {
+    setEstado('si')
+    setQuien(g)
+    momento('autorizado', { desde: cuentas.current })
+    luego(() => cerrar(g), 620)
+  }
+  const noSirvio = () => {
+    setEstado('tiembla')
+    momento('pinMal', { desde: cuentas.current })
+    luego(() => {
+      setPin('')
+      setVista(-1)
+      setEstado('pide')
+    }, TIEMBLA + 160)
+  }
+  /** Lo manda con su cambio y espera la respuesta. */
+  const intentar = (suyo: Pedido, intenta: NonNullable<Como['intenta']>, con: string) => {
+    luego(() => setTarda(true), YA_TARDA)
+    const va = intenta(con).catch((): Contesta => ({ ok: false, porque: 'No se pudo comprobar. Inténtalo otra vez' }))
+    enCamino.current = va.then((r) => (r.ok ? { corto: r.autorizo } : null))
+    void va.then((r) => {
+      if (pedido !== suyo) return
+      enCamino.current = null
+      limpiar()
+      setTarda(false)
+      if (r.ok) return autorizado({ corto: r.autorizo })
+      setPorque(r.porque)
+      noSirvio()
+    })
   }
 
   function pulsar(t: string, desde?: HTMLElement) {
-    if (estado === 'si') return
+    if (estado === 'si' || estado === 'espera') return
+    setPorque(null)
     if (estado === 'tiembla') {
       limpiar()
       setEstado('pide')
@@ -111,29 +162,21 @@ export function Autorizacion() {
     setVista(nuevo.length - 1)
     luego(() => setVista((v) => (v === nuevo.length - 1 ? -1 : v)), 380)
     if (nuevo.length < LARGO_PIN) return
+    const suyo = pedido
+    if (suyo?.intenta) {
+      const { intenta } = suyo
+      setEstado('espera')
+      return luego(() => intentar(suyo, intenta, nuevo), 200)
+    }
     const g = gerente(nuevo)
     // El cuarto dígito alcanza a verse antes de lo que sigue.
-    luego(() => {
-      if (g) {
-        setEstado('si')
-        setQuien(g)
-        momento('autorizado', { desde: cuentas.current })
-        luego(() => cerrar(g), 620)
-      } else {
-        setEstado('tiembla')
-        momento('pinMal', { desde: cuentas.current })
-        luego(() => {
-          setPin('')
-          setVista(-1)
-          setEstado('pide')
-        }, TIEMBLA + 160)
-      }
-    }, 200)
+    luego(() => (g ? autorizado(g) : noSirvio()), 200)
   }
 
   /** El PIN de prueba se teclea solo, al ritmo de una mano. */
   const teclear = (digitos: string) => {
     if (estado !== 'pide' || pin) return
+    setPorque(null)
     let escrito = ''
     ;[...digitos].forEach((d, i) =>
       luego(() => {
@@ -143,20 +186,20 @@ export function Autorizacion() {
         setPin(n)
         setVista(n.length - 1)
         if (n.length < LARGO_PIN) return
+        const suyo = pedido
         const g = gerente(n)
+        if (suyo?.intenta) setEstado('espera')
         luego(() => {
           setVista(-1)
-          if (!g) return
-          setEstado('si')
-          setQuien(g)
-          momento('autorizado', { desde: cuentas.current })
-          luego(() => cerrar(g), 620)
+          if (suyo?.intenta) intentar(suyo, suyo.intenta, n)
+          else if (g) autorizado(g)
         }, 200)
       }, 90 + i * 130),
     )
   }
 
   const de = DE_QUIEN[visto?.de ?? 'gerencia']
+  const no = estado === 'tiembla' || porque !== null
   return (
     <Hoja abierta={!!p} alCerrar={() => cerrar(null)} titulo={`Lo autoriza ${de}`} nota={visto ? <LoQueSeAutoriza de={visto} /> : undefined} className="a-autoriza">
       <div data-estado={estado} className="a-autoriza-cuerpo grid justify-items-center">
@@ -179,9 +222,9 @@ export function Autorizacion() {
           </p>
         </div>
         {/* La región es fija (así se lee lo que cambia); lo que se anima al cambiar es el texto de adentro. */}
-        <p role="status" className={cx('a-etiqueta mt-2 min-h-[1.25rem] text-center', estado === 'tiembla' && 'text-[var(--a-mal-texto)]')}>
-          <span key={estado === 'tiembla' ? 'no' : estado === 'si' ? 'si' : 'pide'} className="a-cambia block">
-            {estado === 'tiembla' ? `Ese PIN no es de ${de}` : estado === 'si' ? <span className="sr-only">Autorizó {quien?.corto}</span> : `Escribe el PIN de ${de}`}
+        <p role="status" className={cx('a-etiqueta mt-2 min-h-[1.25rem] text-center', no && 'text-[var(--a-mal-texto)]')}>
+          <span key={no ? 'no' : estado === 'si' ? 'si' : tarda ? 'espera' : 'pide'} className="a-cambia block">
+            {no ? (porque ?? `Ese PIN no es de ${de}`) : estado === 'si' ? <span className="sr-only">Autorizó {quien?.corto}</span> : tarda ? 'Comprobando' : `Escribe el PIN de ${de}`}
             {estado === 'si' && <span aria-hidden>{'\u00a0'}</span>}
           </span>
         </p>
