@@ -1,0 +1,259 @@
+/* La ruleta (ui/ruleta.tsx): aro de aluminio, doce casillas, un clavo entre cada dos y la lengüeta que los brinca. La luz no
+   gira con la rueda: por eso va en su propia capa, encima. El reloj (ui/reloj-ruleta.tsx) sólo pone la hora en el centro. */
+.a-ruleta {
+  --r-metal: conic-gradient(from 200deg, #f4f5f9, #ccd0dc 14%, #fafbfd 31%, #c3c8d6 50%, #f7f8fb 66%, #ced2de 84%, #f4f5f9);
+  --r-negra: #191b27;
+  --r-negra-tinta: #ffffff;
+  --r-color: var(--a-acento);
+  --r-color-tinta: var(--a-acento-tinta);
+  --r-no: color-mix(in srgb, rgb(var(--a-sombra)) 24%, var(--a-solido));
+  --r-no-par: color-mix(in srgb, rgb(var(--a-sombra)) 17%, var(--a-solido));
+  --r-no-tinta: color-mix(in srgb, var(--a-tinta) 40%, transparent);
+  --r-clavo: #fbfcfe;
+  --r-clavo-canto: rgb(20 22 40 / 0.4);
+  position: relative;
+  /* En una pantalla baja se encoge para verse entera, con todo y lo del centro. */
+  width: min(100%, 17.25rem, max(13.5rem, 38dvh));
+  aspect-ratio: 1;
+  container-type: inline-size;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-theme='dark'] .a-ruleta {
+  --r-metal: conic-gradient(from 200deg, #6b584b, #33281f 14%, #7a6557 31%, #2c221b 50%, #6f5b4e 66%, #35291f 84%, #6b584b);
+  --r-negra: #120d0a;
+  --r-negra-tinta: #fff3e8;
+  --r-no: #3a2e26;
+  --r-no-par: #322720;
+  --r-no-tinta: rgb(255 236 220 / 0.36);
+  --r-clavo: #e9d8c8;
+  --r-clavo-canto: rgb(0 0 0 / 0.55);
+}
+.a-ruleta-plato {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+}
+.a-ruleta[data-en-mano] .a-ruleta-plato {
+  cursor: grabbing;
+}
+.a-ruleta-plato > * {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.a-ruleta-aro {
+  background: var(--r-metal);
+  box-shadow:
+    inset 0 2px 1px rgb(255 255 255 / 0.9),
+    inset 0 -3px 6px rgb(var(--a-sombra) / 0.3),
+    0 0 0 1px rgb(var(--a-sombra) / 0.14),
+    0 2px 3px rgb(var(--a-sombra) / 0.16),
+    0 16px 26px -10px rgb(var(--a-sombra) / 0.5),
+    0 34px 50px -22px rgb(var(--a-sombra) / 0.5);
+}
+[data-theme='dark'] .a-ruleta-aro {
+  box-shadow:
+    inset 0 1.5px 0 rgb(255 236 220 / 0.36),
+    inset 0 -3px 6px rgb(0 0 0 / 0.5),
+    0 0 0 1px rgb(0 0 0 / 0.5),
+    0 16px 26px -10px rgb(0 0 0 / 0.7),
+    0 34px 50px -22px rgb(0 0 0 / 0.8);
+}
+.a-ruleta-disco > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.a-ruleta-disco path {
+  fill: var(--r-color);
+  transition: fill 180ms var(--ease-out);
+}
+.a-ruleta-disco [data-par] path {
+  fill: var(--r-negra);
+}
+.a-ruleta-disco [data-no] path {
+  fill: var(--r-no);
+}
+.a-ruleta-disco [data-no][data-par] path {
+  fill: var(--r-no-par);
+}
+.a-ruleta-disco text {
+  font-size: 15.5px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  fill: var(--r-color-tinta);
+  animation: a-ruleta-nace 260ms var(--ease-out) both;
+}
+.a-ruleta-disco [data-par] text {
+  fill: var(--r-negra-tinta);
+}
+.a-ruleta-disco [data-no] text {
+  fill: var(--r-no-tinta);
+}
+/* La que quedó bajo la lengüeta. */
+.a-ruleta-disco [data-aqui]:not([data-no]) text {
+  font-size: 18.5px;
+  font-weight: 600;
+}
+@keyframes a-ruleta-nace {
+  from {
+    opacity: 0;
+  }
+}
+[data-movimiento='calma'] .a-ruleta-disco :is(text, path) {
+  animation: none;
+  transition: none;
+}
+.a-ruleta-disco line {
+  stroke: var(--r-clavo);
+  stroke-width: 0.9;
+  opacity: 0.75;
+}
+.a-ruleta-disco circle {
+  fill: var(--r-clavo);
+  stroke: var(--r-clavo-canto);
+  stroke-width: 0.8;
+}
+/* Hondo como un plato: sombra bajo el aro y junto al centro, y la luz cae arriba, donde se lee. */
+.a-ruleta-luz {
+  background:
+    radial-gradient(circle closest-side, transparent 86.5%, rgb(0 0 0 / 0.34) 87.6%, transparent 91%),
+    radial-gradient(circle closest-side, rgb(0 0 0 / 0.4) 48%, transparent 58%, transparent 74%, rgb(0 0 0 / 0.2) 87%, transparent 87.5%),
+    radial-gradient(46% 30% at 50% 17%, rgb(255 255 255 / 0.26), transparent);
+}
+/* La lengüeta cuelga del aro y se dobla con cada clavo. */
+.a-ruleta-sujeta {
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.35));
+}
+.a-ruleta-lengua {
+  position: absolute;
+  top: 0.4%;
+  left: 50%;
+  width: 7.2%;
+  height: 11.6%;
+  margin-left: -3.6%;
+  transform-origin: 50% 30%;
+  background:
+    radial-gradient(circle at 50% 33%, rgb(0 0 0 / 0.5) 0 11%, transparent 13%),
+    linear-gradient(90deg, #ffffff, #eceef5 60%, #d3d7e4);
+  clip-path: polygon(50% 100%, 42% 97%, 10% 56%, 2% 40%, 2% 24%, 12% 8%, 30% 0, 70% 0, 88% 8%, 98% 24%, 98% 40%, 90% 56%, 58% 97%);
+}
+[data-theme='dark'] .a-ruleta-lengua {
+  background:
+    radial-gradient(circle at 50% 33%, rgb(0 0 0 / 0.6) 0 11%, transparent 13%),
+    linear-gradient(90deg, #fff6ee, #ecdccc 60%, #c9b5a4);
+}
+/* El centro: la tapa de aluminio y, hundido, el visor. No gira y deja desplazar la hoja. */
+.a-ruleta-centro {
+  position: absolute;
+  inset: 25%;
+  display: grid;
+  border-radius: 50%;
+  background: var(--r-metal);
+  box-shadow:
+    inset 0 1.5px 0 rgb(255 255 255 / 0.9),
+    inset 0 -2px 4px rgb(var(--a-sombra) / 0.3),
+    0 0 0 1px rgb(0 0 0 / 0.16),
+    0 8px 14px -4px rgb(0 0 0 / 0.5);
+}
+[data-theme='dark'] .a-ruleta-centro {
+  box-shadow:
+    inset 0 1.5px 0 rgb(255 236 220 / 0.36),
+    inset 0 -2px 4px rgb(0 0 0 / 0.5),
+    0 0 0 1px rgb(0 0 0 / 0.5),
+    0 8px 14px -4px rgb(0 0 0 / 0.7);
+}
+.a-ruleta-centro > * {
+  margin: 6%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--a-tinta) 9%, var(--a-solido)), var(--a-solido) 62%);
+  box-shadow:
+    inset 0 3px 7px rgb(var(--a-sombra) / 0.34),
+    inset 0 0 0 1px rgb(var(--a-sombra) / 0.1),
+    0 1px 0 rgb(255 255 255 / 0.8);
+}
+[data-theme='dark'] .a-ruleta-centro > * {
+  background: radial-gradient(circle at 50% 0%, #0d0907, #1d1511 70%);
+  box-shadow:
+    inset 0 3px 8px rgb(0 0 0 / 0.7),
+    0 1px 0 rgb(255 236 220 / 0.18);
+}
+
+/* ── El reloj: la hora completa al centro; una rayita marca cuál se está girando ── */
+.a-reloj-hora {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: stretch;
+  overflow: hidden;
+  font-size: 13.4cqi;
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+.a-reloj-hora > span {
+  align-self: center;
+  translate: 0 -0.06em;
+  color: var(--a-tinta-suave);
+}
+.a-reloj-hora > button {
+  display: grid;
+  align-items: center;
+  outline: 0;
+  color: color-mix(in srgb, var(--a-tinta) 56%, transparent);
+  cursor: pointer;
+  transition: color 180ms var(--ease-out);
+}
+.a-reloj-hora > button:first-child {
+  justify-content: end;
+}
+.a-reloj-hora > button:last-of-type {
+  justify-content: start;
+}
+.a-reloj-hora > button[data-turno] {
+  color: var(--a-tinta);
+}
+.a-reloj-hora > button[data-turno][data-no] {
+  color: color-mix(in srgb, var(--a-tinta) 34%, transparent);
+}
+.a-reloj-hora::after {
+  content: '';
+  position: absolute;
+  top: calc(50% + 0.62em);
+  left: calc(50% - 0.68em);
+  width: 0.72em;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--a-acento);
+  translate: -50% 0;
+  transition: left var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+}
+.a-reloj-hora[data-vuelta='minuto']::after {
+  left: calc(50% + 0.68em);
+}
+[data-movimiento='calma'] .a-reloj-hora::after {
+  transition: none;
+}
+.a-ruleta-centro:has(:focus-visible) {
+  outline: 2px solid var(--a-anillo);
+  outline-offset: 3px;
+}
+.a-ruleta[data-deshabilitado] .a-ruleta-plato {
+  cursor: not-allowed;
+}
+.a-ruleta[data-deshabilitado] .a-reloj-hora {
+  color: color-mix(in srgb, var(--a-tinta) 34%, transparent);
+}
+.a-ruleta[data-deshabilitado] .a-reloj-hora > button {
+  color: inherit;
+  cursor: not-allowed;
+}
+.a-ruleta[data-deshabilitado] .a-reloj-hora::after {
+  content: none;
+}

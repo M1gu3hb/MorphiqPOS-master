@@ -2,6 +2,19 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 23 de diciembre de 2026 · El reloj de las reservas
+
+En **Mesas → Reservar**, la hora se elige girando un reloj de ruleta. Antes eran cinco botones con horas fijas.
+
+- **Se gira dos veces:** primero la hora y, al parar, pasa sola a los minutos, de 5 en 5. La hora completa se lee al centro.
+- Abre con una hora ya puesta: la siguiente media hora que dé tiempo. Lo que ya pasó o cae fuera del horario de «El negocio» va apagado y la rueda no se detiene ahí.
+- La última hora es cinco minutos antes de cerrar. Si ya cerró, el botón dice «Hoy ya no hay horas».
+- También se tocan las casillas y se usa con el teclado. Con calma no hay vuelo.
+- Es una pieza nueva de la Vitrina, «Reloj de ruleta».
+
+- Pruebas: 588 de pantalla y 912 del motor, tipos en 0. En navegador: computadora, noche, 390, 320, ligera y con calma.
+- **Falta:** un aparato de verdad, lector de pantalla y otros navegadores. La reserva es para hoy: todavía no lleva fecha.
+
 ## 23 de diciembre de 2026 · P23, Para llevar
 
 Pantalla nueva en el menú: cada pedido para llevar es una bolsa con su número, su nombre y su hora. Al frente queda la que más urge.

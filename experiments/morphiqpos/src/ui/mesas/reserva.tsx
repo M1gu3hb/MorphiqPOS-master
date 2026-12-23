@@ -1,9 +1,11 @@
 import { Calendar03Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useId, useRef, useState } from 'react'
 
+import { enHora, horaSensata, ventanaDe } from '~/data/horas'
 import { AHORA } from '~/data/restaurante'
 import type { Mesa } from '~/data/salon'
 import { momento } from '~/momentos'
+import { negocio, useNegocio } from '~/site/negocio-vivo'
 import { laMesa } from '~/site/nombres'
 import { liberarMesa, nombreDeMesa, reservarMesa, sesion, useSesion } from '~/site/sesion'
 
@@ -12,13 +14,7 @@ import { Boton } from '../controles'
 import { CAMPO, Contador } from '../entradas'
 import { Hoja } from '../hoja'
 import { SelectorMesa } from '../mesa'
-import { Motivos } from '../motivos'
-
-/** Las horas que se ofrecen: cada media hora desde la siguiente, hasta el cierre de cocina. */
-const HORAS: readonly string[] = (() => {
-  const desde = Math.ceil((AHORA.hora * 60 + AHORA.minuto + 1) / 30) * 30
-  return Array.from({ length: 5 }, (_, i) => desde + i * 30).map((t) => `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`)
-})()
+import { RelojRuleta } from '../reloj-ruleta'
 
 const personas = (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`
 
@@ -30,21 +26,25 @@ export function HojaReserva({ abierta, alCerrar, mesa: sugerida, alGuardar }: { 
   const s = useSesion()
   const id = useId()
   const [nombre, setNombre] = useState('')
-  const [hora, setHora] = useState<string | null>(null)
+  // Hoy, de lo que falta del turno: ni lo que ya pasó ni fuera del horario. Sin nada libre (ya cerró) no hay qué elegir.
+  const ventana = ventanaDe(useNegocio().horario, AHORA)
+  const [hora, setHora] = useState<number | null>(() => horaSensata(ventana))
   const [vienen, setVienen] = useState(2)
   const [mesa, setMesa] = useState<number | null>(sugerida)
+  const [vez, setVez] = useState(0)
   // Cada vez que se abre empieza limpia, con la mesa desde la que se pidió.
   useEffect(() => {
     if (!abierta) return
     setNombre('')
-    setHora(null)
+    setHora(horaSensata(ventanaDe(negocio().horario, AHORA)))
+    setVez((v) => v + 1)
     setVienen(2)
     setMesa(sugerida)
   }, [abierta, sugerida])
 
   const cabe = (m: Mesa) => m.estado === 'libre' && m.sillas >= vienen
   const elegida = s.mesas.find((m) => m.n === mesa && cabe(m)) ?? null
-  const falta = nombre.trim().length < 2 ? 'Escribe a nombre de quién' : !hora ? 'Elige la hora' : !elegida ? 'Elige una mesa donde quepan' : null
+  const falta = nombre.trim().length < 2 ? 'Escribe a nombre de quién' : hora === null ? 'Hoy ya no hay horas' : !elegida ? 'Elige una mesa donde quepan' : null
 
   // Con algo faltante el botón no guarda: lleva al primer campo que falta.
   const campoNombre = useRef<HTMLInputElement>(null)
@@ -52,21 +52,21 @@ export function HojaReserva({ abierta, alCerrar, mesa: sugerida, alGuardar }: { 
   const campoMesa = useRef<HTMLDivElement>(null)
   const irALoQueFalta = () => {
     if (nombre.trim().length < 2) return campoNombre.current?.focus()
-    const caja = !hora ? campoHora.current : campoMesa.current
+    const caja = hora === null ? campoHora.current : campoMesa.current
     caja?.querySelector<HTMLElement>('[aria-checked="true"], [aria-pressed="true"], [tabindex="0"], button:not(:disabled)')?.focus()
   }
 
   const guardar = () => {
     if (falta) return irALoQueFalta()
-    if (!elegida || !hora) return
+    if (!elegida || hora === null) return
     const n = elegida.n
     const quien = nombre.trim()
-    if (!reservarMesa(n, { hora, nombre: quien, personas: vienen })) return
+    if (!reservarMesa(n, { hora: enHora(hora), nombre: quien, personas: vienen })) return
     momento('reserva')
     alCerrar()
     alGuardar?.(n)
     avisar({
-      titulo: `${nombreDeMesa(n)} reservada a las ${hora}`,
+      titulo: `${nombreDeMesa(n)} reservada a las ${enHora(hora)}`,
       detalle: `${quien}, ${personas(vienen)}`,
       icono: Calendar03Icon,
       accion: {
@@ -112,7 +112,11 @@ export function HojaReserva({ abierta, alCerrar, mesa: sugerida, alGuardar }: { 
           <input ref={campoNombre} id={`${id}-n`} type="text" name="reserva" autoComplete="off" spellCheck={false} value={nombre} maxLength={40} onChange={(e) => setNombre(e.target.value)} placeholder="Familia Robles…" className={`${CAMPO} mt-2`} />
         </div>
         <div ref={campoHora}>
-          <Motivos titulo="Hora" nota={`Son las ${AHORA.texto}`} opciones={HORAS} valor={hora} alElegir={setHora} />
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="text-[0.9375rem] font-medium">Hora</p>
+            <p className="a-etiqueta">Son las {AHORA.texto}</p>
+          </div>
+          <RelojRuleta key={vez} className="mx-auto mt-3" etiqueta="Hora de la reserva" valor={hora ?? AHORA.hora * 60} alCambiar={setHora} ventana={ventana} deshabilitado={hora === null} />
         </div>
         <div className="flex items-center justify-between gap-4">
           <p className="text-[0.9375rem] font-medium">Cuántos vienen</p>
