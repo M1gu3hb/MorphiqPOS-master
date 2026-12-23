@@ -3,13 +3,13 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { cancelarRenglon } from '../orden/cancelar.ts';
 import { atender } from '../pruebas/atender.ts';
+import { cajaConCorte } from '../pruebas/caja.ts';
 import { servicioDePrueba, type Quien, type Servicio } from '../pruebas/servicio.ts';
 import { cancelarCobro } from '../venta/cancelar-cobro.ts';
 import { cobrar } from '../venta/cobrar.ts';
 import { dividirCuenta } from '../venta/dividir.ts';
 import { abrirCaja } from './abrir.ts';
 import { cerrarCaja } from './cerrar.ts';
-import { verCaja } from './ver.ts';
 
 /** Lo que se cancela, cobrado o no, sale en un solo corte: sumados los cortes, da lo que pasó. */
 
@@ -38,11 +38,7 @@ const cobrarla = (quien: 'Cajero' | 'Gerente', cuentaId: string, total: number, 
   });
 const cancelarla = (quien: 'Cajero' | 'Gerente', cuentaId: string) =>
   enCaja(quien).hace(cancelarCobro, { cuentaId, motivo: 'Se cobró a otra mesa' });
-const verLa = async (cajaId: string) => {
-  const { caja } = await s.como('Dueña').hace(verCaja, { cajaId });
-  if (caja === null) throw new Error('No está esa caja.');
-  return caja;
-};
+const verLa = (cajaId: string) => cajaConCorte(s, cajaId);
 /** Cuenta lo que debe haber y cierra. */
 const cerrar = async (cajaId: string) => {
   const { corte } = await verLa(cajaId);
@@ -98,7 +94,8 @@ describe('cancelar un ticket ya cobrado', () => {
       propinaCentavos: -1_000,
       cuentasCobradas: 1,
       cuentasCanceladas: 2,
-      esperadoCentavos: FONDO - SOPA - 1_000,
+      // Abrió con la propina de A guardada: es la misma que ahora se devuelve.
+      esperadoCentavos: FONDO + 1_000 - SOPA - 1_000,
       formasDePago: [
         { metodo: 'efectivo', devueltoCentavos: SOPA + TACOS + 3_000 },
         { devueltoCentavos: 0 },
@@ -110,7 +107,7 @@ describe('cancelar un ticket ya cobrado', () => {
     expect(despues.corte).toEqual(corteA.corte);
     expect(despues.cierre).toEqual(corteA.cierre);
     expect(despues.cancelaciones).toEqual(corteA.cancelaciones);
-    expect(corteA.corte.ventaCentavos + corteB.corte.ventaCentavos).toBe(0);
+    expect([corteA, corteB].reduce((suma, uno) => suma + (uno.corte?.ventaCentavos ?? NaN), 0)).toBe(0);
 
     // En A se lee que se devolvió después, en otro turno, y en cuál.
     const enB = { cajaId: turnoB, nombre: 'Caja 1', folio: corteB.cierre?.folio };
@@ -143,7 +140,7 @@ describe('cancelar un ticket ya cobrado', () => {
       },
     ]);
     const devuelto = corteB.devueltos.reduce((n, t) => n + t.montoCentavos + t.propinaCentavos, 0);
-    expect(devuelto).toBe(corteB.corte.formasDePago[0]?.devueltoCentavos);
+    expect(devuelto).toBe(corteB.corte?.formasDePago[0]?.devueltoCentavos);
   });
 
   it('cobrado, cancelado y vuelto a cobrar: cada devolución dice la suya', async () => {
@@ -160,6 +157,7 @@ describe('cancelar un ticket ya cobrado', () => {
     });
     await cancelarla('Cajero', cuentaId);
     await cobrarla('Cajero', cuentaId, SOPA);
+    await cerrar(mostrador);
     await cancelarla('Gerente', cuentaId);
 
     const [enMostrador, enPiso] = [await verLa(mostrador), await verLa(piso)];
@@ -177,21 +175,23 @@ describe('cancelar un ticket ya cobrado', () => {
     ]);
   });
 
-  it('con dos cajas abiertas: sale de la que lo devuelve, aunque lo cobró la otra', async () => {
+  it('con dos cajas abiertas: sale de la que lo cobró, no de la otra', async () => {
     const mostrador = await abrir('Cajero');
     const piso = await abrir('Gerente');
     const uno = await atender(s, 1, [['Sopa']]);
     const dos = await atender(s, 2, [['Tacos']]);
     await cobrarla('Cajero', uno.id, SOPA);
     await cobrarla('Gerente', dos.id, TACOS);
-    await cancelarla('Gerente', uno.id);
+    const cancelar = { cuentaId: uno.id, motivo: 'Se cobró a otra mesa' };
+    expect(await enCaja('Gerente').intenta(cancelarCobro, cancelar)).toMatchObject({
+      error: { datos: { regla: 'CAJA_SIN_ELEGIR', cajaId: mostrador } },
+    });
+    await enCaja('Gerente').hace(cancelarCobro, { ...cancelar, cajaId: mostrador });
     await cancelarla('Gerente', dos.id);
 
     const cortes = [await cerrar(mostrador), await cerrar(piso)];
-    expect(cortes).toMatchObject([
-      { corte: { ventaCentavos: SOPA, cuentasCanceladas: 0, esperadoCentavos: FONDO + SOPA } },
-      { corte: { ventaCentavos: -SOPA, cuentasCanceladas: 2, esperadoCentavos: FONDO - SOPA } },
-    ]);
+    const enCeros = { ventaCentavos: 0, cuentasCanceladas: 1, esperadoCentavos: FONDO };
+    expect(cortes).toMatchObject([{ corte: enCeros }, { corte: enCeros }]);
     // Un ticket cancelado ya cobrado no es un platillo que se dejó de cobrar.
     expect(cortes.map((una) => una.cancelaciones.cuantas)).toEqual([0, 0]);
   });

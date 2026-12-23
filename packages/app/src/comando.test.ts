@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { crearComando, type PeticionComando } from './comando.ts';
 import { definirComando, type ContextoComando } from './definicion.ts';
-import { Cruce } from './fallos.ts';
+import { Cruce, elNegocioNo } from './fallos.ts';
 import { ambitoDeCajero, BaseFalsa, type TxFalsa } from './pruebas/dobles.ts';
 
 const ORDEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -279,6 +279,64 @@ describe('lo que se contesta y lo que se anota', () => {
     const bueno = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
     expect((await correr({ correlationId: bueno })).correlationId).toBe(bueno);
     expect((await correr({ correlationId: 'basura' })).correlationId).not.toBe('basura');
+  });
+});
+
+describe('lo que ya pasó afuera no se deshace', () => {
+  const conTerminal = {
+    ...cobrar,
+    yaPaso: ({ nota }: { nota?: string | undefined }) =>
+      nota === undefined
+        ? null
+        : { entidadId: ORDEN, payload: { cobradoSinAplicar: nota }, aviso: 'Quedó anotado.' },
+  };
+  const cobroCon = (nota: string | undefined) =>
+    correr({ entrada: { ordenId: ORDEN, nota } }, conTerminal);
+
+  it('si se rechaza, se anota con su clave y se avisa; si se hizo, o no pasó nada, no', async () => {
+    await cobroCon('$100');
+    expect(base.auditoria).toMatchObject([{ payload: { resultado: 'ok' } }]);
+    base = new BaseFalsa();
+    const datos = { quedoAnotado: false };
+    cuerpo = async () => Promise.reject(new ErrorDominio('MESA_YA_ABIERTA', 'Ya se cobró.', datos));
+    expect(await cobroCon('$100')).toMatchObject({
+      error: { mensaje: 'Ya se cobró. Quedó anotado.', datos: { regla: 'MESA_YA_ABIERTA', quedoAnotado: true } },
+    });
+    expect(base.auditoria).toMatchObject([
+      {
+        entidadId: ORDEN,
+        payload: {
+          resultado: 'rechazado',
+          codigo: 'MESA_YA_ABIERTA',
+          intento: CLAVE,
+          cobradoSinAplicar: '$100',
+        },
+      },
+    ]);
+    expect(await cobroCon(undefined)).toMatchObject({ error: { mensaje: 'Ya se cobró.' } });
+    expect(base.auditoria).toHaveLength(1);
+  });
+
+  it('también si lo rechazó el negocio, se cruzó o tronó: queda un solo rastro', async () => {
+    for (const [error, codigo] of [
+      [elNegocioNo('Aquí no se cobra con tarjeta.'), 'SIN_PERMISO'],
+      [new Cruce('Alguien más la movió.'), 'CONFLICTO_ESTADO'],
+      [new Error('sin red'), 'ERROR_INTERNO'],
+    ] as const) {
+      base = new BaseFalsa();
+      cuerpo = async () => Promise.reject(error);
+      const respuesta = await cobroCon('$100');
+      expect(respuesta).toMatchObject({ error: { codigo, datos: { quedoAnotado: true } } });
+      expect(base.auditoria).toMatchObject([{ payload: { codigo, intento: CLAVE, cobradoSinAplicar: '$100' } }]);
+    }
+  });
+
+  it('si no se pudo anotar, no se dice que quedó', async () => {
+    cuerpo = async () => Promise.reject(new ErrorDominio('MESA_YA_ABIERTA', 'Ya se cobró.'));
+    base.fallaLaAuditoria = true;
+    const respuesta = await cobroCon('$100');
+    expect(respuesta).toMatchObject({ error: { mensaje: 'Ya se cobró.' } });
+    expect(JSON.stringify(respuesta)).not.toContain('quedoAnotado');
   });
 });
 

@@ -3,6 +3,7 @@ import { repoCocina, type repoCuentas } from '@morphiqpos/data';
 import {
   avanzarPlatillo,
   cuentaAbierta,
+  cuentaPorCobrar,
   estadoAlTerminar,
   regresarPlatillo,
   type EstadoDePlatillo,
@@ -73,7 +74,7 @@ export const moverPlatillos = definirComando({
       if (estado === 'entregado') exigirQueSePuedaEntregar(cuenta);
       if (estado !== 'listo' || desde === 'listo') return estado;
       return estadoAlTerminar({
-        cobrada: !cuentaAbierta(cuenta.estado) && cuenta.estado !== 'parcialmente_pagada',
+        cobrada: !cuentaPorCobrar(cuenta.estado),
         paraLlevar: cuenta.mesaId === null,
       });
     }),

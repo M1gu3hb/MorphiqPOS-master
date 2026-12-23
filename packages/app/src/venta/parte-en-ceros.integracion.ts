@@ -2,9 +2,9 @@ import { cerrarDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, expect, it } from 'vitest';
 
 import { abrirCaja } from '../caja/abrir.ts';
-import { verCaja } from '../caja/ver.ts';
 import { guardarRenglones } from '../orden/guardar.ts';
 import { atender } from '../pruebas/atender.ts';
+import { debeHaber } from '../pruebas/caja.ts';
 import { servicioDePrueba, type OtrasSenas, type Servicio } from '../pruebas/servicio.ts';
 import { cancelarCobro } from './cancelar-cobro.ts';
 import { cobrar } from './cobrar.ts';
@@ -98,5 +98,5 @@ it('una cobrada toda en ceros también se cancela, sin sacar nada del cajón', a
     devuelto: [],
     propinaYaEntregadaCentavos: 0,
   });
-  expect((await cajero().hace(verCaja, {})).caja?.corte.esperadoCentavos).toBe(100_000);
+  expect(await debeHaber(s)).toBe(100_000);
 });

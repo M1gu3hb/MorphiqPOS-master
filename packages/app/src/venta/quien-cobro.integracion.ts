@@ -3,8 +3,8 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { abrirCaja } from '../caja/abrir.ts';
 import { cerrarCaja } from '../caja/cerrar.ts';
-import { verCaja } from '../caja/ver.ts';
 import { atender } from '../pruebas/atender.ts';
+import { cajaConCorte } from '../pruebas/caja.ts';
 import { servicioDePrueba, type Quien, type Servicio } from '../pruebas/servicio.ts';
 import { cancelarCobro } from './cancelar-cobro.ts';
 import { cobrar } from './cobrar.ts';
@@ -20,10 +20,10 @@ afterAll(cerrarDb);
 
 const cajero = () => s.como('Cajero', { aparato: 'caja' });
 const abrir = () => cajero().hace(abrirCaja, { fondoCentavos: 0 });
-const corte = async () => (await cajero().hace(verCaja, {})).caja?.corte;
+const corte = async () => (await cajaConCorte(s)).corte;
 /** Nombre, cuentas, venta y propina. */
 const personas = async () =>
-  (await corte())?.personas.map((p) => [p.nombre, p.cuentas, p.ventaCentavos, p.propinaCobradaCentavos]);
+  (await corte()).personas.map((p) => [p.nombre, p.cuentas, p.ventaCentavos, p.propinaCobradaCentavos]);
 
 /** Tres partes, cada una cobrada por otra persona. La Mesera, al último. */
 async function enTres() {
@@ -68,7 +68,7 @@ describe('quién cobró cada parte', () => {
         ['Mesera', 1, tres, 700],
       ]),
     );
-    const { ventaCentavos, propinaCentavos } = (await corte()) ?? {};
+    const { ventaCentavos, propinaCentavos } = await corte();
     const suma = (cual: 2 | 3) => suyo?.reduce((total, fila) => total + Number(fila[cual]), 0);
     expect([suma(2), suma(3)]).toEqual([ventaCentavos, propinaCentavos]);
   });

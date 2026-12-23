@@ -25,6 +25,13 @@ export const nombreDelLugar = (lugar: RawBuilder<unknown>) => sql<string>`coales
   nullif(left(trim(cf.valores -> 'nombres_de_cajas' ->> (${lugar} - 1)::int), 40), ''),
   'Caja ' || ${lugar})`;
 
+/**
+ * De lo que se quedó al cerrar la caja `c`, lo que es del equipo. Nunca más de lo que se quedó: el motor viejo puede
+ * haber corregido ese corte.
+ */
+export const loDelEquipoQueSeQuedo = sql<bigint>`least(coalesce(c.del_equipo_centavos, 0), greatest(0,
+  coalesce(c.efectivo_contado_centavos, 0) - coalesce(c.efectivo_retirado_centavos, 0)))`;
+
 export interface CajaDelNegocio {
   readonly lugar: number;
   readonly nombre: string;
@@ -34,8 +41,10 @@ export interface CajaDelNegocio {
   /** Su lugar ya tuvo caja alguna vez. */
   readonly conocida: boolean;
   readonly abierta: boolean;
-  /** Lo que se quedó en su cajón en su último corte, o nulo si nunca se ha cortado. */
+  /** El fondo que se quedó en su cajón en su último corte, o nulo si nunca se ha cortado. */
   readonly dejadoCentavos: bigint | null;
+  /** La propina del equipo que también se quedó ahí. */
+  readonly delEquipoCentavos: bigint;
   /** Con cuánto abre ella. Nulo: con lo de todas. */
   readonly fondoFijoCentavos: bigint | null;
 }
@@ -59,14 +68,15 @@ export async function leerCajasDelNegocio(
               where c.organizacion_id = s.organizacion_id and c.sucursal_id = s.id
                 and c.lugar = n.lugar and c.estado = 'abierta'
            ) as abierta,
-           u.dejado as "dejadoCentavos",
+           u.dejado - u.del_equipo as "dejadoCentavos", coalesce(u.del_equipo, 0) as "delEquipoCentavos",
            k.fondo_fijo_centavos as "fondoFijoCentavos"
       from sucursales s
      cross join lateral generate_series(1, ${LUGARES_DE_CAJA}::int) as n(lugar)
       left join cajas k on k.sucursal_id = s.id and k.lugar = n.lugar
       left join configuracion cf on cf.organizacion_id = s.organizacion_id
       left join lateral (
-        select c.efectivo_contado_centavos - coalesce(c.efectivo_retirado_centavos, 0) as dejado
+        select c.efectivo_contado_centavos - coalesce(c.efectivo_retirado_centavos, 0) as dejado,
+               ${loDelEquipoQueSeQuedo} as del_equipo
           from sesiones_caja c
          where c.organizacion_id = s.organizacion_id and c.sucursal_id = s.id
            and c.lugar = n.lugar and c.estado = 'cerrada' and c.nombre_de_caja is null

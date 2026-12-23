@@ -10,15 +10,21 @@ export interface CajaPuesta {
   readonly fondoFijoCentavos: number | null;
 }
 
-/** Lo que se decide una vez sobre el dinero de las cajas: «Retiros y corte». */
+/**
+ * Lo que se decide una vez sobre el dinero de las cajas: «Retiros y corte». Cambiar `retiroCentavos`, `pagan` o
+ * `cancela` pide el PIN de la dueña o de administración, como el IVA.
+ */
 export interface ReglasDeCaja {
-  /** Desde cuánto pide PIN un retiro. Cero: siempre. Nulo: no se ha puesto, y no lo pide. */
+  /** Desde cuánto pide PIN lo que saca la caja, contando lo que ya sacó sin PIN en su turno. Cero: siempre. Nulo: nunca. */
   readonly retiroCentavos: number | null;
-  /** Quién le paga a proveedores con dinero de la caja sin pedir PIN. `ambos`: la caja y el almacén. */
+  /**
+   * Quién le paga a proveedores con dinero de la caja sin pedir PIN. `ambos`: la caja, hasta el límite de arriba,
+   * y el almacén. `caja`: cualquier cantidad.
+   */
   readonly pagan: 'ambos' | 'caja' | 'almacen' | 'gerencia';
   /** Lo ya mandado a cocina: con el PIN de gerencia, o sólo gerencia desde su sesión. */
   readonly cancela: 'pin' | 'gerencia';
-  /** Qué parte de la propina va a cocina, de 0 a 50 %. */
+  /** Qué parte de la propina va a cocina, de 0 a 50 %. Cero hasta que la dueña lo decida; vale para lo que se cobre desde ahí. */
   readonly cocina: number;
   /** Lo que cobra el banco, en centésimas de punto (350 es 3.5 %), hasta 1000. Nulo si no se ha puesto. */
   readonly comision: number | null;
@@ -26,6 +32,8 @@ export interface ReglasDeCaja {
   readonly sale: 'ambos' | 'papel' | 'pdf';
   /** Si la caja ve los costos. */
   readonly costos: boolean;
+  /** Quien lleva la caja la cuenta sin ver lo que debe haber, hasta que dice cuánto contó. Apagado de fábrica. */
+  readonly aCiegas: boolean;
 }
 
 /** La respuesta de `cajas` y de todo lo que las cambia. */

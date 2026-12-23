@@ -22,6 +22,10 @@ export async function guardarPagos(
     readonly cajaId: string;
     readonly parte: number | null;
     readonly cobraId: string;
+    /** De quién es la propina. Nulo: de nadie todavía. */
+    readonly atiendeId: string | null;
+    /** Qué parte de la propina es de cocina, en porcentaje. */
+    readonly cocinaPct: number;
     readonly ahora: Date;
   },
   pagos: readonly PagoNuevo[],
@@ -36,6 +40,8 @@ export async function guardarPagos(
         sesion_caja_id: donde.cajaId,
         parte: donde.parte,
         empleado_cobra_id: donde.cobraId,
+        empleado_atiende_id: donde.atiendeId,
+        propina_cocina_pct: donde.cocinaPct,
         metodo: pago.metodo,
         monto_centavos: pago.montoCentavos,
         propina_centavos: pago.propinaCentavos,
@@ -54,6 +60,10 @@ export interface PagoCobrado {
   readonly metodo: string;
   readonly montoCentavos: bigint;
   readonly propinaCentavos: bigint;
+  /** Nula si pagó de la cuenta entera. */
+  readonly parte: number | null;
+  /** La caja donde entró. */
+  readonly cajaId: string | null;
 }
 
 /** Lo que se cobró de una cuenta y sigue sin devolverse. */
@@ -69,6 +79,8 @@ export async function pagosVigentes(
       'p.metodo',
       'p.monto_centavos as montoCentavos',
       'p.propina_centavos as propinaCentavos',
+      'p.parte',
+      'p.sesion_caja_id as cajaId',
     ])
     .where('p.organizacion_id', '=', organizacionId)
     .where('p.orden_id', '=', cuentaId)
@@ -125,16 +137,17 @@ export async function devolverPagos(
     .execute();
 }
 
-export async function pagarParte(
+/** `pagadaEn` nula: se le devolvió un pago y otra vez debe. */
+export async function marcarParte(
   tx: Transaccion,
   organizacionId: string,
   cuentaId: string,
   indice: number,
-  ahora: Date,
+  pagadaEn: Date | null,
 ): Promise<void> {
   await tx
     .updateTable('partes_cuenta')
-    .set({ pagada_en: ahora })
+    .set({ pagada_en: pagadaEn })
     .where('organizacion_id', '=', organizacionId)
     .where('orden_id', '=', cuentaId)
     .where('indice', '=', indice)

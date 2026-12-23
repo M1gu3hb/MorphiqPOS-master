@@ -3,15 +3,16 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { abrirCaja } from '../caja/abrir.ts';
 import { cerrarCaja } from '../caja/cerrar.ts';
-import { verCaja } from '../caja/ver.ts';
 import { abrirMesa } from '../mesas/abrir.ts';
 import { cambiarDeMesa } from '../mesas/mover.ts';
 import { unirMesas } from '../mesas/unir.ts';
 import { cancelarRenglon } from '../orden/cancelar.ts';
 import { guardarRenglones } from '../orden/guardar.ts';
 import { atender } from '../pruebas/atender.ts';
+import { cajaConCorte } from '../pruebas/caja.ts';
 import { servicioDePrueba, type Servicio } from '../pruebas/servicio.ts';
 import { cancelarCobro } from './cancelar-cobro.ts';
+import { fijarAjustesDeVenta } from './ajustes-de-venta.ts';
 import { cobrar } from './cobrar.ts';
 import { descontar } from './descuento.ts';
 import { dividirCuenta } from './dividir.ts';
@@ -25,11 +26,15 @@ beforeEach(async () => {
 });
 afterAll(cerrarDb);
 
-const DENTRO_16 = { puntosBase: 1600, incluido: true };
-const APARTE_8 = { puntosBase: 800, incluido: false };
-const APARTE_16 = { puntosBase: 1600, incluido: false };
+interface Iva {
+  readonly puntosBase: 0 | 800 | 1600;
+  readonly incluido: boolean;
+}
+const DENTRO_16: Iva = { puntosBase: 1600, incluido: true };
+const APARTE_8: Iva = { puntosBase: 800, incluido: false };
+const APARTE_16: Iva = { puntosBase: 1600, incluido: false };
 /** Sopa 9 633 · Tacos 17 201 · Agua 5 899. */
-const elNegocioCambiaA = async ({ puntosBase, incluido }: typeof DENTRO_16) => {
+const elNegocioCambiaA = async ({ puntosBase, incluido }: Iva) => {
   const valores = JSON.stringify({ impuesto: { puntosBase, incluidoEnPrecio: incluido } });
   await obtenerDb()
     .insertInto('configuracion')
@@ -37,6 +42,9 @@ const elNegocioCambiaA = async ({ puntosBase, incluido }: typeof DENTRO_16) => {
     .onConflict((ya) => ya.column('organizacion_id').doUpdateSet({ valores }))
     .execute();
 };
+/** Como lo cambia la dueña, con su PIN. */
+const laDuenaLoCambiaA = (iva: Iva) =>
+  s.como('Dueña', { autoriza: 'Dueña' }).hace(fijarAjustesDeVenta, { iva });
 const cuenta = (cuentaId: string) => s.como('Mesera').hace(verCuenta, { cuentaId });
 const agregarAgua = (cuentaId: string) =>
   s.como('Mesera').hace(guardarRenglones, {
@@ -51,7 +59,7 @@ const cobrarla = (cuentaId: string, totalCentavos: number, parte?: number) =>
     pagos: [{ metodo: 'tarjeta', montoCentavos: totalCentavos }],
     ...(parte !== undefined && { parte }),
   });
-const ivaDelCorte = async () => (await cajero().hace(verCaja, {})).caja?.corte.iva;
+const ivaDelCorte = async () => (await cajaConCorte(s)).corte.iva;
 /** Como la deja el motor viejo, que no conoce la columna. */
 const sinSuIva = (cuentaId: string) =>
   obtenerDb()
@@ -197,6 +205,36 @@ describe('el IVA cambia con cuentas abiertas', () => {
   });
 });
 
+describe('una cuenta que se paga en dos cajas', () => {
+  it('entre las dos suman el IVA de su ticket, y si se devuelve no queda nada', async () => {
+    await elNegocioCambiaA(APARTE_16);
+    await obtenerDb()
+      .updateTable('sucursales')
+      .set({ cajas_simultaneas: 2 })
+      .where('id', '=', s.negocio.sucursalId)
+      .execute();
+    const { cajaId: una } = await cajero().hace(abrirCaja, { fondoCentavos: 0 });
+    const enBarra = s.como('Gerente', { aparato: 'barra' });
+    const { cajaId: otra } = await enBarra.hace(abrirCaja, { fondoCentavos: 0 });
+    const ivaDe = async (cajaId: string) =>
+      (await cajaConCorte(s, cajaId)).corte.iva.reduce((suma, tasa) => suma + tasa.impuestosCentavos, 0);
+    const { id: cuentaId, totalCentavos, impuestosCentavos } = await atender(s, 1, [['Sopa', 3], ['Agua']]);
+    const efectivo = (montoCentavos: number) => [{ metodo: 'efectivo' as const, montoCentavos }];
+    await cajero().hace(cobrar, { cuentaId, totalCentavos, abono: true, pagos: efectivo(10_001) });
+    const delAbono = await ivaDe(una);
+    const falta = totalCentavos - 10_001;
+    await enBarra.hace(cobrar, { cuentaId, totalCentavos: falta, pagos: efectivo(falta) });
+    // La que cobró antes no cambia: el centavo lo toma la que cerró la cuenta.
+    expect(await ivaDe(una)).toBe(delAbono);
+    expect((await ivaDe(una)) + (await ivaDe(otra))).toBe(impuestosCentavos);
+    await enBarra.hace(cancelarCobro, { cuentaId, motivo: 'No les gustó' });
+    expect((await ivaDe(una)) + (await ivaDe(otra))).toBe(delAbono);
+    const conPin = s.como('Cajero', { aparato: 'caja', autoriza: 'Gerente' });
+    await conPin.hace(cancelarCobro, { cuentaId, motivo: 'No les gustó' });
+    expect([await ivaDe(una), await ivaDe(otra)]).toEqual([0, 0]);
+  });
+});
+
 describe('dos cuentas con IVA distinto que se unen', () => {
   beforeEach(() => elNegocioCambiaA(DENTRO_16));
 
@@ -240,13 +278,85 @@ describe('dos cuentas con IVA distinto que se unen', () => {
 describe('una cuenta que no trae el suyo', () => {
   beforeEach(() => elNegocioCambiaA(DENTRO_16));
 
-  it('usa el del negocio, y se lo queda la primera vez que se vuelve a sumar', async () => {
+  it('si la dueña cambia el IVA, se queda con el que valía: abierta no cambia', async () => {
     const { id: cuentaId } = await atender(s, 1, [['Sopa']]);
     await sinSuIva(cuentaId);
+    await laDuenaLoCambiaA(APARTE_8);
+    expect(await cuenta(cuentaId)).toMatchObject({ totalCentavos: 9_633, iva: DENTRO_16 });
+    expect((await agregarAgua(cuentaId)).cuenta).toMatchObject({ totalCentavos: 15_532, iva: DENTRO_16 });
+    // La que se abre después ya va con el nuevo.
+    expect(await atender(s, 2, [['Sopa']])).toMatchObject({ totalCentavos: 10_404, iva: APARTE_8 });
+  });
+
+  it('y si lo vuelve a cambiar, sigue con el primero', async () => {
+    const { id: cuentaId } = await atender(s, 1, [['Sopa']]);
+    await sinSuIva(cuentaId);
+    await laDuenaLoCambiaA(APARTE_8);
+    await laDuenaLoCambiaA(APARTE_16);
+    expect((await agregarAgua(cuentaId)).cuenta).toMatchObject({ totalCentavos: 15_532, iva: DENTRO_16 });
+  });
+
+  it('aunque le agreguen algo en ese mismo instante', async () => {
+    const { id: cuentaId } = await atender(s, 1, [['Sopa']]);
+    await sinSuIva(cuentaId);
+    await Promise.all([laDuenaLoCambiaA(APARTE_8), agregarAgua(cuentaId), agregarAgua(cuentaId)]);
+    expect(await cuenta(cuentaId)).toMatchObject({ totalCentavos: 21_431, iva: DENTRO_16 });
+  });
+
+  it('también la que ya pagó algo; la cobrada y la de otro negocio no se tocan', async () => {
+    await cajero().hace(abrirCaja, { fondoCentavos: 0 });
+    const abonada = await atender(s, 1, [['Sopa']]);
+    await cajero().hace(cobrar, {
+      cuentaId: abonada.id,
+      totalCentavos: 9_633,
+      pagos: [{ metodo: 'tarjeta', montoCentavos: 1_000 }],
+      abono: true,
+    });
+    const cobrada = await atender(s, 2, [['Sopa']]);
+    await cobrarla(cobrada.id, 9_633);
+    const deEste = s;
+    s = await servicioDePrueba();
+    const ajena = await atender(s, 1, [['Sopa']]);
+    s = deEste;
+    for (const { id } of [abonada, cobrada, ajena]) await sinSuIva(id);
+    await laDuenaLoCambiaA(APARTE_8);
+    const anotado = async (cuentaId: string) =>
+      obtenerDb()
+        .selectFrom('ordenes')
+        .select(['iva_bp', 'iva_incluido'])
+        .where('id', '=', cuentaId)
+        .executeTakeFirstOrThrow();
+    expect(await anotado(abonada.id)).toEqual({ iva_bp: 1600, iva_incluido: true });
+    for (const { id } of [cobrada, ajena]) {
+      expect(await anotado(id)).toEqual({ iva_bp: null, iva_incluido: null });
+    }
+  });
+
+  it('cambiar otra cosa no le anota nada, y al volver a sumar se queda con el del negocio', async () => {
+    const { id: cuentaId } = await atender(s, 1, [['Sopa']]);
+    await sinSuIva(cuentaId);
+    await s.como('Dueña').hace(fijarAjustesDeVenta, { dividir: false });
+    // Lo cambia el motor viejo, que no le anota nada a nadie.
     await elNegocioCambiaA(APARTE_8);
     expect((await agregarAgua(cuentaId)).cuenta).toMatchObject({ totalCentavos: 16_775, iva: APARTE_8 });
     await elNegocioCambiaA(DENTRO_16);
     expect((await agregarAgua(cuentaId)).cuenta).toMatchObject({ subtotalCentavos: 21_431, iva: APARTE_8 });
+  });
+
+  it('cobrada, el IVA de su corte ya no se mueve aunque el negocio lo cambie', async () => {
+    await cajero().hace(abrirCaja, { fondoCentavos: 0 });
+    const { id: cuentaId } = await atender(s, 1, [['Sopa']]);
+    await cobrarla(cuentaId, 9_633);
+    await sinSuIva(cuentaId);
+    const { id: cajaId } = await cajaConCorte(s);
+    await cajero().hace(cerrarCaja, { contadoCentavos: 0, fondoDeMananaCentavos: 0 });
+    const elDelCorte = async () => (await cajaConCorte(s, cajaId)).corte.iva;
+    const antes = [{ puntosBase: 1600, ventaCentavos: 9_633, impuestosCentavos: 1_329 }];
+    expect(await elDelCorte()).toEqual(antes);
+    for (const iva of [APARTE_8, { puntosBase: 0, incluido: true }] as const) {
+      await laDuenaLoCambiaA(iva);
+      expect(await elDelCorte()).toEqual(antes);
+    }
   });
 
   it('ya cobrada, su ticket no se inventa el IVA de hoy', async () => {

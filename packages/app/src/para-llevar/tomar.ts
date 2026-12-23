@@ -1,6 +1,6 @@
 import { CODIGOS_ERROR, ErrorDominio, type CuentaEnPantalla } from '@morphiqpos/contracts';
 import { repoCuentas, repoParaLlevar, repoRenglones } from '@morphiqpos/data';
-import { cuentaAbierta } from '@morphiqpos/domain/cocina';
+import { cuentaAbierta, cuentaPorCobrar } from '@morphiqpos/domain/cocina';
 import { normalizarTelefonoDelPedido } from '@morphiqpos/domain/venta';
 import { z } from 'zod';
 
@@ -127,7 +127,12 @@ export const descartarParaLlevar = definirComando({
     const yaEstaba = cuenta.estado === 'cancelada';
     if (!yaEstaba) {
       if (!cuentaAbierta(cuenta.estado)) {
-        throw new ErrorDominio(CODIGOS_ERROR.ORDEN_NO_EDITABLE, 'Ese pedido ya se cobró.');
+        throw new ErrorDominio(
+          CODIGOS_ERROR.ORDEN_NO_EDITABLE,
+          cuentaPorCobrar(cuenta.estado)
+            ? 'Ese pedido ya tiene algo pagado: primero devuélvelo.'
+            : 'Ese pedido ya se cobró.',
+        );
       }
       const renglones = await repoRenglones.leerRenglones(tx, organizacionId, cuentaId);
       const vivos = renglones.filter((renglon) => !renglon.anulada);

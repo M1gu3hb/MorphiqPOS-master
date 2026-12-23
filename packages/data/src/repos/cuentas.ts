@@ -12,6 +12,15 @@ export interface DescuentoDeCuenta {
   readonly motivo: string;
   readonly pideId: string;
   readonly autorizaId: string;
+  /** Hasta cuánto podía dar quien lo autorizó, ese día. Nulo si no se anotó: vale el de hoy. */
+  readonly tope: TopeDeDescuento | null;
+}
+
+export interface TopeDeDescuento {
+  /** En puntos base: 1000 es 10 %. */
+  readonly topeBp: number;
+  /** Además, en dinero. Nulo si no lo tiene. */
+  readonly topeCentavos: bigint | null;
 }
 
 /** El que ya tenía una cuenta: sobre cuánto se calculó y de cuánto fue. */
@@ -101,6 +110,10 @@ export async function apartarCuentas(
             motivo: o.descuento_motivo ?? '',
             pideId: o.descuento_pide_id ?? '',
             autorizaId: o.descuento_autoriza_id ?? '',
+            tope:
+              o.descuento_tope_bp === null
+                ? null
+                : { topeBp: o.descuento_tope_bp, topeCentavos: o.descuento_tope_centavos },
             ...(cuanto.get(o.id) ?? { baseCentavos: 0n, montoCentavos: 0n }),
           },
   }));
@@ -185,22 +198,23 @@ export async function guardarPartes(
   tx: Transaccion,
   organizacionId: string,
   cuentaId: string,
-  totales: readonly bigint[],
+  partes: readonly ParteDeCuenta[],
 ): Promise<void> {
   await tx
     .deleteFrom('partes_cuenta')
     .where('organizacion_id', '=', organizacionId)
     .where('orden_id', '=', cuentaId)
     .execute();
-  if (totales.length === 0) return;
+  if (partes.length === 0) return;
   await tx
     .insertInto('partes_cuenta')
     .values(
-      totales.map((total, i) => ({
+      partes.map((parte) => ({
         organizacion_id: organizacionId,
         orden_id: cuentaId,
-        indice: i + 1,
-        total_centavos: total,
+        indice: parte.indice,
+        total_centavos: parte.totalCentavos,
+        pagada_en: parte.pagadaEn,
       })),
     )
     .execute();
@@ -254,6 +268,48 @@ export async function leerTopes(
     .select(['rol', 'tope_bp as topeBp', 'tope_centavos as topeCentavos'])
     .where('organizacion_id', '=', organizacionId)
     .execute();
+}
+
+/** A las que todavía se les cobra algo. */
+const SIN_CERRAR = sql.raw(`array['borrador', 'confirmada', 'en_preparacion', 'lista', 'cuenta_solicitada',
+  'parcialmente_pagada', 'suspendida']`);
+
+/** Le anota un IVA a cada cuenta sin cerrar que no trae el suyo. */
+export async function anotarIva(
+  tx: Transaccion,
+  organizacionId: string,
+  { tasaPuntosBase, incluidoEnPrecio }: IvaDeCuenta,
+): Promise<void> {
+  await sql`
+    with suyas as (
+      select id from ordenes
+       where organizacion_id = ${organizacionId} and estado = any(${SIN_CERRAR}) and iva_bp is null
+       order by id for update
+    )
+    update ordenes o set iva_bp = ${tasaPuntosBase}, iva_incluido = ${incluidoEnPrecio}
+      from suyas where o.id = suyas.id
+  `.execute(tx);
+}
+
+/** Le anota su tope a cada descuento sin él, según el puesto de quien lo autorizó. */
+export async function anotarTopes(
+  tx: Transaccion,
+  organizacionId: string,
+  topes: readonly (TopeDeDescuento & { readonly rol: string })[],
+): Promise<void> {
+  await sql`
+    with suyas as (
+      select id from ordenes
+       where organizacion_id = ${organizacionId} and estado = any(${SIN_CERRAR})
+         and descuento_tipo is not null and descuento_tope_bp is null
+       order by id for update
+    )
+    update ordenes o set descuento_tope_bp = t.bp, descuento_tope_centavos = t.centavos
+      from suyas, empleos e,
+           unnest(${topes.map((t) => t.rol)}::text[], ${topes.map((t) => t.topeBp)}::int[],
+                  ${topes.map((t) => t.topeCentavos)}::bigint[]) as t(rol, bp, centavos)
+     where o.id = suyas.id and e.id = o.descuento_autoriza_id and t.rol = e.rol
+  `.execute(tx);
 }
 
 export async function guardarTopes(
@@ -360,6 +416,8 @@ export async function absorberCuenta(
       descuento_motivo: null,
       descuento_pide_id: null,
       descuento_autoriza_id: null,
+      descuento_tope_bp: null,
+      descuento_tope_centavos: null,
       cerrada_en: sql<Date>`greatest(created_at, ${ahora})`,
       version: sql<number>`version + 1`,
       updated_at: ahora,
@@ -380,7 +438,8 @@ export async function pedirCuenta(
   await tx
     .updateTable('ordenes')
     .set({
-      estado: 'cuenta_solicitada',
+      // La que ya tiene algo pagado sigue a medio pagar.
+      estado: sql<string>`case estado when 'parcialmente_pagada' then estado else 'cuenta_solicitada' end`,
       ...(llevada
         ? {
             precuentas_impresas: sql<number>`precuentas_impresas + 1`,

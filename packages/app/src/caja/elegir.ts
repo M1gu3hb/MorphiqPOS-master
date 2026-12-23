@@ -59,7 +59,7 @@ export function elegirCaja(
   return posibles[0] ?? null;
 }
 
-/** La caja de otro aparato es dinero ajeno: tocarla lleva el PIN de gerencia, igual que traerla. */
+/** La caja de otro aparato es dinero ajeno: sacar de ella lleva el PIN de gerencia, igual que traerla. */
 export function exigirSiEsAjena(ctx: Contexto, caja: repoCajas.CajaGuardada): void {
   const { rol, terminalId } = ctx.ambito;
   if (caja.terminalId !== terminalId) exigirPermiso(ctx, conPinDeGerencia(rol));
@@ -88,8 +88,8 @@ export async function apartarCaja(
   }
   await repoCajas.apartarCajas(tx, organizacionId, [caja.id], para);
   const apartada = await repoCajas.leerCaja(tx, organizacionId, caja.id);
-  // Quien no tiene caja cobra en la única que hay: eso no es escoger la de otro.
-  const leToca = para === 'cobrar' && posibles.length === 1 && posibles[0] === caja;
+  // Quien no tiene caja cobra en la que diga: meter dinero no lleva permiso. Sacarlo, sí.
+  const leToca = para === 'cobrar' && posibles.includes(caja);
   if (apartada?.cierre === null && !leToca) exigirSiEsAjena(ctx, apartada);
   return apartada;
 }

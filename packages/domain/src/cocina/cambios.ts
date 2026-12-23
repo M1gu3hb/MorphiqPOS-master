@@ -11,6 +11,11 @@ export function cuentaAbierta(estadoDeLaCuenta: string): boolean {
   return ABIERTA.includes(estadoDeLaCuenta);
 }
 
+/** A la que le falta dinero por cobrar: la abierta, y la que ya se empezó a pagar. A las dos se les cambia. */
+export function cuentaPorCobrar(estadoDeLaCuenta: string): boolean {
+  return cuentaAbierta(estadoDeLaCuenta) || estadoDeLaCuenta === 'parcialmente_pagada';
+}
+
 /**
  * `editar` es cambiar opciones, nota o cantidad; `quitar`, borrarlo como si no se hubiera pedido;
  * `cancelar`, dejar de cobrarlo; `cortesia`, servirlo sin cobrarlo.
@@ -34,7 +39,7 @@ export interface PlatilloEnLaOrden {
  */
 export function permisoParaCambiar(rol: string, cambio: CambioALaOrden, platillo: PlatilloEnLaOrden): Permiso {
   const { enviado, esCortesia } = platillo;
-  if (!cuentaAbierta(platillo.estadoDeLaCuenta)) throw yaNo('Esa cuenta ya se cerró: no se le cambia nada.');
+  if (!cuentaPorCobrar(platillo.estadoDeLaCuenta)) throw yaNo('Esa cuenta ya se cerró: no se le cambia nada.');
   if (enviado && (cambio === 'editar' || cambio === 'quitar')) {
     throw yaNo('Ese platillo ya se mandó a cocina: cancélalo y pide otro.');
   }

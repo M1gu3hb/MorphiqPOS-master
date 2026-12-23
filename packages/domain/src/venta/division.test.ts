@@ -5,6 +5,8 @@ import {
   calcularDivision,
   consumoPorPersona,
   repartirElPago,
+  repartirLoDevuelto,
+  repartirOtraVez,
   unidadesRepartibles,
   type LineaDivisible,
   type ParticionPedida,
@@ -128,6 +130,27 @@ describe('en cuántas piezas se reparte un renglón', () => {
   });
 });
 
+describe('volver a repartir cuando la cuenta cambia y alguien ya pagó', () => {
+  const parte = (totalCentavos: bigint, pagadoCentavos = 0n) => ({ totalCentavos, pagadoCentavos });
+
+  it('si iban parejo, siguen parejo', () => {
+    expect(repartirOtraVez([parte(3_333n), parte(3_334n, 1_000n)], 11_667n)).toEqual([5_834n, 5_833n]);
+    expect(repartirOtraVez([parte(5_834n), parte(5_833n)], 6_000n)).toEqual([3_000n, 3_000n]);
+  });
+
+  it('si sólo queda uno, lo que falta es suyo', () => {
+    expect(repartirOtraVez([parte(1_000n)], 6_000n)).toEqual([6_000n]);
+  });
+
+  it('cada quien lo suyo, o alguien ya dio más de lo que le tocaría: no se adivina', () => {
+    expect(repartirOtraVez([parte(1_000n), parte(1_002n)], 9_000n)).toBeNull();
+    expect(repartirOtraVez([parte(3_333n, 3_000n), parte(3_333n)], 5_000n)).toBeNull();
+    expect(repartirOtraVez([parte(3_333n, 3_000n), parte(3_333n)], 6_000n)).toEqual([3_000n, 3_000n]);
+    expect(repartirOtraVez([], 5_000n)).toBeNull();
+    expect(repartirOtraVez([parte(0n)], -1n)).toBeNull();
+  });
+});
+
 describe('cada quien lo suyo', () => {
   it('lo de cada persona más su parte de lo que es de todos, sin perder centavos', () => {
     const r = consumoPorPersona([12_000n, 0n, 8_500n], 10_000n);
@@ -169,5 +192,36 @@ describe('cada quien lo suyo', () => {
 
   it('entre nadie no se reparte', () => {
     expect(() => repartirElPago(100n, 0n, [])).toThrowError(noCuadra);
+  });
+});
+
+describe('volver a repartir cuando se devuelve un pago', () => {
+  const parte = (totalCentavos: bigint, pagadoCentavos = 0n) => ({ totalCentavos, pagadoCentavos });
+
+  it('lo devuelto se reparte entre los que faltan, aunque ya hubieran dado algo', () => {
+    expect(repartirLoDevuelto([parte(2_317n), parte(2_316n)], 9_633n)).toEqual([4_817n, 4_816n]);
+    expect(repartirLoDevuelto([parte(2_317n), parte(2_316n, 2_000n)], 9_633n)).toEqual([4_817n, 4_816n]);
+    expect(repartirLoDevuelto([parte(0n), parte(0n)], 9_633n)).toEqual([4_817n, 4_816n]);
+  });
+
+  it('si ya suman lo que falta, cada quien sigue con lo suyo', () => {
+    expect(repartirLoDevuelto([parte(1_000n), parte(8_633n)], 9_633n)).toEqual([1_000n, 8_633n]);
+    expect(repartirLoDevuelto([parte(4_816n), parte(4_817n)], 9_633n)).toEqual([4_816n, 4_817n]);
+  });
+
+  it('si no iban parejo, según lo que llevaba cada uno; siempre suman, y a nadie le toca menos que antes', () => {
+    expect(repartirLoDevuelto([parte(1_000n), parte(3_000n)], 6_000n)).toEqual([1_500n, 4_500n]);
+    for (let total = 4_000n; total < 4_100n; total += 1n) {
+      const nuevos = repartirLoDevuelto([parte(1_000n, 999n), parte(0n), parte(3_000n)], total) ?? [];
+      expect(nuevos.reduce((suma, uno) => suma + uno, 0n)).toBe(total);
+      expect([1_000n, 0n, 3_000n].every((antes, i) => (nuevos[i] ?? -1n) >= antes)).toBe(true);
+    }
+  });
+
+  it('si no se puede, no se adivina: se cobra entera', () => {
+    expect(repartirLoDevuelto([], 5_000n)).toBeNull();
+    expect(repartirLoDevuelto([parte(1_000n), parte(3_000n)], -1n)).toBeNull();
+    expect(repartirLoDevuelto([parte(0n), parte(0n)], -1n)).toBeNull();
+    expect(repartirLoDevuelto([parte(1_000n, 900n), parte(3_000n)], 2_000n)).toBeNull();
   });
 });

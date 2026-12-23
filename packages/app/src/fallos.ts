@@ -8,7 +8,7 @@ import type { EjecucionGuardada } from './repositorio.ts';
  * Postgres deshaga todo. Los campos se asignan a mano para que Node pueda correr el archivo sin compilar.
  */
 
-export type Rastro = 'denegado' | 'conflicto' | 'error';
+export type Rastro = 'denegado' | 'conflicto' | 'error' | 'rechazado';
 
 /** La acción no se hace. `rastro` nulo: no se anota. */
 export class Rechazo extends Error {

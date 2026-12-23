@@ -1,14 +1,18 @@
-import { repoCuentas, repoRenglones, type Transaccion } from '@morphiqpos/data';
+import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts';
+import { repoCobros, repoCuentas, repoRenglones, type Transaccion } from '@morphiqpos/data';
 import { aplicarPorcentaje, centavos, porCantidad, repartirPorPesos } from '@morphiqpos/domain/dinero';
 import {
   calcularTotales,
   importeACobrar,
   porQueSeQuitaElDescuento,
   repartirDescuento,
+  repartirLoDevuelto,
+  repartirOtraVez,
   type PorqueSeQuita,
 } from '@morphiqpos/domain/venta';
 
 import type { Ajustes } from '../ajustes.ts';
+import { enPesos } from '../entradas.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { topeDeQuien } from './topes.ts';
 
@@ -54,6 +58,8 @@ export async function recalcularCuenta(
     costoCentavos: porCantidad(r.costoCentavos, r.cantidad),
   }));
   const totales = calcularTotales(lineas, impuesto);
+  const pagos = await repoCobros.pagosVigentes(tx, organizacionId, cuenta.id);
+  exigirQueCubraLoPagado(totales.totalCentavos, pagos);
 
   // La utilidad va sin IVA: ese dinero es del SAT. Si el precio ya lo trae, a cada renglón se le quita el suyo.
   const netos = lineas.map((l) => l.subtotalCentavos - l.descuentoCentavos);
@@ -71,8 +77,7 @@ export async function recalcularCuenta(
     ahora,
   );
 
-  // Lo que ya se había repartido entre personas no vale para otra cuenta.
-  await repoCuentas.guardarPartes(tx, organizacionId, cuenta.id, []);
+  await repartirDeNuevo(tx, organizacionId, cuenta.id, totales.totalCentavos, pagos);
   const sinIva = totales.totalCentavos - totales.impuestosCentavos;
   const utilidad = sinIva - totales.costoTotalCentavos;
   await repoCuentas.escribirCuenta(
@@ -100,6 +105,93 @@ export async function recalcularCuenta(
   };
 }
 
+/**
+ * Lo que ya se había repartido entre personas no vale para otra cuenta: se suelta. Sólo si alguien ya pagó y los
+ * demás iban parejo, lo que queda se vuelve a repartir entre ellos.
+ */
+async function repartirDeNuevo(
+  tx: Transaccion,
+  organizacionId: string,
+  cuentaId: string,
+  totalCentavos: bigint,
+  pagos: readonly repoCobros.PagoCobrado[],
+): Promise<void> {
+  const partes =
+    pagos.length === 0 ? [] : await repoCuentas.leerPartes(tx, organizacionId, cuentaId);
+  await repartirEntreLosQueFaltan(
+    tx,
+    organizacionId,
+    { cuentaId, totalCentavos, partes, pagos },
+    repartirOtraVez,
+  );
+}
+
+/** Se devolvió un pago: lo que falta es más, y se reparte entre las partes que no han pagado. */
+export async function repartirTrasDevolver(
+  tx: Transaccion,
+  organizacionId: string,
+  cuentaId: string,
+  totalCentavos: bigint,
+  pagos: readonly repoCobros.PagoCobrado[],
+): Promise<void> {
+  const partes = await repoCuentas.leerPartes(tx, organizacionId, cuentaId);
+  if (partes.length === 0) return;
+  await repartirEntreLosQueFaltan(
+    tx,
+    organizacionId,
+    { cuentaId, totalCentavos, partes, pagos },
+    repartirLoDevuelto,
+  );
+}
+
+/** Deja a cada parte sin pagar con lo que le toca. Si `como` no puede, la cuenta queda sin dividir. */
+async function repartirEntreLosQueFaltan(
+  tx: Transaccion,
+  organizacionId: string,
+  { cuentaId, totalCentavos, partes, pagos }: {
+    readonly cuentaId: string;
+    readonly totalCentavos: bigint;
+    readonly partes: readonly repoCuentas.ParteDeCuenta[];
+    readonly pagos: readonly repoCobros.PagoCobrado[];
+  },
+  como: typeof repartirOtraVez,
+): Promise<void> {
+  const quedan = partes
+    .filter((parte) => parte.pagadaEn === null)
+    .map((parte) => ({
+      ...parte,
+      pagadoCentavos: sumaDe(pagos.filter((pago) => pago.parte === parte.indice)),
+    }));
+  // Entre los que quedan pagan todo, menos lo que ya pagaron los demás.
+  const deLosQueQuedan = quedan.reduce((suma, parte) => suma + parte.pagadoCentavos, 0n);
+  const lesToca = totalCentavos - (sumaDe(pagos) - deLosQueQuedan);
+  const nuevos = como(quedan, lesToca);
+  const total = (indice: number) => nuevos?.[quedan.findIndex((parte) => parte.indice === indice)];
+  await repoCuentas.guardarPartes(
+    tx,
+    organizacionId,
+    cuentaId,
+    nuevos === null
+      ? []
+      : partes.map((parte) => ({ ...parte, totalCentavos: total(parte.indice) ?? parte.totalCentavos })),
+  );
+}
+
+/** Lo que suman unos pagos, sin su propina. */
+export const sumaDe = (pagos: readonly repoCobros.PagoCobrado[]): bigint =>
+  pagos.reduce((suma, pago) => suma + pago.montoCentavos, 0n);
+
+/** Lo pagado no se mueve: la cuenta puede quedar justo en eso, pero no en menos. */
+function exigirQueCubraLoPagado(totalCentavos: bigint, pagos: readonly repoCobros.PagoCobrado[]): void {
+  const pagado = sumaDe(pagos);
+  if (totalCentavos >= pagado) return;
+  throw new ErrorDominio(
+    CODIGOS_ERROR.ORDEN_NO_EDITABLE,
+    `De esta cuenta ya se pagaron ${enPesos(pagado)}: no puede quedar en menos. Primero devuelve un pago.`,
+    { pagadoCentavos: String(pagado), totalCentavos: String(totalCentavos) },
+  );
+}
+
 /** Cómo quedó la cuenta, para la auditoría de lo que la cambió. */
 export function comoQuedo({
   totalCentavos,
@@ -123,8 +215,8 @@ interface DescuentoVigente {
 
 /**
  * Qué queda del descuento que ya tenía la cuenta después de un cambio. El de monto se conserva entero o se
- * quita. El de porcentaje sigue a la cuenta, pero sin pasar de lo que podía autorizar quien lo puso: para más,
- * se vuelve a pedir.
+ * quita. El de porcentaje sigue a la cuenta, pero sin pasar de lo que podía autorizar quien lo puso, el día que lo
+ * puso: para más, se vuelve a pedir.
  */
 async function elQueTenia(
   tx: Transaccion,
@@ -141,25 +233,24 @@ async function elQueTenia(
     recortado: false,
   });
   const pedido = enCentavos(descuento, base);
-  const tope = await topeDeQuien(tx, organizacionId, descuento.autorizaId, venta);
+  const tope = await topeDeQuien(tx, organizacionId, descuento, venta);
+  const conSuTope = { ...descuento, tope };
   if (descuento.tipo === 'monto') {
     const quitado = porQueSeQuitaElDescuento(pedido, base, [tope]);
     return quitado === null
-      ? { descuento, montoCentavos: pedido, quitado, recortado: false }
+      ? { descuento: conSuTope, montoCentavos: pedido, quitado, recortado: false }
       : quitarlo(quitado);
   }
   if (tope === null) return quitarlo('sin_quien_lo_respalde');
-  const permitidoSobre = (suma: bigint) => {
-    const enPorcentaje = aplicarPorcentaje(centavos(suma), tope.topeBp);
-    const enPesos = tope.topeCentavos;
-    return enPesos !== null && enPesos < enPorcentaje ? enPesos : enPorcentaje;
-  };
-  const permitido = permitidoSobre(base);
-  if (pedido <= permitido) return { descuento, montoCentavos: pedido, quitado: null, recortado: false };
+  const enPorcentaje = aplicarPorcentaje(centavos(base), tope.topeBp);
+  const { topeCentavos } = tope;
+  const permitido = topeCentavos !== null && topeCentavos < enPorcentaje ? topeCentavos : enPorcentaje;
+  if (pedido <= permitido) {
+    return { descuento: conSuTope, montoCentavos: pedido, quitado: null, recortado: false };
+  }
   if (permitido <= 0n) return quitarlo('ya_no_cabe_en_el_tope');
-  const bajoElTope = permitidoSobre(descuento.baseCentavos) < descuento.montoCentavos;
-  const recortado = bajoElTope || !estaTopado(descuento, descuento.baseCentavos, descuento.montoCentavos);
-  return { descuento, montoCentavos: permitido, quitado: null, recortado };
+  const recortado = !estaTopado(descuento, descuento.baseCentavos, descuento.montoCentavos);
+  return { descuento: conSuTope, montoCentavos: permitido, quitado: null, recortado };
 }
 
 /** ¿Se está dando menos de lo que dice? Sólo pasa si el tope de quien lo puso lo recortó. */
@@ -202,5 +293,7 @@ function columnasDelDescuento(descuento: Descuento | null) {
     descuento_motivo: descuento?.motivo ?? null,
     descuento_pide_id: descuento?.pideId ?? null,
     descuento_autoriza_id: descuento?.autorizaId ?? null,
+    descuento_tope_bp: descuento?.tope?.topeBp ?? null,
+    descuento_tope_centavos: descuento?.tope?.topeCentavos ?? null,
   };
 }

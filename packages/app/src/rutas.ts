@@ -9,6 +9,10 @@ import {
 } from './caja/cajas-del-negocio.ts';
 import { cerrarCaja, reabrirCaja } from './caja/cerrar.ts';
 import { deshacerMovimiento, moverCaja } from './caja/mover.ts';
+import { contarCaja } from './caja/contar.ts';
+import { arreglarTerminal, verCorteCompleto } from './caja/corte-completo.ts';
+import { verDia } from './caja/dia.ts';
+import { darPropina, entregarPropinas, verPropinas } from './caja/propinas.ts';
 import { fijarReglas } from './caja/reglas.ts';
 import { devolverCaja, traerCaja } from './caja/traer.ts';
 import { verCaja } from './caja/ver.ts';
@@ -45,6 +49,7 @@ import { cancelarCobro } from './venta/cancelar-cobro.ts';
 import { cobrar } from './venta/cobrar.ts';
 import { ponerCortesia } from './venta/cortesia.ts';
 import { descontar } from './venta/descuento.ts';
+import { devolverPago } from './venta/devolver-pago.ts';
 import { dividirCuenta } from './venta/dividir.ts';
 import { llevarCuenta, pedirCuenta } from './venta/pedir-cuenta.ts';
 import { verCuenta } from './venta/ver-cuenta.ts';
@@ -93,6 +98,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'dividir-cuenta': rutaDeComando(dividirCuenta),
   cobrar: rutaDeComando(cobrar),
   'cancelar-cobro': rutaDeComando(cancelarCobro),
+  'devolver-pago': rutaDeComando(devolverPago),
 
   'ajustes-de-venta': rutaDeComando(verAjustesDeVenta),
   'fijar-ajustes-de-venta': rutaDeComando(fijarAjustesDeVenta),
@@ -104,7 +110,14 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'mover-caja': rutaDeComando(moverCaja),
   'deshacer-movimiento': rutaDeComando(deshacerMovimiento),
   'cerrar-caja': rutaDeComando(cerrarCaja),
+  'contar-caja': rutaDeComando(contarCaja),
+  'corte-completo': rutaDeComando(verCorteCompleto),
+  dia: rutaDeComando(verDia),
+  'arreglar-terminal': rutaDeComando(arreglarTerminal),
   'reabrir-caja': rutaDeComando(reabrirCaja),
+  propinas: rutaDeComando(verPropinas),
+  'entregar-propinas': rutaDeComando(entregarPropinas),
+  'dar-propina': rutaDeComando(darPropina),
 
   cajas: rutaDeComando(verCajasDelNegocio),
   'agregar-caja': rutaDeComando(agregarCaja),

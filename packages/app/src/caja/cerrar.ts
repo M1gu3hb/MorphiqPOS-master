@@ -4,12 +4,13 @@ import {
   type CajaCerrada,
   type CajaEnPantalla,
 } from '@morphiqpos/contracts';
-import { repoCajas, repoCuentas } from '@morphiqpos/data';
+import { repoCajas, repoCuentas, repoPropinas } from '@morphiqpos/data';
 import {
   autorizaEnLaCaja,
   cerrarCaja as conConteo,
   exigirCajaAbierta,
   exigirQueSePuedaReabrir,
+  motivoDelCierre,
   permisoEnLaCaja,
   revisarCuentasAlCerrar,
 } from '@morphiqpos/domain/caja';
@@ -17,13 +18,14 @@ import { z } from 'zod';
 
 import { leerAjustes } from '../ajustes.ts';
 import { definirComando } from '../definicion.ts';
-import { centavosEntrada, id, motivoEntrada } from '../entradas.ts';
+import { aNumero, centavosEntrada, id, motivoEntrada } from '../entradas.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
 import { DE_LA_CAJA } from '../mesas/roles.ts';
 import { siCabeOtraCaja } from './abrir.ts';
-import { cajaEnPantalla, corteDe } from './corte.ts';
+import { cajaEnPantalla, corteDe, propinaDelCajon, seCuentaACiegas } from './corte.ts';
+import { diaQueSeCerro } from './dia.ts';
 import {
   cajasPosibles,
   comoCajaDelTurno,
@@ -32,10 +34,9 @@ import {
   exigirCaja,
   exigirSiEsAjena,
 } from './elegir.ts';
+import { conteoEntrada } from './entradas.ts';
 
-const PIEZAS_MAXIMAS = 100_000;
-
-/** Hace el corte y cierra. Con diferencia también se cierra: queda anotada. */
+/** Hace el corte y cierra. Con diferencia también se cierra, diciendo por qué: queda anotada. */
 export const cerrarCaja = definirComando({
   nombre: 'caja.cerrar',
   entidad: 'sesion_caja',
@@ -45,20 +46,11 @@ export const cerrarCaja = definirComando({
   sucursal: { cajaId: 'sesiones_caja' },
   entrada: z.object({
     cajaId: id.optional(),
-    contadoCentavos: centavosEntrada,
-    /** Billete por billete, si así se contó. */
-    piezas: z
-      .array(
-        z.strictObject({
-          denominacionCentavos: centavosEntrada,
-          piezas: z.number().int().min(0).max(PIEZAS_MAXIMAS),
-        }),
-      )
-      .max(20)
-      .optional(),
-    /** Las monedas que se contaron juntas. */
-    sueltoCentavos: centavosEntrada.optional(),
+    ...conteoEntrada,
+    /** El que se quiere dejar. Si no alcanza, se queda lo que haya. */
     fondoDeMananaCentavos: centavosEntrada,
+    /** Por qué falta o sobra: uno de `MOTIVOS_DE_DIFERENCIA` u otro. Si no cuadra, sin esto no cierra. */
+    motivo: motivoEntrada.optional(),
   }),
   ejecutar: async (ctx: Contexto, entrada): Promise<CajaCerrada> => {
     const { tx, ambito, ahora } = ctx;
@@ -67,6 +59,8 @@ export const cerrarCaja = definirComando({
     const sucursalId = sucursalDe(ambito);
     const ajustes = await leerAjustes(tx, organizacionId, ahora);
 
+    // La propina que se aparta es de lo que se debe: otra caja puede estar entregándola.
+    await repoPropinas.apartarPropinas(tx, organizacionId, { sucursalId });
     // Todas las abiertas: si dos cierran a la vez, una de las dos es la última y tiene que saberlo.
     const vistas = await repoCajas.cajasAbiertas(tx, organizacionId, sucursalId);
     const ids = vistas.map((caja) => caja.id);
@@ -93,12 +87,20 @@ export const cerrarCaja = definirComando({
       esDeOtroDia: esperaSuCorte(suya, ahora, ajustes),
     });
     const { esperadoCentavos } = await corteDe(ctx, suya);
-    const cierre = conConteo(esperadoCentavos, entrada, entrada.fondoDeMananaCentavos);
+    const cierre = conConteo(
+      esperadoCentavos,
+      entrada,
+      entrada.fondoDeMananaCentavos,
+      await propinaDelCajon(ctx, suya),
+    );
+    const aCiegas = await seCuentaACiegas(ctx, suya, ajustes);
+    const motivo = motivoDelCierre(cierre.diferenciaCentavos, entrada.motivo, aCiegas);
     // Una caja reabierta conserva su folio: es el mismo corte, corregido.
     const folio =
       suya.folio ?? (await repoCuentas.tomarFolio(tx, organizacionId, sucursalId, suya.serie));
     await repoCajas.cerrar(tx, organizacionId, suya.id, {
       ...cierre,
+      motivo,
       folio,
       empleadoId: empleoId,
       ahora,
@@ -115,13 +117,21 @@ export const cerrarCaja = definirComando({
         esperadoCentavos: String(cierre.esperadoCentavos),
         contadoCentavos: String(cierre.contadoCentavos),
         diferenciaCentavos: String(cierre.diferenciaCentavos),
+        motivo,
+        delEquipoCentavos: String(cierre.delEquipoCentavos),
+        faltaAlEquipoCentavos: String(cierre.faltaAlEquipoCentavos),
         retiradoCentavos: String(cierre.retiradoCentavos),
         mesasSinCobrar: sinCobrar.mesas,
         paraLlevarSinCobrar: sinCobrar.paraLlevar,
       },
     });
     const cerrada = exigirCaja(await repoCajas.leerCaja(tx, organizacionId, suya.id));
-    return { caja: await cajaEnPantalla(ctx, cerrada, ajustes), aviso };
+    return {
+      caja: await cajaEnPantalla(ctx, cerrada, ajustes),
+      aviso,
+      faltaAlEquipoCentavos: aNumero(cierre.faltaAlEquipoCentavos),
+      dia: await diaQueSeCerro(ctx, cerrada, ajustes),
+    };
   },
 });
 
@@ -168,7 +178,12 @@ export const reabrirCaja = definirComando({
     );
     ctx.auditar({
       entidadId: cajaId,
-      payload: { motivo, contadoCentavos: String(cierre.contadoCentavos) },
+      // Al reabrir, la caja suelta el motivo de su cierre: aquí se queda.
+      payload: {
+        motivo,
+        contadoCentavos: String(cierre.contadoCentavos),
+        motivoDelCierre: cierre.motivo,
+      },
     });
     const abierta = exigirCaja(await repoCajas.leerCaja(tx, organizacionId, cajaId));
     // Se mira hasta aquí: al reabrirla la base ya apartó la sucursal, y nadie la puede estar quitando.

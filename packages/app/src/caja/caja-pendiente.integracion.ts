@@ -52,7 +52,7 @@ const sinDia = (cajaId: string) =>
     .set({ dia_de_trabajo: null })
     .where('id', '=', cajaId)
     .execute();
-const SIN_NADA = { contadoCentavos: 0, fondoDeMananaCentavos: 0 };
+const SIN_NADA = { contadoCentavos: 0, fondoDeMananaCentavos: 0, motivo: 'No se sabe' };
 
 describe('la de ayer espera su corte', () => {
   it('no cobra; se usa otra en el mismo aparato, y su corte se hace con la otra abierta', async () => {

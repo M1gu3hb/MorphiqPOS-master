@@ -1,9 +1,12 @@
 import type { CajaEnPantalla, CierreEnPantalla, CorteEnPantalla } from '@morphiqpos/contracts';
-import { repoCajas, repoPropinas } from '@morphiqpos/data';
+import { repoCajas, repoPropinas, repoPropinasDeCadaQuien } from '@morphiqpos/data';
 import {
   calcularCorte,
   cancelacionesDelCorte,
+  cuentaACiegas,
+  propinaPorApartar,
   resumirCancelaciones,
+  sacadoSinPin,
   type Corte,
 } from '@morphiqpos/domain/caja';
 import { centavos } from '@morphiqpos/domain/dinero';
@@ -15,7 +18,7 @@ import type { Contexto } from '../mesas/apartar.ts';
 import { ivaDeLaVenta } from '../venta/iva.ts';
 import { leerDevueltos } from './devueltos.ts';
 import { esperaSuCorte } from './elegir.ts';
-import { cobradoPorPersona } from './por-persona.ts';
+import { cobradoPorPersona, propinaDeCadaQuien } from './por-persona.ts';
 
 type Caja = repoCajas.CajaGuardada;
 
@@ -23,10 +26,11 @@ type Caja = repoCajas.CajaGuardada;
 const DIAS_ATRAS = 8;
 const UN_DIA_MS = 24 * 60 * 60 * 1000;
 
-async function leerParaElCorte({ tx, ambito }: Contexto, caja: Caja) {
+export async function leerParaElCorte({ tx, ambito }: Contexto, caja: Caja) {
   const { organizacionId } = ambito;
   return {
     fondoCentavos: caja.fondoCentavos,
+    delEquipoCentavos: caja.delEquipoCentavos,
     cobros: await repoCajas.cobrosDe(tx, organizacionId, caja.id),
     devoluciones: await repoCajas.devolucionesDe(tx, organizacionId, caja.id),
     movimientos: (await repoCajas.movimientosDe(tx, organizacionId, caja.id)).map(comoMovimiento),
@@ -38,8 +42,28 @@ export async function corteDe(ctx: Contexto, caja: Caja): Promise<Corte> {
   return calcularCorte(await leerParaElCorte(ctx, caja));
 }
 
+/** La propina que entró en ese cajón y todavía se debe: la que se aparta al cerrarlo. */
+export async function propinaDelCajon({ tx, ambito }: Contexto, caja: Caja): Promise<bigint> {
+  const donde = { organizacionId: ambito.organizacionId, sucursalId: caja.sucursalId };
+  return propinaPorApartar(await repoPropinasDeCadaQuien.porEntregarPorCajon(tx, donde, caja));
+}
+
 export function comoMovimiento({ tipo, montoCentavos, motivo, deshaceId }: repoCajas.MovimientoGuardado) {
   return { tipo, montoCentavos: centavos(montoCentavos), motivo, deshaceA: deshaceId };
+}
+
+/**
+ * ¿Falta que quien la lleva diga cuánto contó? Si el negocio cuenta a ciegas, hasta entonces no se le manda lo que
+ * debe haber. Si ya se había cerrado una vez, ya lo vio.
+ */
+export async function seCuentaACiegas(
+  { tx, ambito }: Contexto,
+  caja: Caja,
+  { reglas }: Ajustes,
+): Promise<boolean> {
+  if (!reglas.aCiegas) return false;
+  if (caja.cierre !== null || caja.conteo !== null || !cuentaACiegas(ambito.rol)) return false;
+  return (await repoCajas.cortesCorregidos(tx, ambito.organizacionId, caja.id)).length === 0;
 }
 
 /** Todo lo de una caja, abierta o cerrada. */
@@ -50,30 +74,48 @@ export async function cajaEnPantalla(
 ): Promise<CajaEnPantalla> {
   const { tx, ambito, ahora } = ctx;
   const { organizacionId } = ambito;
-  const { prefijo, impuestoSinAnotar } = ajustes;
+  const { prefijo } = ajustes;
   const datos = await leerParaElCorte(ctx, caja);
   const corte = calcularCorte(datos);
   const movimientos = await repoCajas.movimientosDe(tx, organizacionId, caja.id);
   const cuentas = await repoCajas.cuentasCobradasEn(tx, organizacionId, caja.id);
   const propina = await repoPropinas.propinaDe(tx, organizacionId, caja.sucursalId);
+  const porForma = await repoPropinasDeCadaQuien.porEntregarPorForma(tx, {
+    organizacionId,
+    sucursalId: caja.sucursalId,
+  });
   const corregidos = await repoCajas.cortesCorregidos(tx, organizacionId, caja.id);
   const { devueltos, deLoCobrado } = await leerDevueltos(ctx, caja, prefijo);
+  const aCiegas = await seCuentaACiegas(ctx, caja, ajustes);
   return {
     id: caja.id,
     nombre: caja.nombre,
     abrio: caja.abrio,
     abiertaEn: caja.abiertaEn.toISOString(),
     esDeOtroDia: esperaSuCorte(caja, ahora, ajustes),
-    corte: {
-      ...comoSeVe(corte),
-      iva: ivaDeLaVenta(datos.cobros, datos.devoluciones, impuestoSinAnotar.tasaPuntosBase),
-      personas: cobradoPorPersona(datos.cobros, datos.devoluciones),
-    },
-    movimientos: movimientos.map(({ esPropinaDelViejo: _, ...m }) => ({
+    aCiegas,
+    corte: aCiegas
+      ? null
+      : {
+          ...comoSeVe(corte),
+          iva: ivaDeLaVenta(datos.cobros, datos.devoluciones),
+          personas: cobradoPorPersona(datos.cobros, datos.devoluciones),
+          propinas: propinaDeCadaQuien(datos.cobros, datos.devoluciones),
+        },
+    conteo:
+      caja.conteo === null
+        ? null
+        : {
+            contadoCentavos: aNumero(caja.conteo.contadoCentavos),
+            diferenciaCentavos: aNumero(caja.conteo.contadoCentavos - caja.conteo.esperadoCentavos),
+            hora: caja.conteo.hora.toISOString(),
+          },
+    movimientos: movimientos.map(({ esPropinaDelViejo: _, rol: __, conPin: ___, ...m }) => ({
       ...m,
       montoCentavos: aNumero(m.montoCentavos),
       hora: m.hora.toISOString(),
     })),
+    sacadoSinPinCentavos: aNumero(sacadoSinPin(movimientos, ajustes.reglas.pagan)),
     cuentas: cuentas.map(({ serie, folio, ...cuenta }) => ({
       ...cuenta,
       folio: folioVisible(serie, folio, prefijo),
@@ -84,6 +126,8 @@ export async function cajaEnPantalla(
     })),
     devueltos,
     propinaPorEntregarCentavos: aNumero(propina.cobradaCentavos - propina.entregadaCentavos),
+    propinaPorEntregarDe: porForma.map((una) => ({ ...una, centavos: aNumero(una.centavos) })),
+    propinaPorApartarCentavos: aNumero(await propinaDelCajon(ctx, caja)),
     cancelaciones: await cancelaciones(ctx, caja),
     cierre: await cierreEnPantalla(ctx, caja, corte, prefijo),
     corregidos: corregidos.map(({ esperadoCentavos, contadoCentavos, retiradoCentavos, ...uno }) => ({
@@ -98,7 +142,7 @@ export async function cajaEnPantalla(
   };
 }
 
-function comoSeVe(corte: Corte): Omit<CorteEnPantalla, 'iva' | 'personas'> {
+export function comoSeVe(corte: Corte): Omit<CorteEnPantalla, 'iva' | 'personas' | 'propinas'> {
   return {
     formasDePago: corte.formasDePago.map((forma) => ({
       metodo: forma.metodo,
@@ -120,15 +164,21 @@ function comoSeVe(corte: Corte): Omit<CorteEnPantalla, 'iva' | 'personas'> {
   };
 }
 
-async function cancelaciones({ tx, ambito }: Contexto, caja: Caja) {
+/** Los platillos que se cancelaron sin cobrarse y son de este corte. */
+export async function canceladosDelCorte({ tx, ambito }: Contexto, caja: Caja) {
   const { organizacionId } = ambito;
   const desde = new Date(caja.abiertaEn.getTime() - DIAS_ATRAS * UN_DIA_MS);
-  const suyas = cancelacionesDelCorte(
+  return cancelacionesDelCorte(
     caja,
     await repoCajas.cajasDesde(tx, organizacionId, caja.sucursalId, desde),
     await repoCajas.canceladosDesde(tx, organizacionId, caja.sucursalId, desde),
   );
-  const { cuantas, importeCentavos, perdidaCentavos } = resumirCancelaciones(suyas);
+}
+
+async function cancelaciones(ctx: Contexto, caja: Caja) {
+  const { cuantas, importeCentavos, perdidaCentavos } = resumirCancelaciones(
+    await canceladosDelCorte(ctx, caja),
+  );
   return {
     cuantas,
     importeCentavos: aNumero(importeCentavos),
@@ -153,7 +203,13 @@ async function cierreEnPantalla(
     esperadoCentavos: aNumero(esperado),
     contadoCentavos: aNumero(cierre.contadoCentavos),
     diferenciaCentavos: aNumero(cierre.contadoCentavos - esperado),
-    fondoDeMananaCentavos: aNumero(cierre.contadoCentavos - cierre.retiradoCentavos),
+    motivo: cierre.motivo,
+    delEquipoCentavos: aNumero(cierre.seQuedaDelEquipoCentavos),
+    fondoDeMananaCentavos: aNumero(
+      cierre.contadoCentavos - cierre.retiradoCentavos - cierre.seQuedaDelEquipoCentavos,
+    ),
+    faltaParaElFondoCentavos:
+      cierre.faltaParaElFondoCentavos === null ? null : aNumero(cierre.faltaParaElFondoCentavos),
     retiradoCentavos: aNumero(cierre.retiradoCentavos),
     piezas: piezas.map((una) => ({
       denominacionCentavos: aNumero(una.denominacionCentavos),

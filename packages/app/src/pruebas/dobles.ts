@@ -28,6 +28,7 @@ export class BaseFalsa {
   /** Errores que lanzará cada transacción al empezar, en orden. */
   erroresAlEmpezar: Error[] = [];
   fallaElContador = false;
+  fallaLaAuditoria = false;
 
   readonly auditoria: FilaAuditoria[] = [];
   readonly preguntas: Pregunta[] = [];
@@ -83,6 +84,7 @@ export class BaseFalsa {
       this.reintentos.push(clave);
     },
     escribirAuditoria: async (tx, fila) => {
+      if (this.fallaLaAuditoria) throw new Error('sin base');
       if (tx === null) this.auditoria.push(fila);
       else this.#pendientes.push(() => this.auditoria.push(fila));
     },

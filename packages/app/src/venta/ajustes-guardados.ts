@@ -1,13 +1,20 @@
-import type { AjustesDeVenta, FormaDePago, PuestoConTope, TopeDeDescuento } from '@morphiqpos/contracts';
+import type {
+  AjustesDeVenta,
+  EligePropina,
+  FormaDePago,
+  PuestoConTope,
+  TopeDeDescuento,
+} from '@morphiqpos/contracts';
 import type { repoAjustes } from '@morphiqpos/data';
 import { z } from 'zod';
 
 /**
  * «Ventas y cobro» en el documento del negocio. El IVA, la propina y si hay descuentos usan las claves del
- * motor viejo; con qué se paga, si el mesero cobra y si se divide no existían allá, y él las conserva sin
- * entenderlas. Los topes tienen su tabla (`topes.ts`).
+ * motor viejo; con qué se paga, si el mesero cobra, cómo se divide y cuál propina sale puesta no existían allá,
+ * y él las conserva sin entenderlas. Los topes tienen su tabla (`topes.ts`).
  */
-export interface VentaGuardada extends Pick<AjustesDeVenta, 'formasDePago' | 'cobran' | 'dividir' | 'propina'> {
+export interface VentaGuardada
+  extends Pick<AjustesDeVenta, 'formasDePago' | 'cobran' | 'dividir' | 'alDividir' | 'propina'> {
   readonly descuentosActivos: boolean;
   /** Del motor viejo: quien no es de gerencia pide PIN para cualquier descuento, diga lo que diga su tope. */
   readonly siemprePin: boolean;
@@ -21,7 +28,8 @@ export const VENTA_DE_FABRICA: VentaGuardada = {
   formasDePago: FORMAS,
   cobran: 'piso',
   dividir: true,
-  propina: { activa: true, sugeridas: [10, 15, 20] },
+  alDividir: 'iguales',
+  propina: { activa: true, sugeridas: [10, 15, 20], puesta: 10, elige: 'cliente' },
   descuentosActivos: true,
   siemprePin: false,
 };
@@ -37,6 +45,11 @@ const guardado = z.object({
   propinas_activas: interruptor,
   /** Texto: «10,15,20». */
   propina_porcentajes_sugeridos: z.string().nullish().catch(null),
+  /** Cero: ninguna. */
+  propina_sale_puesta: z.number().nullish().catch(null),
+  portal_qr_permitir_propina_cliente: interruptor,
+  propina_la_elige_mesero: interruptor,
+  dividir_empieza_con: z.string().nullish().catch(null),
   descuentos_permitidos: interruptor,
   descuento_siempre_pide_pin: interruptor,
 });
@@ -47,29 +60,43 @@ export function ventaEn(valores: unknown): VentaGuardada {
   if (!leido.success) return VENTA_DE_FABRICA;
   const de = leido.data;
   const formasDePago = FORMAS.filter((forma) => de.formas_de_pago?.includes(forma));
-  const sugeridas = enOrden(
+  const escritas = enOrden(
     (de.propina_porcentajes_sugeridos ?? '')
       .split(',')
       .map((parte) => Number(parte.trim()))
       .filter((n) => Number.isInteger(n) && n > 0 && n <= 100)
       .slice(0, SUGERIDAS_MAXIMAS),
   );
+  const { propina } = VENTA_DE_FABRICA;
+  const sugeridas = escritas.length > 0 ? escritas : propina.sugeridas;
+  // El viejo cambia la lista sin saber cuál sale puesta: si la quitó, ninguna.
+  const puesta = de.propina_sale_puesta ?? propina.puesta;
   return {
     formasDePago: formasDePago.length > 0 ? formasDePago : FORMAS,
     cobran: de.mesero_cobra === false ? 'caja' : 'piso',
     dividir: de.dividir_cuenta !== false,
+    alDividir: de.dividir_empieza_con === 'platillos' ? 'platillos' : 'iguales',
     propina: {
       activa: de.propinas_activas !== false,
-      sugeridas: sugeridas.length > 0 ? sugeridas : VENTA_DE_FABRICA.propina.sugeridas,
+      sugeridas,
+      puesta: puesta !== null && sugeridas.includes(puesta) ? puesta : null,
+      elige: quienElige(de.propina_la_elige_mesero === true, de.portal_qr_permitir_propina_cliente !== false),
     },
     descuentosActivos: de.descuentos_permitidos !== false,
     siemprePin: de.descuento_siempre_pide_pin === true,
   };
 }
 
+/** Las casillas del viejo. Allá se puede apagar a la caja; aquí siempre puede. */
+function quienElige(mesero: boolean, cliente: boolean): EligePropina {
+  if (mesero) return 'todos';
+  return cliente ? 'cliente' : 'caja';
+}
+
 type Parte<T> = { readonly [K in keyof T]?: T[K] | undefined };
 
-export interface CambioDeVenta extends Parte<Pick<AjustesDeVenta, 'iva' | 'formasDePago' | 'cobran' | 'dividir'>> {
+export interface CambioDeVenta
+  extends Parte<Pick<AjustesDeVenta, 'iva' | 'formasDePago' | 'cobran' | 'dividir' | 'alDividir'>> {
   readonly propina?: Parte<AjustesDeVenta['propina']> | undefined;
   readonly descuentos?:
     | {
@@ -79,9 +106,20 @@ export interface CambioDeVenta extends Parte<Pick<AjustesDeVenta, 'iva' | 'forma
     | undefined;
 }
 
+/**
+ * Al cambiar las que se ofrecen se guarda también cuál sale puesta: la misma si sigue ahí, o ninguna. Si no, al
+ * volver a ofrecerla saldría puesta sola.
+ */
+export function conLaPuesta(cambio: CambioDeVenta, antes: AjustesDeVenta['propina']): CambioDeVenta {
+  const sugeridas = cambio.propina?.sugeridas;
+  if (sugeridas === undefined || cambio.propina?.puesta !== undefined) return cambio;
+  const sigue = antes.puesta !== null && sugeridas.includes(antes.puesta);
+  return { ...cambio, propina: { ...cambio.propina, puesta: sigue ? antes.puesta : null } };
+}
+
 /** Cómo queda escrito en el documento, sólo lo que cambia. */
 export function comoSeGuardan(cambio: CambioDeVenta): Record<string, repoAjustes.Ajuste> {
-  const { iva, formasDePago, cobran, dividir, propina, descuentos } = cambio;
+  const { iva, formasDePago, cobran, dividir, alDividir, propina, descuentos } = cambio;
   return {
     ...(iva !== undefined && {
       // Sin IVA no hay nada que sumar aparte.
@@ -90,9 +128,16 @@ export function comoSeGuardan(cambio: CambioDeVenta): Record<string, repoAjustes
     ...(formasDePago !== undefined && { formas_de_pago: FORMAS.filter((f) => formasDePago.includes(f)) }),
     ...(cobran !== undefined && { mesero_cobra: cobran === 'piso' }),
     ...(dividir !== undefined && { dividir_cuenta: dividir }),
+    ...(alDividir !== undefined && { dividir_empieza_con: alDividir }),
     ...(propina?.activa !== undefined && { propinas_activas: propina.activa }),
     ...(propina?.sugeridas !== undefined && {
       propina_porcentajes_sugeridos: enOrden(propina.sugeridas).join(','),
+    }),
+    ...(propina?.puesta !== undefined && { propina_sale_puesta: propina.puesta ?? 0 }),
+    ...(propina?.elige !== undefined && {
+      portal_qr_permitir_propina_cliente: propina.elige !== 'caja',
+      propina_la_elige_mesero: propina.elige === 'todos',
+      propina_la_elige_caja: true,
     }),
     ...(descuentos?.activos !== undefined && { descuentos_permitidos: descuentos.activos }),
     // Con topes puestos mandan ellos, aquí y en el viejo: sin esto, él pediría PIN siempre.

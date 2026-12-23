@@ -2,7 +2,10 @@ import { cerrarDb, obtenerDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { atender, regla } from '../pruebas/atender.ts';
+import { debeHaber } from '../pruebas/caja.ts';
 import { servicioDePrueba, type OtrasSenas, type Servicio } from '../pruebas/servicio.ts';
+import { fijarAjustesDeVenta } from '../venta/ajustes-de-venta.ts';
+import { cancelarCobro } from '../venta/cancelar-cobro.ts';
 import { cobrar } from '../venta/cobrar.ts';
 import { abrirCaja } from './abrir.ts';
 import { cerrarCaja } from './cerrar.ts';
@@ -32,9 +35,8 @@ afterAll(cerrarDb);
 const cajero = (senas: OtrasSenas = {}) => s.como('Cajero', { aparato: 'caja', ...senas });
 const PIDE_PIN = regla('PIN_DE_GERENCIA_REQUERIDO');
 const retiro = { tipo: 'retiro', montoCentavos: 500, motivo: 'A la caja fuerte' } as const;
-const conteo = { contadoCentavos: 10_000, fondoDeMananaCentavos: 0 };
-const enCajon = async (cajaId: string) =>
-  (await s.como('Dueña').hace(verCaja, { cajaId })).caja?.corte.esperadoCentavos;
+const conteo = { contadoCentavos: 10_000, fondoDeMananaCentavos: 0, motivo: 'No se sabe' };
+const enCajon = (cajaId: string) => debeHaber(s, cajaId);
 const quienAutorizo = async (accion: string, cajaId: string) =>
   (
     await obtenerDb()
@@ -116,9 +118,51 @@ describe('cobrar', () => {
     expect(await enCajon(suya)).toBe(10_000 + 2 * 9_633);
   });
 
-  it('sin caja propia cobra en la única de hoy, la nombre o no; elegir entre varias lleva PIN', async () => {
+  it('desde un aparato sin caja, con dos abiertas elige en cuál, sin PIN y a su nombre', async () => {
+    for (const [quien, mesa] of [['Mesera', 1], ['Cajero', 3]] as const) {
+      const enElPiso = s.como(quien);
+      const sinDecir = await cobro(mesa);
+      expect(await enElPiso.intenta(cobrar, sinDecir)).toMatchObject(regla('CAJA_SIN_ELEGIR'));
+      await enElPiso.hace(cobrar, { ...sinDecir, cajaId: ajena });
+      const enLaOtra = await cobro(mesa + 1, suya);
+      await enElPiso.hace(cobrar, enLaOtra);
+      const pagos = await obtenerDb()
+        .selectFrom('pagos')
+        .select(['sesion_caja_id as caja', 'empleado_cobra_id as cobra'])
+        .where('orden_id', 'in', [sinDecir.cuentaId, enLaOtra.cuentaId])
+        .execute();
+      expect(new Set(pagos.map(({ caja }) => caja))).toEqual(new Set([suya, ajena]));
+      expect(pagos.map(({ cobra }) => cobra)).toEqual([s.empleo(quien), s.empleo(quien)]);
+    }
+    expect([await enCajon(suya), await enCajon(ajena)]).toEqual([29_266, 29_266]);
+  });
+
+  it('elegir en cuál cobra no le deja sacar dinero de ninguna', async () => {
     const enElPiso = s.como('Cajero');
-    expect(await enElPiso.intenta(cobrar, await cobro(1, ajena))).toMatchObject(PIDE_PIN);
+    const { cuentaId, ...lo } = await cobro(1, ajena);
+    await enElPiso.hace(cobrar, { cuentaId, ...lo });
+    for (const cajaId of [suya, ajena]) {
+      expect(await enElPiso.intenta(moverCaja, { ...retiro, cajaId })).toMatchObject(PIDE_PIN);
+      expect(await enElPiso.intenta(cerrarCaja, { ...conteo, cajaId })).toMatchObject(PIDE_PIN);
+      expect(
+        await enElPiso.intenta(cancelarCobro, { cuentaId, cajaId, motivo: 'Se cobró mal' }),
+      ).toMatchObject(PIDE_PIN);
+    }
+    expect(await s.como('Mesera').intenta(moverCaja, { ...retiro, cajaId: ajena })).toMatchObject({
+      error: { codigo: 'SIN_PERMISO' },
+    });
+  });
+
+  it('si el negocio no deja cobrar al mesero, tampoco eligiendo caja', async () => {
+    await s.como('Dueña', { autoriza: 'Dueña' }).hace(fijarAjustesDeVenta, { cobran: 'caja' });
+    expect(await s.como('Mesera').intenta(cobrar, await cobro(1, ajena))).toMatchObject({
+      error: { codigo: 'SIN_PERMISO' },
+    });
+    await s.como('Cajero').hace(cobrar, await cobro(2, ajena));
+  });
+
+  it('sin caja propia cobra en la única de hoy, la nombre o no', async () => {
+    const enElPiso = s.como('Cajero');
     await s.como('Gerente').hace(cerrarCaja, { ...conteo, cajaId: ajena });
     await enElPiso.hace(cobrar, await cobro(2));
     await enElPiso.hace(cobrar, await cobro(3, suya));

@@ -1,6 +1,7 @@
 export {
   aQuienAvisar,
   cuentaAbierta,
+  cuentaPorCobrar,
   permisoParaCambiar,
   porMandar,
   type CambioALaOrden,

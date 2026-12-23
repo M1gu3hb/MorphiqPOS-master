@@ -3,8 +3,9 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { cancelarRenglon } from '../orden/cancelar.ts';
 import { guardarRenglones } from '../orden/guardar.ts';
-import { atender } from '../pruebas/atender.ts';
+import { atender, regla } from '../pruebas/atender.ts';
 import { servicioDePrueba, type OtrasSenas, type Servicio } from '../pruebas/servicio.ts';
+import { fijarAjustesDeVenta } from './ajustes-de-venta.ts';
 import { ponerCortesia } from './cortesia.ts';
 import { descontar } from './descuento.ts';
 import { verCuenta } from './ver-cuenta.ts';
@@ -34,6 +35,27 @@ const agregarTacos = (cuentaId: string, cantidad: number, senas: OtrasSenas = {}
     cuentaId,
     agregar: [{ productoId: s.platillo('Tacos'), cantidad }],
   });
+const pedirAgua = (cuentaId: string) =>
+  mesera().hace(guardarRenglones, { cuentaId, agregar: [{ productoId: s.platillo('Agua'), cantidad: 1 }] });
+const alMeseroLeDejan = (puntosBase: number) =>
+  s.como('Dueña').hace(fijarAjustesDeVenta, {
+    descuentos: { topes: { mesero: { puntosBase, centavos: 5_000 } } },
+  });
+/** Como quedó el que se puso antes de que se anotara. */
+const sinSuTope = (cuentaId: string) =>
+  obtenerDb()
+    .updateTable('ordenes')
+    .set({ descuento_tope_bp: null, descuento_tope_centavos: null })
+    .where('id', '=', cuentaId)
+    .execute();
+const topeAnotado = async (cuentaId: string) => {
+  const fila = await obtenerDb()
+    .selectFrom('ordenes')
+    .select(['descuento_tope_bp', 'descuento_tope_centavos'])
+    .where('id', '=', cuentaId)
+    .executeTakeFirstOrThrow();
+  return [fila.descuento_tope_bp, fila.descuento_tope_centavos];
+};
 const auditado = async (cuentaId: string) =>
   (
     await obtenerDb()
@@ -119,21 +141,22 @@ describe('un descuento en porcentaje cuando la cuenta crece', () => {
     expect(await agregarTacos(cuentaId, 9)).toMatchObject({ descuentoTopadoCentavos: 5_000 });
   });
 
-  it('si a una ya recortada le bajan el tope, se vuelve a decir; si se lo suben, no', async () => {
+  it('una ya recortada se queda en el tope con que se dio, lo bajen o lo suban', async () => {
     const { id: cuentaId } = await atender(s, 1, [['Tacos']]);
     await mesera().hace(descontar, { cuentaId, descuento: DIEZ });
     await agregarTacos(cuentaId, 9);
-    const con = async (tope_bp: number, tope_centavos: bigint) => {
+    for (const [tope_bp, tope_centavos] of [[1_000, 3_000n], [1_000, 9_000n], [100, 90_000n], [0, 0n]] as const) {
       await tope('mesero', tope_bp, tope_centavos);
-      const { cuenta, descuentoTopadoCentavos } = await agregarTacos(cuentaId, 1);
-      return [cuenta.descuento?.montoCentavos, descuentoTopadoCentavos];
-    };
-    expect(await con(1_000, 3_000n)).toEqual([3_000, 3_000]);
-    expect(await con(1_000, 3_000n)).toEqual([3_000, null]);
-    expect(await con(1_000, 4_000n)).toEqual([4_000, null]);
-    // Con un tope en porcentaje, lo recortado sigue creciendo con la cuenta: tampoco es noticia.
-    expect(await con(100, 90_000n)).toEqual([2_408, 2_408]);
-    expect(await con(100, 90_000n)).toEqual([2_580, null]);
+      expect(await agregarTacos(cuentaId, 1)).toMatchObject({
+        descuentoTopadoCentavos: null,
+        descuentoQuitado: null,
+        cuenta: { descuento: { montoCentavos: 5_000 } },
+      });
+    }
+    // El que se da de nuevo ya va con el de hoy.
+    expect(await mesera().intenta(descontar, { cuentaId, descuento: DIEZ })).toMatchObject(
+      regla('PIN_DE_GERENCIA_REQUERIDO'),
+    );
   });
 
   it('el de monto y el que se da completo nunca salen como topados', async () => {
@@ -174,25 +197,94 @@ describe('un descuento en porcentaje cuando la cuenta crece', () => {
     });
   });
 
-  it('si el negocio le bajó el tope, no sigue creciendo con el de antes', async () => {
-    const { id: cuentaId } = await atender(s, 1, [['Tacos']]);
+  it('el negocio baja el tope a 5 %: la cuenta abierta sigue con su 10 %', async () => {
+    const { id: cuentaId } = await atender(s, 1, [['Tacos', 2]]);
     await mesera().hace(descontar, { cuentaId, descuento: DIEZ });
-    await tope('mesero', 500, 5_000n);
-    expect(await agregarTacos(cuentaId, 1)).toMatchObject({
-      descuentoTopadoCentavos: 1_720,
-      cuenta: { descuento: { montoCentavos: 1_720 } },
+    await alMeseroLeDejan(500);
+    expect(await pedirAgua(cuentaId)).toMatchObject({
+      descuentoQuitado: null,
+      descuentoTopadoCentavos: null,
+      cuenta: { totalCentavos: 36_271, descuento: { montoCentavos: 4_030 } },
     });
   });
 
-  it('si ya no puede dar nada, se quita y se dice', async () => {
+  it('el que ya estaba puesto y no traía su tope se queda con el que valía', async () => {
+    const puesto = async (mesa: number, descuento: object, senas: OtrasSenas = {}) => {
+      const { id: cuentaId } = await atender(s, mesa, [['Tacos', 2]]);
+      await mesera(senas).hace(descontar, { cuentaId, descuento: { ...DIEZ, ...descuento } });
+      await sinSuTope(cuentaId);
+      return cuentaId;
+    };
+    const suyo = await puesto(1, {});
+    const deGerencia = await puesto(2, { valor: 3_000 }, { autoriza: 'Gerente' });
+    const enMonto = await puesto(3, { tipo: 'monto', valor: 3_000 });
+    const { id: sinDescuento } = await atender(s, 4, [['Tacos']]);
+    await alMeseroLeDejan(500);
+    expect(await topeAnotado(suyo)).toEqual([1_000, 5_000n]);
+    expect(await topeAnotado(deGerencia)).toEqual([10_000, null]);
+    expect(await topeAnotado(enMonto)).toEqual([1_000, 5_000n]);
+    expect(await topeAnotado(sinDescuento)).toEqual([null, null]);
+    // Otro cambio después no vuelve a anotarle nada.
+    await alMeseroLeDejan(0);
+    expect(await topeAnotado(suyo)).toEqual([1_000, 5_000n]);
+    expect((await pedirAgua(suyo)).cuenta.totalCentavos).toBe(36_271);
+    expect((await pedirAgua(deGerencia)).cuenta.descuento).toMatchObject({ montoCentavos: 12_090 });
+    expect((await pedirAgua(enMonto)).cuenta.descuento).toMatchObject({ montoCentavos: 3_000 });
+  });
+
+  it('lo cobrado y lo de otro negocio no se tocan', async () => {
+    const con = async () => {
+      const { id: cuentaId } = await atender(s, 1, [['Tacos']]);
+      await mesera().hace(descontar, { cuentaId, descuento: DIEZ });
+      await sinSuTope(cuentaId);
+      return cuentaId;
+    };
+    const cobrada = await con();
+    await obtenerDb()
+      .updateTable('ordenes')
+      .set({ estado: 'pagada', folio: 1n, cerrada_en: new Date() })
+      .where('id', '=', cobrada)
+      .execute();
+    const deEste = s;
+    s = await servicioDePrueba();
+    const ajena = await con();
+    s = deEste;
+    await alMeseroLeDejan(500);
+    for (const cuentaId of [cobrada, ajena]) expect(await topeAnotado(cuentaId)).toEqual([null, null]);
+  });
+
+  it('el de monto tampoco cambia, y nunca pasa de lo que se debe', async () => {
+    const { id: cuentaId, renglones } = await atender(s, 1, [['Tacos', 2], ['Agua']]);
+    await mesera().hace(descontar, { cuentaId, descuento: { ...DIEZ, tipo: 'monto', valor: 3_000 } });
+    await alMeseroLeDejan(500);
+    expect((await pedirAgua(cuentaId)).cuenta).toMatchObject({
+      totalCentavos: 2 * TACOS + 2 * 5_899 - 3_000,
+      descuento: { montoCentavos: 3_000 },
+    });
+    // Se cancelan los tacos: $30 ya serían más del 10 % de lo que queda.
+    expect(
+      await mesera({ autoriza: 'Gerente' }).hace(cancelarRenglon, {
+        cuentaId,
+        lineaId: renglones[0]?.id ?? '',
+        piezas: 2,
+        motivo: 'Se arrepintió',
+      }),
+    ).toMatchObject({
+      descuentoQuitado: 'ya_no_cabe_en_el_tope',
+      cuenta: { totalCentavos: 2 * 5_899, descuento: null },
+    });
+  });
+
+  it('al quitarlo se va también su tope', async () => {
     const { id: cuentaId } = await atender(s, 1, [['Tacos']]);
     await mesera().hace(descontar, { cuentaId, descuento: DIEZ });
-    await tope('mesero', 0, 0n);
-    expect(await agregarTacos(cuentaId, 1)).toMatchObject({
-      descuentoQuitado: 'ya_no_cabe_en_el_tope',
-      descuentoTopadoCentavos: null,
-      cuenta: { totalCentavos: 2 * TACOS, descuento: null },
-    });
+    expect(await topeAnotado(cuentaId)).toEqual([1_000, 5_000n]);
+    // Más de lo que ella puede: el tope es el de quien puso su PIN.
+    const treinta = { ...DIEZ, valor: 3_000 };
+    await mesera({ autoriza: 'Gerente' }).hace(descontar, { cuentaId, descuento: treinta });
+    expect(await topeAnotado(cuentaId)).toEqual([10_000, null]);
+    await mesera().hace(descontar, { cuentaId, descuento: null });
+    expect(await topeAnotado(cuentaId)).toEqual([null, null]);
   });
 
   it('si quien lo puso ya no trabaja aquí, se quita y se dice', async () => {

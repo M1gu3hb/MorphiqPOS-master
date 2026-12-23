@@ -12,16 +12,19 @@ export type Ajuste =
 
 /**
  * Cambia unos ajustes del negocio y deja los demás como estaban, también los que sólo entiende el motor
- * viejo. Nulo: lo quita.
+ * viejo. Nulo: lo quita, salvo en los de `nuloSeGuarda`, donde nulo es una respuesta y no la falta de una.
  */
 export async function guardarAjustes(
   tx: Transaccion,
   organizacionId: string,
   cambios: Readonly<Record<string, Ajuste | null>>,
+  nuloSeGuarda: readonly string[] = [],
 ): Promise<void> {
   const claves = Object.keys(cambios);
   const nuevos = JSON.stringify(
-    Object.fromEntries(Object.entries(cambios).filter(([, valor]) => valor !== null)),
+    Object.fromEntries(
+      Object.entries(cambios).filter(([clave, valor]) => valor !== null || nuloSeGuarda.includes(clave)),
+    ),
   );
   await sql`
     insert into configuracion as cf (organizacion_id, valores)

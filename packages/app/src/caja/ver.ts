@@ -25,12 +25,13 @@ export async function cajasEnPantalla(ctx: Contexto, cajaId?: string): Promise<C
   const fondoFijoCentavos = ajustes.fondoFijo === null ? null : aNumero(ajustes.fondoFijo);
   const abiertas = await repoCajas.cajasAbiertas(tx, organizacionId, sucursalId);
   const libres = (await repoCajas.cajasLibres(tx, organizacionId, sucursalId)).map(
-    ({ lugar, nombre, color, dejadoCentavos, fondoFijoCentavos: suyo }) => ({
+    ({ lugar, nombre, color, dejadoCentavos, delEquipoCentavos, fondoFijoCentavos: suyo }) => ({
       lugar,
       nombre,
       color: colorDeCaja(color),
       abreConCentavos: suyo === null ? fondoFijoCentavos : aNumero(suyo),
       dejadoCentavos: veImportes && dejadoCentavos !== null ? aNumero(dejadoCentavos) : null,
+      delEquipoCentavos: veImportes ? aNumero(delEquipoCentavos) : null,
     }),
   );
   const lista = abiertas.map((caja) => ({
@@ -76,8 +77,11 @@ export async function cajasEnPantalla(ctx: Contexto, cajaId?: string): Promise<C
             folio: folioVisible(ultimo.serie, ultimo.folio, ajustes.prefijo),
             cerradaEn: ultimo.cierre.cerradaEn.toISOString(),
             dejadoCentavos: aNumero(
-              ultimo.cierre.contadoCentavos - ultimo.cierre.retiradoCentavos,
+              ultimo.cierre.contadoCentavos -
+                ultimo.cierre.retiradoCentavos -
+                ultimo.cierre.seQuedaDelEquipoCentavos,
             ),
+            delEquipoCentavos: aNumero(ultimo.cierre.seQuedaDelEquipoCentavos),
           },
   };
 }

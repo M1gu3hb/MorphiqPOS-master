@@ -51,6 +51,14 @@ export interface ContextoComando<TX> {
   }): void;
 }
 
+/** Algo que ya pasó afuera y que deshacer la transacción no deshace: la terminal ya cobró. */
+export interface YaPaso {
+  readonly entidadId: string;
+  readonly payload: Readonly<Record<string, unknown>>;
+  /** Se agrega al motivo del rechazo, si de verdad se pudo anotar. */
+  readonly aviso: string;
+}
+
 export interface DefinicionComando<TX, E extends ZodType, S> {
   /** `venta.cobrar`: va al permiso, a la auditoría y a la clave de no repetir. */
   readonly nombre: string;
@@ -69,6 +77,8 @@ export interface DefinicionComando<TX, E extends ZodType, S> {
   /** Qué campos son ids de algo de una sucursal (ver `sucursal/frontera.ts`). */
   readonly sucursal?: FronteraDelComando;
   readonly entrada: E;
+  /** Si la acción se rechaza, esto se anota en la auditoría con su clave. Nulo: no pasó nada. */
+  readonly yaPaso?: (entrada: E['_output']) => YaPaso | null;
   readonly ejecutar: (ctx: ContextoComando<TX>, entrada: E['_output']) => Promise<S>;
 }
 

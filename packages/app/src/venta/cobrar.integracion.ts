@@ -33,7 +33,7 @@ const mesa = async (numero: number) =>
   (await s.como('Mesera').hace(verSalon, {})).mesas.find((una) => una.numero === numero,
   );
 const enCajon = async () =>
-  (await cajero().hace(verCaja, {})).caja?.corte.esperadoCentavos;
+  (await cajero().hace(verCaja, {})).caja?.corte?.esperadoCentavos;
 const pagosDe = (cuentaId: string) =>
   obtenerDb().selectFrom('pagos').selectAll().where('orden_id', '=', cuentaId).execute();
 
@@ -241,6 +241,8 @@ describe('cobrar', () => {
       .select('payload')
       .where('entidad_id', '=', cuentaId)
       .where('accion', '=', 'cuenta.cobrar')
+      // El primero es el rechazo de arriba, con lo que ya había cobrado la terminal.
+      .orderBy('id', 'desc')
       .executeTakeFirstOrThrow();
     expect(payload).toMatchObject({ empleoId: s.empleo('Otro mesero'), cajaId });
   });
@@ -429,15 +431,6 @@ describe('dividir', () => {
       datos: { terminada: false, cuenta: { estado: 'parcialmente_pagada', mesas: [1] } },
     });
     expect(await pagar(cuentaId, 2, dos)).toMatchObject(regla('PARTE_NO_DISPONIBLE'));
-    expect(await s.como('Mesera').intenta(dividirCuenta, { cuentaId, personas: 2 })).toMatchObject(
-      regla('ORDEN_NO_EDITABLE'),
-    );
-    expect(
-      await s.como('Mesera').intenta(guardarRenglones, {
-        cuentaId,
-        agregar: [{ productoId: s.platillo('Agua'), cantidad: 1 }],
-      }),
-    ).toMatchObject(regla('ORDEN_NO_EDITABLE'));
     const [a, b] = await Promise.all([pagar(cuentaId, 1, uno), pagar(cuentaId, 3, tres)]);
     expect([a, b].map((r) => r.ok && r.datos.terminada).sort()).toEqual([false, true]);
     const cuenta = await cajero().hace(verCuenta, { cuentaId });

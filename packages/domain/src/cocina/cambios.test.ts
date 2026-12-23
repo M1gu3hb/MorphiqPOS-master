@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { aQuienAvisar, cuentaAbierta, permisoParaCambiar, porMandar, type CambioALaOrden } from './index.ts';
+import {
+  aQuienAvisar,
+  cuentaAbierta,
+  cuentaPorCobrar,
+  permisoParaCambiar,
+  porMandar,
+  type CambioALaOrden,
+} from './index.ts';
 
 const yaNo = expect.objectContaining({ name: 'ErrorDominio', codigo: 'ORDEN_NO_EDITABLE' }) as Error;
 const nuevo = { estadoDeLaCuenta: 'confirmada', enviado: false, esCortesia: false };
@@ -35,15 +42,25 @@ describe('hasta cuándo se cambia la orden', () => {
     expect(permisoParaCambiar('cocina', 'agregar', nuevo)).toBe('no');
   });
 
-  it.each(['pagada', 'parcialmente_pagada', 'dividida', 'cancelada', 'reembolsada', 'absorbida', 'algo_nuevo'])(
+  it.each(['pagada', 'dividida', 'cancelada', 'reembolsada', 'absorbida', 'algo_nuevo'])(
     'con la cuenta %s no se cambia nada',
     (estadoDeLaCuenta) => {
-      expect(cuentaAbierta(estadoDeLaCuenta)).toBe(false);
+      expect(cuentaPorCobrar(estadoDeLaCuenta)).toBe(false);
       for (const cambio of TODOS) {
         expect(() => permisoParaCambiar('dueno', cambio, { ...enviado, estadoDeLaCuenta })).toThrow(yaNo);
       }
     },
   );
+
+  it('a medio pagar todavía se le cambia: uno paga y se va, los demás piden otra ronda', () => {
+    const estadoDeLaCuenta = 'parcialmente_pagada';
+    expect([cuentaAbierta(estadoDeLaCuenta), cuentaPorCobrar(estadoDeLaCuenta)]).toEqual([false, true]);
+    expect(permisoParaCambiar('mesero', 'agregar', { ...nuevo, estadoDeLaCuenta })).toBe('libre');
+    // Con los mismos permisos que una abierta.
+    expect(permisoParaCambiar('mesero', 'cancelar', { ...enviado, estadoDeLaCuenta })).toBe(
+      permisoParaCambiar('mesero', 'cancelar', enviado),
+    );
+  });
 
   it('con la cuenta ya pedida todavía se puede pedir otra cosa', () => {
     expect(permisoParaCambiar('mesero', 'agregar', { ...nuevo, estadoDeLaCuenta: 'cuenta_solicitada' })).toBe('libre');

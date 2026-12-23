@@ -1456,6 +1456,8 @@ export interface Ordenes {
   iva_bp: number | null;
   iva_incluido: boolean | null;
   prometida_para: Date | null;
+  descuento_tope_bp: number | null;
+  descuento_tope_centavos: bigint | null;
 }
 
 export interface OrganizacionModulos {
@@ -1498,6 +1500,8 @@ export interface Pagos {
   parte: number | null;
   propina_entregada_en: Date | null;
   empleado_cobra_id: string | null;
+  empleado_atiende_id: string | null;
+  propina_cocina_pct: number | null;
 }
 
 export interface PagosAProveedor {
@@ -1807,6 +1811,7 @@ export interface PropinasEntregadas {
   movimiento_id: string | null;
   monto_centavos: bigint;
   creada_en: Generated<Date>;
+  para: string | null;
 }
 
 export interface Proveedores {
@@ -2091,6 +2096,12 @@ export interface SesionesCaja {
   dia_de_trabajo: string | null;
   viene_de_id: string | null;
   nombre_de_caja: string | null;
+  primer_conteo_centavos: bigint | null;
+  primer_conteo_esperado_centavos: bigint | null;
+  primer_conteo_en: Date | null;
+  fondo_del_equipo_centavos: bigint | null;
+  del_equipo_centavos: bigint | null;
+  falta_para_el_fondo_centavos: bigint | null;
 }
 
 export interface SesionesPaquete {

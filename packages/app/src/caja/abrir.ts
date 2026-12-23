@@ -86,6 +86,7 @@ export const abrirCaja = definirComando({
       abiertas.some(
         (caja) => caja.terminalId === terminalId && !esperaSuCorte(caja, ahora, ajustes),
       ),
+      suya?.delEquipoCentavos,
     );
     if (suya === undefined) {
       throw new ErrorDominio(
@@ -101,8 +102,10 @@ export const abrirCaja = definirComando({
         lugar: suya.lugar,
         empleadoId: empleoId,
         serie: SERIE_DE_CORTES,
-        fondoCentavos: apertura.fondoCentavos,
-        esperadoCentavos: apertura.esperadoCentavos ?? apertura.fondoCentavos,
+        fondoCentavos: apertura.enCajonCentavos,
+        esperadoCentavos:
+          (apertura.esperadoCentavos ?? apertura.fondoCentavos) + apertura.delEquipoCentavos,
+        delEquipoCentavos: apertura.delEquipoCentavos,
         dia: ajustes.hoy,
         ahora,
       }),
@@ -110,6 +113,7 @@ export const abrirCaja = definirComando({
     const abierta = {
       cajaId,
       fondoCentavos: aNumero(apertura.fondoCentavos),
+      delEquipoCentavos: aNumero(apertura.delEquipoCentavos),
       esperadoCentavos:
         apertura.esperadoCentavos === null ? null : aNumero(apertura.esperadoCentavos),
       diferenciaCentavos: aNumero(apertura.diferenciaCentavos),

@@ -2,6 +2,10 @@ import { cerrarDb, obtenerDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { abrirCaja } from '../caja/abrir.ts';
+import { abrirMesa } from '../mesas/abrir.ts';
+import { unirMesas } from '../mesas/unir.ts';
+import { guardarRenglones } from '../orden/guardar.ts';
+import { abrirParaLlevar } from '../para-llevar/tomar.ts';
 import { atender, regla } from '../pruebas/atender.ts';
 import { servicioDePrueba, type OtrasSenas, type Quien, type Servicio } from '../pruebas/servicio.ts';
 import { fijarAjustesDeVenta, verAjustesDeVenta } from './ajustes-de-venta.ts';
@@ -47,7 +51,9 @@ const DE_FABRICA = {
   formasDePago: ['efectivo', 'tarjeta', 'transferencia'],
   cobran: 'piso',
   dividir: true,
-  propina: { activa: true, sugeridas: [10, 15, 20] },
+  alDividir: 'iguales',
+  propina: { activa: true, sugeridas: [10, 15, 20], puesta: 10, elige: 'cliente' },
+  cuentasAbiertas: 0,
   descuentos: {
     activos: true,
     topes: {
@@ -73,7 +79,8 @@ describe('guardar los ajustes de venta', () => {
       ...DE_FABRICA,
       cobran: 'caja',
       formasDePago: ['efectivo', 'tarjeta'],
-      propina: { activa: true, sugeridas: [12, 18] },
+      // Quitaron la que salía puesta: queda ninguna, y así se guarda.
+      propina: { ...DE_FABRICA.propina, sugeridas: [12, 18], puesta: null },
     });
     expect(await valores()).toMatchObject({ mensaje_ticket: 'Gracias', cajero_paga_del_cajon: true });
   });
@@ -96,7 +103,7 @@ describe('guardar los ajustes de venta', () => {
     const { antes, despues, autorizaId } = payload as Record<string, unknown>;
     expect({ antes, despues, autorizaId }).toEqual({
       antes: { dividir: true, propina: DE_FABRICA.propina },
-      despues: { dividir: false, propina: { activa: false, sugeridas: [10, 15, 20] } },
+      despues: { dividir: false, propina: { ...DE_FABRICA.propina, activa: false } },
       autorizaId: null,
     });
   });
@@ -111,6 +118,11 @@ describe('guardar los ajustes de venta', () => {
       { formasDePago: ['vales'] },
       { formasDePago: ['efectivo', 'efectivo'] },
       { cobran: 'todos' },
+      { alDividir: 'mitades' },
+      { propina: { puesta: 0 } },
+      { propina: { puesta: 10.5 } },
+      { propina: { elige: 'mesero' } },
+      { cuentasAbiertas: 3 },
       { propina: {} },
       { propina: { sugeridas: [] } },
       { propina: { sugeridas: [0] } },
@@ -144,6 +156,103 @@ describe('guardar los ajustes de venta', () => {
     await fijar({ iva: { puntosBase: 0, incluido: false } }, { autoriza: 'Dueña' });
     expect((await ajustes()).iva).toEqual({ puntosBase: 0, incluido: true });
     expect(await atender(s, 2, [['Sopa']])).toMatchObject({ totalCentavos: 9_633, impuestosCentavos: 0 });
+  });
+});
+
+describe('la propina que ya sale puesta', () => {
+  const propina = async () => (await ajustes()).propina;
+
+  it('es una de las que se ofrecen, o ninguna', async () => {
+    expect(await fijar({ propina: { puesta: 15 } })).toMatchObject({ datos: { propina: { puesta: 15 } } });
+    const no = regla('CONFIGURACION_INVALIDA');
+    expect(await fijar({ propina: { puesta: 12 } })).toMatchObject(no);
+    expect(await fijar({ propina: { puesta: 15, sugeridas: [10, 20] } })).toMatchObject(no);
+    expect(await propina()).toMatchObject({ puesta: 15, sugeridas: [10, 15, 20] });
+    expect(await fijar({ propina: { puesta: 12, sugeridas: [12, 20] } })).toMatchObject({ ok: true });
+    expect(await fijar({ propina: { puesta: null } })).toMatchObject({ ok: true });
+    expect(await propina()).toMatchObject({ puesta: null, sugeridas: [12, 20] });
+  });
+
+  it('al cambiar las que se ofrecen se queda si sigue ahí; si no, ninguna, y no regresa sola', async () => {
+    await fijar({ propina: { sugeridas: [5, 10] } });
+    expect((await propina()).puesta).toBe(10);
+    await fijar({ propina: { sugeridas: [5, 15] } });
+    expect((await propina()).puesta).toBeNull();
+    await fijar({ propina: { sugeridas: [5, 10, 15] } });
+    expect((await propina()).puesta).toBeNull();
+  });
+
+  it('la que no estaba puesta porque el viejo no la ofrecía, tampoco aparece sola', async () => {
+    await ponerValores({ propina_porcentajes_sugeridos: '5,15' });
+    await fijar({ propina: { sugeridas: [5, 10, 15] } });
+    expect((await propina()).puesta).toBeNull();
+  });
+
+  it('quién la elige y con qué se empieza a dividir se guardan sin mover lo demás', async () => {
+    expect(await fijar({ propina: { elige: 'todos' }, alDividir: 'platillos' })).toMatchObject({ ok: true });
+    expect(await ajustes()).toEqual({
+      ...DE_FABRICA,
+      alDividir: 'platillos',
+      propina: { ...DE_FABRICA.propina, elige: 'todos' },
+    });
+    expect(await valores()).toEqual({
+      dividir_empieza_con: 'platillos',
+      portal_qr_permitir_propina_cliente: true,
+      propina_la_elige_mesero: true,
+      propina_la_elige_caja: true,
+    });
+  });
+});
+
+describe('cuántas cuentas hay abiertas', () => {
+  const cuantas = async () => (await ajustes()).cuentasAbiertas;
+
+  it('las que tienen algo pedido sin cobrar, también a medio cobro; una mesa sentada no', async () => {
+    expect(await cuantas()).toBe(0);
+    await s.como('Mesera').hace(abrirMesa, { mesaId: s.mesa(1), personas: 2 });
+    expect(await cuantas()).toBe(0);
+    const { id: cuentaId } = await atender(s, 2, [['Sopa']]);
+    await atender(s, 3, [['Sopa']]);
+    expect(await cuantas()).toBe(2);
+    const enCaja = s.como('Cajero', { aparato: 'caja' });
+    await enCaja.hace(abrirCaja, { fondoCentavos: 0 });
+    const paga = async (parte: number, montoCentavos: number) =>
+      enCaja.hace(cobrar, {
+        cuentaId,
+        parte,
+        totalCentavos: montoCentavos,
+        pagos: [{ metodo: 'efectivo', montoCentavos }],
+      });
+    const { partes } = await s.como('Mesera').hace(dividirCuenta, { cuentaId, personas: 2 });
+    const [una, otra] = partes.map((parte) => parte.totalCentavos);
+    await paga(1, una ?? 0);
+    expect(await cuantas()).toBe(2);
+    await paga(2, otra ?? 0);
+    expect(await cuantas()).toBe(1);
+  });
+
+  it('dos mesas unidas son una cuenta, los pedidos para llevar cuentan, y son de todo el negocio', async () => {
+    await atender(s, 1, [['Sopa']]);
+    await s.como('Mesera').hace(unirMesas, { mesas: [s.mesa(1), s.mesa(2)] });
+    expect(await cuantas()).toBe(1);
+    const enCaja = s.como('Cajero', { aparato: 'caja' });
+    const { id: cuentaId } = await enCaja.hace(abrirParaLlevar, {});
+    expect(await cuantas()).toBe(1);
+    await enCaja.hace(guardarRenglones, {
+      cuentaId,
+      agregar: [{ productoId: s.platillo('Sopa'), cantidad: 1 }],
+    });
+    expect(await cuantas()).toBe(2);
+    // El ajuste es de todo el negocio, así que la otra sucursal también cuenta.
+    await obtenerDb()
+      .updateTable('ordenes')
+      .set({ sucursal_id: s.ajena.sucursalId })
+      .where('id', '=', cuentaId)
+      .execute();
+    expect(await cuantas()).toBe(2);
+    // De otro negocio, ninguna.
+    s = await servicioDePrueba();
+    expect(await cuantas()).toBe(0);
   });
 });
 
@@ -200,7 +309,7 @@ describe('la venta les hace caso', () => {
   it('una forma de pago apagada no se cobra, ni en una parte del pago', async () => {
     await fijar({ formasDePago: ['efectivo', 'transferencia'] });
     const { id } = await atender(s, 1, [['Sopa']]);
-    const no = sinPermiso('Este negocio no cobra con tarjeta.');
+    const no = sinPermiso('Este negocio no cobra con tarjeta. Lo que ya cobró la terminal quedó anotado.');
     expect(await cobra('Cajero', id, [pago('tarjeta', 9_633)])).toMatchObject(no);
     expect(await cobra('Cajero', id, [pago('efectivo', 5_000), pago('tarjeta', 4_633)])).toMatchObject(no);
     expect(await cobra('Cajero', id, [pago('efectivo', 5_000), pago('transferencia', 4_633)])).toMatchObject({

@@ -7,6 +7,27 @@ describe('las reglas de Cajas en el documento del negocio', () => {
     for (const nada of [{}, null, undefined, 'x', []]) expect(reglasEn(nada)).toEqual(REGLAS_DE_FABRICA);
   });
 
+  it('de fábrica: el retiro lleva PIN desde $500, y a proveedores les pagan la caja y el almacén', () => {
+    expect(REGLAS_DE_FABRICA).toMatchObject({ retiroCentavos: 500_00, pagan: 'ambos' });
+  });
+
+  it('a cocina no le toca nada hasta que la dueña lo decide', () => {
+    expect(reglasEn({}).cocina).toBe(0);
+    expect(reglasEn({ porcentaje_de_propina_para_cocina: 'treinta' }).cocina).toBe(0);
+  });
+
+  it('quien ya guardó lo suyo lo conserva, también si fue «nunca»', () => {
+    expect(reglasEn({ retiro_pin_arriba_de_centavos: null }).retiroCentavos).toBeNull();
+    expect(reglasEn({ retiro_pin_arriba_de_centavos: 1_000_00 }).retiroCentavos).toBe(1_000_00);
+    // Con uno de los dos escrito ya decidió: el otro es que no, como allá.
+    expect(reglasEn({ cajero_paga_del_cajon: false }).pagan).toBe('gerencia');
+    expect(reglasEn({ cajero_paga_del_cajon: true }).pagan).toBe('caja');
+    expect(reglasEn({ almacen_paga_del_cajon: false }).pagan).toBe('gerencia');
+    // Dañado también es algo escrito.
+    expect(reglasEn({ cajero_paga_del_cajon: 'sí' }).pagan).toBe('gerencia');
+    expect(comoSeGuardan({ retiroCentavos: null })).toEqual({ retiro_pin_arriba_de_centavos: null });
+  });
+
   it('lo que se guarda se lee igual, regla por regla', () => {
     const { retiroCentavos: _, comision: __, ...demas } = REGLAS_DE_FABRICA;
     const casos = [
@@ -17,6 +38,7 @@ describe('las reglas de Cajas en el documento del negocio', () => {
       ...[0, 350, 1_000, null].map((comision) => ({ comision })),
       ...(['ambos', 'papel', 'pdf'] as const).map((sale) => ({ sale })),
       ...[true, false].map((costos) => ({ costos })),
+      ...[true, false].map((aCiegas) => ({ aCiegas })),
     ];
     for (const caso of casos) {
       expect(reglasEn(comoSeGuardan(caso))).toMatchObject(caso);

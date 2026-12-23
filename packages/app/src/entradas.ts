@@ -22,3 +22,8 @@ export function aNumero(centavos: bigint): number {
   if (!Number.isSafeInteger(numero)) throw new Error('Un importe no cabe en un número entero.');
   return numero;
 }
+
+const PESOS = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
+
+/** Un importe dentro de un mensaje: «$1,234.50». */
+export const enPesos = (centavos: bigint): string => PESOS.format(aNumero(centavos) / 100);

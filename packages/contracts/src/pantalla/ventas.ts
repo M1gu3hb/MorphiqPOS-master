@@ -5,6 +5,12 @@ import type { FormaDePago } from './cuenta.ts';
 /** Los puestos a los que se les pone tope de descuento. La dueña no tiene. */
 export type PuestoConTope = 'mesero' | 'cajero' | 'gerente' | 'administrador';
 
+/** Quién elige la propina al cobrar. `cliente`: la caja y el cliente. `todos`: también el mesero. */
+export type EligePropina = 'cliente' | 'caja' | 'todos';
+
+/** Con qué se empieza al dividir una cuenta: partes iguales, o cada quien lo suyo. */
+export type AlDividir = 'iguales' | 'platillos';
+
 export interface TopeDeDescuento {
   /** En puntos base: 1000 es 10 %. Cero: siempre pide el PIN de alguien con más tope. */
   readonly puntosBase: number;
@@ -27,11 +33,18 @@ export interface AjustesDeVenta {
   readonly cobran: 'piso' | 'caja';
   /** Si una cuenta se puede dividir entre personas. */
   readonly dividir: boolean;
+  readonly alDividir: AlDividir;
   readonly propina: {
     readonly activa: boolean;
     /** Los porcentajes que se ofrecen, de menor a mayor: `[10, 15, 20]`. */
     readonly sugeridas: readonly number[];
+    /** La que ya sale puesta al cobrar, siempre una de las `sugeridas`. Nula: ninguna. */
+    readonly puesta: number | null;
+    /** Lo hace valer la pantalla: al cobrar llega cuánto se dejó, no quién lo escogió. */
+    readonly elige: EligePropina;
   };
+  /** Las que hoy tienen algo pedido sin cobrar, de todo el negocio. Dos mesas unidas son una. No se guarda. */
+  readonly cuentasAbiertas: number;
   readonly descuentos: {
     readonly activos: boolean;
     /** Hasta cuánto descuenta cada puesto sin pedir PIN. */

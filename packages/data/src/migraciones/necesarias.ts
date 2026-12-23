@@ -16,6 +16,10 @@ export const NECESARIAS = [
   { version: 506, tabla: 'ordenes', columna: 'iva_bp' },
   { version: 507, tabla: 'ordenes', columna: 'prometida_para' },
   { version: 508, tabla: 'pagos', columna: 'empleado_cobra_id' },
+  { version: 509, tabla: 'pagos', columna: 'empleado_atiende_id' },
+  { version: 510, tabla: 'sesiones_caja', columna: 'primer_conteo_centavos' },
+  { version: 511, tabla: 'sesiones_caja', columna: 'del_equipo_centavos' },
+  { version: 512, tabla: 'ordenes', columna: 'descuento_tope_bp' },
 ] as const;
 
 /** Los números de las que esta base no tiene, en orden. */

@@ -1,6 +1,6 @@
 import { CODIGOS_ERROR, ErrorDominio, type CuentaEnPantalla } from '@morphiqpos/contracts';
 import { repoCuentas, repoRenglones, repoSala } from '@morphiqpos/data';
-import { cuentaAbierta } from '@morphiqpos/domain/cocina';
+import { cuentaPorCobrar } from '@morphiqpos/domain/cocina';
 import { z } from 'zod';
 
 import { ponerAlDia } from '../cocina/al-dia.ts';
@@ -13,14 +13,19 @@ import { cuentaEnPantalla } from './ver-cuenta.ts';
 /**
  * Que la cuenta se pueda cobrar: con algo que cobrar y sin nada que se haya quedado sin mandar. Lo que
  * está en la cocina no estorba: eso se avisa en la pantalla.
+ *
+ * `esperaACocina`: lo de para llevar que se abona, y no sale hasta quedar pagado.
  */
-export function exigirCuentaCobrable(renglones: readonly repoRenglones.Renglon[]): void {
+export function exigirCuentaCobrable(
+  renglones: readonly repoRenglones.Renglon[],
+  esperaACocina = false,
+): void {
   const vivos = renglones.filter((renglon) => !renglon.anulada);
   if (vivos.length === 0) {
     throw new ErrorDominio(CODIGOS_ERROR.ORDEN_VACIA, 'Esa cuenta no tiene nada que cobrar.');
   }
   const sinMandar = vivos.filter((renglon) => !renglon.enviado);
-  if (sinMandar.length > 0) {
+  if (sinMandar.length > 0 && !esperaACocina) {
     throw new ErrorDominio(
       CODIGOS_ERROR.CUENTA_CON_PENDIENTES,
       'Hay platillos sin mandar a cocina: mándalos o quítalos.',
@@ -31,7 +36,7 @@ export function exigirCuentaCobrable(renglones: readonly repoRenglones.Renglon[]
 
 async function exigirAbierta(ctx: Contexto, cuentaId: string): Promise<CuentaConSusMesas> {
   const apartada = await apartarCuenta(ctx, cuentaId);
-  if (!cuentaAbierta(apartada.cuenta.estado)) {
+  if (!cuentaPorCobrar(apartada.cuenta.estado)) {
     throw new ErrorDominio(CODIGOS_ERROR.ORDEN_NO_EDITABLE, 'Esa cuenta ya se cobró o se canceló.');
   }
   return apartada;

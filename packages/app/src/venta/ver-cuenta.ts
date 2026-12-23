@@ -1,6 +1,9 @@
-import type { CambioEnLaCuenta, CuentaEnPantalla } from '@morphiqpos/contracts';
+import type { CambioEnLaCuenta, CuentaEnPantalla, PagoEnPantalla } from '@morphiqpos/contracts';
 import { repoCuentaEnPantalla } from '@morphiqpos/data';
+import { seDevuelveDeUnToque } from '@morphiqpos/domain/caja';
+import { cuentaPorCobrar } from '@morphiqpos/domain/cocina';
 import { centavos } from '@morphiqpos/domain/dinero';
+import { cajaPendienteDeCorte } from '@morphiqpos/domain/tiempo';
 import { folioVisible, type ReglaImpuesto } from '@morphiqpos/domain/venta';
 import { z } from 'zod';
 
@@ -48,17 +51,59 @@ function ivaDe(
     : { puntosBase: null, incluido };
 }
 
+/** Cómo se quita cada pago desde este aparato, mientras la cuenta se sigue cobrando. */
+function comoSeQuita(
+  { ambito, ahora }: Contexto,
+  ajustes: Ajustes,
+  { cajaAbierta, propinaEntregada, devuelto, metodo }: repoCuentaEnPantalla.PagoLeido,
+): PagoEnPantalla['sePuedeQuitar'] {
+  if (devuelto) return 'no';
+  const enSuCaja =
+    cajaAbierta?.terminalId === ambito.terminalId &&
+    !cajaPendienteDeCorte(new Date(cajaAbierta.abiertaEn), ahora, ajustes);
+  const propinaEntregadaCentavos = propinaEntregada ? 1n : 0n;
+  return seDevuelveDeUnToque({ metodo, enSuCaja, propinaEntregadaCentavos }) ? 'toque' : 'permiso';
+}
+
+/** Lo que ya se pagó y lo que falta. De una cobrada o cancelada no falta nada, y sus pagos no se quitan. */
+function loPagado(
+  ctx: Contexto,
+  ajustes: Ajustes,
+  { estado, totalCentavos, partes, pagos }: repoCuentaEnPantalla.CuentaLeida,
+): Pick<CuentaEnPantalla, 'partes' | 'pagos' | 'faltaCentavos'> {
+  const porCobrar = cuentaPorCobrar(estado);
+  const vigentes = pagos.filter((pago) => !pago.devuelto);
+  const falta = (total: number, suyos: typeof vigentes) =>
+    porCobrar ? total - suyos.reduce((suma, pago) => suma + pago.montoCentavos, 0) : 0;
+  return {
+    faltaCentavos: falta(totalCentavos, vigentes),
+    partes: partes.map((parte) => ({
+      ...parte,
+      faltaCentavos: parte.pagada
+        ? 0
+        : falta(parte.totalCentavos, vigentes.filter((pago) => pago.parte === parte.indice)),
+    })),
+    pagos: pagos.map((pago) => {
+      const { cajaAbierta: _caja, propinaEntregada: _propina, ...visto } = pago;
+      return { ...visto, sePuedeQuitar: porCobrar ? comoSeQuita(ctx, ajustes, pago) : 'no' };
+    }),
+  };
+}
+
 export async function cuentaEnPantalla(
-  { tx, ambito }: Contexto,
+  ctx: Contexto,
   cuentaId: string,
-  { impuestoSinAnotar, prefijo, zona }: Ajustes,
+  ajustes: Ajustes,
 ): Promise<CuentaEnPantalla> {
+  const { tx, ambito } = ctx;
+  const { impuestoSinAnotar, prefijo, zona } = ajustes;
   const leida = await repoCuentaEnPantalla.leerCuenta(tx, ambito.organizacionId, cuentaId, zona);
   if (leida === null) throw cuentaNoEncontrada();
   const { serie, folio, ...cuenta } = leida;
   const iva = ivaDe(leida, impuestoSinAnotar);
   return {
     ...cuenta,
+    ...loPagado(ctx, ajustes, leida),
     iva,
     descuento: descuentoEnPantalla(leida),
     impuestoIncluido: iva.incluido,

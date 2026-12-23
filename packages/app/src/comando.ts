@@ -1,8 +1,8 @@
-import { esErrorDominio, type Ambito, type Resultado } from '@morphiqpos/contracts';
+import { esErrorDominio, type Ambito, type ErrorComando, type Resultado } from '@morphiqpos/contracts';
 import type { ZodType } from 'zod';
 
 import { auditar } from './auditoria.ts';
-import type { Autoriza, ContextoComando, DefinicionComando } from './definicion.ts';
+import type { Autoriza, ContextoComando, DefinicionComando, YaPaso } from './definicion.ts';
 import { fallo, validar } from './errores.ts';
 import { Cruce, PasoInexistente, Rechazo, Reintento, SinRastro, type Rastro } from './fallos.ts';
 import { claseDelFallo, codigoDe, correlationIdDe, registrar } from './observabilidad.ts';
@@ -76,14 +76,31 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
     const instante = ahora();
     const { nombre, escribe } = definicion;
 
+    /** Lo que ya pasó afuera. Nulo hasta que la clave es de esta petición: antes, otra lo pudo haber hecho. */
+    let pasado: YaPaso | null = null;
+
     const anotarRechazo = (codigo: string, resultado: Rastro) =>
       auditar(repositorio, null, {
         definicion,
         ambito,
         correlationId,
-        entidadId: null,
-        payload: { resultado, codigo },
+        entidadId: pasado?.entidadId ?? null,
+        payload: {
+          resultado,
+          codigo,
+          ...(pasado !== null && { intento: peticion.idempotencyKey, ...pasado.payload }),
+        },
       });
+
+    /** Contesta que no. Si algo ya había pasado afuera, dice que quedó anotado sólo si quedó. */
+    async function rechazar(error: ErrorComando, rastro: Rastro | null, codigo: string = error.codigo) {
+      const seAnota = rastro ?? (pasado === null ? null : 'rechazado');
+      const anotado = seAnota !== null && (await anotarRechazo(codigo, seAnota));
+      if (pasado === null || !anotado) return { ok: false, error, correlationId } as const;
+      const mensaje = `${error.mensaje} ${pasado.aviso}`;
+      const datos = { ...error.datos, quedoAnotado: true };
+      return { ok: false, error: { ...error, mensaje, datos }, correlationId } as const;
+    }
 
     // El puesto va antes que todo: si primero se validara la entrada, quien no tiene permiso podría
     // averiguar los campos de una acción de administrador a base de mandar basura.
@@ -95,6 +112,7 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
     let huellaEntrada = '';
 
     async function enLaTransaccion(tx: TX): Promise<S> {
+      pasado = null;
       await exigirNegocio(tx);
 
       const validada = validar(definicion.entrada, peticion.entrada);
@@ -104,6 +122,7 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
       // Sólo para lo que escribe: guardar la respuesta de una lectura la congelaría.
       const clave = escribe ? claveValida(peticion.idempotencyKey) : null;
       if (clave !== null) await apartarClave(tx, clave);
+      pasado = definicion.yaPaso?.(validada.datos) ?? null;
 
       const { salida, rastro } = await correrCuerpo(tx, await acotar(tx, validada.datos));
 
@@ -240,24 +259,19 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
       return { ok: true, datos, correlationId, reintento: false };
     } catch (error) {
       if (error instanceof Reintento) return contestarReintento(error);
-      if (error instanceof Rechazo) {
-        if (error.rastro !== null) await anotarRechazo(error.error.codigo, error.rastro);
-        return { ok: false, error: error.error, correlationId };
-      }
+      if (error instanceof Rechazo) return rechazar(error.error, error.rastro);
       if (esErrorDominio(error)) {
         const datos = { ...error.detalles, regla: error.codigo };
         const regla = { codigo: 'REGLA_DE_NEGOCIO', mensaje: error.message, datos } as const;
-        return { ok: false, error: regla, correlationId };
+        return rechazar(regla, null, error.codigo);
       }
       if (CRUCES.has(codigoDe(error))) {
-        await anotarRechazo('CONFLICTO_ESTADO', 'conflicto');
         anotarFallo('alerta', error);
         const mensaje = error instanceof Cruce ? error.message : SE_CRUZO;
-        return { ok: false, error: { codigo: 'CONFLICTO_ESTADO', mensaje }, correlationId };
+        return rechazar({ codigo: 'CONFLICTO_ESTADO', mensaje }, 'conflicto');
       }
-      await anotarRechazo('ERROR_INTERNO', 'error');
       anotarFallo('error', error);
-      return { ok: false, error: fallo('ERROR_INTERNO'), correlationId };
+      return rechazar(fallo('ERROR_INTERNO'), 'error');
     }
   };
 }

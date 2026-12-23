@@ -1,12 +1,14 @@
 import type { FormaDePago, TipoDeMovimientoDeCaja } from '@morphiqpos/contracts';
-import { sql } from 'kysely';
+import { sql, type RawBuilder } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
+import { deCocina } from './propinas.ts';
 import {
   apartarCajasDelNegocio,
-  leerCajasDelNegocio,
-  nombreDelLugar,
   type CajaDelNegocio,
+  leerCajasDelNegocio,
+  loDelEquipoQueSeQuedo,
+  nombreDelLugar,
 } from './cajas-del-negocio.ts';
 
 /** Una caja abierta en un aparato (`sesiones_caja`), sus movimientos y sus cierres. */
@@ -30,11 +32,25 @@ export interface CajaGuardada {
   readonly abrioId: string;
   readonly abrio: string | null;
   readonly abiertaEn: Date;
+  /** Todo lo que había al abrir. */
   readonly fondoCentavos: bigint;
+  /** De eso, lo que es propina del equipo. */
+  readonly delEquipoCentavos: bigint;
+  /** Lo que debía haber al abrir, también con lo del equipo. */
+  readonly dejadoCentavos: bigint | null;
   readonly serie: string;
   readonly folio: bigint | null;
+  /** Lo primero que contó quien la lleva, sin ver lo que debía haber. Nulo si nadie ha contado así. */
+  readonly conteo: ConteoGuardado | null;
   /** Nulo mientras sigue abierta. */
   readonly cierre: CierreGuardado | null;
+}
+
+export interface ConteoGuardado {
+  readonly contadoCentavos: bigint;
+  /** Lo que debía haber en ese momento. */
+  readonly esperadoCentavos: bigint;
+  readonly hora: Date;
 }
 
 export interface CierreGuardado {
@@ -45,10 +61,21 @@ export interface CierreGuardado {
   readonly esperadoCentavos: bigint | null;
   readonly contadoCentavos: bigint;
   readonly retiradoCentavos: bigint;
+  /** De lo que se quedó, la propina del equipo. Cero en los cortes de antes: todo era fondo. */
+  readonly seQuedaDelEquipoCentavos: bigint;
+  /** Nulo en los cortes de antes. */
+  readonly faltaParaElFondoCentavos: bigint | null;
+  /** Por qué no cuadró. En los del motor viejo, lo que hayan escrito en sus notas. */
+  readonly motivo: string | null;
 }
 
-type FilaDeCaja = Omit<CajaGuardada, 'cierre'> &
-  Omit<CierreGuardado, 'cerradaEn'> & { readonly cerradaEn: Date | null };
+type FilaDeCaja = Omit<CajaGuardada, 'cierre' | 'conteo'> &
+  Omit<CierreGuardado, 'cerradaEn'> & {
+    readonly cerradaEn: Date | null;
+    readonly primeroCentavos: bigint | null;
+    readonly primeroEsperadoCentavos: bigint | null;
+    readonly primeroEn: Date | null;
+  };
 
 const COLUMNAS = sql`
   c.id, c.sucursal_id as "sucursalId", c.terminal_id as "terminalId", t.nombre as aparato,
@@ -57,11 +84,17 @@ const COLUMNAS = sql`
   case when c.nombre_de_caja is null then k.color end as color,
   c.nombre_de_caja is not null or not coalesce(k.activa, true) as quitada,
   c.empleado_abre_id as "abrioId", pa.nombre as abrio, c.abierta_en as "abiertaEn",
-  c.fondo_inicial_centavos as "fondoCentavos", c.serie, c.folio,
+  c.fondo_inicial_centavos as "fondoCentavos",
+  least(coalesce(c.fondo_del_equipo_centavos, 0), c.fondo_inicial_centavos) as "delEquipoCentavos", c.fondo_esperado_centavos as "dejadoCentavos",
+  c.serie, c.folio, c.primer_conteo_centavos as "primeroCentavos",
+  c.primer_conteo_esperado_centavos as "primeroEsperadoCentavos", c.primer_conteo_en as "primeroEn",
   c.cerrada_en as "cerradaEn", c.empleado_cierra_id as "cerroId", pc.nombre as cerro,
   c.efectivo_esperado_centavos as "esperadoCentavos",
   coalesce(c.efectivo_contado_centavos, 0) as "contadoCentavos",
-  coalesce(c.efectivo_retirado_centavos, 0) as "retiradoCentavos"
+  coalesce(c.efectivo_retirado_centavos, 0) as "retiradoCentavos",
+  ${loDelEquipoQueSeQuedo} as "seQuedaDelEquipoCentavos",
+  c.falta_para_el_fondo_centavos as "faltaParaElFondoCentavos",
+  nullif(trim(c.notas_cierre), '') as motivo
   from sesiones_caja c
   join terminales t on t.id = c.terminal_id
   left join terminales vd on vd.id = c.viene_de_id
@@ -73,13 +106,35 @@ const COLUMNAS = sql`
   left join personas pc on pc.id = ec.persona_id`;
 
 function comoCaja(fila: FilaDeCaja): CajaGuardada {
-  const { cerradaEn, cerroId, cerro, esperadoCentavos, contadoCentavos, retiradoCentavos, ...caja } = fila;
+  const { primeroCentavos, primeroEsperadoCentavos, primeroEn, ...resto } = fila;
+  const { cerradaEn, cerroId, cerro, esperadoCentavos, contadoCentavos, retiradoCentavos, motivo, ...mas } =
+    resto;
+  const { seQuedaDelEquipoCentavos, faltaParaElFondoCentavos, ...caja } = mas;
   return {
     ...caja,
+    // Los tres van juntos: lo cuida la base.
+    conteo:
+      primeroCentavos === null || primeroEsperadoCentavos === null || primeroEn === null
+        ? null
+        : {
+            contadoCentavos: primeroCentavos,
+            esperadoCentavos: primeroEsperadoCentavos,
+            hora: primeroEn,
+          },
     cierre:
       cerradaEn === null
         ? null
-        : { cerradaEn, cerroId, cerro, esperadoCentavos, contadoCentavos, retiradoCentavos },
+        : {
+            cerradaEn,
+            cerroId,
+            cerro,
+            esperadoCentavos,
+            contadoCentavos,
+            retiradoCentavos,
+            seQuedaDelEquipoCentavos,
+            faltaParaElFondoCentavos,
+            motivo,
+          },
   };
 }
 
@@ -92,6 +147,23 @@ export async function leerCaja(
     select ${COLUMNAS} where c.organizacion_id = ${organizacionId} and c.id = ${cajaId}
   `.execute(tx);
   return rows[0] === undefined ? null : comoCaja(rows[0]);
+}
+
+/** Las que se abrieron entre esos dos momentos, sigan abiertas o no, en ese orden. */
+export async function cajasAbiertasEntre(
+  tx: Transaccion,
+  organizacionId: string,
+  sucursalId: string,
+  desde: Date,
+  hasta: Date,
+): Promise<readonly CajaGuardada[]> {
+  const { rows } = await sql<FilaDeCaja>`
+    select ${COLUMNAS}
+     where c.organizacion_id = ${organizacionId} and c.sucursal_id = ${sucursalId}
+       and c.abierta_en >= ${desde} and c.abierta_en < ${hasta}
+     order by c.abierta_en, c.id
+  `.execute(tx);
+  return rows.map(comoCaja);
 }
 
 /** Las abiertas de una sucursal, por id. */
@@ -233,8 +305,10 @@ export async function abrir(
     readonly lugar: number;
     readonly empleadoId: string;
     readonly serie: string;
+    /** Todo lo que hay, y lo que debía haber: los dos con lo del equipo. */
     readonly fondoCentavos: bigint;
     readonly esperadoCentavos: bigint;
+    readonly delEquipoCentavos: bigint;
     /** El día de trabajo: sólo cabe una por aparato en cada uno. */
     readonly dia: string;
     readonly ahora: Date;
@@ -251,12 +325,33 @@ export async function abrir(
       serie: datos.serie,
       fondo_inicial_centavos: datos.fondoCentavos,
       fondo_esperado_centavos: datos.esperadoCentavos,
+      fondo_del_equipo_centavos: datos.delEquipoCentavos,
       abierta_en: datos.ahora,
       dia_de_trabajo: datos.dia,
     })
     .returning('id')
     .executeTakeFirstOrThrow();
   return id;
+}
+
+/** Anota lo primero que se contó sin ver lo que debía haber. Con la caja apartada. */
+export async function anotarConteo(
+  tx: Transaccion,
+  organizacionId: string,
+  cajaId: string,
+  conteo: Omit<ConteoGuardado, 'hora'> & { readonly ahora: Date },
+): Promise<void> {
+  await tx
+    .updateTable('sesiones_caja')
+    .set({
+      primer_conteo_centavos: conteo.contadoCentavos,
+      primer_conteo_esperado_centavos: conteo.esperadoCentavos,
+      primer_conteo_en: conteo.ahora,
+    })
+    .where('organizacion_id', '=', organizacionId)
+    .where('id', '=', cajaId)
+    .where('primer_conteo_en', 'is', null)
+    .execute();
 }
 
 export interface PiezasGuardadas {
@@ -274,7 +369,10 @@ export async function cerrar(
     readonly esperadoCentavos: bigint;
     readonly contadoCentavos: bigint;
     readonly diferenciaCentavos: bigint;
+    readonly delEquipoCentavos: bigint;
     readonly retiradoCentavos: bigint;
+    readonly faltaParaElFondoCentavos: bigint;
+    readonly motivo: string | null;
     readonly ahora: Date;
   },
 ): Promise<void> {
@@ -288,7 +386,10 @@ export async function cerrar(
       efectivo_esperado_centavos: cierre.esperadoCentavos,
       efectivo_contado_centavos: cierre.contadoCentavos,
       efectivo_retirado_centavos: cierre.retiradoCentavos,
+      del_equipo_centavos: cierre.delEquipoCentavos,
+      falta_para_el_fondo_centavos: cierre.faltaParaElFondoCentavos,
       diferencia_centavos: cierre.diferenciaCentavos,
+      notas_cierre: cierre.motivo,
     })
     .where('organizacion_id', '=', organizacionId)
     .where('id', '=', cajaId)
@@ -418,7 +519,10 @@ export async function reabrir(
       efectivo_esperado_centavos: null,
       efectivo_contado_centavos: null,
       efectivo_retirado_centavos: null,
+      del_equipo_centavos: null,
+      falta_para_el_fondo_centavos: null,
       diferencia_centavos: null,
+      notas_cierre: null,
     })
     .where('organizacion_id', '=', organizacionId)
     .where('id', '=', cajaId)
@@ -464,7 +568,10 @@ export interface MovimientoGuardado {
   readonly montoCentavos: bigint;
   readonly motivo: string;
   readonly quien: string | null;
+  /** El puesto de quien lo hizo. */
+  readonly rol: string | null;
   readonly autorizo: string | null;
+  readonly conPin: boolean;
   readonly hora: Date;
   readonly deshaceId: string | null;
   readonly deshecho: boolean;
@@ -492,7 +599,8 @@ export async function movimientosDe(
 ): Promise<readonly MovimientoGuardado[]> {
   const { rows } = await sql<MovimientoGuardado>`
     select m.id, m.tipo, m.monto_centavos as "montoCentavos", coalesce(m.motivo, '') as motivo,
-           pq.nombre as quien, pa.nombre as autorizo, m.created_at as hora, m.deshace_id as "deshaceId",
+           pq.nombre as quien, eq.rol, pa.nombre as autorizo, m.autoriza_id is not null as "conPin",
+           m.created_at as hora, m.deshace_id as "deshaceId",
            exists (select 1 from movimientos_caja d where d.deshace_id = m.id) as deshecho,
            coalesce(m.referencia_tipo in ('liquidacion', 'pasivo'), false) as "esPropinaDelViejo"
       from movimientos_caja m
@@ -550,10 +658,34 @@ export interface PagoDeCaja {
   readonly propinaCentavos: bigint;
   /** El IVA de su cuenta, en puntos base. Nulo si no lo trae. */
   readonly ivaBp: number | null;
+  /** El IVA y el total de su cuenta, como se cobró. */
+  readonly impuestosDeLaCuentaCentavos: bigint;
+  readonly totalDeLaCuentaCentavos: bigint;
+  /** Lo que llevaba pagado su cuenta justo antes, en cualquier caja y ya sin lo devuelto. */
+  readonly yaPagadoCentavos: bigint;
   /** Quién lo cobró: lo dice el pago y, si no, su cuenta. */
   readonly cobraId: string | null;
   readonly cobra: string | null;
+  /** De quién es su propina. Nulo: sin asignar. */
+  readonly atiendeId: string | null;
+  readonly atiende: string | null;
+  /** De esa propina, lo que es de cocina. */
+  readonly deCocinaCentavos: bigint;
 }
+
+const IVA_DE_LA_CUENTA = sql`o.iva_bp as "ivaBp", o.impuestos_centavos as "impuestosDeLaCuentaCentavos",
+           o.total_centavos as "totalDeLaCuentaCentavos"`;
+/** Lo pagado de la cuenta `o` antes de algo, sin lo que ya se había devuelto. Cada uno dice qué va antes. */
+const yaPagado = (pagosAntes: RawBuilder<unknown>, devueltosAntes: RawBuilder<unknown>) => sql`(
+           coalesce((select sum(q.monto_centavos) from pagos q
+                      where q.orden_id = o.id and q.estado = 'confirmado' and ${pagosAntes}), 0)
+         - coalesce((select sum(r.monto_centavos - r.propina_centavos) from devoluciones r
+                      where r.organizacion_id = o.organizacion_id and r.orden_id = o.id and ${devueltosAntes}), 0)
+           )::bigint as "yaPagadoCentavos"`;
+/** De quién es la propina del pago `p`. Va con las uniones `DUENO`. */
+const DE_QUIEN = sql`ea.id as "atiendeId", na.nombre as atiende, coalesce(${deCocina}, 0) as "deCocinaCentavos"`;
+const DUENO = sql`left join empleos ea on ea.id = p.empleado_atiende_id
+      left join personas na on na.id = ea.persona_id`;
 
 /** Las que entran al corte. El crédito y los puntos del motor viejo no mueven dinero de la caja. */
 export const FORMAS: readonly FormaDePago[] = ['efectivo', 'tarjeta', 'transferencia'];
@@ -566,31 +698,41 @@ export async function cobrosDe(
 ): Promise<readonly PagoDeCaja[]> {
   const { rows } = await sql<PagoDeCaja>`
     select p.orden_id as "ordenId", p.metodo, p.monto_centavos as "montoCentavos",
-           p.propina_centavos as "propinaCentavos", o.iva_bp as "ivaBp",
-           e.id as "cobraId", n.nombre as cobra
+           p.propina_centavos as "propinaCentavos", ${IVA_DE_LA_CUENTA},
+           ${yaPagado(sql`(q.created_at, q.id) < (p.created_at, p.id)`, sql`r.created_at < p.created_at`)},
+           e.id as "cobraId", n.nombre as cobra, ${DE_QUIEN}
       from pagos p join ordenes o on o.id = p.orden_id
       left join empleos e on e.id = coalesce(p.empleado_cobra_id, o.empleado_cobra_id)
       left join personas n on n.id = e.persona_id
+      ${DUENO}
      where p.organizacion_id = ${organizacionId} and p.sesion_caja_id = ${cajaId}
        and p.estado = 'confirmado' and p.metodo = any(${FORMAS}::text[])
   `.execute(tx);
   return rows;
 }
 
+/**
+ * ¿La cuenta `o` ya estaba cobrada cuando se hizo la devolución `d`? Entonces se canceló el ticket. Si no, sólo se
+ * devolvió un pago y se le siguió cobrando.
+ */
+export const yaCobrada = sql<boolean>`coalesce(o.cerrada_en <= d.created_at, o.estado in ('pagada', 'reembolsada'))`;
+
 /** Lo que se devolvió desde una caja, aunque se hubiera cobrado en otra. */
 export async function devolucionesDe(
   tx: Transaccion,
   organizacionId: string,
   cajaId: string,
-): Promise<readonly PagoDeCaja[]> {
-  const { rows } = await sql<PagoDeCaja>`
-    select d.orden_id as "ordenId", d.metodo, d.monto_centavos - d.propina_centavos as "montoCentavos",
-           d.propina_centavos as "propinaCentavos", o.iva_bp as "ivaBp",
-           e.id as "cobraId", n.nombre as cobra
+): Promise<readonly (PagoDeCaja & { readonly cancelada: boolean })[]> {
+  const { rows } = await sql<PagoDeCaja & { readonly cancelada: boolean }>`
+    select ${yaCobrada} as cancelada, d.orden_id as "ordenId", d.metodo, d.monto_centavos - d.propina_centavos as "montoCentavos",
+           d.propina_centavos as "propinaCentavos", ${IVA_DE_LA_CUENTA},
+           ${yaPagado(sql`q.created_at <= d.created_at`, sql`(r.created_at, r.id) < (d.created_at, d.id)`)},
+           e.id as "cobraId", n.nombre as cobra, ${DE_QUIEN}
       from devoluciones d join ordenes o on o.id = d.orden_id
       left join pagos p on p.id = d.pago_id
       left join empleos e on e.id = coalesce(p.empleado_cobra_id, o.empleado_cobra_id)
       left join personas n on n.id = e.persona_id
+      ${DUENO}
      where d.organizacion_id = ${organizacionId} and d.sesion_caja_id = ${cajaId}
        and d.metodo = any(${FORMAS}::text[])
   `.execute(tx);
@@ -625,7 +767,9 @@ export async function cuentasCobradasEn(
       left join lateral (
         select max(q.created_at) as hora, sum(q.monto_centavos)::bigint as monto,
                sum(q.propina_centavos)::bigint as propina, array_agg(distinct q.metodo) as metodos,
-               bool_and(exists (select 1 from devoluciones d where d.pago_id = q.id)) as cancelada
+               bool_and(exists (select 1 from devoluciones d where d.pago_id = q.id))
+                 and bool_or(exists (select 1 from devoluciones d
+                                      where d.pago_id = q.id and ${yaCobrada})) as cancelada
           from pagos q
          where q.organizacion_id = o.organizacion_id and q.orden_id = o.id
            and q.sesion_caja_id = ${cajaId} and q.estado = 'confirmado'
@@ -645,25 +789,40 @@ export async function cuentasSinCobrar(
   organizacionId: string,
   sucursalId: string,
 ): Promise<{ readonly mesas: readonly number[]; readonly paraLlevar: readonly number[] }> {
-  const { rows } = await sql<{ numero: number; esMesa: boolean }>`
-    select m.numero, true as "esMesa" from mesas m
-     where m.organizacion_id = ${organizacionId} and m.sucursal_id = ${sucursalId}
+  const cuentas = await sinCobrar(tx, organizacionId, sucursalId);
+  const numeros = (deMesa: boolean) => cuentas.filter((r) => r.esMesa === deMesa).map((r) => r.numero);
+  return { mesas: numeros(true), paraLlevar: numeros(false) };
+}
+
+/** Cuántas cuentas tienen algo pedido sin cobrar en todo el negocio. Las mesas unidas son una. */
+export async function contarSinCobrar(tx: Transaccion, organizacionId: string): Promise<number> {
+  const cuentas = await sinCobrar(tx, organizacionId, null);
+  return new Set(cuentas.map((una) => una.cuentaId)).size;
+}
+
+/** Un renglón por mesa y uno por pedido para llevar. Sin sucursal, los de todas. */
+export async function sinCobrar(tx: Transaccion, organizacionId: string, sucursalId: string | null) {
+  const { rows } = await sql<{ cuentaId: string; numero: number; esMesa: boolean }>`
+    select m.orden_activa_id as "cuentaId", m.numero, true as "esMesa" from mesas m
+     where m.organizacion_id = ${organizacionId}
+       and (${sucursalId}::uuid is null or m.sucursal_id = ${sucursalId})
        and m.orden_activa_id is not null
        and exists (select 1 from orden_lineas l
                     where l.orden_id = m.orden_activa_id and l.anulada_en is null)
     union all
-    select o.numero_pedido, false from ordenes o
-     where o.organizacion_id = ${organizacionId} and o.sucursal_id = ${sucursalId}
+    select o.id, o.numero_pedido, false from ordenes o
+     where o.organizacion_id = ${organizacionId}
+       and (${sucursalId}::uuid is null or o.sucursal_id = ${sucursalId})
        and o.canal = 'llevar' and o.mesa_id is null and o.numero_pedido is not null
        and o.estado in ('confirmada', 'en_preparacion', 'lista', 'cuenta_solicitada', 'parcialmente_pagada')
        and exists (select 1 from orden_lineas l where l.orden_id = o.id and l.anulada_en is null)
-     order by 1
+     order by 2
   `.execute(tx);
-  const numeros = (deMesa: boolean) => rows.filter((r) => r.esMesa === deMesa).map((r) => r.numero);
-  return { mesas: numeros(true), paraLlevar: numeros(false) };
+  return rows;
 }
 
 export interface CanceladoSinCobrar {
+  readonly renglonId: string;
   readonly canceladoEn: Date;
   readonly canceloId: string;
   readonly cajaId: string | null;
@@ -680,7 +839,7 @@ export async function canceladosDesde(
   desde: Date,
 ): Promise<readonly CanceladoSinCobrar[]> {
   const { rows } = await sql<CanceladoSinCobrar>`
-    select l.anulada_en as "canceladoEn",
+    select l.id as "renglonId", l.anulada_en as "canceladoEn",
            coalesce((select v.empleado_id from movimientos_cuenta v
                       where v.organizacion_id = l.organizacion_id and v.tipo = 'anulacion_linea'
                         and v.lineas @> jsonb_build_array(jsonb_build_object('renglon_id', l.id))

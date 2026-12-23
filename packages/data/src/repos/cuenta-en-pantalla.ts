@@ -1,11 +1,28 @@
-import type { CuentaEnPantalla } from '@morphiqpos/contracts';
+import type { CuentaEnPantalla, PagoEnPantalla } from '@morphiqpos/contracts';
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
 import { prometidaDe } from './para-llevar.ts';
 
-/** La cuenta completa en una consulta. El folio, y si el descuento está topado, los dice una regla. */
-export type CuentaLeida = Omit<CuentaEnPantalla, 'folio' | 'impuestoIncluido' | 'iva' | 'descuento'> & {
+type LoQueDiceUnaRegla =
+  | 'folio'
+  | 'impuestoIncluido'
+  | 'iva'
+  | 'descuento'
+  | 'partes'
+  | 'faltaCentavos'
+  | 'pagos';
+
+export type PagoLeido = Omit<PagoEnPantalla, 'sePuedeQuitar'> & {
+  /** La caja donde entró, si sigue sin su corte. */
+  readonly cajaAbierta: { readonly terminalId: string; readonly abiertaEn: string } | null;
+  readonly propinaEntregada: boolean;
+};
+
+/** La cuenta completa en una consulta. Lo que depende de una regla lo dice quien la pinta. */
+export type CuentaLeida = Omit<CuentaEnPantalla, LoQueDiceUnaRegla> & {
+  readonly partes: readonly Omit<CuentaEnPantalla['partes'][number], 'faltaCentavos'>[];
+  readonly pagos: readonly PagoLeido[];
   /** Nulo si la cuenta no trae el suyo. */
   readonly iva: { readonly puntosBase: number; readonly incluido: boolean } | null;
   readonly descuento: Omit<NonNullable<CuentaEnPantalla['descuento']>, 'topado'> | null;
@@ -71,7 +88,15 @@ export async function leerCuenta(
                                      where e.id = coalesce(g.empleado_cobra_id, o.empleado_cobra_id)),
                           'cobradoEn', to_char(g.created_at at time zone 'UTC', ${UTC}),
                           'devuelto', g.estado = 'reembolsado' or exists (
-                            select 1 from devoluciones d where d.pago_id = g.id)
+                            select 1 from devoluciones d where d.pago_id = g.id),
+                          'cajaAbierta', (select json_build_object('terminalId', c.terminal_id,
+                              'abiertaEn', to_char(c.abierta_en at time zone 'UTC', ${UTC}))
+                            from sesiones_caja c where c.id = g.sesion_caja_id and c.cerrada_en is null),
+                          'propinaEntregada', g.propina_centavos > 0 and (
+                            g.propina_entregada_en is not null or o.propina_liquidacion_id is not null
+                            or exists (select 1 from propinas_entregadas e where e.pago_id = g.id
+                                 and not exists (select 1 from movimientos_caja m
+                                                  where m.deshace_id = e.movimiento_id)))
                         ) order by g.created_at, g.parte, g.id), '[]')
                   from pagos g where g.organizacion_id = o.organizacion_id and g.orden_id = o.id),
       'renglones', (select coalesce(json_agg(json_build_object(

@@ -23,7 +23,7 @@ describe('los ajustes del negocio', () => {
     expect(await ajustesCon({ impuesto: { puntosBase: 800, incluidoEnPrecio: false } })).toMatchObject({
       impuesto: { tasaPuntosBase: 800, incluidoEnPrecio: false },
       prefijo: null,
-      reglas: { retiroCentavos: null },
+      reglas: { retiroCentavos: 50_000, pagan: 'ambos' },
     });
     expect(await ajustesCon({ folios: { prefijo: 'SUR' } })).toMatchObject({
       impuesto: SIN_IVA,
@@ -51,13 +51,13 @@ describe('los ajustes del negocio', () => {
       await ajustesCon({
         impuesto: { puntosBase: 'mucho' },
         folios: 7,
-        retiro_pin_arriba_de_centavos: 50_000,
+        retiro_pin_arriba_de_centavos: 70_000,
       }),
     ).toMatchObject({
       impuesto: SIN_IVA,
       impuestoSinAnotar: DEL_VIEJO,
       prefijo: null,
-      reglas: { retiroCentavos: 50_000 },
+      reglas: { retiroCentavos: 70_000 },
     });
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { exigirTotalVigente, repartirPagos, type PagoEntrante } from './pagos.ts';
+import { exigirCuentaCubierta, exigirTotalVigente, repartirAbono, repartirPagos, type PagoEntrante } from './pagos.ts';
 
 const conCodigo = (codigo: string, detalles?: Record<string, string>) =>
   expect.objectContaining({ name: 'ErrorDominio', codigo, ...(detalles && { detalles }) }) as Error;
@@ -101,5 +101,40 @@ describe('el total que se enseñó', () => {
     expect(() => { exigirTotalVigente(15_000n, 14_500); }).toThrowError(
       conCodigo('TOTAL_DESACTUALIZADO', { totalCentavos: '15000' }),
     );
+  });
+});
+
+describe('cerrar una cuenta', () => {
+  it('sólo si lo pagado es justo su total', () => {
+    expect(() => exigirCuentaCubierta(9_633n, 9_633n)).not.toThrow();
+    expect(() => exigirCuentaCubierta(0n, 0n)).not.toThrow();
+    const detalles = (pagadoCentavos: string) => ({ totalCentavos: '9633', pagadoCentavos });
+    expect(() => exigirCuentaCubierta(9_633n, 4_633n)).toThrow(conCodigo('PAGO_NO_CUADRA', detalles('4633')));
+    expect(() => exigirCuentaCubierta(9_633n, 9_632n)).toThrow('$0.01');
+    expect(() => exigirCuentaCubierta(9_633n, 9_634n)).toThrow(conCodigo('PAGO_NO_CUADRA', detalles('9634')));
+  });
+});
+
+describe('repartirAbono', () => {
+  const abono = (montoCentavos: number, mas: object = {}) => [{ metodo: 'tarjeta', montoCentavos, ...mas } as const];
+  const noCuadra = expect.objectContaining({ codigo: 'PAGO_NO_CUADRA' }) as Error;
+
+  it('lleva algo de la cuenta y no llega a lo que falta', () => {
+    expect(repartirAbono(abono(9_999, { propinaCentavos: 5_000 }), 10_000n)).toMatchObject([
+      { montoCentavos: 9_999n, propinaCentavos: 5_000n },
+    ]);
+    expect(repartirAbono(abono(1), 10_000n)).toHaveLength(1);
+    for (const monto of [10_000, 10_001]) {
+      expect(() => repartirAbono(abono(monto), 10_000n)).toThrow(noCuadra);
+    }
+    expect(() => repartirAbono([], 10_000n)).toThrow(noCuadra);
+    expect(() => repartirAbono(abono(0, { propinaCentavos: 100 }), 10_000n)).toThrow(noCuadra);
+    expect(() => repartirAbono(abono(1), 0n)).toThrow(noCuadra);
+  });
+
+  it('varias formas suman; el billete tiene que alcanzar', () => {
+    const dos = [...abono(4_000), { metodo: 'efectivo', montoCentavos: 5_000, recibidoCentavos: 5_500 } as const];
+    expect(repartirAbono(dos, 10_000n)).toMatchObject([{ cambioCentavos: 0n }, { cambioCentavos: 500n }]);
+    expect(() => repartirAbono(dos, 9_000n)).toThrow(noCuadra);
   });
 });

@@ -3,9 +3,11 @@ import { repoCajas, repoPropinas } from '@morphiqpos/data';
 import {
   deshacerMovimiento as contrario,
   exigirCajaAbierta,
+  permisoParaDeshacer,
   permisoParaMover,
   prepararEntregaDePropina,
   prepararMovimiento,
+  sacadoSinPin,
   type MovimientoDeCaja,
   type ReglasDeSalida,
 } from '@morphiqpos/domain/caja';
@@ -22,7 +24,7 @@ import { cajaEnPantalla, comoMovimiento, corteDe } from './corte.ts';
 import { apartarCaja, comoCajaDelTurno, exigirCaja } from './elegir.ts';
 
 /** La caja abierta donde se va a mover dinero, de uno en uno: nadie más saca mientras se hace la cuenta. */
-async function cajaPorMover(ctx: Contexto, ajustes: Ajustes, cajaId: string | undefined) {
+export async function cajaPorMover(ctx: Contexto, ajustes: Ajustes, cajaId: string | undefined) {
   const caja = await apartarCaja(ctx, ajustes, sucursalDe(ctx.ambito), cajaId, 'mover');
   exigirCajaAbierta(caja && comoCajaDelTurno(caja));
   return exigirCaja(caja);
@@ -67,11 +69,15 @@ async function anotar(
   return cajaEnPantalla(ctx, caja, ajustes);
 }
 
-/** Lo que el negocio decidió sobre el dinero que sale. */
-const deSalida = ({ reglas }: Ajustes): ReglasDeSalida => ({
-  retiroConPinDesde: reglas.retiroCentavos === null ? null : BigInt(reglas.retiroCentavos),
-  pagaProveedores: reglas.pagan,
-});
+/** Lo que el negocio decidió sobre el dinero que sale, y lo que esta caja ya sacó sola. */
+async function deSalida(ctx: Contexto, { reglas }: Ajustes, cajaId: string): Promise<ReglasDeSalida> {
+  const movimientos = await repoCajas.movimientosDe(ctx.tx, ctx.ambito.organizacionId, cajaId);
+  return {
+    retiroConPinDesde: reglas.retiroCentavos === null ? null : BigInt(reglas.retiroCentavos),
+    sacadoSinPin: sacadoSinPin(movimientos, reglas.pagan),
+    pagaProveedores: reglas.pagan,
+  };
+}
 
 /** Efectivo que entra o sale sin ser una venta. */
 export const moverCaja = definirComando({
@@ -93,12 +99,14 @@ export const moverCaja = definirComando({
     const { tx, ambito, ahora } = ctx;
     const { organizacionId, rol } = ambito;
     const ajustes = await leerAjustes(tx, organizacionId, ahora);
-    exigirPermiso(ctx, permisoParaMover(rol, tipo, BigInt(montoCentavos), deSalida(ajustes)));
     // Dos cajas no entregan la misma propina: la segunda espera y ve lo que quedó.
     if (tipo === 'propina_entregada') {
       await repoPropinas.apartarPropinas(tx, organizacionId, { sucursalId: sucursalDe(ambito) });
     }
     const caja = await cajaPorMover(ctx, ajustes, cajaId);
+    // Con la caja ya apartada: dos retiros a la vez no se brincan el límite.
+    const salida = await deSalida(ctx, ajustes, caja.id);
+    exigirPermiso(ctx, permisoParaMover(rol, tipo, BigInt(montoCentavos), salida));
     const { esperadoCentavos } = await corteDe(ctx, caja);
     const movimiento =
       tipo === 'propina_entregada'
@@ -125,8 +133,6 @@ export const deshacerMovimiento = definirComando({
     const { tx, ambito, ahora } = ctx;
     const { organizacionId, rol } = ambito;
     const ajustes = await leerAjustes(tx, organizacionId, ahora);
-    // Lo que se anota es un ajuste, y lo autoriza quien autoriza un ajuste.
-    exigirPermiso(ctx, permisoParaMover(rol, 'ajuste', 0n));
     // Puede ser una propina que se entregó, y otra caja puede estar cancelando su cobro.
     await repoPropinas.apartarPropinas(tx, organizacionId, { sucursalId: sucursalDe(ambito) });
     const caja = await cajaPorMover(ctx, ajustes, cajaId);
@@ -145,7 +151,9 @@ export const deshacerMovimiento = definirComando({
       );
     }
     const { esperadoCentavos } = await corteDe(ctx, caja);
+    // Primero si se puede: nadie va por un PIN para enterarse de que ya se había deshecho.
     const movimiento = contrario(comoMovimiento(suyo), suyo.deshecho, esperadoCentavos);
+    exigirPermiso(ctx, permisoParaDeshacer(rol, suyo.tipo));
     return anotar(ctx, caja, ajustes, movimiento, suyo.id);
   },
 });

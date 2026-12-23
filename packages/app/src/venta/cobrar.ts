@@ -1,8 +1,13 @@
 import { CODIGOS_ERROR, ErrorDominio, type CobroHecho, type FormaDePago } from '@morphiqpos/contracts';
 import { repoCobros, repoCocina, repoCuentas, repoRenglones } from '@morphiqpos/data';
 import { exigirCajaDeHoy } from '@morphiqpos/domain/caja';
-import { cuentaAbierta, estadoAlCobrar } from '@morphiqpos/domain/cocina';
-import { exigirTotalVigente, repartirPagos } from '@morphiqpos/domain/venta';
+import { cuentaPorCobrar, estadoAlCobrar } from '@morphiqpos/domain/cocina';
+import {
+  exigirCuentaCubierta,
+  exigirTotalVigente,
+  repartirAbono,
+  repartirPagos,
+} from '@morphiqpos/domain/venta';
 import { z } from 'zod';
 
 import type { Ajustes } from '../ajustes.ts';
@@ -16,6 +21,7 @@ import { DE_LA_CAJA, DEL_PISO } from '../mesas/roles.ts';
 import { vaciarMesas } from '../mesas/soltar.ts';
 import { mandarLoNuevo } from '../orden/enviar.ts';
 import { exigirCuentaCobrable } from './pedir-cuenta.ts';
+import { sumaDe } from './recalcular.ts';
 import { cuentaEnPantalla } from './ver-cuenta.ts';
 
 /** Qué parte se cobra, o nula si va entera. */
@@ -63,8 +69,8 @@ const pago = z.strictObject({
 });
 
 /**
- * Cobra una cuenta o una de sus partes. Con todo pagado, la mesa queda por limpiar. El mesero también cobra,
- * a su nombre, si el negocio no lo dejó sólo en la caja.
+ * Cobra una cuenta o una de sus partes, o un abono de ellas. Con todo pagado, la mesa queda por limpiar. El mesero
+ * también cobra, a su nombre, si el negocio no lo dejó sólo en la caja.
  */
 export const cobrar = definirComando({
   nombre: 'cuenta.cobrar',
@@ -75,31 +81,54 @@ export const cobrar = definirComando({
   sucursal: { cuentaId: 'ordenes', cajaId: 'sesiones_caja' },
   entrada: z.object({
     cuentaId: id,
-    /** Lo que la pantalla le enseñó al cliente, sin propina. Si ya no es eso, no se cobra. */
+    /** Lo que la pantalla dijo que faltaba, sin propina. Si ya no es eso, no se cobra. */
     totalCentavos: centavosEntrada,
     /** Vacío sólo si no hay nada que pagar: todo fue cortesía. */
     pagos: z.array(pago).max(10),
     parte: z.number().int().min(1).optional(),
+    /** Se paga sólo algo de lo que falta: se guarda ya, y la cuenta sigue abierta. */
+    abono: z.literal(true).optional(),
     cajaId: id.optional(),
   }),
+  yaPaso: ({ cuentaId, pagos }) => {
+    const porFuera = pagos.filter((uno) => uno.metodo !== 'efectivo');
+    if (porFuera.length === 0) return null;
+    const cobradoSinAplicar = porFuera.map(({ recibidoCentavos: _billete, ...uno }) => uno);
+    return {
+      entidadId: cuentaId,
+      payload: { cobradoSinAplicar },
+      aviso: 'Lo que ya cobró la terminal quedó anotado.',
+    };
+  },
   ejecutar: async (ctx: Contexto, entrada): Promise<CobroHecho> => {
     const { tx, ambito, ahora } = ctx;
     const { organizacionId, empleoId, rol } = ambito;
-    const { cuentaId } = entrada;
+    const { cuentaId, abono = false } = entrada;
     const apartadaLaCuenta = await apartarCuenta(ctx, cuentaId);
     const { cuenta, mesas, ajustes } = apartadaLaCuenta;
     exigirComoSeCobra(ajustes, rol, entrada.pagos);
-    if (!cuentaAbierta(cuenta.estado) && cuenta.estado !== 'parcialmente_pagada') {
+    if (!cuentaPorCobrar(cuenta.estado)) {
       throw new ErrorDominio(CODIGOS_ERROR.ORDEN_NO_EDITABLE, 'Esa cuenta ya se cobró o se canceló.');
     }
-    // Quien paga antes de llevárselo: o hay cobro y sale a cocina, o ninguna de las dos.
-    if (cuenta.paraLlevar) await mandarLoNuevo(ctx, apartadaLaCuenta);
-    exigirCuentaCobrable(await repoRenglones.leerRenglones(tx, organizacionId, cuentaId));
+    // Quien paga antes de llevárselo: o queda pagado y sale a cocina, o ninguna de las dos.
+    const esperaACocina = cuenta.paraLlevar && abono;
+    if (cuenta.paraLlevar && !abono) await mandarLoNuevo(ctx, apartadaLaCuenta);
+    const renglones = await repoRenglones.leerRenglones(tx, organizacionId, cuentaId);
+    exigirCuentaCobrable(renglones, esperaACocina);
     const partes = await repoCuentas.leerPartes(tx, organizacionId, cuentaId);
     const parte = parteACobrar(partes, entrada.parte);
-    const total = parte?.totalCentavos ?? cuenta.totalCentavos;
-    exigirTotalVigente(total, entrada.totalCentavos);
-    const pagos = repartirPagos(entrada.pagos, total);
+    const vigentes = await repoCobros.pagosVigentes(tx, organizacionId, cuentaId);
+    const falta =
+      parte === null
+        ? cuenta.totalCentavos - sumaDe(vigentes)
+        : parte.totalCentavos - sumaDe(vigentes.filter((uno) => uno.parte === parte.indice));
+    exigirTotalVigente(falta, entrada.totalCentavos);
+    const pagos = (abono ? repartirAbono : repartirPagos)(entrada.pagos, falta);
+    const terminada = !abono && partes.every((una) => una === parte || una.pagadaEn !== null);
+    if (terminada) {
+      const deAhora = pagos.reduce((suma, uno) => suma + uno.montoCentavos, 0n);
+      exigirCuentaCubierta(cuenta.totalCentavos, sumaDe(vigentes) + deAhora);
+    }
 
     const apartada = await apartarCaja(
       ctx,
@@ -123,15 +152,17 @@ export const cobrar = definirComando({
           cajaId: caja.id,
           parte: parte?.indice ?? null,
           cobraId: empleoId,
+          // En uno para llevar nadie atendió una mesa: a quién se le da lo decide gerencia.
+          atiendeId: cuenta.paraLlevar ? null : cuenta.atiendeId,
+          cocinaPct: ajustes.reglas.cocina,
           ahora,
         },
         pagos,
       ),
     );
-    if (parte !== null) {
-      await repoCobros.pagarParte(tx, organizacionId, cuentaId, parte.indice, ahora);
+    if (parte !== null && !abono) {
+      await repoCobros.marcarParte(tx, organizacionId, cuentaId, parte.indice, ahora);
     }
-    const terminada = partes.every((una) => una === parte || una.pagadaEn !== null);
     let folio = cuenta.folio;
     if (terminada) {
       folio = await tomarFolio();
@@ -161,7 +192,8 @@ export const cobrar = definirComando({
         folio: folio === null ? null : String(folio),
         cajaId: caja.id,
         parte: parte?.indice ?? null,
-        totalCentavos: String(total),
+        abono,
+        totalCentavos: String(falta),
         pagos: pagos.map(({ metodo, montoCentavos, propinaCentavos }) => ({
           metodo,
           montoCentavos: String(montoCentavos),

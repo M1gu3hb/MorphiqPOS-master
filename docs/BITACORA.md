@@ -2,6 +2,22 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 23 de diciembre de 2026 · Servidor, entrega 7: pagos en partes, propinas y corte
+
+**Está apagado.** El sitio publicado no tiene la base conectada y las migraciones 509 a 512 no se han aplicado en la nube.
+
+- **Pagar en varias veces.** Cada pago se guarda cuando ocurre y el servidor sabe cuánto falta. Si la terminal cobró y el pago no entró, queda anotado para regresarlo.
+- **Devolver un pago** vuelve a repartir lo que falta entre quienes no han pagado. Ninguna cuenta se cierra si lo pagado no suma su total.
+- **Propina de cada quien:** cuánto se le debe, qué se le dio y quién lo hizo. Al cerrar se aparta la que está en efectivo en ese cajón, y si no alcanza lo dice.
+- **Cerrar la caja** con 50 centavos o más de diferencia pide el motivo.
+- **Permisos:** el límite de retiro, quién paga y quién cancela piden el PIN de la dueña o de administración.
+- **Ventas y cobro:** guarda la propina, los topes de descuento, quién cobra y el IVA de cada negocio. Una cuenta conserva el IVA con el que empezó.
+
+- Del viejo: guardaba todos los pagos juntos al final, no sabía de quién era cada propina y cerraba con faltante sin preguntar. Se rescataron sus reglas; esas tres partes se hicieron de nuevo.
+- Revisión de dinero: tres fallas, una grave (devolver un pago después de dividir cerraba cobrando de menos). Corregidas y vueltas a revisar: 88 historias al azar con dos cajas, sin fallas.
+- Pruebas: 912 sin base y 463 con base, tipos en 0.
+- **Falta:** que el sistema viejo abra una caja cerrada aquí, y que la pantalla de Cajas mande el PIN y muestre si falta para el equipo. Van al conectar.
+
 ## 23 de diciembre de 2026 · P32, la carta con foto
 
 Los platillos de Orden pueden llevar su foto. Se elige una vez para todo el negocio en **Negocio → Carta**, «Fotos en Tomar orden»: Con foto, Desenfoque (sólo sus colores) o Sin foto.

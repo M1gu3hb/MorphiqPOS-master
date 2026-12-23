@@ -55,11 +55,11 @@ export interface CajaDelDia {
  *
  * `cajas` son las de la sucursal.
  */
-export function cancelacionesDelCorte(
+export function cancelacionesDelCorte<P extends PlatilloCancelado>(
   caja: Pick<CajaDelDia, 'id'>,
   cajas: readonly CajaDelDia[],
-  platillos: readonly PlatilloCancelado[],
-): readonly PlatilloCancelado[] {
+  platillos: readonly P[],
+): readonly P[] {
   return platillos.filter((platillo) => cajaDeLaCancelacion(platillo, cajas)?.id === caja.id);
 }
 

@@ -147,3 +147,42 @@ export function repartirElPago(
     propinaCentavos: propinas[i] ?? centavos(0n),
   }));
 }
+
+export interface ParteSinTerminar {
+  readonly totalCentavos: bigint;
+  /** Lo que ya dio, aunque no la haya terminado de pagar. */
+  readonly pagadoCentavos: bigint;
+}
+
+/**
+ * La cuenta cambió cuando alguien ya había pagado algo. Lo pagado no se mueve; si los que faltan iban parejo, lo que
+ * les toca pagar entre todos se reparte parejo otra vez. Nulo si no se puede saber: cada quien llevaba lo suyo, o
+ * alguien ya dio más de lo que ahora le tocaría.
+ */
+export function repartirOtraVez(
+  quedan: readonly ParteSinTerminar[],
+  lesTocaCentavos: bigint,
+): readonly bigint[] | null {
+  const ibanParejo = quedan.every((uno) => quedan.every((otro) => uno.totalCentavos - otro.totalCentavos <= 1n));
+  if (quedan.length === 0 || !ibanParejo || lesTocaCentavos < 0n) return null;
+  const nuevos = repartir(centavos(lesTocaCentavos), quedan.length);
+  return quedan.some((parte, i) => (nuevos[i] ?? 0n) < parte.pagadoCentavos) ? null : nuevos;
+}
+
+/**
+ * Se devolvió un pago, y los que faltan deben más entre todos. Si ya suman lo que falta, cada quien sigue con lo suyo;
+ * si no, se vuelve a repartir entre ellos: parejo si así iban, o según lo que llevaba cada uno. Nulo si no se puede:
+ * lo que falta se cobra junto.
+ */
+export function repartirLoDevuelto(
+  quedan: readonly ParteSinTerminar[],
+  lesTocaCentavos: bigint,
+): readonly bigint[] | null {
+  if (quedan.length === 0 || lesTocaCentavos < 0n) return null;
+  const llevaban = quedan.map((parte) => parte.totalCentavos);
+  if (llevaban.reduce((suma, uno) => suma + uno, 0n) === lesTocaCentavos) return llevaban;
+  const parejo = repartirOtraVez(quedan, lesTocaCentavos);
+  if (parejo !== null) return parejo;
+  const nuevos = repartirPorPesos(centavos(lesTocaCentavos), llevaban.map(Number));
+  return quedan.some((parte, i) => (nuevos[i] ?? 0n) < parte.pagadoCentavos) ? null : nuevos;
+}

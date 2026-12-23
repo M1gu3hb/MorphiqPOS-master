@@ -83,7 +83,9 @@ export async function mandarLoNuevo(ctx: Contexto, { cuenta, mesas }: CuentaConS
       ronda = await repoCocina.siguienteRonda(tx, organizacionId, cuenta.id);
       await crearComandas(ctx, cuenta, ronda, aCocina);
     }
-    await repoCuentas.escribirCuenta(tx, organizacionId, cuenta.id, { estado: 'confirmada' }, ahora);
+    // La que ya tiene algo pagado sigue a medio pagar: lo nuevo sólo sube lo que falta.
+    const estado = cuenta.estado === 'parcialmente_pagada' ? cuenta.estado : 'confirmada';
+    await repoCuentas.escribirCuenta(tx, organizacionId, cuenta.id, { estado }, ahora);
     const vuelve = VUELVE_A_PEDIR.includes(mesas[0]?.estado);
     await ponerAlDia(ctx, cuenta.id, mesas, vuelve ? 'ocupada' : undefined);
   }

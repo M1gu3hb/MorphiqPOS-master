@@ -42,6 +42,11 @@ export interface MovimientoPedido {
   readonly motivo: string;
 }
 
+/** ¿Es dinero que sale siempre? El ajuste no: puede ir en los dos sentidos. */
+export function sale(tipo: TipoDeMovimiento): boolean {
+  return SENTIDO[tipo] === 'sale';
+}
+
 const LETRAS_MINIMAS = 3;
 /** El retiro es la salida que más fácil esconde un faltante: «gas» no dice a dónde fue. */
 const LETRAS_MINIMAS_DEL_RETIRO = 5;
@@ -75,13 +80,13 @@ export function prepararMovimiento(pedido: MovimientoPedido, enCajonCentavos: bi
   return { tipo, montoCentavos, motivo };
 }
 
-/** No puede salir del cajón más de lo que debería haber. */
+/** No puede salir del cajón más de lo que debería haber. No dice cuánto: quien la cuenta a ciegas no lo ve. */
 export function exigirEfectivo(saleCentavos: bigint, enCajonCentavos: bigint): void {
   if (saleCentavos <= 0n || saleCentavos <= enCajonCentavos) return;
   throw new ErrorDominio(
     CODIGOS_ERROR.EFECTIVO_INSUFICIENTE,
     'En el cajón no debería haber tanto efectivo.',
-    { enCajonCentavos: String(enCajonCentavos), saleCentavos: String(saleCentavos) },
+    { saleCentavos: String(saleCentavos) },
   );
 }
 
@@ -120,6 +125,8 @@ export function prepararEntregaDePropina(
   montoCentavos: bigint | number,
   propina: PropinaPorEntregar,
   enCajonCentavos: bigint,
+  /** Sin esto, no se dijo. */
+  aQuien?: string,
 ): MovimientoDeCaja {
   const pendiente = propina.cobradaCentavos - propina.entregadaCentavos;
   const monto = centavos(montoCentavos);
@@ -131,7 +138,11 @@ export function prepararEntregaDePropina(
     );
   }
   return prepararMovimiento(
-    { tipo: 'propina_entregada', montoCentavos: monto, motivo: 'Propina entregada' },
+    {
+      tipo: 'propina_entregada',
+      montoCentavos: monto,
+      motivo: aQuien === undefined ? 'Propina entregada' : `Propina de ${aQuien}`,
+    },
     enCajonCentavos,
   );
 }

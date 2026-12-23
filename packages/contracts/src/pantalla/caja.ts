@@ -1,5 +1,7 @@
 import type { ReglasDeCaja } from './cajas-del-negocio.ts';
+import type { DiaEnPantalla } from './corte-completo.ts';
 import type { FormaDePago } from './cuenta.ts';
+import type { ParaQuienEsLaPropina } from './propinas.ts';
 
 /** La caja y su corte, como los ve quien cobra. Los importes, en centavos. */
 
@@ -112,9 +114,16 @@ export interface CorteEnPantalla {
     /** La que pasó por sus manos. No es la que le toca: ésa es de quien atiende la mesa. */
     readonly propinaCobradaCentavos: number;
   }[];
+  /** De quién es la propina de este turno, ya sin la devuelta. Sumada, da `propinaCentavos`. */
+  readonly propinas: readonly {
+    readonly para: ParaQuienEsLaPropina;
+    readonly empleoId: string | null;
+    readonly nombre: string | null;
+    readonly centavos: number;
+  }[];
   readonly cuentasCobradas: number;
   readonly cuentasCanceladas: number;
-  /** De dónde sale lo que debería haber: `fondo`, `ventas`, `propinas`, `devoluciones` y cada movimiento. */
+  /** De dónde sale lo que debería haber: `fondo`, `propina_guardada`, `ventas`, `propinas`, `devoluciones` y cada movimiento. */
   readonly cajon: readonly { readonly concepto: string; readonly montoCentavos: number }[];
   readonly esperadoCentavos: number;
 }
@@ -127,8 +136,16 @@ export interface CierreEnPantalla {
   readonly contadoCentavos: number;
   /** Positivo sobra, negativo falta. */
   readonly diferenciaCentavos: number;
+  /** Por qué faltó o sobró. Nulo si cuadró, o si cerró sin decirlo el motor viejo. */
+  readonly motivo: string | null;
+  /** La propina en efectivo que no se entregó: se queda en el cajón, aparte del fondo, y se sigue debiendo. */
+  readonly delEquipoCentavos: number;
+  /** Lo que se quedó de fondo, sin lo del equipo. */
   readonly fondoDeMananaCentavos: number;
+  /** Lo que se fue al banco. Con las dos de arriba, suma lo contado. */
   readonly retiradoCentavos: number;
+  /** Lo que no alcanzó para el fondo que se quería dejar. Nulo en los cortes de antes. */
+  readonly faltaParaElFondoCentavos: number | null;
   readonly piezas: readonly { readonly denominacionCentavos: number; readonly piezas: number }[];
 }
 
@@ -140,13 +157,35 @@ export interface CajaEnPantalla {
   readonly abiertaEn: string;
   /** Se abrió otro día: no cobra hasta hacer su corte. */
   readonly esDeOtroDia: boolean;
-  readonly corte: CorteEnPantalla;
+  /**
+   * Con `ReglasDeCaja.aCiegas`: quien la lleva todavía no dice cuánto contó, y `corte` no viaja hasta que lo diga
+   * con `contar-caja`. A la dueña y a la administración siempre se les manda.
+   */
+  readonly aCiegas: boolean;
+  /** Nulo sólo mientras `aCiegas`. */
+  readonly corte: CorteEnPantalla | null;
+  /** Lo primero que contó sin ver lo que debía haber: sale en el papel, aunque después lo corrija. */
+  readonly conteo: {
+    readonly contadoCentavos: number;
+    /** La de ese momento. Positivo sobra, negativo falta. */
+    readonly diferenciaCentavos: number;
+    readonly hora: string;
+  } | null;
   readonly movimientos: readonly MovimientoEnPantalla[];
+  /**
+   * Lo que la caja sacó sin PIN en este turno y cuenta para `ReglasDeCaja.retiroCentavos`: sus retiros y, con
+   * `pagan: 'ambos'`, también sus gastos.
+   */
+  readonly sacadoSinPinCentavos: number;
   readonly cuentas: readonly CuentaCobrada[];
   /** Los tickets que se devolvieron desde aquí: sumados, son lo devuelto de este corte. */
   readonly devueltos: readonly TicketDevuelto[];
   /** La propina de la sucursal que todavía no se le entrega al equipo, de cualquier día. */
   readonly propinaPorEntregarCentavos: number;
+  /** De ésa, por dónde entró. La de tarjeta y la de transferencia no se apartan al cerrar: se siguen debiendo. */
+  readonly propinaPorEntregarDe: readonly { readonly metodo: FormaDePago; readonly centavos: number }[];
+  /** La que entró aquí en efectivo y se debe: al cerrar se aparta primero, luego el fondo, y lo demás va al banco. */
+  readonly propinaPorApartarCentavos: number;
   /** Lo que se canceló sin cobrarse. La pérdida es lo que la cocina ya había hecho. */
   readonly cancelaciones: {
     readonly cuantas: number;
@@ -202,8 +241,10 @@ export interface CajasEnPantalla {
     readonly nombre: string;
     /** Uno de `COLORES_DE_CAJA`, `#2f7d74`. Nulo si no le han puesto: entonces sale de su `lugar`. */
     readonly color: string | null;
-    /** Lo que dejó su último corte. Nulo si es la primera vez, o si a quien pregunta no le toca verlo. */
+    /** El fondo que dejó su último corte. Nulo si es la primera vez, o si a quien pregunta no le toca verlo. */
     readonly dejadoCentavos: number | null;
+    /** La propina del equipo que se quedó ahí. Al abrir se suma sola al fondo. Nulo si no le toca verlo. */
+    readonly delEquipoCentavos: number | null;
     /** Con cuánto abre: lo suyo o, si no tiene, lo de todas. Nulo si no hay nada fijado. */
     readonly abreConCentavos: number | null;
   }[];
@@ -217,23 +258,71 @@ export interface CajasEnPantalla {
     readonly folio: string;
     readonly cerradaEn: string;
     readonly dejadoCentavos: number;
+    readonly delEquipoCentavos: number;
   } | null;
 }
 
 export interface CajaAbierta {
   readonly cajaId: string;
+  /** Sin lo del equipo. */
   readonly fondoCentavos: number;
-  /** Lo que dejó su último corte, o nulo si es la primera vez. */
+  /** La propina del equipo que se había quedado en ese cajón. */
+  readonly delEquipoCentavos: number;
+  /** El fondo que dejó su último corte, o nulo si es la primera vez. */
   readonly esperadoCentavos: number | null;
   readonly diferenciaCentavos: number;
   /** Lo que tenía fijado esa caja, aunque se haya abierto con otra cantidad. Nulo si nada. */
   readonly fondoFijoCentavos: number | null;
 }
 
+/** Algo que vale justo lo que falta o sobra. Dice dónde mirar, no quién fue. */
+export type PistaDelConteo = { readonly centavos: number } & (
+  | {
+      /** Falta justo la propina que se le debe: quizá ya se le dio y no se anotó. */
+      readonly tipo: 'propina';
+      readonly para: 'persona' | 'cocina';
+      readonly persona: { readonly id: string; readonly nombre: string } | null;
+    }
+  | {
+      /** Un cobro que quizá fue con otra forma: el de efectivo si falta, el de tarjeta o transferencia si sobra. */
+      readonly tipo: 'forma';
+      readonly cuentaId: string;
+      readonly folio: string;
+      readonly metodo: FormaDePago;
+    }
+  | {
+      /** Un movimiento que quizá no pasó, o que se anotó dos veces. */
+      readonly tipo: 'movimiento';
+      readonly movimientoId: string;
+      readonly motivo: string;
+      readonly dosVeces: boolean;
+    }
+  | {
+      /** Abrió con otra cantidad que la que dejó su corte anterior. */
+      readonly tipo: 'fondo';
+      readonly fondoCentavos: number;
+      readonly dejadoCentavos: number;
+    }
+);
+
+/** La respuesta de `contar-caja`. No cierra nada. */
+export interface CajaContada {
+  readonly caja: CajaEnPantalla;
+  /** Positivo sobra, negativo falta. */
+  readonly diferenciaCentavos: number;
+  readonly cuadra: boolean;
+  /** Hasta dos, la más probable primero. Vacío si nada vale justo eso. */
+  readonly pistas: readonly PistaDelConteo[];
+}
+
 export interface CajaCerrada {
   readonly caja: CajaEnPantalla;
   /** Quedan cuentas sin cobrar para otra caja, dicho para leerse. */
   readonly aviso: string | null;
+  /** La propina en efectivo que se le debe al equipo y no alcanzó en el cajón. Casi siempre, cero. */
+  readonly faltaAlEquipoCentavos: number;
+  /** Si con ésta se cerró su día. Nulo si a otra de ese día le falta su corte. */
+  readonly dia: DiaEnPantalla | null;
 }
 
 /** La moneda más chica que se cuenta en un corte. */
@@ -245,3 +334,12 @@ export const MONEDA_MAS_CHICA_CENTAVOS = 50;
  */
 export const cuadra = (diferenciaCentavos: number | bigint): boolean =>
   diferenciaCentavos > -MONEDA_MAS_CHICA_CENTAVOS && diferenciaCentavos < MONEDA_MAS_CHICA_CENTAVOS;
+
+/** Los de un toque cuando no cuadra. También se puede escribir otro, de 3 a 200 letras. */
+export const MOTIVOS_DE_DIFERENCIA = [
+  'Se dio mal el cambio',
+  'Un gasto sin anotar',
+  'Se cobró con otra forma de pago',
+  'El fondo no estaba completo',
+  'No se sabe',
+] as const;

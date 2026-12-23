@@ -31,8 +31,12 @@ it('con todas aplicadas no falta ninguna; sin alguna, dice cuáles', async () =>
       ['ordenes', 'iva_bp'],
       ['cajas', 'fondo_fijo_centavos'],
       ['pagos', 'empleado_cobra_id'],
+      ['pagos', 'empleado_atiende_id'],
+      ['sesiones_caja', 'primer_conteo_centavos'],
+      ['sesiones_caja', 'del_equipo_centavos'],
+      ['ordenes', 'descuento_tope_bp'],
     ]),
-  ).toEqual([505, 506, 507, 508]);
+  ).toEqual([505, 506, 507, 508, 509, 510, 511, 512]);
 });
 
 it('el rol de la app también se entera, aunque no pueda leer el registro de migraciones', async ({ skip }) => {

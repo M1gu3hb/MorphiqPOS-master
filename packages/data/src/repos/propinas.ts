@@ -12,10 +12,13 @@ import type { Transaccion } from '../cliente.ts';
  *   toma de las más viejas. Lo positivo de esa tabla es la deuda, que ya está en los pagos.
  */
 
-interface Donde {
+export interface Donde {
   readonly organizacionId: string;
   readonly sucursalId: string;
 }
+
+/** A quién se le da: a la persona del pago o a cocina. */
+export type ParaQuien = 'persona' | 'cocina';
 
 /**
  * Nadie más entrega ni devuelve propina en esa sucursal hasta que esto termine. Es el primer candado: va
@@ -37,18 +40,26 @@ export async function apartarPropinas(
   `.execute(tx);
 }
 
-/** Lo que ya se entregó de cada pago. `cuales` los escoge, como `q`. Lo que se deshizo no cuenta. */
+/** Lo que de un pago `p` es de cocina: hacia abajo. Lo demás es de quien atendía, y siempre suman la propina. */
+export const deCocina = sql<bigint>`(p.propina_centavos * coalesce(p.propina_cocina_pct, 0) / 100)`;
+
+/**
+ * Lo que ya se entregó de cada pago, y cuánto de eso se le dio a cocina. `cuales` los escoge, como `q`. Lo que se
+ * deshizo no cuenta.
+ */
 export const apuntado = (cuales: RawBuilder<unknown>) => sql`(
-  select e.pago_id, sum(e.monto_centavos) as monto
+  select e.pago_id, sum(e.monto_centavos)::bigint as monto,
+         coalesce(sum(e.monto_centavos) filter (where e.para = 'cocina'), 0)::bigint as a_cocina
     from propinas_entregadas e join pagos q on q.id = e.pago_id
    where ${cuales}
      and not exists (select 1 from movimientos_caja d where d.deshace_id = e.movimiento_id)
    group by e.pago_id)`;
 
 /** Las propinas que se le deben al equipo, enteras o en parte: cobradas, sin liquidar y sin devolver. */
-const pendientes = ({ organizacionId, sucursalId }: Donde) => sql`
-  select p.id, p.created_at, p.propina_centavos as propina,
-         p.propina_centavos - coalesce(a.monto, 0) as falta
+export const pendientes = ({ organizacionId, sucursalId }: Donde) => sql`
+  select p.id, p.created_at, p.orden_id, p.metodo, p.empleado_atiende_id as atiende,
+         p.propina_centavos as propina, ${deCocina} as de_cocina,
+         p.propina_centavos - coalesce(a.monto, 0) as falta, coalesce(a.a_cocina, 0) as a_cocina
     from pagos p
     join ordenes o on o.id = p.orden_id
     left join ${apuntado(sql`
@@ -60,7 +71,7 @@ const pendientes = ({ organizacionId, sucursalId }: Donde) => sql`
      and not exists (select 1 from devoluciones d where d.pago_id = p.id)`;
 
 /** Lo que el viejo entregó sin decir de qué cuenta y todavía no se apunta, y hasta cuándo lo hizo. */
-async function delViejo(tx: Transaccion, { organizacionId, sucursalId }: Donde) {
+export async function delViejo(tx: Transaccion, { organizacionId, sucursalId }: Donde) {
   const { rows } = await sql<{ centavos: bigint; hasta: Date | null }>`
     select (coalesce(-sum(v.monto_centavos), 0) - (
              select coalesce(sum(e.monto_centavos), 0)
@@ -100,6 +111,12 @@ export async function propinaDe(
   return { cobradaCentavos: cobrada, entregadaCentavos: apuntada + sinApuntar };
 }
 
+/**
+ * De cada propina pendiente `v`, lo que le falta a quien atendía. Lo que salió sin decir a quién cubre primero lo
+ * suyo y después lo de cocina.
+ */
+export const faltaSuya = sql<bigint>`greatest(0, v.falta - v.de_cocina + v.a_cocina)`;
+
 interface Entrega {
   readonly montoCentavos: bigint;
   /** Nulo si la entregó el motor viejo. */
@@ -107,25 +124,34 @@ interface Entrega {
   /** De las que se cobraron hasta ese momento. Nulo: de todas. */
   readonly hasta: Date | null;
   readonly ahora: Date;
+  /** A quién se le dio. Sin esto, salió sin decirlo. */
+  readonly a?: { readonly para: 'persona'; readonly empleoId: string } | { readonly para: 'cocina' };
 }
 
 /** Apunta una entrega a los pagos de donde salió, empezando por el más viejo. */
 async function apuntar(tx: Transaccion, donde: Donde, entrega: Entrega): Promise<void> {
-  const { montoCentavos, movimientoId, hasta, ahora } = entrega;
+  const { montoCentavos, movimientoId, hasta, ahora, a } = entrega;
+  const suya = a?.para === 'persona' ? a.empleoId : null;
+  const parte =
+    a === undefined ? sql`v.falta` : a.para === 'cocina' ? sql`v.falta - ${faltaSuya}` : faltaSuya;
   await sql`
-    with en_fila as (
-      select id, falta, ${montoCentavos}::bigint - coalesce(sum(falta) over (
-               order by created_at, id rows between unbounded preceding and 1 preceding), 0) as queda
+    with de_quien as (
+      select v.id, v.created_at, v.falta, ${parte} as parte
         from (${pendientes(donde)}) v
-       where falta > 0 and (${hasta}::timestamptz is null or created_at <= ${hasta}::timestamptz)
+       where (${hasta}::timestamptz is null or v.created_at <= ${hasta}::timestamptz)
+         and (${suya}::uuid is null or v.atiende = ${suya})
+    ), en_fila as (
+      select id, falta, parte, ${montoCentavos}::bigint - coalesce(sum(parte) over (
+               order by created_at, id rows between unbounded preceding and 1 preceding), 0) as queda
+        from de_quien where parte > 0
     ), apuntadas as (
-      insert into propinas_entregadas (organizacion_id, pago_id, movimiento_id, monto_centavos, creada_en)
-      select ${donde.organizacionId}::uuid, id, ${movimientoId}::uuid, least(falta, queda),
-             ${ahora}::timestamptz
+      insert into propinas_entregadas (organizacion_id, pago_id, movimiento_id, monto_centavos, creada_en, para)
+      select ${donde.organizacionId}::uuid, id, ${movimientoId}::uuid, least(parte, queda),
+             ${ahora}::timestamptz, ${a?.para ?? null}::text
         from en_fila where queda > 0
     )
     update pagos p set propina_entregada_en = ${ahora}::timestamptz
-      from en_fila f where p.id = f.id and f.queda >= f.falta
+      from en_fila f where p.id = f.id and least(f.parte, f.queda) = f.falta
   `.execute(tx);
 }
 
@@ -142,7 +168,7 @@ export async function volverADeber(
   `.execute(tx);
 }
 
-async function apuntarLasDelViejo(tx: Transaccion, donde: Donde, ahora: Date): Promise<void> {
+export async function apuntarLasDelViejo(tx: Transaccion, donde: Donde, ahora: Date): Promise<void> {
   const { centavos, hasta } = await delViejo(tx, donde);
   if (centavos <= 0n) return;
   await apuntar(tx, donde, { montoCentavos: centavos, movimientoId: null, hasta, ahora });
@@ -152,7 +178,7 @@ async function apuntarLasDelViejo(tx: Transaccion, donde: Donde, ahora: Date): P
 export async function apuntarEntrega(
   tx: Transaccion,
   donde: Donde,
-  entrega: Pick<Entrega, 'montoCentavos' | 'ahora'> & { readonly movimientoId: string },
+  entrega: Pick<Entrega, 'montoCentavos' | 'ahora' | 'a'> & { readonly movimientoId: string },
 ): Promise<void> {
   await apuntarLasDelViejo(tx, donde, entrega.ahora);
   await apuntar(tx, donde, { ...entrega, hasta: null });

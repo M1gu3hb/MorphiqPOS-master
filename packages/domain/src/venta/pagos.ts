@@ -1,6 +1,6 @@
 import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts/errores';
 
-import { CERO, centavos, restar, sumar, type Centavos } from '../dinero/index.ts';
+import { CERO, centavos, formatear, restar, sumar, type Centavos } from '../dinero/index.ts';
 
 /**
  * Los pagos de una cuenta: que sumen justo lo que cuesta, y cuánto cambio se da. Un pago mixto son
@@ -47,7 +47,7 @@ export function repartirPagos(
 ): PagoValidado[] {
   if (entrantes.length === 0 && totalCentavos !== 0n) throw noCuadra('Hace falta al menos una forma de pago.');
   const pagos = entrantes.map(validar);
-  const pagado = pagos.reduce((suma, p) => sumar(suma, p.montoCentavos), CERO);
+  const pagado = loPagado(pagos);
   if (pagado !== totalCentavos) {
     throw noCuadra(
       pagado < totalCentavos ? 'Falta dinero para cubrir la cuenta.' : 'Los pagos pasan del total de la cuenta.',
@@ -56,6 +56,26 @@ export function repartirPagos(
   }
   return pagos;
 }
+
+/**
+ * Los de quien paga sólo una parte de lo que falta. Si lo completa ya no es un abono: se cobra y la cuenta se
+ * cierra, que es otra cosa.
+ */
+export function repartirAbono(entrantes: readonly PagoEntrante[], faltaCentavos: bigint): PagoValidado[] {
+  const pagos = entrantes.map(validar);
+  const pagado = loPagado(pagos);
+  if (pagado <= 0n) throw noCuadra('Un abono lleva algo de la cuenta.');
+  if (pagado >= faltaCentavos) {
+    throw noCuadra('Eso ya cubre lo que falta: cóbralo completo.', {
+      faltaCentavos: String(faltaCentavos),
+      pagadoCentavos: String(pagado),
+    });
+  }
+  return pagos;
+}
+
+const loPagado = (pagos: readonly PagoValidado[]) =>
+  pagos.reduce((suma, p) => sumar(suma, p.montoCentavos), CERO);
 
 function validar(pago: PagoEntrante): PagoValidado {
   const monto = centavos(pago.montoCentavos);
@@ -94,5 +114,19 @@ export function exigirTotalVigente(totalServidor: bigint, totalEsperado: bigint 
     CODIGOS_ERROR.TOTAL_DESACTUALIZADO,
     'El total cambió desde que se mostró en la pantalla. Revísalo con el cliente.',
     { totalCentavos: String(totalServidor) },
+  );
+}
+
+/**
+ * El candado al cerrar: una cuenta queda pagada sólo si lo que se pagó es justo su total. Aunque las partes
+ * estuvieran mal repartidas, aquí se detiene.
+ */
+export function exigirCuentaCubierta(totalCentavos: bigint, pagadoCentavos: bigint): void {
+  if (pagadoCentavos === totalCentavos) return;
+  const falta = totalCentavos - pagadoCentavos;
+  const cuanto = formatear(centavos(falta < 0n ? -falta : falta), 'MXN');
+  throw noCuadra(
+    `Con esto la cuenta no queda completa: ${falta < 0n ? 'sobran' : 'faltan'} ${cuanto}. Vuelve a dividirla y cóbrala.`,
+    { totalCentavos: String(totalCentavos), pagadoCentavos: String(pagadoCentavos) },
   );
 }

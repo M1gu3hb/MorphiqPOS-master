@@ -41,8 +41,10 @@ export function cambiosDelCorte(original: Cierre, corregido: Cierre): readonly C
     'esperadoCentavos',
     'contadoCentavos',
     'diferenciaCentavos',
+    'delEquipoCentavos',
     'fondoDeMananaCentavos',
     'retiradoCentavos',
+    'faltaParaElFondoCentavos',
   ];
   return campos
     .filter((campo) => original[campo] !== corregido[campo])

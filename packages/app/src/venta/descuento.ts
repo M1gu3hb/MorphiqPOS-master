@@ -1,6 +1,6 @@
 import { CODIGOS_ERROR, ErrorDominio, type CambioEnLaCuenta } from '@morphiqpos/contracts';
-import { repoRenglones } from '@morphiqpos/data';
-import { cuentaAbierta } from '@morphiqpos/domain/cocina';
+import { repoRenglones, type repoCuentas } from '@morphiqpos/data';
+import { cuentaPorCobrar } from '@morphiqpos/domain/cocina';
 import { evaluarDescuento, puedeAutorizar } from '@morphiqpos/domain/venta';
 import { z } from 'zod';
 
@@ -16,21 +16,23 @@ import { cambioEnLaCuenta } from './ver-cuenta.ts';
 
 const CIEN_POR_CIENTO = 10_000;
 
-/** Quién responde por un descuento: quien lo pide, si le alcanza su tope, o quien pone su PIN y lo cubre. */
+/** Quién responde por un descuento y hasta cuánto puede: quien lo pide, si le alcanza, o quien pone su PIN y lo cubre. */
 async function quienResponde(
   ctx: Contexto,
   { venta }: Ajustes,
   montoCentavos: bigint,
   base: bigint,
-): Promise<string> {
-  const tope = await topesDelNegocio(ctx.tx, ctx.ambito.organizacionId, venta);
+): Promise<Pick<repoCuentas.DescuentoDeCuenta, 'autorizaId' | 'tope'>> {
+  const { empleoId, organizacionId, rol: elSuyo } = ctx.ambito;
+  const topeDe = await topesDelNegocio(ctx.tx, organizacionId, venta);
   const { veredicto } = evaluarDescuento({
     baseCentavos: base,
     descuentoCentavos: montoCentavos,
-    tope: tope(ctx.ambito.rol),
+    tope: topeDe(elSuyo),
   });
-  if (veredicto === 'libre') return ctx.ambito.empleoId;
-  return exigirPermiso(ctx, 'con_pin', (rol) => puedeAutorizar(montoCentavos, base, tope(rol)));
+  if (veredicto === 'libre') return { autorizaId: empleoId, tope: topeDe(elSuyo) };
+  const autorizaId = exigirPermiso(ctx, 'con_pin', (rol) => puedeAutorizar(montoCentavos, base, topeDe(rol)));
+  return { autorizaId, tope: topeDe(ctx.autoriza?.rol ?? elSuyo) };
 }
 
 /** Pone el descuento de una cuenta, lo cambia o, con `null`, lo quita. */
@@ -61,7 +63,7 @@ export const descontar = definirComando({
   }),
   ejecutar: async (ctx: Contexto, { cuentaId, descuento }): Promise<CambioEnLaCuenta> => {
     const { cuenta, ajustes } = await apartarCuenta(ctx, cuentaId);
-    if (!cuentaAbierta(cuenta.estado)) {
+    if (!cuentaPorCobrar(cuenta.estado)) {
       throw new ErrorDominio(CODIGOS_ERROR.ORDEN_NO_EDITABLE, 'Esa cuenta ya se cobró o se canceló.');
     }
     if (descuento !== null && !ajustes.venta.descuentosActivos) {
@@ -78,7 +80,7 @@ export const descontar = definirComando({
       nuevo && {
         ...nuevo,
         pideId: ctx.ambito.empleoId,
-        autorizaId: await quienResponde(ctx, ajustes, montoCentavos, base),
+        ...(await quienResponde(ctx, ajustes, montoCentavos, base)),
       },
     );
     ctx.auditar({

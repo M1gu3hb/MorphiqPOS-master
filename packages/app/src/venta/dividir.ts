@@ -1,6 +1,6 @@
 import { CODIGOS_ERROR, ErrorDominio, type CuentaEnPantalla } from '@morphiqpos/contracts';
-import { repoCuentas, repoRenglones } from '@morphiqpos/data';
-import { cuentaAbierta } from '@morphiqpos/domain/cocina';
+import { repoCobros, repoCuentas, repoRenglones } from '@morphiqpos/data';
+import { cuentaPorCobrar } from '@morphiqpos/domain/cocina';
 import { centavos, repartirPorPesos } from '@morphiqpos/domain/dinero';
 import { consumoPorPersona, repartirElPago, unidadesRepartibles } from '@morphiqpos/domain/venta';
 import { z } from 'zod';
@@ -11,6 +11,7 @@ import { elNegocioNo } from '../fallos.ts';
 import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
 import { exigirCuentaCobrable } from './pedir-cuenta.ts';
+import { sumaDe } from './recalcular.ts';
 import { cuentaEnPantalla } from './ver-cuenta.ts';
 
 const PERSONAS_MAXIMAS = 30;
@@ -54,7 +55,7 @@ function pesosDe(
 
 /**
  * Divide la cuenta entre personas, pareja o según lo que tomó cada quien. Con una sola persona vuelve a
- * ser entera. Se puede cambiar hasta que alguien pague algo.
+ * ser entera. Si alguien ya pagó algo, se divide lo que falta, parejo.
  */
 export const dividirCuenta = definirComando({
   nombre: 'cuenta.dividir',
@@ -84,26 +85,34 @@ export const dividirCuenta = definirComando({
     if (personas > 1 && !ajustes.venta.dividir) {
       throw elNegocioNo('En este negocio las cuentas no se dividen.');
     }
-    if (!cuentaAbierta(cuenta.estado)) {
-      throw new ErrorDominio(
-        CODIGOS_ERROR.ORDEN_NO_EDITABLE,
-        'Esa cuenta ya se empezó a cobrar: no se puede dividir de otra forma.',
-      );
+    if (!cuentaPorCobrar(cuenta.estado)) {
+      throw new ErrorDominio(CODIGOS_ERROR.ORDEN_NO_EDITABLE, 'Esa cuenta ya se cobró o se canceló.');
     }
     if (reparto.some((toma) => toma.persona > personas)) {
       throw noCuadra('Hay platillos de una persona que no está en la división.');
     }
     const renglones = await repoRenglones.leerRenglones(ctx.tx, organizacionId, cuentaId);
     exigirCuentaCobrable(renglones);
+    const pagos = await repoCobros.pagosVigentes(ctx.tx, organizacionId, cuentaId);
+    if (pagos.length > 0 && reparto.length > 0) {
+      throw noCuadra('Alguien ya pagó algo: lo que falta se divide parejo.');
+    }
     const partes =
       personas === 1
         ? []
         : repartirElPago(
-            cuenta.totalCentavos,
+            cuenta.totalCentavos - sumaDe(pagos),
             0n,
             pesosDe(renglones.filter((renglon) => !renglon.anulada), personas, reparto),
           ).map((parte) => parte.consumoCentavos);
-    await repoCuentas.guardarPartes(ctx.tx, organizacionId, cuentaId, partes);
+    // Quien ya pagó conserva su número: las partes nuevas siguen después del suyo.
+    const ultimo = Math.max(0, ...pagos.map((pago) => pago.parte ?? 0));
+    await repoCuentas.guardarPartes(
+      ctx.tx,
+      organizacionId,
+      cuentaId,
+      partes.map((total, i) => ({ indice: ultimo + 1 + i, totalCentavos: total, pagadaEn: null })),
+    );
     ctx.auditar({ entidadId: cuentaId, payload: { personas, partes: partes.map(String) } });
     return cuentaEnPantalla(ctx, cuentaId, ajustes);
   },

@@ -3,6 +3,7 @@ import { cerrarDb, obtenerDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { regla } from '../pruebas/atender.ts';
+import { debeHaber } from '../pruebas/caja.ts';
 import { servicioDePrueba, type Servicio } from '../pruebas/servicio.ts';
 import { abrirCaja } from './abrir.ts';
 import {
@@ -279,6 +280,7 @@ describe('quitar una caja', () => {
       nombre: 'Para llevar',
       color: AZUL,
       dejadoCentavos: null,
+      delEquipoCentavos: 0,
       abreConCentavos: null,
     });
     expect(
@@ -388,7 +390,7 @@ describe('con cuánto abre cada caja', () => {
     expect(await anotado(otra.cajaId)).toMatchObject({ fondoCentavos: 75_000, fondoFijoCentavos: 80_000 });
     // Cambiar lo fijo no toca el turno que ya empezó.
     await duena().hace(cambiarCaja, { lugar: 1, fondoFijoCentavos: 10_000 });
-    expect((await cajero().hace(verCaja, {})).caja?.corte.esperadoCentavos).toBe(75_000);
+    expect(await debeHaber(s)).toBe(75_000);
   });
 
   it('la que se quita vuelve con lo suyo; otra puesta en su lugar no lo hereda', async () => {

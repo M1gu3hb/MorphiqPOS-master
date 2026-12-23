@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { abrirCaja } from './apertura.ts';
-import { cerrarCaja, revisarCuentasAlCerrar } from './cierre.ts';
+import { cerrarCaja, detieneElCierre, motivoDelCierre, revisarCuentasAlCerrar } from './cierre.ts';
 import { exigirCajaAbierta, exigirCajaDeHoy } from './estado.ts';
 import { cambiosDelCorte, exigirQueSePuedaReabrir } from './reapertura.ts';
 
@@ -11,10 +11,22 @@ describe('abrirCaja', () => {
   it('abre con lo que hay y anota la diferencia contra lo que dejó el último corte', () => {
     expect(abrirCaja(195_000, 200_000n, false)).toEqual({
       fondoCentavos: 195_000n,
+      delEquipoCentavos: 0n,
+      enCajonCentavos: 195_000n,
       esperadoCentavos: 200_000n,
       diferenciaCentavos: -5_000n,
     });
     expect(abrirCaja(200_500, 200_000n, false).diferenciaCentavos).toBe(500n);
+  });
+
+  it('lo que se quedó del equipo también está en el cajón, y no es fondo', () => {
+    expect(abrirCaja(195_000, 200_000n, false, 7_000n)).toEqual({
+      fondoCentavos: 195_000n,
+      delEquipoCentavos: 7_000n,
+      enCajonCentavos: 202_000n,
+      esperadoCentavos: 200_000n,
+      diferenciaCentavos: -5_000n,
+    });
   });
 
   it('sin corte anterior no hay contra qué comparar; que dejara cero es otra cosa', () => {
@@ -40,10 +52,23 @@ describe('cerrarCaja', () => {
     expect(cierre.fondoDeMananaCentavos + cierre.retiradoCentavos).toBe(cierre.contadoCentavos);
   });
 
-  it('para mañana no se deja más de lo contado; todo, sí', () => {
-    expect(() => cerrarCaja(0n, { contadoCentavos: 100_000 }, 100_001)).toThrow(falla('IMPORTE_INVALIDO'));
+  it('si no alcanza para el fondo se queda todo, y dice cuánto falta', () => {
+    expect(cerrarCaja(0n, { contadoCentavos: 100_000 }, 100_001)).toMatchObject({
+      fondoDeMananaCentavos: 100_000n,
+      retiradoCentavos: 0n,
+      faltaParaElFondoCentavos: 1n,
+    });
     expect(() => cerrarCaja(0n, { contadoCentavos: 100_000 }, -1)).toThrow(falla('IMPORTE_INVALIDO'));
     expect(cerrarCaja(0n, { contadoCentavos: 100_000 }, 100_000).retiradoCentavos).toBe(0n);
+  });
+
+  it('lo del equipo va antes que el fondo, y no se lleva al banco', () => {
+    expect(cerrarCaja(0n, { contadoCentavos: 300_000 }, 100_000, 50_000n)).toMatchObject({
+      delEquipoCentavos: 50_000n,
+      fondoDeMananaCentavos: 100_000n,
+      retiradoCentavos: 150_000n,
+      faltaParaElFondoCentavos: 0n,
+    });
   });
 
   it('billete por billete tiene que sumar lo contado', () => {
@@ -72,6 +97,27 @@ describe('cerrarCaja', () => {
 
   it('contado en negativo no existe', () => {
     expect(() => cerrarCaja(0n, { contadoCentavos: -1 }, -1)).toThrow(falla('IMPORTE_INVALIDO'));
+  });
+});
+
+describe('motivoDelCierre', () => {
+  it('desde una moneda, de más o de menos, hay que decir por qué', () => {
+    for (const diferencia of [50n, -50n, 9_633n]) {
+      for (const nada of [undefined, '', '   ', ' x ']) {
+        expect(() => motivoDelCierre(diferencia, nada)).toThrow(falla('MOTIVO_OBLIGATORIO'));
+      }
+      expect(motivoDelCierre(diferencia, '  Se dio mal el cambio ')).toBe('Se dio mal el cambio');
+    }
+    expect(() => motivoDelCierre(-50n, undefined)).toThrow('Falta dinero en el cajón: di por qué para cerrar.');
+    expect(() => motivoDelCierre(50n, undefined)).toThrow('Sobra dinero en el cajón: di por qué para cerrar.');
+  });
+
+  it('si cuadra no se pide; si lo dijeron, se queda', () => {
+    for (const diferencia of [0n, 49n, -49n]) {
+      expect(motivoDelCierre(diferencia, undefined)).toBeNull();
+      expect(motivoDelCierre(diferencia, '  ')).toBeNull();
+      expect(motivoDelCierre(diferencia, 'Se contó dos veces')).toBe('Se contó dos veces');
+    }
   });
 });
 
@@ -138,6 +184,12 @@ describe('exigirCajaAbierta y exigirCajaDeHoy', () => {
       falla('CAJA_PENDIENTE_DE_CORTE'),
     );
   });
+});
+
+it('una cuenta sin cobrar detiene sólo a la última caja de hoy', () => {
+  expect(detieneElCierre({ otrasAbiertas: 0, esDeOtroDia: false })).toBe(true);
+  expect(detieneElCierre({ otrasAbiertas: 1, esDeOtroDia: false })).toBe(false);
+  expect(detieneElCierre({ otrasAbiertas: 0, esDeOtroDia: true })).toBe(false);
 });
 
 describe('reabrir un corte', () => {

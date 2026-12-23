@@ -34,15 +34,19 @@ export async function topesDelNegocio(
       : (guardados.find((tope) => tope.rol === rol) ?? deFabrica(rol));
 }
 
-/** El tope de quien respalda un descuento ya puesto. Nulo si ya no trabaja aquí. */
+/**
+ * El tope de un descuento ya puesto: el de cuando se dio o, si no se anotó, el que hoy tiene quien lo respalda. Nulo
+ * si esa persona ya no trabaja aquí.
+ */
 export async function topeDeQuien(
   tx: Transaccion,
   organizacionId: string,
-  empleoId: string,
+  { autorizaId, tope }: Pick<repoCuentas.DescuentoDeCuenta, 'autorizaId' | 'tope'>,
   venta: SiemprePin,
 ): Promise<TopeDePuesto | null> {
-  const empleo = await repoSala.empleoActivo(tx, organizacionId, empleoId);
-  return empleo === null ? null : (await topesDelNegocio(tx, organizacionId, venta))(empleo.rol);
+  const empleo = await repoSala.empleoActivo(tx, organizacionId, autorizaId);
+  if (empleo === null) return null;
+  return tope ?? (await topesDelNegocio(tx, organizacionId, venta))(empleo.rol);
 }
 
 type Topes = AjustesDeVenta['descuentos']['topes'];

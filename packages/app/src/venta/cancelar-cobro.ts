@@ -4,12 +4,14 @@ import { cancelarCobro as loQueSeDevuelve, exigirCajaDeHoy, permisoEnLaCaja } fr
 import { z } from 'zod';
 
 import { corteDe } from '../caja/corte.ts';
+import { exigirQueSeaDeAqui, separarPorCaja } from '../caja/de-su-caja.ts';
 import { apartarCaja, comoCajaDelTurno, exigirCaja } from '../caja/elegir.ts';
 import { definirComando } from '../definicion.ts';
 import { aNumero, id } from '../entradas.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
 import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
+import { volverADeber } from './devolver-pago.ts';
 import { cuentaEnPantalla } from './ver-cuenta.ts';
 
 /** En qué queda la cuenta: una ya pagada se acabó; a la que le faltaban partes se le vuelve a cobrar. */
@@ -22,8 +24,9 @@ const FORMAS: readonly string[] = ['efectivo', 'tarjeta', 'transferencia'] satis
 const conForma = (pago: repoCobros.PagoCobrado) => ({ ...pago, metodo: pago.metodo as FormaDePago });
 
 /**
- * Cancela lo cobrado de una cuenta y devuelve todo, también la propina, por donde entró. El dinero sale de
- * la caja de hoy: si se cobró otro día, aquel corte no cambia.
+ * Cancela lo cobrado de una cuenta y lo devuelve, también la propina, por donde entró: cada pago, desde la caja
+ * donde entró. Si aquélla ya hizo su corte, no cambia: sale de la de hoy. Lo que esté en otra caja abierta no se
+ * toca; se dice cuánto es y dónde, y la cuenta queda cancelada cuando se devuelva lo último.
  */
 export const cancelarCobro = definirComando({
   nombre: 'cuenta.cancelar_cobro',
@@ -57,11 +60,7 @@ export const cancelarCobro = definirComando({
       cuentaId,
       ahora,
     );
-    const pagos = vigentes.map((pago) => ({
-      ...pago,
-      propinaEntregadaCentavos: entregadas.get(pago.id) ?? 0n,
-    }));
-    if (pagos.some((pago) => !FORMAS.includes(pago.metodo))) {
+    if (vigentes.some((pago) => !FORMAS.includes(pago.metodo))) {
       throw new ErrorDominio(
         CODIGOS_ERROR.TRANSICION_INVALIDA,
         'Esa cuenta se pagó a crédito o con puntos: no se cancela desde aquí.',
@@ -70,6 +69,16 @@ export const cancelarCobro = definirComando({
 
     const apartada = await apartarCaja(ctx, ajustes, sucursalId, cajaId, 'mover');
     if (!yaCancelada) exigirCajaDeHoy(apartada && comoCajaDelTurno(apartada), ahora, ajustes);
+    const porCaja =
+      yaCancelada || apartada === null
+        ? { aqui: vigentes, enOtrasCajas: [] }
+        : await separarPorCaja(ctx, ajustes, apartada.id, vigentes);
+    exigirQueSeaDeAqui(porCaja);
+    const { enOtrasCajas } = porCaja;
+    const pagos = porCaja.aqui.map((pago) => ({
+      ...pago,
+      propinaEntregadaCentavos: entregadas.get(pago.id) ?? 0n,
+    }));
     const devuelto = loQueSeDevuelve(
       {
         pagos: pagos.map((pago) => ({ ...conForma(pago), ordenId: cuentaId })),
@@ -98,10 +107,14 @@ export const cancelarCobro = definirComando({
           pagos,
         ),
       );
-      await repoCuentas.escribirCuenta(tx, organizacionId, cuentaId, { estado }, ahora);
-      // A la que se le vuelve a cobrar, de cero: nadie ha pagado su parte.
-      if (cuenta.estado === 'parcialmente_pagada') {
-        await repoCuentas.guardarPartes(tx, organizacionId, cuentaId, []);
+      if (enOtrasCajas.length === 0) {
+        await repoCuentas.escribirCuenta(tx, organizacionId, cuentaId, { estado }, ahora);
+        // A la que se le vuelve a cobrar, de cero: nadie ha pagado su parte.
+        if (cuenta.estado === 'parcialmente_pagada') {
+          await repoCuentas.guardarPartes(tx, organizacionId, cuentaId, []);
+        }
+      } else if (cuenta.estado === 'parcialmente_pagada') {
+        await volverADeber(ctx, cuenta, vigentes, pagos);
       }
     }
     const yaEntregada = yaCancelada
@@ -119,6 +132,11 @@ export const cancelarCobro = definirComando({
           propinaCentavos: String(pago.propinaCentavos),
         })),
         propinaYaEntregadaCentavos: String(yaEntregada),
+        enOtrasCajas: enOtrasCajas.map((una) => ({
+          cajaId: una.cajaId,
+          montoCentavos: una.montoCentavos,
+          propinaCentavos: una.propinaCentavos,
+        })),
       },
     });
     return {
@@ -128,6 +146,7 @@ export const cancelarCobro = definirComando({
         montoCentavos: aNumero(pago.montoCentavos),
         propinaCentavos: aNumero(pago.propinaCentavos),
       })),
+      enOtrasCajas,
       propinaYaEntregadaCentavos: aNumero(yaEntregada),
     };
   },

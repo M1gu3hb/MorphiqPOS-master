@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { atender, regla } from '../pruebas/atender.ts';
+import { debeHaber } from '../pruebas/caja.ts';
 import { mientrasGuarda } from '../pruebas/cruce.ts';
 import { servicioDePrueba, type OtrasSenas, type Servicio } from '../pruebas/servicio.ts';
 import { cancelarCobro } from '../venta/cancelar-cobro.ts';
@@ -34,7 +35,7 @@ const ver = async () => {
   return caja;
 };
 const seDebe = async () => (await ver()).propinaPorEntregarCentavos;
-const enCajon = async () => (await ver()).corte.esperadoCentavos;
+const enCajon = () => debeHaber(s);
 const cobrada = async (mesa: number, propinaCentavos: number) => {
   const { id } = await atender(s, mesa, [['Sopa']]);
   await enCaja().hace(cobrar, {

@@ -92,9 +92,10 @@ describe('varias cajas', () => {
         valores: JSON.stringify({ nombres_de_cajas: ['Principal', ' '] }),
       })
       .execute();
+    const nueva = { color: null, dejadoCentavos: null, delEquipoCentavos: 0, abreConCentavos: null };
     expect((await cajero().hace(verCaja, {})).libres).toEqual([
-      { lugar: 1, nombre: 'Principal', color: null, dejadoCentavos: null, abreConCentavos: null },
-      { lugar: 2, nombre: 'Caja 2', color: null, dejadoCentavos: null, abreConCentavos: null },
+      { lugar: 1, nombre: 'Principal', ...nueva },
+      { lugar: 2, nombre: 'Caja 2', ...nueva },
     ]);
     await cajero().hace(abrirCaja, { fondoCentavos: 5_000, lugar: 2 });
     expect(await gerente().intenta(abrirCaja, { fondoCentavos: 0, lugar: 2 })).toMatchObject(
@@ -217,7 +218,8 @@ describe('mover efectivo', () => {
     await abrir(10_000);
     expect(await mover('retiro', 3_000)).toMatchObject({ datos: { corte: { esperadoCentavos: 7_000 } } });
     expect(await mover('entrada_cambio', 500)).toMatchObject({ datos: { corte: { esperadoCentavos: 7_500 } } });
-    for (const tipo of ['gasto', 'deposito', 'ajuste']) {
+    await configurar({ cajero_paga_del_cajon: false });
+    for (const tipo of ['gasto', 'ajuste']) {
       expect(await mover(tipo, 100)).toMatchObject(regla('PIN_DE_GERENCIA_REQUERIDO'));
     }
     expect(await mover('gasto', 500, { autoriza: 'Gerente' })).toMatchObject({
@@ -253,18 +255,78 @@ describe('mover efectivo', () => {
       .execute();
   };
 
-  it('desde lo que dijo el negocio, el retiro lleva PIN; con cero, siempre', async () => {
-    await configurar({ retiro_pin_arriba_de_centavos: 50_000 });
-    await abrir(200_000);
+  const conPin = regla('PIN_DE_GERENCIA_REQUERIDO');
+
+  it('de fábrica, el retiro lleva PIN desde $500; con «nunca», jamás, y con cero, siempre', async () => {
+    await abrir(900_000);
+    expect(await mover('retiro', 50_000)).toMatchObject(conPin);
     expect(await mover('retiro', 49_999)).toMatchObject({ ok: true });
-    expect(await mover('retiro', 50_000)).toMatchObject(regla('PIN_DE_GERENCIA_REQUERIDO'));
-    expect(await mover('retiro', 50_000, { autoriza: 'Gerente' })).toMatchObject({ ok: true });
+    await configurar({ retiro_pin_arriba_de_centavos: null });
+    expect(await mover('retiro', 300_000)).toMatchObject({ ok: true });
     await configurar({ retiro_pin_arriba_de_centavos: 0 });
-    expect(await mover('retiro', 1)).toMatchObject(regla('PIN_DE_GERENCIA_REQUERIDO'));
+    expect(await mover('retiro', 1)).toMatchObject(conPin);
   });
 
-  it('a proveedores les paga la caja sola si el negocio lo dijo; si no, o si está dañado, con PIN', async () => {
-    await abrir(200_000);
+  it('el límite cuenta lo retirado sin PIN en el turno, no cada retiro', async () => {
+    const { cajaId } = await abrir(900_000);
+    expect(await mover('retiro', 200_000, { autoriza: 'Gerente' })).toMatchObject({
+      datos: { sacadoSinPinCentavos: 0 },
+    });
+    await s.como('Gerente', { aparato: 'caja' }).hace(moverCaja, {
+      tipo: 'retiro',
+      montoCentavos: 100_000,
+      motivo: 'Al banco',
+    });
+    expect(await mover('gasto', 90_000, { autoriza: 'Gerente' })).toMatchObject({ ok: true });
+    expect(await mover('retiro', 30_000)).toMatchObject({ datos: { sacadoSinPinCentavos: 30_000 } });
+    expect(await mover('retiro', 20_000)).toMatchObject(conPin);
+    expect(await mover('retiro', 19_999)).toMatchObject({ datos: { sacadoSinPinCentavos: 49_999 } });
+    expect(await mover('retiro', 1)).toMatchObject(conPin);
+
+    // El que se deshizo no cuenta: el dinero volvió.
+    const deLa = (await caja())?.movimientos.find((uno) => uno.montoCentavos === -30_000)?.id ?? '';
+    expect(await cajero().intenta(deshacerMovimiento, { cajaId, movimientoId: deLa })).toMatchObject({
+      datos: { sacadoSinPinCentavos: 19_999 },
+    });
+    expect(await mover('retiro', 30_000)).toMatchObject({ ok: true });
+
+    // Otro turno empieza de cero.
+    const { corte } = (await caja()) ?? {};
+    await cajero().hace(cerrarCaja, {
+      contadoCentavos: corte?.esperadoCentavos ?? 0,
+      fondoDeMananaCentavos: 100_000,
+    });
+    await abrir(100_000);
+    expect(await mover('retiro', 49_999)).toMatchObject({ ok: true });
+  });
+
+  it('de fábrica, lo que se le paga a proveedores cuenta para el mismo límite', async () => {
+    await abrir(900_000);
+    expect(await mover('gasto', 50_000)).toMatchObject(conPin);
+    expect(await mover('gasto', 30_000)).toMatchObject({ datos: { sacadoSinPinCentavos: 30_000 } });
+    for (const tipo of ['gasto', 'retiro']) expect(await mover(tipo, 20_000)).toMatchObject(conPin);
+    // Con «la caja», la dueña decidió que pague cualquier cantidad: ya no cuenta.
+    await configurar({ cajero_paga_del_cajon: true, almacen_paga_del_cajon: false });
+    expect(await mover('gasto', 80_000)).toMatchObject({ datos: { sacadoSinPinCentavos: 0 } });
+    expect(await mover('retiro', 49_999)).toMatchObject({ ok: true });
+  });
+
+  it('dos retiros a la vez no se brincan el límite', async () => {
+    await abrir(900_000);
+    const dos = await Promise.all([mover('retiro', 30_000), mover('retiro', 30_000)]);
+    expect(dos.filter((uno) => uno.ok)).toHaveLength(1);
+    expect(dos.find((uno) => !uno.ok)).toMatchObject(conPin);
+  });
+
+  it('meter dinero no lleva PIN', async () => {
+    await abrir(10_000);
+    expect(await mover('deposito', 500_000)).toMatchObject({ datos: { corte: { esperadoCentavos: 510_000 } } });
+    expect(await mover('entrada_cambio', 500_000)).toMatchObject({ ok: true });
+  });
+
+  it('a proveedores les paga la caja sola, de fábrica; si el negocio dijo que no, o está dañado, con PIN', async () => {
+    await abrir(300_000);
+    expect(await mover('gasto', 40_000)).toMatchObject({ ok: true });
     for (const cajero_paga_del_cajon of [false, 'sí', null]) {
       await configurar({ cajero_paga_del_cajon, almacen_paga_del_cajon: true });
       expect(await mover('gasto', 80_000)).toMatchObject(regla('PIN_DE_GERENCIA_REQUERIDO'));
@@ -299,8 +361,7 @@ describe('mover efectivo', () => {
     const movimientoId = (await caja())?.movimientos[0]?.id ?? '';
     const deshacer = (senas: object, suyo = movimientoId) =>
       cajero(senas).intenta(deshacerMovimiento, { cajaId, movimientoId: suyo });
-    expect(await deshacer({})).toMatchObject(regla('PIN_DE_GERENCIA_REQUERIDO'));
-    const dos = await Promise.all([1, 2].map(() => deshacer({ autoriza: 'Gerente' })));
+    const dos = await Promise.all([1, 2].map(() => deshacer({})));
     expect(dos.filter((uno) => uno.ok)).toHaveLength(1);
     expect(dos.find((uno) => !uno.ok)).toMatchObject(regla('MOVIMIENTO_NO_PERMITIDO'));
     const despues = await caja();
@@ -313,6 +374,46 @@ describe('mover efectivo', () => {
       regla('MOVIMIENTO_NO_PERMITIDO'),
     );
   });
+
+  it('deshacer lo que salió no lleva PIN; lo que entró y el ajuste, sí', async () => {
+    const { cajaId } = await abrir(200_000);
+    const deshacer = async (tipo: string, senas = {}) => {
+      const suyo = (await caja())?.movimientos.find((uno) => uno.tipo === tipo && !uno.deshecho);
+      return cajero(senas).intenta(deshacerMovimiento, { cajaId, movimientoId: suyo?.id ?? '' });
+    };
+    await mover('gasto', 500);
+    expect(await deshacer('gasto')).toMatchObject({ datos: { corte: { esperadoCentavos: 200_000 } } });
+    await mover('deposito', 700);
+    await mover('entrada_cambio', 300);
+    for (const tipo of ['deposito', 'entrada_cambio']) {
+      expect(await deshacer(tipo)).toMatchObject(conPin);
+      expect(await deshacer(tipo, { autoriza: 'Gerente' })).toMatchObject({ ok: true });
+    }
+    await mover('ajuste', -100, { autoriza: 'Gerente' });
+    const ajuste = (await caja())?.movimientos.find((uno) => uno.tipo === 'ajuste' && uno.deshaceId === null);
+    const suyo = { cajaId, movimientoId: ajuste?.id ?? '' };
+    expect(await cajero().intenta(deshacerMovimiento, suyo)).toMatchObject(conPin);
+    expect(await cajero({ autoriza: 'Gerente' }).intenta(deshacerMovimiento, suyo)).toMatchObject({
+      datos: { corte: { esperadoCentavos: 200_000 } },
+    });
+  });
+
+  it('una entrada que ya se gastó no se deshace, y no se mueve nada', async () => {
+    const { cajaId } = await abrir(10_000);
+    await mover('deposito', 5_000);
+    const movimientoId = (await caja())?.movimientos[0]?.id ?? '';
+    await mover('retiro', 12_000);
+    const deshacer = () =>
+      cajero({ autoriza: 'Gerente' }).intenta(deshacerMovimiento, { cajaId, movimientoId });
+    expect(await deshacer()).toMatchObject(regla('EFECTIVO_INSUFICIENTE'));
+    expect(await caja()).toMatchObject({
+      corte: { esperadoCentavos: 3_000 },
+      movimientos: [{ deshecho: false }, { tipo: 'retiro' }],
+    });
+    // Con lo justo, sí.
+    await mover('entrada_cambio', 2_000);
+    expect(await deshacer()).toMatchObject({ datos: { corte: { esperadoCentavos: 0 } } });
+  });
 });
 
 describe('cerrar', () => {
@@ -323,9 +424,6 @@ describe('cerrar', () => {
     expect(await cajero().intenta(cerrarCaja, { ...entrada, piezas: [mal] })).toMatchObject(
       regla('IMPORTE_INVALIDO'),
     );
-    expect(await cajero().intenta(cerrarCaja, { ...entrada, fondoDeMananaCentavos: 99_601 })).toMatchObject(
-      regla('IMPORTE_INVALIDO'),
-    );
     expect(await s.como('Mesera').intenta(cerrarCaja, entrada)).toMatchObject({
       error: { codigo: 'SIN_PERMISO' },
     });
@@ -333,6 +431,7 @@ describe('cerrar', () => {
       ...entrada,
       piezas: [mal, { denominacionCentavos: 20_000, piezas: 2 }],
       sueltoCentavos: 9_600,
+      motivo: 'Se dio mal el cambio',
     });
     expect(aviso).toBeNull();
     expect(cerrada.cierre).toMatchObject({
@@ -355,7 +454,7 @@ describe('cerrar', () => {
     const { cajaId } = await abrir();
     await gerente().hace(abrirCaja, { fondoCentavos: 0 });
     await atender(s, 2, [['Sopa']]);
-    const entrada = { contadoCentavos: 0, fondoDeMananaCentavos: 0 };
+    const entrada = { contadoCentavos: 0, fondoDeMananaCentavos: 0, motivo: 'No se sabe' };
     // Las dos a la vez: una se queda para cobrar la mesa.
     const dos = await Promise.all([
       cajero().intenta(cerrarCaja, entrada),
@@ -388,7 +487,12 @@ describe('cerrar', () => {
           totalCentavos: 9_633,
           pagos: [{ metodo: 'efectivo', montoCentavos: 9_633 }],
         }),
-        cajero().intenta(cerrarCaja, { cajaId, contadoCentavos: 0, fondoDeMananaCentavos: 0 }),
+        cajero().intenta(cerrarCaja, {
+          cajaId,
+          contadoCentavos: 0,
+          fondoDeMananaCentavos: 0,
+          motivo: 'No se sabe',
+        }),
       ]);
       expect(cierre).toMatchObject({
         ok: true,
@@ -419,6 +523,7 @@ describe('reabrir', () => {
       piezas: [{ denominacionCentavos: 50_000, piezas: 1 }],
       sueltoCentavos: 49_000,
       fondoDeMananaCentavos: 20_000,
+      motivo: 'Se dio mal el cambio',
     });
     const folio = (await caja(cajaId))?.cierre?.folio;
     const entrada = { cajaId, motivo: 'Se contó mal' };
@@ -512,7 +617,7 @@ describe('un servicio entero', () => {
     await cobrarla(cuatro.id, 15_532, { propinaCentavos: 1_000 });
     await cajero(con).hace(cancelarCobro, { cuentaId: cuatro.id, motivo: 'Se cobró a otra mesa' });
     await cajero(con).hace(moverCaja, { tipo: 'gasto', montoCentavos: 8_050, motivo: 'Hielo' });
-    await cajero().hace(moverCaja, { tipo: 'retiro', montoCentavos: 50_000, motivo: 'A la caja fuerte' });
+    await cajero(con).hace(moverCaja, { tipo: 'retiro', montoCentavos: 50_000, motivo: 'A la caja fuerte' });
     await cajero(con).hace(moverCaja, { tipo: 'propina_entregada', montoCentavos: 7_893 });
 
     const esperado = 150_000 + 26_834 + 2_683 + 14_402 - 8_050 - 50_000 - 7_893;
@@ -537,7 +642,7 @@ describe('un servicio entero', () => {
       cancelaciones: { cuantas: 1, importeCentavos: 9_633, perdidaCentavos: 0 },
       cierre: { esperadoCentavos: esperado, diferenciaCentavos: 0, retiradoCentavos: esperado - 100_000 },
     });
-    expect(cerrada.corte.cajon.reduce((suma, uno) => suma + uno.montoCentavos, 0)).toBe(esperado);
+    expect(cerrada.corte?.cajon.reduce((suma, uno) => suma + uno.montoCentavos, 0)).toBe(esperado);
     // Y contra la base, sin pasar por las reglas.
     const [enBase] = await obtenerDb()
       .selectFrom('ordenes')
@@ -545,6 +650,6 @@ describe('un servicio entero', () => {
       .where('organizacion_id', '=', s.negocio.organizacionId)
       .where('estado', '=', 'pagada')
       .execute();
-    expect(Number(enBase?.total)).toBe(cerrada.corte.ventaCentavos);
+    expect(Number(enBase?.total)).toBe(cerrada.corte?.ventaCentavos);
   });
 });

@@ -88,7 +88,11 @@ export interface CuentaEnPantalla {
     readonly indice: number;
     readonly totalCentavos: number;
     readonly pagada: boolean;
+    /** Lo que le falta por pagar, ya sin sus abonos. */
+    readonly faltaCentavos: number;
   }[];
+  /** Lo que falta por cobrar de toda la cuenta, sin propina. En una cobrada o cancelada, cero. */
+  readonly faltaCentavos: number;
   /** Listo para pintar. Vacío hasta que se cobra. */
   readonly folio: string;
   readonly pagos: readonly PagoEnPantalla[];
@@ -110,6 +114,11 @@ export interface PagoEnPantalla {
   readonly cobro: string | null;
   readonly cobradoEn: string;
   readonly devuelto: boolean;
+  /**
+   * Cómo lo quita este aparato mientras la cuenta se sigue cobrando. `toque`: es efectivo de su caja, sin corte.
+   * `permiso`: gerencia y un motivo. `no`: ya se devolvió, o la cuenta ya se cobró y lo que toca es cancelar.
+   */
+  readonly sePuedeQuitar: 'toque' | 'permiso' | 'no';
 }
 
 /** Lo que contesta un cobro. */
@@ -117,8 +126,18 @@ export interface CobroHecho {
   readonly cuenta: CuentaEnPantalla;
   /** De este cobro. */
   readonly cambioCentavos: number;
-  /** `false`: a la cuenta le faltan partes por pagar. */
+  /** `false`: fue un abono, o a la cuenta le faltan partes por pagar. */
   readonly terminada: boolean;
+}
+
+/** Lo que entró en otra caja que sigue abierta: se devuelve desde ella, pidiéndolo con su `cajaId`. */
+export interface PorDevolverEnOtraCaja {
+  readonly cajaId: string;
+  readonly caja: string;
+  readonly montoCentavos: number;
+  readonly propinaCentavos: number;
+  /** `false`: se quedó abierta de otro día y primero espera su corte. */
+  readonly sePuedeUsar: boolean;
 }
 
 /** Lo que contesta cancelar un cobro: lo que hay que regresarle al cliente, por donde entró. */
@@ -130,6 +149,8 @@ export interface CobroCancelado {
     readonly montoCentavos: number;
     readonly propinaCentavos: number;
   }[];
+  /** Mientras quede algo aquí, la cuenta no se ha terminado de cancelar. */
+  readonly enOtrasCajas: readonly PorDevolverEnOtraCaja[];
   /**
    * De la propina que se regresa, la que ya se le había entregado al equipo: sale dos veces, y hay que avisarlo.
    * No se descuenta de la de otras mesas. Si el equipo la regresa, se deshace su entrega en la caja.

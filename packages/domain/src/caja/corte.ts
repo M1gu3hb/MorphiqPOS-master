@@ -1,6 +1,6 @@
 import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts/errores';
 
-import { CERO, centavos, negar, sumar, type Centavos } from '../dinero/index.ts';
+import { CERO, centavos, negar, restar, sumar, type Centavos } from '../dinero/index.ts';
 import type { MetodoDePago } from '../venta/pagos.ts';
 import { TIPOS_DE_MOVIMIENTO, type MovimientoDeCaja, type TipoDeMovimiento } from './movimientos.ts';
 
@@ -18,12 +18,20 @@ export interface PagoEnCaja {
   readonly propinaCentavos: bigint;
 }
 
+export interface PagoDevuelto extends PagoEnCaja {
+  /** `false`: sólo se devolvió este pago; su cuenta se siguió cobrando. */
+  readonly cancelada?: boolean;
+}
+
 export interface DatosDelCorte {
+  /** Todo lo que había al abrir. */
   readonly fondoCentavos: bigint;
+  /** De eso, la propina del equipo que se quedó del corte anterior. */
+  readonly delEquipoCentavos?: bigint;
   /** Lo que se cobró en esta caja, también lo que después se canceló. */
   readonly cobros: readonly PagoEnCaja[];
   /** Lo que se devolvió DESDE esta caja, aunque la venta fuera de otra caja o de otro día. */
-  readonly devoluciones: readonly PagoEnCaja[];
+  readonly devoluciones: readonly PagoDevuelto[];
   readonly movimientos: readonly MovimientoDeCaja[];
 }
 
@@ -40,7 +48,7 @@ export interface FormaDePagoEnElCorte {
   readonly devueltoCentavos: Centavos;
 }
 
-export type ConceptoDelCajon = 'fondo' | 'ventas' | 'propinas' | 'devoluciones' | TipoDeMovimiento;
+export type ConceptoDelCajon = 'fondo' | 'propina_guardada' | 'ventas' | 'propinas' | 'devoluciones' | TipoDeMovimiento;
 
 export interface RenglonDelCajon {
   readonly concepto: ConceptoDelCajon;
@@ -72,7 +80,7 @@ export function calcularCorte(datos: DatosDelCorte): Corte {
     ventaCentavos: sumar(...formasDePago.map((f) => f.ventaCentavos)),
     propinaCentavos: sumar(...formasDePago.map((f) => f.propinaCentavos)),
     cuentasCobradas: cuantasCuentas(cobros),
-    cuentasCanceladas: cuantasCuentas(devoluciones),
+    cuentasCanceladas: cuantasCuentas(datos.devoluciones.filter((d) => d.cancelada !== false)),
     cajon,
     esperadoCentavos: sumar(...cajon.map((r) => r.montoCentavos)),
   };
@@ -128,9 +136,11 @@ function renglonesDelCajon(
 ): RenglonDelCajon[] {
   const fondo = centavos(datos.fondoCentavos);
   if (fondo < 0n) throw new ErrorDominio(CODIGOS_ERROR.IMPORTE_INVALIDO, 'El fondo no puede ser negativo.');
+  const delEquipo = centavos(datos.delEquipoCentavos ?? 0n);
   const enEfectivo = cobros.filter((p) => p.metodo === 'efectivo');
   const devuelto = devoluciones.filter((p) => p.metodo === 'efectivo');
   const renglones: RenglonDelCajon[] = [
+    { concepto: 'propina_guardada', montoCentavos: delEquipo },
     { concepto: 'ventas', montoCentavos: sumarMontos(enEfectivo) },
     { concepto: 'propinas', montoCentavos: sumarPropinas(enEfectivo) },
     {
@@ -139,7 +149,10 @@ function renglonesDelCajon(
     },
     ...porTipo(datos.movimientos),
   ];
-  return [{ concepto: 'fondo', montoCentavos: fondo }, ...renglones.filter((r) => r.montoCentavos !== 0n)];
+  return [
+    { concepto: 'fondo', montoCentavos: restar(fondo, delEquipo) },
+    ...renglones.filter((r) => r.montoCentavos !== 0n),
+  ];
 }
 
 /**
@@ -162,4 +175,4 @@ function porTipo(movimientos: readonly MovimientoDeCaja[]): RenglonDelCajon[] {
 const sumarMontos = (pagos: readonly Pago[]): Centavos => sumar(CERO, ...pagos.map((p) => p.monto));
 const sumarPropinas = (pagos: readonly Pago[]): Centavos => sumar(CERO, ...pagos.map((p) => p.propina));
 /** Por cuenta y no por pago: una cuenta pagada mitad y mitad es una. */
-const cuantasCuentas = (pagos: readonly Pago[]): number => new Set(pagos.map((p) => p.ordenId)).size;
+const cuantasCuentas = (pagos: readonly Pick<Pago, 'ordenId'>[]): number => new Set(pagos.map((p) => p.ordenId)).size;

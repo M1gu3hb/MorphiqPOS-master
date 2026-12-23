@@ -9,7 +9,8 @@ describe('los ajustes de venta en el documento del negocio', () => {
       formasDePago: ['efectivo', 'tarjeta', 'transferencia'],
       cobran: 'piso',
       dividir: true,
-      propina: { activa: true, sugeridas: [10, 15, 20] },
+      alDividir: 'iguales',
+      propina: { activa: true, sugeridas: [10, 15, 20], puesta: 10, elige: 'cliente' },
       descuentosActivos: true,
       siemprePin: false,
     });
@@ -25,6 +26,13 @@ describe('los ajustes de venta en el documento del negocio', () => {
       { propina: { activa: false } },
       { propina: { sugeridas: [5, 12, 18] } },
       { propina: { activa: true, sugeridas: [100] } },
+      { alDividir: 'platillos' },
+      { alDividir: 'iguales' },
+      { propina: { puesta: 15 } },
+      { propina: { puesta: null } },
+      { propina: { elige: 'caja' } },
+      { propina: { elige: 'todos' } },
+      { propina: { elige: 'cliente' } },
     ];
     for (const caso of casos) {
       expect(ventaEn(comoSeGuardan(caso))).toMatchObject(caso);
@@ -61,6 +69,42 @@ describe('los ajustes de venta en el documento del negocio', () => {
     expect(ventaEn({ descuento_siempre_pide_pin: true }).siemprePin).toBe(true);
   });
 
+  it('la que sale puesta siempre es una de las que se ofrecen, aunque el viejo haya cambiado la lista', () => {
+    const puesta = (valores: object) => ventaEn(valores).propina.puesta;
+    expect(puesta({ propina_porcentajes_sugeridos: '5,10' })).toBe(10);
+    expect(puesta({ propina_porcentajes_sugeridos: '5,15' })).toBeNull();
+    expect(puesta({ propina_sale_puesta: 15, propina_porcentajes_sugeridos: '5,15' })).toBe(15);
+    expect(puesta({ propina_sale_puesta: 15, propina_porcentajes_sugeridos: '5,20' })).toBeNull();
+    // Cero es «ninguna», dicho por la dueña: no regresa la de fábrica.
+    expect(puesta({ propina_sale_puesta: 0 })).toBeNull();
+    expect(puesta({ propina_sale_puesta: 'quince' })).toBe(10);
+  });
+
+  it('quién elige la propina son las tres casillas del viejo, siempre juntas', () => {
+    const elige = (cliente?: unknown, mesero?: unknown, caja?: unknown) =>
+      ventaEn({
+        portal_qr_permitir_propina_cliente: cliente,
+        propina_la_elige_mesero: mesero,
+        propina_la_elige_caja: caja,
+      }).propina.elige;
+    expect(elige()).toBe('cliente');
+    expect(elige(false)).toBe('caja');
+    expect(elige(true, true)).toBe('todos');
+    // Aquí la caja siempre puede: sólo el mesero, o nadie, son combinaciones de allá.
+    expect(elige(false, true, false)).toBe('todos');
+    expect(elige(false, false, false)).toBe('caja');
+    expect(elige('no', 'sí')).toBe('cliente');
+    const casillas = (cual: 'cliente' | 'caja' | 'todos') => comoSeGuardan({ propina: { elige: cual } });
+    const tres = (cliente: boolean, mesero: boolean) => ({
+      portal_qr_permitir_propina_cliente: cliente,
+      propina_la_elige_mesero: mesero,
+      propina_la_elige_caja: true,
+    });
+    expect(casillas('cliente')).toEqual(tres(true, false));
+    expect(casillas('caja')).toEqual(tres(false, false));
+    expect(casillas('todos')).toEqual(tres(true, true));
+  });
+
   it('uno dañado no se lleva a los demás', () => {
     const leidos = ventaEn({
       formas_de_pago: ['vales', 'tarjeta', 'tarjeta'],
@@ -68,6 +112,7 @@ describe('los ajustes de venta en el documento del negocio', () => {
       dividir_cuenta: 0,
       propinas_activas: 'sí',
       propina_porcentajes_sugeridos: 15,
+      dividir_empieza_con: 'mitades',
       descuentos_permitidos: false,
     });
     expect(leidos).toEqual({

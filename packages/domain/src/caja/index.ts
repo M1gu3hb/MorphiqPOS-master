@@ -10,6 +10,9 @@ export {
 export { cancelarCobro, type CobroPorCancelar } from './cancelar-cobro.ts';
 export {
   cerrarCaja,
+  contarCajon,
+  motivoDelCierre,
+  detieneElCierre,
   revisarCuentasAlCerrar,
   type Cierre,
   type ConteoDelCajon,
@@ -22,6 +25,7 @@ export {
   type Corte,
   type DatosDelCorte,
   type FormaDePagoEnElCorte,
+  type PagoDevuelto,
   type PagoEnCaja,
   type RenglonDelCajon,
 } from './corte.ts';
@@ -37,12 +41,27 @@ export {
   type PropinaPorEntregar,
   type TipoDeMovimiento,
 } from './movimientos.ts';
+export { pistasDelConteo, type LoDelTurno } from './pistas.ts';
+export {
+  propinaPorApartar,
+  repartirLoContado,
+  type LoContado,
+  type PropinaQueSeDebe,
+  type RepartoDeLoContado,
+} from './reparto.ts';
 export {
   autorizaEnLaCaja,
+  cuentaACiegas,
   permisoEnLaCaja,
+  permisoParaDevolverPago,
+  permisoParaDeshacer,
   permisoParaMover,
   QUIENES_PAGAN,
+  sacadoSinPin,
+  seDevuelveDeUnToque,
   type AccionDeCaja,
+  type MovimientoHecho,
+  type PagoPorDevolver,
   type QuienPaga,
   type ReglasDeSalida,
 } from './quien-puede.ts';
