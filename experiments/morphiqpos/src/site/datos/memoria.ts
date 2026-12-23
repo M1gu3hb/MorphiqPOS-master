@@ -1,5 +1,6 @@
 import { noPuedeSalir, paraManana } from '~/data/caja'
 import { pendiente, piezasDeLineas, type Comanda, type FalloEnvio } from '~/data/cocina'
+import { esDeLlevar } from '~/data/llevar'
 import { conCuenta, mismoMapa, salonDe, seOcultaria, type Mapa, type No } from '~/data/mapa'
 import { platillo, valorDe, type Linea, type Opciones } from '~/data/menu'
 import { horaDelTurno, type EstadoMesa } from '~/data/restaurante'
@@ -11,7 +12,7 @@ import { ivaDelNegocio, ventaGuardada } from '../venta-guardada'
 import { cajasGuardadas, CLAVE_DE_CAJAS, seGuardaron, tomarCajas } from '../cajas'
 import { cajasDeEjemplo } from './ejemplo'
 import { MOTOR } from './encendido'
-import { alCambiarSesion, brutoDe, cajaDe, cajaQueCobra, cambioElCajon, centavos, cifrasDelTurno, CLAVE_DEL_MAPA, cobroAbierto, conMapa, consumoDe, cuentaDe, estado, ivaDe, lineasDe, loDelCajon, mapaGuardado, mesaConFolio, montoDescuento, noAlcanzaParaCancelar, noAlcanzaParaDeshacer, nombreDeMesa, numeroDeCorte, partesPagadas, poner as ponerSesion, porCancelar, porCobrar, porDeshacer, porQueSeQuita, porSalir, propinaDelTurno, propinaEnElCajon, propinaPorEntregar, recibeCuenta, rondaAbierta, type Cancelacion, type CobroAbierto, type Descuento, type LoDelCajon, type Movimiento, type OtraCaja, type Pago, type Reserva, type Sesion, type Turno } from './estado'
+import { alCambiarSesion, bolsaPagada, brutoDe, cajaDe, cajaQueCobra, cambioElCajon, centavos, cifrasDelTurno, CLAVE_DEL_MAPA, cobroAbierto, conMapa, consumoDe, cuentaDe, estado, ivaDe, lineasDe, loDelCajon, mapaGuardado, mesaConFolio, montoDescuento, noAlcanzaParaCancelar, noAlcanzaParaDeshacer, nombreDeMesa, numeroDeCorte, partesPagadas, poner as ponerSesion, porCancelar, porCobrar, porDeshacer, porQueSeQuita, porSalir, propinaDelTurno, propinaEnElCajon, propinaPorEntregar, recibeCuenta, rondaAbierta, type Cancelacion, type CobroAbierto, type Descuento, type LoDelCajon, type Movimiento, type OtraCaja, type Pago, type Reserva, type Sesion, type Turno } from './estado'
 
 // LA SALIDA DE MEMORIA: lo que cada acción de las pantallas le hace al turno cuando no hay motor. Es la demostración de
 // siempre: al recargar vuelve al ejemplo. La otra salida, con los mismos nombres, es servidor.ts.
@@ -119,7 +120,9 @@ export function cobrarMesa(n: number) {
   const cobrado = cuentaDe(estado, n)
   // Lo que quedara en cocina de una mesa que ya pagó se da por servido: no se queda esperando a nadie.
   const ahora = Date.now()
-  const cocina = estado.cocina.map((c) => (grupo.includes(c.mesa) && pendiente(c) ? cerrada(c, ahora) : c))
+  // Una bolsa para llevar no: pagada o no, cocina la termina y espera a su dueño con lo que lleva.
+  const espera = esDeLlevar(n)
+  const cocina = espera ? estado.cocina : estado.cocina.map((c) => (grupo.includes(c.mesa) && pendiente(c) ? cerrada(c, ahora) : c))
   // Si la cuenta tenía cliente, esta visita ya cuenta: cuántas lleva, cuánto dejó y qué pidió.
   const quien = estado.clienteDe[n]
   const pedido = lineasDe(estado, n)
@@ -129,7 +132,7 @@ export function cobrarMesa(n: number) {
     .map((l) => platillo(l.platillo).nombre)
     .join(', ')
   const clientes = quien ? estado.clientes.map((c) => (c.id === quien ? { ...c, visitas: c.visitas + 1, gasto: centavos(c.gasto + cobrado), ultima: 'hoy', ultimoPedido: pedido || c.ultimoPedido } : c)) : estado.clientes
-  poner({ ...estado, cocina, clientes, mesas: estado.mesas.map((x) => (grupo.includes(x.n) ? { ...x, ...LIMPIA, estado: 'limpiar', cobrado: x.n === n ? cobrado : undefined, pagoHace: 0 } : x)), ...sinComanda(...grupo) })
+  poner({ ...estado, cocina, clientes, mesas: estado.mesas.map((x) => (grupo.includes(x.n) ? { ...x, ...LIMPIA, estado: 'limpiar', cobrado: x.n === n ? cobrado : undefined, pagoHace: 0 } : x)), ...sinComanda(...grupo), ...(espera && { comandas: estado.comandas }) })
 }
 
 /** Ya la limpiaron: vuelve a estar libre. */
@@ -463,6 +466,7 @@ const sinSuDescuento = (rebajas: Sesion['rebajas'], n: number) => rebajas.filter
 
 /** Pone (o quita, con `null`) el descuento de una cuenta. Se queda con el tope de hoy: cambiarlo después no toca los ya dados. */
 export function ponerDescuento(n: number, d: Descuento | null, quien = '') {
+  if (bolsaPagada(estado, n)) return
   const descuentos = d ? { ...estado.descuentos, [n]: { ...d, tope: topeDe(ventaGuardada(), d.rol) } } : sin(estado.descuentos, [n])
   const sig = { ...estado, descuentos }
   const monto = montoDescuento(d ?? undefined, brutoDe(estado, n))
@@ -475,7 +479,7 @@ export function ponerDescuento(n: number, d: Descuento | null, quien = '') {
 /** Marca una línea como cortesía (o deja de serlo, con `null`). */
 export function ponerCortesia(n: number, id: string, c: { motivo: string; autorizo: string } | null, quien = '') {
   const l = lineasDe(estado, n).find((x) => x.id === id)
-  if (!l) return
+  if (!l || bolsaPagada(estado, n)) return
   const comandas = { ...estado.comandas, [n]: lineasDe(estado, n).map((x) => (x.id === id ? { ...x, cortesia: c ?? undefined } : x)) }
   const rebajas = estado.rebajas.filter((r) => r.id !== `c-${n}-${id}`)
   if (c) rebajas.push({ ...nota(), id: `c-${n}-${id}`, clase: 'cortesia', mesa: n, detalle: `${l.cantidad} × ${platillo(l.platillo).nombre}`, monto: valorDe(l), motivo: c.motivo, quien, autorizo: c.autorizo })
@@ -488,7 +492,7 @@ export function ponerCortesia(n: number, id: string, c: { motivo: string; autori
  */
 export function cancelarLinea(n: number, id: string, cantidad: number, datos: { motivo: string; quien: string; autorizo: string }) {
   const l = lineasDe(estado, n).find((x) => x.id === id)
-  if (!l) return
+  if (!l || bolsaPagada(estado, n)) return
   const k = Math.min(cantidad, l.cantidad)
   const comandas = { ...estado.comandas, [n]: lineasDe(estado, n).flatMap((x) => (x.id !== id ? [x] : x.cantidad - k <= 0 ? [] : [{ ...x, cantidad: x.cantidad - k }])) }
   const cocina = estado.cocina.map((c) =>
@@ -647,7 +651,7 @@ const comoAntes = <T,>(ahora: readonly T[], antes: readonly T[], despues: readon
  * `false`: después de eso la cuenta ya cambió, y no se toca.
  */
 export function regresarCuenta(n: number, antes: Sesion, despues: Sesion) {
-  if ((['comandas', 'descuentos', 'cobros'] as const).some((k) => estado[k]?.[n] !== despues[k]?.[n])) return false
+  if (bolsaPagada(estado, n) || (['comandas', 'descuentos', 'cobros'] as const).some((k) => estado[k]?.[n] !== despues[k]?.[n])) return false
   const eran = new Map(antes.cocina.flatMap((c) => c.piezas).map((p) => [p.id, p]))
   const cambiaron = new Set(despues.cocina.flatMap((c) => c.piezas).filter((p) => eran.has(p.id) && eran.get(p.id) !== p).map((p) => p.id))
   const cocina = estado.cocina.map((c) => (c.piezas.some((p) => cambiaron.has(p.id)) ? { ...c, piezas: c.piezas.map((p) => (cambiaron.has(p.id) ? eran.get(p.id)! : p)) } : c))

@@ -1,10 +1,11 @@
 import type { TopeDeDescuento } from '@morphiqpos/contracts'
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 
 import { CIFRAS_EJEMPLO, PROPINAS_PAGADAS, SIN_CIFRAS, type Metodo } from '~/data/caja'
 import type { Cliente } from '~/data/clientes'
 import { faseDeComanda, hechasDe, idDeRonda, pendiente, type Comanda } from '~/data/cocina'
 import { conIva, type Iva } from '~/data/iva'
+import { bolsaDe, esDeLlevar } from '~/data/llevar'
 import { conCuenta, estaAbierta, leerMapa, libre, MAPA_DE_SIEMPRE, mismoMapa, puesta, zonasDe, type Mapa } from '~/data/mapa'
 import { totalDe, type Linea } from '~/data/menu'
 import { siguienteNumero } from '~/data/papel'
@@ -169,7 +170,9 @@ export function conMapa(s: Sesion, antes: Mapa, mapa: Mapa): Sesion {
   const era = (id: string) => vivas.get(eran.get(id)?.n ?? NaN)
   const visibles = mapa.mesas.filter((m) => estaAbierta(mapa, m.zona)).sort((x, y) => x.n - y.n)
   const numeros = new Map(visibles.flatMap((m) => (eran.has(m.id) ? [[eran.get(m.id)!.n, m.n] as const] : [])))
-  const a: NumeroNuevo = (n) => numeros.get(n) ?? (vivas.has(n) ? null : n)
+  // Una bolsa para llevar no está en el mapa: cambie lo que cambie, se queda como está.
+  const bolsas = s.mesas.filter((m) => esDeLlevar(m.n))
+  const a: NumeroNuevo = (n) => (esDeLlevar(n) ? n : (numeros.get(n) ?? (vivas.has(n) ? null : n)))
   const pasan = new Map<number, number>()
   const mesas = visibles.map((m): Mesa => {
     const viva = era(m.id) ?? s.aparte?.[m.id] ?? libre(m)
@@ -196,7 +199,7 @@ export function conMapa(s: Sesion, antes: Mapa, mapa: Mapa): Sesion {
   return {
     ...s,
     mapa,
-    mesas,
+    mesas: bolsas.length ? [...mesas, ...bolsas] : mesas,
     aparte: Object.fromEntries([...Object.entries(s.aparte ?? {}).filter(([id]) => !seVen.has(id)), ...guardadas]),
     mesa: a(s.mesa) ?? (mesas.find((m) => enServicio(m.estado)) ?? mesas[0])?.n ?? s.mesa,
     comandas: rellavar(s.comandas, a),
@@ -239,6 +242,13 @@ export const alCambiarSesion = suscribir
 
 export const sesion = () => estado
 export const useSesion = () => useSyncExternalStore(suscribir, sesion)
+/** Sólo las mesas del salón: una bolsa que se está atendiendo vive entre ellas, pero no es una mesa. */
+export const delSalon = (s: Sesion): Sesion => (s.mesas.some((m) => esDeLlevar(m.n)) ? { ...s, mesas: s.mesas.filter((m) => !esDeLlevar(m.n)) } : s)
+/** La sesión para las pantallas que cuentan o dibujan mesas. */
+export function useSalon(): Sesion {
+  const s = useSesion()
+  return useMemo(() => delSalon(s), [s])
+}
 
 let leidas: { de: Mapa; zonas: Zonas } | undefined
 /** Las secciones que hay ahora, para nombrarlas y filtrar. Se lee al dibujar: cambian con el mapa. */
@@ -253,8 +263,8 @@ export const centavos = (x: number) => Math.round(x * 100) / 100
 /** El tanto por ciento de un monto, desde sus centavos: el medio centavo sube, como en el servidor. */
 export const porcentajeDe = (monto: number, pct: number) => Math.round((Math.round(monto * 100) * pct) / 100) / 100
 
-/** «Mesa 12» o «Privado», con sólo su número: para papeles, cocina y avisos. */
-export const nombreDeMesa = (n: number): string => estado.mapa?.mesas.find((m) => m.n === n)?.nombre ?? `Mesa ${n}`
+/** «Mesa 12», «Privado» o «Bolsa 3», con sólo su número: para papeles, cocina y avisos. */
+export const nombreDeMesa = (n: number): string => (esDeLlevar(n) ? `Bolsa ${bolsaDe(n)}` : estado.mapa?.mesas.find((m) => m.n === n)?.nombre ?? `Mesa ${n}`)
 
 export const lineasDe = (s: Sesion, n: number) => s.comandas[n] ?? []
 /** Lo consumido antes de descuentos: lo previo sin detalle más su comanda (las cortesías suman cero). */
@@ -402,8 +412,14 @@ export const sacadoSinPin = (s: Sesion, cuenta: (concepto: string) => boolean) =
  */
 export function porCobrar(s: Sesion): number[] {
   if (!s.turno || s.turno.dia || Object.values(s.otras).some((c) => c.turno && !c.turno.dia)) return []
-  return s.mesas.filter((m) => (s.previo[m.n] ?? 0) > 0 || lineasDe(s, m.n).length > 0).map((m) => m.n)
+  const abiertas = s.mesas.filter((m) => !bolsaPagada(s, m.n) && ((s.previo[m.n] ?? 0) > 0 || lineasDe(s, m.n).length > 0)).map((m) => m.n)
+  return [...abiertas, ...bolsasSinAbrir(s)]
 }
+/** Las bolsas que deben y nadie ha abierto todavía: aún no están entre las cuentas de la sesión. Las cuenta site/llevar.ts. */
+let bolsasSinAbrir: (s: Sesion) => readonly number[] = () => []
+export const contarBolsas = (cuenta: typeof bolsasSinAbrir) => void (bolsasSinAbrir = cuenta)
+/** Una bolsa ya pagada conserva lo que lleva hasta que se entrega. Esa cuenta ya está cerrada: no debe nada ni se le mueve nada. */
+export const bolsaPagada = (s: Sesion, n: number) => esDeLlevar(n) && s.mesas.some((m) => m.n === n && m.estado === 'limpiar')
 /** Lo que salió de este cajón para el equipo, con signo de salida. */
 const propinasPagadas = (movimientos: readonly Movimiento[]) => vigentes(movimientos).flatMap((m) => (m.concepto === PROPINAS_PAGADAS ? [m.monto] : []))
 /** La propina de un turno que no está en los pagos: la que ya traía el ejemplo, menos la que se entregó de su cajón. */

@@ -30,7 +30,7 @@ before(async () => {
   globalThis.screen = nada
   dir = await mkdtemp(path.join(os.tmpdir(), 'permisos-caja-'))
   const contents = `export * from '~/site/sesion'; export * from '~/site/cobro'; export * from '~/data/caja'; export { llevaRetirado, pideSalida, ponerRegla } from '~/site/reglas-caja'; export { entrar } from '~/site/persona'; export { equipo } from '~/data/personal'; export { valorDe } from '~/data/menu'
-    export { exportarPrefs, importarPrefs, prefs, restablecer, setPersonal } from '~/site/prefs'; export { abrirPanel } from '~/site/panel/estado'; export { cuidandoLaCaja } from '~/site/panel/permisos'; export { reponerDescuento } from '~/ui/cuenta/descuento'; export { reponerCortesia } from '~/ui/comanda/hoja-linea'; export { deshacer, reabrirCorte } from '~/ui/caja'; export { pedirAutorizacion } from '~/ui/autorizar'; export { conElDescuento } from '~/ui/cuenta/descuento-avisa'; export { guardarVenta, ventaGuardada } from '~/site/venta-guardada'
+    export { exportarPrefs, importarPrefs, prefs, restablecer, setPersonal } from '~/site/prefs'; export { abrirPanel } from '~/site/panel/estado'; export { atender, pedidoDe, pedidosConSuCuenta } from '~/site/llevar'; export { cuentaDe as numeroDeBolsa, esDeLlevar } from '~/data/llevar'; export { cuidandoLaCaja } from '~/site/panel/permisos'; export { reponerDescuento } from '~/ui/cuenta/descuento'; export { reponerCortesia } from '~/ui/comanda/hoja-linea'; export { deshacer, reabrirCorte } from '~/ui/caja'; export { pedirAutorizacion } from '~/ui/autorizar'; export { conElDescuento } from '~/ui/cuenta/descuento-avisa'; export { guardarVenta, ventaGuardada } from '~/site/venta-guardada'
     import { createElement } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'
     import Cobrar from '~/routes/cobrar'; import Corte from '~/routes/corte'; import { Autorizacion } from '~/ui/autorizar'; import { Avisos } from '~/ui/aviso'; import { HojaReabrir } from '~/ui/caja'; import { PanelPersonalizacion } from '~/site/panel/panel'
     const dibuja = (C, p) => () => renderToStaticMarkup(createElement(C, p))
@@ -324,19 +324,28 @@ test('deshacer una salida es libre; deshacer una entrada pide PIN, porque baja l
 
 // ─── 6 · La última caja no cierra con cuentas vivas ─────────────────────────
 
-test('la última caja no cierra con mesas sin cobrar: dice cuántas son y lleva a ellas', async () => {
+test('la última caja no cierra con mesas ni bolsas sin cobrar: dice cuántas son y lleva a ellas', async () => {
   const v = await ventana()
   assert.deepEqual(v.porCobrar(v.sesion()), [], 'hay otras cajas abiertas: ellas las cobran')
   for (const id of Object.keys(v.sesion().otras)) if (v.cajaDe(v.sesion(), id).turno) (v.usarCaja(id), v.cerrarTurno(0, 0), v.usarCaja('barra'))
   const faltan = v.porCobrar(v.sesion())
   assert.ok(faltan.length > 1)
-  assert.deepEqual(faltan, v.sesion().mesas.filter((m) => v.brutoDe(v.sesion(), m.n) > 0 || v.lineasDe(v.sesion(), m.n).length).map((m) => m.n))
+  const mesas = v.sesion().mesas.filter((m) => v.brutoDe(v.sesion(), m.n) > 0 || v.lineasDe(v.sesion(), m.n).length).map((m) => m.n)
+  const bolsas = v.pedidosConSuCuenta(v.sesion()).filter((b) => !b.pagado).map(v.numeroDeBolsa)
+  assert.ok(bolsas.length > 1)
+  assert.deepEqual(faltan, [...mesas, ...bolsas])
   const antes = v.sesion()
   assert.equal(v.cerrarTurno(2000, 2000), false)
   assert.equal(v.sesion(), antes)
   const dice = texto(v.corte())
-  assert.ok(dice.includes(`Faltan ${faltan.length} mesas por cobrar`) && dice.includes('Ver las mesas'), dice.slice(-1500))
-  for (const n of faltan.slice(1)) {
+  assert.ok(dice.includes(`Faltan ${faltan.length} cuentas por cobrar`) && dice.includes('Ver las mesas'), dice.slice(-1500))
+  for (const n of bolsas) {
+    v.atender(v.pedidoDe(n))
+    v.cobrarParte(n, v.cobroDe(v.sesion(), n, { propina: { modo: 'pct', valor: 0 }, partes: 1, modo: 'iguales', reparto: {} }), 'tarjeta')
+    v.cobrarMesa(n)
+  }
+  assert.ok(texto(v.corte()).includes(`Faltan ${mesas.length} mesas por cobrar`), 'ya sin bolsas, dice mesas')
+  for (const n of mesas.slice(1)) {
     v.cobrarParte(n, v.cobroDe(v.sesion(), n, { propina: { modo: 'pct', valor: 0 }, partes: 1, modo: 'iguales', reparto: {} }), 'tarjeta')
     v.cobrarMesa(n)
   }

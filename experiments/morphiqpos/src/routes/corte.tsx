@@ -3,12 +3,14 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 
 import { CIFRAS_EJEMPLO, CONTEO_INICIAL, cuadra, DENOMINACIONES, METODOS, nombreDe, paraManana, SIN_CIFRAS, type Denominacion, type Metodo } from '~/data/caja'
 import { montosDe, otroDia } from '~/data/cajas'
+import { esDeLlevar } from '~/data/llevar'
 import { enDinero, fechaDePapel, horaDelTurno, mxn, mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { conCuantoAbre, nombreDeCaja, reglasDeCaja, useCajasDelNegocio } from '~/site/cajas'
 import { envioSimulado, idDeTrabajo, useIdaVuelta } from '~/site/idavuelta'
 import { ajustesPapel } from '~/site/papel-negocio'
 import { guardarPdf, sePuedeGuardarPdf } from '~/site/pdf'
+import { pedidoDe, traerAlFrente } from '~/site/llevar'
 import { laMesa } from '~/site/nombres'
 import { personaActual } from '~/site/persona'
 import { useAnimacion } from '~/site/prefs'
@@ -547,8 +549,17 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
 
   /** La última caja abierta no se va con cuentas vivas: nadie más las cobraría. */
   const sinCobrar = porCobrar(s)
+  // Las bolsas para llevar no están en el mapa: si sólo faltan ésas, se ven en su repisa.
+  const soloBolsas = sinCobrar.length > 0 && sinCobrar.every(esDeLlevar)
+  const quedan = soloBolsas ? 'bolsas' : sinCobrar.some(esDeLlevar) ? 'cuentas' : 'mesas'
   const verMesas = () => {
-    if (sinCobrar.length === 1) pedirMesa(sinCobrar[0]!)
+    const una = sinCobrar.length === 1 ? sinCobrar[0]! : undefined
+    if (soloBolsas) {
+      const bolsa = pedidoDe(sinCobrar[0]!)
+      if (bolsa) traerAlFrente(bolsa.id)
+      return navegar('para-llevar')
+    }
+    if (una !== undefined) pedirMesa(una)
     navegar('mesas')
   }
 
@@ -784,10 +795,10 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
               {sinCobrar.length > 0 ? (
                 <div className="mb-4 grid justify-items-center gap-2.5 text-center">
                   <p id="corte-falta" className="a-etiqueta text-pretty text-alerta">
-                    {sinCobrar.length === 1 ? `Falta cobrar ${laMesa(sinCobrar[0]!)}` : `Faltan ${sinCobrar.length} mesas por cobrar`}. Es la última caja abierta.
+                    {sinCobrar.length === 1 ? `Falta cobrar ${laMesa(sinCobrar[0]!)}` : `Faltan ${sinCobrar.length} ${quedan} por cobrar`}. Es la última caja abierta.
                   </p>
                   <Boton tono="secundario" talla="chico" onClick={verMesas}>
-                    {sinCobrar.length === 1 ? 'Ver la mesa' : 'Ver las mesas'}
+                    {`Ver ${sinCobrar.length === 1 ? 'la' : 'las'} ${soloBolsas ? 'bolsa' : 'mesa'}${sinCobrar.length === 1 ? '' : 's'}`}
                   </Boton>
                 </div>
               ) : (

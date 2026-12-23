@@ -19,7 +19,7 @@ Pantalla nueva o cambio de distribución: primero la imagen, y se construye con 
 | P03 · Ventas y cobro | [principal](pantallas/P03-ventas-y-cobro/pc.jpg), [momentos](pantallas/P03-ventas-y-cobro/momentos.jpg), [teléfono](pantallas/P03-ventas-y-cobro/telefono.jpg), [ligera](pantallas/P03-ventas-y-cobro/ligera.jpg) | 23-12-2026 | «Perfecto, muuy bien, va las dos» (23-12-2026) | Sí, con su versión ligera |
 | P07 · Cocina, su configuración | [la que vio](pantallas/P07-cocina/aprobada.jpg), [momentos](pantallas/P07-cocina/momentos-aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | P29 · Cocina por estación | [la que vio](pantallas/P29-cocina-estaciones/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción, como opción apagada: Miguel pidió mantener las tarjetas (23-12-2026, decisión 31) |
-| P23 · Para llevar | [la que vio](pantallas/P23-para-llevar/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
+| P23 · Para llevar | [la que vio](pantallas/P23-para-llevar/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | P17 · Editar la carta | [la que vio](pantallas/P17-carta/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
 | P18 · Receta y costo | [la que vio](pantallas/P18-receta/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
 | P19 · Almacén: qué hay | [la que vio](pantallas/P19-que-hay/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |

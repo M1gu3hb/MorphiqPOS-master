@@ -14,7 +14,7 @@ import { seMueve, usePrefs } from '~/site/prefs'
 import { mesaDelCodigo, tomarMesaPedida, useMesaPedida } from '~/site/qr'
 import { hrefDe, navegar } from '~/site/router'
 import { puede } from '~/site/routes'
-import { abrirMesa, atender, cobroAbierto, consumoDe, elegirMesa, exigir, liberarMesa, limpiarMesa, lineasDe, llamar, llevarCuenta, moverCuenta, moverReserva, nombreDeMesa, pasarMesa, pedirCuenta, ponerFuera, quitarFuera, recibeCuenta, restaurarMesa, restaurarReserva, rondasDe, separarMesas, servirMesa, sesion, unirMesas, useSesion, zonas, type Sesion } from '~/site/sesion'
+import { abrirMesa, atender, cobroAbierto, consumoDe, elegirMesa, exigir, liberarMesa, limpiarMesa, lineasDe, llamar, llevarCuenta, moverCuenta, moverReserva, nombreDeMesa, pasarMesa, pedirCuenta, ponerFuera, quitarFuera, recibeCuenta, restaurarMesa, restaurarReserva, rondasDe, separarMesas, servirMesa, sesion, unirMesas, useSalon, zonas, type Sesion } from '~/site/sesion'
 import { momento } from '~/momentos'
 import { avisar } from '~/ui/aviso'
 import { cx, Ico, teclasRadio, useMedia, vars, type IconoDe } from '~/ui/base'
@@ -1166,7 +1166,7 @@ function BandaMudanza({ mudanza, mesas, caben, destinos, alElegir, alCancelar }:
 }
 
 export default function Mesas() {
-  const s = useSesion()
+  const s = useSalon()
   const persona = usePersona()
   const [elegido, setFiltro] = useState<Filtro>('todo')
   const suelo = usePisoDeMesas()

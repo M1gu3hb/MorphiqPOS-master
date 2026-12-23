@@ -2,6 +2,7 @@ import { Alert02Icon, FilterHorizontalIcon, PlayIcon, Tick02Icon, Undo02Icon } f
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 
 import { enCocina, reloj, urgenciaDe, type Comanda, type Urgencia } from '~/data/cocina'
+import { horaDe } from '~/data/llevar'
 import { platillo } from '~/data/menu'
 import { COCINA, MESEROS } from '~/data/restaurante'
 import { momento } from '~/momentos'
@@ -9,6 +10,7 @@ import { MOTOR } from '~/site/datos/encendido'
 import { enCarta, useCarta } from '~/site/carta'
 import { usePantallaEncendida } from '~/site/despierta'
 import { laEstacion, useEstaciones } from '~/site/estaciones'
+import { pedidoDe, usePedidoDe } from '~/site/llevar'
 import { usePrefs } from '~/site/prefs'
 import { laMesa } from '~/site/nombres'
 import { alternarPieza, nombreDeMesa, regresarComanda, restaurarComanda, sacarComanda, terminarPiezas, tomarComanda, useSesion } from '~/site/sesion'
@@ -21,6 +23,7 @@ import { Estado } from '~/ui/estado'
 import { useEstirar } from '~/ui/estirar'
 import { EnPalabras } from '~/ui/mesa'
 import { Menu, MenuBoton, MenuCasilla, MenuGrupo, MenuGrupoRadio, MenuLista, MenuRadio, MenuRaya, MenuRotulo } from '~/ui/menus'
+import { BolsaMini } from '~/ui/llevar/mini'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
 
 // Cocina: lo que se lee a dos metros. Cada comanda es una ficha con su reloj en matriz de puntos, que
@@ -65,6 +68,7 @@ function useAhora() {
 }
 
 function Ficha({ c, ahora, filtro, i }: { c: Comanda; ahora: number; filtro: Filtro; i: number }) {
+  const llevar = usePedidoDe(c.mesa)
   const segundos = Math.max(0, Math.floor((ahora - c.entro) / 1000))
   const cocina = useEstaciones()
   const urgencia = urgenciaDe(segundos, cocina)
@@ -96,7 +100,7 @@ function Ficha({ c, ahora, filtro, i }: { c: Comanda; ahora: number; filtro: Fil
     const antes = c
     sacarComanda(c.id)
     avisar({
-      titulo: `${nombreDeMesa(c.mesa)} sale de cocina`,
+      titulo: `${llevar?.nombre ? `La bolsa de ${llevar.nombre}` : nombreDeMesa(c.mesa)} sale de cocina`,
       detalle: `${piezasDe(total)} en ${reloj(segundos)}`,
       tono: urgencia === 'mal' ? 'alerta' : 'bien',
       icono: Tick02Icon,
@@ -105,16 +109,15 @@ function Ficha({ c, ahora, filtro, i }: { c: Comanda; ahora: number; filtro: Fil
   }
 
   return (
-    <li data-e={c.id} data-comanda={c.id} tabIndex={-1} aria-label={`Comanda ${nueva ? 'nueva ' : ''}de ${laMesa(c.mesa)}`} className="min-w-0 rounded-ficha outline-offset-2">
+    <li data-e={c.id} data-comanda={c.id} tabIndex={-1} aria-label={`Comanda ${nueva ? 'nueva ' : ''}${llevar ? `para llevar de ${llevar.nombre || nombreDeMesa(c.mesa)}` : `de ${laMesa(c.mesa)}`}`} className="min-w-0 rounded-ficha outline-offset-2">
       <Tarjeta i={i} talla="ficha" silueta={false} hueco="h-full" className={cx('flex h-full flex-col p-3.5 transition-[background-color,box-shadow] duration-200 ease-out', filtro !== 'todo' && completa && 'a-comanda-atras')}>
         {/* Nueva: el canto de la ficha se enciende hasta que alguien la toma. */}
         <span aria-hidden className="a-ficha-luz" data-nueva={nueva ? '' : undefined} />
         <header className="flex items-start justify-between gap-3 px-1.5 pt-1.5">
-          <div className="min-w-0">
-            <h2 className="text-[1.625rem] leading-none font-light tracking-[-0.03em]">{/^Mesa \d+$/.test(nombreDeMesa(c.mesa)) ? nombreDeMesa(c.mesa) : <EnPalabras de={nombreDeMesa(c.mesa)} />}</h2>
-            <p className="a-etiqueta mt-1.5 truncate">
-              {MESEROS[c.mesero].corto} · {piezasDe(total)}
-            </p>
+          {llevar && <BolsaMini pedido={llevar} ancho={54} className="b-cocina-bolsa" />}
+          <div className="min-w-0 flex-1">
+            <h2 className={cx('leading-none font-light tracking-[-0.03em]', llevar ? 'b-cocina-nombre' : 'text-[1.625rem]')}>{llevar ? llevar.nombre || nombreDeMesa(c.mesa) : /^Mesa \d+$/.test(nombreDeMesa(c.mesa)) ? nombreDeMesa(c.mesa) : <EnPalabras de={nombreDeMesa(c.mesa)} />}</h2>
+            <p className="a-etiqueta mt-1.5 truncate">{llevar ? `Para llevar · ${horaDe(llevar.para)}` : `${MESEROS[c.mesero].corto} · ${piezasDe(total)}`}</p>
           </div>
           <div className={cx('shrink-0 text-right', COLOR[urgencia])}>
             <Matriz texto={reloj(segundos)} alto={28} lectura={`Lleva ${Math.floor(segundos / 60)} minutos en cocina`} className="ml-auto" />
@@ -392,7 +395,7 @@ export default function Cocina() {
           <ul ref={salidas} {...estiraSalidas} className="mt-3 flex flex-wrap gap-2">
             {salieron.slice(0, 6).map((c) => (
               <li key={c.id} data-e={c.id} className="a-salida">
-                <span className="font-medium">{nombreDeMesa(c.mesa)}</span>
+                <span className="font-medium">{pedidoDe(c.mesa)?.nombre || nombreDeMesa(c.mesa)}</span>
                 <span className="text-suave tabular-nums">{reloj((c.salio! - c.entro) / 1000)}</span>
                 {/* Quién la tiene: en el pase espera a su mesero; servida, ya está en la mesa. */}
                 <span className={c.servida ? 'text-tenue' : 'text-suave'}>{c.servida ? 'servida' : `espera a ${MESEROS[c.mesero].corto}`}</span>

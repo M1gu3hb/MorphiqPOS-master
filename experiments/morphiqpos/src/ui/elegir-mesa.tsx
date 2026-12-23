@@ -1,9 +1,13 @@
 import { Table01Icon } from '@hugeicons/core-free-icons'
 import { useState, type ReactNode } from 'react'
 
+import { esDeLlevar } from '~/data/llevar'
 import type { Mesa } from '~/data/salon'
+import { armarOtra, atender, usePedidos } from '~/site/llevar'
+import { navegar } from '~/site/router'
 
 import { vars } from './base'
+import { BolsasPorCobrar } from './llevar/por-cobrar'
 import { SelectorMesa } from './mesa'
 import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableNota, DesplegableTitulo } from './menus'
 
@@ -21,6 +25,7 @@ export function ElegirMesa({
   talla,
   disabled,
   className,
+  bolsas = false,
   children,
 }: {
   titulo: string
@@ -32,9 +37,12 @@ export function ElegirMesa({
   talla?: 'normal' | 'chico'
   disabled?: boolean
   className?: string
+  /** También se eligen las bolsas por pagar. */
+  bolsas?: boolean
   children: ReactNode
 }) {
   const [abierto, setAbierto] = useState(false)
+  const porPagar = usePedidos().filter((p) => !p.pagado && p.lineas.length > 0)
   return (
     <Desplegable open={abierto} onOpenChange={setAbierto}>
       <DesplegableBoton talla={talla} icono={Table01Icon} disabled={disabled} className={className}>
@@ -45,9 +53,23 @@ export function ElegirMesa({
           <DesplegableTitulo>{titulo}</DesplegableTitulo>
           <DesplegableNota className="mt-1">{nota}</DesplegableNota>
         </div>
+        {bolsas && (
+          <BolsasPorCobrar
+            pedidos={porPagar}
+            valor={valor}
+            alElegir={(p) => {
+              atender(p)
+              setAbierto(false)
+            }}
+            alPoner={() => {
+              armarOtra()
+              navegar('para-llevar')
+            }}
+          />
+        )}
         <SelectorMesa
           className="a-elegir-mesa a-desplegable-cuerpo a-desliza"
-          mesas={mesas}
+          mesas={mesas.filter((m) => !esDeLlevar(m.n))}
           valor={valor}
           puede={puede}
           alElegir={(n) => {

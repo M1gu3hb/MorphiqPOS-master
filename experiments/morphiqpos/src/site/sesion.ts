@@ -62,7 +62,9 @@ export {
   soltarCobro,
   sesion,
   ticketsDe,
+  delSalon,
   useCobrando,
+  useSalon,
   useSesion,
   zonas,
 } from './datos/estado'

@@ -7,6 +7,7 @@ import * as como from '~/data/ventas'
 import type { AjustesDeVenta, Cambio, EligePropina, No } from '~/data/ventas'
 
 import { MOTOR } from './datos/encendido'
+import { bolsaPagada } from './datos/estado'
 import type { ModoDividir } from './prefs'
 import { alCambiarSesion, consumoDe, exigir, sesion } from './sesion'
 import { alCambiarVenta, guardarVenta, seGuardo, tomarVentaGuardada, ventaGuardada } from './venta-guardada'
@@ -45,7 +46,7 @@ let ultimo: { que: string; conPin: boolean; antes: AjustesDeVenta; luego: Ajuste
 /** Lo que se puede deshacer: si otra ventana lo cambió después, ya no. */
 const porDeshacer = () => (ultimo?.luego === ventaGuardada() ? ultimo : null)
 
-const abiertas = () => sesion().mesas.filter((m) => consumoDe(sesion(), m.n) > 0).length
+const abiertas = () => sesion().mesas.filter((m) => !bolsaPagada(sesion(), m.n) && consumoDe(sesion(), m.n) > 0).length
 
 let foto: { de: unknown[]; son: VentasVivas } | undefined
 /** Nulo: todavía no llegan. En la demostración no pasa. */

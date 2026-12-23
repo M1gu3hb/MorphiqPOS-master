@@ -1,4 +1,4 @@
-import { CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, ReceiptDollarIcon, Settings01Icon, Store01Icon, Table01Icon } from '@hugeicons/core-free-icons'
+import { CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, ReceiptDollarIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon } from '@hugeicons/core-free-icons'
 import type { ComponentType } from 'react'
 
 import type { Rol } from '~/data/personal'
@@ -76,6 +76,16 @@ export const RUTAS = {
     grupo: 'servicio',
     roles: ['duena', 'caja', 'mesero'],
     carga: () => import('~/routes/orden'),
+  },
+  'para-llevar': {
+    titulo: 'Para llevar',
+    corto: 'Para llevar',
+    resumen: 'Cada pedido en su bolsa, con su nombre y su hora.',
+    paleta: 'electrico',
+    icono: ShoppingBag01Icon,
+    grupo: 'servicio',
+    roles: ['duena', 'caja', 'mesero'],
+    carga: () => import('~/routes/llevar'),
   },
   cobrar: {
     titulo: 'Cobrar',
@@ -210,7 +220,7 @@ export type RutaId = keyof typeof RUTAS
 export const esRuta = (k: string): k is RutaId => k in RUTAS
 
 /** El orden de la navegación: el del turno (servicio, caja, administración), no el de la lista. */
-export const ORDEN_RUTAS: readonly RutaId[] = ['mesas', 'orden', 'cocina', 'cobrar', 'corte', 'dashboard', 'negocio', '', 'componentes']
+export const ORDEN_RUTAS: readonly RutaId[] = ['mesas', 'orden', 'cocina', 'para-llevar', 'cobrar', 'corte', 'dashboard', 'negocio', '', 'componentes']
 
 /** A dónde llega cada rol al entrar. Con el motor, por ahora, a las mesas: «El día» y «Cobrar» todavía son de ejemplo. */
 export const CASA: Record<Rol, RutaId> = MOTOR ? { duena: 'mesas', caja: 'mesas', mesero: 'mesas', cocina: 'cocina' } : { duena: 'dashboard', caja: 'cobrar', mesero: 'mesas', cocina: 'cocina' }

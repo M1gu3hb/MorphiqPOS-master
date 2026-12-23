@@ -1798,6 +1798,7 @@ html:has(.a-dialogo[open]) {
 @import './partes/fichas.css';
 @import './partes/foto-mancha.css';
 @import './partes/fotos.css';
+@import './partes/llevar.css';
 @import './partes/cifras.css';
 @import './partes/panel.css';
 @import './partes/gota.css';

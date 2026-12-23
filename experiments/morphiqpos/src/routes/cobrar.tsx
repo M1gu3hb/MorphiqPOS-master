@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent,
 
 import { billetesPara, METODOS, type Metodo } from '~/data/caja'
 import { desgloseDe, nombreDelIva, type Desglose } from '~/data/iva'
+import { comoSeLlama, cuentaDe, esDeLlevar, estaLista, faltanDe, horaDe } from '~/data/llevar'
 import { CATEGORIAS, importeDe, piezasDe, platillo as platilloDe, resumenDe, type Linea } from '~/data/menu'
 import { mesaDelPapel } from '~/data/papel'
 import { enServicio, esperaCobro, fechaDePapel, MESEROS, mxn, mxn0, NEGOCIO } from '~/data/restaurante'
@@ -13,9 +14,10 @@ import { usePropinaDelPortal } from '~/portal/pos/propina'
 import { cobroDe, propinaDe, terminarCobro, tomarCobro, type Ajuste, type Toma } from '~/site/cobro'
 import { enCamino, idDeTrabajo, useIdaVuelta, type Vuelta } from '~/site/idavuelta'
 import { ajustesPapel } from '~/site/papel-negocio'
+import { sacarPedido, usePedidos } from '~/site/llevar'
 import { usePersona } from '~/site/persona'
 import { animacionActiva, seMueve, usePrefs, type ModoDividir } from '~/site/prefs'
-import { asomar } from '~/site/router'
+import { asomar, navegar } from '~/site/router'
 import { puede } from '~/site/routes'
 import { laMesa, lugarDe } from '~/site/nombres'
 import { brutoDe, cajaQueCobra, centavos, cobroAbierto, consumoDe, descuentoDe, elegirMesa, ivaDe, lineasDe, nombreDeMesa, soltarCobro, usarCaja, useSesion, type Descuento, type Propina } from '~/site/sesion'
@@ -46,6 +48,7 @@ import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableNota, Desple
 import { partesDeTicket, renglonesDe, type DatosTicket } from '~/ui/papeles'
 import { PapelTicket } from '~/ui/ticket'
 import { ElegirMesa } from '~/ui/elegir-mesa'
+import { BolsaMini } from '~/ui/llevar/mini'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
 import { SinMesas } from '~/ui/mesas/sin-mesas'
 
@@ -425,6 +428,11 @@ function CuentaResumen({
 // ─── El momento de éxito ────────────────────────────────────────────────────
 
 function Exito({ recibo }: { recibo: Recibo }) {
+  const bolsa = usePedidos().find((p) => cuentaDe(p) === recibo.mesa)
+  // Al entregarla ya no está en la repisa: el recibo la sigue nombrando mientras se va.
+  const ultima = useRef(bolsa)
+  if (bolsa) ultima.current = bolsa
+  const llevar = ultima.current
   const titulo = useRef<HTMLHeadingElement>(null)
   // La impresora de la barra: el ticket sale debajo de la tarjeta, de su ranura (ui/impresion.tsx).
   const impresora = useImpresora()
@@ -479,7 +487,7 @@ function Exito({ recibo }: { recibo: Recibo }) {
       <Suelta i={0}>
         {!viene && palomita}
         <p className={cx('a-etiqueta', 'mt-7')} role="status">
-          {mesaDelPapel(recibo)} {recibo.abierta ? 'sigue abierta' : 'cobrada'} · folio {recibo.folio}
+          {llevar ? comoSeLlama(llevar) : mesaDelPapel(recibo)} {recibo.abierta ? 'sigue abierta' : llevar ? '· pagado' : 'cobrada'} · folio {recibo.folio}
           {recibo.cliente && <> · {recibo.cliente.nombre}</>}
         </p>
         <h1 ref={titulo} tabIndex={-1} className="sr-only">
@@ -502,14 +510,29 @@ function Exito({ recibo }: { recibo: Recibo }) {
             <dd className={cx('mt-1 text-[0.9375rem] font-medium tabular-nums', recibo.cambio > 0 && 'text-bien')}>{recibo.cambio > 0 ? mxn(recibo.cambio) : 'Sin cambio'}</dd>
           </div>
           <div>
-            <dt className="a-etiqueta">{recibo.falta > 0 ? 'Falta' : 'Mesa'}</dt>
-            <dd className={cx('mt-1 text-[0.9375rem] font-medium tabular-nums', recibo.abierta && 'text-alerta')}>{recibo.falta > 0 ? mxn(recibo.falta) : recibo.abierta ? 'Sigue abierta' : 'Por limpiar'}</dd>
+            <dt className="a-etiqueta">{recibo.falta > 0 ? 'Falta' : llevar ? 'Bolsa' : 'Mesa'}</dt>
+            <dd className={cx('mt-1 text-[0.9375rem] font-medium tabular-nums', recibo.abierta && 'text-alerta')}>{recibo.falta > 0 ? mxn(recibo.falta) : recibo.abierta ? 'Sigue abierta' : !llevar ? 'Por limpiar' : estaLista(llevar) ? 'Lista para entregar' : 'En cocina'}</dd>
           </div>
         </dl>
         <div ref={acciones} className="mt-7 flex flex-wrap items-center gap-3 border-t border-raya pt-6">
-          <BotonEnlace a="mesas" icono={ArrowRight01Icon}>
-            Volver al mapa
-          </BotonEnlace>
+          {llevar && !recibo.abierta && estaLista(llevar) ? (
+            // Ya pagó y ya está cerrada: se le da aquí mismo, sin ir a buscarla.
+            <Boton
+              antes={Tick02Icon}
+              onClick={(e) => {
+                momento('servida', { desde: e.currentTarget })
+                const deshacer = sacarPedido(llevar.id)
+                avisar({ titulo: `${comoSeLlama(llevar)} se llevó su pedido`, tono: 'bien', icono: Tick02Icon, accion: { texto: 'Deshacer', alHacer: deshacer } })
+                navegar('para-llevar', e.currentTarget)
+              }}
+            >
+              Entregar
+            </Boton>
+          ) : (
+            <BotonEnlace a={llevar ? 'para-llevar' : 'mesas'} icono={ArrowRight01Icon}>
+              {llevar ? 'Volver a las bolsas' : 'Volver al mapa'}
+            </BotonEnlace>
+          )}
           <Boton
             tono="secundario"
             antes={PrinterIcon}
@@ -617,6 +640,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
   const [toma, setToma] = useState<Toma | null>(null)
   const s = toma?.s ?? ahora
   const mesa = s.mesas.find((m) => m.n === (toma?.mesa ?? n))!
+  const llevar = usePedidos().find((p) => cuentaDe(p) === mesa.n)
   const { formaPago } = usePrefs()
   // Con qué se paga, qué propina se ofrece y cuál sale puesta, si se divide y con cuál empieza: Ventas y cobro.
   const venta = useVentaGuardada()
@@ -630,8 +654,8 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
   // La propina que la mesa elige en su teléfono llega puesta, también con la cuenta ya abierta aquí. En cuanto alguien la
   // cambia en la caja, manda la de la caja.
   const eligio = usePropinaDelPortal(mesa.n)
-  /** Con la que se empieza si la mesa no eligió otra: la que el negocio dejó puesta al abrir esta cuenta aquí. */
-  const [deSiempre] = useState<Propina>({ modo: 'pct', valor: (venta.propina.activa && venta.propina.puesta) || 0 })
+  /** Con la que se empieza si la mesa no eligió otra: la que el negocio dejó puesta al abrir esta cuenta aquí. Una bolsa, sin propina: nadie atendió la mesa. */
+  const [deSiempre] = useState<Propina>({ modo: 'pct', valor: (!esDeLlevar(n) && venta.propina.activa && venta.propina.puesta) || 0 })
   const [elegido, setElegido] = useState<Omit<Ajuste, 'propina'> & { propina: Propina | null }>({ propina: null, partes: 1, modo: venta.alDividir, reparto: {} })
   const elegir = (cambio: Partial<Ajuste>) => setElegido((e) => ({ ...e, ...cambio }))
   const ajuste = useMemo((): Ajuste => toma?.cobro.ajuste ?? { ...elegido, propina: elegido.propina ?? eligio ?? deSiempre }, [toma, elegido, eligio, deSiempre])
@@ -869,24 +893,32 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
         </p>
         {/* Orden de llegada (ui/construir.ts): el total (0), la forma de pago (1) y lo que se ajusta (2). */}
         <Suelta i={0} className="a-cobro-cab min-w-0 lg:col-span-7 lg:col-start-1 lg:pt-4">
-          <p className="a-etiqueta">Cobrar</p>
+          {llevar && <BolsaMini pedido={llevar} ancho={104} className="b-cobro-bolsa" />}
+          <p className="a-etiqueta">{llevar ? 'Cobrar para llevar' : 'Cobrar'}</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <h1 className="text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">{nombreDeMesa(mesa.n)}</h1>
+            <h1 className="text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">{llevar?.nombre || nombreDeMesa(mesa.n)}</h1>
             <CambiarMesa talla="chico" disabled={fija}>
-              Cambiar mesa
+              {llevar ? 'Cobrar otra' : 'Cambiar mesa'}
             </CambiarMesa>
-            <Boton tono="secundario" talla="chico" antes={UserIcon} aria-haspopup="dialog" disabled={fija} onClick={() => setHoja('cliente')}>
+            {/* La bolsa ya trae a nombre de quién. */}
+            {!llevar && <Boton tono="secundario" talla="chico" antes={UserIcon} aria-haspopup="dialog" disabled={fija} onClick={() => setHoja('cliente')}>
               <span key={cliente?.id ?? 'nadie'} className="a-cambia">
                 {cliente ? cliente.nombre : 'Cliente'}
               </span>
-            </Boton>
+            </Boton>}
           </div>
           {/* El contexto en una línea de texto; lo que pide atención, como estado en su tono. */}
           <p className="mt-2.5 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[0.9375rem] text-suave">
+            {llevar ? (
+              <span>
+                Para las <span className="font-medium text-tinta tabular-nums">{horaDe(llevar.para)}</span> · {estaLista(llevar) ? 'lista para entregar' : `${faltanDe(llevar)} en cocina`}
+              </span>
+            ) : (
             <span>
               <span className="font-medium text-tinta tabular-nums">{mesa.comensales}</span> {mesa.comensales === 1 ? 'persona' : 'personas'} · atiende{' '}
               <span className="font-medium text-tinta">{MESEROS[mesa.mesero].corto}</span>
             </span>
+            )}
             {esperaCobro(estadoVisual(mesa)) && (
               <Estado tono="alerta" talla="grande">
                 Pidió la cuenta{mesa.cuentaHace ? ` hace ${mesa.cuentaHace}\u00a0min` : ''}
@@ -1090,8 +1122,9 @@ function CambiarMesa({ talla, disabled, className, children }: { talla?: 'chico'
       talla={talla}
       disabled={disabled}
       className={className}
-      titulo="Cobrar otra mesa"
-      nota="Se puede cobrar cualquier mesa con consumo."
+      titulo="¿Qué se cobra?"
+      nota="Una bolsa por pagar o cualquier mesa con consumo."
+      bolsas
       mesas={s.mesas}
       valor={s.mesa}
       puede={(m) => enServicio(m.estado) && (consumoDe(s, m.n) > 0 || cobroAbierto(s, m.n) !== undefined)}

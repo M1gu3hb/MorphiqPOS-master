@@ -234,6 +234,20 @@
     padding-inline: 0;
   }
 }
+/* Seis botones con el nombre de la elegida piden 382 px: en un teléfono más angosto, va sólo su icono. */
+@media (max-width: 385.98px) {
+  .a-barra-flotante[data-seis] .a-nav-nombre {
+    display: none;
+  }
+  .a-barra-flotante[data-seis] .a-nav-pista {
+    gap: 0;
+    padding: 4px;
+  }
+  .a-barra-flotante[data-seis] .a-nav-parada {
+    min-width: 48px;
+    padding-inline: 0;
+  }
+}
 @media (max-width: 1023.98px) {
   .a-barra-flotante[data-muchas] .a-nav-parada:not([data-aqui]) .a-nav-nombre {
     display: none;

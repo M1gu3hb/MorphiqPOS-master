@@ -1,0 +1,898 @@
+/* MorphiqPOS · Para llevar (routes/llevar.tsx, ui/llevar/). La bolsa va por capas dibujadas; aquí, cómo se paran, cómo se
+   mueven y lo que dice su etiqueta. */
+
+/* ── La bolsa ────────────────────────────────────────────────────────────── */
+.b-bolsa {
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--b-ancho);
+  height: var(--b-alto);
+}
+.b-dibujo {
+  position: absolute;
+  inset: 0;
+}
+.b-capa {
+  position: absolute;
+  max-width: none;
+  user-select: none;
+  pointer-events: none;
+}
+.b-sombra {
+  opacity: 0.85;
+}
+[data-theme='dark'] .b-sombra {
+  opacity: 0.55;
+  filter: brightness(0);
+}
+[data-theme='dark'] .b-capa:not(.b-sombra) {
+  filter: brightness(0.9) saturate(0.95);
+}
+/* Lo que cocina termina cae en la bolsa y rebota poco: es comida, no una pelota. */
+.b-cosa {
+  animation: b-cae 460ms cubic-bezier(0.3, 1.25, 0.5, 1) backwards;
+}
+@keyframes b-cae {
+  from {
+    transform: translateY(-46%);
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+}
+.b-llega {
+  animation: b-llega 380ms cubic-bezier(0.22, 1.15, 0.4, 1) backwards;
+}
+@keyframes b-llega {
+  from {
+    transform: translate(-8%, 6%) scale(0.86);
+    opacity: 0;
+  }
+}
+/* Entregada: el cliente la toma del mostrador y se la lleva. */
+.b-se-va {
+  animation: b-se-va 620ms cubic-bezier(0.55, 0, 0.8, 0.4) forwards;
+}
+@keyframes b-se-va {
+  22% {
+    transform: translate(0, -7%) rotate(-1.5deg);
+    opacity: 1;
+  }
+  to {
+    transform: translate(86%, -22%) rotate(4deg) scale(0.92);
+    opacity: 0;
+  }
+}
+:is([data-movimiento='calma'], [data-version='ligera']) :is(.b-cosa, .b-llega) {
+  animation-name: b-asoma;
+  animation-duration: 160ms;
+}
+/* Se cancela o se retira: nadie se la lleva, se dobla y se guarda. */
+.b-se-quita {
+  animation: b-se-quita 420ms cubic-bezier(0.5, 0, 0.8, 0.5) forwards;
+}
+@keyframes b-se-quita {
+  to {
+    transform: translateY(10%) scale(0.86);
+    opacity: 0;
+  }
+}
+:is([data-movimiento='calma'], [data-version='ligera']) :is(.b-se-va, .b-se-quita) {
+  animation: b-asoma 200ms reverse forwards;
+}
+@keyframes b-asoma {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ── La etiqueta ─────────────────────────────────────────────────────────── */
+/* Papel blanco pegado en la cara de la bolsa. Mide siempre 320 × 254 y la perspectiva la pone en su lugar. */
+.b-etiqueta {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
+  border-radius: 9px;
+  color: #16130f;
+  background: linear-gradient(100deg, #fffefb, #f6f1e9);
+  box-shadow:
+    0 1px 0 rgb(96 62 30 / 0.28),
+    0 5px 12px -4px rgb(96 62 30 / 0.42);
+}
+[data-theme='dark'] .b-etiqueta {
+  background: linear-gradient(100deg, #f1ebe2, #e0d8cc);
+}
+.b-et {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  padding: 17px 20px 16px;
+  text-align: left;
+}
+.b-et-alto {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 2px solid currentColor;
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.b-et-nombre {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  padding-top: 13px;
+  font-size: 56px;
+  font-weight: 600;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.b-et[data-largo='algo'] .b-et-nombre {
+  font-size: 43px;
+}
+.b-et[data-largo='mucho'] .b-et-nombre {
+  font-size: 29px;
+  line-height: 1.04;
+}
+.b-et-bajo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.b-et-hora {
+  font-family: var(--font-mono);
+  font-size: 30px;
+  letter-spacing: -0.04em;
+}
+/* La que se está escribiendo: el cursor vive en la etiqueta. */
+.b-et-cursor {
+  display: inline-block;
+  width: 3px;
+  height: 0.86em;
+  margin-left: 4px;
+  vertical-align: -0.08em;
+  background: var(--a-acento);
+  animation: b-parpadea 1.1s steps(1) infinite;
+}
+@keyframes b-parpadea {
+  50% {
+    opacity: 0;
+  }
+}
+[data-movimiento='calma'] .b-et-cursor {
+  animation: none;
+}
+/* En la repisa la etiqueta dice su número y de quién es, tan grande como quepa. */
+.b-et-chica {
+  justify-content: center;
+  padding: 10px 18px;
+}
+.b-et-num {
+  font-size: 46px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: rgb(22 19 15 / 0.72);
+}
+.b-et-chica .b-et-nombre {
+  display: -webkit-box;
+  flex: none;
+  padding: 0 0 6px;
+  overflow: hidden;
+  font-size: 60px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.b-et-chica[data-largo='algo'] .b-et-nombre {
+  font-size: 50px;
+}
+
+/* ── La pantalla ─────────────────────────────────────────────────────────── */
+/* El fondo es azul fuerte: los tonos de aviso se acercan a la tinta para leerse. Directo sobre el fondo, más que sobre la ficha. */
+.b-pantalla {
+  --b-tono: 72%;
+  display: flex;
+  min-height: calc(100dvh - 8.375rem);
+  flex-direction: column;
+}
+.b-cab {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-top: 2rem;
+}
+.b-cuantas {
+  --b-tono: 52%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  margin-top: 0.625rem;
+  font-size: 0.9375rem;
+  color: var(--a-tinta-suave);
+}
+.b-cuantas b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.b-cuantas > :first-child > b {
+  color: var(--a-tinta);
+}
+.b-cuantas > [data-va='lista'] {
+  color: color-mix(in oklab, var(--a-bien-texto) var(--b-tono), var(--a-tinta));
+}
+.b-cuantas > [data-va='mal'] {
+  color: color-mix(in oklab, var(--a-mal-texto) var(--b-tono), var(--a-tinta));
+}
+.b-cab-acciones {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+.b-frente {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 27.5rem);
+  align-items: center;
+  gap: clamp(1.5rem, 5vw, 5rem);
+  padding-block: 1.25rem;
+}
+.b-frente-bolsa {
+  display: grid;
+  justify-items: center;
+  padding-top: 1.5rem;
+}
+.b-ficha {
+  display: flex;
+  flex-direction: column;
+  padding: 1.5rem;
+}
+.b-ficha-cab {
+  display: flex;
+  align-items: center;
+  gap: 1.125rem;
+}
+.b-ficha-hora {
+  font-size: 3rem;
+  font-weight: 300;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+.b-ficha-va {
+  margin-top: 0.4375rem;
+  font-size: 1rem;
+  font-weight: 500;
+}
+.b-ficha-mas {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.375rem;
+  margin-left: auto;
+}
+:is(.b-ficha-va, .b-pie-va)[data-prisa='lista'] {
+  color: color-mix(in oklab, var(--a-bien-texto) var(--b-tono), var(--a-tinta));
+}
+:is(.b-ficha-va, .b-pie-va)[data-prisa='alerta'] {
+  color: color-mix(in oklab, var(--a-alerta-texto) var(--b-tono), var(--a-tinta));
+}
+:is(.b-ficha-va, .b-pie-va)[data-prisa='mal'] {
+  color: color-mix(in oklab, var(--a-mal-texto) var(--b-tono), var(--a-tinta));
+}
+.b-lineas {
+  margin-top: 1.125rem;
+}
+.b-lineas > li {
+  border-top: 1px solid var(--a-raya);
+}
+.b-linea {
+  display: grid;
+  width: calc(100% + 1.25rem);
+  grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+  gap: 0.25rem 0.5rem;
+  margin-inline: -0.625rem;
+  padding: 0.6875rem 0.625rem;
+  border-radius: 0.75rem;
+  text-align: left;
+  transition: background-color 160ms var(--ease-out);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.b-linea-va {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--a-tinta-suave);
+}
+@media (hover: hover) {
+  button.b-linea:hover {
+    background: var(--a-hundido);
+  }
+}
+button.b-linea:active {
+  background: var(--a-hundido);
+}
+.b-lineas > li[data-lista] .b-linea-va {
+  color: color-mix(in oklab, var(--a-bien-texto) var(--b-tono), var(--a-tinta));
+}
+.b-ficha-pie {
+  margin-top: 0.25rem;
+}
+.b-paga {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.875rem 1rem;
+  border-top: 1px solid var(--a-raya);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.b-total {
+  font-size: 1.75rem;
+  font-weight: 300;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── El reloj de la hora prometida ───────────────────────────────────────── */
+.b-reloj {
+  flex: none;
+}
+.b-reloj-cara {
+  fill: var(--a-solido);
+  stroke: var(--a-raya);
+}
+.b-reloj-raya {
+  stroke: var(--a-tinta);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  opacity: 0.42;
+}
+.b-reloj-queda {
+  fill: var(--a-acento);
+  opacity: 0.32;
+}
+.b-reloj[data-prisa='alerta'] .b-reloj-queda {
+  fill: var(--a-alerta);
+  opacity: 0.62;
+}
+.b-reloj[data-prisa='mal'] .b-reloj-queda {
+  fill: var(--a-mal);
+  opacity: 0.72;
+}
+.b-reloj-aguja {
+  stroke: var(--a-tinta);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+}
+.b-reloj-eje {
+  fill: var(--a-tinta);
+}
+
+/* ── La bolsa nueva ──────────────────────────────────────────────────────── */
+.b-nueva {
+  gap: 1.125rem;
+}
+.b-campos {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 0.875rem;
+}
+.b-hora-fila {
+  display: flex;
+  align-items: center;
+  gap: 1.125rem;
+}
+.b-hora {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+}
+.b-hora > button {
+  width: 3rem;
+  height: 3rem;
+}
+.b-hora-valor {
+  display: grid;
+  justify-items: center;
+  font-size: 2.75rem;
+  font-weight: 300;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+.b-hora-valor > span {
+  margin-top: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: color-mix(in oklab, var(--a-tinta-suave) 60%, var(--a-tinta));
+}
+.b-paga-elige {
+  align-items: center;
+  padding-block: 0.875rem 0;
+}
+.b-nueva-pie {
+  display: flex;
+  gap: 0.625rem;
+  margin: 0;
+}
+
+/* ── Cancelar una bolsa ──────────────────────────────────────────────────── */
+.b-cancela {
+  gap: 1.25rem;
+}
+.b-cuentas > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--a-raya);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.b-cuentas dd {
+  font-size: 1.375rem;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── La repisa ───────────────────────────────────────────────────────────── */
+.b-repisa {
+  position: relative;
+  margin-top: auto;
+}
+.b-fila {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: 0.75rem;
+  margin: -1.25rem -1rem 0;
+  padding: 2.25rem 1.5rem 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+/* Siguen más: la última se desvanece en vez de cortarse. */
+@media (min-width: 640px) {
+  .b-fila[data-muchas] {
+    padding-right: 5rem;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 6rem), transparent calc(100% - 0.75rem));
+  }
+}
+.b-lugar {
+  flex: 1 0 auto;
+  max-width: 11.5rem;
+  scroll-snap-align: center;
+}
+.b-toque {
+  display: grid;
+  width: 100%;
+  justify-items: center;
+  border-radius: var(--a-r-control);
+  transition: transform 160ms var(--ease-out);
+}
+.b-toque:active {
+  transform: scale(0.97);
+}
+/* La que está al frente deja su lugar: la bolsa no está dos veces. */
+.b-chica {
+  margin-bottom: -0.5rem;
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 260ms var(--ease-out);
+}
+
+.b-toque[aria-pressed='true'] > .b-chica > :is(.b-dibujo, .b-etiqueta) {
+  opacity: 0.24;
+}
+@media (hover: hover) {
+  .b-toque:not([aria-pressed='true']):hover > .b-chica {
+    transform: translateY(-5px);
+  }
+}
+/* La tabla: las bolsas paran encima y su hora va escrita en el canto. */
+.b-tabla {
+  position: absolute;
+  inset: auto -0.5rem 0;
+  height: 3.75rem;
+  border-radius: var(--a-r-control);
+  background: linear-gradient(var(--a-solido), color-mix(in srgb, var(--a-solido) 62%, transparent));
+  box-shadow:
+    inset 0 1.5px 0 var(--a-brillo),
+    0 14px 26px -16px rgb(var(--a-sombra) / 0.4);
+}
+.b-pie {
+  display: grid;
+  min-height: 3.75rem;
+  align-content: center;
+  justify-items: center;
+  gap: 0.125rem;
+}
+.b-pie-hora {
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.b-pie-va {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1875rem;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  color: var(--a-tinta-suave);
+}
+.b-busca {
+  position: relative;
+  display: block;
+  width: 15rem;
+}
+.b-ninguna {
+  display: grid;
+  min-height: 9rem;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  gap: 0.25rem;
+  color: var(--a-tinta-suave);
+}
+.b-ver-todas {
+  min-height: 2.75rem;
+  padding-inline: 1rem;
+  font-weight: 500;
+  color: var(--a-tinta);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.b-busca > svg {
+  position: absolute;
+  top: 0.8125rem;
+  left: 0.875rem;
+  z-index: 1;
+}
+
+/* ── Sin pedidos ─────────────────────────────────────────────────────────── */
+.b-vacia {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2rem 4rem;
+}
+
+/* No se pudo: se dice junto al botón que se tocó, y la bolsa no se mueve. */
+.b-fallo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--a-mal-texto) var(--b-tono), var(--a-tinta));
+}
+/* Mientras llegan los pedidos: la repisa con bolsas sin nombre. */
+.b-espera .b-chica {
+  opacity: 0.4;
+}
+
+/* ── En las otras pantallas ──────────────────────────────────────────────── */
+/* La misma bolsa, en chico, junto al nombre. Su etiqueta lleva el número: es lo que se busca en el mostrador. */
+.b-et-numero {
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-size: 150px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+}
+.b-et-numero[data-largo] {
+  font-size: 120px;
+}
+.b-cocina-bolsa {
+  margin: -0.5rem -0.25rem -0.5rem -0.25rem;
+}
+.b-cocina-nombre {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 1.25rem;
+  line-height: 1.05;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+:is(.a-orden-cab, .a-cobro-cab):has(> .b-bolsa) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  column-gap: 1.25rem;
+}
+.a-cobro-cab:has(> .b-bolsa) > :not(.b-bolsa) {
+  grid-column: 2;
+}
+.b-cobro-bolsa {
+  grid-row: 1 / span 3;
+}
+/* Cobrar: las bolsas por pagar arriba de las mesas. */
+.b-cobrar-fila {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0.375rem -0.75rem 0.25rem;
+  padding: 0.25rem 0.5rem 0.375rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.b-cobrar-toque {
+  display: grid;
+  justify-items: center;
+  gap: 0.3125rem;
+  padding: 0.375rem 0.5rem 0.5rem;
+  border-radius: var(--a-r-control);
+  transition: background-color 160ms var(--ease-out);
+}
+.b-cobrar-toque[aria-pressed='true'] {
+  background: var(--a-hundido);
+}
+@media (hover: hover) {
+  .b-cobrar-toque:hover {
+    background: var(--a-hundido);
+  }
+}
+.b-cobrar-nueva {
+  height: 100%;
+  align-content: end;
+}
+.b-cobrar-hueco {
+  display: grid;
+  width: 3.375rem;
+  height: 4.125rem;
+  place-items: center;
+  border: 1.5px dashed var(--a-tinta-tenue, currentColor);
+  border-radius: 0.5rem;
+}
+
+/* ── Por aparato ─────────────────────────────────────────────────────────── */
+/* Terminal y tableta acostada: todo a la vista, sin deslizar. */
+@media (min-width: 1024px) and (max-height: 860px) {
+  .b-pantalla {
+    min-height: calc(100dvh - 4.5rem);
+  }
+  .b-cab {
+    padding-top: 0.5rem;
+  }
+  .b-cab h1 {
+    font-size: 2.25rem;
+  }
+  .b-cab p {
+    margin-top: 0.375rem;
+  }
+  .b-frente {
+    gap: 1.5rem;
+    padding-block: 0.25rem;
+  }
+  .b-frente-bolsa {
+    padding-top: 0;
+  }
+  .b-ficha {
+    padding: 1.125rem 1.25rem;
+  }
+  .b-lineas {
+    margin-top: 0.75rem;
+  }
+  .b-linea {
+    padding-block: 0.5rem;
+  }
+  .b-paga {
+    padding-block: 0.625rem 0.75rem;
+  }
+  .b-nueva {
+    gap: 0.875rem;
+  }
+  .b-pie,
+  .b-tabla {
+    height: 3.25rem;
+    min-height: 0;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1179.98px) {
+  .b-frente {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 23.5rem);
+    gap: 0.75rem;
+  }
+}
+/* Tableta de pie: la bolsa y su ficha lado a lado, más grandes; la repisa abajo, libre de la barra. */
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  .b-pantalla {
+    min-height: calc(100dvh - 15.5rem);
+  }
+  .b-frente {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
+    gap: 1rem;
+  }
+  .b-fila {
+    gap: 0;
+  }
+}
+@media (min-width: 640px) and (max-width: 799.98px) {
+  .b-frente {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+  }
+}
+/* Computadora de 900 de alto: todo a la vista. */
+@media (min-width: 1180px) and (min-height: 860.02px) and (max-height: 940px) {
+  .b-cab {
+    padding-top: 0.875rem;
+  }
+  .b-frente {
+    padding-block: 0.375rem;
+  }
+  .b-frente-bolsa {
+    padding-top: 0.75rem;
+  }
+  .b-cab {
+    align-items: center;
+  }
+}
+/* Teléfono: la repisa arriba, que es donde se busca el nombre. La bolsa elegida se para en su propia ficha, con la hora
+   al lado: así lo que lleva y su botón quedan al alcance. */
+@media (max-width: 639.98px) {
+  .b-pantalla {
+    min-height: 0;
+  }
+  .b-cab {
+    align-items: center;
+    padding-top: 0.5rem;
+  }
+  .b-cab p {
+    margin-top: 0.25rem;
+  }
+  .b-cab > div:first-child {
+    min-width: 0;
+    flex: 1;
+  }
+  .b-cab:has(.b-busca) {
+    flex-wrap: wrap;
+  }
+  .b-cab-acciones:has(.b-busca) {
+    display: contents;
+  }
+  .b-busca {
+    order: 3;
+    width: 100%;
+  }
+  .b-et-num {
+    display: none;
+  }
+  .b-cuantas {
+    column-gap: 0.625rem;
+    font-size: 0.875rem;
+  }
+  .b-frente {
+    position: relative;
+    order: 2;
+    display: block;
+    padding-block: 4.375rem 0;
+  }
+  .b-frente-bolsa {
+    position: absolute;
+    top: 2.125rem;
+    left: 0.125rem;
+    z-index: 2;
+    padding-top: 0;
+    pointer-events: none;
+  }
+  .b-repisa {
+    order: 1;
+    margin-top: 0.5rem;
+  }
+  :is(.b-pantalla[data-nueva], .b-pantalla[data-una]) > .b-repisa {
+    display: none;
+  }
+  .b-fila {
+    gap: 0;
+    margin-top: -1rem;
+    padding: 1.5rem 1rem 0;
+  }
+  .b-lugar {
+    flex: none;
+    width: 5.5rem;
+  }
+  .b-tabla {
+    inset-inline: -1rem;
+    border-radius: 0;
+  }
+  .b-pie,
+  .b-tabla {
+    height: 3rem;
+    min-height: 0;
+  }
+  .b-ficha {
+    padding: 1.125rem;
+  }
+  .b-ficha-cab,
+  .b-hora-fila {
+    min-height: 9rem;
+    align-items: flex-end;
+    padding: 0 0 1rem 10.25rem;
+  }
+  /* Cerrada no asoma nada: la ficha sube y su botón queda a la mano. */
+  .b-frente:has(.b-bolsa[data-forma='cerrada']) {
+    padding-top: 1.25rem;
+  }
+  .b-frente:has(.b-bolsa[data-forma='cerrada']) > .b-frente-bolsa {
+    top: -1rem;
+  }
+  :is(.b-ficha-cab, .b-hora-fila) > .b-reloj {
+    display: none;
+  }
+  .b-ficha-hora {
+    font-size: 2.75rem;
+  }
+  .b-ficha-cab {
+    position: relative;
+  }
+  .b-ficha-mas {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+  .b-lineas {
+    margin-top: 0;
+  }
+  .b-linea {
+    padding-block: 0.5625rem;
+  }
+  .b-hora-fila {
+    order: -1;
+    padding-bottom: 0.25rem;
+  }
+  .b-hora {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 0.75rem 0.625rem;
+  }
+  .b-hora-valor {
+    order: -1;
+    width: 100%;
+    justify-items: start;
+  }
+  .b-campos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 359.98px) {
+  .b-cab h1 {
+    font-size: 1.75rem;
+    white-space: nowrap;
+  }
+  .b-ficha-cab,
+  .b-hora-fila {
+    padding-left: 8.25rem;
+  }
+  .b-ficha-hora,
+  .b-hora-valor {
+    font-size: 2.25rem;
+  }
+}

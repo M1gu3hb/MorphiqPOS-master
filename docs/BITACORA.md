@@ -2,6 +2,21 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 23 de diciembre de 2026 · P23, Para llevar
+
+Pantalla nueva en el menú: cada pedido para llevar es una bolsa con su número, su nombre y su hora. Al frente queda la que más urge.
+
+- **Se toma, se cocina y se cobra con lo de siempre:** Orden, Cocina y Cobrar la tratan como una cuenta más. En Cocina su comanda trae la bolsa, el nombre y la hora.
+- **Sale sin propina puesta** y con el IVA como esté el negocio; de fábrica, apagado. Quién cobra y con qué sale de Ventas y cobro.
+- **Se entrega** desde la repisa o desde el recibo, con «Deshacer».
+- **Cancelar una ya pagada cancela su ticket:** sale del corte y del cajón con su propina. Con una parte pagada no se cancela la bolsa: primero su ticket. Si una parte se cobró en otra caja, primero se cancela allá.
+- **La última caja abierta no cierra con bolsas por pagar**, aunque nadie las haya abierto. Corte dice cuántas faltan y lleva a ellas.
+- Una bolsa abierta no cuenta como mesa en Mesas ni en Inicio, y mover el mapa no la toca.
+- En teléfonos de menos de 386 de ancho, la barra de abajo ya son seis botones: el elegido va sin nombre.
+
+- Pruebas: 583 de pantalla y 912 del motor, tipos en 0. Dinero, con cuentas al azar: 699 con 1,519 cobros en la revisión, y 480 con 1,029 cobros ya corregida; nadie paga dos veces ni de menos. La revisión encontró cinco fallas y las cinco se corrigieron con su prueba antes de publicar.
+- **Falta:** un aparato de verdad, otros navegadores, la voz de cada estación con una bolsa y el servidor. Si una bolsa se cobró entre dos cajas y sólo se cancela lo de una, sigue diciendo pagada, con lo que queda. Los pedidos son de muestra y viven en memoria.
+
 ## 23 de diciembre de 2026 · P07, Cocina, su configuración
 
 En **Configuración → Cocina** se deja puesto una vez a dónde llega cada platillo, a qué minuto se atrasa una comanda y si el aparato la lee en voz alta.

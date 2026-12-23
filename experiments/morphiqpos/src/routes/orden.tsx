@@ -1,17 +1,20 @@
-import { Add01Icon, Alert02Icon, ArrowRight01Icon, Cancel01Icon, ChefHatIcon, Invoice01Icon, Refresh01Icon, Search01Icon, SlidersHorizontalIcon, Table01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { Add01Icon, Alert02Icon, ArrowRight01Icon, Cancel01Icon, ChefHatIcon, CreditCardIcon, Invoice01Icon, Refresh01Icon, Search01Icon, SlidersHorizontalIcon, Table01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 
 import { GlassLayer } from '@/components/liquid-glass/glass-layer'
 
 import { faseDeComanda, type Comanda as ComandaCocina } from '~/data/cocina'
 import { desgloseDe, nombreDelIva } from '~/data/iva'
+import { esDeLlevar, horaDe } from '~/data/llevar'
 import { CATEGORIAS, importeDe, MARCAS, opcionesDe, piezasDe, platillo as platilloDe, resumenDe, totalDe, type Categoria, type Linea, type Opciones, type Platillo } from '~/data/menu'
 import { enServicio, esperaCobro, MESEROS, mxn, mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { estadoVisual, type Mesa } from '~/data/salon'
 import { enCarta, useCarta } from '~/site/carta'
 import { useNav } from '~/site/nav'
+import { usePedidoDe } from '~/site/llevar'
 import { usePersona } from '~/site/persona'
+import { navegar } from '~/site/router'
 import { seMueve, useEfectivo, usePrefs } from '~/site/prefs'
 import { puede } from '~/site/routes'
 import { LaMesa, mesaEnFrase } from '~/site/nombres'
@@ -31,6 +34,7 @@ import { calentarGota, soltarGota, type Destino } from '~/ui/gota'
 import { ElegirMesa } from '~/ui/elegir-mesa'
 import { PlatilloFoto, SombraSinFoto, useModoFoto } from '~/ui/platillo-foto'
 import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableNota, DesplegableTitulo } from '~/ui/menus'
+import { BolsaMini } from '~/ui/llevar/mini'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
 import { cocinaEnCorto, mostrarRonda, RondaCocina, SelloCocina } from '~/ui/vuelta-cocina'
 import { SinMesas } from '~/ui/mesas/sin-mesas'
@@ -722,6 +726,14 @@ function Comanda({ mesa, cifras, enMenu, espera, alEnviar }: { mesa: Mesa; cifra
           ) : (
             <p className="a-etiqueta py-2 text-center">La cobra la caja.</p>
           )
+        ) : esDeLlevar(mesa.n) ? (
+          cobra ? (
+            <Boton tono="fantasma" antes={CreditCardIcon} disabled={total === 0} onClick={(e) => navegar('cobrar', e.currentTarget)}>
+              Cobrar
+            </Boton>
+          ) : (
+            <p className="a-etiqueta py-2 text-center">La cobra la caja.</p>
+          )
         ) : (
           <Boton
             tono="fantasma"
@@ -873,6 +885,7 @@ function ConMesa() {
   const { colorCategoria } = usePrefs()
   const { comandaLiquida } = useEfectivo()
   const mesa = s.mesas.find((m) => m.n === s.mesa)!
+  const llevar = usePedidoDe(mesa.n)
   const lineas = lineasDe(s, mesa.n)
   const nuevas = lineas.filter((l) => !l.enviada)
   const total = cuentaDe(s, mesa.n)
@@ -1002,17 +1015,25 @@ function ConMesa() {
       <div ref={rejilla} className="a-orden-rejilla grid grid-cols-1 items-start gap-4 pt-4 sm:pt-8 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-7 xl:col-span-8">
           <Suelta i={0} className="a-orden-cab pb-6 sm:pb-8">
+            {/* La bolsa del pedido: cada platillo que se agrega se asoma en ella. */}
+            {llevar && <BolsaMini key={llevar.id} pedido={{ ...llevar, lineas: lineas.map((l) => ({ platillo: l.platillo, cantidad: l.cantidad, lista: true })) }} forma="abierta" ancho={104} className="b-orden-bolsa" />}
             <div>
-              <p className="a-etiqueta">Tomar orden</p>
+              <p className="a-etiqueta">{llevar ? 'Orden para llevar' : 'Tomar orden'}</p>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <h1 className="text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">{nombreDeMesa(mesa.n)}</h1>
-                <CambiarMesa talla="chico">Cambiar mesa</CambiarMesa>
+                <h1 className="text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">{llevar?.nombre || nombreDeMesa(mesa.n)}</h1>
+                {!llevar && <CambiarMesa talla="chico">Cambiar mesa</CambiarMesa>}
               </div>
               {/* El contexto de la mesa en una sola línea de texto, no en fichas que parecen filtros. */}
+              {llevar ? (
+                <p className="mt-2.5 text-[0.9375rem] text-suave">
+                  Para las <span className="font-medium text-tinta tabular-nums">{horaDe(llevar.para)}</span> · {llevar.pagaAhora ? 'paga ahora' : 'paga al recoger'}
+                </p>
+              ) : (
               <p className="mt-2.5 text-[0.9375rem] text-suave">
                 <span className="font-medium text-tinta tabular-nums">{mesa.comensales}</span> {mesa.comensales === 1 ? 'persona' : 'personas'} · atiende{' '}
                 <span className="font-medium text-tinta">{MESEROS[mesa.mesero].corto}</span> · llevan <span className="font-medium text-tinta tabular-nums">{mesa.minutos}&nbsp;min</span>
               </p>
+              )}
             </div>
           </Suelta>
           <h2 className="sr-only">Carta</h2>

@@ -84,7 +84,7 @@ function meterCambio({ hay, sale }: NoAlcanza) {
   ponerCambio(centavos(sale - hay))
   navegar('corte')
 }
-const diceNoAlcanza = ({ caja, hay, sale }: NoAlcanza) => `En ${nombreDeCaja(caja)} hay ${enDinero(hay)}; para devolver ${enDinero(sale)} mete cambio primero.`
+export const diceNoAlcanza = ({ caja, hay, sale }: NoAlcanza) => `En ${nombreDeCaja(caja)} hay ${enDinero(hay)}; para devolver ${enDinero(sale)} mete cambio primero.`
 
 /** «Deshacer» de un movimiento: anota el contrario. El de una entrada baja lo que debe haber, y lo autoriza gerencia. Si no se pudo, dice por qué. */
 export async function deshacer(id: string) {

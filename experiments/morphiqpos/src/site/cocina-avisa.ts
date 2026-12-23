@@ -1,6 +1,7 @@
 import { Alert02Icon, Dish01Icon, Notification01Icon } from '@hugeicons/core-free-icons'
 
 import { faseDeComanda, type Comanda } from '~/data/cocina'
+import { esDeLlevar } from '~/data/llevar'
 import { MESEROS } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { avisar } from '~/ui/aviso'
@@ -8,6 +9,7 @@ import { mostrarRonda, rondaALaVista, rondaEnSuLista } from '~/ui/vuelta-cocina'
 
 import type { Fase } from './idavuelta'
 import { personaActual } from './persona'
+import { pedidoDe, traerAlFrente } from './llevar'
 import { pedirMesa } from './qr'
 import { hrefDe, navegar, rutaActual } from './router'
 import { puede } from './routes'
@@ -39,6 +41,12 @@ export function esMia(c: Comanda) {
 function verMesa(n: number) {
   pedirMesa(n)
   navegar('mesas')
+}
+
+function verBolsa(n: number) {
+  const p = pedidoDe(n)
+  if (p) traerAlFrente(p.id)
+  navegar('para-llevar')
 }
 
 export function arrancarAvisosDeCocina() {
@@ -86,14 +94,16 @@ export function arrancarAvisosDeCocina() {
       } else if (fase === 'listo' && mia && !enCocinaAhora) {
         momento('listaServir', vista ? { desde: vista.querySelector('[data-rec-final]') } : { x: 0.5, y: 0.1 })
         const p = personaActual()
-        if (!vista)
+        const bolsa = esDeLlevar(c.mesa)
+        // En Para llevar no hace falta: la bolsa se cierra a la vista.
+        if (!vista && !(bolsa && rutaActual() === 'para-llevar'))
           avisar({
-            titulo: `${nombreDeMesa(c.mesa)} · lista para servir`,
+            titulo: bolsa ? `${pedidoDe(c.mesa)?.nombre || nombreDeMesa(c.mesa)} · lista para llevar` : `${nombreDeMesa(c.mesa)} · lista para servir`,
             detalle: `${piezas(c)} en el pase`,
             icono: Dish01Icon,
             // Si su comanda está abierta aquí mismo (sólo quedó fuera de la vista), se va a ella; si no, a su mesa.
-            accion: rondaEnSuLista(c.id) ? { texto: 'Ver', alHacer: () => void mostrarRonda(c.id) } : p && puede(p.rol, 'mesas') ? { texto: 'Ver mesa', alHacer: () => verMesa(c.mesa) } : undefined,
-            fuera: { url: `${hrefDe('mesas')}?mesa=${c.mesa}`, etiqueta: `lista-${c.id}` },
+            accion: rondaEnSuLista(c.id) ? { texto: 'Ver', alHacer: () => void mostrarRonda(c.id) } : bolsa ? (p && puede(p.rol, 'para-llevar') ? { texto: 'Ver bolsa', alHacer: () => verBolsa(c.mesa) } : undefined) : p && puede(p.rol, 'mesas') ? { texto: 'Ver mesa', alHacer: () => verMesa(c.mesa) } : undefined,
+            fuera: { url: bolsa ? hrefDe('para-llevar') : `${hrefDe('mesas')}?mesa=${c.mesa}`, etiqueta: `lista-${c.id}` },
           })
       }
     }

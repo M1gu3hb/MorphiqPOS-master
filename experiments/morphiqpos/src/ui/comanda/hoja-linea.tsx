@@ -33,7 +33,7 @@ export async function reponerCortesia(mesa: number, l: Linea, { motivo }: NonNul
   if (g) ponerCortesia(mesa, l.id, { motivo, autorizo: g.corto }, quienFirma())
 }
 
-export function HojaLinea({ linea, mesa, alCerrar }: { linea: Linea | null; mesa: number; alCerrar: () => void }) {
+export function HojaLinea({ linea, mesa, hecha = false, alCerrar }: { linea: Linea | null; mesa: number; /** Cocina ya la terminó. */ hecha?: boolean; alCerrar: () => void }) {
   // La última línea que se abrió se queda mientras la hoja se cierra (y si la línea desaparece al cancelarla).
   const [vista, setVista] = useState(linea)
   useEffect(() => {
@@ -41,7 +41,7 @@ export function HojaLinea({ linea, mesa, alCerrar }: { linea: Linea | null; mesa
   }, [linea])
   if (!vista) return null
   return vista.enviada ? (
-    <Enviada key={vista.id} l={vista} mesa={mesa} abierta={!!linea} alCerrar={alCerrar} />
+    <Enviada key={vista.id} l={vista} mesa={mesa} hecha={hecha} abierta={!!linea} alCerrar={alCerrar} />
   ) : (
     <PorEnviar key={vista.id} l={vista} mesa={mesa} abierta={!!linea} alCerrar={alCerrar} />
   )
@@ -85,7 +85,7 @@ const QUE = [
   { value: 'cortesia', label: 'Cortesía' },
 ] as const
 
-function Enviada({ l, mesa, abierta, alCerrar }: { l: Linea; mesa: number; abierta: boolean; alCerrar: () => void }) {
+function Enviada({ l, mesa, hecha, abierta, alCerrar }: { l: Linea; mesa: number; hecha: boolean; abierta: boolean; alCerrar: () => void }) {
   const p = platilloDe(l.platillo)
   const persona = usePersona()
   const [que, setQue] = useState<(typeof QUE)[number]['value']>('cancelar')
@@ -130,7 +130,7 @@ function Enviada({ l, mesa, abierta, alCerrar }: { l: Linea; mesa: number; abier
       abierta={abierta}
       alCerrar={alCerrar}
       titulo={p.nombre}
-      nota={[`${l.cantidad} × ${mxn0(unidad)}`, detalle, 'ya salió a cocina'].filter(Boolean).join(' · ')}
+      nota={[`${l.cantidad} × ${mxn0(unidad)}`, detalle, hecha ? 'ya está en la bolsa' : 'ya salió a cocina'].filter(Boolean).join(' · ')}
       pie={
         l.cortesia ? (
           <>
@@ -175,7 +175,7 @@ function Enviada({ l, mesa, abierta, alCerrar }: { l: Linea; mesa: number; abier
           />
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
             <p key={que} className="a-cambia min-w-0 flex-1 text-[0.9375rem] text-pretty">
-              {que === 'cancelar' ? 'Sale de la cuenta y cocina lo ve tachado.' : 'Se sirve y no se cobra.'}{' '}
+              {que === 'cancelar' ? (hecha ? 'Ya está hecho: sale de la cuenta y se pierde.' : 'Sale de la cuenta y cocina lo ve tachado.') : 'Se sirve y no se cobra.'}{' '}
               <span className="text-suave">
                 La cuenta baja{' '}
                 <span key={baja} className="a-brinca inline-block font-medium text-tinta tabular-nums">

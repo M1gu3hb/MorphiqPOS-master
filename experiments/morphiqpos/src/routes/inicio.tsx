@@ -10,7 +10,7 @@ import { estadoVisual } from '~/data/salon'
 import { abrirPanel } from '~/site/panel/estado'
 import { asomar, BASE, Enlace } from '~/site/router'
 import { esRuta, RUTAS, type RutaId } from '~/site/routes'
-import { cajaDe, cajaQueCobra, cifrasDelTurno, consumoDe, cuentaDe, lineasDe, nombreDeMesa, useSesion } from '~/site/sesion'
+import { cajaDe, cajaQueCobra, cifrasDelTurno, consumoDe, cuentaDe, lineasDe, nombreDeMesa, useSalon } from '~/site/sesion'
 import { cx, Ico } from '~/ui/base'
 import { Cifra, Matriz } from '~/ui/cifra'
 import { Boton } from '~/ui/controles'
@@ -62,7 +62,7 @@ function Pantalla({ i, hueco, a, talla = 'chica', children }: { i: number; hueco
 const cuantos = (n: number, uno: string, varios: string) => `${n}\u00a0${n === 1 ? uno : varios}`
 
 export default function Inicio() {
-  const s = useSesion()
+  const s = useSalon()
   const hoy = DIAS.hoy
   const semana = REPORTES.semana
 

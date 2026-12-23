@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { GlassLayer, GlassLens } from '@/components/liquid-glass'
 import { getGlassEngine } from '@/components/liquid-glass/engine'
 import { esNueva, faseDeComanda } from '~/data/cocina'
+import { esDeLlevar } from '~/data/llevar'
 import { useFondoMedida } from '~/fondo/fondo'
 import { cx, Ico, useMedia, vars } from '~/ui/base'
 import { LogoMorphiq, SIMBOLO_EN_FULL } from '~/ui/logo'
@@ -18,7 +19,7 @@ import { usePersona } from './persona'
 import { useAnimacion, useEfectivo, usePrefs } from './prefs'
 import { Enlace, navegar, useRumbo } from './router'
 import { CASA, esRuta, GRUPOS_RUTA, ORDEN_RUTAS, puede, RUTAS, type RutaId } from './routes'
-import { useSesion } from './sesion'
+import { useSalon } from './sesion'
 
 // LA NAVEGACIÓN DEL POS: una sola, en dos formas del mismo vidrio (site/nav.ts decide cuál).
 //
@@ -50,11 +51,11 @@ const cuantos = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? un
  * que ya están en el pase o no llegaron. En Cocina: las comandas nuevas que nadie ha empezado.
  */
 function usePendientes(): Partial<Record<RutaId, Pendiente>> {
-  const { mesas, cocina } = useSesion()
+  const { mesas, cocina } = useSalon()
   const persona = usePersona()
   return useMemo(() => {
     const llaman = mesas.filter((m) => m.estado === 'llamando').length
-    const mias = cocina.filter((c) => !c.servida && esMia(c))
+    const mias = cocina.filter((c) => !c.servida && !esDeLlevar(c.mesa) && esMia(c))
     const listas = mias.filter((c) => faseDeComanda(c) === 'listo').length
     const sinLlegar = mias.filter((c) => faseDeComanda(c) === 'fallo').length
     const nuevas = cocina.filter(esNueva).length
@@ -103,6 +104,8 @@ export function Navegacion() {
     const parte = (cual: boolean) => grupos.map((g) => ({ ...g, paradas: g.paradas.filter((p) => seVe(p) === cual) })).filter((g) => g.paradas.length > 0)
     return { aLaVista: parte(true), enMas: parte(false) }
   }, [resume, grupos, persona])
+  // Con Para llevar, el servicio son cuatro: con la casa y «Más» ya son seis botones.
+  const sonSeis = resume && aLaVista.reduce((n, g) => n + g.paradas.length, 1) > 5
   const aquiEnMas = enMas.flatMap((g) => g.paradas).find((p) => p.id === rumbo)
   const mas = useRef<HTMLButtonElement>(null)
   // Elegir una pantalla cierra el menú (una opción de radio, sola, lo dejaría abierto).
@@ -150,7 +153,7 @@ export function Navegacion() {
   return (
     // Fuera de la foto de página del kit (`data-glass-skip`): la foto pinta lo fijo al final, encima de todo, así que
     // el vidrio de un menú dentro de una hoja abierta mostraba los íconos de esta barra, que en pantalla quedan debajo.
-    <nav aria-label="Pantallas de MorphiqPOS" className={cx('a-nav', lateral ? 'a-barra-lateral' : 'a-barra-flotante')} data-nav="" data-forma={forma} data-muchas={cuantas > 5 && !resume ? '' : undefined} data-glass-skip="">
+    <nav aria-label="Pantallas de MorphiqPOS" className={cx('a-nav', lateral ? 'a-barra-lateral' : 'a-barra-flotante')} data-nav="" data-forma={forma} data-muchas={cuantas > 5 && !resume ? '' : undefined} data-seis={sonSeis ? '' : undefined} data-glass-skip="">
       {/* El vidrio: una placa detrás de todo. Antes de que el kit dibuje, y sin WebGL2, es el cristal lechoso del POS. */}
       <div aria-hidden className="a-nav-vidrio a-flotante" data-glass-host="" data-vidrio={vidrio ? '' : undefined}>
         {vidrio && <GlassLayer material="clear" live={barra === 'vivo'} blur={7} tint={0.22} swell={false} pull={false} />}

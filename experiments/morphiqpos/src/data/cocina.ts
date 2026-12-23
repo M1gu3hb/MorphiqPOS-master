@@ -1,6 +1,7 @@
 import { estacionDe } from '~/site/estaciones'
 import type { Fase } from '~/site/idavuelta'
 
+import { cuentaDe, lineasDeCuenta, PEDIDOS } from './llevar'
 import { COMANDA_EJEMPLO, MESA_EJEMPLO, opcionesDe, platillo, resumenDe, type Linea, type Opciones } from './menu'
 import { meseroDe } from './salon'
 
@@ -106,7 +107,18 @@ export const RONDA_EJEMPLO = idDeRonda(MESA_EJEMPLO, 1)
  * (5, 10 y 18) o que ya come y pidió otra ronda (8, 12, 14 y 15): el mapa de mesas y la cocina cuentan lo mismo.
  * La de la 15 acaba de llegar y nadie la ha tomado.
  */
-export const comandasIniciales = (): Comanda[] => [
+export const comandasIniciales = (): Comanda[] => [...deMesas(), ...deLlevar()]
+
+/** Las bolsas que aún se cocinan, revueltas con las mesas: es la misma cocina. */
+const HACE: Record<number, number> = { 10: 11 * 60 + 20, 11: 7 * 60 + 25, 12: 5 * 60 + 40, 13: 34, 14: 12 }
+const deLlevar = (): Comanda[] =>
+  PEDIDOS.filter((p) => HACE[p.numero] && p.lineas.some((l) => !l.lista)).map((p) => {
+    const c = comandaDe(cuentaDe(p), HACE[p.numero]!, [], { tomada: p.numero < 13 })
+    const lineas = lineasDeCuenta(p)
+    return { ...c, piezas: piezasDeLineas(c.id, lineas, lineas.filter((_, i) => p.lineas[i].lista).map((l) => l.id)) }
+  })
+
+const deMesas = (): Comanda[] => [
   comandaDe(10, 15 * 60 + 42, [
     ['ribeye', 2, { termino: ['tres'] }, undefined, true],
     ['arrachera', 1, { termino: ['medio'], sin: ['cebolla'] }],

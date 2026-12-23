@@ -730,7 +730,8 @@ test('un mapa guardado que ya no trae una mesa del ejemplo abre bien', async () 
   assert.equal(v.mesa(5), undefined)
   assert.deepEqual([v.mesa(1).estado, v.mesa(1).unidaCon], ['comiendo', undefined], 'la 1 ya no tiene con quién estar unida')
   assert.ok(s.mesas.some((x) => x.n === s.mesa))
-  assert.ok(s.cocina.every((c) => c.servida || s.mesas.some((x) => x.n === c.mesa)))
+  // Las bolsas para llevar (arriba de 1000) no son de ninguna mesa.
+  assert.ok(s.cocina.every((c) => c.servida || c.mesa > 1000 || s.mesas.some((x) => x.n === c.mesa)))
   bien(v.editor.abrirSeccion('terraza', true))
   assert.equal(v.mesa(12).estado, 'libre')
   // Una comanda de ejemplo para una mesa que no está, no entra.
