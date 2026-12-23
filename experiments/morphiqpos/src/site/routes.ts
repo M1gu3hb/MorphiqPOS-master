@@ -181,6 +181,17 @@ export const RUTAS = {
     roles: ['duena'],
     carga: () => import('~/routes/ventas-y-cobro'),
   },
+  // Se deja puesto una vez: quién prepara qué. Se entra desde Configuración y desde Cocina.
+  estaciones: {
+    titulo: 'Cocina',
+    corto: 'Estaciones',
+    resumen: 'Quién prepara qué, a qué minuto se atrasa y si se oye.',
+    paleta: 'electrico',
+    icono: ChefHatIcon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => import('~/routes/estaciones'),
+  },
   componentes: {
     // («Piezas» se confundía con las «18 piezas» de la comanda, y «Componentes» no es palabra de restaurante.)
     titulo: 'Vitrina',

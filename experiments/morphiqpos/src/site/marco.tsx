@@ -22,6 +22,7 @@ import { usePersona } from './persona'
 import { usePrefs } from './prefs'
 import { Enlace } from './router'
 import { CASA } from './routes'
+import { arrancarVozDeCocina } from './voz-de-cocina'
 
 // El marco del POS: lo que se queda mientras las pantallas entran y salen. La navegación tiene dos formas (site/nav.ts):
 // abajo, una cápsula flotante bajo una cabecera ligera (marca, persona, tema y ajustes); de lado, una barra lateral
@@ -71,11 +72,13 @@ export function Marco({ children }: { children: ReactNode }) {
   // los avisos de lo que contestan.
   useEffect(() => {
     const sinAvisos = arrancarAvisosDeCocina()
+    const sinVoz = arrancarVozDeCocina()
     const sinCocina = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? arrancarMotor() : arrancarCocinaSimulada()
     // Lo que piden los teléfonos de la mesa. Con el motor llega del servidor, no de este aparato.
     const sinPortal = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? () => {} : arrancaEntrada()
     return () => {
       sinAvisos()
+      sinVoz()
       sinCocina()
       sinPortal()
     }

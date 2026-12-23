@@ -8,7 +8,8 @@ import { rutaAnterior } from './router'
 export type LugarDeCajas = 'monto' | 'cajas' | 'colores' | 'retiros' | 'pagan' | 'cancela' | 'cocina' | 'comision' | 'sale'
 export type LugarDelMapa = 'mesas' | 'pisos' | 'secciones'
 export type LugarDeVentas = 'propina' | 'ofrecidas' | 'elige' | 'descuento' | 'cobran' | 'formas' | 'dividir' | 'iva'
-export type Lugar = LugarDeCajas | LugarDelMapa | LugarDeVentas
+export type LugarDeCocina = 'estaciones' | 'tiempos' | 'voz'
+export type Lugar = LugarDeCajas | LugarDelMapa | LugarDeVentas | LugarDeCocina
 
 let pedido: Lugar | null = null
 export const pedirLugar = (l: Lugar | null) => {

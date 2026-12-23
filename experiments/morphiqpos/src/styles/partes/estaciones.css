@@ -1,0 +1,588 @@
+/* COCINA, su configuración (P07): el pase a todo lo ancho y, abajo, la estación que se tocó. */
+.ac.es {
+  --cero: 5%;
+  --fin: 95%;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0 40px;
+}
+.es .es-cabeza {
+  grid-area: 1 / 1 / 2 / -1;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  justify-items: start;
+  gap: 0 34px;
+  padding-top: 32px;
+}
+.es-cabeza .cf-regreso {
+  grid-column: 1 / -1;
+}
+.es .es-cabeza h1 {
+  margin: 6px 0 0;
+}
+.es-pase {
+  position: relative;
+  grid-area: 2 / 1 / 3 / -1;
+  min-height: 0;
+  margin: 0 -26px 0 -30px;
+}
+.es-pase canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  touch-action: pan-y;
+  transition: opacity 0.2s linear;
+}
+.es-pase .es-frente {
+  object-fit: contain;
+}
+.es-pase canvas[data-lista] {
+  opacity: 1;
+}
+/* Sólo para el teclado: el dedo toca el carril. */
+.es-cuales {
+  position: absolute;
+  z-index: 4;
+  top: 150px;
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.es-cuales:focus-within {
+  opacity: 1;
+}
+
+/* ── La estación ── */
+.es-suya {
+  grid-area: 3 / 1;
+  align-self: start;
+  z-index: 2;
+  min-width: 0;
+}
+.es-nombre {
+  --nombre: 5rem;
+  position: relative;
+  height: calc(var(--nombre) * 1.1);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  max-width: 100%;
+  cursor: text;
+}
+.es-nombre input {
+  field-sizing: content;
+  min-width: 2ch;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 4px;
+  margin-left: -4px;
+  border-radius: 18px;
+  outline: 0;
+  background: transparent;
+  /* Un nombre largo se achica antes de cortarse. */
+  font-size: calc(var(--nombre) * var(--mide, 1));
+  font-weight: 300;
+  line-height: 1.1;
+  letter-spacing: -0.05em;
+  text-overflow: ellipsis;
+}
+.es-nombre input:focus {
+  box-shadow: inset 0 -2px 0 var(--a-tinta);
+  border-radius: 0;
+}
+.es-nombre input[aria-invalid='true'] {
+  color: var(--a-mal-texto);
+}
+.es-nombre > svg {
+  flex: none;
+  color: var(--a-tinta-suave);
+}
+.es-traje {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.cj-colores.es-colores {
+  grid-template-columns: repeat(8, 44px);
+  height: 44px;
+  padding: 0;
+  margin-left: -9px;
+}
+.es .es-suya .ac-nota {
+  position: static;
+  margin-top: 10px;
+}
+.es-sin {
+  color: var(--a-tinta-suave);
+}
+
+/* ── Qué prepara ── */
+.es-abajo {
+  grid-area: 3 / 2;
+  align-self: end;
+  z-index: 2;
+  min-width: 0;
+}
+.es-prepara {
+  padding: 14px 10px 10px;
+  border-radius: 28px;
+}
+.es-prepara h2 {
+  overflow: hidden;
+  padding: 2px 14px 6px;
+  font-size: 1rem;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.es-prepara ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px 4px;
+}
+.es-parte {
+  display: grid;
+  grid-template-columns: 26px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 54px;
+  padding: 0 14px 0 12px;
+  border-radius: 18px;
+  outline-offset: -2px;
+  text-align: left;
+  transition: background-color 0.16s;
+}
+.es-parte:hover {
+  background: rgb(255 255 255 / 0.28);
+}
+.es-parte i {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  color: #fff;
+}
+.es-parte[aria-pressed='true'] i {
+  background: var(--suyo);
+}
+.es-parte[aria-pressed='false'] i {
+  box-shadow: inset 0 0 0 1.75px color-mix(in srgb, var(--a-tinta) 34%, transparent);
+}
+.es-parte strong {
+  overflow: hidden;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.es-parte small {
+  display: block;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--a-tinta-suave);
+  text-overflow: ellipsis;
+}
+.es-parte[aria-pressed='false'] strong {
+  font-weight: 400;
+}
+.es-parte span {
+  overflow: hidden;
+  text-align: right;
+  font-size: 0.9375rem;
+  color: var(--a-tinta-suave);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.es-pies > p {
+  padding-left: 24px;
+  font-size: 0.9375rem;
+  color: var(--a-tinta-suave);
+}
+.es-opcion {
+  display: flex;
+  justify-content: space-between;
+  gap: 28px;
+  width: 100%;
+}
+.es-opcion small {
+  font-size: 0.875rem;
+  opacity: 0.66;
+}
+
+/* ── Los minutos ── */
+.es[data-parte='tiempos'] {
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+.es-regla {
+  grid-area: 3 / 1 / 4 / -1;
+  z-index: 3;
+  width: calc(var(--fin) - var(--cero));
+  margin-left: var(--cero);
+}
+.es-barras {
+  position: relative;
+  display: flex;
+  height: 56px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.es-barras > i {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--en) * 100%);
+  width: 7px;
+  height: 26px;
+  border-radius: 4px;
+  background: #0f8f61;
+  translate: -50% -50%;
+}
+/* Cada cinco minutos, una más alta. */
+.es-barras > i:nth-child(5n + 1) {
+  height: 42px;
+}
+.es-barras > i[data-como='apurar'] {
+  background: #ffb52e;
+}
+.es-barras > i[data-como='tarde'] {
+  background: #e0263f;
+}
+.es-tope {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  left: calc(var(--en) * 100%);
+  width: 44px;
+  margin-left: -22px;
+  outline: 0;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.es-tope span {
+  display: block;
+  width: 18px;
+  height: 100%;
+  margin: 0 auto;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 2px 10px rgb(var(--a-sombra) / 0.4), inset 0 0 0 0.5px rgb(0 0 0 / 0.08);
+}
+.es-tope:focus-visible span {
+  box-shadow: 0 0 0 3px var(--a-anillo);
+}
+.es-regla > p {
+  position: relative;
+  height: 24px;
+  margin-top: 2px;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.es-regla > p span {
+  position: absolute;
+  left: calc(var(--en) * 100%);
+  translate: -50%;
+  white-space: nowrap;
+}
+.es-minutos {
+  grid-area: 4 / 1 / 5 / -1;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: end;
+  gap: 0 72px;
+  margin: 14px 0 6px;
+}
+.es .es-cifra {
+  font-size: 7.25rem !important;
+}
+.es .es-cifra > [aria-hidden]:first-child {
+  padding-top: 0;
+  font-size: 1em;
+}
+.es .es-cifra > [aria-hidden]:last-child {
+  align-self: flex-end;
+  margin-left: 0.24em;
+  padding: 0 0 0.62em;
+  font-size: 0.24em;
+  letter-spacing: -0.01em;
+}
+.es-dicho {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  padding-bottom: 18px;
+}
+.es-dicho > p:first-child {
+  font-size: 1.0625rem;
+}
+.es-dicho .es-sin {
+  display: none;
+}
+.es-dicho .ac-nota {
+  position: static;
+  margin: 0;
+}
+.es-dicho .ac-enlace {
+  font-size: 1rem;
+}
+
+/* ── La voz ── */
+.es .es-palabra {
+  --talla: 6.5rem;
+  --letras: 8;
+  margin-bottom: 14px;
+  font-size: 6.5rem;
+  line-height: 1.02;
+}
+.es-dice > div:first-child {
+  min-height: 92px;
+}
+.es-dice q {
+  font-size: 1.25rem;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  quotes: '«' '»';
+}
+.es-dice > div[data-tenue] q {
+  color: var(--a-tinta-suave);
+}
+
+.es-carga {
+  grid-area: 2 / 1 / 4 / -1;
+  display: grid;
+  grid-template-columns: 0.8fr 1.2fr;
+  grid-template-rows: 1fr 210px;
+  gap: 30px 40px;
+  padding-top: 40px;
+}
+.es-carga > * {
+  height: 100%;
+  border-radius: 32px;
+}
+.es-carga > :first-child {
+  grid-column: 1 / -1;
+}
+
+/* La terminal y la tablet acostada: lo mismo, más apretado. */
+@media (min-width: 1024px) and (orientation: landscape) and (max-width: 1279px), (min-width: 1024px) and (max-height: 800px) {
+  .ac.es {
+    grid-template-columns: minmax(0, 0.76fr) minmax(0, 1.24fr);
+    gap: 0 26px;
+  }
+  .es .es-cabeza {
+    padding-top: 14px;
+  }
+  .es-nombre {
+    --nombre: 4rem;
+  }
+  .es-parte {
+    height: 48px;
+  }
+  .es .es-cifra {
+    font-size: 5.6rem !important;
+  }
+  .es .es-palabra {
+    --talla: 5rem;
+    font-size: 5rem;
+  }
+}
+@media (min-width: 1024px) and (orientation: landscape) and (max-width: 1120px) {
+  .ac.es {
+    grid-template-columns: minmax(0, 352px) minmax(0, 1fr);
+    gap: 0 20px;
+  }
+  .cj-colores.es-colores {
+    grid-template-columns: repeat(8, 37px);
+  }
+  .es-parte {
+    gap: 8px;
+    padding: 0 8px;
+  }
+  .es-parte {
+    grid-template-columns: 26px minmax(0, 1fr);
+    row-gap: 0;
+    align-content: center;
+  }
+  .es-parte i {
+    grid-row: 1 / span 2;
+  }
+  .es-parte[aria-pressed='true'] strong {
+    grid-row: 1 / span 2;
+  }
+  .es-parte strong {
+    line-height: 1.25;
+  }
+  .es-parte span {
+    grid-column: 2;
+    text-align: left;
+    font-size: 0.8125rem;
+    line-height: 1.2;
+  }
+}
+/* La tablet de pie. */
+@media (min-width: 700px) and (max-width: 1023px), (min-width: 700px) and (orientation: portrait) {
+  .ac.es {
+    grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr);
+    grid-template-rows: auto 430px auto;
+    gap: 0 24px;
+  }
+  .es[data-parte='tiempos'] {
+    grid-template-rows: auto 430px auto auto;
+  }
+  .es .es-cabeza {
+    padding-top: 10px;
+  }
+  .es-pase {
+    margin: 10px -24px;
+  }
+  .es .es-suya .ac-enlace {
+    margin-left: 0;
+  }
+  .es-prepara ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cj-colores.es-colores {
+    grid-template-columns: repeat(4, 44px);
+    height: 88px;
+  }
+}
+/* El teléfono: el carril elegido de cerca; abajo, lo suyo. */
+@media (max-width: 699px) {
+  .ac.es {
+    gap: 0;
+  }
+  .es .es-cabeza {
+    display: block;
+    order: -3;
+    padding-top: 4px;
+  }
+  .es .es-cabeza h1 {
+    margin: 4px 0 12px;
+  }
+  .es-pase {
+    --de-cerca: 1;
+    order: -2;
+    height: 342px;
+    margin: 6px -16px 10px;
+  }
+  .es-cuales {
+    position: static;
+    order: -1;
+    /* Con seis estaciones o un nombre largo no caben: se desliza de orilla a orilla. */
+    margin: -4px -16px 10px;
+    padding: 4px 16px;
+    overflow-x: auto;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .es-nombre {
+    --nombre: 3.5rem;
+  }
+  .cj-colores.es-colores {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    flex: 1;
+    margin-left: -8px;
+  }
+  .es-suya,
+  .es-abajo {
+    align-self: stretch;
+    width: 100%;
+  }
+  .es .es-suya .ac-nota {
+    max-width: none;
+    margin-left: 0;
+    text-align: left;
+  }
+  .es-abajo {
+    margin-top: 20px;
+  }
+  .es[data-parte='tiempos'] .es-pase {
+    height: 284px;
+  }
+  .es-prepara ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .es-parte {
+    gap: 8px;
+    height: 52px;
+    padding: 0 8px;
+  }
+  .es-parte {
+    grid-template-columns: 26px minmax(0, 1fr);
+    row-gap: 0;
+    align-content: center;
+  }
+  .es-parte i {
+    grid-row: 1 / span 2;
+  }
+  .es-parte[aria-pressed='true'] strong {
+    grid-row: 1 / span 2;
+  }
+  .es-parte strong {
+    line-height: 1.25;
+  }
+  .es-parte span {
+    grid-column: 2;
+    text-align: left;
+    font-size: 0.8125rem;
+    line-height: 1.2;
+  }
+  .es-pies {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .es-pies > p {
+    padding: 0;
+    text-align: center;
+  }
+  .es-regla {
+    width: auto;
+    margin: 0;
+  }
+  .es-barras > i {
+    width: 5px;
+  }
+  .es-regla > p span:last-child {
+    translate: -78%;
+  }
+  .es-minutos {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 20px;
+  }
+  .es .es-cifra {
+    font-size: 5rem !important;
+  }
+  .es-dicho {
+    grid-column: 1 / -1;
+    justify-items: start;
+  }
+  .es .es-palabra {
+    --talla: 4.5rem;
+    font-size: 4.5rem;
+  }
+}
+
+@media (max-width: 699px) {
+  .es .es-suya .ac-nota,
+  .es .es-dicho .ac-nota {
+    display: block;
+    max-width: none;
+    text-align: left;
+  }
+}
+/* Teléfonos angostos: los colores, en dos renglones de cuatro. */
+@media (max-width: 389px) {
+  .cj-colores.es-colores {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    height: 88px;
+  }
+}

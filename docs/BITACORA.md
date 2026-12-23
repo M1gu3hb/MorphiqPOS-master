@@ -2,6 +2,20 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 23 de diciembre de 2026 · P07, Cocina, su configuración
+
+En **Configuración → Cocina** se deja puesto una vez a dónde llega cada platillo, a qué minuto se atrasa una comanda y si el aparato la lee en voz alta.
+
+- **Estaciones:** se añaden, se nombran, se pintan y se quitan, hasta seis. Una parte de la carta se cambia de estación con un toque o arrastrando su platillo. Lo que nadie prepara va a la general, que no se puede quitar.
+- **Tiempos:** el ámbar y el rojo se arrastran sobre los minutos. De fábrica, 8 y 14, como estaban.
+- **Voz:** es de cada aparato y viene apagada. Sólo lee con Cocina abierta.
+- Todo se guarda solo y se deshace ahí mismo.
+- **La Cocina de diario no cambia:** sigue en tarjetas. Sus estaciones y sus minutos salen ahora de aquí. Una comanda conserva la estación con la que se mandó, aunque después se mueva la carta o se quite la estación.
+- Los papeles por estación (P29) no van en esta entrega.
+
+- Pruebas: 564 de pantalla y 912 del motor, tipos en 0. Cocina de diario comparada contra la publicada en 35 vistas: mismo texto en todas; 33 idénticas punto por punto y 2 con un tono de diferencia que no se ve. Repetida aparte en 27 vistas: 22 idénticas y 5 con diferencias que no se ven; la publicada contra ella misma varía igual en 8 de 27.
+- **Falta:** un aparato de verdad, la voz en un aparato de verdad, lector de pantalla y otros navegadores. El gris de los textos chicos de día queda bajo de contraste en todo el sistema, no sólo aquí. En un teléfono de 320, el botón de estaciones de Cocina se sale 33 puntos, igual que antes.
+
 ## 23 de diciembre de 2026 · La meta del día, sin límite
 
 La barra de la meta, en **El negocio**, ya no se topa en $100,000. Es una regla que se desliza bajo una marca fija y no se acaba.

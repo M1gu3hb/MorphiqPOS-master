@@ -1,22 +1,11 @@
+import { estacionDe } from '~/site/estaciones'
 import type { Fase } from '~/site/idavuelta'
 
-import { COMANDA_EJEMPLO, MESA_EJEMPLO, opcionesDe, platillo, resumenDe, type Categoria, type Linea, type Opciones } from './menu'
-import { COCINA } from './restaurante'
+import { COMANDA_EJEMPLO, MESA_EJEMPLO, opcionesDe, platillo, resumenDe, type Linea, type Opciones } from './menu'
 import { meseroDe } from './salon'
 
-// La cocina de ejemplo de MorphiqPOS: tres estaciones y las comandas que están en curso a las 19:40.
-
-export type Estacion = 'brasa' | 'linea' | 'barra'
-
-export const ESTACIONES: Record<Estacion, { nombre: string }> = {
-  brasa: { nombre: 'Brasa' },
-  linea: { nombre: 'Línea' },
-  barra: { nombre: 'Barra' },
-}
-
-const DE: Record<Categoria, Estacion> = { entradas: 'linea', brasa: 'brasa', mar: 'linea', tacos: 'brasa', postres: 'linea', bebidas: 'barra' }
-
-export const estacionDe = (platilloId: string) => DE[platillo(platilloId).categoria]
+// La cocina de ejemplo de MorphiqPOS: las comandas que están en curso a las 19:40. Sus estaciones y sus minutos son los de
+// Configuración → Cocina (site/estaciones.ts).
 
 export type Pieza = {
   id: string
@@ -25,6 +14,8 @@ export type Pieza = {
   /** Lo que cocina tiene que leer: término, sin cebolla, la nota del mesero. */
   detalle: string
   hecha: boolean
+  /** Quién la prepara. Se decide al mandarla: mover la carta de estación vale desde la próxima comanda. */
+  estacion: string
   /** Cuántas de estas se cancelaron después de mandarlas: cocina lo ve tachado, con su aviso. */
   canceladas?: number
 }
@@ -69,12 +60,10 @@ export const esNueva = (c: Comanda) => enCocina(c) && !c.vista
 export const pendiente = (c: Comanda) => !c.servida
 export const hechasDe = (c: Comanda) => c.piezas.filter((p) => p.hecha).length
 
-/** Minutos: hasta `bien` va en tiempo, hasta `meta` hay que apurarse, después va atrasada. */
-export const RITMO = { bien: 8, meta: COCINA.meta } as const
-
 export type Urgencia = 'bien' | 'alerta' | 'mal'
 
-export const urgenciaDe = (segundos: number): Urgencia => (segundos >= RITMO.meta * 60 ? 'mal' : segundos >= RITMO.bien * 60 ? 'alerta' : 'bien')
+/** Hasta el ámbar va en tiempo, hasta el rojo hay que apurarse, después va atrasada. */
+export const urgenciaDe = (segundos: number, { ambar, roja }: { ambar: number; roja: number }): Urgencia => (segundos >= roja * 60 ? 'mal' : segundos >= ambar * 60 ? 'alerta' : 'bien')
 
 /** «11:40» a partir de segundos. */
 export const reloj = (segundos: number) => `${String(Math.floor(segundos / 60)).padStart(2, '0')}:${String(Math.floor(segundos % 60)).padStart(2, '0')}`
@@ -100,13 +89,14 @@ export function comandaDe(mesa: number, haceSegundos: number, recetas: readonly 
       cantidad,
       detalle: resumenDe({ platillo: plat, opciones: { ...opcionesDe(platillo(plat)), ...opciones }, nota }),
       hecha: !!hecha,
+      estacion: estacionDe(plat),
     })),
   }
 }
 
 /** Las piezas de cocina de unas líneas de la comanda de una mesa. */
 export const piezasDeLineas = (id: string, lineas: readonly Linea[], hechas: readonly string[] = []): Pieza[] =>
-  lineas.map((l) => ({ id: `${id}-${l.id}`, platillo: l.platillo, cantidad: l.cantidad, detalle: resumenDe(l), hecha: hechas.includes(l.id) }))
+  lineas.map((l) => ({ id: `${id}-${l.id}`, platillo: l.platillo, cantidad: l.cantidad, detalle: resumenDe(l), hecha: hechas.includes(l.id), estacion: estacionDe(l.platillo) }))
 
 /** La ronda de la mesa del ejemplo de «Tomar orden»: sus mismas líneas, en cocina desde hace nueve minutos. */
 export const RONDA_EJEMPLO = idDeRonda(MESA_EJEMPLO, 1)

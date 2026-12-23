@@ -1,13 +1,14 @@
 import { Alert02Icon, FilterHorizontalIcon, PlayIcon, Tick02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 
-import { enCocina, ESTACIONES, estacionDe, reloj, RITMO, urgenciaDe, type Comanda, type Estacion, type Urgencia } from '~/data/cocina'
+import { enCocina, reloj, urgenciaDe, type Comanda, type Urgencia } from '~/data/cocina'
 import { platillo } from '~/data/menu'
 import { COCINA, MESEROS } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { MOTOR } from '~/site/datos/encendido'
 import { enCarta, useCarta } from '~/site/carta'
 import { usePantallaEncendida } from '~/site/despierta'
+import { laEstacion, useEstaciones } from '~/site/estaciones'
 import { usePrefs } from '~/site/prefs'
 import { laMesa } from '~/site/nombres'
 import { alternarPieza, nombreDeMesa, regresarComanda, restaurarComanda, sacarComanda, terminarPiezas, tomarComanda, useSesion } from '~/site/sesion'
@@ -31,7 +32,8 @@ import { Suelta, Tarjeta } from '~/ui/tarjeta'
 // su recorrido, y «Sale» la deja en el pase: «Lista para servir». Las que entran las manda el resto del salón
 // (site/cocina-simulada.ts) o quien toma la orden en este aparato.
 
-type Filtro = 'todo' | Estacion
+/** «todo» o el id de una estación. */
+type Filtro = string
 type Orden = 'viejas' | 'nuevas' | 'mesa'
 
 const ORDENES: { value: Orden; label: string; corto: string }[] = [
@@ -44,6 +46,9 @@ const ORDENAR: Record<Orden, (a: Comanda, b: Comanda) => number> = {
   nuevas: (a, b) => b.entro - a.entro,
   mesa: (a, b) => a.mesa - b.mesa || a.entro - b.entro,
 }
+
+/** Cuántas estaciones caben a la vista, además de «Todo». */
+const BOTONES = 4
 
 const TEXTO: Record<Urgencia, string> = { bien: 'En tiempo', alerta: 'Apurar', mal: 'Atrasada' }
 const COLOR: Record<Urgencia, string> = { bien: 'text-bien', alerta: 'text-alerta', mal: 'text-mal' }
@@ -61,8 +66,9 @@ function useAhora() {
 
 function Ficha({ c, ahora, filtro, i }: { c: Comanda; ahora: number; filtro: Filtro; i: number }) {
   const segundos = Math.max(0, Math.floor((ahora - c.entro) / 1000))
-  const urgencia = urgenciaDe(segundos)
-  const mias = filtro === 'todo' ? c.piezas : c.piezas.filter((p) => estacionDe(p.platillo) === filtro)
+  const cocina = useEstaciones()
+  const urgencia = urgenciaDe(segundos, cocina)
+  const mias = filtro === 'todo' ? c.piezas : c.piezas.filter((p) => p.estacion === filtro)
   const hechas = mias.filter((p) => p.hecha).length
   const completa = hechas === mias.length
   const total = mias.reduce((s, p) => s + p.cantidad, 0)
@@ -118,7 +124,7 @@ function Ficha({ c, ahora, filtro, i }: { c: Comanda; ahora: number; filtro: Fil
           </div>
         </header>
         <div className="a-tiempo mx-1.5 mt-3" data-urgencia={urgencia} aria-hidden>
-          <span style={vars({ '--p': Math.min(1, segundos / (RITMO.meta * 60)) })} />
+          <span style={vars({ '--p': Math.min(1, segundos / (cocina.roja * 60)) })} />
         </div>
         {alergias.map((a) => (
           <p key={a} className="a-ficha-alergia mx-1.5 mt-2.5">
@@ -148,7 +154,7 @@ function Ficha({ c, ahora, filtro, i }: { c: Comanda; ahora: number; filtro: Fil
                     {p.detalle && <span className={cx('mt-0.5 block text-[0.8125rem] leading-snug text-pretty', alergia ? 'font-medium text-mal' : 'text-suave')}>{p.detalle}</span>}
                     {!!p.canceladas && <span className="a-cambia mt-0.5 block text-[0.8125rem] leading-snug font-medium text-mal">{cancelada ? 'Cancelado: no se prepara' : `Cancelaron ${p.canceladas}: ${p.cantidad === 1 ? 'queda 1' : `quedan ${p.cantidad}`}`}</span>}
                   </span>
-                  {filtro === 'todo' && <span className="shrink-0 pt-0.5 text-[0.6875rem] text-tenue">{ESTACIONES[estacionDe(p.platillo)].nombre}</span>}
+                  {filtro === 'todo' && <span className="shrink-0 pt-0.5 text-[0.6875rem] text-tenue">{laEstacion(p.estacion).nombre}</span>}
                 </button>
               </li>
             )
@@ -174,7 +180,7 @@ function Ficha({ c, ahora, filtro, i }: { c: Comanda; ahora: number; filtro: Fil
             </Boton>
           ) : (
             <Boton talla="chico" className="g-sale" tono={completa && filtro === 'todo' ? 'primario' : 'secundario'} antes={Tick02Icon} disabled={filtro !== 'todo' && completa} onClick={sale}>
-              {filtro === 'todo' ? 'Sale' : completa ? `${ESTACIONES[filtro].nombre} lista` : 'Todo listo'}
+              {filtro === 'todo' ? 'Sale' : completa ? `${laEstacion(filtro).nombre} lista` : 'Todo listo'}
             </Boton>
           )}
         </footer>
@@ -186,13 +192,13 @@ function Ficha({ c, ahora, filtro, i }: { c: Comanda; ahora: number; filtro: Fil
 export default function Cocina() {
   const s = useSesion()
   const ahora = useAhora()
-  const [filtro, setFiltro] = useState<Filtro>('todo')
+  const cocina = useEstaciones()
+  const [elegido, setFiltro] = useState<Filtro>('todo')
   const [orden, setOrden] = useState<Orden>('viejas')
   const [verSalidas, setVerSalidas] = useState(true)
   const { filtroCocina: filtroPref, pantallaEncendida } = usePrefs()
   // En el teléfono la estación va en el mismo botón que el orden: la cabecera cabe en un tercio de pantalla.
   const telefono = useMedia('(max-width: 639.98px)')
-  const filtroCocina = telefono ? 'menu' : filtroPref
   const [verAgotados, setVerAgotados] = useState(false)
   const agotados = enCarta(useCarta()).filter((p) => p.agotado).length
   // La tableta de cocina no se apaga mientras esta pantalla está abierta (con «Todo el turno», la pide el marco).
@@ -203,10 +209,15 @@ export default function Cocina() {
 
   // Lo que está en cocina: llegó y no ha salido (lo que va en camino todavía no es de cocina).
   const enCurso = s.cocina.filter(enCocina)
+  // Las del negocio y, hasta que acabe lo que tiene, la que se quitó a medio servicio. Si la elegida ya no está, se ve todo.
+  const estaciones = [...cocina.estaciones, ...(cocina.quitadas ?? []).filter((q) => enCurso.some((c) => c.piezas.some((p) => p.estacion === q.id && !p.hecha)))].map((e) => e.id)
+  const filtro = estaciones.includes(elegido) ? elegido : 'todo'
+  // Con muchas estaciones, los botones ya no caben en la tableta.
+  const filtroCocina = telefono || estaciones.length > BOTONES ? 'menu' : filtroPref
   // La que salió al pase y regresa llega como una nueva, de inmediato y entera: no vuelve a hacer fila en la escalera de la entrada.
   for (const id of deInicio.current) if (!enCurso.some((c) => c.id === id)) deInicio.current.delete(id)
   const nuevas = enCurso.filter((c) => !c.vista).length
-  const visibles = (filtro === 'todo' ? enCurso : enCurso.filter((c) => c.piezas.some((p) => estacionDe(p.platillo) === filtro))).sort(ORDENAR[orden])
+  const visibles = (filtro === 'todo' ? enCurso : enCurso.filter((c) => c.piezas.some((p) => p.estacion === filtro))).sort(ORDENAR[orden])
   // Orden de llegada (ui/construir.ts): cuántas hay y las atrasadas (0), los filtros (1) y las comandas de la más vieja a la más nueva (1…).
   const antiguedad = [...visibles].sort((a, b) => a.entro - b.entro).map((c) => c.id)
   // El pase: primero las que esperan a su mesero, luego las que ya se llevaron.
@@ -216,21 +227,21 @@ export default function Cocina() {
   const salidas = useRef<HTMLUListElement>(null)
   const estiraSalidas = useEstirar(salidas, salieron.slice(0, 6).map((c) => c.id).join())
 
-  const urgencias = enCurso.map((c) => urgenciaDe((ahora - c.entro) / 1000))
+  const urgencias = enCurso.map((c) => urgenciaDe((ahora - c.entro) / 1000, cocina))
   const atrasadas = urgencias.filter((u) => u === 'mal').length
   const porApurar = urgencias.filter((u) => u === 'alerta').length
-  const faltan = (e: Estacion) => enCurso.reduce((n, c) => n + c.piezas.reduce((m, p) => m + (!p.hecha && estacionDe(p.platillo) === e ? p.cantidad : 0), 0), 0)
-  const nombreFiltro = filtro === 'todo' ? 'Todas las estaciones' : ESTACIONES[filtro].nombre
+  const faltan = (e: string) => enCurso.reduce((n, c) => n + c.piezas.reduce((m, p) => m + (!p.hecha && p.estacion === e ? p.cantidad : 0), 0), 0)
+  const nombreFiltro = filtro === 'todo' ? 'Todas las estaciones' : laEstacion(filtro).nombre
   const opciones = [
     { value: 'todo' as Filtro, label: 'Todo', 'aria-label': undefined as string | undefined },
-    ...(Object.keys(ESTACIONES) as Estacion[]).map((e) => ({
-      value: e as Filtro,
+    ...estaciones.map((e) => ({
+      value: e,
       label: (
         <>
-          {ESTACIONES[e].nombre} <span className="font-normal tabular-nums opacity-60">{faltan(e)}</span>
+          {laEstacion(e).nombre} <span className="font-normal tabular-nums opacity-60">{faltan(e)}</span>
         </>
       ),
-      'aria-label': `${ESTACIONES[e].nombre}: faltan ${piezasDe(faltan(e))}`,
+      'aria-label': `${laEstacion(e).nombre}: faltan ${piezasDe(faltan(e))}`,
     })),
   ]
 
@@ -290,7 +301,7 @@ export default function Cocina() {
                 <span className="font-medium text-tinta tabular-nums">
                   {COCINA.minutos}&nbsp;min {COCINA.segundos}&nbsp;s
                 </span>{' '}
-                · meta {COCINA.meta}&nbsp;min
+                · meta {cocina.roja}&nbsp;min
               </li>
             )}
           </ul>
@@ -369,7 +380,7 @@ export default function Cocina() {
           <span aria-hidden className="grid size-14 place-items-center rounded-full bg-hundido text-bien">
             <Ico icon={Tick02Icon} size={26} />
           </span>
-          <h2 className="mt-5 text-[1.5rem] font-light tracking-[-0.03em]">{MOTOR ? 'Aquí van a llegar las comandas' : filtro === 'todo' ? 'Cocina al corriente' : `Nada pendiente en ${ESTACIONES[filtro].nombre.toLowerCase()}`}</h2>
+          <h2 className="mt-5 text-[1.5rem] font-light tracking-[-0.03em]">{MOTOR ? 'Aquí van a llegar las comandas' : filtro === 'todo' ? 'Cocina al corriente' : `Nada pendiente en ${laEstacion(filtro).nombre.toLowerCase()}`}</h2>
           <p className="a-etiqueta mt-2 max-w-[40ch] text-pretty">{MOTOR ? 'Todavía no se mandan por el servidor: por ahora, la cocina sigue con sus comandas de siempre.' : 'Las comandas nuevas aparecen aquí en cuanto el mesero las envía desde Tomar orden.'}</p>
         </Tarjeta>
       )}

@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 
 import { enCocina, urgenciaDe } from '~/data/cocina'
 import type { MomentoId, Origen } from '~/momentos'
+import { cocinaGuardada } from '~/site/estaciones'
 import { prefs, usePrefs, type RespuestaFondo } from '~/site/prefs'
 import { useSesion } from '~/site/sesion'
 import { PALETAS, type PaletaId } from '~/tokens'
@@ -223,7 +224,7 @@ export function useEstadoLento(): EstadoLento | null {
   }, [])
   if (enPrueba) return LENTOS.prueba
   if (!fondoReacciona || !fondoLentos) return null
-  if (s.cocina.some((c) => enCocina(c) && urgenciaDe((ahora - c.entro) / 1000) === 'mal')) return LENTOS.retraso
+  if (s.cocina.some((c) => enCocina(c) && urgenciaDe((ahora - c.entro) / 1000, cocinaGuardada()) === 'mal')) return LENTOS.retraso
   if (s.mesas.some((m) => m.estado === 'llamando')) return LENTOS.llamada
   return null
 }
