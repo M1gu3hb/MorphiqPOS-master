@@ -2,7 +2,8 @@ import { Alert02Icon, ArrowRight01Icon, BankIcon, Cash01Icon, CreditCardIcon, Di
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 
 import { billetesPara, METODOS, type Metodo } from '~/data/caja'
-import { CATEGORIAS, importeDe, IVA, piezasDe, platillo as platilloDe, resumenDe, sinIva, type Linea } from '~/data/menu'
+import { desgloseDe, nombreDelIva, type Desglose } from '~/data/iva'
+import { CATEGORIAS, importeDe, piezasDe, platillo as platilloDe, resumenDe, type Linea } from '~/data/menu'
 import { mesaDelPapel } from '~/data/papel'
 import { enServicio, esperaCobro, fechaDePapel, MESEROS, mxn, mxn0, NEGOCIO } from '~/data/restaurante'
 import { estadoVisual } from '~/data/salon'
@@ -14,7 +15,7 @@ import { ajustesPapel } from '~/site/papel-negocio'
 import { animacionActiva, seMueve, usePrefs, type ModoDividir } from '~/site/prefs'
 import { asomar } from '~/site/router'
 import { laMesa, lugarDe } from '~/site/nombres'
-import { brutoDe, cajaQueCobra, centavos, cobrarMesa, cobroAbierto, consumoDe, descuentoDe, elegirMesa, lineasDe, nombreDeMesa, usarCaja, useSesion, type Descuento, type Propina } from '~/site/sesion'
+import { brutoDe, cajaQueCobra, centavos, cobrarMesa, cobroAbierto, consumoDe, descuentoDe, elegirMesa, ivaDe, lineasDe, nombreDeMesa, usarCaja, useSesion, type Descuento, type Propina } from '~/site/sesion'
 import { diceTerminal, terminalSimulada, type Cobro, type FalloTerminal } from '~/site/terminal'
 import { PALETAS, RESORTES, resorteCss, type PaletaId } from '~/tokens'
 import { avisar } from '~/ui/aviso'
@@ -258,6 +259,7 @@ function CuentaResumen({
   bruto,
   descuento,
   consumo,
+  partido,
   propina,
   montoPropina,
   total,
@@ -271,6 +273,8 @@ function CuentaResumen({
   bruto: number
   descuento?: Descuento
   consumo: number
+  /** Con IVA, cómo se parte el consumo. */
+  partido: Desglose | null
   propina: Propina
   montoPropina: number
   total: number
@@ -352,8 +356,15 @@ function CuentaResumen({
                 <Renglon nombre={`Descuento ${nombreDescuento(descuento)} · ${descuento.motivo}`}>−{mxn(bruto - consumo)}</Renglon>
               </>
             )}
-            <Renglon nombre="Subtotal">{mxn(sinIva(consumo))}</Renglon>
-            <Renglon nombre={`IVA ${IVA * 100}\u00a0%`}>{mxn(consumo - sinIva(consumo))}</Renglon>
+            {partido ? (
+              <>
+                <Renglon nombre="Subtotal">{mxn(partido.subtotal)}</Renglon>
+                <Renglon nombre={nombreDelIva(partido.ivaPuntos)}>{mxn(partido.iva)}</Renglon>
+              </>
+            ) : (
+              // Entre un descuento y una propina, de cuánto sale la propina.
+              descuento && montoPropina > 0 && <Renglon nombre="Subtotal">{mxn(consumo)}</Renglon>
+            )}
             <Renglon nombre={`Propina ${pctTexto(pctDe(propina, consumo))}`}>{mxn(montoPropina)}</Renglon>
             <div className="mt-1">
               <Renglon nombre="Total" fuerte>
@@ -510,9 +521,9 @@ function ConMesa() {
   if (recibo) return <Exito recibo={recibo} />
   if (caja === null || cajas) return <AbrirCaja donde="cobrar" alSeguir={() => setCajas(false)} />
 
-  // Con consumo, aunque un descuento lo deje en cero: esa cuenta también se cierra. Y la que ya pagó una parte, aunque
+  // Con algo pedido, aunque un descuento o las cortesías la dejen en cero: esa cuenta también se cierra. Y la que ya pagó una parte, aunque
   // después se haya cancelado todo.
-  if (enServicio(mesa.estado) && (brutoDe(s, mesa.n) > 0 || cobroAbierto(s, mesa.n))) return <Cuenta key={mesa.n} alTerminar={setRecibo} />
+  if (enServicio(mesa.estado) && (brutoDe(s, mesa.n) > 0 || lineasDe(s, mesa.n).length > 0 || cobroAbierto(s, mesa.n))) return <Cuenta key={mesa.n} alTerminar={setRecibo} />
 
   const porCobrar = s.mesas.filter((m) => esperaCobro(estadoVisual(m)))
   return (
@@ -578,6 +589,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
   const bruto = brutoDe(s, mesa.n)
   const descuento = s.descuentos[mesa.n]
   const montoDescuento = descuentoDe(s, mesa.n)
+  const partido = desgloseDe(consumo, ivaDe(s, mesa.n))
   const cliente = clienteDeMesa(s, mesa.n)
   const lineas = lineasDe(s, mesa.n)
   const previo = s.previo[mesa.n] ?? 0
@@ -633,7 +645,6 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
       return
     }
     entrega.current = true
-    const subtotal = centavos(sinIva(consumo))
     const ticket: DatosTicket = {
       folio,
       mesa: mesa.n,
@@ -646,8 +657,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
       ],
       descuento: descuento && montoDescuento > 0 ? { nombre: `${nombreDescuento(descuento)} · ${descuento.motivo}`, monto: montoDescuento } : undefined,
       cliente: cliente?.nombre,
-      subtotal,
-      iva: centavos(consumo - subtotal),
+      ...partido,
       propina: montoPropina,
       propinaPct: pctDe(propina, consumo) / 100,
       total,
@@ -861,6 +871,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
                 bruto={bruto}
                 descuento={montoDescuento > 0 ? descuento : undefined}
                 consumo={consumo}
+                partido={partido}
                 propina={propina}
                 montoPropina={montoPropina}
                 total={total}

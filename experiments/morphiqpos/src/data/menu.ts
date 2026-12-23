@@ -1,4 +1,4 @@
-// La carta de ejemplo de MorphiqPOS y la comanda de ejemplo. Precios en pesos mexicanos, con IVA incluido.
+// La carta de ejemplo de MorphiqPOS y la comanda de ejemplo. Precios en pesos mexicanos.
 
 export type Categoria = 'entradas' | 'brasa' | 'mar' | 'tacos' | 'postres' | 'bebidas'
 
@@ -163,10 +163,6 @@ export const valorDe = (l: Linea) => precioDe(platillo(l.platillo), l.opciones) 
 export const importeDe = (l: Linea) => (l.cortesia ? 0 : valorDe(l))
 export const totalDe = (lineas: readonly Linea[]) => lineas.reduce((s, l) => s + importeDe(l), 0)
 export const piezasDe = (lineas: readonly Linea[]) => lineas.reduce((s, l) => s + l.cantidad, 0)
-
-/** El IVA ya va dentro del precio: aquí se desglosa. */
-export const IVA = 0.16
-export const sinIva = (total: number) => total / (1 + IVA)
 
 /** Las opciones por defecto de un platillo (lo que se agrega con un solo toque). */
 export function opcionesDe(p: Platillo): Opciones {

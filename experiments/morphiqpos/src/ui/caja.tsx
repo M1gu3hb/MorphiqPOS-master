@@ -1,11 +1,15 @@
 import { Cancel01Icon, MoneyReceive01Icon, MoneySend01Icon, Undo02Icon } from '@hugeicons/core-free-icons'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
-import { CONCEPTOS_ENTRADA, CONCEPTOS_SALIDA, METODOS, MOTIVOS_TICKET } from '~/data/caja'
+import { CAMBIO, CONCEPTOS_ENTRADA, CONCEPTOS_SALIDA, METODOS, MOTIVOS_REABRIR, MOTIVOS_TICKET, noPuedeSalir, PROPINAS_PAGADAS, RETIRO } from '~/data/caja'
 import { mesaDelPapel } from '~/data/papel'
-import { mxn } from '~/data/restaurante'
+import { enDinero, mxn } from '~/data/restaurante'
 import { momento } from '~/momentos'
-import { cancelarTicket, cobroAbierto, mesaConFolio, pagosDelTurno, quitarMovimiento, registrarMovimiento, ticketsDe, useSesion, type Ticket } from '~/site/sesion'
+import { nombreDeCaja } from '~/site/cajas'
+import { personaActual } from '~/site/persona'
+import { conLimite, llevaRetirado, pideSalida } from '~/site/reglas-caja'
+import { navegar } from '~/site/router'
+import { cajaDe, cancelarTicket, cobroAbierto, deshacerMovimiento, mesaConFolio, noAlcanzaParaCancelar, noAlcanzaParaDeshacer, pagosDelTurno, porDeshacer, propinaPorEntregar, propinaPorProponer, reabrirTurno, registrarMovimiento, sesion, ticketsDe, usarCaja, useSesion, type NoAlcanza, type Pago, type Ticket } from '~/site/sesion'
 
 import { pedirAutorizacion, quienFirma } from './autorizar'
 import { avisar } from './aviso'
@@ -22,6 +26,79 @@ import { Tecleada, vistoDe } from './tecleada'
 
 const centavos = (n: number) => Math.round(n * 100) / 100
 
+// ─── Reabrir un corte ───────────────────────────────────────────────────────
+
+/** Un corte hecho sólo lo reabre la dueña: siempre con su PIN, también si es ella, y con su porqué. Contesta si se reabrió. */
+export async function reabrirCorte(id: string, motivo: string): Promise<boolean> {
+  const { turno, turnoPrevio } = cajaDe(sesion(), id)
+  if (turno || !turnoPrevio) return false
+  const g = await pedirAutorizacion({ que: `Reabrir ${nombreDeCaja(id)}`, detalle: `El turno que cerró ${turnoPrevio.quien}`, motivo, de: 'administracion', siempre: true })
+  if (!g) return false
+  usarCaja(id)
+  reabrirTurno({ motivo, autorizo: g.corto })
+  return true
+}
+
+/** Por qué se reabre, antes del PIN. */
+export function HojaReabrir({ abierta, alCerrar, caja, alReabrir }: { abierta: boolean; alCerrar: () => void; caja: string; alReabrir?: () => void }) {
+  const [motivo, setMotivo] = useState<string | null>(null)
+  useEffect(() => {
+    if (abierta) setMotivo(null)
+  }, [abierta])
+  const reabrir = async () => {
+    if (!motivo || !(await reabrirCorte(caja, motivo))) return
+    alCerrar()
+    alReabrir?.()
+  }
+  return (
+    <Hoja
+      abierta={abierta}
+      alCerrar={alCerrar}
+      titulo={`Reabrir ${nombreDeCaja(caja)}`}
+      nota="Para corregir el corte. Queda anotado."
+      pie={
+        <Boton disabled={!motivo} onClick={reabrir}>
+          Reabrir · pide administración
+        </Boton>
+      }
+    >
+      <Motivos titulo="Por qué" opciones={MOTIVOS_REABRIR} valor={motivo} alElegir={setMotivo} />
+    </Hoja>
+  )
+}
+
+// ─── Cuando no alcanza ──────────────────────────────────────────────────────
+
+/** Lo que falta en el cajón para poder devolver. Mientras esté, la hoja de movimientos sale lista para meterlo. */
+let cambio: number | null = null
+const oyentes = new Set<() => void>()
+const suscribir = (o: () => void) => {
+  oyentes.add(o)
+  return () => void oyentes.delete(o)
+}
+function ponerCambio(falta: number | null) {
+  cambio = falta
+  oyentes.forEach((o) => o())
+}
+function meterCambio({ hay, sale }: NoAlcanza) {
+  ponerCambio(centavos(sale - hay))
+  navegar('corte')
+}
+const diceNoAlcanza = ({ caja, hay, sale }: NoAlcanza) => `En ${nombreDeCaja(caja)} hay ${enDinero(hay)}; para devolver ${enDinero(sale)} mete cambio primero.`
+
+/** «Deshacer» de un movimiento: anota el contrario. El de una entrada baja lo que debe haber, y lo autoriza gerencia. Si no se pudo, dice por qué. */
+export async function deshacer(id: string) {
+  const suyo = porDeshacer(sesion(), id)
+  if (!suyo) return avisar({ titulo: 'Ya no se puede deshacer', detalle: 'Ya se había deshecho, o su turno ya se cerró.', tono: 'alerta', icono: Cancel01Icon })
+  const { concepto, monto } = suyo.m
+  const no = noAlcanzaParaDeshacer(sesion(), id)
+  // Desde aquí sólo se le mete cambio a la caja de este aparato.
+  if (no) return avisar({ titulo: 'No se deshizo', detalle: diceNoAlcanza(no), tono: 'alerta', icono: Cancel01Icon, ...(no.caja === sesion().aqui && { accion: { texto: 'Meter cambio', alHacer: () => meterCambio(no) } }) })
+  const g = monto > 0 ? await pedirAutorizacion({ que: 'Deshacer una entrada', detalle: `${concepto} · ${nombreDeCaja(suyo.caja)}`, cifra: -monto }) : null
+  if ((monto > 0 && !g) || !deshacerMovimiento(id, quienFirma(), g?.corto)) return
+  avisar({ titulo: 'Movimiento deshecho', detalle: `${concepto} · ${mxn(Math.abs(monto))}`, icono: Undo02Icon })
+}
+
 // ─── Entradas y salidas de efectivo ─────────────────────────────────────────
 
 const CLASES = [
@@ -31,34 +108,65 @@ const CLASES = [
 type Clase = (typeof CLASES)[number]['value']
 
 /** Registrar efectivo que sale del cajón (un proveedor, un retiro) o que entra sin ser venta. `enCajon`: lo que debe haber ahora. */
-export function HojaMovimiento({ abierta, alCerrar, enCajon }: { abierta: boolean; alCerrar: () => void; enCajon: number }) {
+export function HojaMovimiento({ abierta: pedida, alCerrar: alSalir, enCajon }: { abierta: boolean; alCerrar: () => void; enCajon: number }) {
+  const s = useSesion()
+  const caja = nombreDeCaja(s.aqui)
+  const debe = propinaPorEntregar(s)
+  const falta = useSyncExternalStore(suscribir, () => cambio)
+  const abierta = pedida || falta !== null
+  const alCerrar = () => {
+    ponerCambio(null)
+    alSalir()
+  }
   const [clase, setClase] = useState<Clase>('salida')
   const [concepto, setConcepto] = useState<string | null>(null)
   const [escrito, setEscrito] = useState('')
+  /** La cantidad la puso la hoja: la primera tecla empieza otra. */
+  const [propuesto, setPropuesto] = useState(false)
+  const proponer = (cuanto: number | null) => {
+    setEscrito(cuanto ? String(cuanto) : '')
+    setPropuesto(!!cuanto)
+  }
   useEffect(() => {
     if (!abierta) return
-    setClase('salida')
-    setConcepto(null)
-    setEscrito('')
-  }, [abierta])
+    setClase(falta === null ? 'salida' : 'entrada')
+    setConcepto(falta === null ? null : CAMBIO)
+    proponer(falta)
+  }, [abierta, falta])
+  useEffect(() => () => ponerCambio(null), [])
+  /** Las propinas vienen con las de efectivo que se deben, sin tocar el fondo. Se puede escribir más. */
+  const elegir = (c: string) => {
+    if (c === concepto) return
+    setConcepto(c)
+    if (escrito && !propuesto) return
+    proponer(c === PROPINAS_PAGADAS ? propinaPorProponer(s) : null)
+  }
   const monto = centavos(Number(escrito || 0))
-  const deMas = clase === 'salida' && monto > enCajon + 0.004
+  const deMas = clase === 'salida' ? noPuedeSalir(concepto ?? '', monto, { hay: enCajon, debe }) : null
+  const sinDeuda = concepto === PROPINAS_PAGADAS && debe === 0
   const lista = monto > 0 && !!concepto && !deMas
-  const registrar = (boton: HTMLElement) => {
+  const quedanAdeber = concepto === PROPINAS_PAGADAS ? centavos(debe - monto) : 0
+  /** Lo que se decidió en «Cajas»: según para qué es y cuánto, lo autoriza gerencia. */
+  const pidePin = lista && clase === 'salida' && pideSalida(concepto, Math.round(monto * 100)) === 'pin'
+  const lleva = llevaRetirado()
+  /** Por qué lo pide una salida que sola no llegaba al límite. */
+  const yaVan = pidePin && conLimite(concepto) && lleva > 0 ? `Ya van ${enDinero(lleva)} en este turno. ` : ''
+  const registrar = async (boton: HTMLElement) => {
     if (!lista || !concepto) return
-    const id = registrarMovimiento(concepto, clase === 'salida' ? -monto : monto, quienFirma())
+    // A la dueña no se le pide nada, pero lo que ella saca queda autorizado: no cuenta para el límite de los demás.
+    const g = pidePin || (clase === 'salida' && personaActual()?.rol === 'duena') ? await pedirAutorizacion({ que: concepto, detalle: `${yaVan}Sale de ${caja}`, cifra: -monto }) : null
+    if (pidePin && !g) return
+    const id = registrarMovimiento(concepto, clase === 'salida' ? -monto : monto, quienFirma(), g?.corto)
+    if (id === null) return
     momento('movimiento', { desde: boton })
     alCerrar()
     avisar({
       titulo: `${clase === 'salida' ? 'Salida' : 'Entrada'} de ${mxn(monto)}`,
-      detalle: `${concepto} · ${quienFirma()}`,
+      detalle: `${concepto} · ${quienFirma()}${pidePin && g ? ` · autorizó ${g.corto}` : ''}`,
       icono: clase === 'salida' ? MoneySend01Icon : MoneyReceive01Icon,
       accion: {
         texto: 'Deshacer',
-        alHacer: () => {
-          if (quitarMovimiento(id)) avisar({ titulo: 'Movimiento quitado', detalle: `${concepto} · ${mxn(monto)}`, icono: Undo02Icon })
-          else avisar({ titulo: 'Ya no se puede quitar', detalle: 'Su turno ya se cerró.', tono: 'alerta', icono: Cancel01Icon })
-        },
+        alHacer: () => void deshacer(id),
       },
     })
   }
@@ -71,7 +179,7 @@ export function HojaMovimiento({ abierta, alCerrar, enCajon }: { abierta: boolea
       pie={
         <>
           <p className={cx('a-etiqueta mr-auto min-w-0 text-pretty', deMas && 'text-alerta')} role="status">
-            {deMas ? `En el cajón debe haber ${mxn(enCajon)}` : !monto ? 'Escribe cuánto.' : !concepto ? 'Elige el concepto.' : `Queda en el cajón ${mxn(centavos(enCajon + (clase === 'salida' ? -monto : monto)))}`}
+            {sinDeuda ? 'No se deben propinas.' : deMas ? `${deMas}.` : !monto ? 'Escribe cuánto.' : !concepto ? 'Elige el concepto.' : `Queda en el cajón ${mxn(centavos(enCajon + (clase === 'salida' ? -monto : monto)))}${quedanAdeber > 0 ? `; se quedan debiendo ${mxn(quedanAdeber)}` : ''}${pidePin ? `. ${yaVan}Lo autoriza gerencia con su PIN.` : ''}`}
           </p>
           <Boton disabled={!lista} onClick={(e) => registrar(e.currentTarget)}>
             Registrar {clase}
@@ -87,6 +195,7 @@ export function HojaMovimiento({ abierta, alCerrar, enCajon }: { abierta: boolea
           alCambiar={(c) => {
             setClase(c)
             setConcepto(null)
+            if (propuesto) proponer(null)
           }}
           talla="md"
           className="w-fit"
@@ -95,8 +204,11 @@ export function HojaMovimiento({ abierta, alCerrar, enCajon }: { abierta: boolea
           <p className="a-etiqueta">{clase === 'salida' ? 'Sale del cajón' : 'Entra al cajón'}</p>
           <Tecleada texto={vistoDe(escrito || '0')} apagada={escrito === ''} prefijo={clase === 'salida' ? '−$' : '+$'} anuncio={escrito === '' ? 'Sin monto' : `${clase === 'salida' ? 'Sale' : 'Entra'} ${mxn(monto)}`} />
         </div>
-        <Motivos key={clase} titulo="Concepto" opciones={clase === 'salida' ? CONCEPTOS_SALIDA : CONCEPTOS_ENTRADA} valor={concepto} alElegir={setConcepto} />
-        <Teclado className="a-teclado-chico" etiqueta={`Monto de la ${clase}`} alPulsar={(t) => setEscrito((e) => teclear(e, t))} />
+        <Motivos key={clase} titulo="Concepto" opciones={clase === 'salida' ? CONCEPTOS_SALIDA : CONCEPTOS_ENTRADA} valor={concepto} alElegir={elegir} />
+        <Teclado className="a-teclado-chico" etiqueta={`Monto de la ${clase}`} alPulsar={(t) => {
+            setPropuesto(false)
+            setEscrito((e) => teclear(propuesto ? '' : e, t))
+          }} />
       </div>
     </Hoja>
   )
@@ -104,19 +216,39 @@ export function HojaMovimiento({ abierta, alCerrar, enCajon }: { abierta: boolea
 
 // ─── Los tickets del turno ──────────────────────────────────────────────────
 
-function FilaTicket({ t, partes, abierto, alAbrir }: { t: Ticket; /** Todavía se está cobrando: en cuántas partes. */ partes?: number; abierto: boolean; alAbrir: (folio: string | null) => void }) {
+const COMO: Record<Pago['metodo'], string> = { efectivo: 'en efectivo', tarjeta: 'con tarjeta', transferencia: 'por transferencia' }
+const pagado = (pagos: readonly Pago[]) => centavos(pagos.reduce((s, p) => s + p.total + p.propina, 0))
+
+/** Cuánto se devuelve, por dónde y de qué caja, y qué pasa con lo demás de esa cuenta. */
+function queSeDevuelve(t: Ticket, caja: string, otras: readonly Pago[], debe: boolean) {
+  const [una, ...mas] = t.metodos.map((m) => `${mxn(pagado(t.pagos.filter((p) => p.metodo === m)))} ${COMO[m]}`)
+  const cuanto = mas.length ? `${mxn(pagado(t.pagos))}: ${[una, ...mas].join(' y ')}` : una
+  const resto = mxn(pagado(otras))
+  return [
+    `${caja} devuelve ${cuanto}.`,
+    debe && (otras.length ? 'La mesa vuelve a deber esa cantidad.' : 'La mesa vuelve a deber la cuenta completa.'),
+    otras.length === 1 && `La otra parte, de ${resto}, se cobró en otro turno y no se toca.`,
+    otras.length > 1 && `Las otras ${otras.length} partes, de ${resto}, se cobraron en otro turno y no se tocan.`,
+    'Queda en el reporte con su motivo.',
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+/** `no`: su efectivo ya no está en el cajón. `otras`: las partes de esa cuenta que se cobraron en otro turno. `partes`: en cuántas va, si todavía se está cobrando. */
+function FilaTicket({ t, caja, no, otras, partes, abierto, alAbrir }: { t: Ticket; caja: string; no: NoAlcanza | null; otras: readonly Pago[]; partes?: number; abierto: boolean; alAbrir: (folio: string | null) => void }) {
   const [motivo, setMotivo] = useState<(typeof MOTIVOS_TICKET)[number] | null>(null)
   useEffect(() => {
     if (!abierto) setMotivo(null)
   }, [abierto])
   const total = centavos(t.total + t.propina)
   const metodos = t.metodos.map((m) => METODOS[m].nombre).join(' y ')
-  const efectivo = centavos(t.pagos.reduce((s, p) => s + (p.metodo === 'efectivo' ? p.total + p.propina : 0), 0))
+  const van = t.pagos.length + otras.length
+  const cuales = partes ? `van ${van} de ${partes} partes` : otras.length ? `${t.pagos.length} de ${van} partes` : van > 1 ? `${van} partes` : ''
   const cancelar = async (boton: HTMLElement) => {
     if (!motivo) return
     const g = await pedirAutorizacion({ que: `Cancelar el ticket ${t.folio}, ${t.lugar ?? `mesa ${t.mesa}`}`, cifra: -total, motivo })
-    if (!g) return
-    cancelarTicket(t.folio, { motivo, quien: quienFirma(), autorizo: g.corto })
+    if (!g || !cancelarTicket(t.folio, { motivo, quien: quienFirma(), autorizo: g.corto })) return
     momento('cancelado', { desde: boton })
     alAbrir(null)
     avisar({ titulo: `Ticket ${t.folio} cancelado`, detalle: `${motivo} · autorizó ${g.corto}`, tono: 'alerta', icono: Cancel01Icon })
@@ -131,7 +263,7 @@ function FilaTicket({ t, partes, abierto, alAbrir }: { t: Ticket; /** Todavía s
           </p>
           <p className="a-etiqueta mt-0.5 tabular-nums">
             {t.hora} · {t.folio} · {metodos}
-            {partes ? ` · van ${t.pagos.length} de ${partes} partes` : t.pagos.length > 1 && ` · ${t.pagos.length} partes`}
+            {cuales && ` · ${cuales}`}
             {t.cliente && ` · ${t.cliente}`}
           </p>
           {t.cancelado && (
@@ -155,12 +287,16 @@ function FilaTicket({ t, partes, abierto, alAbrir }: { t: Ticket; /** Todavía s
         <div>
           <div className="grid gap-4 pb-5">
             <Motivos titulo="¿Por qué se cancela?" opciones={MOTIVOS_TICKET} valor={motivo} alElegir={setMotivo} />
-            <p className="a-etiqueta text-pretty">
-              Deja de contar en la venta del turno{efectivo > 0 ? ` y se devuelven ${mxn(efectivo)} en efectivo del cajón` : ''}.{partes ? ' La mesa vuelve a deber la cuenta completa.' : ''} Queda en el reporte con su motivo.
-            </p>
-            <Boton disabled={!motivo} onClick={(e) => cancelar(e.currentTarget)} className="justify-self-start">
-              Cancelar el ticket · pide gerencia
-            </Boton>
+            <p className={cx('a-etiqueta text-pretty', no && 'text-alerta')}>{no ? diceNoAlcanza(no) : queSeDevuelve(t, caja, otras, partes !== undefined)}</p>
+            {no ? (
+              <Boton antes={MoneyReceive01Icon} onClick={() => meterCambio(no)} className="justify-self-start">
+                Meter cambio
+              </Boton>
+            ) : (
+              <Boton disabled={!motivo} onClick={(e) => cancelar(e.currentTarget)} className="justify-self-start">
+                Cancelar el ticket · pide gerencia
+              </Boton>
+            )}
           </div>
         </div>
       </div>
@@ -176,9 +312,10 @@ export function HojaTickets({ abierta, alCerrar }: { abierta: boolean; alCerrar:
     if (!abierta) setAbierto(null)
   }, [abierta])
   const tickets = ticketsDe(pagosDelTurno(s))
-  const partesDe = (folio: string) => {
-    const n = mesaConFolio(s, folio)
-    return n === undefined ? undefined : cobroAbierto(s, n)?.partes
+  const deSuCuenta = (t: Ticket) => {
+    if (t.cancelado) return { otras: [] }
+    const n = mesaConFolio(s, t.folio)
+    return { otras: s.pagos.filter((p) => p.folio === t.folio && !p.cancelado && !t.pagos.includes(p)), partes: n === undefined ? undefined : cobroAbierto(s, n)?.partes }
   }
   return (
     <Hoja abierta={abierta} alCerrar={alCerrar} lado="derecha" titulo="Tickets del turno" nota="Los últimos cobros. Si uno se cobró mal, se cancela aquí y se vuelve a cobrar la mesa.">
@@ -187,7 +324,7 @@ export function HojaTickets({ abierta, alCerrar }: { abierta: boolean; alCerrar:
       ) : (
         <ul className="divide-y divide-raya">
           {tickets.map((t) => (
-            <FilaTicket key={t.folio} t={t} partes={partesDe(t.folio)} abierto={abierto === t.folio} alAbrir={setAbierto} />
+            <FilaTicket key={t.id} t={t} caja={nombreDeCaja(s.aqui)} no={t.cancelado ? null : noAlcanzaParaCancelar(s, t.folio)} {...deSuCuenta(t)} abierto={abierto === t.id} alAbrir={setAbierto} />
           ))}
         </ul>
       )}

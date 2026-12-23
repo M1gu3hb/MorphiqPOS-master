@@ -7,12 +7,12 @@ Usa el mismo mostrador de «Abrir caja» (P24). La caja que se toca pasa bajo la
 ## Qué pasa al tocar
 | Se toca | Pasa |
 |---|---|
-| $1,000 · $2,000 · $3,000 · Otro | Todas abren con eso, desde hoy. El cajón se llena con esos billetes |
+| $1,000 · $2,000 · $3,000 · Otro | Todas abren con eso, desde hoy. El cajón se llena con esos billetes. «Otro» se guarda con «Listo»: irse antes la deja como estaba |
 | Añadir caja | Un toque: cae una caja nueva, con el lugar y el color que siguen. El nombre queda listo para escribirse encima. Caben cuatro; con la cuarta, el botón se va |
 | Una caja | Se abre ahí mismo: nombre, color y quitar |
 | Como todas · Otro | La excepción: esa caja abre con otra cantidad. Su monto se ve en la lista |
 | Los puntitos, y se arrastra | Cambia de lugar. Es el mismo orden en «Abrir caja» |
-| Quitar | Se va, con «Deshacer». Con turno abierto, no: dice quién la tiene y desde cuándo |
+| Quitar | Se va, con «Deshacer». Si su último corte dejó dinero, lo dice: «Ahí quedaron $1,750». Con turno abierto, no: dice quién la tiene y desde cuándo |
 | Un nombre que ya existe | Tiembla y lo dice. No se guarda: se queda el que tenía |
 | Retiros y corte | Lo que se toca una vez en la vida, en su propia vista |
 
@@ -34,7 +34,7 @@ Las personas y las cajas son inventadas.
 ## Piezas
 El mostrador, los cajones y la ligera de P24, sin cambios. `Tarjeta`, `Boton`, `Segmentado`, `Selector`, `Interruptor`, `Deslizador` y `Teclado` reales. Paleta Eléctrico. Lo nuevo es código (`boceto/adornos.ts`): el candado sobre los billetes y los dos tarros de propina.
 
-**Ligera:** «Cajas» usa el dibujo que ya existe. El candado y los tarros todavía no están en `assets/cajas/`: en la imagen son el 3D visto de frente y quieto. Al construir hay que dibujarlos con `scripts/imagenes-cajas.mjs`.
+**Ligera:** «Cajas» usa el dibujo que ya existe. El candado y los tarros tienen el suyo en `assets/cajas/`, de día y de noche; se dibujan con `scripts/imagenes-cajas.mjs`.
 
 ## Decide Miguel
 **El monto fijo manda.** Hoy «Abrir caja» propone lo que dejó el último corte. Con esto propondría siempre el fijo, y si el corte dejó otra cantidad, lo diría en una línea. Lo recomiendo.

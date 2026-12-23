@@ -3,18 +3,21 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 
 import { armarMostrador, coloca, type Mostrador } from './cajones'
 import { DE_FRENTE, poses } from './cajones-lugares'
-import type { Cajon, Escena } from './cajones-pintado'
+import { billetesDe, PUNOS, type Cajon, type Escena } from './cajones-pintado'
 import { GRIS } from './tinte'
 
 // LAS PIEZAS DEL MOSTRADOR DE FRENTE. Sólo lo usa scripts/imagenes-cajas.mjs: fotografía cada cosa por separado (la caja en
 // gris para teñirla de su color, sus detalles, la llave, el dinero, las sombras) para que la versión ligera arme con ellas
-// cualquier mostrador sin cargar el 3D.
+// cualquier mostrador sin cargar el 3D. Lo de «Retiros y corte» también: un solo billete que se apila, el candado y los tarros.
 
 export const LIENZO = [1080, 1032] as const
 /** Se dibuja al doble y se reduce: las orillas quedan limpias. */
 const DOBLE = 2
 /** Las cantidades con que se fotografía el dinero; en la pantalla va la más cercana. */
 export const FONDOS = [250, 500, 1000, 1500, 2000, 3000, 5000, 8000, 12000] as const
+
+/** Con cuántos billetes se fotografía la sombra del fajo; en la pantalla va la más cercana. */
+export const FAJOS = [1, 5, 10, 20, 30] as const
 
 type Recuadro = readonly [number, number, number, number]
 export type Foto = { nombre: string; lienzo: HTMLCanvasElement; caja: Recuadro }
@@ -54,6 +57,8 @@ export function fotografo(noche: boolean) {
       mueble.dinero(fondo)
     }
     m.pantalla.position.y = pantalla
+    m.billetes?.(billetesDe(e.retiro ?? 0))
+    m.propina?.(e.cocina ?? 0)
     m.taller.escena.updateMatrixWorld(true)
     return m
   }
@@ -157,7 +162,50 @@ export function fotografo(noche: boolean) {
     fotos.push(sombra(`sombra-${n}`, mesa, toma('', m, (o) => (enPantalla(m, o) || o === cual[0] ? 'nada' : cubierta(m)(o)))))
     m.taller.desmontar()
   }
-  return { fotos, letras: letras as Letras }
+
+  // ── La hoja de «Retiros y corte» ──
+  const reglas: Foto[] = []
+  const una = (cual: string, entre?: string) => (o: T.Mesh): Papel => (capa(o) === cual && (!entre || dentroDe(o, entre)) ? 'ver' : 'nada')
+  const sobreLaMesa = (m: Mostrador) => {
+    const [suya] = m.taller.escena.children.filter((o) => o.renderOrder)
+    return (o: T.Mesh): Papel => (enPantalla(m, o) || o === suya ? 'nada' : capa(o) ? 'fantasma' : 'ver')
+  }
+  // Un billete suelto y el de hasta arriba, que lleva la sombra del candado; el candado, sobre el fajo o en el cajón.
+  const retiros = arma({ aqui: null, pila: [], retiro: 100 })
+  reglas.push(toma('billete', retiros, una('fajo')))
+  reglas.push(toma('billete-arriba', retiros, (o) => (capa(o) === 'fajo' ? 'ver' : capa(o) === 'candado' ? 'fantasma' : 'nada')))
+  reglas.push(toma('candado', retiros, una('candado')))
+  for (const n of FAJOS) {
+    retiros.billetes?.(n)
+    retiros.taller.escena.updateMatrixWorld(true)
+    reglas.push(sombra(`sombra-fajo-${n}`, mesa, toma('', retiros, sobreLaMesa(retiros))))
+  }
+  const siempre = arma({ aqui, pila: [], retiro: 0 })
+  const suFrente = (conCandado: Papel) => (o: T.Mesh): Papel => (capa(o) === 'traje' || capa(o) === 'detalle' ? 'ver' : capa(o) === 'candado' ? conCandado : 'nada')
+  reglas.push(sombra('sombra-candado', toma('', siempre, suFrente('nada')), toma('', siempre, suFrente('fantasma'))))
+  reglas.push(toma('candado-cajon', siempre, una('candado')))
+
+  // Los tarros, y las monedas por puños: cada foto es sólo lo que su puño agrega al anterior, y sirve para los dos tarros.
+  const corte = arma({ aqui: null, pila: [], cocina: 30 })
+  corte.taller.escena.traverse((o) => {
+    if (o.name === 'etiqueta') o.rotation.y = 0
+  })
+  corte.taller.escena.updateMatrixWorld(true)
+  reglas.push(sombra('sombra-tarros', mesa, toma('', corte, sobreLaMesa(corte))))
+  for (const tarro of ['Cocina', 'Piso']) reglas.push(toma(`tarro-${tarro}`, corte, una('tarro', tarro)))
+  let antes: Foto | null = null
+  for (let n = 1; n <= PUNOS; n++) {
+    corte.propina?.(100 - (n * 100) / PUNOS)
+    const con = toma(`monedas-${n}`, corte, una('monedas', 'Piso'))
+    reglas.push(antes ? loNuevo(antes, con) : con)
+    antes = con
+  }
+  return { fotos, reglas, letras: letras as Letras }
+}
+
+function dentroDe(o: T.Object3D, nombre: string) {
+  for (let x: T.Object3D | null = o; x; x = x.parent) if (x.name === nombre) return true
+  return false
 }
 
 function esquinasDe(o: T.Mesh) {
@@ -199,4 +247,16 @@ function sombra(nombre: string, sin: Foto, con: Foto): Foto {
   }
   c.putImageData(b, 0, 0)
   return { nombre, lienzo, caja: cajaDe(c) }
+}
+
+/** Sólo lo que cambió de una foto a la otra: encima de la primera, da la segunda. */
+function loNuevo(antes: Foto, luego: Foto): Foto {
+  const [W, H] = LIENZO
+  const a = antes.lienzo.getContext('2d')!.getImageData(0, 0, W, H).data
+  const b = luego.lienzo.getContext('2d')!.getImageData(0, 0, W, H)
+  for (let i = 0; i < a.length; i += 4) if ([0, 1, 2, 3].every((q) => Math.abs(a[i + q]! - b.data[i + q]!) < 3)) b.data[i + 3] = 0
+  const lienzo = Object.assign(document.createElement('canvas'), { width: W, height: H })
+  const c = lienzo.getContext('2d', { willReadFrequently: true })!
+  c.putImageData(b, 0, 0)
+  return { nombre: luego.nombre, lienzo, caja: cajaDe(c) }
 }

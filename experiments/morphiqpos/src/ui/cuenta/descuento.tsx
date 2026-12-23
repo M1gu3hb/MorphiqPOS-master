@@ -4,10 +4,10 @@ import { useEffect, useState } from 'react'
 import { MOTIVOS_DESCUENTO } from '~/data/caja'
 import { mxn, mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
-import { usePersona } from '~/site/persona'
-import { usePrefs } from '~/site/prefs'
+import { personaActual, usePersona } from '~/site/persona'
+import { prefs, usePrefs } from '~/site/prefs'
 import { laMesa, mesaEnFrase } from '~/site/nombres'
-import { brutoDe, montoDescuento, nombreDeMesa, pctDescuento, ponerDescuento, useSesion, type Descuento } from '~/site/sesion'
+import { brutoDe, montoDescuento, nombreDeMesa, pctDescuento, ponerDescuento, sesion, useSesion, type Descuento } from '~/site/sesion'
 
 import { pedirAutorizacion, quienFirma } from '../autorizar'
 import { avisar } from '../aviso'
@@ -29,6 +29,21 @@ const RAPIDOS = { pct: [5, 10, 15, 20], monto: [50, 100, 200, 500] } as const
 export const pctTexto = (n: number) => `${n.toLocaleString('es-MX', { maximumFractionDigits: 1 })}\u00a0%`
 /** Cómo se dice un descuento en una línea: «10 %» o «$100». */
 export const nombreDescuento = (d: Descuento) => (d.tipo === 'pct' ? pctTexto(d.valor) : mxn0(d.valor))
+
+/** Lo que se le pregunta a gerencia. */
+const asunto = (mesa: number, d: Descuento, bruto: number) => ({ que: `Descuento de ${pctTexto(pctDescuento(d, bruto))} a ${laMesa(mesa)}`, cifra: -montoDescuento(d, bruto), motivo: d.motivo || undefined })
+/** A la dueña no se le pide nada, pero el suyo queda autorizado: si luego baja la cuenta, se queda. */
+const esDuena = () => personaActual()?.rol === 'duena'
+
+/** «Deshacer»: regresa al descuento que había. Si lo había autorizado gerencia, o con la cuenta de ahora ya pasa del tope, se vuelve a pedir. */
+export async function reponerDescuento(mesa: number, d: Descuento | null) {
+  if (!d) return ponerDescuento(mesa, null, quienFirma())
+  const bruto = brutoDe(sesion(), mesa)
+  if (d.tipo === 'monto' && d.valor > bruto) return avisar({ titulo: 'El descuento no volvió', detalle: `Es más que la cuenta, que va en ${mxn(bruto)}.`, tono: 'alerta', icono: Discount01Icon })
+  const pide = !!d.autorizo || esDuena() || pctDescuento(d, bruto) > prefs().topeDescuento + 1e-9
+  const g = pide ? await pedirAutorizacion(asunto(mesa, d, bruto)) : null
+  if (!pide || g) ponerDescuento(mesa, { ...d, autorizo: g?.corto }, quienFirma())
+}
 
 export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; alCerrar: () => void; mesa: number }) {
   const s = useSesion()
@@ -62,8 +77,8 @@ export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; a
   const aplicar = async (boton: HTMLElement) => {
     if (!lista || !motivo) return
     let autorizo: string | undefined
-    if (pideGerencia) {
-      const g = await pedirAutorizacion({ que: `Descuento de ${pctTexto(pct)} a ${laMesa(mesa)}`, cifra: -monto, motivo: motivo || undefined })
+    if (pideGerencia || esDuena()) {
+      const g = await pedirAutorizacion(asunto(mesa, { tipo, valor, motivo }, bruto))
       if (!g) return
       autorizo = g.corto
     }
@@ -73,9 +88,9 @@ export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; a
     alCerrar()
     avisar({
       titulo: `Descuento de ${mxn(monto)} · ${mesaEnFrase(mesa)}`,
-      detalle: [tipo === 'pct' ? pctTexto(valor) : null, motivo, autorizo ? `autorizó ${autorizo}` : null].filter(Boolean).join(' · '),
+      detalle: [tipo === 'pct' ? pctTexto(valor) : null, motivo, autorizo && pideGerencia ? `autorizó ${autorizo}` : null].filter(Boolean).join(' · '),
       icono: Discount01Icon,
-      accion: { texto: 'Deshacer', alHacer: () => ponerDescuento(mesa, previo, quienFirma()) },
+      accion: { texto: 'Deshacer', alHacer: () => void reponerDescuento(mesa, previo) },
     })
   }
   const quitar = () => {
@@ -83,7 +98,7 @@ export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; a
     ponerDescuento(mesa, null, quienFirma())
     momento('deshacer')
     alCerrar()
-    avisar({ titulo: `Descuento quitado · ${mesaEnFrase(mesa)}`, detalle: `La cuenta vuelve a ${mxn(bruto)}`, icono: Discount01Icon, accion: { texto: 'Deshacer', alHacer: () => ponerDescuento(mesa, actual, quienFirma()) } })
+    avisar({ titulo: `Descuento quitado · ${mesaEnFrase(mesa)}`, detalle: `La cuenta vuelve a ${mxn(bruto)}`, icono: Discount01Icon, accion: { texto: 'Deshacer', alHacer: () => void reponerDescuento(mesa, actual) } })
   }
 
   return (

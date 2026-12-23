@@ -18,6 +18,10 @@ export type Escena = {
   pila: readonly Cajon[]
   /** De las apiladas, la que se tocó: se levanta. */
   asoma?: string
+  /** En «Retiros»: desde cuánto pide PIN, en pesos. Es un fajo con su candado; con cero (siempre), el candado va en el cajón. */
+  retiro?: number
+  /** En «Corte»: qué parte de la propina va a cocina, en porcentaje. Son dos tarros con las mismas monedas repartidas. */
+  cocina?: number
 }
 
 export const TINTA = '#17131f'
@@ -103,3 +107,12 @@ export const cuantosDe = (fondo: number, i: number) => ({
   billetes: Math.max(0, Math.min(MAX_BILLETES, Math.round(i === 0 ? (fondo > 6000 ? 10 : 0) : (BILLETES[i]!.tantos * fondo) / 2000))),
   monedas: Math.max(0, Math.min(MAX_MONEDAS, Math.round(((5 - i * 0.7) * fondo) / 2000))),
 })
+
+/** Los billetes de cien del fajo: con poco se ve al menos uno, y de ahí para arriba ya no crece más. */
+export const MAX_FAJO = 30
+export const billetesDe = (retiro: number) => (retiro > 0 ? Math.max(1, Math.min(MAX_FAJO, Math.round(retiro / 100))) : 0)
+/** Las monedas de los dos tarros. */
+export const MONEDAS = 120
+/** En la versión ligera van por puños: uno por cada cinco por ciento. */
+export const PUNOS = 20
+export const monedasDe = (parte: number) => Math.max(0, Math.min(MONEDAS, Math.round((MONEDAS * parte) / 100)))

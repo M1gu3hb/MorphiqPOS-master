@@ -1,0 +1,384 @@
+/* CAJAS (P05): la misma forma que «Abrir caja» (abrir-caja.css). Aquí, sólo lo que se suma. */
+.cj {
+  --cj-fila: 48px;
+  --cj-colores: 52px;
+}
+.cj-cabeza {
+  grid-area: 1 / 1;
+  padding-top: 32px;
+  z-index: 3;
+}
+.cj-cabeza h1 {
+  width: fit-content;
+  margin: 6px 0 18px;
+  border-radius: var(--radius-control);
+  outline-offset: 4px;
+  font-size: clamp(2rem, 4.2vw, 3.6rem);
+  font-weight: 300;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+}
+.cj .ac-antes {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cj .ac-cifra {
+  font-size: 8.25rem !important;
+}
+.cj .ac-palabra {
+  --cabe: 52rem;
+  --talla: 5.8rem;
+}
+.cj .ac-grande[data-larga] .ac-cifra {
+  font-size: 5.9rem !important;
+}
+/* En retiros la cifra queda a la altura de la mesa: más chica, para no pisarla. */
+@media (min-width: 1200px) and (min-height: 801px) {
+  .cj[data-parte='retiros'] .ac-cifra {
+    font-size: 7.25rem !important;
+  }
+}
+.cj .ac-pie {
+  margin-top: 16px;
+}
+.cj .ac-nota {
+  margin-top: 12px;
+  font-size: 0.9375rem;
+}
+.cj .ac-nota .ac-enlace {
+  margin-left: 4px;
+}
+/* Se toca más grande de lo que se ve. */
+.cj .ac-enlace {
+  position: relative;
+}
+.cj .ac-enlace::after {
+  content: '';
+  position: absolute;
+  inset: -12px -10px;
+}
+.cj-desliza {
+  width: 290px;
+}
+/* Sin signo adelante, la primera es la cifra; el de por ciento va chico y arriba, como el de pesos. */
+.cj[data-parte='corte'] .ac-cifra > [aria-hidden]:first-child {
+  padding-top: 0;
+  font-size: 1em;
+}
+.cj[data-parte='corte'] .ac-cifra > [aria-hidden]:last-child {
+  align-self: flex-start;
+  margin-left: 0.16em;
+  padding-top: 0.36em;
+  font-size: 0.34em;
+}
+.cj-abajo {
+  align-self: end;
+}
+/* El líquido de los selectores se sale de la tarjeta por abajo: que no alargue la página. */
+.cj-abajo:has(.cj-reglas) {
+  overflow: clip;
+  overflow-clip-margin: 14px;
+}
+/* La cifra no se mueve al elegir otra caja: sólo crece la lista, hacia arriba. */
+@media (min-width: 1024px) and (orientation: landscape) {
+  .cj[data-parte='abrir'] .ac-dice {
+    align-self: start;
+    margin-top: 32px;
+  }
+}
+
+/* ── No se pudo ── */
+@keyframes cj-tiembla {
+  20%,
+  60% {
+    translate: -4px;
+  }
+  40%,
+  80% {
+    translate: 4px;
+  }
+}
+/* La misma, con otro nombre: al alternarlas, cada intento vuelve a temblar. */
+@keyframes cj-tiembla-otra {
+  20%,
+  60% {
+    translate: -4px;
+  }
+  40%,
+  80% {
+    translate: 4px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-movimiento='calma']) .cj:not([data-ligera]) :is(.ac-grande[data-tiembla], .ac-nota[data-tiembla], .cj-nombre:is([aria-invalid='true'], [data-tiembla]), .cj-reglas > [data-tiembla] > :last-child) {
+    animation: cj-tiembla 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+  }
+  html:not([data-movimiento='calma']) .cj:not([data-ligera]) :is(.ac-nota[data-tiembla='1'], .cj-nombre[data-tiembla='1'], .cj-reglas > [data-tiembla='1'] > :last-child) {
+    animation-name: cj-tiembla-otra;
+  }
+}
+
+/* ── Las cajas ── */
+.cj-pies {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+.cj-pies > .a-boton {
+  min-width: 13.5rem;
+}
+.cj-mas {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 10px 0 14px;
+  border-radius: 16px;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.cj-tope {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding-left: 14px;
+  border-radius: var(--radius-control);
+  font-size: 1.0625rem;
+  color: var(--a-tinta-suave);
+}
+.cj-lista {
+  padding: 8px;
+  border-radius: 28px;
+}
+.cj-lista ul {
+  position: relative;
+}
+.cj-lista li {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  min-height: var(--cj-fila);
+  border-radius: 18px;
+}
+.cj-lista li[data-elegida] {
+  background: var(--a-cristal-fuerte);
+}
+/* Al llevar una, las demás se hacen a un lado. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-movimiento='calma']) .cj:not([data-ligera]) .cj-lista ul[data-ordenando] li:not([data-arrastra]) {
+    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+.cj-lista ul[data-ordenando] li[data-arrastra] {
+  z-index: 2;
+  background: var(--a-solido);
+  box-shadow: 0 1px 2px rgb(var(--a-sombra) / 0.16), 0 16px 30px -10px rgb(var(--a-sombra) / 0.42);
+}
+.cj-lista ul[data-ordenando] .cj-asa {
+  cursor: grabbing;
+}
+.cj-fila {
+  grid-column: 1 / 4;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--cj-fila);
+  padding: 0 6px 0 14px;
+  border-radius: 18px;
+  outline-offset: -2px;
+  text-align: left;
+}
+.cj-fila:last-child {
+  grid-column: 1 / -1;
+}
+.cj-todas .cj-fila {
+  padding-right: 50px;
+}
+.cj-fila strong,
+.cj-nombre {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+.cj-fila > span {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--a-tinta-suave);
+}
+.cj-tiras {
+  display: flex;
+  gap: 1.5px;
+  width: 30px;
+  height: 20px;
+  overflow: hidden;
+  border-radius: 5px;
+}
+.cj-tiras b {
+  flex: 1;
+}
+.cj-suya {
+  display: grid;
+  place-items: center;
+  height: var(--cj-fila);
+  padding: 0 6px 0 14px;
+}
+.cj-nombre {
+  width: 100%;
+  height: 44px;
+  padding: 0 6px;
+  border-radius: 12px;
+  outline: 0;
+  background: transparent;
+}
+.cj-nombre:focus {
+  box-shadow: inset 0 0 0 1.5px var(--a-anillo);
+}
+.cj-nombre[aria-invalid='true'] {
+  color: var(--a-mal-texto);
+  box-shadow: inset 0 0 0 1.5px var(--a-mal);
+}
+.cj-quitar,
+.cj-asa {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  outline-offset: -2px;
+  color: var(--a-tinta-suave);
+}
+.cj-quitar {
+  color: var(--a-tinta);
+}
+.cj-asa {
+  cursor: grab;
+  touch-action: none;
+}
+.cj-lista small {
+  grid-column: 1 / -1;
+  min-height: var(--cj-colores);
+  padding: 3px 14px 11px 56px;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  color: var(--a-mal-texto);
+  text-wrap: balance;
+}
+/* Con sus colores debajo no guarda su lugar. */
+.cj-lista small:has(+ .cj-colores) {
+  min-height: 0;
+}
+.cj-lista .cj-quitada {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  column-gap: 14px;
+  padding: 0 16px 0 56px;
+  font-size: 0.9375rem;
+  color: var(--a-tinta-suave);
+}
+.cj-quitada > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* El dinero que se quedó en su cajón: en su propio renglón, siempre completo. */
+.cj-quitada b {
+  grid-area: 2 / 1 / 2 / -1;
+  font-weight: 500;
+  color: var(--a-tinta);
+}
+.cj-quitada .ac-enlace {
+  grid-area: 1 / 2;
+  color: var(--a-tinta);
+}
+.cj-colores {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(44px, 1fr));
+  height: var(--cj-colores);
+  padding: 0 5px;
+}
+.cj-colores button {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  border-radius: 14px;
+  outline-offset: -2px;
+}
+.cj-colores button::before {
+  content: '';
+  /* Donde los de 44 llegan a la orilla, los colores se juntan un poco: se toca igual y se ven adentro. */
+  translate: calc((3.5 - var(--i)) * var(--cj-junta, 0px));
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: var(--caja);
+}
+.cj-colores button[aria-checked='true']::before {
+  box-shadow: 0 0 0 2.5px var(--a-solido), 0 0 0 4.5px var(--a-tinta);
+}
+
+/* ── Lo demás de retiros y del corte ── */
+.cj-reglas {
+  display: grid;
+  padding: 8px 12px 8px 22px;
+  border-radius: 28px;
+}
+.cj-reglas > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 62px;
+  font-size: 1rem;
+}
+.cj-reglas > div + div {
+  border-top: 1px solid var(--a-raya);
+}
+/* El motivo va bajo su nombre y cabe en el mismo renglón: nada se mueve. */
+.cj-reglas small {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  color: var(--a-mal-texto);
+  text-wrap: balance;
+}
+.cj-reglas .a-selector {
+  min-width: 10.5rem;
+}
+.cj-pct {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  cursor: text;
+  font-variant-numeric: tabular-nums;
+}
+.cj-pct:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--a-anillo);
+}
+.cj-pct:has([aria-invalid='true']) {
+  box-shadow: inset 0 0 0 1.5px var(--a-mal);
+}
+.cj-pct input::placeholder {
+  color: var(--a-tinta-suave);
+}
+.cj-pct input {
+  width: 3.2rem;
+  height: 100%;
+  outline: 0;
+  background: transparent;
+  text-align: right;
+}
+.cj .ac-teclado > .a-boton {
+  width: 100%;
+  margin-top: 12px;
+}

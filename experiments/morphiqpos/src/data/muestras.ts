@@ -1,9 +1,7 @@
 // Datos de ejemplo de las piezas de superficie y contenido de Componentes (barra de íconos, pila, carrusel,
-// avatares, servicios, recibo, sugerencias, panal y métricas). Todo es inventado, con pesos mexicanos e IVA incluido.
+// avatares, servicios, recibo, sugerencias, panal y métricas). Todo es inventado, en pesos mexicanos.
 
 import type { Categoria } from './menu'
-
-export const IVA = 0.16
 
 // ─── Meseros del turno ──────────────────────────────────────────────────────
 // Los cinco primeros son los de data/restaurante.ts; los demás son los que se pueden sumar con «+».
@@ -57,12 +55,6 @@ export const TICKET = {
     { cant: 1, nombre: 'Flan de la casa', total: 68 },
   ],
 } as const
-
-export function totalesTicket(t: { lineas: readonly { total: number }[] } = TICKET) {
-  const total = t.lineas.reduce((s, l) => s + l.total, 0)
-  const subtotal = Math.round((total / (1 + IVA)) * 100) / 100
-  return { subtotal, iva: Math.round((total - subtotal) * 100) / 100, total }
-}
 
 // ─── Sugerencias para una mesa ──────────────────────────────────────────────
 export const SUGERENCIAS = [

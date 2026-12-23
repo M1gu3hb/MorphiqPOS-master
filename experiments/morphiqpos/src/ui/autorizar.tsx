@@ -18,7 +18,12 @@ import { Hoja } from './hoja'
 
 /** Lo que se pide autorizar, por partes: qué, la cifra que mueve (negativa si baja la cuenta) y el motivo. */
 type Asunto = { que: string; detalle?: string; cifra?: number; motivo?: string }
-type Pedido = Asunto & { resolver: (p: Persona | null) => void }
+type Como = {
+  /** De quién es el PIN. Sin decirlo, de gerencia. */
+  de?: keyof typeof DE_QUIEN
+}
+type Pedido = Asunto & Como & { resolver: (p: Persona | null) => void }
+const DE_QUIEN = { gerencia: 'gerencia', administracion: 'administración' } as const
 
 let pedido: Pedido | null = null
 const oyentes = new Set<() => void>()
@@ -35,7 +40,7 @@ function poner(p: Pedido | null) {
  * Pide el PIN de gerencia para `que` («Descuento de 20 % · mesa 5»). Devuelve quién autorizó, o `null`.
  * `siempre`: la hoja sale aunque quien pide sea la dueña (la muestra de la vitrina).
  */
-export function pedirAutorizacion({ siempre, ...p }: Asunto & { siempre?: boolean }): Promise<Persona | null> {
+export function pedirAutorizacion({ siempre, ...p }: Asunto & Como & { siempre?: boolean }): Promise<Persona | null> {
   const yo = personaActual()
   if (yo?.rol === 'duena' && !siempre) return Promise.resolve(yo)
   pedido?.resolver(null)
@@ -151,8 +156,9 @@ export function Autorizacion() {
     )
   }
 
+  const de = DE_QUIEN[visto?.de ?? 'gerencia']
   return (
-    <Hoja abierta={!!p} alCerrar={() => cerrar(null)} titulo="Lo autoriza gerencia" nota={visto ? <LoQueSeAutoriza de={visto} /> : undefined} className="a-autoriza">
+    <Hoja abierta={!!p} alCerrar={() => cerrar(null)} titulo={`Lo autoriza ${de}`} nota={visto ? <LoQueSeAutoriza de={visto} /> : undefined} className="a-autoriza">
       <div data-estado={estado} className="a-autoriza-cuerpo grid justify-items-center">
         <div className="relative grid w-full justify-items-center">
           <div ref={cuentas} className="a-cuentas" role="img" aria-label={`${pin.length} de ${LARGO_PIN} dígitos escritos`}>
@@ -175,16 +181,16 @@ export function Autorizacion() {
         {/* La región es fija (así se lee lo que cambia); lo que se anima al cambiar es el texto de adentro. */}
         <p role="status" className={cx('a-etiqueta mt-2 min-h-[1.25rem] text-center', estado === 'tiembla' && 'text-[var(--a-mal-texto)]')}>
           <span key={estado === 'tiembla' ? 'no' : estado === 'si' ? 'si' : 'pide'} className="a-cambia block">
-            {estado === 'tiembla' ? 'Ese PIN no es de gerencia' : estado === 'si' ? <span className="sr-only">Autorizó {quien?.corto}</span> : 'Escribe el PIN de gerencia'}
+            {estado === 'tiembla' ? `Ese PIN no es de ${de}` : estado === 'si' ? <span className="sr-only">Autorizó {quien?.corto}</span> : `Escribe el PIN de ${de}`}
             {estado === 'si' && <span aria-hidden>{'\u00a0'}</span>}
           </span>
         </p>
         <div className="a-autoriza-placa a-hundido mt-4 w-full max-w-[19rem] rounded-tarjeta p-3">
-          <Teclado entero callado etiqueta="Teclado del PIN de gerencia" className="a-teclado-pin" deshabilitado={estado === 'si'} alPulsar={pulsar} />
+          <Teclado entero callado etiqueta={`Teclado del PIN de ${de}`} className="a-teclado-pin" deshabilitado={estado === 'si'} alPulsar={pulsar} />
         </div>
         {/* Con el motor no hay PIN de prueba que enseñar. */}
         {DE_PRUEBA && (
-          <button type="button" className="a-pista mt-4" onClick={() => teclear(DE_PRUEBA.pin)} aria-label={`Usar el PIN de prueba de gerencia, ${DE_PRUEBA.pin.split('').join(' ')}`}>
+          <button type="button" className="a-pista mt-4" onClick={() => teclear(DE_PRUEBA.pin)} aria-label={`Usar el PIN de prueba de ${de}, ${DE_PRUEBA.pin.split('').join(' ')}`}>
             <span className="a-pista-inicial" aria-hidden>
               <Ico icon={SquareLock02Icon} size={15} />
             </span>

@@ -14,21 +14,31 @@ const SRC = path.join(AQUI, '..', 'src')
 let dir, m, guardado
 before(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'papel-'))
-  const contents = `export * from '~/data/papel'; export * from '~/ui/papeles'; export { Hoja } from '~/ui/escpos'; export { textoDeTicket } from '~/site/compartir'`
+  const contents = `export * from '~/data/papel'; export * from '~/data/iva'; export * from '~/ui/papeles'; export { Hoja } from '~/ui/escpos'; export { textoDeTicket } from '~/site/compartir'`
   await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: path.join(dir, 'm.mjs'), alias: { '~': SRC }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, define: { 'process.env.NODE_ENV': '"test"' }, logLevel: 'error', plugins: [{ name: 'crudo', setup(b) { b.onResolve({ filter: /^raw:|\?raw$/ }, (a) => ({ path: a.path, namespace: 'crudo' })); b.onLoad({ filter: /.*/, namespace: 'crudo' }, () => ({ contents: 'export default ""' })) } }] })
   m = await import(pathToFileURL(path.join(dir, 'm.mjs')).href)
   guardado = JSON.parse(await readFile(path.join(AQUI, 'papel-de-siempre.json'), 'utf8'))
 })
 after(() => rm(dir, { recursive: true, force: true }))
-beforeEach(() => m.ponerAjustesPapel(m.DE_FABRICA))
+beforeEach(() => (m.ponerAjustesPapel(m.DE_FABRICA), m.ponerIva(m.SIN_IVA)))
 
-const LLENO = { folio: 'MP-4181', mesa: 7, mesero: 'Itzel', fecha: '22/12/2026 19:40', lineas: [{ cant: 12, nombre: 'Tacos al pastor con piña y cebolla morada', total: 936 }, { cant: 1, nombre: 'Agua de jamaica', total: 42 }], subtotal: 758.45, iva: 121.35, propina: 88, propinaPct: 0.1, total: 968, pago: { metodo: 'Tarjeta' }, cambio: 32, descuento: { nombre: 'cortesía', monto: 98 }, cliente: 'Renata' }
+const LLENO = { folio: 'MP-4181', mesa: 7, mesero: 'Itzel', fecha: '22/12/2026 19:40', lineas: [{ cant: 12, nombre: 'Tacos al pastor con piña y cebolla morada', total: 936 }, { cant: 1, nombre: 'Agua de jamaica', total: 42 }], subtotal: 758.45, iva: 121.35, ivaPuntos: 1600, propina: 88, propinaPct: 0.1, total: 968, pago: { metodo: 'Tarjeta' }, cambio: 32, descuento: { nombre: 'cortesía', monto: 98 }, cliente: 'Renata' }
 const CORTE = { caja: 'Caja 1', cajera: 'Miguel Solís', entrega: 'Maydana Herrera', fecha: '22/12/2026', desde: '13:00', hasta: '19:40', tickets: 41, contado: 6240, diferencia: -20, deposito: 5240, fondo: 1000, venta: 21860, folio: 'MP-C-0213' }
 const sinClave = (p) => p.map(({ clave, ...x }) => x)
 const bytes = (p, columnas) => Buffer.from(new m.Hoja(p, { columnas }).bytes()).toString('base64')
 const deHoy = () => ({ ticket: sinClave(m.partesDeTicket(LLENO)), copia: sinClave(m.partesDeTicket(LLENO, { copia: true })), muestra: sinClave(m.partesDeTicket(m.ticketDeMuestra())), corte: sinClave(m.partesDeCorte(CORTE)), b48: bytes(m.partesDeTicket(LLENO), 48), b32: bytes(m.partesDeTicket(LLENO), 32), corte48: bytes(m.partesDeCorte(CORTE), 48), texto: m.textoDeTicket(LLENO) })
 
-test('de fábrica, el papel sale igual que siempre', () => assert.deepEqual(deHoy(), guardado))
+test('con el IVA encendido, el papel sale igual que siempre', () => {
+  m.ponerIva({ puntosBase: 1600, incluido: true })
+  assert.deepEqual(deHoy(), guardado)
+  assert.ok(m.partesDeTicket({ ...LLENO, ivaPuntos: undefined }).some((p) => p.nombre === 'IVA'), 'sin saber de cuánto fue, sólo «IVA»')
+})
+
+test('de fábrica sale lo mismo, sin los dos renglones del IVA', () => {
+  const muestra = guardado.muestra.filter((p) => p.nombre !== 'Subtotal' && !p.nombre?.startsWith('IVA'))
+  assert.equal(guardado.muestra.length - muestra.length, 2)
+  assert.deepEqual(deHoy(), { ...guardado, muestra })
+})
 
 test('un renglón que se quita deja de salir en todas las versiones', () => {
   m.ponerAjustesPapel({ ...m.DE_FABRICA, fuera: { ...m.DE_FABRICA.fuera, ticket: ['atendio', 'qr', 'desglose'] } })

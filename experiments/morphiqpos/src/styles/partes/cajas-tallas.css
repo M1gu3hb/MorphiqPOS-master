@@ -1,0 +1,225 @@
+/* CAJAS (P05) EN CADA APARATO: la terminal, las tabletas y el teléfono. */
+
+/* La terminal del mostrador y la tablet acostada: lo mismo, más apretado. */
+@media (min-width: 1024px) and (orientation: landscape) and (max-width: 1279px), (min-width: 1024px) and (max-height: 800px) {
+  .cj {
+    --cj-fila: 44px;
+  }
+  .cj-cabeza {
+    padding-top: 12px;
+  }
+  .cj-cabeza h1 {
+    margin: 2px 0 12px;
+    font-size: 2.6rem;
+  }
+  .cj[data-parte='abrir'] .ac-dice {
+    margin-top: 10px;
+  }
+  .cj .ac-cifra {
+    font-size: 6.75rem !important;
+  }
+  .cj .ac-palabra {
+    --cabe: 44rem;
+    --talla: 6.75rem;
+  }
+  .cj .ac-pie {
+    margin-top: 12px;
+  }
+  .cj .ac-nota {
+    margin-top: 8px;
+  }
+  .cj .ac-grande[data-larga] .ac-cifra {
+    font-size: 4.9rem !important;
+  }
+  .cj-pies {
+    margin-top: 12px;
+  }
+  .cj-reglas > div {
+    min-height: 58px;
+  }
+}
+@media (min-width: 1024px) and (orientation: landscape) and (max-width: 1120px) {
+  .cj-pies > .a-boton {
+    min-width: 11rem;
+  }
+  .cj-reglas {
+    padding-left: 18px;
+  }
+  .cj-reglas .a-selector {
+    min-width: 9rem;
+  }
+  /* Ocho de 44 no caben con aire: se arriman a la orilla de la tarjeta. */
+  .cj-colores {
+    --cj-junta: 2.8px;
+    margin-inline: -9px;
+    padding: 0;
+  }
+}
+
+/* La tablet de pie: el mostrador arriba, la respuesta y las cajas lado a lado. */
+@media (min-width: 700px) and (max-width: 1023px), (min-width: 700px) and (orientation: portrait) {
+  .cj {
+    grid-template-rows: auto 505px auto;
+  }
+  .cj-cabeza {
+    grid-area: 1 / 1 / 2 / -1;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding-top: 10px;
+  }
+  .cj-cabeza > .cf-regreso {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .cj-cabeza h1 {
+    margin: 6px 0 0;
+    font-size: 2.9rem;
+  }
+  .cj-pies {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .cj-mas,
+  .cj-tope {
+    justify-content: center;
+  }
+  .cj-tope {
+    padding: 0;
+  }
+  .cj .ac-cifra {
+    font-size: 7.25rem !important;
+  }
+  .cj-abajo {
+    grid-area: 3 / 2;
+    align-self: start;
+  }
+}
+/* De pie, los ocho colores en un renglón. */
+@media (min-width: 800px) and (max-width: 1023px) {
+  .cj {
+    grid-template-columns: minmax(0, 1fr) 370px;
+  }
+}
+/* Aquí la página sigue debajo: la sombra de la tarjeta cabe entera. */
+@media (max-width: 1023px), (orientation: portrait) {
+  .cj-abajo:has(.cj-reglas) {
+    overflow-clip-margin: 60px;
+  }
+}
+
+/* El teléfono: el mostrador, la respuesta y debajo las cajas. */
+@media (max-width: 699px) {
+  .cj {
+    --cj-fila: 52px;
+  }
+  .cj-cabeza {
+    order: -2;
+    padding-top: 0;
+  }
+  .cj-cabeza h1 {
+    margin: 4px 0 12px;
+    font-size: 2.3rem;
+  }
+  .cj .ac-mostrador {
+    height: 262px;
+    margin-top: -22px;
+  }
+  .cj:has(.ac-frente) .ac-mostrador {
+    height: 232px;
+    margin-top: 0;
+    margin-bottom: 16px;
+  }
+  .cj .ac-cifra {
+    font-size: 5.5rem !important;
+  }
+  .cj .ac-palabra {
+    --talla: 5.5rem;
+  }
+  .cj .ac-grande[data-larga] .ac-cifra {
+    font-size: 4.4rem !important;
+  }
+  .cj .ac-pie > *,
+  .cj .ac-pie .a-segmentado {
+    max-width: 100%;
+  }
+  /* «Guardado» va a la derecha de la cifra: aparece y se va sin mover la lista. */
+  .cj .ac-dice {
+    position: relative;
+  }
+  .cj .ac-nota {
+    position: absolute;
+    top: 3.1rem;
+    right: 0;
+    display: grid;
+    justify-items: end;
+    gap: 4px;
+    max-width: 7.5rem;
+    margin: 0;
+    text-align: right;
+    text-wrap: balance;
+  }
+  /* Lo que no salió se lee completo, y junto a una cifra ancha no cabe: tiene su renglón y empuja lo de abajo. Con el teclado
+     fuera no hay abajo: se queda a la derecha. */
+  .cj:not([data-teclado]) :is(.ac-nota:has(b), .ac-grande[data-ancha] ~ .ac-nota) {
+    position: static;
+    display: block;
+    max-width: none;
+    margin-top: 14px;
+    text-align: left;
+  }
+  .cj-desliza {
+    width: 100%;
+  }
+  .cj-abajo {
+    align-self: stretch;
+    margin-top: 16px;
+  }
+  .cj-pies {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .cj-mas,
+  .cj-tope {
+    justify-content: center;
+  }
+  .cj-tope {
+    padding: 0;
+  }
+  .cj-colores {
+    --cj-junta: 1.6px;
+    margin-inline: -5px;
+    padding: 0;
+  }
+  .cj-reglas .a-selector {
+    min-width: 8.5rem;
+  }
+  .cj[data-teclado] .ac-teclado > .a-boton {
+    height: 52px;
+  }
+}
+/* Donde no caben ocho: los colores, en dos renglones de cuatro. */
+@media (max-width: 389px), (min-width: 700px) and (max-width: 799px) {
+  .cj {
+    --cj-colores: 96px;
+  }
+  .cj-colores {
+    --cj-junta: 0px;
+    grid-template-columns: repeat(4, 1fr);
+    margin-inline: 0;
+    padding: 0 8px;
+  }
+}
+@media (max-width: 359px) {
+  .cj .ac-cifra {
+    font-size: 4.75rem !important;
+  }
+  .cj .ac-palabra {
+    --talla: 4.4rem;
+  }
+  .cj .ac-grande[data-larga] .ac-cifra {
+    font-size: 3.8rem !important;
+  }
+}

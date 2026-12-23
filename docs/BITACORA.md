@@ -2,6 +2,30 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 23 de diciembre de 2026 · P05, «Cajas», construida, y el IVA apagado de fábrica
+
+**Cajas** (Configuración, Cajas)
+- **Con cuánto abren, puesto una vez.** Un monto para todas, o el suyo a cada una. Abrir caja lo trae puesto; si el último corte dejó otra cantidad, lo dice.
+- **Agregar, quitar, ordenar, color y nombre.** Hasta cuatro. Todo se deshace. Al quitar una que se quedó con dinero, dice cuánto. No deja quitar la última con mesas sin cobrar.
+- **Retiros y corte.** Hasta cuánto se saca sin PIN, quién paga a proveedores, quién cancela lo ya enviado a cocina y la comisión de la terminal.
+- Los retiros, el corte y el papel obedecen esas reglas. Dos ventanas abiertas ya no se borran los cambios entre sí.
+
+**El corte cuadra y se explica**
+- **«Debe haber» suma las propinas en efectivo,** que sí están en el cajón. En la demostración pasa de $11,414.50 a $12,822.00. La comisión se calcula sobre lo que pasó por la terminal, con propina: de $1,028.28 a $1,141.40.
+- **Lo contado se reparte** en propinas del equipo, fondo de mañana y banco, y siempre suma lo contado (decisiones 25 y 26).
+- **El papel trae los renglones** con los que se rehace la cuenta.
+- Una mesa dividida que se cobra en dos cajas se cancela por partes: cada una devuelve lo suyo. Era el faltante de la cuenta dividida.
+- Una mesa con todo de cortesía ya se puede cobrar, en $0.
+- Si algo cambia en la caja mientras se cierra, no cierra y lo dice. Un descuento conserva el tope con que se dio, y si se quita solo, el aviso lo dice y se puede deshacer.
+
+**El IVA** no sale en Orden, Cobrar, el ticket, la precuenta ni el corte (decisión 19). El total es el mismo.
+
+**Dos fallas que ya estaban publicadas, corregidas:** un descuento en dinero sobrevivía al quitar platillos y podía dejar la cuenta en cero; y «Caja y gerencia», en el engrane, la podía cambiar cualquiera.
+
+- Lo revisó, por separado, quien no lo construyó: el dinero (159 historias de varios días al azar, con dos cajas, 11,465 revisiones sin una diferencia) y las pantallas. Lo que encontraron está corregido.
+- Pruebas: 277 de la pantalla y 814 del motor; otras dos se saltan hasta que suba su parte del servidor. En el navegador, computadora, tableta acostada y teléfono, de día, de noche y en la ligera.
+- **Falta:** aparatos de verdad, lector de pantalla y otros navegadores. El motivo de reabrir un corte se guarda, pero todavía no sale en el papel. Todo vive en el aparato hasta encender el servidor.
+
 ## 22 de diciembre de 2026 · P06, «Mapa de mesas», construida, y la cuenta dividida que se cobraba doble
 
 **El mapa de mesas**

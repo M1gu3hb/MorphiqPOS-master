@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { momento, type MomentoId } from '~/momentos'
+import { tomarLugar, useLlegar, type LugarDelMapa } from '~/site/lugar'
 import * as m from '~/site/mapa'
 import type { Hecho, MapaVivo } from '~/site/mapa'
 import type { Mesa } from '~/data/acomodo'
@@ -18,6 +19,13 @@ export type Foco = { tipo: 'mesa'; n: number } | { tipo: 'seccion'; id: string }
 export type Escribe = { que: 'mesa' | 'piso' | 'seccion'; texto: string }
 /** `vez` cambia con cada intento: la que estorba vuelve a temblar. */
 export type NoSePudo = { porque: string; mesa?: number; vez: number }
+
+/** Lo que pide el buscador de la configuración: dónde queda el foco. En el teléfono no hay lista de secciones: se abre una. */
+export const LUGARES: Readonly<Record<LugarDelMapa, string>> = {
+  mesas: '.sl-charola .a-boton',
+  pisos: '.sl-piso-tel, .sl-pestanas > button',
+  secciones: '.sl-lista-boton, .sl-nombre',
+}
 
 const nombreDe = (n: number) => {
   const mesa = m.mapa().mesas.find((x) => x.n === n)
@@ -39,7 +47,12 @@ function dondeCambio(antes: MapaVivo, luego: MapaVivo) {
 export function useEditor(angosto: boolean) {
   const mapa = m.useMapa()
   const piso = usePiso(mapa.pestanas)
-  const [foco, setFoco] = useState<Foco | null>(null)
+  const [pedido] = useState(() => tomarLugar(LUGARES))
+  useLlegar(pedido ? LUGARES[pedido] : undefined)
+  const [foco, setFoco] = useState<Foco | null>(() => {
+    const primera = pedido === 'secciones' && angosto && piso ? m.deLaPestana(mapa, piso.id).secciones[0] : undefined
+    return primera ? { tipo: 'seccion', id: primera.id } : null
+  })
   const [escribe, setEscribe] = useState<Escribe>()
   const [no, setNo] = useState<NoSePudo>()
   const [dicho, setDicho] = useState('')

@@ -1,4 +1,7 @@
+import { iva } from '~/data/iva'
 import { PAPEL_TIENE, PAPELES_ID, RENGLONES, type PapelId, type RenglonPapel } from '~/data/papel'
+
+import type { Lugar } from './lugar'
 
 // EL BUSCADOR DE LA CONFIGURACIÓN: «quitar teléfono del ticket» encuentra ese interruptor sin entrar a ninguna sección.
 // Cada ajuste dice cómo se llama, en qué sección vive y con qué otras palabras lo pide la gente. Sólo va lo que existe.
@@ -14,6 +17,8 @@ export type Ajuste = {
   prende?: { papel: PapelId; renglon: RenglonPapel } | 'noche'
   /** El papel con el que abre «Ticket y folios». */
   papel?: PapelId
+  /** La parte de su pantalla en la que abre. */
+  lugar?: Lugar
   /** La sección del panel de personalización en la que abre. */
   panel?: string
 }
@@ -47,8 +52,18 @@ export const AJUSTES: readonly Ajuste[] = [
   { id: 'rfc', nombre: 'RFC del negocio', seccion: 'negocio', palabras: 'factura fiscal' },
   { id: 'meta', nombre: 'Meta del día', seccion: 'negocio', palabras: 'venta objetivo cuánto vender' },
   { id: 'cambio-dia', nombre: 'Hora en que cambia el día', seccion: 'negocio', palabras: 'madrugada medianoche corte cierre' },
-  { id: 'mesas', nombre: 'Añadir o quitar mesas', seccion: 'salon', palabras: 'nueva agregar silla personas forma tamaño mover acomodar' },
-  { id: 'pisos', nombre: 'Pisos y secciones', seccion: 'salon', palabras: 'terraza barra balcón planta área zona afuera salón' },
+  { id: 'mesas', nombre: 'Añadir o quitar mesas', seccion: 'salon', palabras: 'nueva otra borrar banco silla personas forma tamaño mover acomodar número nombre mesero atiende', lugar: 'mesas' },
+  { id: 'pisos', nombre: 'Pisos', seccion: 'salon', palabras: 'nuevo otro segundo planta alta baja nivel arriba abajo pestaña', lugar: 'pisos' },
+  { id: 'secciones', nombre: 'Secciones', seccion: 'salon', palabras: 'nueva otra terraza barra salón balcón patio jardín área zona adentro afuera abrir cerrar', lugar: 'secciones' },
+  { id: 'caja-monto', nombre: 'Monto para abrir la caja', seccion: 'cajas', palabras: 'fondo fijo inicial morralla feria cambio cuánto dinero efectivo empezar', lugar: 'monto' },
+  { id: 'caja-nueva', nombre: 'Añadir o quitar cajas', seccion: 'cajas', palabras: 'nueva otra segunda dos varias borrar eliminar cajón registradora', lugar: 'cajas' },
+  { id: 'caja-color', nombre: 'Nombre y color de cada caja', seccion: 'cajas', palabras: 'pintar llamar renombrar cajón', lugar: 'colores' },
+  { id: 'retiros', nombre: 'Retiros de caja con PIN', seccion: 'cajas', palabras: 'retirar dinero efectivo salida permiso autorizar clave límite desde cuánto', lugar: 'retiros' },
+  { id: 'proveedores', nombre: 'Quién le paga a proveedores', seccion: 'cajas', palabras: 'pagar gastos compras dinero efectivo gerencia', lugar: 'pagan' },
+  { id: 'cancelar', nombre: 'Quién cancela lo ya enviado', seccion: 'cajas', palabras: 'cancelación borrar platillo comanda cocina PIN permiso gerencia', lugar: 'cancela' },
+  { id: 'propina-cocina', nombre: 'Propina para cocina', seccion: 'cajas', palabras: 'repartir reparto parte porcentaje cocineros', lugar: 'cocina' },
+  { id: 'comision', nombre: 'Comisión de la terminal', seccion: 'cajas', palabras: 'tarjeta banco porcentaje por ciento cobra', lugar: 'comision' },
+  { id: 'corte-sale', nombre: 'Papel o PDF del corte', seccion: 'cajas', palabras: 'imprimir impreso hoja sale archivo', lugar: 'sale' },
   { id: 'folio', nombre: 'Siguiente folio', seccion: 'ticket', palabras: 'número consecutivo ticket', papel: 'ticket' },
   { id: 'folio-corte', nombre: 'Siguiente corte', seccion: 'ticket', palabras: 'número folio consecutivo caja', papel: 'corte' },
   { id: 'mensaje', nombre: 'Mensaje al final', seccion: 'ticket', palabras: 'gracias despedida frase texto', papel: 'ticket' },
@@ -82,6 +97,9 @@ const DE_MAS = new Set('a activar agregar al anadir apagar bajar como con cambia
 
 const coincide = (pedida: string, palabra: string) => palabra.startsWith(pedida) || (palabra.length > 3 && pedida.startsWith(palabra))
 
+/** «Subtotal e IVA» sólo está en los papeles si el negocio lo tiene encendido. */
+const esDelIva = ({ prende }: Ajuste) => typeof prende === 'object' && prende.renglon === 'desglose'
+
 const NOMBRE = 3
 const OTRAS = 1
 
@@ -95,7 +113,7 @@ export function buscarAjustes(pedido: string, secciones: readonly { id: string; 
   const nombres = new Map(secciones.map((s) => [s.id, s.nombre]))
   const puntos = ajustes.flatMap((ajuste) => {
     const seccion = nombres.get(ajuste.seccion)
-    if (seccion === undefined) return []
+    if (seccion === undefined || (esDelIva(ajuste) && !iva().puntosBase)) return []
     const suyas = enPalabras(ajuste.nombre)
     const otras = enPalabras(`${ajuste.palabras ?? ''} ${seccion}`)
     let suma = 0

@@ -3,6 +3,8 @@
 export const LIENZO = [1080, 1032] as const
 /** Las cantidades con que hay dinero dibujado. */
 export const FONDOS_DIBUJADOS: readonly number[] = [250, 500, 1000, 1500, 2000, 3000, 5000, 8000, 12000]
+/** Con cuántos billetes está dibujada la sombra del fajo. */
+export const FAJOS_DIBUJADOS: readonly number[] = [1, 5, 10, 20, 30]
 /** Cada pieza: dónde está en la hoja, su tamaño y dónde va en el lienzo. */
 export type Pieza = readonly [sx: number, sy: number, ancho: number, alto: number, x: number, y: number]
 export const PIEZAS: Readonly<Record<string, Pieza>> = {
@@ -48,6 +50,42 @@ export const PIEZAS: Readonly<Record<string, Pieza>> = {
   'p3-detalle': [1270, 1362, 266, 38, 608, 292],
   'p1-detalle': [1538, 1362, 258, 36, 609, 450],
   'p0-detalle': [0, 1452, 255, 36, 606, 526],
+}
+/** Lo de «Retiros y corte», en su propia hoja. */
+export const PIEZAS_DE_REGLAS: Readonly<Record<string, Pieza>> = {
+  'tarro-Cocina': [0, 0, 190, 316, 549, 295],
+  'tarro-Piso': [192, 0, 195, 313, 756, 276],
+  'sombra-fajo-30': [389, 0, 393, 219, 525, 496],
+  'sombra-fajo-20': [784, 0, 381, 197, 525, 518],
+  'sombra-tarros': [1167, 0, 503, 192, 495, 451],
+  'sombra-fajo-10': [0, 318, 381, 174, 525, 541],
+  'candado': [383, 318, 131, 168, 600, 480],
+  'sombra-fajo-5': [516, 318, 381, 162, 525, 553],
+  'sombra-fajo-1': [899, 318, 381, 152, 525, 563],
+  'candado-cajon': [1282, 318, 106, 130, 380, 614],
+  'monedas-8': [1390, 318, 121, 101, 811, 437],
+  'monedas-11': [1513, 318, 139, 101, 771, 409],
+  'monedas-6': [1654, 318, 160, 99, 768, 451],
+  'monedas-17': [1816, 318, 164, 98, 772, 360],
+  'monedas-9': [0, 494, 160, 97, 769, 430],
+  'monedas-10': [162, 494, 153, 94, 780, 420],
+  'monedas-7': [317, 494, 156, 93, 774, 456],
+  'monedas-5': [475, 494, 161, 92, 769, 464],
+  'monedas-16': [638, 494, 128, 92, 771, 378],
+  'monedas-13': [768, 494, 163, 90, 770, 403],
+  'monedas-1': [933, 494, 158, 89, 771, 493],
+  'monedas-3': [1093, 494, 135, 88, 789, 478],
+  'billete': [1230, 494, 255, 87, 583, 600],
+  'billete-arriba': [1487, 494, 255, 87, 583, 600],
+  'monedas-14': [1744, 494, 147, 87, 789, 395],
+  'monedas-19': [1893, 494, 145, 82, 793, 358],
+  'monedas-20': [0, 593, 164, 79, 772, 344],
+  'monedas-18': [166, 593, 156, 77, 775, 371],
+  'monedas-4': [324, 593, 160, 76, 770, 467],
+  'monedas-2': [486, 593, 157, 74, 767, 497],
+  'monedas-12': [645, 593, 162, 72, 772, 430],
+  'monedas-15': [809, 593, 159, 69, 775, 391],
+  'sombra-candado': [970, 593, 109, 66, 395, 627],
 }
 /** Dónde van las letras de cada caja en el lienzo: [x, y, ancho, alto]. */
 export type Recuadro = readonly [x: number, y: number, ancho: number, alto: number]

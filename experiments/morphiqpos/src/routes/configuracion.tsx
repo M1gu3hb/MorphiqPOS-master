@@ -7,6 +7,7 @@ import { useNegocio } from '~/site/negocio-vivo'
 import { pedirPapel, ponerRenglon, quitarRenglon, useAjustesPapel } from '~/site/papel-negocio'
 import { AJUSTES, buscarAjustes, type Ajuste } from '~/site/buscar-ajustes'
 import { SECCIONES, type Seccion } from '~/site/configuracion'
+import { pedirLugar } from '~/site/lugar'
 import { abrirPanel, usePanelAbierto } from '~/site/panel/estado'
 import { usePrefs, type PerfilSonido } from '~/site/prefs'
 import { precargar, rutaAnterior, useRumbo } from '~/site/router'
@@ -134,6 +135,7 @@ export default function Configuracion() {
       return a?.panel ? abrirPanel(a.panel) : s.abrir()
     }
     pedirPapel(a?.papel ?? null)
+    pedirLugar(a?.lugar ?? null)
     entro = s
     // Sin 3D o en Calma no hay a dónde acercarse: se entra de una vez.
     if (movimiento === 'calma' || version === 'ligera') return s.abrir()

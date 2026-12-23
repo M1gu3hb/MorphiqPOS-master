@@ -1,17 +1,20 @@
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
+import { cuadra } from '~/data/caja'
 import { inicialesDe, montosDe, otroDia, type CajaDelNegocio } from '~/data/cajas'
-import { mxn0 } from '~/data/restaurante'
+import { enDinero, mxn0 } from '~/data/restaurante'
 import type { Cajon, Escena } from '~/maqueta/cajones-pintado'
 import { momento } from '~/momentos'
-import { cajasDelNegocio } from '~/site/cajas'
+import { conCuantoAbre, useCajasDelNegocio } from '~/site/cajas'
 import { SIN_RED, useEnLinea } from '~/site/idavuelta'
 import { usePersona } from '~/site/persona'
+import { tomarCajasGuardadas } from '~/site/reglas-caja'
 import { navegar } from '~/site/router'
-import { abrirTurno, cajaDe, cajaQueCobra, reabrirTurno, traerCaja, usarCaja, useSesion, type OtraCaja, type Sesion } from '~/site/sesion'
+import { abrirTurno, cajaDe, cajaQueCobra, centavos, traerCaja, usarCaja, useSesion, type OtraCaja, type Sesion } from '~/site/sesion'
 import { pedirAutorizacion } from '~/ui/autorizar'
 import { cx, Ico, vars } from '~/ui/base'
+import { HojaReabrir } from '~/ui/caja'
 import { Boton, Segmentado } from '~/ui/controles'
 import { Teclado, teclear } from '~/ui/entradas'
 import { Mostrador } from '~/ui/mostrador'
@@ -30,6 +33,10 @@ type Dice = { antes: string; grande: ReactNode; letras?: string; despues?: reado
 
 const corto = (nombre: string) => nombre.split(' ')[0] ?? nombre
 const pesos = (n: number) => `$${n.toLocaleString('es-MX')}`
+/** Con cuánto abre una caja, en pesos: siempre lo fijo. */
+const loFijo = (id: string | null) => conCuantoAbre(id) / 100
+/** Las propinas que el último corte dejó en el cajón: no son parte del fondo. */
+const aparte = (n: number) => `Aparte hay ${enDinero(n)} del equipo, en propinas.`
 const NOMBRE_LARGO = 18
 const CIFRA_LARGA = 100_000
 /** El segundo golpe de un doble toque no cuenta para el botón que acaba de aparecer ahí mismo (ms). */
@@ -95,11 +102,18 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
   const s = useSesion()
   const persona = usePersona()
   const enLinea = useEnLinea()
-  const { cajas, monto } = cajasDelNegocio()
+  const { cajas } = useCajasDelNegocio()
+  // Se abre con lo que haya ahora, aunque se haya cambiado en otra ventana.
+  useEffect(tomarCajasGuardadas, [])
   const libre = cajas.find((c) => !cajaDe(s, c.id).turno)
-  const [elegida, setElegida] = useState(() => cajaQueCobra(s) ?? s.aqui ?? libre?.id ?? null)
+  const [tocada, setTocada] = useState(() => cajaQueCobra(s) ?? s.aqui ?? libre?.id ?? null)
+  /** La que se tocó, mientras exista. */
+  const elegida = cajas.some((c) => c.id === tocada) ? tocada : (cajaQueCobra(s) ?? s.aqui ?? libre?.id ?? null)
+  const [reabre, setReabre] = useState(false)
   const [recien, setRecien] = useState<{ id: string; de: string; deshacer: () => void } | null>(null)
-  const [escrito, setEscrito] = useState(() => String((elegida && cajaDe(s, elegida).fondoDejado) ?? monto))
+  /** `null`: nadie ha tocado la cantidad, y es lo fijo de esa caja. */
+  const [tecleado, setEscrito] = useState<string | null>(null)
+  const escrito = tecleado ?? String(loFijo(elegida))
   const [teclado, setTeclado] = useState(false)
   // La primera tecla empieza una cantidad nueva; las demás la siguen.
   const [empieza, setEmpieza] = useState(true)
@@ -140,11 +154,11 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
 
   const elegir = (id: string) => {
     const c = cajaDe(s, id)
-    setElegida(id)
+    setTocada(id)
     setRecien(null)
     setTeclado(false)
     setFallo(false)
-    setEscrito(String(c.fondoDejado ?? monto))
+    setEscrito(null)
     setEmpieza(true)
     // Una de este aparato, o una libre sin otra abierta, se pone debajo de la pantalla. Las demás sólo se enseñan.
     if (!c.donde && id !== s.aqui && (c.turno || !cobra)) usarCaja(id)
@@ -164,12 +178,8 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
     momento('error')
     return false
   }
-  /** Quien atiende mesas necesita a gerencia para dejar una caja abierta: nueva o la que se acaba de cerrar. */
+  /** Quien atiende mesas necesita a gerencia para abrir una caja. */
   const puede = persona?.rol === 'caja' || persona?.rol === 'duena'
-  const reabrir = async () => {
-    if (!caja || (!puede && !(await pedirAutorizacion({ que: `Reabrir ${caja.nombre}`, detalle: `El turno que cerró ${suya?.turnoPrevio?.quien}` })))) return
-    reabrirTurno()
-  }
   const abrir = async () => {
     if (!caja || mandando) return
     if (!puede && !(await pedirAutorizacion({ que: `Abrir ${caja.nombre}`, cifra: fondo, detalle: 'Fondo con el que empieza el turno' }))) return
@@ -189,7 +199,7 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
     momento('turnoAbierto', { desde: cifra.current ?? undefined })
   }
   const pulsar = (t: string) => {
-    setEscrito((e) => teclear(empieza && t !== 'borrar' ? '' : e, t))
+    setEscrito((e) => teclear(empieza && t !== 'borrar' ? '' : (e ?? escrito), t))
     setEmpieza(false)
     setFallo(false)
   }
@@ -238,9 +248,15 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
     const desde = turno && `${dia ? `Desde ${dia.corto}` : `Desde las ${turno.abrio}`}, en ${suya?.donde}.`
     switch (paso) {
       case 'elegir': {
-        const montos = montosDe(monto)
-        const falta = suya?.fondoDejado == null ? 0 : fondo - suya.fondoDejado
+        const fijo = loFijo(elegida)
+        const montos = montosDe(fijo)
+        const dejado = suya?.fondoDejado ?? null
+        const delEquipo = suya?.turnoPrevio?.alEquipo
+        const falta = dejado === null ? 0 : centavos(fondo - dejado)
+        /** Contra lo que dejó el último corte, si no es lo mismo. */
+        const dejo = dejado === null || cuadra(falta) ? '' : fondo === fijo ? `El último corte dejó ${enDinero(dejado)}.` : `${falta < 0 ? 'Faltan' : 'Sobran'} ${enDinero(Math.abs(falta))} contra lo que se dejó.`
         const previo = suya?.turnoPrevio
+        const seReabre = previo && !previo.dia && (cuadra(falta) || fondo === fijo)
         return {
           antes: `${nombre} abre con`,
           grande: <Tecleada texto={vistoDe(escrito)} apagada={!escrito} className="ac-cifra" />,
@@ -271,16 +287,17 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
           ),
           nota: sinRed ? (
             <b role="alert">No se abrió. No hay conexión.</b>
-          ) : falta !== 0 ? (
-            `${falta < 0 ? 'Faltan' : 'Sobran'} ${pesos(Math.abs(falta))} contra lo que se dejó.`
-          ) : previo && !previo.dia ? (
+          ) : seReabre ? (
             <>
-              El turno de {corto(previo.quien)} ya se cerró.{' '}
-              <button type="button" className="ac-enlace" onClick={reabrir}>
+              {delEquipo && `${aparte(delEquipo)} `}
+              {dejo && `${dejo} `}El turno de {corto(previo.quien)} ya se cerró.{' '}
+              <button type="button" className="ac-enlace" onClick={() => setReabre(true)}>
                 Reabrirlo
               </button>
             </>
-          ) : null,
+          ) : (
+            [delEquipo && aparte(delEquipo), dejo].filter(Boolean).join(' ') || null
+          ),
         }
       }
       case 'abierta':
@@ -419,6 +436,7 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
       ) : (
         cajas.length > 1 && <Lista s={s} cajas={cajas} elegida={elegida} aqui={aqui} alElegir={elegir} />
       )}
+      {elegida && <HojaReabrir abierta={reabre} alCerrar={() => setReabre(false)} caja={elegida} />}
     </div>
   )
 }

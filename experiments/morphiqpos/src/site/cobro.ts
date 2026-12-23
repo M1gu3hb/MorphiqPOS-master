@@ -2,7 +2,7 @@ import type { Metodo } from '~/data/caja'
 import { consumoPorPersona, repartirSegun } from '~/ui/cuenta/repartir'
 
 import { lugarDe } from './nombres'
-import { centavos, cobroAbierto, cuentaDe, folioNuevo, lineasDe, partesPagadas, registrarPago, sesion, type CobroAbierto, type Propina, type Sesion } from './sesion'
+import { centavos, cobroAbierto, cuentaDe, folioNuevo, lineasDe, partesPagadas, porcentajeDe, registrarPago, sesion, type CobroAbierto, type Propina, type Sesion } from './sesion'
 
 // Cuánto se le cobra ahora a una mesa. Se calcula cada vez de la cuenta como está y de lo que ya se pagó, que vive en la
 // sesión: por eso da lo mismo si se fueron a otra pantalla, si la mesa se mudó o si pidieron algo más.
@@ -10,7 +10,7 @@ import { centavos, cobroAbierto, cuentaDe, folioNuevo, lineasDe, partesPagadas, 
 /** Lo que se elige antes de cobrar: la propina y cómo se divide. */
 export type Ajuste = Omit<CobroAbierto, 'folio' | 'pagaron'>
 
-export const propinaDe = (p: Propina, cuenta: number) => centavos(p.modo === 'pct' ? (cuenta * p.valor) / 100 : p.valor)
+export const propinaDe = (p: Propina, cuenta: number) => (p.modo === 'pct' ? porcentajeDe(cuenta, p.valor) : centavos(p.valor))
 const suma = (xs: readonly number[]) => centavos(xs.reduce((t, x) => t + x, 0))
 
 /**

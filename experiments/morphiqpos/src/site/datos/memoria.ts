@@ -1,12 +1,16 @@
+import { noPuedeSalir, paraManana } from '~/data/caja'
 import { pendiente, piezasDeLineas, type Comanda, type FalloEnvio } from '~/data/cocina'
+import { iva } from '~/data/iva'
 import { conCuenta, mismoMapa, salonDe, seOcultaria, type Mapa, type No } from '~/data/mapa'
 import { platillo, valorDe, type Linea, type Opciones } from '~/data/menu'
 import { horaDelTurno, type EstadoMesa } from '~/data/restaurante'
 import { subyacente, type Mesa } from '~/data/salon'
 
-import type { CajaAlEmpezar } from '../prefs'
+import { cajasGuardadas, CLAVE_DE_CAJAS, seGuardaron, tomarCajas } from '../cajas'
+import { prefs, type CajaAlEmpezar } from '../prefs'
 import { cajasDeEjemplo } from './ejemplo'
-import { alCambiarSesion, brutoDe, cajaDe, cajaQueCobra, centavos, CLAVE_DEL_MAPA, cobroAbierto, conMapa, consumoDe, cuentaDe, estado, lineasDe, mapaGuardado, mesaConFolio, montoDescuento, nombreDeMesa, numeroDeCorte, poner, porSalir, recibeCuenta, rondaAbierta, type Cancelacion, type CobroAbierto, type Descuento, type OtraCaja, type Pago, type Reserva, type Sesion } from './estado'
+import { MOTOR } from './encendido'
+import { alCambiarSesion, brutoDe, cajaDe, cajaQueCobra, cambioElCajon, centavos, cifrasDelTurno, CLAVE_DEL_MAPA, cobroAbierto, conMapa, consumoDe, cuentaDe, estado, ivaDe, lineasDe, loDelCajon, mapaGuardado, mesaConFolio, montoDescuento, noAlcanzaParaCancelar, noAlcanzaParaDeshacer, nombreDeMesa, numeroDeCorte, partesPagadas, poner as ponerSesion, porCancelar, porCobrar, porDeshacer, porQueSeQuita, porSalir, propinaDelTurno, propinaEnElCajon, propinaPorEntregar, recibeCuenta, rondaAbierta, type Cancelacion, type CobroAbierto, type Descuento, type LoDelCajon, type Movimiento, type OtraCaja, type Pago, type Reserva, type Sesion, type Turno } from './estado'
 
 // LA SALIDA DE MEMORIA: lo que cada acción de las pantallas le hace al turno cuando no hay motor. Es la demostración de
 // siempre: al recargar vuelve al ejemplo. La otra salida, con los mismos nombres, es servidor.ts.
@@ -21,11 +25,27 @@ function loQuePasaba({ n: _, id: _id, nombre: _nombre, zona: _zona, forma: _form
   return suyo
 }
 
+/**
+ * Cambia el turno y, si con eso bajó una cuenta, revisa su descuento: el que ya no cabe se quita, como en el servidor
+ * (packages/app/src/venta/recalcular.ts). Lo dice ui/cuenta/descuento-avisa.ts.
+ */
+function poner(siguiente: Sesion) {
+  let s = siguiente
+  for (const [clave, d] of Object.entries(siguiente.descuentos)) {
+    const n = Number(clave)
+    if (estado.descuentos[n] !== d || brutoDe(siguiente, n) >= brutoDe(estado, n)) continue
+    const porque = porQueSeQuita(d, brutoDe(siguiente, n), d.tope ?? prefs().topeDescuento)
+    if (porque) s = conConsumo({ ...s, descuentos: sin(s.descuentos, [n]), rebajas: sinSuDescuento(s.rebajas, n), quitado: { mesa: n, descuento: d, porque } }, n)
+  }
+  ponerSesion(s)
+}
+
 const sin = <T,>(mapa: Readonly<Record<number, T>>, ns: readonly number[]) => Object.fromEntries(Object.entries(mapa).filter(([k]) => !ns.includes(Number(k)))) as Record<number, T>
 const sinComanda = (...ns: number[]) => ({
   comandas: { ...estado.comandas, ...Object.fromEntries(ns.map((n) => [n, []])) },
   previo: { ...estado.previo, ...Object.fromEntries(ns.map((n) => [n, 0])) },
   descuentos: sin(estado.descuentos, ns),
+  ...(estado.ivas && { ivas: sin(estado.ivas, ns) }),
   clienteDe: sin(estado.clienteDe, ns),
   ...(estado.cobros && { cobros: sin(estado.cobros, ns) }),
 })
@@ -41,7 +61,7 @@ const cambiarA = (n: number, a: EstadoMesa, extra?: Partial<Mesa>) => estado.mes
 
 /** Sienta gente en una mesa libre o reservada: queda «sentada», todavía sin pedir. */
 export function abrirMesa(n: number, comensales: number, mesero: number) {
-  poner({ ...estado, mesa: n, mesas: conMesa(n, { ...LIMPIA, estado: 'sentada', comensales, mesero, reserva: undefined }), ...sinComanda(n) })
+  poner({ ...estado, mesa: n, mesas: conMesa(n, { ...LIMPIA, estado: 'sentada', comensales, mesero, reserva: undefined }), ...sinComanda(n), ivas: { ...estado.ivas, [n]: iva() } })
 }
 
 /** Devuelve `false` si no se puede: con una parte ya cobrada, la cuenta se cierra cobrándola o cancelando ese ticket. */
@@ -317,22 +337,30 @@ export function registrarPago(pago: Omit<Pago, 'hora' | 'turno'>, queda?: Omit<C
 
 // ─── La caja ────────────────────────────────────────────────────────────────
 
-/** Abre la caja de este aparato: desde aquí se puede cobrar. El turno empieza limpio, con el fondo que se contó. */
+/** Abre la caja de este aparato: desde aquí se puede cobrar. El turno empieza limpio, con el fondo que se contó y, aparte, las propinas que dejó su último corte. */
 export function abrirTurno(fondo: number, quien: string) {
   const k = numeroDeCorte(estado)
-  poner({ ...estado, turno: { abrio: horaDelTurno(), quien, fondo, folio: `MP-C-${String(k).padStart(4, '0')}` }, turnoPrevio: null, movimientos: [] })
+  const deAntes = estado.turnoPrevio?.alEquipo
+  poner({ ...estado, turno: { abrio: horaDelTurno(), quien, fondo, folio: `MP-C-${String(k).padStart(4, '0')}`, ...(deAntes && { deAntes }) }, turnoPrevio: null, movimientos: [], propinaDeAntes: centavos((estado.propinaDeAntes ?? 0) + propinaDelTurno(estado)) })
 }
 
-/** El corte cerró el turno: la caja queda cerrada con el fondo que se dejó para mañana. */
-export function cerrarTurno(fondoDejado: number) {
-  if (!estado.turno) return
-  poner({ ...estado, turno: null, turnoPrevio: estado.turno, fondoDejado })
+/**
+ * El corte cerró el turno: la caja queda cerrada con el fondo que se dejó para mañana, que nunca es más de lo contado. Las
+ * propinas del equipo también se quedan, y se siguen debiendo. `false`: no hay turno, es la última abierta y quedan mesas sin cobrar,
+ * o el cajón ya no está como lo `visto` al contar.
+ */
+export function cerrarTurno(fondo: number, contado = fondo, visto?: LoDelCajon) {
+  if (!estado.turno || porCobrar(estado).length || (visto && cambioElCajon(visto, loDelCajon(estado)))) return false
+  const { alEquipo, seQueda } = paraManana(fondo, contado, propinaEnElCajon(estado))
+  poner({ ...estado, turno: null, turnoPrevio: { ...estado.turno, ...(alEquipo > 0 && { alEquipo }) }, fondoDejado: seQueda })
+  return true
 }
 
-/** Reabre el turno que se acababa de cerrar (para corregir el corte). */
-export function reabrirTurno() {
+/** Reabre el turno que se acababa de cerrar (para corregir el corte), con su porqué. */
+export function reabrirTurno(reabierto?: Turno['reabierto']) {
   if (estado.turno || !estado.turnoPrevio) return
-  poner({ ...estado, turno: estado.turnoPrevio, turnoPrevio: null })
+  const { alEquipo: _, ...suyo } = estado.turnoPrevio
+  poner({ ...estado, turno: { ...suyo, ...(reabierto && { reabierto }) }, turnoPrevio: null })
 }
 
 /** Pone otra caja en este aparato. La que estaba se queda como iba. */
@@ -341,6 +369,36 @@ export function usarCaja(id: string) {
   const { donde: _, ...suya } = cajaDe(estado, id)
   const { [id]: __, ...resto } = estado.otras
   poner({ ...estado, ...suya, aqui: id, otras: estado.aqui === null ? resto : { ...resto, [estado.aqui]: cajaDe(estado, estado.aqui) } })
+}
+
+/** Este aparato se queda sin caja hasta que tome una. La que tenía se queda como iba. */
+export function dejarCaja() {
+  const { aqui } = estado
+  if (aqui === null) return
+  poner({ ...estado, turno: null, turnoPrevio: null, fondoDejado: null, movimientos: [], aqui: null, otras: { ...estado.otras, [aqui]: cajaDe(estado, aqui) } })
+}
+
+/** Si la de este aparato se quitó, o no tenía, toma una que esté libre; si no hay, se queda sin caja. Lo que guardaba la quitada se queda con ella. */
+export function tomarLaQueQuede() {
+  const { cajas } = cajasGuardadas()
+  if (estado.turno || cajas.some((c) => c.id === estado.aqui)) return
+  const otra = cajas.find((c) => !cajaDe(estado, c.id).donde)
+  if (otra) usarCaja(otra.id)
+  else dejarCaja()
+}
+
+/** Las cajas que guardó otra ventana de este aparato. La que aquí está abierta se queda hasta su corte. */
+function tomarLasDeLaOtra() {
+  if (MOTOR) return
+  tomarCajas((id) => cajaDe(estado, id).turno !== null)
+  tomarLaQueQuede()
+}
+/** Vuelve a leer lo guardado, por si no llegó el aviso. Lo que este aparato no pudo guardar no se pierde: eso no se relee. */
+export const tomarCajasGuardadas = () => void (seGuardaron() && tomarLasDeLaOtra())
+// Se oye desde aquí, que siempre está cargado: quien está en Cobrar se entera de lo que se cambió en Cajas en otra ventana.
+if (typeof window !== 'undefined') {
+  // `null`: se borró todo lo de este sitio.
+  window.addEventListener('storage', (e) => (e.key === CLAVE_DE_CAJAS || e.key === null) && tomarLasDeLaOtra())
 }
 
 /**
@@ -355,33 +413,38 @@ export function traerCaja(id: string): (() => void) | null {
   return () => {
     if (estado.aqui !== id) return
     const suya = { ...cajaDe(estado, id), donde }
-    if (antes === null) return poner({ ...estado, turno: null, turnoPrevio: null, movimientos: [], aqui: null, otras: { ...estado.otras, [id]: suya } })
-    usarCaja(antes)
+    if (antes === null) dejarCaja()
+    else usarCaja(antes)
     poner({ ...estado, otras: { ...estado.otras, [id]: suya } })
   }
 }
 
 /** Para el panel: las cajas como al abrir la página. Devuelve cómo deshacerlo. */
 export function ponerCajaDeEjemplo(como: CajaAlEmpezar) {
-  const { turno, turnoPrevio, fondoDejado, movimientos, aqui, otras } = estado
-  poner({ ...estado, ...cajasDeEjemplo(como) })
-  return () => poner({ ...estado, turno, turnoPrevio, fondoDejado, movimientos, aqui, otras })
+  const { turno, turnoPrevio, fondoDejado, movimientos, aqui, otras, propinaDeAntes } = estado
+  poner({ ...estado, ...cajasDeEjemplo(como), propinaDeAntes: undefined })
+  return () => poner({ ...estado, turno, turnoPrevio, fondoDejado, movimientos, aqui, otras, propinaDeAntes })
 }
 
 let folioMov = 0
-/** Efectivo que entra (monto positivo) o sale (negativo) del cajón. Devuelve su id, para deshacerlo. */
-export function registrarMovimiento(concepto: string, monto: number, quien?: string) {
+/** Efectivo que entra (monto positivo) o sale (negativo) del cajón, y quién lo autorizó si pedía PIN. Devuelve su id, para deshacerlo, o `null` si no puede salir. */
+export function registrarMovimiento(concepto: string, monto: number, quien?: string, autorizo?: string) {
+  if (monto < 0 && noPuedeSalir(concepto, -monto, { hay: cifrasDelTurno(estado).debeHaber, debe: propinaPorEntregar(estado) })) return null
   const id = `m${++folioMov}`
-  poner({ ...estado, movimientos: [...estado.movimientos, { id, hora: horaDelTurno(), concepto, monto, quien }] })
+  poner({ ...estado, movimientos: [...estado.movimientos, { id, hora: horaDelTurno(), concepto, monto, quien, ...(autorizo && { autorizo }) }] })
   return id
 }
-/** Lo quita de la caja donde se anotó, aunque ya se esté en otra. `false` si su turno ya se cerró: ya salió en el corte. */
-export function quitarMovimiento(id: string) {
-  const sinEl = <C extends OtraCaja>(c: C): C => (c.turno && c.movimientos.some((m) => m.id === id) ? { ...c, movimientos: c.movimientos.filter((m) => m.id !== id) } : c)
-  const aqui = sinEl(estado)
-  const otras = Object.fromEntries(Object.entries(estado.otras).map(([k, c]) => [k, sinEl(c)]))
-  if (aqui === estado && Object.entries(otras).every(([k, c]) => c === estado.otras[k])) return false
-  poner({ ...aqui, otras })
+/**
+ * Lo deshace en la caja donde se anotó, aunque ya se esté en otra: anota el contrario, no lo borra. `false` si su turno ya se
+ * cerró (ya salió en el corte), si ya se había deshecho o si era una entrada que ya se gastó.
+ */
+export function deshacerMovimiento(id: string, quien?: string, autorizo?: string) {
+  const suyo = porDeshacer(estado, id)
+  if (!suyo || noAlcanzaParaDeshacer(estado, id)) return false
+  const { caja, m } = suyo
+  const contrario: Movimiento = { id: `m${++folioMov}`, hora: horaDelTurno(), concepto: `Se deshizo: ${m.concepto}`, monto: -m.monto, quien, ...(autorizo && { autorizo }), deshace: id }
+  const movimientos = [...cajaDe(estado, caja).movimientos, contrario]
+  poner(caja === estado.aqui ? { ...estado, movimientos } : { ...estado, otras: { ...estado.otras, [caja]: { ...cajaDe(estado, caja), movimientos } } })
   return true
 }
 
@@ -394,13 +457,15 @@ const nota = () => ({ id: `x${++folioNota}`, hora: horaDelTurno() })
 /** La cuenta cambió: lo que la mesa trae a la vista también. */
 const conConsumo = (s: Sesion, n: number): Sesion => ({ ...s, mesas: s.mesas.map((m) => (m.n === n ? { ...m, consumo: consumoDe(s, n) } : m)) })
 
-/** Pone (o quita, con `null`) el descuento de una cuenta. */
+const sinSuDescuento = (rebajas: Sesion['rebajas'], n: number) => rebajas.filter((r) => !(r.clase === 'descuento' && r.mesa === n))
+
+/** Pone (o quita, con `null`) el descuento de una cuenta. Se queda con el tope de hoy: cambiarlo después no toca los ya dados. */
 export function ponerDescuento(n: number, d: Descuento | null, quien = '') {
-  const descuentos = d ? { ...estado.descuentos, [n]: d } : sin(estado.descuentos, [n])
+  const descuentos = d ? { ...estado.descuentos, [n]: { ...d, tope: prefs().topeDescuento } } : sin(estado.descuentos, [n])
   const sig = { ...estado, descuentos }
   const monto = montoDescuento(d ?? undefined, brutoDe(estado, n))
   // En el reporte queda sólo el último descuento de la mesa: cambiarlo no deja dos.
-  const rebajas = estado.rebajas.filter((r) => !(r.clase === 'descuento' && r.mesa === n))
+  const rebajas = sinSuDescuento(estado.rebajas, n)
   if (d) rebajas.push({ ...nota(), clase: 'descuento', mesa: n, detalle: d.tipo === 'pct' ? `${d.valor}\u00a0% de la cuenta` : 'Monto fijo', monto, motivo: d.motivo, quien, autorizo: d.autorizo })
   poner(conConsumo({ ...sig, rebajas }, n))
 }
@@ -441,17 +506,28 @@ export function cancelarLinea(n: number, id: string, cantidad: number, datos: { 
 }
 
 /**
- * Cancela un ticket ya cobrado: deja de contar en la venta y en el cajón, y queda anotado. Si era de una cuenta a medio
- * cobrar, la mesa vuelve a deberla completa.
+ * Cancela lo que el turno abierto cobró de un ticket: deja de contar en su venta, su propina y su cajón, y queda anotado. Lo
+ * que se cobró en otro turno (de otra caja, o de ésta antes de su corte) sigue pagado: un corte ya hecho no cambia. Si a la
+ * cuenta le faltaban partes, la mesa vuelve a deber lo cancelado. `false`: no quedaba nada que cancelar, o el efectivo que se
+ * devuelve ya no está en el cajón.
  */
-export function cancelarTicket(folio: string, datos: { motivo: string; quien: string; autorizo: string }) {
-  const suyos = estado.pagos.filter((p) => p.folio === folio)
-  if (!suyos.length || suyos[0].cancelado) return
+export function cancelarTicket(folio: string, datos: { motivo: string; quien: string; autorizo: string }): boolean {
+  const suyos = porCancelar(estado, folio)
+  if (!suyos.length || noAlcanzaParaCancelar(estado, folio)) return false
+  const seVa = (p: Pago) => suyos.includes(p)
   const total = centavos(suyos.reduce((t, p) => t + p.total + p.propina, 0))
   const una: Cancelacion = { ...nota(), clase: 'ticket', mesa: suyos[0].mesa, detalle: `Ticket ${folio}`, monto: total, ...datos }
-  const sig = { ...estado, pagos: estado.pagos.map((p) => (p.folio === folio ? { ...p, cancelado: { motivo: datos.motivo, autorizo: datos.autorizo } } : p)), cancelaciones: [...estado.cancelaciones, una] }
+  const sig = { ...estado, pagos: estado.pagos.map((p) => (seVa(p) ? { ...p, cancelado: { motivo: datos.motivo, autorizo: datos.autorizo } } : p)), cancelaciones: [...estado.cancelaciones, una] }
   const mesa = mesaConFolio(estado, folio)
-  poner(mesa === undefined ? sig : conConsumo({ ...sig, cobros: sin(sig.cobros!, [mesa]) }, mesa))
+  const abierta = mesa === undefined ? undefined : cobroAbierto(estado, mesa)
+  if (mesa === undefined || !abierta) {
+    poner(sig)
+    return true
+  }
+  const pagadas = partesPagadas(estado, mesa)
+  const pagaron = abierta.pagaron.filter((_, i) => !seVa(pagadas[i]))
+  poner(conConsumo({ ...sig, cobros: pagaron.length ? { ...estado.cobros, [mesa]: { ...abierta, pagaron } } : sin(estado.cobros!, [mesa]) }, mesa))
+  return true
 }
 
 // ─── Mover y pasar ──────────────────────────────────────────────────────────
@@ -476,6 +552,7 @@ export function moverCuenta(de: number, a: number) {
     comandas: { ...lleva(estado.comandas), [de]: [] },
     previo: { ...lleva(estado.previo), [de]: 0 },
     descuentos: lleva(estado.descuentos),
+    ivas: { ...sin(estado.ivas ?? {}, [de]), [a]: ivaDe(estado, de) },
     clienteDe: lleva(estado.clienteDe),
     ...(estado.cobros && { cobros: lleva(estado.cobros) }),
     cocina: estado.cocina.map((c) => (c.mesa === de && pendiente(c) ? { ...c, mesa: a } : c)),
@@ -556,6 +633,23 @@ export function regresarLinea(n: number, linea: Linea, en: number) {
   const lineas = lineasDe(estado, n)
   if (!m || ['libre', 'reservada', 'limpiar', 'fuera'].includes(m.estado) || lineas.some((l) => l.id === linea.id)) return false
   poner({ ...estado, comandas: { ...estado.comandas, [n]: [...lineas.slice(0, en), linea, ...lineas.slice(en)] } })
+  return true
+}
+
+/** Regresa a una lista lo que se le quitó entre `antes` y `despues`, y le quita lo que ganó. Lo de más tarde se queda. */
+const comoAntes = <T,>(ahora: readonly T[], antes: readonly T[], despues: readonly T[]) => [...ahora.filter((x) => antes.includes(x) || !despues.includes(x)), ...antes.filter((x) => !despues.includes(x))]
+
+/**
+ * Deshacer lo que bajó una cuenta y le quitó su descuento: regresan los dos, con lo anotado en el reporte y en cocina.
+ * `false`: después de eso la cuenta ya cambió, y no se toca.
+ */
+export function regresarCuenta(n: number, antes: Sesion, despues: Sesion) {
+  if ((['comandas', 'descuentos', 'cobros'] as const).some((k) => estado[k]?.[n] !== despues[k]?.[n])) return false
+  const eran = new Map(antes.cocina.flatMap((c) => c.piezas).map((p) => [p.id, p]))
+  const cambiaron = new Set(despues.cocina.flatMap((c) => c.piezas).filter((p) => eran.has(p.id) && eran.get(p.id) !== p).map((p) => p.id))
+  const cocina = estado.cocina.map((c) => (c.piezas.some((p) => cambiaron.has(p.id)) ? { ...c, piezas: c.piezas.map((p) => (cambiaron.has(p.id) ? eran.get(p.id)! : p)) } : c))
+  const descuentos = { ...estado.descuentos, ...(antes.descuentos[n] && { [n]: antes.descuentos[n] }) }
+  poner(conConsumo({ ...estado, comandas: { ...estado.comandas, [n]: lineasDe(antes, n) }, descuentos, cocina, cancelaciones: comoAntes(estado.cancelaciones, antes.cancelaciones, despues.cancelaciones), rebajas: comoAntes(estado.rebajas, antes.rebajas, despues.rebajas) }, n))
   return true
 }
 

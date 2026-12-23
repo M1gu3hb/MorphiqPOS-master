@@ -1,4 +1,4 @@
-import { ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, Settings01Icon, Store01Icon, Table01Icon } from '@hugeicons/core-free-icons'
+import { CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, Settings01Icon, Store01Icon, Table01Icon } from '@hugeicons/core-free-icons'
 import type { ComponentType } from 'react'
 
 import type { Rol } from '~/data/personal'
@@ -157,6 +157,17 @@ export const RUTAS = {
     grupo: 'admin',
     roles: ['duena'],
     carga: () => import('~/routes/salon'),
+  },
+  // Se deja puesto una vez: cuáles cajas hay y con cuánto abren. Se entra desde Configuración.
+  cajas: {
+    titulo: 'Cajas',
+    corto: 'Cajas',
+    resumen: 'Cuáles hay, con cuánto abren y qué pide PIN.',
+    paleta: 'electrico',
+    icono: CashierIcon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => import('~/routes/cajas'),
   },
   componentes: {
     // («Piezas» se confundía con las «18 piezas» de la comanda, y «Componentes» no es palabra de restaurante.)

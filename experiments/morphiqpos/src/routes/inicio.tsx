@@ -1,7 +1,6 @@
 import { ArrowUpRight01Icon } from '@hugeicons/core-free-icons'
 import { Fragment, type PointerEvent, type ReactNode } from 'react'
 
-import { CIFRAS_EJEMPLO } from '~/data/caja'
 import { otroDia } from '~/data/cajas'
 import { enCocina } from '~/data/cocina'
 import { piezasDe } from '~/data/menu'
@@ -11,7 +10,7 @@ import { estadoVisual } from '~/data/salon'
 import { abrirPanel } from '~/site/panel/estado'
 import { asomar, BASE, Enlace } from '~/site/router'
 import { esRuta, RUTAS, type RutaId } from '~/site/routes'
-import { cajaDe, cajaQueCobra, cobradoCon, consumoDe, cuentaDe, lineasDe, nombreDeMesa, useSesion } from '~/site/sesion'
+import { cajaDe, cajaQueCobra, cifrasDelTurno, consumoDe, cuentaDe, lineasDe, nombreDeMesa, useSesion } from '~/site/sesion'
 import { cx, Ico } from '~/ui/base'
 import { Cifra, Matriz } from '~/ui/cifra'
 import { Boton } from '~/ui/controles'
@@ -81,12 +80,12 @@ export default function Inicio() {
   const lineas = lineasDe(s, s.mesa)
   const consumo = cuentaDe(s, s.mesa)
   const porEnviar = piezasDe(lineas.filter((l) => !l.enviada))
-  // Lo que debe haber en el cajón, como lo calcula el Corte: el fondo, lo que entró y salió, y el efectivo cobrado.
+  // Lo que debe haber en el cajón, lo mismo que dice el Corte.
   // Con varias, la que cobra en este aparato, aunque la última que se vio en Corte sea otra.
   const cobra = cajaQueCobra(s)
   const caja = cobra === null ? s : { ...s, ...cajaDe(s, cobra) }
   const turno = caja.turno
-  const enCajon = turno ? turno.fondo + caja.movimientos.reduce((t, m) => t + m.monto, 0) + (turno.ejemplo ? CIFRAS_EJEMPLO[turno.ejemplo].venta.efectivo : 0) + Math.round(cobradoCon(caja, 'efectivo') * 2) / 2 : 0
+  const enCajon = turno ? cifrasDelTurno(caja).debeHaber : 0
 
   // La frase del turno: sólo lo que hay. Las cifras pesan un poco más que las palabras.
   const frase: [number, string][] = [

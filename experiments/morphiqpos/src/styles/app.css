@@ -1820,6 +1820,8 @@ html:has(.a-dialogo[open]) {
 @import './partes/configuracion.css';
 @import './partes/el-negocio.css';
 @import './partes/abrir-caja.css';
+@import './partes/cajas.css';
+@import './partes/cajas-tallas.css';
 @import './partes/idavuelta.css';
 @import './partes/guia.css';
 @import './partes/gerencia.css';

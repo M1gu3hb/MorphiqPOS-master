@@ -231,6 +231,8 @@ const porciento = new Intl.NumberFormat('es-MX', { style: 'percent', maximumFrac
 export const mxn = (n: number) => pesos.format(n)
 /** «$47,387» */
 export const mxn0 = (n: number) => pesosCerrados.format(n)
+/** «$300», y con centavos sólo si los hay: «$300.50» */
+export const enDinero = (n: number) => (Number.isInteger(n) ? mxn0(n) : mxn(n))
 /** «47,386» */
 export const miles = (n: number) => entero.format(n)
 /** «12.4 %» a partir de 0.124 */

@@ -16,6 +16,12 @@ export const DE_FRENTE: Vista = { centro: [0.7, 1.25, 0.55], desde: [0, 17.6, 30
 
 export const AQUI = { x: -1.55, y: 0, z: 0.35, k: 1.22, giro: 0 } as const
 export const PILA = { x: 2.75, z: -1.55, k: 0.94 } as const
+/** En «Retiros», el fajo de billetes con su candado; en «Corte», los dos tarros de la propina. */
+export const FAJO = { x: 2.5, y: 0, z: 1.05, k: 1 } as const
+export const TARROS = { Cocina: { x: 1.78, y: 0, z: -0.5, k: 1 }, Piso: { x: 4.02, y: 0, z: -0.95, k: 1 } } as const
+/** Lo que sube el fajo con cada billete, y lo que se corre cada uno: así se ve que son varios. */
+export const GRUESO = 0.062
+export const corrido = (j: number) => ({ x: ((j * 7) % 5) * 0.014 - 0.03, z: ((j * 3) % 4) * 0.012 })
 /** Lo que se asoma el cajón de la que se quedó abierta: su papel no lo deja cerrar. */
 const A_MEDIAS = 0.3
 export type Pose = { x: number; y: number; z: number; k: number; giro: number; sale: number }

@@ -4,7 +4,8 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, 
 import { GlassLayer } from '@/components/liquid-glass/glass-layer'
 
 import { faseDeComanda, type Comanda as ComandaCocina } from '~/data/cocina'
-import { CATEGORIAS, importeDe, IVA, MARCAS, opcionesDe, piezasDe, platillo as platilloDe, resumenDe, sinIva, totalDe, type Categoria, type Linea, type Opciones, type Platillo } from '~/data/menu'
+import { desgloseDe, nombreDelIva } from '~/data/iva'
+import { CATEGORIAS, importeDe, MARCAS, opcionesDe, piezasDe, platillo as platilloDe, resumenDe, totalDe, type Categoria, type Linea, type Opciones, type Platillo } from '~/data/menu'
 import { enServicio, esperaCobro, MESEROS, mxn, mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { estadoVisual, type Mesa } from '~/data/salon'
@@ -12,13 +13,14 @@ import { enCarta, useCarta } from '~/site/carta'
 import { useNav } from '~/site/nav'
 import { seMueve, useEfectivo, usePrefs } from '~/site/prefs'
 import { LaMesa, mesaEnFrase } from '~/site/nombres'
-import { agregar, cambiarCantidad, cuentaDe, elegirMesa, enviarACocina, lineasDe, nombreDeMesa, pedirCuenta, porSalir, regresarLinea, reintentarEnvio, restaurarMesa, rondaAbierta, rondasDe, sesion, useSesion } from '~/site/sesion'
+import { agregar, cambiarCantidad, cuentaDe, elegirMesa, enviarACocina, ivaDe, lineasDe, nombreDeMesa, pedirCuenta, porSalir, regresarLinea, reintentarEnvio, restaurarMesa, rondaAbierta, rondasDe, sesion, useSesion } from '~/site/sesion'
 import { avisar } from '~/ui/aviso'
 import { cx, Ico, useMedia, vars } from '~/ui/base'
 import { Cifra } from '~/ui/cifra'
 import { Grupos, useEleccion, type Eleccion } from '~/ui/comanda/eleccion'
 import { HojaLinea } from '~/ui/comanda/hoja-linea'
 import { Boton, BotonEnlace, BotonLiquido } from '~/ui/controles'
+import { conElDescuento } from '~/ui/cuenta/descuento-avisa'
 import { Estado } from '~/ui/estado'
 import { Contador } from '~/ui/entradas'
 import { useConstruye } from '~/ui/construir'
@@ -289,7 +291,7 @@ function quitarLinea(mesa: number, l: Linea) {
   cambiarCantidad(mesa, l.id, 0)
   const lleva = resumenDe(l)
   if (!lleva) return
-  avisar({ titulo: `Se quitó ${platilloDe(l.platillo).nombre}`, detalle: lleva, accion: { texto: 'Deshacer', alHacer: () => void regresarLinea(mesa, l, en) } })
+  avisar(conElDescuento({ titulo: `Se quitó ${platilloDe(l.platillo).nombre}`, detalle: lleva, accion: { texto: 'Deshacer', alHacer: () => void regresarLinea(mesa, l, en) } }))
 }
 
 /** Lo que «va después» no sale con el botón (si sólo queda eso, sale todo): la píldora y el botón restan lo mismo. */
@@ -585,6 +587,7 @@ function Comanda({ mesa, cifras, enMenu, espera, alEnviar }: { mesa: Mesa; cifra
                 </>
               ),
             }
+  const partido = desgloseDe(cifras.total, ivaDe(s, mesa.n))
   const vestido = {
     icono: boton.icono,
     cargando: boton.cargando,
@@ -678,14 +681,18 @@ function Comanda({ mesa, cifras, enMenu, espera, alEnviar }: { mesa: Mesa; cifra
       </div>
 
       <dl className="a-comanda-pie mt-4 grid gap-1.5 border-t border-raya pt-4 text-[0.8125rem]">
-        <div className="flex items-baseline justify-between gap-3">
-          <dt className="text-suave">Subtotal</dt>
-          <dd className="tabular-nums">{mxn(sinIva(cifras.total))}</dd>
-        </div>
-        <div className="flex items-baseline justify-between gap-3">
-          <dt className="text-suave">IVA {IVA * 100}&nbsp;%</dt>
-          <dd className="tabular-nums">{mxn(cifras.total - sinIva(cifras.total))}</dd>
-        </div>
+        {partido && (
+          <>
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-suave">Subtotal</dt>
+              <dd className="tabular-nums">{mxn(partido.subtotal)}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-suave">{nombreDelIva(partido.ivaPuntos)}</dt>
+              <dd className="tabular-nums">{mxn(partido.iva)}</dd>
+            </div>
+          </>
+        )}
         <div className="mt-1 flex items-end justify-between gap-3">
           <dt className="pb-1 text-[0.9375rem] font-medium">Total</dt>
           <dd>

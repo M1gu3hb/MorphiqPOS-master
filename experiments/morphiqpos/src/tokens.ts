@@ -95,6 +95,8 @@ export const imagenMaquetaEnBlanco = (paleta: PaletaId | null, tema: Tema) => `/
 
 /** Las piezas del mostrador de «Abrir caja»: en la versión ligera se arma con ellas (ui/mostrador-de-frente.tsx). */
 export const imagenCajas = (tema: Tema) => `/morphiqpos/assets/cajas/${tema === 'dark' ? 'noche' : 'dia'}.webp`
+/** Lo que se le suma en «Retiros y corte»: el candado y los tarros. */
+export const imagenReglas = (tema: Tema) => `/morphiqpos/assets/cajas/reglas-${tema === 'dark' ? 'noche' : 'dia'}.webp`
 
 // ─── Tema: tinta, cristal y estados ─────────────────────────────────────────
 

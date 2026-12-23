@@ -1,7 +1,8 @@
 import { CABEZA_PROPIA, mesaDelPapel, type PapelId, type RenglonPapel } from '~/data/papel'
 import { conMarca, logoDiceNombre, partesDeDomicilio } from '~/data/negocio'
 import { mxn, NEGOCIO } from '~/data/restaurante'
-import { totalesTicket, TICKET } from '~/data/muestras'
+import { desgloseDe, iva, nombreDelIva } from '~/data/iva'
+import { TICKET } from '~/data/muestras'
 import { negocio } from '~/site/negocio-vivo'
 import { ajustesPapel } from '~/site/papel-negocio'
 
@@ -64,8 +65,10 @@ export type DatosTicket = Readonly<{
   /** «21/12/2026 14:08» (`fechaDePapel`). */
   fecha: string
   lineas: readonly LineaTicket[]
-  subtotal: number
-  iva: number
+  /** Con el IVA encendido (data/iva.ts), cómo se parte el consumo. El ticket se queda con el que tenía al cobrarse. */
+  subtotal?: number
+  iva?: number
+  ivaPuntos?: number
   propina: number
   /** 0–1. */
   propinaPct: number
@@ -148,7 +151,10 @@ function cuenta(t: DatosTicket): Parte[] {
   for (const l of t.lineas) p.push({ tipo: 'platillo', cant: l.cant, nombre: l.nombre, importe: monto(l.total) })
   p.push({ tipo: 'guiones' })
   if (t.descuento) p.push({ tipo: 'suma', nombre: `Descuento ${t.descuento.nombre}`, valor: `−${monto(t.descuento.monto)}` })
-  p.push({ tipo: 'suma', nombre: 'Subtotal', valor: monto(t.subtotal), clave: 'desglose' }, { tipo: 'suma', nombre: 'IVA 16\u00a0%', valor: monto(t.iva), clave: 'desglose' })
+  if (t.subtotal !== undefined && t.iva !== undefined)
+    p.push({ tipo: 'suma', nombre: 'Subtotal', valor: monto(t.subtotal), clave: 'desglose' }, { tipo: 'suma', nombre: nombreDelIva(t.ivaPuntos), valor: monto(t.iva), clave: 'desglose' })
+  // Entre un descuento y una propina, de cuánto sale la propina.
+  else if (t.descuento && t.propina > 0) p.push({ tipo: 'suma', nombre: 'Subtotal', valor: monto(t.total - t.propina) })
   if (t.propina > 0) p.push({ tipo: 'suma', nombre: `Propina ${Math.round(t.propinaPct * 100)}\u00a0%`, valor: monto(t.propina) })
   p.push({ tipo: 'total', nombre: 'Total', valor: mxn(t.total) })
   return p
@@ -187,8 +193,8 @@ export function partesDeComanda(c: DatosComanda, { todo }: Opciones = {}): Parte
 
 /** El ticket de muestra: el de la galería, el del panel y el que se comparte de prueba. */
 export function ticketDeMuestra(lineas: DatosTicket['lineas'] = TICKET.lineas): DatosTicket {
-  const x = totalesTicket({ lineas })
-  return { folio: TICKET.folio, mesa: TICKET.mesa, fecha: TICKET.fecha, lineas, subtotal: x.subtotal, iva: x.iva, propina: 0, propinaPct: 0, total: x.total }
+  const total = lineas.reduce((s, l) => s + l.total, 0)
+  return { folio: TICKET.folio, mesa: TICKET.mesa, fecha: TICKET.fecha, lineas, ...desgloseDe(total, iva()), propina: 0, propinaPct: 0, total }
 }
 
 /**
@@ -216,8 +222,12 @@ export type DatosCorte = Readonly<{
   hasta: string
   tickets: number
   contado: number
+  /** De dónde sale lo que debe haber: sus renglones suman eso, y lo contado menos eso es la diferencia. */
+  cajon?: Readonly<{ fondo: number; /** Las propinas del equipo que ya estaban al abrir. */ deAntes?: number; ventas: number; propinas: number; movimientos: readonly Readonly<{ concepto: string; monto: number }>[]; debeHaber: number }>
   /** Con signo: falta o sobra. */
   diferencia: number
+  /** De lo contado, las propinas del equipo: se quedan en el cajón hasta que se le entreguen. */
+  alEquipo?: number
   deposito: number
   fondo: number
   venta: number
@@ -228,6 +238,8 @@ export type DatosCorte = Readonly<{
 const enQueLocal = (): Parte[] => (partesDeDomicilio(negocio().domicilio).zona ? [{ tipo: 'centro', texto: NEGOCIO.sucursal, clave: 'sucursal' }] : [])
 
 export function partesDeCorte(c: DatosCorte, { todo }: Opciones = {}): Parte[] {
+  const suma = (nombre: string, n: number): Parte => ({ tipo: 'suma', nombre, valor: `${n < 0 ? '−' : ''}${monto(Math.abs(n))}` })
+  const { cajon } = c
   const p: Parte[] = [
     ...deQuien(negocio().propio, ajustesPapel().fuera.corte.includes('logo')),
     ...enQueLocal(),
@@ -236,10 +248,22 @@ export function partesDeCorte(c: DatosCorte, { todo }: Opciones = {}): Parte[] {
     { tipo: 'centro', texto: `Turno de ${c.desde} a ${c.hasta}` },
     { tipo: 'centro', texto: `${c.cajera} · ${c.tickets} ${c.tickets === 1 ? 'ticket' : 'tickets'}` },
     { tipo: 'guiones' },
-    { tipo: 'suma', nombre: 'Efectivo contado', valor: monto(c.contado) },
+    // En este orden se rehace la cuenta con un lápiz.
+    ...(cajon
+      ? [
+          suma('Fondo inicial', cajon.fondo),
+          ...(cajon.deAntes ? [suma('Propinas de antes', cajon.deAntes)] : []),
+          suma('Ventas en efectivo', cajon.ventas),
+          ...(cajon.propinas ? [suma('Propinas en efectivo', cajon.propinas)] : []),
+          ...cajon.movimientos.map((m) => suma(m.concepto, m.monto)),
+          suma('Debe haber', cajon.debeHaber),
+        ]
+      : []),
+    suma('Efectivo contado', c.contado),
     { tipo: 'suma', nombre: 'Diferencia', valor: c.diferencia === 0 ? 'Cuadra' : `${c.diferencia > 0 ? '+' : '−'}${monto(Math.abs(c.diferencia))}` },
-    { tipo: 'suma', nombre: 'Al banco', valor: monto(c.deposito) },
-    { tipo: 'suma', nombre: 'Fondo de mañana', valor: monto(c.fondo) },
+    ...(c.alEquipo ? [suma('Del equipo, en propinas', c.alEquipo)] : []),
+    suma('Al banco', c.deposito),
+    suma('Fondo de mañana', c.fondo),
     { tipo: 'total', nombre: 'Venta', valor: mxn(c.venta) },
     { tipo: 'guiones' },
     { tipo: 'centro', texto: `Entrega ${c.entrega}`, clave: 'entrega' },

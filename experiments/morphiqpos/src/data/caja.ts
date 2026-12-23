@@ -1,4 +1,4 @@
-import { DIAS } from './restaurante'
+import { DIAS, mxn } from './restaurante'
 
 // La caja de ejemplo de MorphiqPOS a la hora del corte. Todo cuadra: los tres métodos suman la venta del día y el
 // efectivo esperado sale de los movimientos.
@@ -13,16 +13,18 @@ export const METODOS: Record<Metodo, { nombre: string }> = {
 
 /** Lo vendido hoy por método (suma DIAS.hoy.venta). */
 export const VENTA_POR_METODO: Record<Metodo, number> = { tarjeta: 29379.5, efectivo: 12794.5, transferencia: 5212.5 }
+/** Las propinas de hoy por método (suman DIAS.hoy.propinas). */
+const PROPINAS_POR_METODO: Record<Metodo, number> = { tarjeta: 3232, efectivo: 1407.5, transferencia: 573 }
 
 export const TURNO = { cajera: 'Miguel Solís', abrio: '13:00', folio: 'MP-C-0213' } as const
 
 /** Lo que ya llevaba vendido un turno del ejemplo al abrir la página. */
-export type CifrasDelTurno = { venta: Record<Metodo, number>; tickets: number; propinas: number }
-export const SIN_CIFRAS: CifrasDelTurno = { venta: { tarjeta: 0, efectivo: 0, transferencia: 0 }, tickets: 0, propinas: 0 }
+export type CifrasDelTurno = { venta: Record<Metodo, number>; propinas: Record<Metodo, number>; tickets: number }
+export const SIN_CIFRAS: CifrasDelTurno = { venta: { tarjeta: 0, efectivo: 0, transferencia: 0 }, propinas: { tarjeta: 0, efectivo: 0, transferencia: 0 }, tickets: 0 }
 export const CIFRAS_EJEMPLO: Record<'hoy' | 'ayer', CifrasDelTurno> = {
-  hoy: { venta: VENTA_POR_METODO, tickets: DIAS.hoy.tickets, propinas: DIAS.hoy.propinas },
-  /** Suma DIAS.ayer.venta. */
-  ayer: { venta: { tarjeta: 38526.5, efectivo: 16778.5, transferencia: 6835 }, tickets: DIAS.ayer.tickets, propinas: DIAS.ayer.propinas },
+  hoy: { venta: VENTA_POR_METODO, propinas: PROPINAS_POR_METODO, tickets: DIAS.hoy.tickets },
+  /** Suman DIAS.ayer.venta y DIAS.ayer.propinas. */
+  ayer: { venta: { tarjeta: 38526.5, efectivo: 16778.5, transferencia: 6835 }, propinas: { tarjeta: 4160.9, efectivo: 1812, transferencia: 738.2 }, tickets: DIAS.ayer.tickets },
 }
 
 /** Quién tiene las demás cajas en el ejemplo, desde qué hora y en qué aparato. */
@@ -33,6 +35,9 @@ export const OTROS_TURNOS = [
   { quien: 'Paola Méndez', abrio: '13:45', donde: 'Tablet 2', folio: 'MP-C-0209' },
 ] as const
 
+/** Lo que cobra el banco por la terminal del ejemplo: 3.5 %. Un negocio de verdad escribe la suya. */
+export const COMISION_EJEMPLO = 350
+
 /** Lo que entró y salió del cajón además de las ventas. */
 export const MOVIMIENTOS_CAJA: readonly { hora: string; concepto: string; monto: number }[] = [
   { hora: '13:00', concepto: 'Fondo inicial', monto: 2000 },
@@ -41,8 +46,8 @@ export const MOVIMIENTOS_CAJA: readonly { hora: string; concepto: string; monto:
 ]
 
 /**
- * Los últimos tickets del turno de ejemplo. Su venta ya va dentro de VENTA_POR_METODO: se enlistan para verlos y, si
- * hace falta, cancelarlos (entonces sí se restan).
+ * Los últimos tickets del turno de ejemplo. Su venta y su propina ya van dentro de las de hoy: se enlistan para verlos y,
+ * si hace falta, cancelarlos (entonces sí se restan).
  */
 export const TICKETS_EJEMPLO: readonly { folio: string; hora: string; mesa: number; metodo: Metodo; total: number; propina: number }[] = [
   { folio: 'MP-4176', hora: '18:52', mesa: 9, metodo: 'tarjeta', total: 1284.5, propina: 128.5 },
@@ -59,9 +64,16 @@ export const TICKETS_EJEMPLO: readonly { folio: string; hora: string; mesa: numb
 export const MOTIVOS_DESCUENTO = ['Cumpleaños', 'Cliente frecuente', 'Promoción del día', 'Tardó la comida', 'Personal'] as const
 export const MOTIVOS_CORTESIA = ['Cortesía de la casa', 'Cumpleaños', 'Compensar un error', 'Invitado de la casa'] as const
 export const MOTIVOS_CANCELAR = ['Cambió de opinión', 'Error al capturar', 'Tardó demasiado', 'Salió mal de cocina'] as const
+export const MOTIVOS_REABRIR = ['Conté mal', 'Faltó un movimiento', 'Un cobro quedó mal', 'Se cerró antes de tiempo'] as const
 export const MOTIVOS_TICKET = ['Mesa equivocada', 'Otro método de pago', 'Cobro duplicado', 'Reclamo del cliente'] as const
-export const CONCEPTOS_SALIDA = ['Pago a proveedor', 'Retiro a la caja fuerte', 'Compra de emergencia', 'Propinas pagadas'] as const
-export const CONCEPTOS_ENTRADA = ['Cambio en monedas', 'Reposición de fondo', 'Anticipo de evento'] as const
+/** Los que llevan su propia regla: la propina que se le entrega al equipo, lo que se guarda en la caja fuerte y el cambio que se mete. */
+export const PROPINAS_PAGADAS = 'Propinas pagadas'
+export const RETIRO = 'Retiro a la caja fuerte'
+/** Lo que se compra con dinero del cajón: con proveedor o de emergencia. */
+export const GASTOS: readonly string[] = ['Pago a proveedor', 'Compra de emergencia']
+export const CAMBIO = 'Cambio en monedas'
+export const CONCEPTOS_SALIDA = ['Pago a proveedor', RETIRO, 'Compra de emergencia', PROPINAS_PAGADAS] as const
+export const CONCEPTOS_ENTRADA = [CAMBIO, 'Reposición de fondo', 'Anticipo de evento'] as const
 
 /** Arriba de este porcentaje, un descuento lo autoriza gerencia. Las cortesías y las cancelaciones, siempre. */
 export const TOPE_DESCUENTO = 10
@@ -83,7 +95,32 @@ export const DENOMINACIONES: readonly Denominacion[] = [
 ]
 
 /** El primer conteo de quien lleva la caja: le faltan cuatro pesos. */
-export const CONTEO_INICIAL: Record<number, number> = { 1000: 4, 500: 9, 200: 8, 100: 9, 50: 5, 20: 6, 10: 2, 5: 2, 2: 3, 1: 4, 0.5: 1 }
+export const CONTEO_INICIAL: Record<number, number> = { 1000: 5, 500: 9, 200: 10, 100: 9, 50: 5, 20: 6, 10: 2, 5: 3, 2: 4, 1: 4, 0.5: 2 }
+
+/** La moneda más chica que se cuenta: cincuenta centavos. */
+const LA_MAS_CHICA = Math.min(...DENOMINACIONES.map((d) => d.valor))
+/** El cajón cuadra aunque la diferencia sea de centavos que nadie puede contar. La exacta se guarda y sale en el papel. */
+export const cuadra = (diferencia: number) => Math.round(Math.abs(diferencia) * 100) < LA_MAS_CHICA * 100
+
+const enCentavos = (n: number) => Math.round(n * 100)
+/**
+ * En qué se reparte lo contado, en este orden: las propinas en efectivo que se le deben al equipo (`debe`), el fondo de mañana y,
+ * lo que sobre, al banco. Las tres partes suman lo contado, y ninguna es más de lo que hay.
+ */
+export function paraManana(fondo: number, contado: number, debe: number): Readonly<{ alEquipo: number; seQueda: number; alBanco: number; faltaAlEquipo: number; falta: number }> {
+  const alEquipo = Math.min(debe, contado)
+  const resto = enCentavos(contado - alEquipo) / 100
+  const seQueda = Math.min(fondo, resto)
+  return { alEquipo, seQueda, alBanco: enCentavos(resto - seQueda) / 100, faltaAlEquipo: enCentavos(debe - alEquipo) / 100, falta: enCentavos(fondo - seQueda) / 100 }
+}
+/**
+ * Por qué ese dinero no puede salir del cajón, o `null`. `hay`: lo que debe haber. `debe`: lo que falta por entregar de
+ * propinas; dar de más sería un préstamo.
+ */
+export function noPuedeSalir(concepto: string, monto: number, { hay, debe }: Readonly<{ hay: number; debe: number }>): string | null {
+  if (concepto === PROPINAS_PAGADAS && enCentavos(monto) > enCentavos(debe)) return debe > 0 ? `De propinas se deben ${mxn(debe)}` : 'No se deben propinas'
+  return enCentavos(monto) > enCentavos(hay) ? `En el cajón debe haber ${mxn(hay)}` : null
+}
 
 export const nombreDe = (d: Denominacion) => (d.valor < 1 ? '50 ¢' : `$${d.valor.toLocaleString('es-MX')}`)
 

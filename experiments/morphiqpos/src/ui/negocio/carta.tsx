@@ -1,6 +1,7 @@
 import { Add01Icon, Alert02Icon, ArrowRight01Icon, Delete02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useId, useRef, useState } from 'react'
 
+import { nombreDelPrecio } from '~/data/iva'
 import { CATEGORIAS, type Categoria, type Platillo } from '~/data/menu'
 import { mxn, mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
@@ -47,7 +48,7 @@ function Editar({ p, alCerrar }: { p: Platillo; alCerrar: () => void }) {
     <>
       <div className="grid gap-4">
         <div>
-          <p className="a-etiqueta">Precio, con IVA</p>
+          <p className="a-etiqueta">{nombreDelPrecio()}</p>
           <Tecleada texto={vistoDe(escrito || String(p.precio))} apagada={escrito === ''} anuncio={escrito === '' ? `Precio ${mxn(p.precio)}` : `Precio nuevo ${mxn(nuevo)}`} />
           <p className="a-etiqueta mt-1 tabular-nums" role="status">
             {cambia ? `Antes ${mxn0(p.precio)} · ${nuevo > p.precio ? 'sube' : 'baja'} ${mxn0(Math.abs(nuevo - p.precio))}` : 'Teclea el precio nuevo para cambiarlo.'}
@@ -139,7 +140,7 @@ function useAlta(alCerrar: () => void, abierta: boolean) {
         <input id={`${id}-d`} type="text" name="descripcion" autoComplete="off" value={nota} maxLength={60} onChange={(e) => setNota(e.target.value)} placeholder="Asiento, quesillo y salsa de chile pasilla…" className={cx(CAMPO, 'mt-2')} />
       </div>
       <div>
-        <p className="a-etiqueta">Precio, con IVA</p>
+        <p className="a-etiqueta">{nombreDelPrecio()}</p>
         <Tecleada texto={vistoDe(escrito || '0')} apagada={escrito === ''} anuncio={escrito === '' ? 'Sin precio' : `Precio ${mxn(precio)}`} />
       </div>
       <div ref={teclas}>

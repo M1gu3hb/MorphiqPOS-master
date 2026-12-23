@@ -1,0 +1,35 @@
+import { useEffect } from 'react'
+
+import { rutaAnterior } from './router'
+
+// A QUÉ PARTE DE UNA PANTALLA IR. El buscador de la configuración deja pedido el lugar y la pantalla lo toma al abrirse, una
+// sola vez. Cada pantalla dice en su tabla qué lugares tiene; el que no es suyo o ya no está abre su entrada de siempre.
+
+export type LugarDeCajas = 'monto' | 'cajas' | 'colores' | 'retiros' | 'pagan' | 'cancela' | 'cocina' | 'comision' | 'sale'
+export type LugarDelMapa = 'mesas' | 'pisos' | 'secciones'
+export type Lugar = LugarDeCajas | LugarDelMapa
+
+let pedido: Lugar | null = null
+export const pedirLugar = (l: Lugar | null) => {
+  pedido = l
+}
+/** El lugar pedido, si es de esta pantalla. Si a medio camino se fueron a otra, ya no cuenta. */
+export function tomarLugar<L extends Lugar>(suyos: Readonly<Record<L, unknown>>): L | null {
+  const l = rutaAnterior() === 'configuracion' ? pedido : null
+  pedido = null
+  return l !== null && l in suyos ? (l as L) : null
+}
+
+/** Al llegar, pone el foco en `cual` y lo trae a la vista. Sin él, el foco se queda en la pantalla. */
+export function useLlegar(cual: string | undefined) {
+  useEffect(() => {
+    if (!cual) return
+    // Un cuadro después: al asentarse, la pantalla sube hasta arriba y toma el foco.
+    const cuadro = requestAnimationFrame(() => {
+      const a = document.querySelector<HTMLElement>(cual)
+      a?.focus({ preventScroll: true })
+      a?.scrollIntoView({ block: 'nearest' })
+    })
+    return () => cancelAnimationFrame(cuadro)
+  }, [cual])
+}

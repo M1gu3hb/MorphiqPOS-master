@@ -43,7 +43,7 @@ export const GUIAS: Partial<Record<RutaId, GuiaPantalla>> = {
   corte: {
     nombre: 'Corte de caja',
     pasos: [
-      { ancla: ['.g-cajon'], titulo: 'Lo que debe haber', texto: 'El fondo, las ventas en efectivo y lo que entró o salió del cajón. Aquí se anota un retiro o un pago a proveedor.' },
+      { ancla: ['.g-cajon'], titulo: 'Lo que debe haber', texto: 'El fondo, las ventas y las propinas en efectivo, y lo que entró o salió del cajón. Aquí se anota un retiro o un pago a proveedor.' },
       { ancla: ['.g-conteo'], titulo: 'Cuenta el efectivo', texto: 'Teclea el total o cuenta por billetes y monedas. Si no cuadra, dice cuánto sobra o falta.' },
       { ancla: ['.a-corte-cierre'], titulo: 'Cerrar el turno', texto: 'Decide qué se imprime y a quién se manda el resumen. Al cerrar, la caja queda lista para mañana.' },
     ],

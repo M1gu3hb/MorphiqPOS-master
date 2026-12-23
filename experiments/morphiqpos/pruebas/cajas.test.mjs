@@ -37,8 +37,9 @@ test('lo guardado se lee sólo si sirve, y siempre queda al menos una caja', () 
   const fabrica = m.CAJAS_DE_FABRICA
   for (const mal of [null, 3, 'x', [], {}, { cajas: [] }, { cajas: [{ id: '', nombre: 'A', color: '#112233' }, { id: 'b', nombre: '  ', color: '#112233' }, { id: 'c', nombre: 'C', color: 'red' }, null] }]) assert.deepEqual(m.leerCajas(mal), fabrica)
   const una = { id: 'x', nombre: 'Única', color: '#112233' }
-  assert.deepEqual(m.leerCajas({ cajas: [una, { ...una, nombre: 'Repetida' }], monto: 1500 }), { cajas: [una], monto: 1500 })
-  for (const monto of [0, -5, NaN, Infinity, '2000', m.TOPE_FONDO + 1]) assert.equal(m.leerCajas({ monto }).monto, fabrica.monto, String(monto))
+  // Así se guardaban antes de P05: el monto en pesos y sin reglas.
+  assert.deepEqual(m.leerCajas({ cajas: [una, { ...una, nombre: 'Repetida' }], monto: 1500 }), { ...fabrica, cajas: [una], montoCentavos: 150_000 })
+  for (const monto of [0, -5, NaN, Infinity, '2000', m.TOPE_FONDO + 1]) assert.equal(m.leerCajas({ monto }).montoCentavos, fabrica.montoCentavos, String(monto))
 })
 
 test('las cantidades a un toque siempre traen la del negocio, en orden y sin repetir', () => {
@@ -246,23 +247,23 @@ test('la versión ligera tiene todas sus piezas, y caben en su lienzo', () => {
   assert.ok(m.LETRAS.ayer.fecha)
 })
 
-test('deshacer un movimiento lo quita de su caja, aunque ya se esté en otra', () => {
+test('deshacer un movimiento anota el contrario en su caja, aunque ya se esté en otra', () => {
   m.usarCaja('barra')
   m.abrirTurno(1000, 'Maydana')
   const id = m.registrarMovimiento('Hielo', -200)
   m.registrarMovimiento('Cambio', 50)
   m.usarCaja('llevar')
-  assert.equal(m.quitarMovimiento(id), true)
-  assert.deepEqual(m.cajaDe(m.sesion(), 'barra').movimientos.map((x) => x.concepto), ['Cambio'])
-  assert.equal(m.quitarMovimiento(id), false)
+  assert.equal(m.deshacerMovimiento(id), true)
+  assert.deepEqual(m.cajaDe(m.sesion(), 'barra').movimientos.map((x) => [x.concepto, x.monto]), [['Hielo', -200], ['Cambio', 50], ['Se deshizo: Hielo', 200]])
+  assert.equal(m.deshacerMovimiento(id), false)
 })
 
-test('un movimiento de un turno ya cerrado no se quita: ya salió en su corte', () => {
+test('un movimiento de un turno ya cerrado no se deshace: ya salió en su corte', () => {
   m.usarCaja('barra')
   m.abrirTurno(1000, 'Maydana')
   const id = m.registrarMovimiento('Hielo', -200)
   m.cerrarTurno(1000)
   const antes = m.sesion()
-  assert.equal(m.quitarMovimiento(id), false)
+  assert.equal(m.deshacerMovimiento(id), false)
   assert.equal(m.sesion(), antes)
 })

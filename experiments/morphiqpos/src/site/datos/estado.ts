@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react'
 
-import type { Metodo } from '~/data/caja'
+import { CIFRAS_EJEMPLO, PROPINAS_PAGADAS, SIN_CIFRAS, type Metodo } from '~/data/caja'
 import type { Cliente } from '~/data/clientes'
 import { faseDeComanda, hechasDe, idDeRonda, pendiente, type Comanda } from '~/data/cocina'
+import { iva, type Iva } from '~/data/iva'
 import { conCuenta, estaAbierta, leerMapa, libre, MAPA_DE_SIEMPRE, mismoMapa, puesta, zonasDe, type Mapa } from '~/data/mapa'
 import { totalDe, type Linea } from '~/data/menu'
 import { siguienteNumero } from '~/data/papel'
@@ -30,11 +31,11 @@ export type Pago = { folio: string; hora: string; mesa: number; /** Cómo se lla
  * El turno de caja abierto: quién lo abrió, a qué hora y con cuánto. `dia`: sólo si se abrió otro día («2026-12-21»);
  * no cobra hasta hacer su corte. `ejemplo`: de qué día son las cifras que ya traía al abrir la página.
  */
-export type Turno = { abrio: string; quien: string; fondo: number; folio: string; dia?: string; ejemplo?: 'hoy' | 'ayer' }
+export type Turno = { abrio: string; quien: string; fondo: number; folio: string; dia?: string; ejemplo?: 'hoy' | 'ayer'; /** Las propinas del equipo que ya estaban en el cajón al abrirlo, aparte del fondo. */ deAntes?: number; /** Ya cerrado: las que su corte dejó en el cajón. */ alEquipo?: number; /** Su corte se corrigió: por qué, y quién lo autorizó. */ reabierto?: Readonly<{ motivo: string; autorizo: string }> }
 /** Efectivo que entra o sale del cajón sin ser una venta. */
-export type Movimiento = { id: string; hora: string; concepto: string; monto: number; quien?: string }
+export type Movimiento = { id: string; hora: string; concepto: string; monto: number; quien?: string; /** Quién dio su PIN, si lo pedía. */ autorizo?: string; /** El que deshace: suman cero. */ deshace?: string }
 /** Un descuento a toda la cuenta, con su porqué y, si pasó del tope, quién lo autorizó. */
-export type Descuento = { tipo: 'pct' | 'monto'; valor: number; motivo: string; autorizo?: string }
+export type Descuento = { tipo: 'pct' | 'monto'; valor: number; motivo: string; autorizo?: string; /** Hasta qué porcentaje no hacía falta gerencia cuando se dio. */ tope?: number }
 /** La propina: un porcentaje de la cuenta o un monto fijo. */
 export type Propina = { modo: 'pct' | 'monto'; valor: number }
 /**
@@ -76,7 +77,13 @@ export type Sesion = EnCaja & {
   aqui: string | null
   /** Las demás cajas del negocio, con lo suyo. */
   otras: Readonly<Record<string, OtraCaja>>
+  /** De los turnos que su caja ya no recuerda: la propina del ejemplo menos la que se entregó. */
+  propinaDeAntes?: number
   descuentos: Readonly<Record<number, Descuento>>
+  /** El último descuento que se quitó solo, porque la cuenta bajó y ya no cabía. */
+  quitado?: Readonly<{ mesa: number; descuento: Descuento; porque: 'todo' | 'tope' }>
+  /** El IVA con que se abrió cada cuenta: si el negocio lo cambia, las abiertas terminan con el suyo. */
+  ivas?: Readonly<Record<number, Iva>>
   /** Las cuentas a medio cobrar, por su mesa. */
   cobros?: Readonly<Record<number, CobroAbierto>>
   cancelaciones: readonly Cancelacion[]
@@ -189,6 +196,7 @@ export function conMapa(s: Sesion, antes: Mapa, mapa: Mapa): Sesion {
     comandas: rellavar(s.comandas, a),
     previo: rellavar(s.previo, a),
     descuentos: rellavar(s.descuentos, a),
+    ...(s.ivas && { ivas: rellavar(s.ivas, a) }),
     ...(s.cobros && { cobros: rellavar(s.cobros, a) }),
     clienteDe: rellavar(s.clienteDe, a),
     cocina,
@@ -232,6 +240,8 @@ export function zonas(): Zonas {
 }
 
 export const centavos = (x: number) => Math.round(x * 100) / 100
+/** El tanto por ciento de un monto, desde sus centavos: el medio centavo sube, como en el servidor. */
+export const porcentajeDe = (monto: number, pct: number) => Math.round((Math.round(monto * 100) * pct) / 100) / 100
 
 /** «Mesa 12» o «Privado», con sólo su número: para papeles, cocina y avisos. */
 export const nombreDeMesa = (n: number): string => estado.mapa?.mesas.find((m) => m.n === n)?.nombre ?? `Mesa ${n}`
@@ -240,12 +250,22 @@ export const lineasDe = (s: Sesion, n: number) => s.comandas[n] ?? []
 /** Lo consumido antes de descuentos: lo previo sin detalle más su comanda (las cortesías suman cero). */
 export const brutoDe = (s: Sesion, n: number) => (s.previo[n] ?? 0) + totalDe(lineasDe(s, n))
 /** Cuánto baja un descuento una cuenta de `bruto`. */
-export const montoDescuento = (d: Descuento | undefined, bruto: number) => (!d ? 0 : centavos(Math.min(bruto, d.tipo === 'pct' ? (bruto * d.valor) / 100 : d.valor)))
+export const montoDescuento = (d: Descuento | undefined, bruto: number) => (!d ? 0 : centavos(Math.min(bruto, d.tipo === 'pct' ? porcentajeDe(bruto, d.valor) : d.valor)))
 /** Qué parte de la cuenta es: un descuento en monto también se dice en porcentaje (el tope de gerencia va en %). */
 export const pctDescuento = (d: Descuento | undefined, bruto: number) => (!d || bruto <= 0 ? 0 : d.tipo === 'pct' ? d.valor : (Math.min(bruto, d.valor) / bruto) * 100)
+/**
+ * Por qué un descuento ya no vale con lo que suma la cuenta ahora, o `null`: el de monto se llevaría la cuenta entera (`todo`,
+ * aunque lo hayan autorizado), o pasa del tope y nadie lo autorizó.
+ */
+export function porQueSeQuita(d: Descuento, bruto: number, tope: number): 'todo' | 'tope' | null {
+  if (d.tipo === 'monto' && centavos(d.valor) >= centavos(bruto)) return 'todo'
+  return !d.autorizo && pctDescuento(d, bruto) > tope + 1e-9 ? 'tope' : null
+}
 export const descuentoDe = (s: Sesion, n: number) => montoDescuento(s.descuentos[n], brutoDe(s, n))
 /** La cuenta completa: su consumo menos el descuento, aunque ya se haya pagado una parte. */
 export const cuentaDe = (s: Sesion, n: number) => centavos(brutoDe(s, n) - descuentoDe(s, n))
+/** Las del ejemplo no lo traen anotado: van con el del negocio. */
+export const ivaDe = (s: Sesion, n: number) => s.ivas?.[n] ?? iva()
 /** Si ya se cobró una parte de su cuenta, cómo va. */
 export const cobroAbierto = (s: Sesion, n: number) => s.cobros?.[n]
 /** La mesa que se está cobrando en partes con ese folio. */
@@ -284,13 +304,20 @@ export function porSalir(lineas: readonly Linea[]) {
 export const numeroDeFolio = (s: Sesion) => siguienteNumero(s.pagos.map((p) => p.folio), 4176, ajustesPapel().folioDesde)
 export const folioNuevo = (s: Sesion) => `MP-${numeroDeFolio(s)}`
 
-/** Los tickets de unos pagos, del más nuevo al más viejo: cada uno con los suyos (uno, o las partes en que se dividió). */
+/**
+ * Los tickets de unos pagos, del más nuevo al más viejo: cada uno con los suyos (uno, o las partes en que se dividió). Lo
+ * que se canceló va aparte de lo que sigue cobrado con ese mismo folio.
+ */
 export function ticketsDe(suyos: readonly Pago[]) {
-  const porFolio = new Map<string, Pago[]>()
-  for (const p of suyos) porFolio.set(p.folio, [...(porFolio.get(p.folio) ?? []), p])
-  return [...porFolio.entries()]
-    .map(([folio, pagos]) => ({
-      folio,
+  const porTicket = new Map<string, Pago[]>()
+  for (const p of suyos) {
+    const id = p.cancelado ? `${p.folio} cancelado` : p.folio
+    porTicket.set(id, [...(porTicket.get(id) ?? []), p])
+  }
+  return [...porTicket.entries()]
+    .map(([id, pagos]) => ({
+      id,
+      folio: pagos[0].folio,
       pagos,
       hora: pagos[pagos.length - 1].hora,
       // La de la última parte: es la que lleva el papel, aunque se hayan mudado a medio cobro.
@@ -316,8 +343,25 @@ export const pagosDelTurno = (s: Sesion) => {
  * Lo cobrado en el turno con un método, sobre las cifras del día de ejemplo: lo cobrado aquí suma; un ticket del
  * ejemplo cancelado resta (su venta ya iba dentro); uno cobrado y cancelado aquí no cuenta.
  */
-export const cobradoCon = (s: Sesion, m: Metodo) => centavos(pagosDelTurno(s).reduce((t, p) => t + (p.metodo !== m ? 0 : p.ejemplo ? (p.cancelado ? -p.total : 0) : p.cancelado ? 0 : p.total), 0))
-export const propinasCobradas = (s: Sesion) => centavos(pagosDelTurno(s).reduce((t, p) => t + (p.ejemplo ? (p.cancelado ? -p.propina : 0) : p.cancelado ? 0 : p.propina), 0))
+export const cobradoCon = (s: Sesion, m: Metodo) => centavos(pagosDelTurno(s).reduce((t, p) => t + (p.metodo === m ? loQueCuenta(p, p.total) : 0), 0))
+/** Las propinas, con la misma regla: las de un método o todas. */
+export const propinasCobradas = (s: Sesion, m?: Metodo) => centavos(pagosDelTurno(s).reduce((t, p) => t + (m === undefined || p.metodo === m ? loQueCuenta(p, p.propina) : 0), 0))
+const loQueCuenta = (p: Pago, monto: number) => (p.ejemplo ? (p.cancelado ? -monto : 0) : p.cancelado ? 0 : monto)
+
+/**
+ * El turno hasta ahora: la venta y las propinas por método, y lo que debe haber en el cajón. De aquí sale en todas partes
+ * (Corte, Inicio, un retiro, el papel), con la regla del servidor (packages/domain/src/caja/corte.ts): el fondo, las propinas
+ * que ya estaban, las ventas y las propinas en efectivo, y lo que entró o salió. Al centavo: aquí no se redondea a la moneda más chica.
+ */
+export function cifrasDelTurno(s: Sesion) {
+  const turno = s.turno ?? s.turnoPrevio
+  const antes = turno?.ejemplo ? CIFRAS_EJEMPLO[turno.ejemplo] : SIN_CIFRAS
+  const porMetodo = (de: (m: Metodo) => number): Record<Metodo, number> => ({ efectivo: centavos(de('efectivo')), tarjeta: centavos(de('tarjeta')), transferencia: centavos(de('transferencia')) })
+  const venta = porMetodo((m) => antes.venta[m] + cobradoCon(s, m))
+  const propinas = porMetodo((m) => antes.propinas[m] + propinasCobradas(s, m))
+  const movimientos = s.movimientos.reduce((t, m) => t + m.monto, 0)
+  return { venta, propinas, debeHaber: centavos((turno?.fondo ?? 0) + (turno?.deAntes ?? 0) + movimientos + venta.efectivo + propinas.efectivo) }
+}
 
 /**
  * El número que tendrá el próximo turno, en la caja que sea. Los que están abiertos ya tienen el suyo, y uno con pagos no
@@ -329,6 +373,72 @@ export const numeroDeCorte = (s: Sesion) => siguienteNumero([...[s, ...Object.va
 
 const SIN_USAR: OtraCaja = { turno: null, turnoPrevio: null, fondoDejado: null, movimientos: [] }
 export const cajaDe = (s: Sesion, id: string): OtraCaja => (id === s.aqui ? { turno: s.turno, turnoPrevio: s.turnoPrevio, fondoDejado: s.fondoDejado, movimientos: s.movimientos } : (s.otras[id] ?? SIN_USAR))
+
+/** El cajón del turno, renglón por renglón: es lo que va en el papel del corte, y suma lo que debe haber. */
+export function cajonDelTurno(s: Sesion) {
+  const { venta, propinas, debeHaber } = cifrasDelTurno(s)
+  const { fondo = 0, deAntes = 0 } = s.turno ?? s.turnoPrevio ?? {}
+  return { fondo, deAntes, ventas: venta.efectivo, propinas: propinas.efectivo, movimientos: s.movimientos.map(({ concepto, monto }) => ({ concepto, monto })), debeHaber }
+}
+
+const suma = (montos: readonly number[]) => centavos(montos.reduce((t, n) => t + n, 0))
+/** Los movimientos que cuentan: ni los que se deshicieron ni los que deshacen. */
+const vigentes = (movimientos: readonly Movimiento[]) => movimientos.filter((m) => !m.deshace && !movimientos.some((x) => x.deshace === m.id))
+/** Lo que esta caja lleva sacado en el turno sin que nadie lo autorizara, de los conceptos que `cuenta`. */
+export const sacadoSinPin = (s: Sesion, cuenta: (concepto: string) => boolean) => Math.abs(suma(vigentes(s.movimientos).flatMap((m) => (cuenta(m.concepto) && !m.autorizo ? [m.monto] : []))))
+/**
+ * Las mesas que esta caja no puede dejar sin cobrar: es la última abierta. Si hay otra, ésa las cobra; y la que se quedó abierta
+ * de otro día ya no cobra, así que sí cierra.
+ */
+export function porCobrar(s: Sesion): number[] {
+  if (!s.turno || s.turno.dia || Object.values(s.otras).some((c) => c.turno && !c.turno.dia)) return []
+  return s.mesas.filter((m) => (s.previo[m.n] ?? 0) > 0 || lineasDe(s, m.n).length > 0).map((m) => m.n)
+}
+/** Lo que salió de este cajón para el equipo, con signo de salida. */
+const propinasPagadas = (movimientos: readonly Movimiento[]) => vigentes(movimientos).flatMap((m) => (m.concepto === PROPINAS_PAGADAS ? [m.monto] : []))
+/** La propina de un turno que no está en los pagos: la que ya traía el ejemplo, menos la que se entregó de su cajón. */
+export function propinaDelTurno({ turno, turnoPrevio, movimientos }: EnCaja) {
+  const ejemplo = (turno ?? turnoPrevio)?.ejemplo
+  return suma([...(ejemplo ? Object.values(CIFRAS_EJEMPLO[ejemplo].propinas) : []), ...propinasPagadas(movimientos)])
+}
+/** Lo que se le debe al equipo: la propina cobrada, de cualquier forma, día y caja, menos la entregada. */
+export const propinaPorEntregar = (s: Sesion) => Math.max(0, suma([s.propinaDeAntes ?? 0, ...[s, ...Object.values(s.otras)].map(propinaDelTurno), ...s.pagos.map((p) => loQueCuenta(p, p.propina))]))
+/** Las propinas en efectivo que siguen en este cajón: las que ya estaban y las del turno, menos las entregadas. Nunca más de lo que se debe. */
+export const propinaEnElCajon = (s: Sesion) => Math.max(0, Math.min(suma([(s.turno ?? s.turnoPrevio)?.deAntes ?? 0, cifrasDelTurno(s).propinas.efectivo, ...propinasPagadas(s.movimientos)]), propinaPorEntregar(s)))
+
+/** Lo que se propone entregarle al equipo: lo suyo en efectivo, y nunca del fondo con el que abrió. */
+export const propinaPorProponer = (s: Sesion) => Math.max(0, Math.min(propinaEnElCajon(s), centavos(cifrasDelTurno(s).debeHaber - (s.turno?.fondo ?? 0))))
+
+/** Con lo que se hace un corte: lo que debe haber en el cajón y, de eso, lo que es del equipo. */
+export type LoDelCajon = Readonly<{ debeHaber: number; delEquipo: number }>
+export const loDelCajon = (s: Sesion): LoDelCajon => ({ debeHaber: cifrasDelTurno(s).debeHaber, delEquipo: propinaEnElCajon(s) })
+export const cambioElCajon = (antes: LoDelCajon, ahora: LoDelCajon) => antes.debeHaber !== ahora.debeHaber || antes.delEquipo !== ahora.delEquipo
+
+/** Por qué algo no se puede deshacer: lo que hay en esa caja y lo que tendría que salir de ella. */
+export type NoAlcanza = Readonly<{ caja: string; hay: number; sale: number }>
+/** Del cajón no puede salir más de lo que debe haber: nunca queda en negativo. */
+function noAlcanza(s: Sesion, caja: string, sale: number): NoAlcanza | null {
+  const hay = cifrasDelTurno({ ...s, ...cajaDe(s, caja) }).debeHaber
+  return sale > 0 && centavos(sale) > hay ? { caja, hay, sale: centavos(sale) } : null
+}
+/** Lo que el turno abierto cobró de un ticket, sin lo ya cancelado. */
+export const porCancelar = (s: Sesion, folio: string) => s.pagos.filter((p) => s.turno && p.turno === s.turno.folio && p.folio === folio && !p.cancelado)
+/** Cancelarlo devuelve su efectivo. */
+export const noAlcanzaParaCancelar = (s: Sesion, folio: string) => (s.aqui === null ? null : noAlcanza(s, s.aqui, suma(porCancelar(s, folio).flatMap((p) => (p.metodo === 'efectivo' ? [p.total, p.propina] : [])))))
+/** Un movimiento que se puede deshacer, y su caja: su turno sigue abierto, no se ha deshecho y no deshace a otro. */
+export function porDeshacer(s: Sesion, id: string): Readonly<{ caja: string; m: Movimiento }> | null {
+  for (const caja of [...(s.aqui === null ? [] : [s.aqui]), ...Object.keys(s.otras)]) {
+    const { turno, movimientos } = cajaDe(s, caja)
+    const m = turno && vigentes(movimientos).find((x) => x.id === id)
+    if (m) return { caja, m }
+  }
+  return null
+}
+/** Deshacer una entrada saca ese dinero, de la caja donde se anotó. */
+export function noAlcanzaParaDeshacer(s: Sesion, id: string): NoAlcanza | null {
+  const suyo = porDeshacer(s, id)
+  return suyo && noAlcanza(s, suyo.caja, suyo.m.monto)
+}
 
 /** En cuál cobra este aparato: la que tiene abierta hoy. La que se quedó abierta de otro día no cobra. */
 export function cajaQueCobra(s: Sesion): string | null {

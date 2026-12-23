@@ -7,6 +7,7 @@ import { Boton } from '~/ui/controles'
 
 import { exportarPrefs, importarPrefs, restablecer } from '../prefs'
 import { alPedirSeccion, cerrarPanel, tomarSeccion, usePanelAbierto } from './estado'
+import { cuidandoLaCaja, useLasQueVe } from './permisos'
 import { SECCIONES } from './secciones'
 
 // El panel de personalización: en pantallas anchas un panel pegado a la derecha que no tapa la pantalla (los
@@ -41,6 +42,7 @@ function Cuerpo({ id, visible }: { id: string; visible: boolean }) {
   const raiz = useRef<HTMLElement>(null)
   const lista = useRef<HTMLDivElement>(null)
   const titulo = useId()
+  const secciones = useLasQueVe(SECCIONES)
 
   // Al abrir, el foco entra al panel (o a la sección pedida, ya a la vista).
   useEffect(() => {
@@ -119,14 +121,14 @@ function Cuerpo({ id, visible }: { id: string; visible: boolean }) {
         </button>
       </header>
       <nav aria-label="Secciones" className="a-panel-nav a-desliza-x">
-        {SECCIONES.map((s) => (
+        {secciones.map((s) => (
           <button key={s.id} type="button" onClick={() => ir(s.id)}>
             {s.nombre}
           </button>
         ))}
       </nav>
       <div ref={lista} className="a-panel-lista a-desliza">
-        {SECCIONES.map((s) => (
+        {secciones.map((s) => (
           <s.Vista key={s.id} />
         ))}
       </div>
@@ -151,7 +153,7 @@ function Pie() {
 
   const reiniciar = () => {
     const antes = exportarPrefs()
-    restablecer()
+    cuidandoLaCaja(restablecer)
     setZona(null)
     avisar({
       titulo: 'Personalización restablecida',
@@ -160,7 +162,7 @@ function Pie() {
       accion: {
         texto: 'Deshacer',
         alHacer: () => {
-          importarPrefs(antes)
+          cuidandoLaCaja(() => importarPrefs(antes))
         },
       },
     })
@@ -179,7 +181,7 @@ function Pie() {
 
   const aplicar = (texto: string, manual = false) => {
     const antes = exportarPrefs()
-    const r = importarPrefs(texto)
+    const r = cuidandoLaCaja(() => importarPrefs(texto))
     if (!r.ok) {
       setZona({ tipo: 'pegar', texto, mensaje: { tono: 'mal', texto: r.error } })
       return
@@ -194,7 +196,7 @@ function Pie() {
       accion: {
         texto: 'Deshacer',
         alHacer: () => {
-          importarPrefs(antes)
+          cuidandoLaCaja(() => importarPrefs(antes))
         },
       },
     })

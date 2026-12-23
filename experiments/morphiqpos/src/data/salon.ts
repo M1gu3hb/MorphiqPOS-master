@@ -48,7 +48,7 @@ export type Mesa = {
   comensales: number
   /** Minutos desde que se sentaron. */
   minutos: number
-  /** Lo consumido hasta ahora, con IVA. */
+  /** Lo consumido hasta ahora. */
   consumo: number
   /** Minutos desde que pidieron la cuenta. */
   cuentaHace?: number

@@ -1,5 +1,6 @@
 import * as T from 'three'
 
+import { fajo, tarros } from './cajones-adornos'
 import { ALTO, apiladas, AQUI, PILA, type Pose } from './cajones-lugares'
 import { BILLETES, CREMA, cuantosDe, LETRA, MAX_BILLETES, MAX_MONEDAS, pintaFecha, pintaIniciales, pintaRotulo, TINTA, type Cajon, type Escena } from './cajones-pintado'
 import { GIRO, Taller } from './taller'
@@ -18,8 +19,8 @@ const ANCHO_LUGAR = (ANCHO - 0.5) / BILLETES.length
 export type Capa = 'traje' | 'detalle' | 'dinero' | 'llave' | 'rollo'
 const capa = (g: T.Object3D, cual: Capa) => g.traverse((o) => (o.userData.capa ??= cual))
 
-/** Una caja armada: su cajón se abre y se cierra, y su dinero sube y baja, sin volver a armarla. */
-export type Mueble = { g: T.Group; gaveta: T.Group; adentro: T.Group; dinero: (fondo: number) => void }
+/** Una caja armada: su cajón se abre y se cierra, su dinero sube y baja, y cambia de nombre y de color, sin volver a armarla. */
+export type Mueble = { g: T.Group; gaveta: T.Group; adentro: T.Group; dinero: (fondo: number) => void; viste: (c: Cajon) => void }
 
 function billete(t: Taller, valor: string, color: string) {
   return t.tela(220, 460, (c, w, h) => {
@@ -155,8 +156,14 @@ function llave(t: Taller, iniciales: string) {
 }
 
 function mueble(t: Taller, c: Cajon, g: T.Group): Mueble {
-  const oscuro = `#${new T.Color(c.color).multiplyScalar(0.62).getHexString()}`
+  const sombrio = (color: string) => `#${new T.Color(color).multiplyScalar(0.62).getHexString()}`
   const traje = t.material(c.color, { roughness: 0.5, clearcoat: 0.25 })
+  const oscuro = t.material(sombrio(c.color))
+  const letrero = (nombre: string) => (lienzo: CanvasRenderingContext2D, w: number, h: number) => {
+    lienzo.fillStyle = CREMA
+    lienzo.fillRect(0, 0, w, h)
+    pintaRotulo(lienzo, nombre, [0, 0, w, h])
+  }
   const vestida = (o: T.Object3D) => capa(o, 'traje')
   vestida(t.caja(ANCHO, ALTO, FONDO, 0.1, traje, 0, ALTO / 2, 0))
   // La boca: lo oscuro que se ve atrás del cajón cuando sale.
@@ -176,11 +183,7 @@ function mueble(t: Taller, c: Cajon, g: T.Group): Mueble {
     vestida(t.caja(ANCHO - 0.14, ALTO - 0.14, 0.13, 0.05, traje, 0, 0, 0))
     // El rótulo con su nombre, en su marco.
     vestida(t.caja(1.86, 0.52, 0.05, 0.05, oscuro, -0.52, 0.06, 0.06))
-    const nombre = t.tela(830, 200, (lienzo, w, h) => {
-      lienzo.fillStyle = CREMA
-      lienzo.fillRect(0, 0, w, h)
-      pintaRotulo(lienzo, c.nombre, [0, 0, w, h])
-    })
+    const nombre = t.tela(830, 200, letrero(c.nombre), `rotulo ${c.id}`)
     t.lamina(1.74, 0.42, t.material('#ffffff', { map: nombre, roughness: 0.75, clearcoat: 0 }), -0.52, 0.06, 0.088).name = 'rotulo'
     vestida(t.caja(0.9, 0.07, 0.12, 0.03, oscuro, -0.52, -0.31, 0.08))
     // La cerradura.
@@ -190,7 +193,16 @@ function mueble(t: Taller, c: Cajon, g: T.Group): Mueble {
     if (c.ayer) capa(t.dentro(0, 0, 0, () => rollo(t, c.ayer!, 0.7)), 'rollo')
   })
   capa(g, 'detalle')
-  return { g, gaveta, adentro, dinero: fajos.pon }
+  let puesta = c
+  const viste = (nueva: Cajon) => {
+    if (nueva.nombre !== puesta.nombre) t.repinta(`rotulo ${c.id}`, letrero(nueva.nombre))
+    if (nueva.color !== puesta.color) {
+      traje.color.set(nueva.color)
+      oscuro.color.set(sombrio(nueva.color))
+    }
+    puesta = nueva
+  }
+  return { g, gaveta, adentro, dinero: fajos.pon, viste }
 }
 
 /** La pantalla de este aparato, sobre su caja. Apagada: no se puede cobrar en ella. */
@@ -256,9 +268,17 @@ export function coloca({ g, gaveta, adentro }: Mueble, p: Pose) {
   adentro.visible = p.sale > 0.02
 }
 
-export type Mostrador = { taller: Taller; muebles: ReadonlyMap<string, Mueble>; pantalla: T.Group }
+export type Mostrador = {
+  taller: Taller
+  muebles: ReadonlyMap<string, Mueble>
+  pantalla: T.Group
+  /** Cuántos billetes hay en el fajo del candado. */
+  billetes?: (n: number) => void
+  /** Qué parte de la propina va al tarro de cocina. */
+  propina?: (cocina: number) => void
+}
 
-export function armarMostrador({ aqui, pila }: Escena, noche: boolean): Mostrador {
+export function armarMostrador({ aqui, pila, retiro, cocina }: Escena, noche: boolean): Mostrador {
   const t = new Taller(noche)
   // La cubierta del mostrador.
   t.caja(10.2, 0.34, 7.2, 0.17, '#f6ecdd', 0.7, -0.18, 0.35)
@@ -272,6 +292,8 @@ export function armarMostrador({ aqui, pila }: Escena, noche: boolean): Mostrado
   else t.sombra(AQUI.x, 0.004, AQUI.z - 0.5, 2.1, 1.9, 0.42)
   const k = apiladas(pila.length)
   if (pila.length) t.sombra(PILA.x, 0.004, PILA.z + 0.1, 4.4 * k, 3.7 * k, 0.5)
+  const billetes = retiro === undefined ? undefined : fajo(t, muebles.get(aqui?.id ?? '')?.gaveta)
+  const propina = cocina === undefined ? undefined : tarros(t)
   alumbra(t)
-  return { taller: t, muebles, pantalla: suya }
+  return { taller: t, muebles, pantalla: suya, billetes, propina }
 }

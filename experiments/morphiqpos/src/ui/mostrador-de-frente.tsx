@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 
-import { FONDOS_DIBUJADOS, LETRAS, LIENZO, PIEZAS, type Recuadro } from '~/maqueta/cajas-sitios'
-import { ALTO, AQUI, DE_FRENTE, PILA, poses, type Pose } from '~/maqueta/cajones-lugares'
+import { FAJOS_DIBUJADOS, FONDOS_DIBUJADOS, LETRAS, LIENZO, PIEZAS, PIEZAS_DE_REGLAS, type Recuadro } from '~/maqueta/cajas-sitios'
+import { ALTO, AQUI, corrido, DE_FRENTE, FAJO, GRUESO, PILA, poses, TARROS, type Pose } from '~/maqueta/cajones-lugares'
 import { tine } from '~/maqueta/tinte'
-import { pintaFecha, pintaIniciales, pintaRotulo, type Cajon, type Escena } from '~/maqueta/cajones-pintado'
+import { billetesDe, pintaFecha, pintaIniciales, pintaRotulo, PUNOS, type Cajon, type Escena } from '~/maqueta/cajones-pintado'
 import { usePrefs } from '~/site/prefs'
-import { imagenCajas } from '~/tokens'
+import { imagenCajas, imagenReglas } from '~/tokens'
 
 // El mostrador de la versión ligera: de frente y ya dibujado, por piezas (scripts/imagenes-cajas.mjs). Cada caja se tiñe
 // de su color y lleva encima sus letras, así sirve para las que tenga el negocio. Es un solo lienzo y no se anima.
@@ -16,6 +16,9 @@ export const letrasListas = () => Promise.all([document.fonts.load('500 40px Gei
 type Lienzo = CanvasRenderingContext2D
 type Punto = { x: number; y: number; lejos: number }
 type Cambio = { de: Punto; a: Punto; k: number }
+type Lugar = Pick<Pose, 'x' | 'y' | 'z' | 'k'>
+/** La hoja de las cajas y, en «Retiros y corte», la de lo que se le suma. */
+type Hojas = { cajas: HTMLImageElement; reglas?: HTMLImageElement }
 const [ANCHO, LARGO] = LIENZO
 /** El ángulo de la cámara con que se fotografiaron. */
 const ANGULO = (17 * Math.PI) / 360
@@ -33,16 +36,47 @@ function proyecta(x: number, y: number, z: number): Punto {
 }
 
 /** Del lugar en que se fotografió una pieza al que le toca ahora. */
-const cambioDe = (de: Pose, a: Pose): Cambio => {
+const cambioDe = (de: Lugar, a: Lugar): Cambio => {
   const [p, q] = [proyecta(de.x, de.y, de.z), proyecta(a.x, a.y, a.z)]
   return { de: p, a: q, k: ((a.k / de.k) * p.lejos) / q.lejos }
 }
 const lleva = ([x, y, w, h]: Recuadro, c?: Cambio): Recuadro => (c ? [c.a.x + (x - c.de.x) * c.k, c.a.y + (y - c.de.y) * c.k, w * c.k, h * c.k] : [x, y, w, h])
 
+const cercana = (cuales: readonly number[], n: number) => cuales.reduce((m, x) => (Math.abs(x - n) < Math.abs(m - n) ? x : m))
+
 /** Las cuatro apiladas, como se fotografiaron: `p3` arriba. */
 const FOTOGRAFIADAS = poses({ aqui: null, pila: ['p3', 'p2', 'p1', 'p0'].map((id) => ({ id, nombre: '', color: '' })) }).cajas
 
-function pinta(c: Lienzo, hoja: HTMLImageElement, e: Escena): [string, Recuadro][] {
+/** El fajo con su candado, o el candado en el cajón; y los dos tarros con sus monedas. */
+function pintaReglas(c: Lienzo, hoja: HTMLImageElement, { retiro, cocina }: Escena) {
+  const pon = (nombre: string, cambio?: Cambio) => {
+    const pieza = PIEZAS_DE_REGLAS[nombre]
+    if (!pieza) return
+    const [sx, sy, w, h, x, y] = pieza
+    c.drawImage(hoja, sx, sy, w, h, ...lleva([x, y, w, h], cambio))
+  }
+  if (retiro !== undefined) {
+    const n = billetesDe(retiro)
+    if (n) pon(`sombra-fajo-${cercana(FAJOS_DIBUJADOS, n)}`)
+    for (let j = 0; j < n; j++) {
+      const { x, z } = corrido(j)
+      pon(j === n - 1 ? 'billete-arriba' : 'billete', cambioDe(FAJO, { ...FAJO, x: FAJO.x + x - corrido(0).x, y: j * GRUESO, z: FAJO.z + z }))
+    }
+    // El candado se fotografió sobre un solo billete.
+    if (n) pon('candado', cambioDe(FAJO, { ...FAJO, y: (n - 1) * GRUESO }))
+    else for (const pieza of ['sombra-candado', 'candado-cajon']) pon(pieza)
+  }
+  if (cocina !== undefined) {
+    const punos = Math.round((PUNOS * cocina) / 100)
+    pon('sombra-tarros')
+    for (const [tarro, cuantos] of [['Cocina', punos], ['Piso', PUNOS - punos]] as const) {
+      for (let n = 1; n <= cuantos; n++) pon(`monedas-${n}`, cambioDe(TARROS.Piso, TARROS[tarro]))
+      pon(`tarro-${tarro}`)
+    }
+  }
+}
+
+function pinta(c: Lienzo, { cajas: hoja, reglas }: Hojas, e: Escena): [string, Recuadro][] {
   const pon = (nombre: string, cambio?: Cambio) => {
     const pieza = PIEZAS[nombre]
     if (!pieza) return
@@ -85,34 +119,47 @@ function pinta(c: Lienzo, hoja: HTMLImageElement, e: Escena): [string, Recuadro]
   }
   if (aqui) {
     caja(comoEsta, aqui)
-    if (comoEsta === 'abierta' && fondo) pon(`dinero-${FONDOS_DIBUJADOS.reduce((m, f) => (Math.abs(f - fondo) < Math.abs(m - fondo) ? f : m))}`)
+    if (comoEsta === 'abierta' && fondo) pon(`dinero-${cercana(FONDOS_DIBUJADOS, fondo)}`)
   }
   const pantalla = { ...AQUI, sale: 0 }
   pon(aqui && !aqui.ayer ? 'viva' : 'apagada', aqui ? undefined : cambioDe({ ...pantalla, y: ALTO * AQUI.k }, pantalla))
+  if (reglas) pintaReglas(c, reglas, e)
   return tocables
+}
+
+/** Cada hoja se baja una vez: al ir y venir entre pantallas ya está. */
+const bajadas = new Map<string, Promise<HTMLImageElement>>()
+function baja(src: string) {
+  const ya = bajadas.get(src)
+  if (ya) return ya
+  const img = Object.assign(new Image(), { src })
+  const suya = img.decode().then(() => img)
+  bajadas.set(src, suya)
+  // Si no llegó, la próxima vez se vuelve a pedir.
+  suya.catch(() => bajadas.delete(src))
+  return suya
 }
 
 export function MostradorDeFrente({ escena, alTocar }: { escena: Escena; alTocar: (id: string) => void }) {
   const { tema } = usePrefs()
   const lienzo = useRef<HTMLCanvasElement>(null)
   const tocables = useRef<[string, Recuadro][]>([])
-  const [hoja, setHoja] = useState<HTMLImageElement | null>(null)
+  const [hojas, setHojas] = useState<Hojas | null>(null)
+  const conReglas = escena.retiro !== undefined || escena.cocina !== undefined
   useEffect(() => {
     let sigue = true
-    const img = new Image()
-    img.src = imagenCajas(tema)
-    Promise.all([img.decode(), letrasListas()])
-      .then(() => sigue && setHoja(img))
+    Promise.all([baja(imagenCajas(tema)), conReglas ? baja(imagenReglas(tema)) : undefined, letrasListas()])
+      .then(([cajas, reglas]) => sigue && setHojas({ cajas, reglas }))
       // Sin la hoja no hay dibujo; la lista y los botones hacen lo mismo.
       .catch(() => {})
     return () => {
       sigue = false
     }
-  }, [tema])
+  }, [tema, conReglas])
   useEffect(() => {
     const c = lienzo.current?.getContext('2d')
-    if (hoja && c) tocables.current = pinta(c, hoja, escena)
-  }, [hoja, escena])
+    if (hojas && c) tocables.current = pinta(c, hojas, escena)
+  }, [hojas, escena])
 
   const tocada = (e: MouseEvent<HTMLCanvasElement>) => {
     // El dibujo va centrado en su hueco, sin deformarse.
@@ -122,5 +169,5 @@ export function MostradorDeFrente({ escena, alTocar }: { escena: Escena; alTocar
     const id = [...tocables.current].reverse().find(([, [x0, y0, w, h]]) => x >= x0 && x <= x0 + w && y >= y0 && y <= y0 + h)?.[0]
     if (id) alTocar(id)
   }
-  return <canvas ref={lienzo} width={ANCHO} height={LARGO} aria-hidden className="ac-frente" data-lista={hoja ? '' : undefined} onClick={tocada} />
+  return <canvas ref={lienzo} width={ANCHO} height={LARGO} aria-hidden className="ac-frente" data-lista={hojas ? '' : undefined} onClick={tocada} />
 }

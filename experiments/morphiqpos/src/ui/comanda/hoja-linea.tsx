@@ -6,12 +6,14 @@ import { platillo as platilloDe, resumenDe, valorDe, type Linea } from '~/data/m
 import { mxn, mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { usePersona } from '~/site/persona'
+import { pideCancelar } from '~/site/reglas-caja'
 import { laMesa, mesaEnFrase } from '~/site/nombres'
 import { cancelarLinea, editarLinea, marcarDespues, nombreDeMesa, ponerCortesia } from '~/site/sesion'
 
 import { pedirAutorizacion, quienFirma } from '../autorizar'
 import { avisar } from '../aviso'
 import { Boton, Segmentado } from '../controles'
+import { conElDescuento } from '../cuenta/descuento-avisa'
 import { Contador, FilaInterruptor } from '../entradas'
 import { Hoja } from '../hoja'
 import { Motivos } from '../motivos'
@@ -22,6 +24,14 @@ import { Grupos, useEleccion } from './eleccion'
 //    cuando sale lo demás). Antes había que quitarla y volver a ponerla.
 //  · En cocina o servida: ya no se edita. Se cancela (con su porqué; cocina la ve tachada) o se vuelve cortesía (no se
 //    cobra). Las dos cosas bajan la cuenta, así que las autoriza gerencia con su PIN y quedan en el reporte.
+
+const pideCortesia = (mesa: number, l: Linea, motivo: string) => pedirAutorizacion({ que: `Cortesía: ${l.cantidad} × ${platilloDe(l.platillo).nombre}, ${mesaEnFrase(mesa)}`, cifra: -valorDe(l), motivo })
+
+/** «Deshacer» de haberla quitado: vuelve a bajar la cuenta, así que gerencia la vuelve a autorizar. */
+export async function reponerCortesia(mesa: number, l: Linea, { motivo }: NonNullable<Linea['cortesia']>) {
+  const g = await pideCortesia(mesa, l, motivo)
+  if (g) ponerCortesia(mesa, l.id, { motivo, autorizo: g.corto }, quienFirma())
+}
 
 export function HojaLinea({ linea, mesa, alCerrar }: { linea: Linea | null; mesa: number; alCerrar: () => void }) {
   // La última línea que se abrió se queda mientras la hoja se cierra (y si la línea desaparece al cancelarla).
@@ -85,6 +95,8 @@ function Enviada({ l, mesa, abierta, alCerrar }: { l: Linea; mesa: number; abier
   const unidad = valorDe(l) / l.cantidad
   const baja = que === 'cancelar' ? unidad * Math.min(cuantas, l.cantidad) : valorDe(l)
   const esGerencia = persona?.rol === 'duena'
+  /** «Cajas»: lo ya enviado sólo lo cancela gerencia, y no es quien está. */
+  const soloGerencia = que === 'cancelar' && pideCancelar() === 'no'
 
   const cancelar = async (boton: HTMLElement) => {
     if (!motivo) return
@@ -94,24 +106,23 @@ function Enviada({ l, mesa, abierta, alCerrar }: { l: Linea; mesa: number; abier
     cancelarLinea(mesa, l.id, k, { motivo, quien: quienFirma(), autorizo: g.corto })
     momento('cancelado', { desde: boton })
     alCerrar()
-    avisar({ titulo: `${k} × ${p.nombre} cancelado`, detalle: `${nombreDeMesa(mesa)} · −${mxn(baja)} · autorizó ${g.corto}`, tono: 'alerta', icono: Cancel01Icon })
+    avisar(conElDescuento({ titulo: `${k} × ${p.nombre} cancelado`, detalle: `${nombreDeMesa(mesa)} · −${mxn(baja)} · autorizó ${g.corto}`, tono: 'alerta', icono: Cancel01Icon }))
   }
   const cortesia = async (boton: HTMLElement) => {
     if (!motivo) return
-    const g = await pedirAutorizacion({ que: `Cortesía: ${l.cantidad} × ${p.nombre}, ${mesaEnFrase(mesa)}`, cifra: -baja, motivo })
+    const g = await pideCortesia(mesa, l, motivo)
     if (!g) return
     ponerCortesia(mesa, l.id, { motivo, autorizo: g.corto }, quienFirma())
     momento('descuento', { desde: boton })
     alCerrar()
-    avisar({ titulo: `Cortesía · ${p.nombre}`, detalle: `${nombreDeMesa(mesa)} · −${mxn(baja)} · autorizó ${g.corto}`, icono: GiftIcon, accion: { texto: 'Deshacer', alHacer: () => ponerCortesia(mesa, l.id, null, quienFirma()) } })
+    avisar(conElDescuento({ titulo: `Cortesía · ${p.nombre}`, detalle: `${nombreDeMesa(mesa)} · −${mxn(baja)} · autorizó ${g.corto}`, icono: GiftIcon, accion: { texto: 'Deshacer', alHacer: () => ponerCortesia(mesa, l.id, null, quienFirma()) } }))
   }
   const quitarCortesia = () => {
-    // Deshacer la regresa con quien la autorizó: ya tenía su PIN, no se vuelve a pedir.
     const antes = l.cortesia
     ponerCortesia(mesa, l.id, null, quienFirma())
     momento('deshacer')
     alCerrar()
-    avisar({ titulo: `${p.nombre} vuelve a la cuenta`, detalle: `${nombreDeMesa(mesa)} · ${mxn(valorDe(l))}`, icono: GiftIcon, accion: antes ? { texto: 'Deshacer', alHacer: () => ponerCortesia(mesa, l.id, antes, quienFirma()) } : undefined })
+    avisar({ titulo: `${p.nombre} vuelve a la cuenta`, detalle: `${nombreDeMesa(mesa)} · ${mxn(valorDe(l))}`, icono: GiftIcon, accion: antes ? { texto: 'Deshacer', alHacer: () => void reponerCortesia(mesa, l, antes) } : undefined })
   }
 
   return (
@@ -129,10 +140,10 @@ function Enviada({ l, mesa, abierta, alCerrar }: { l: Linea; mesa: number; abier
         ) : (
           <>
             <p className="a-etiqueta mr-auto min-w-0 text-pretty" role="status">
-              {!motivo ? 'Elige el motivo: queda en el reporte.' : esGerencia ? 'Queda anotado con tu nombre.' : 'Lo autoriza gerencia con su PIN.'}
+              {soloGerencia ? 'Sólo gerencia cancela lo ya enviado.' : !motivo ? 'Elige el motivo: queda en el reporte.' : esGerencia ? 'Queda anotado con tu nombre.' : 'Lo autoriza gerencia con su PIN.'}
             </p>
             {que === 'cancelar' ? (
-              <Boton disabled={!motivo} onClick={(e) => cancelar(e.currentTarget)}>
+              <Boton disabled={!motivo || soloGerencia} onClick={(e) => cancelar(e.currentTarget)}>
                 Cancelar {Math.min(cuantas, l.cantidad) === 1 ? '1 platillo' : `${Math.min(cuantas, l.cantidad)} platillos`}
               </Boton>
             ) : (

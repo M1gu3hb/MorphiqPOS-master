@@ -31,7 +31,7 @@ export const SECCIONES: readonly Seccion[] = [
   { id: 'cocina', nombre: 'Estaciones y tiempos', icono: KitchenUtensilsIcon, de: 'cocina' },
   { id: 'cobro', nombre: 'Propina y descuentos', icono: ReceiptDollarIcon, de: 'cobrar' },
   { id: 'ticket', nombre: 'Ticket y folios', icono: Invoice03Icon, pantalla: 'ticket', abrir: () => navegar('ticket') },
-  { id: 'cajas', nombre: 'Cajas', icono: CashierIcon },
+  { id: 'cajas', nombre: 'Cajas', icono: CashierIcon, pantalla: 'cajas', abrir: () => navegar('cajas') },
   { id: 'portal', nombre: 'Portal QR', icono: QrCodeIcon },
   { id: 'personas', nombre: 'Personas y permisos', icono: IdentityCardIcon },
   { id: 'apariencia', nombre: 'Apariencia', icono: PaintBucketIcon, soloPortada: true, abrir: () => abrirPanel('apariencia') },

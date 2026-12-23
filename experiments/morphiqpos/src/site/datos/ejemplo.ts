@@ -1,11 +1,11 @@
 import { MOVIMIENTOS_CAJA, OTROS_TURNOS, TICKETS_EJEMPLO, TURNO } from '~/data/caja'
-import { diaDe } from '~/data/cajas'
+import { CAJAS_DE_FABRICA, diaDe } from '~/data/cajas'
 import { CLIENTES_EJEMPLO } from '~/data/clientes'
 import { comandasIniciales, RONDA_EJEMPLO } from '~/data/cocina'
 import { COMANDA_EJEMPLO, MESA_EJEMPLO } from '~/data/menu'
 import { SALON_INICIAL } from '~/data/salon'
 
-import { cajasDelNegocio } from '../cajas'
+import { cajasDelNegocio, conCuantoAbre } from '../cajas'
 import { prefs, type CajaAlEmpezar } from '../prefs'
 import type { EnCaja, Movimiento, OtraCaja, Sesion, Turno } from './estado'
 
@@ -24,19 +24,33 @@ function deAyer(): Turno {
   return { abrio: OTROS_TURNOS[1].abrio, quien: OTROS_TURNOS[1].quien, fondo: FONDO_EJEMPLO, folio: OTROS_TURNOS[1].folio, dia: diaDe(ayer), ejemplo: 'ayer' }
 }
 
-/** Las cajas al abrir la página: la primera es la de este aparato; la segunda y la tercera las tienen otros. */
+const DE_FABRICA = CAJAS_DE_FABRICA.cajas.map((c) => c.id)
+/** La de este aparato, y las que tienen otros. Van por su id y no por su lugar: ordenarlas no cambia quién tiene cuál. */
+const [LA_DE_AQUI, ...DE_OTROS] = DE_FABRICA.slice(0, 3)
+
+/** Las que tienen otros, cada una con su turno. Las que se añadieron toman los que sobran. */
+function enOtrosAparatos(ids: readonly string[], todas: readonly string[]): Record<string, OtraCaja> {
+  const sobran = OTROS_TURNOS.filter((_, i) => !todas.includes(DE_FABRICA[i]!))
+  const nuevas = todas.filter((id) => !DE_FABRICA.includes(id)).sort()
+  return Object.fromEntries(
+    ids.flatMap((id) => {
+      const suyo = OTROS_TURNOS[DE_FABRICA.indexOf(id)] ?? sobran[nuevas.indexOf(id)]
+      if (!suyo) return []
+      const { donde, ...turno } = suyo
+      return [[id, { ...vacia(null), donde, turno: { ...turno, fondo: FONDO_EJEMPLO } }] as const]
+    }),
+  )
+}
+
+/** Las cajas al abrir la página. */
 export function cajasDeEjemplo(como: CajaAlEmpezar): EnCaja & Pick<Sesion, 'aqui' | 'otras'> {
-  const { cajas, monto } = cajasDelNegocio()
-  const tomada = (i: number): OtraCaja => {
-    const { donde, ...turno } = OTROS_TURNOS[i % OTROS_TURNOS.length]!
-    return { ...vacia(null), donde, turno: { ...turno, fondo: monto, folio: i < OTROS_TURNOS.length ? turno.folio : `MP-C-${String(209 - i).padStart(4, '0')}` } }
-  }
-  const quienes = como === 'ocupadas' ? cajas.map((_, i) => i) : como === 'ayer' ? [] : [1, 2]
-  const otras = Object.fromEntries(cajas.flatMap((c, i) => (quienes.includes(i) ? [[c.id, tomada(i)] as const] : [])))
-  if (como === 'ocupadas') return { ...vacia(null), aqui: null, otras }
-  const aqui = cajas[0]!.id
-  if (como === 'ayer') return { ...vacia(monto), turno: deAyer(), aqui, otras }
-  return { ...vacia(monto), ...(como === 'abierta' && { turno: TURNO_EJEMPLO, movimientos: MOVIMIENTOS_EJEMPLO }), aqui, otras }
+  const ids = cajasDelNegocio().cajas.map((c) => c.id)
+  if (como === 'ocupadas') return { ...vacia(null), aqui: null, otras: enOtrosAparatos(ids, ids) }
+  const aqui = ids.find((id) => id === LA_DE_AQUI) ?? ids.find((id) => !DE_OTROS.includes(id)) ?? ids[0]!
+  const mia = { ...vacia(conCuantoAbre(aqui) / 100), aqui }
+  if (como === 'ayer') return { ...mia, turno: deAyer(), otras: {} }
+  const otras = enOtrosAparatos(ids.filter((id) => id !== aqui && DE_OTROS.includes(id)), ids)
+  return { ...mia, ...(como === 'abierta' && { turno: TURNO_EJEMPLO, movimientos: MOVIMIENTOS_EJEMPLO }), otras }
 }
 
 export const EJEMPLO: Sesion = {

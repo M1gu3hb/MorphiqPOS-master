@@ -1,23 +1,27 @@
-import { ArrowDown01Icon, ArrowRight01Icon, Invoice01Icon, MoneySend01Icon, PrinterIcon, Refresh01Icon, SquareLock02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, ArrowRight01Icon, File01Icon, Invoice01Icon, MoneySend01Icon, PrinterIcon, Refresh01Icon, SquareLock02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
-import { CIFRAS_EJEMPLO, CONTEO_INICIAL, DENOMINACIONES, METODOS, nombreDe, SIN_CIFRAS, type Denominacion, type Metodo } from '~/data/caja'
+import { CIFRAS_EJEMPLO, CONTEO_INICIAL, cuadra, DENOMINACIONES, METODOS, nombreDe, paraManana, SIN_CIFRAS, type Denominacion, type Metodo } from '~/data/caja'
 import { montosDe, otroDia } from '~/data/cajas'
-import { fechaDePapel, horaDelTurno, mxn, mxn0 } from '~/data/restaurante'
+import { enDinero, fechaDePapel, horaDelTurno, mxn, mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
-import { cajasDelNegocio, nombreDeCaja } from '~/site/cajas'
+import { conCuantoAbre, nombreDeCaja, reglasDeCaja, useCajasDelNegocio } from '~/site/cajas'
 import { envioSimulado, idDeTrabajo, useIdaVuelta } from '~/site/idavuelta'
 import { ajustesPapel } from '~/site/papel-negocio'
+import { guardarPdf, sePuedeGuardarPdf } from '~/site/pdf'
+import { laMesa } from '~/site/nombres'
 import { personaActual } from '~/site/persona'
 import { useAnimacion } from '~/site/prefs'
 import { mensajeDe, puente } from '~/site/puente'
-import { asomar } from '~/site/router'
-import { cajaQueCobra, cerrarTurno, cobradoCon, pagosDelTurno, propinasCobradas, reabrirTurno, ticketsDe, useSesion, type Turno } from '~/site/sesion'
+import { pedirMesa } from '~/site/qr'
+import { comisionDe, comoSaleElCorte } from '~/site/reglas-caja'
+import { asomar, navegar } from '~/site/router'
+import { cajaQueCobra, cajonDelTurno, cerrarTurno, cifrasDelTurno, cobradoCon, pagosDelTurno, porCobrar, propinaEnElCajon, propinasCobradas, ticketsDe, useSesion, type Turno } from '~/site/sesion'
 import { RESORTES, resorteCss } from '~/tokens'
 import { avisar } from '~/ui/aviso'
 import { BarraAccion } from '~/ui/barra-accion'
 import { cx, Ico, useMedia } from '~/ui/base'
-import { HojaMovimiento, HojaTickets } from '~/ui/caja'
+import { HojaMovimiento, HojaReabrir, HojaTickets } from '~/ui/caja'
 import { Cifra } from '~/ui/cifra'
 import { EscenaCorte, type PasoCierre } from '~/ui/cobro/corte'
 import { useGuion, type Paso } from '~/ui/cobro/guion'
@@ -25,7 +29,7 @@ import { Boton, BotonEnlace, Segmentado } from '~/ui/controles'
 import { Estado, type TonoEstado } from '~/ui/estado'
 import { Impresion } from '~/ui/impresion'
 import { hojaDeCorte } from '~/ui/escpos'
-import { msDeImpresion, trabajoNuevo, useImpresora } from '~/ui/impresora'
+import { msDeImpresion, papelElegido, trabajoNuevo, useImpresora } from '~/ui/impresora'
 import { Contador, FilaInterruptor, Teclado, teclear } from '~/ui/entradas'
 import { Reparto } from '~/ui/graficas'
 import { OtraCifra } from '~/ui/otra-cifra'
@@ -45,13 +49,11 @@ import { AbrirCaja } from './piezas/abrir-caja'
 // Lo que se cobró en Cobrar durante la visita ya viene sumado.
 
 const centavos = (n: number) => Math.round(n * 100) / 100
-/** El efectivo se redondea a cincuenta centavos, que es la moneda más chica que hay en el cajón. */
-const aMedios = (n: number) => Math.round(n * 2) / 2
 /** El signo va pegado a la cifra (U+2060 no deja que la línea se rompa entre «−» y «$»). */
 const conSigno = (n: number) => `${n < 0 ? '−' : '+'}\u2060${mxn(Math.abs(n))}`
 const ORDEN: readonly Metodo[] = ['tarjeta', 'efectivo', 'transferencia']
 
-/** Reparte un importe en billetes y monedas, de mayor a menor. */
+/** Reparte un importe en billetes y monedas, de mayor a menor. La más chica que hay en el cajón es de cincuenta centavos. */
 function enDenominaciones(importe: number) {
   const piezas: Record<number, number> = {}
   let medios = Math.round(importe * 2)
@@ -110,7 +112,11 @@ type Cierre = {
   folio: string
   venta: number
   contado: number
+  /** El cajón, renglón por renglón, para el papel. */
+  cuenta: NonNullable<DatosCorte['cajon']>
   diferencia: number
+  /** De lo contado, las propinas del equipo: se quedan en el cajón hasta que se le entreguen. */
+  alEquipo: number
   deposito: number
   fondo: number
   imprimir: boolean
@@ -124,8 +130,18 @@ type Cierre = {
 const quienCierra = (abrio: string) => personaActual()?.nombre ?? abrio
 
 /** Lo del corte que va en el papel. */
-const datosDelCorte = (c: Cierre): DatosCorte => ({ caja: c.caja, cajera: c.quien, entrega: quienCierra(c.quien), fecha: c.fecha, desde: c.abrio, hasta: c.hasta, tickets: c.tickets, contado: c.contado, diferencia: c.diferencia, deposito: c.deposito, fondo: c.fondo, venta: c.venta, folio: c.folio })
+const datosDelCorte = (c: Cierre): Required<DatosCorte> => ({ caja: c.caja, cajera: c.quien, entrega: quienCierra(c.quien), fecha: c.fecha, desde: c.abrio, hasta: c.hasta, tickets: c.tickets, cajon: c.cuenta, contado: c.contado, diferencia: c.diferencia, alEquipo: c.alEquipo, deposito: c.deposito, fondo: c.fondo, venta: c.venta, folio: c.folio })
 const trabajoDelCorte = (c: Cierre, veces = ajustesPapel().copias.corte) => trabajoNuevo(msDeImpresion(renglonesDe(partesDeCorte(datosDelCorte(c)))), { papel: (o) => hojaDeCorte(datosDelCorte(c), o), veces })
+
+/** El mismo papel, del ancho del rollo que se usa aquí. Sólo si se pide: nunca se descarga solo. */
+function guardarElCorte(c: Cierre) {
+  const rollo = papelElegido()
+  void guardarPdf(hojaDeCorte(datosDelCorte(c), { columnas: rollo === '58' ? 32 : 48 }), Number(rollo), `corte-${c.folio}`)
+    .catch(() => false)
+    .then((listo) => {
+      if (!listo) avisar({ titulo: 'No se pudo guardar el PDF', detalle: 'Este navegador no dejó dibujar el papel.', tono: 'alerta', icono: File01Icon })
+    })
+}
 
 function Cerrado({ cierre, alReabrir }: { cierre: Cierre; alReabrir: () => void }) {
   const impresora = useImpresora()
@@ -237,15 +253,21 @@ function Cerrado({ cierre, alReabrir }: { cierre: Cierre; alReabrir: () => void 
         )}
       </Suelta>
       <Tarjeta i={1} hueco="mt-9" className="p-6 text-left sm:p-7">
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4">
+        <dl className={cx('grid grid-cols-2 gap-x-6 gap-y-6', cierre.alEquipo > 0 ? 'sm:grid-cols-3' : 'sm:grid-cols-4')}>
           <div>
             <dt className="a-etiqueta">Efectivo contado</dt>
             <dd className="mt-1 text-[0.9375rem] font-medium tabular-nums">{mxn(cierre.contado)}</dd>
           </div>
           <div>
             <dt className="a-etiqueta">Diferencia</dt>
-            <dd className={cx('mt-1 text-[0.9375rem] font-medium tabular-nums', cierre.diferencia === 0 ? 'text-bien' : 'text-alerta')}>{cierre.diferencia === 0 ? 'Cuadra' : conSigno(cierre.diferencia)}</dd>
+            <dd className={cx('mt-1 text-[0.9375rem] font-medium tabular-nums', cuadra(cierre.diferencia) ? 'text-bien' : 'text-alerta')}>{cuadra(cierre.diferencia) ? 'Cuadra' : conSigno(cierre.diferencia)}</dd>
           </div>
+          {cierre.alEquipo > 0 && (
+            <div>
+              <dt className="a-etiqueta">Del equipo, en propinas</dt>
+              <dd className="mt-1 text-[0.9375rem] font-medium tabular-nums">{mxn(cierre.alEquipo)}</dd>
+            </div>
+          )}
           <div>
             <dt className="a-etiqueta">Al banco</dt>
             <dd className="mt-1 text-[0.9375rem] font-medium tabular-nums">{mxn(cierre.deposito)}</dd>
@@ -274,6 +296,11 @@ function Cerrado({ cierre, alReabrir }: { cierre: Cierre; alReabrir: () => void 
           >
             {impresora.fase === 'lista' ? 'Imprimir el corte' : 'Imprimir otra vez'}
           </Boton>
+          {comoSaleElCorte(sePuedeGuardarPdf()).pdf && (
+            <Boton tono="secundario" antes={File01Icon} onClick={() => guardarElCorte(cierre)}>
+              Guardar en PDF
+            </Boton>
+          )}
           <Boton tono="fantasma" antes={Undo02Icon} onClick={alReabrir}>
             Reabrir el turno
           </Boton>
@@ -291,7 +318,7 @@ type Manda = 'total' | 'piezas'
 /** Lo que dice la diferencia: cuadra, faltan o sobran (o que falta contar). */
 function estadoDe(diferencia: number, sinContar: boolean): { tono: TonoEstado; texto: string } {
   if (sinContar) return { tono: 'neutro', texto: 'Sin contar' }
-  if (diferencia === 0) return { tono: 'bien', texto: 'Cuadra al centavo' }
+  if (cuadra(diferencia)) return { tono: 'bien', texto: diferencia === 0 ? 'Cuadra al centavo' : 'Cuadra' }
   if (diferencia < 0) return { tono: Math.abs(diferencia) > 50 ? 'mal' : 'alerta', texto: `Faltan ${mxn(-diferencia)}` }
   return { tono: 'alerta', texto: `Sobran ${mxn(diferencia)}` }
 }
@@ -389,7 +416,6 @@ function ConteoCajon({
 
 // ─── La pantalla ────────────────────────────────────────────────────────────
 
-const FONDOS = montosDe(cajasDelNegocio().monto).map((v) => ({ value: String(v), label: mxn0(v) }))
 /** Lo que dura cada paso del cierre en el aro (ms). */
 const PASO_MS = 520
 
@@ -414,24 +440,29 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
   const abrio = turno.dia ? `${otroDia(turno.dia, new Date()).corto} ${turno.abrio}` : turno.abrio
   /** Lo que ya traía el turno con el que abre la página; uno nuevo empieza en cero. */
   const antes = turno.ejemplo ? CIFRAS_EJEMPLO[turno.ejemplo] : SIN_CIFRAS
-  const efectivoCobrado = aMedios(cobradoCon(s, 'efectivo'))
-  const movimientos = s.movimientos.reduce((t, m) => t + m.monto, 0)
+  const { venta: porMetodo, propinas: propinasPor, debeHaber: esperado } = cifrasDelTurno(s)
   const [conteo, setConteo] = useState<Record<number, number>>(() => {
     // El conteo billete por billete arranca con lo que debería haber (en el ejemplo, con sus cuatro pesos de menos).
     const deHoy = turno.ejemplo === 'hoy'
-    const extra = enDenominaciones(deHoy ? efectivoCobrado : Math.max(0, turno.fondo + antes.venta.efectivo + efectivoCobrado + movimientos))
+    const extra = enDenominaciones(deHoy ? cobradoCon(s, 'efectivo') + propinasCobradas(s, 'efectivo') : Math.max(0, esperado))
     return Object.fromEntries(DENOMINACIONES.map((d) => [d.valor, (deHoy ? (CONTEO_INICIAL[d.valor] ?? 0) : 0) + (extra[d.valor] ?? 0)]))
   })
   const [escrito, setEscrito] = useState('')
   const [manda, setManda] = useState<Manda>('total')
   const [abierto, setAbierto] = useState(false)
-  const [fondo, setFondo] = useState(cajasDelNegocio().monto)
-  const [cocina, setCocina] = useState(30)
-  const [imprimir, setImprimir] = useState(true)
+  // Mañana abre con lo suyo, salvo que aquí se diga otra cosa.
+  const { cajas } = useCajasDelNegocio()
+  const suFondo = conCuantoAbre(s.aqui) / 100
+  const fondos = montosDe(suFondo).map((v) => ({ value: String(v), label: mxn0(v) }))
+  const [elegido, setFondo] = useState<number | null>(null)
+  const fondo = elegido ?? suFondo
+  const [cocina, setCocina] = useState(() => reglasDeCaja().cocina)
+  const [imprimir, setImprimir] = useState(() => comoSaleElCorte(sePuedeGuardarPdf()).papel)
   const [enviar, setEnviar] = useState(true)
   const [cajon, setCajon] = useState(false)
   const [movimiento, setMovimiento] = useState(false)
   const [tickets, setTickets] = useState(false)
+  const [reabre, setReabre] = useState(false)
   const { fase, correr, reiniciar } = useGuion()
   const [paso, setPaso] = useState(-1)
   const discoRef = useRef<HTMLDivElement>(null)
@@ -466,43 +497,71 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
     document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true })
   }, [cierre !== null])
 
-  const porMetodo = Object.fromEntries(ORDEN.map((m) => [m, centavos(antes.venta[m] + cobradoCon(s, m))])) as Record<Metodo, number>
   const venta = centavos(ORDEN.reduce((t, m) => t + porMetodo[m], 0))
   /** La parte de la venta que se cobró con `m` (0 si todavía no hay venta). */
   const parteDe = (m: Metodo) => (venta > 0 ? porMetodo[m] / venta : 0)
-  const ventasEfectivo = centavos(antes.venta.efectivo + efectivoCobrado)
-  const esperado = centavos(turno.fondo + movimientos + ventasEfectivo)
+  /** Lo que pasó por la terminal, con su propina, y lo que se queda el banco de todo eso. */
+  const enTerminal = centavos(porMetodo.tarjeta + propinasPor.tarjeta)
+  const comision = (comisionDe(Math.round(enTerminal * 100))?.cobraCentavos ?? 0) / 100
   const losTickets = ticketsDe(pagosDelTurno(s))
   const cuantosTickets = antes.tickets + losTickets.filter((t) => !t.pagos[0].ejemplo && !t.cancelado).length - losTickets.filter((t) => t.pagos[0].ejemplo && t.cancelado).length
   const porPiezas = centavos(DENOMINACIONES.reduce((t, d) => t + d.valor * (conteo[d.valor] ?? 0), 0))
   const sinContar = manda === 'total' && escrito === ''
   const contado = manda === 'total' ? centavos(Number(escrito || 0)) : porPiezas
   const diferencia = centavos(contado - esperado)
-  const deposito = Math.max(0, centavos(contado - fondo))
-  const propinas = centavos(antes.propinas + propinasCobradas(s))
+  const delEquipo = propinaEnElCajon(s)
+  const { alEquipo, seQueda, alBanco: deposito, faltaAlEquipo, falta } = paraManana(fondo, contado, delEquipo)
+  const faltan = [faltaAlEquipo > 0 && `${enDinero(faltaAlEquipo)} de propinas`, falta > 0 && `${enDinero(falta)} para el fondo de mañana`].filter(Boolean).join(' y ')
+  const propinas = centavos(ORDEN.reduce((t, m) => t + propinasPor[m], 0))
+
+  const detener = () => {
+    reiniciar()
+    setPaso(-1)
+    asomar(null)
+  }
+  // El cajón cambió mientras se cerraba (un «Deshacer» que seguía a la vista): el corte ya no diría la verdad.
+  useEffect(() => {
+    if (fase === 'reposo' || cierre) return
+    detener()
+    avisar({ titulo: 'El turno sigue abierto', detalle: `Ahora debe haber ${mxn(esperado)}. Revisa el conteo.`, tono: 'alerta', icono: Invoice01Icon })
+  }, [esperado, delEquipo])
 
   if (cierre)
     return (
-      <Cerrado
-        cierre={cierre}
-        alReabrir={() => {
-          reiniciar()
-          setPaso(-1)
-          reabrirTurno()
-          ponCierre(null)
-        }}
-      />
+      <>
+        <Cerrado cierre={cierre} alReabrir={() => setReabre(true)} />
+        {s.aqui !== null && (
+          <HojaReabrir
+            abierta={reabre}
+            alCerrar={() => setReabre(false)}
+            caja={s.aqui}
+            alReabrir={() => {
+              reiniciar()
+              setPaso(-1)
+              ponCierre(null)
+            }}
+          />
+        )}
+      </>
     )
 
-  const datos = { caja, otroDia: turno.dia !== undefined && cajaQueCobra(s) === null, quien: turno.quien, abrio, hasta: horaDelTurno(), fecha: fechaDePapel(), tickets: cuantosTickets, folio: turno.folio, venta, contado, diferencia, deposito, fondo, imprimir, enviar, cajon }
+  /** La última caja abierta no se va con cuentas vivas: nadie más las cobraría. */
+  const sinCobrar = porCobrar(s)
+  const verMesas = () => {
+    if (sinCobrar.length === 1) pedirMesa(sinCobrar[0]!)
+    navegar('mesas')
+  }
+
+  const datos = { caja, otroDia: turno.dia !== undefined && cajaQueCobra(s) === null, quien: turno.quien, abrio, hasta: horaDelTurno(), fecha: fechaDePapel(), tickets: cuantosTickets, folio: turno.folio, venta, cuenta: cajonDelTurno(s), contado, diferencia, alEquipo, deposito, fondo: seQueda, imprimir, enviar, cajon }
   /** Cerrar el turno cierra la caja: desde aquí no se cobra hasta abrir otro. */
   const cerrarCon = (c: Cierre) => {
-    cerrarTurno(c.fondo)
+    // Pidieron algo mientras se cerraba, o cambió el cajón: el turno sigue.
+    if (!cerrarTurno(c.fondo, c.contado, { debeHaber: esperado, delEquipo })) return detener()
     ponCierre(c)
   }
   // Los pasos del aro: los que de verdad se hacen al cerrar, en su orden.
   const pasos: PasoCierre[] = [
-    { id: 'cajon', texto: diferencia === 0 ? 'Cuadrando el cajón…' : 'Anotando la diferencia…', sub: `Contado ${mxn(contado)}` },
+    { id: 'cajon', texto: cuadra(diferencia) ? 'Cuadrando el cajón…' : 'Anotando la diferencia…', sub: `Contado ${mxn(contado)}` },
     { id: 'corte', texto: 'Guardando el corte…', sub: `Folio ${turno.folio}` },
     ...(imprimir ? [{ id: 'imprime', texto: 'Mandando el corte a la impresora…', sub: 'Impresora de la barra' }] : []),
     ...(enviar ? [{ id: 'envia', texto: 'Preparando el resumen para el dueño…', sub: 'Sale por WhatsApp al cerrar' }] : []),
@@ -552,7 +611,7 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
     tecla?.focus({ preventScroll: true })
     tecla?.scrollIntoView({ block: 'center' })
   }
-  const fondoRapido = FONDOS.some((f) => Number(f.value) === fondo) ? String(fondo) : 'otro'
+  const fondoRapido = fondos.some((f) => Number(f.value) === fondo) ? String(fondo) : 'otro'
 
   return (
     <>
@@ -577,7 +636,7 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
             <Boton tono="secundario" talla="chico" antes={Invoice01Icon} onClick={() => setTickets(true)}>
               <span className="tabular-nums">{cuantosTickets}</span> {cuantosTickets === 1 ? 'ticket' : 'tickets'}
             </Boton>
-            {cajasDelNegocio().cajas.length > 1 && (
+            {cajas.length > 1 && (
               <Boton tono="secundario" talla="chico" disabled={enEscena} onClick={alVerCajas}>
                 Cajas
               </Boton>
@@ -599,6 +658,15 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
                 <dd className="mt-0.5 text-[1.25rem] font-light tracking-[-0.02em] tabular-nums">
                   {mxn(porMetodo[m])} <span className="text-[0.9375rem] font-normal tracking-normal text-suave">{Math.round(parteDe(m) * 100)}{'\u00a0'}%</span>
                 </dd>
+                {/* A dos columnas no empuja nada: va en el aire de abajo. A una, ahí sigue lo demás y le hace lugar. */}
+                {m === 'tarjeta' && comision > 0 && (
+                  <dd className="a-etiqueta mt-0.5 w-0 tabular-nums lg:absolute">
+                    {/* Es la primera de la fila: puede llegar hasta la otra orilla, y si no cabe baja de renglón. */}
+                    <span className="block w-max max-w-[min(calc(100vw-2rem),34rem)] text-pretty">
+                      Comisión {mxn(comision)}{propinasPor.tarjeta !== 0 && `, sobre ${mxn(enTerminal)} con propina`}
+                    </span>
+                  </dd>
+                )}
               </div>
             ))}
           </dl>
@@ -617,7 +685,9 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
             >
               {conSigno(turno.fondo)}
             </Renglon>
-            <Renglon nombre="Ventas en efectivo">{conSigno(ventasEfectivo)}</Renglon>
+            {!!turno.deAntes && <Renglon nombre="Propinas de antes">{conSigno(turno.deAntes)}</Renglon>}
+            <Renglon nombre="Ventas en efectivo">{conSigno(porMetodo.efectivo)}</Renglon>
+            {propinasPor.efectivo !== 0 && <Renglon nombre="Propinas en efectivo">{conSigno(propinasPor.efectivo)}</Renglon>}
             {s.movimientos.map((m) => (
               <Renglon
                 key={m.id}
@@ -664,18 +734,24 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
         <div className="grid min-w-0 content-start gap-4 lg:col-span-5 lg:col-start-8 lg:row-start-3">
           <Tarjeta i={3} hueco="a-corte-bloque" className="p-6 sm:p-7">
             <h2 className="text-[1.375rem] font-light tracking-[-0.025em]">Para mañana</h2>
-            <div className="mt-5 flex items-baseline justify-between gap-3">
+            {/* Va primero: no es del negocio. Se queda en el cajón hasta que se entregue. */}
+            {delEquipo > 0 && (
+              <p className="a-etiqueta mt-5 flex items-baseline justify-between gap-3">
+                Del equipo, en propinas <span className="font-medium text-tinta tabular-nums">{mxn(sinContar ? delEquipo : alEquipo)}</span>
+              </p>
+            )}
+            <div className={cx('flex items-baseline justify-between gap-3', delEquipo > 0 ? 'mt-3' : 'mt-5')}>
               <h3 className="a-etiqueta">Fondo de caja</h3>
               <p className="a-etiqueta">
                 Al banco <span className="font-medium text-tinta tabular-nums">{mxn(deposito)}</span>
               </p>
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Segmentado etiqueta="Fondo de caja para mañana" opciones={FONDOS} valor={fondoRapido} alCambiar={(v) => setFondo(Number(v))} talla={chico ? 'md' : 'lg'} />
+              <Segmentado etiqueta="Fondo de caja para mañana" opciones={fondos} valor={fondoRapido} alCambiar={(v) => setFondo(Number(v))} talla={chico ? 'md' : 'lg'} />
               <OtraCifra
                 titulo="Otro fondo"
                 nota={sinContar ? undefined : `Contado ${mxn(contado)}`}
-                modos={[{ id: 'monto', nombre: 'Monto', unidad: 'pesos', tope: 20000, pasado: `Hasta ${mxn0(20000)}`, equivale: (v) => `al banco ${mxn(Math.max(0, centavos(contado - v)))}`, teclado: 'Fondo de caja para mañana' }]}
+                modos={[{ id: 'monto', nombre: 'Monto', unidad: 'pesos', tope: 20000, pasado: `Hasta ${mxn0(20000)}`, equivale: (v) => `al banco ${mxn(paraManana(v, contado, delEquipo).alBanco)}`, teclado: 'Fondo de caja para mañana' }]}
                 actual={{ modo: 'monto', valor: fondo }}
                 propia={fondoRapido === 'otro'}
                 etiqueta={fondoRapido === 'otro' ? mxn0(fondo) : 'Otro'}
@@ -685,6 +761,10 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
                 className="max-sm:w-full"
               />
             </div>
+            {/* No impide cerrar: se queda lo que hay, y se sabe cuánto hay que traer. */}
+            <p role="status" className="a-etiqueta mt-3 text-pretty empty:hidden">
+              {!sinContar && faltan && `${falta > 0 ? `Se quedan ${enDinero(seQueda)}. ` : ''}Faltan ${faltan}.`}
+            </p>
             <div className="mt-6 border-t border-raya pt-5">
               <h3 className="a-etiqueta">
                 Propina para cocina <span className="text-tenue">· de {mxn(propinas)}</span>
@@ -701,7 +781,18 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
                 <FilaInterruptor titulo="Enviar el resumen al dueño" nota="Por WhatsApp, con la venta y la diferencia." activo={enviar} alCambiar={setEnviar} />
                 <FilaInterruptor titulo="Dejar el cajón abierto" nota="Para sacar el depósito del banco." activo={cajon} alCambiar={setCajon} />
               </div>
-              {sinContar && <p id="corte-falta" className="a-etiqueta mb-3 text-center">Cuenta el cajón para poder cerrar.</p>}
+              {sinCobrar.length > 0 ? (
+                <div className="mb-4 grid justify-items-center gap-2.5 text-center">
+                  <p id="corte-falta" className="a-etiqueta text-pretty text-alerta">
+                    {sinCobrar.length === 1 ? `Falta cobrar ${laMesa(sinCobrar[0]!)}` : `Faltan ${sinCobrar.length} mesas por cobrar`}. Es la última caja abierta.
+                  </p>
+                  <Boton tono="secundario" talla="chico" onClick={verMesas}>
+                    {sinCobrar.length === 1 ? 'Ver la mesa' : 'Ver las mesas'}
+                  </Boton>
+                </div>
+              ) : (
+                sinContar && <p id="corte-falta" className="a-etiqueta mb-3 text-center">Cuenta el cajón para poder cerrar.</p>
+              )}
               {/* «Cerrar turno» es una píldora que se transforma en la barra de confirmación: la pregunta, el resumen y las
                   dos acciones. Al confirmar con la animación encendida, la barra se queda y se desvanece con lo demás de
                   la tarjeta mientras entra la escena del cierre. */}
@@ -710,21 +801,24 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
                 className="mt-auto"
                 etiqueta="Cerrar turno"
                 icono={SquareLock02Icon}
-                disabled={sinContar}
+                disabled={sinContar || sinCobrar.length > 0}
                 descripcion="corte-falta"
-                alFaltar={faltaContar}
+                alFaltar={sinCobrar.length ? verMesas : faltaContar}
                 nombre={`Confirmar el cierre del turno de ${caja}`}
                 aviso={
-                  diferencia === 0
+                  cuadra(diferencia)
                     ? 'El cajón cuadra. Después de cerrar ya no se cobra en este turno.'
                     : `¿Cerrar con ${diferencia < 0 ? 'un faltante' : 'un sobrante'} de ${mxn(Math.abs(diferencia))}? Queda anotado.`
                 }
                 detalle={
                   <dl className="grid gap-1.5">
                     <ResumenFila nombre="Venta del turno">{mxn(venta)}</ResumenFila>
+                    {propinasPor.efectivo !== 0 && <ResumenFila nombre="Propinas en efectivo">{mxn(propinasPor.efectivo)}</ResumenFila>}
                     <ResumenFila nombre="Debe haber en el cajón">{mxn(esperado)}</ResumenFila>
                     <ResumenFila nombre="Contado">{mxn(contado)}</ResumenFila>
-                    <ResumenFila nombre="Diferencia">{diferencia === 0 ? 'Cuadra' : conSigno(diferencia)}</ResumenFila>
+                    <ResumenFila nombre="Diferencia">{cuadra(diferencia) ? 'Cuadra' : conSigno(diferencia)}</ResumenFila>
+                    {delEquipo > 0 && <ResumenFila nombre="Del equipo, en propinas">{mxn(alEquipo)}</ResumenFila>}
+                    {falta > 0 && <ResumenFila nombre="Se queda para mañana">{mxn(seQueda)}</ResumenFila>}
                     <ResumenFila nombre="Depósito al banco" fuerte>
                       {mxn(deposito)}
                     </ResumenFila>

@@ -5,7 +5,7 @@ import { RESORTES } from '~/tokens'
 
 import { armarMostrador, coloca, type Mostrador } from './cajones'
 import { poses, VISTA, type Pose } from './cajones-lugares'
-import type { Escena } from './cajones-pintado'
+import { billetesDe, type Escena } from './cajones-pintado'
 import { Muelle } from './muelle'
 import { PIDE_3D, pideTarjeta } from './tarjeta'
 
@@ -28,8 +28,12 @@ const ARCO = { arriba: 1.9, frente: 2.1, pantalla: 0.7 } as const
 
 const entre = (a: number, b: number, t: number) => a + (b - a) * t
 const mismaPose = (a: Pose, b: Pose) => a.x === b.x && a.y === b.y && a.z === b.z && a.k === b.k && a.giro === b.giro
-/** Lo que obliga a armarlo otra vez; lo demás sólo se mueve. */
-const armadoDe = ({ aqui, pila }: Escena, noche: boolean) => JSON.stringify([noche, !aqui || !!aqui.ayer, pila.length, [aqui, ...pila].filter((c) => c !== null).sort((a, b) => a.id.localeCompare(b.id))])
+const todas = ({ aqui, pila }: Escena) => [aqui, ...pila].filter((c) => c !== null)
+/** Lo que obliga a armarlo otra vez; lo demás se mueve, o cambia de nombre y de color ahí mismo. */
+const armadoDe = (e: Escena, noche: boolean) =>
+  JSON.stringify([noche, !e.aqui || !!e.aqui.ayer, e.pila.length, e.retiro !== undefined, e.cocina !== undefined, todas(e).map(({ id, llave, ayer }) => [id, llave, ayer]).sort(([a], [b]) => String(a).localeCompare(String(b)))])
+/** Una caja nueva entra por delante del mostrador y baja a su lugar. */
+const ENTRA = { arriba: 1.3, frente: 4.6 } as const
 
 function poseAhora({ de, a, va, sale }: Viaje): Pose {
   const t = va.valor
@@ -74,7 +78,10 @@ export function montarMostrador({ lienzo, alPerder }: { lienzo: HTMLCanvasElemen
   const viajes = new Map<string, Viaje>()
   const alto = new Muelle(RESORTES.suave)
   const fondo = new Muelle(RESORTES.firme)
+  const billetes = new Muelle(RESORTES.firme)
+  const cocina = new Muelle(RESORTES.firme)
   let abierta: string | null = null
+  let hayAntes: Pick<Escena, 'retiro' | 'cocina'> = {}
 
   const pinta = () => {
     if (!hay) return
@@ -87,10 +94,12 @@ export function montarMostrador({ lienzo, alPerder }: { lienzo: HTMLCanvasElemen
       if (Math.abs(viaje.a.x - viaje.de.x) > 1) salto = Math.max(salto, Math.sin(Math.PI * Math.min(1, Math.max(0, viaje.va.valor))))
     }
     hay.pantalla.position.y = alto.valor + salto * ARCO.pantalla
+    hay.billetes?.(Math.max(0, Math.round(billetes.valor)))
+    hay.propina?.(cocina.valor)
     dibujo.shadowMap.needsUpdate = true
     dibujo.render(hay.taller.escena, ojo)
   }
-  const muelles = () => [alto, fondo, ...[...viajes.values()].flatMap((v) => [v.va, v.sale])]
+  const muelles = () => [alto, fondo, billetes, cocina, ...[...viajes.values()].flatMap((v) => [v.va, v.sale])]
   const paso = (ahora: number) => {
     cuadro = 0
     // Al volver de otra pestaña no brinca: sigue desde donde iba.
@@ -140,8 +149,9 @@ export function montarMostrador({ lienzo, alPerder }: { lienzo: HTMLCanvasElemen
     for (const [id, a] of cajas) {
       const v = viajes.get(id)
       if (!v) {
-        const nuevo = { de: a, a, va: new Muelle(RESORTES.suave), sale: new Muelle(RESORTES.suave) }
-        nuevo.va.salta(1)
+        const nuevo = { de: primera ? a : { ...a, y: a.y + ENTRA.arriba, z: a.z + ENTRA.frente }, a, va: new Muelle(RESORTES.suave), sale: new Muelle(RESORTES.suave) }
+        if (primera) nuevo.va.salta(1)
+        nuevo.va.meta = 1
         nuevo.sale.meta = a.sale
         viajes.set(id, nuevo)
       } else {
@@ -162,6 +172,13 @@ export function montarMostrador({ lienzo, alPerder }: { lienzo: HTMLCanvasElemen
       fondo.meta = e.fondo
       abierta = e.aqui.id
     }
+    // El fajo crece desde un billete, y la propina empieza toda en piso.
+    const [suFajo, suParte] = [billetesDe(e.retiro ?? 0), e.cocina ?? 0]
+    if (hayAntes.retiro === undefined) billetes.salta(Math.min(1, suFajo))
+    if (hayAntes.cocina === undefined) cocina.salta(0)
+    billetes.meta = suFajo
+    cocina.meta = suParte
+    hayAntes = e
     pide()
   }
 
@@ -183,7 +200,10 @@ export function montarMostrador({ lienzo, alPerder }: { lienzo: HTMLCanvasElemen
         armado = suyo
         mueve(e, primera)
         mide()
-      } else mueve(e, false)
+      } else {
+        for (const c of todas(e)) hay?.muebles.get(c.id)?.viste(c)
+        mueve(e, false)
+      }
     },
     senalada(x, y) {
       if (!hay) return null

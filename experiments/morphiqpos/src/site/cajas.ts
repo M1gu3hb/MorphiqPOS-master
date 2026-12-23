@@ -1,19 +1,81 @@
-import { leerCajas, type CajasDelNegocio } from '~/data/cajas'
+import { useSyncExternalStore } from 'react'
 
-// Las cajas que el negocio dio de alta y con cuánto abren, como están guardadas en este equipo. La pantalla para
-// cambiarlas (P05) todavía no existe: mientras, son las de muestra.
+import { COMISION_EJEMPLO } from '~/data/caja'
+import { CAJAS_DE_FABRICA, leerCajas, mismasCajas, montoDeCaja, type CajasDelNegocio } from '~/data/cajas'
 
-const CLAVE = 'morphiqpos-cajas'
+import { MOTOR } from './datos/encendido'
+
+// Las cajas del negocio y las reglas de su dinero, como están guardadas en este equipo. Aquí sólo se leen y se guardan: lo
+// que se les puede hacer está en site/reglas-caja.ts, que ya sabe de turnos. Este archivo no: de aquí sale el ejemplo con
+// el que empieza la sesión.
+
+export const CLAVE_DE_CAJAS = 'morphiqpos-cajas'
+/** Con cuáles empieza este aparato: las de fábrica. La demostración trae además la comisión de su terminal. */
+export const CAJAS_AL_EMPEZAR: CajasDelNegocio = MOTOR ? CAJAS_DE_FABRICA : { ...CAJAS_DE_FABRICA, reglas: { ...CAJAS_DE_FABRICA.reglas, comision: COMISION_EJEMPLO } }
 
 function leer(): CajasDelNegocio {
   try {
-    return leerCajas(JSON.parse(localStorage.getItem(CLAVE) ?? 'null'))
+    return leerCajas(JSON.parse(localStorage.getItem(CLAVE_DE_CAJAS) ?? 'null'), CAJAS_AL_EMPEZAR)
   } catch {
-    return leerCajas(null)
+    return CAJAS_AL_EMPEZAR
   }
 }
-const guardadas = leer()
+let puestas = leer()
+/** Las que este aparato no pudo guardar. */
+let sinGuardar: CajasDelNegocio | null = null
+/** Las que otra ventana quitó y aquí tienen turno: se ven hasta su corte, pero al guardar no regresan. */
+let hastaSuCorte: readonly string[] = []
+const oyentes = new Set<() => void>()
 
-export const cajasDelNegocio = () => guardadas
-/** «Barra». Sin caja a la mano (la vitrina, un turno viejo), «Caja». */
-export const nombreDeCaja = (id: string | null) => guardadas.cajas.find((c) => c.id === id)?.nombre ?? 'Caja'
+/** Todo, en centavos. Con `alCambiarCajas` se sabe cuándo cambia. */
+export const cajasGuardadas = () => puestas
+export const seGuardaron = () => puestas !== sinGuardar
+export function alCambiarCajas(o: () => void) {
+  oyentes.add(o)
+  return () => void oyentes.delete(o)
+}
+const avisar = () => oyentes.forEach((o) => o())
+
+/** Las pone y las guarda. `false`: se ven, pero este aparato no las pudo guardar. */
+export function guardarCajas(c: CajasDelNegocio): boolean {
+  puestas = c
+  sinGuardar = null
+  const yaNo = c.cajas.filter((x) => hastaSuCorte.includes(x.id))
+  const van = yaNo.length ? { ...c, cajas: c.cajas.filter((x) => !yaNo.includes(x)), quitadas: [...c.quitadas, ...yaNo] } : c
+  try {
+    // Si quedan como al empezar no se guardan: así, sin cambios, este aparato queda como nuevo.
+    if (mismasCajas(van, CAJAS_AL_EMPEZAR)) localStorage.removeItem(CLAVE_DE_CAJAS)
+    else localStorage.setItem(CLAVE_DE_CAJAS, JSON.stringify(van))
+  } catch {
+    sinGuardar = c
+  }
+  avisar()
+  return seGuardaron()
+}
+
+/** Toma las que guardó otra ventana. `seQuedan`: las que aquí no pueden irse, porque tienen un turno abierto. */
+export function tomarCajas(seQuedan: (id: string) => boolean) {
+  const nuevas = leer()
+  const quedan = puestas.cajas.filter((c) => seQuedan(c.id) && !nuevas.cajas.some((n) => n.id === c.id))
+  hastaSuCorte = quedan.map((c) => c.id)
+  const con = quedan.length ? { ...nuevas, cajas: [...nuevas.cajas, ...quedan], quitadas: nuevas.quitadas.filter((q) => !quedan.some((c) => c.id === q.id)) } : nuevas
+  if (mismasCajas(con, puestas)) return
+  puestas = con
+  sinGuardar = null
+  avisar()
+}
+
+// ─── Lo que leen las demás pantallas ────────────────────────────────────────
+
+let enPesos: { de: CajasDelNegocio; son: Pick<CajasDelNegocio, 'cajas'> & { monto: number } } | undefined
+/** Cuáles hay y con cuánto abren todas, en pesos: como van las cifras del turno y del corte. */
+export function cajasDelNegocio() {
+  if (enPesos?.de !== puestas) enPesos = { de: puestas, son: { cajas: puestas.cajas, monto: puestas.montoCentavos / 100 } }
+  return enPesos.son
+}
+export const useCajasDelNegocio = () => useSyncExternalStore(alCambiarCajas, cajasDelNegocio)
+export const reglasDeCaja = () => puestas.reglas
+/** Con cuánto abre una, en centavos. */
+export const conCuantoAbre = (id: string | null) => montoDeCaja(puestas, id)
+/** «Barra», aunque ya se haya quitado. Sin caja a la mano (la vitrina, un turno viejo), «Caja». */
+export const nombreDeCaja = (id: string | null) => [...puestas.cajas, ...puestas.quitadas].find((c) => c.id === id)?.nombre ?? 'Caja'
