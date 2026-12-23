@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import { CLASES, REPORTES, type ClaseRebaja, type Periodo } from '~/data/reportes'
 import { mxn, mxn0, miles } from '~/data/restaurante'
+import { mesaEnFrase } from '~/site/nombres'
 import { useSesion, type Sesion } from '~/site/sesion'
 
 import { cx } from '../base'
@@ -90,7 +91,7 @@ function Rebajas({ periodo }: { periodo: Periodo }) {
                 <span className="text-[0.875rem] text-suave tabular-nums">{x.hora}</span>
                 <span className="min-w-0">
                   <span className="block text-[0.9375rem] font-medium text-pretty">
-                    {CLASES[x.clase].nombre} · mesa {x.mesa}
+                    {CLASES[x.clase].nombre} · {mesaEnFrase(x.mesa)}
                     <span className="font-normal text-suave"> · {x.detalle}</span>
                   </span>
                   <span className="a-etiqueta block text-pretty">

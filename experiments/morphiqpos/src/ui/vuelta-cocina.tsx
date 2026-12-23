@@ -4,7 +4,8 @@ import { faseDeComanda, hechasDe, type Comanda } from '~/data/cocina'
 import type { CocinaDeMesa } from '~/data/salon'
 import { momento } from '~/momentos'
 import { seMueve } from '~/site/prefs'
-import { reintentarEnvio, servirComanda } from '~/site/sesion'
+import { mesaEnFrase } from '~/site/nombres'
+import { nombreDeMesa, reintentarEnvio, servirComanda } from '~/site/sesion'
 
 import { cx } from './base'
 import { Boton } from './controles'
@@ -54,7 +55,7 @@ export function diceCocina(c: Comanda): Dicho {
 }
 
 /** Cómo lo lee un lector de pantalla en el recorrido (la línea de estado lo dice entero). */
-const leeCocina = (c: Comanda) => `Mesa ${c.mesa}, de quien la mandó a cocina y al pase: ${diceCocina(c).titulo.replace('…', '')}`
+const leeCocina = (c: Comanda) => `${nombreDeMesa(c.mesa)}, de quien la mandó a cocina y al pase: ${diceCocina(c).titulo.replace('…', '')}`
 
 /**
  * Lo que anuncian sus regiones vivas: lo mismo, sin los minutos (cambian cada minuto y se releería todo). Así sólo
@@ -109,7 +110,7 @@ export function RondaCocina({ c, espera, talla, className }: { c: Comanda; esper
                 talla="chico"
                 antes={Tick02Icon}
                 data-sonido="ninguno"
-                aria-label={`Servida: mesa ${c.mesa}`}
+                aria-label={`Servida: ${mesaEnFrase(c.mesa)}`}
                 onClick={(e) => {
                   momento('servida', { desde: e.currentTarget })
                   servirComanda(c.id)

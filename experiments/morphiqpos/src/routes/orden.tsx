@@ -11,7 +11,8 @@ import { estadoVisual, type Mesa } from '~/data/salon'
 import { enCarta, useCarta } from '~/site/carta'
 import { useNav } from '~/site/nav'
 import { seMueve, useEfectivo, usePrefs } from '~/site/prefs'
-import { agregar, cambiarCantidad, consumoDe, elegirMesa, enviarACocina, lineasDe, pedirCuenta, porSalir, regresarLinea, reintentarEnvio, restaurarMesa, rondaAbierta, rondasDe, sesion, useSesion } from '~/site/sesion'
+import { LaMesa, mesaEnFrase } from '~/site/nombres'
+import { agregar, cambiarCantidad, cuentaDe, elegirMesa, enviarACocina, lineasDe, nombreDeMesa, pedirCuenta, porSalir, regresarLinea, reintentarEnvio, restaurarMesa, rondaAbierta, rondasDe, sesion, useSesion } from '~/site/sesion'
 import { avisar } from '~/ui/aviso'
 import { cx, Ico, useMedia, vars } from '~/ui/base'
 import { Cifra } from '~/ui/cifra'
@@ -27,6 +28,7 @@ import { ElegirMesa } from '~/ui/elegir-mesa'
 import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableNota, DesplegableTitulo } from '~/ui/menus'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
 import { cocinaEnCorto, mostrarRonda, RondaCocina, SelloCocina } from '~/ui/vuelta-cocina'
+import { SinMesas } from '~/ui/mesas/sin-mesas'
 
 // Tomar orden: la carta a la izquierda, la comanda a la derecha. Un toque agrega; el contador crece en
 // la ficha; lo que lleva opciones se personaliza en una hoja. Lo nuevo se manda a cocina de un golpe.
@@ -504,7 +506,7 @@ function Comanda({ mesa, cifras, enMenu, espera, alEnviar }: { mesa: Mesa; cifra
   const vivas = new Set(rondas.map((c) => c.id))
   const servidas = lineas.filter((l) => l.enviada && !(l.ronda && vivas.has(l.ronda)))
   const abierta = rondaAbierta(s, mesa.n)
-  const total = consumoDe(s, mesa.n)
+  const total = cuentaDe(s, mesa.n)
   const previo = s.previo[mesa.n] ?? 0
   const cuerpo = useRef<HTMLDivElement>(null)
   const vacia = lineas.length === 0 && previo === 0 && rondas.length === 0
@@ -603,7 +605,7 @@ function Comanda({ mesa, cifras, enMenu, espera, alEnviar }: { mesa: Mesa; cifra
   const titulo = (
     <>
       Comanda
-      {enMenu && <span className="sr-only">, mesa {mesa.n}</span>}
+      {enMenu && <span className="sr-only">, {mesaEnFrase(mesa.n)}</span>}
     </>
   )
   return (
@@ -620,7 +622,7 @@ function Comanda({ mesa, cifras, enMenu, espera, alEnviar }: { mesa: Mesa; cifra
         )}
         {lineas.length > 0 && (
           <p className="text-[0.9375rem] text-suave">
-            {enMenu && <span>Mesa {mesa.n} · </span>}
+            {enMenu && <span>{nombreDeMesa(mesa.n)} · </span>}
             <span key={cifras.piezas} className="a-brinca inline-block font-medium text-tinta tabular-nums">
               {cifras.piezas}
             </span>{' '}
@@ -708,7 +710,7 @@ function Comanda({ mesa, cifras, enMenu, espera, alEnviar }: { mesa: Mesa; cifra
               const antes = mesa
               pedirCuenta(mesa.n)
               avisar({
-                titulo: `La mesa ${mesa.n} pidió la cuenta`,
+                titulo: `${LaMesa(mesa.n)} pidió la cuenta`,
                 detalle: mxn(total),
                 tono: 'alerta',
                 icono: Invoice01Icon,
@@ -821,7 +823,7 @@ function ComandaPildora({ mesa, cifras, llega, alEnviar, vuelve, alAbrir }: { me
           </span>
           {/* Con cocina a la vista el importe cede su lugar en el teléfono: lo que urge es saber en qué va. */}
           <span className={cx('font-normal tabular-nums opacity-80', cocina && 'max-sm:hidden')}>· {mxn0(porEnviar > 0 ? Math.max(0, cifras.totalNuevas - esperanDe(nuevas)) : cifras.total)}</span>
-          <span className="sr-only">{porEnviar > 0 ? `, ${piezas(porEnviar)} por enviar` : cocina ? `, mesa ${mesa.n}` : ''}</span>
+          <span className="sr-only">{porEnviar > 0 ? `, ${piezas(porEnviar)} por enviar` : cocina ? `, ${mesaEnFrase(mesa.n)}` : ''}</span>
         </DesplegableBoton>
         <DesplegableCaja sobre="edge" side="top" className="a-comanda-menu a-velo-denso" style={vars({ '--a-ancho': '26rem' })}>
           <Comanda mesa={mesa} cifras={cifras} enMenu alEnviar={enviar} />
@@ -842,12 +844,17 @@ function origenDeRonda(id: string): Destino | null {
 
 export default function Orden() {
   const s = useSesion()
+  return s.mesas.some((m) => m.n === s.mesa) ? <ConMesa /> : <SinMesas donde="Orden" />
+}
+
+function ConMesa() {
+  const s = useSesion()
   const { colorCategoria } = usePrefs()
   const { comandaLiquida } = useEfectivo()
   const mesa = s.mesas.find((m) => m.n === s.mesa)!
   const lineas = lineasDe(s, mesa.n)
   const nuevas = lineas.filter((l) => !l.enviada)
-  const total = consumoDe(s, mesa.n)
+  const total = cuentaDe(s, mesa.n)
   // Las cifras de la comanda cambian cuando la gota cae, con la línea que trae (sin gota, al momento).
   const ahora = { piezas: piezasDe(lineas), porEnviar: piezasDe(nuevas), total, totalNuevas: totalDe(nuevas) }
   const cifras = useConLaGota(ahora, `${mesa.n}|${ahora.piezas}|${ahora.porEnviar}|${total}|${ahora.totalNuevas}`)
@@ -950,13 +957,13 @@ export default function Orden() {
       <>
         <Suelta i={0} className="pt-4 pb-6 sm:pt-8 sm:pb-8">
           <p className="a-etiqueta">Tomar orden</p>
-          <h1 className="mt-1.5 text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">Mesa {mesa.n}</h1>
+          <h1 className="mt-1.5 text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">{nombreDeMesa(mesa.n)}</h1>
         </Suelta>
         <Tarjeta i={1} className="grid place-items-center px-6 py-16 text-center">
           <span aria-hidden className="grid size-14 place-items-center rounded-full bg-hundido text-suave">
             <Ico icon={Table01Icon} size={24} />
           </span>
-          <p className="mt-5 text-[1.25rem] font-light tracking-[-0.02em] text-balance">La mesa {mesa.n} no tiene gente sentada</p>
+          <p className="mt-5 text-[1.25rem] font-light tracking-[-0.02em] text-balance">{LaMesa(mesa.n)} no tiene gente sentada</p>
           <p className="a-etiqueta mt-2 max-w-[38ch] text-pretty">Ábrela desde el mapa de mesas o elige otra para tomarle la orden.</p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <BotonEnlace a="mesas" icono={ArrowRight01Icon}>
@@ -977,7 +984,7 @@ export default function Orden() {
             <div>
               <p className="a-etiqueta">Tomar orden</p>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <h1 className="text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">Mesa {mesa.n}</h1>
+                <h1 className="text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">{nombreDeMesa(mesa.n)}</h1>
                 <CambiarMesa talla="chico">Cambiar mesa</CambiarMesa>
               </div>
               {/* El contexto de la mesa en una sola línea de texto, no en fichas que parecen filtros. */}

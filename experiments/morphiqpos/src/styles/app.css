@@ -1813,6 +1813,10 @@ html:has(.a-dialogo[open]) {
 @import './partes/menus.css';
 @import './partes/impresion.css';
 @import './partes/ticket.css';
+@import './partes/salon.css';
+@import './partes/mesa-nombre.css';
+@import './partes/salon-plano.css';
+@import './partes/salon-tallas.css';
 @import './partes/configuracion.css';
 @import './partes/el-negocio.css';
 @import './partes/abrir-caja.css';

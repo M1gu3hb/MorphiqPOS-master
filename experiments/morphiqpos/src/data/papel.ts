@@ -95,3 +95,6 @@ export function leerAjustesPapel(crudo: unknown): AjustesPapel {
     corteDesde: numero(c.corteDesde),
   }
 }
+
+/** De una cuenta ya cobrada se dice como se llamaba la mesa al cobrarla: es lo que salió en su papel. */
+export const mesaDelPapel = (t: { mesa: number; lugar?: string }): string => t.lugar ?? `Mesa ${t.mesa}`

@@ -1,0 +1,50 @@
+/* EL NOMBRE DE UNA MESA, en vez de su número: en el plano, en la retícula y donde haga falta partirlo entre palabras. */
+
+.a-mesa-numero.a-mesa-nombre {
+  max-width: calc(var(--ancho) * 1cqw);
+  /* Se encoge hasta que quepa su palabra más larga, pero siempre se lee. */
+  font-size: clamp(0.625rem, calc(var(--ancho) * 1cqw / (var(--letras) * 0.58)), 0.75rem);
+  line-height: 1.08;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-align: center;
+  text-wrap: balance;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.a-palabra {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Un banco es chico: dos renglones. */
+.a-mesa[data-forma='banco'] .a-mesa-nombre {
+  -webkit-line-clamp: 2;
+}
+/* Con su dato abajo (los minutos, la hora), dos renglones. */
+@container (min-width: 46px) and (min-height: 46px) {
+  .a-mesa-nombre[data-con-dato] {
+    -webkit-line-clamp: 2;
+  }
+}
+/* En las más chicas el dato no sale: el nombre queda en medio y ocupa todo el ancho. */
+@container (max-width: 45.98px) {
+  .a-mesa-numero.a-mesa-nombre {
+    --ancho: 92 !important;
+  }
+}
+.a-mesa-ficha-n.a-mesa-ficha-nombre {
+  max-width: 100%;
+  padding-inline: 4px;
+  overflow: hidden;
+  font-size: 0.6875rem;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

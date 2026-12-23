@@ -47,6 +47,8 @@ export const AJUSTES: readonly Ajuste[] = [
   { id: 'rfc', nombre: 'RFC del negocio', seccion: 'negocio', palabras: 'factura fiscal' },
   { id: 'meta', nombre: 'Meta del día', seccion: 'negocio', palabras: 'venta objetivo cuánto vender' },
   { id: 'cambio-dia', nombre: 'Hora en que cambia el día', seccion: 'negocio', palabras: 'madrugada medianoche corte cierre' },
+  { id: 'mesas', nombre: 'Añadir o quitar mesas', seccion: 'salon', palabras: 'nueva agregar silla personas forma tamaño mover acomodar' },
+  { id: 'pisos', nombre: 'Pisos y secciones', seccion: 'salon', palabras: 'terraza barra balcón planta área zona afuera salón' },
   { id: 'folio', nombre: 'Siguiente folio', seccion: 'ticket', palabras: 'número consecutivo ticket', papel: 'ticket' },
   { id: 'folio-corte', nombre: 'Siguiente corte', seccion: 'ticket', palabras: 'número folio consecutivo caja', papel: 'corte' },
   { id: 'mensaje', nombre: 'Mensaje al final', seccion: 'ticket', palabras: 'gracias despedida frase texto', papel: 'ticket' },

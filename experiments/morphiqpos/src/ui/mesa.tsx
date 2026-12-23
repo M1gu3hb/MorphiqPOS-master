@@ -1,8 +1,10 @@
 import { Invoice01Icon, Link01Icon, Money03Icon, Notification03Icon } from '@hugeicons/core-free-icons'
-import type { CSSProperties } from 'react'
+import { Fragment, type CSSProperties, type ReactNode } from 'react'
 
+import { comoSeLlama } from '~/data/mapa'
 import { mxn0 } from '~/data/restaurante'
-import { estadoVisual, META_ESPERA, PLANO, ZONAS, type Forma, type Mesa } from '~/data/salon'
+import { estadoVisual, META_ESPERA, PLANO, type Forma, type Mesa } from '~/data/salon'
+import { nombreDeMesa, zonas } from '~/site/sesion'
 
 import { cx, Ico } from './base'
 import { cocinaEnCorto, SelloCocina } from './vuelta-cocina'
@@ -23,9 +25,66 @@ import { cocinaEnCorto, SelloCocina } from './vuelta-cocina'
 
 type Silla = { x: number; y: number; w: number; h: number; giro: number }
 
+/** Una silla mide lo mismo, crezca lo que crezca la mesa (en puntos del plano). `mete`: de la orilla a la tabla. */
+const SILLA = { w: 3.3, h: 1.1, orilla: 0.6, mete: 1.6 }
+
+/** Una silla de una redonda, mirando al centro desde ese ángulo (0 es arriba). */
+function enRedondo(m: Mesa, giro: number): Silla {
+  const r = (giro * Math.PI) / 180
+  const radio = 50 - (SILLA.orilla / m.w) * 100
+  return { x: 50 + radio * Math.sin(r), y: 50 - radio * Math.cos(r), w: (SILLA.w / m.w) * 100, h: (SILLA.h / m.h) * 100, giro }
+}
+
+/** Tantas sillas en cada lado, repartidas parejo. En una redonda, cada lado es su cuarto de orilla. */
+function sillasPorLado(m: Mesa, lados: readonly number[]): Silla[] {
+  const w = (SILLA.w / m.w) * 100
+  const h = (SILLA.h / m.h) * 100
+  const ox = (SILLA.orilla / m.w) * 100
+  const oy = (SILLA.orilla / m.h) * 100
+  return lados.flatMap((cuantas, lado) =>
+    Array.from({ length: cuantas }, (_, k) => {
+      const parte = (k + 0.5) / cuantas
+      if (m.forma === 'redonda') return enRedondo(m, lado * 90 + (parte - 0.5) * 90)
+      const t = 12 + parte * 76
+      return { x: lado === 1 ? 100 - ox : lado === 3 ? ox : t, y: lado === 0 ? oy : lado === 2 ? 100 - oy : t, w, h, giro: lado * 90 }
+    }),
+  )
+}
+
+/** La mesa que creció: las mismas sillas, repartidas en su orilla. */
+function sillasDeGrande(m: Mesa): Silla[] {
+  if (m.forma === 'cuadrada') return sillasPorLado(m, [0, 1, 2, 3].map((k) => Math.floor((m.sillas + 3 - k) / 4)))
+  return Array.from({ length: m.sillas }, (_, k) => enRedondo(m, ((k + 0.5) * 360) / m.sillas))
+}
+
+/** La tabla de una mesa que creció deja a sus sillas el mismo lugar que una de siempre. */
+function huecoDeTabla(m: Mesa): CSSProperties | undefined {
+  const conSillasALosLados = m.forma === 'larga' && m.lados && (m.lados[1] || m.lados[3])
+  const grande = (m.forma === 'redonda' || m.forma === 'cuadrada') && m.w > 11
+  return conSillasALosLados || grande ? { inset: `${(SILLA.mete / m.h) * 100}% ${(SILLA.mete / m.w) * 100}%` } : undefined
+}
+
+/** El nombre se escribe tan grande como quepa su palabra más larga (styles/partes/salon-plano.css). `--ancho`: lo que deja la orilla. */
+function letrasDe({ nombre = '', forma }: Mesa): CSSProperties {
+  const palabras = nombre.split(' ')
+  const ancho = forma === 'larga' || forma === 'cuadrada' ? 88 : palabras.length === 1 ? 84 : 80
+  return { '--letras': Math.max(...palabras.map((p) => p.length)), '--ancho': ancho } as CSSProperties
+}
+
+/** Un nombre que se parte entre palabras; la palabra que ni sola cabe acaba en puntos suspensivos. */
+export const EnPalabras = ({ de }: { de: string }): ReactNode =>
+  de.split(' ').map((p, i) => (
+    <Fragment key={i}>
+      {i > 0 && ' '}
+      <span className="a-palabra">{p}</span>
+    </Fragment>
+  ))
+
 /** Dónde va cada silla, en % de la caja de la mesa. */
 function sillasDe(m: Mesa): Silla[] {
   if (m.forma === 'banco') return []
+  if (m.lados) return sillasPorLado(m, m.lados)
+  if (m.w > 11 && m.forma !== 'larga') return sillasDeGrande(m)
   if (m.forma === 'larga') {
     const porLado = Math.ceil(m.sillas / 2)
     const ancho = (86 / porLado) * 0.6
@@ -60,10 +119,14 @@ const NOMBRE_DICHO: Record<Mesa['estado'], string> = {
   fuera: 'fuera de servicio',
 }
 
+/** Le pusieron nombre: su número ya no se ve en ningún lado. */
+const seLlama = (n: number) => nombreDeMesa(n) !== `Mesa ${n}`
+
 /** Lo que dice el lector de pantalla: la mesa, su estado y lo que importa de ese estado. */
 export const dicho = (m: Mesa) => {
   const v = estadoVisual(m)
-  const lugar = `Mesa ${m.n}, ${ZONAS[m.zona].nombre.toLowerCase()}`
+  const zona = zonas()[m.zona]?.nombre.toLowerCase()
+  const lugar = `${m.nombre ?? `Mesa ${m.n}`}${zona ? `, ${zona}` : ''}`
   // `parcial`: lo que el motor todavía no manda (desde cuándo esperan o pidieron la cuenta) no se dice.
   const gente = `${plural(m.comensales, 'persona', 'personas')}, ${plural(m.minutos, 'minuto', 'minutos')}${m.parcial && m.consumo === 0 ? '' : `, ${mxn0(m.consumo)}`}`
   let resto: string
@@ -74,7 +137,7 @@ export const dicho = (m: Mesa) => {
   else if (m.parcial && v !== 'unida') resto = gente
   else if (v === 'esperando') resto = `${gente}, esperan la comida hace ${m.espera ?? 0} de ${META_ESPERA} minutos`
   else if (v === 'cuenta' || v === 'cobrar') resto = `${gente}, la pidieron hace ${plural(m.cuentaHace ?? 0, 'minuto', 'minutos')}`
-  else if (v === 'unida') resto = `con la mesa ${m.unidaCon}, ${gente}`
+  else if (v === 'unida') resto = `con ${m.unidaCon !== undefined && seLlama(m.unidaCon) ? nombreDeMesa(m.unidaCon) : `la mesa ${m.unidaCon}`}, ${gente}`
   else resto = gente
   const llama = m.estado === 'llamando' ? `${m.llamada?.motivo === 'tiempo' ? 'se pasó el tiempo, la mesa llama' : 'llama al mesero'} hace ${plural(m.llamada?.hace ?? 0, 'minuto', 'minutos')}; estaba ${NOMBRE_DICHO[v]}` : NOMBRE_DICHO[v]
   const cocina = m.cocina ? `su comanda ${cocinaEnCorto[m.cocina.fase]}` : ''
@@ -88,7 +151,7 @@ export const datoDe = (m: Mesa, corto = false) => {
   if (v === 'reservada') return m.reserva?.hora
   if (v === 'fuera') return corto ? 'fuera' : undefined
   if (v === 'limpiar') return corto ? 'limpiar' : m.parcial ? undefined : `${m.pagoHace ?? 0}\u00a0min`
-  if (v === 'unida') return `con ${m.unidaCon}`
+  if (v === 'unida') return m.unidaCon !== undefined && seLlama(m.unidaCon) ? 'unida' : `con ${m.unidaCon}`
   // Lo que pide que alguien vaya: la comida ya salió, o la comanda no llegó.
   if (m.cocina?.fase === 'listo' && (v === 'esperando' || v === 'comiendo')) return 'lista'
   if (m.cocina?.fase === 'fallo') return 'no llegó'
@@ -100,23 +163,23 @@ export const datoDe = (m: Mesa, corto = false) => {
  * Las marcas de la orilla, cuentas de vidrio con su ícono en tinta: el ticket de la cuenta pedida, el billete de la
  * que está por cobrar, la campana de la llamada y la cadena de las unidas (en el plano ya lo dice el puente).
  */
-function marcasDe(m: Mesa, enPlano?: boolean) {
+function marcasDe(m: Mesa, conPuente?: boolean) {
   const v = estadoVisual(m)
   const lista: { id: string; icono: typeof Invoice01Icon; tono: 'tinta' | 'alerta' }[] = []
   if (v === 'cuenta') lista.push({ id: 'ticket', icono: Invoice01Icon, tono: 'tinta' })
   if (v === 'cobrar') lista.push({ id: 'cobro', icono: Money03Icon, tono: 'alerta' })
-  if (v === 'unida' && !enPlano) lista.push({ id: 'cadena', icono: Link01Icon, tono: 'tinta' })
+  if (v === 'unida' && !conPuente) lista.push({ id: 'cadena', icono: Link01Icon, tono: 'tinta' })
   if (m.estado === 'llamando') lista.push({ id: 'campana', icono: Notification03Icon, tono: 'alerta' })
   return lista
 }
 
-function Marcas({ mesa, enPlano }: { mesa: Mesa; enPlano?: boolean }) {
+function Marcas({ mesa, conPuente }: { mesa: Mesa; conPuente?: boolean }) {
   // El sello de cocina tiene su esquina (arriba a la izquierda); las demás marcas se acomodan alrededor.
   const lados = mesa.cocina ? (['derecha', 'abajo'] as const) : (['derecha', 'izquierda'] as const)
   return (
     <>
       {mesa.cocina && <SelloCocina key="cocina" de={mesa.cocina} talla="chica" className="a-mesa-sello" />}
-      {marcasDe(mesa, enPlano).map((k, i) => (
+      {marcasDe(mesa, conPuente).map((k, i) => (
         <span key={k.id} className="a-mesa-marca" data-tono={k.tono} data-lado={lados[i] ?? 'abajo'}>
           <Ico icon={k.icono} size={11} stroke={2} />
         </span>
@@ -164,7 +227,7 @@ function Capas() {
 }
 
 /** La mesa entera, sin botón: sillas, tabla con sus capas, marcas y los anillos de «llamando». */
-function Cuerpo({ mesa, sinNumero, enPlano }: { mesa: Mesa; sinNumero?: boolean; enPlano?: boolean }) {
+function Cuerpo({ mesa, sinNumero, conPuente }: { mesa: Mesa; sinNumero?: boolean; conPuente?: boolean }) {
   const v = estadoVisual(mesa)
   const dato = datoDe(mesa)
   return (
@@ -179,13 +242,20 @@ function Cuerpo({ mesa, sinNumero, enPlano }: { mesa: Mesa; sinNumero?: boolean;
         />
       ))}
       <span className="a-mesa-llama" />
-      <span className="a-mesa-tabla" data-estado={v}>
+      <span className="a-mesa-tabla" data-estado={v} style={huecoDeTabla(mesa)}>
         <Capas />
         <Trazo mesa={mesa} radio={RADIO[mesa.forma]} />
-        {!sinNumero && <span className="a-mesa-numero">{mesa.n}</span>}
+        {!sinNumero &&
+          (mesa.nombre ? (
+            <span className="a-mesa-numero a-mesa-nombre" data-con-dato={dato ? '' : undefined} style={letrasDe(mesa)}>
+              <EnPalabras de={mesa.nombre} />
+            </span>
+          ) : (
+            <span className="a-mesa-numero">{mesa.n}</span>
+          ))}
         {!sinNumero && dato && <span className="a-mesa-dato">{dato}</span>}
       </span>
-      <Marcas mesa={mesa} enPlano={enPlano} />
+      <Marcas mesa={mesa} conPuente={conPuente} />
     </>
   )
 }
@@ -197,6 +267,7 @@ export function MesaObjeto({
   deshabilitada,
   noRecibe,
   enPlano,
+  conPuente,
   alElegir,
   className,
   style,
@@ -210,6 +281,8 @@ export function MesaObjeto({
   noRecibe?: boolean
   /** Colocada por sus coordenadas dentro del plano (si no, fluye como cualquier botón). */
   enPlano?: boolean
+  /** El plano ya dibuja el puente con su pareja: no lleva eslabón. */
+  conPuente?: boolean
   alElegir?: (m: Mesa) => void
   className?: string
   style?: CSSProperties
@@ -234,7 +307,7 @@ export function MesaObjeto({
       style={{ ...lugar, aspectRatio: `${mesa.w} / ${mesa.h}`, ...style }}
     >
       <span aria-hidden className="contents">
-        <Cuerpo mesa={mesa} enPlano={enPlano} />
+        <Cuerpo mesa={mesa} conPuente={conPuente} />
       </span>
     </button>
   )
@@ -255,12 +328,12 @@ export function FiguraMesa({ mesa, tamano = '2.5rem', className }: { mesa: Mesa;
  * Cada ficha dice su estado con la misma forma que la mesa del mapa.
  */
 export function SelectorMesa({ mesas, valor, alElegir, puede, className }: { mesas: readonly Mesa[]; valor: number | null; alElegir: (n: number) => void; puede?: (m: Mesa) => boolean; className?: string }) {
-  const zonas = (Object.keys(ZONAS) as (keyof typeof ZONAS)[]).map((z) => ({ z, mesas: mesas.filter((m) => m.zona === z) }))
+  const secciones = Object.entries(zonas()).map(([z, { nombre }]) => ({ z, nombre, mesas: mesas.filter((m) => m.zona === z) })).filter((x) => x.mesas.length > 0)
   return (
     <div role="group" aria-label="Mesa" className={cx('grid gap-5', className)}>
-      {zonas.map(({ z, mesas: suyas }) => (
+      {secciones.map(({ z, nombre, mesas: suyas }) => (
         <div key={z}>
-          <p className="a-etiqueta">{ZONAS[z].nombre}</p>
+          <p className="a-etiqueta">{nombre}</p>
           <div className="mt-2.5 grid grid-cols-[repeat(auto-fill,minmax(3.5rem,1fr))] gap-2">
             {suyas.map((m) => {
               const elegida = m.n === valor
@@ -270,7 +343,7 @@ export function SelectorMesa({ mesas, valor, alElegir, puede, className }: { mes
                   <Capas />
                   {/* La que no se puede elegir queda en su número, apagada: el trazo, el dato y los sellos a este tamaño sólo estorban. */}
                   {ok && <Trazo mesa={m} radio={RADIO_FICHA} />}
-                  <span className="a-mesa-ficha-n">{m.n}</span>
+                  <span className={m.nombre ? 'a-mesa-ficha-n a-mesa-ficha-nombre' : 'a-mesa-ficha-n'}>{comoSeLlama(m)}</span>
                   {ok && <span className="a-mesa-ficha-dato">{datoDe(m, true)}</span>}
                   {ok && <Marcas mesa={m} />}
                 </button>

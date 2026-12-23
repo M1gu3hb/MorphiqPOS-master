@@ -6,7 +6,8 @@ import { platillo as platilloDe, resumenDe, valorDe, type Linea } from '~/data/m
 import { mxn, mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { usePersona } from '~/site/persona'
-import { cancelarLinea, editarLinea, marcarDespues, ponerCortesia } from '~/site/sesion'
+import { laMesa, mesaEnFrase } from '~/site/nombres'
+import { cancelarLinea, editarLinea, marcarDespues, nombreDeMesa, ponerCortesia } from '~/site/sesion'
 
 import { pedirAutorizacion, quienFirma } from '../autorizar'
 import { avisar } from '../aviso'
@@ -88,21 +89,21 @@ function Enviada({ l, mesa, abierta, alCerrar }: { l: Linea; mesa: number; abier
   const cancelar = async (boton: HTMLElement) => {
     if (!motivo) return
     const k = Math.min(cuantas, l.cantidad)
-    const g = await pedirAutorizacion({ que: `Cancelar ${k} × ${p.nombre} de la mesa ${mesa}`, cifra: -baja, motivo })
+    const g = await pedirAutorizacion({ que: `Cancelar ${k} × ${p.nombre} de ${laMesa(mesa)}`, cifra: -baja, motivo })
     if (!g) return
     cancelarLinea(mesa, l.id, k, { motivo, quien: quienFirma(), autorizo: g.corto })
     momento('cancelado', { desde: boton })
     alCerrar()
-    avisar({ titulo: `${k} × ${p.nombre} cancelado`, detalle: `Mesa ${mesa} · −${mxn(baja)} · autorizó ${g.corto}`, tono: 'alerta', icono: Cancel01Icon })
+    avisar({ titulo: `${k} × ${p.nombre} cancelado`, detalle: `${nombreDeMesa(mesa)} · −${mxn(baja)} · autorizó ${g.corto}`, tono: 'alerta', icono: Cancel01Icon })
   }
   const cortesia = async (boton: HTMLElement) => {
     if (!motivo) return
-    const g = await pedirAutorizacion({ que: `Cortesía: ${l.cantidad} × ${p.nombre}, mesa ${mesa}`, cifra: -baja, motivo })
+    const g = await pedirAutorizacion({ que: `Cortesía: ${l.cantidad} × ${p.nombre}, ${mesaEnFrase(mesa)}`, cifra: -baja, motivo })
     if (!g) return
     ponerCortesia(mesa, l.id, { motivo, autorizo: g.corto }, quienFirma())
     momento('descuento', { desde: boton })
     alCerrar()
-    avisar({ titulo: `Cortesía · ${p.nombre}`, detalle: `Mesa ${mesa} · −${mxn(baja)} · autorizó ${g.corto}`, icono: GiftIcon, accion: { texto: 'Deshacer', alHacer: () => ponerCortesia(mesa, l.id, null, quienFirma()) } })
+    avisar({ titulo: `Cortesía · ${p.nombre}`, detalle: `${nombreDeMesa(mesa)} · −${mxn(baja)} · autorizó ${g.corto}`, icono: GiftIcon, accion: { texto: 'Deshacer', alHacer: () => ponerCortesia(mesa, l.id, null, quienFirma()) } })
   }
   const quitarCortesia = () => {
     // Deshacer la regresa con quien la autorizó: ya tenía su PIN, no se vuelve a pedir.
@@ -110,7 +111,7 @@ function Enviada({ l, mesa, abierta, alCerrar }: { l: Linea; mesa: number; abier
     ponerCortesia(mesa, l.id, null, quienFirma())
     momento('deshacer')
     alCerrar()
-    avisar({ titulo: `${p.nombre} vuelve a la cuenta`, detalle: `Mesa ${mesa} · ${mxn(valorDe(l))}`, icono: GiftIcon, accion: antes ? { texto: 'Deshacer', alHacer: () => ponerCortesia(mesa, l.id, antes, quienFirma()) } : undefined })
+    avisar({ titulo: `${p.nombre} vuelve a la cuenta`, detalle: `${nombreDeMesa(mesa)} · ${mxn(valorDe(l))}`, icono: GiftIcon, accion: antes ? { texto: 'Deshacer', alHacer: () => ponerCortesia(mesa, l.id, antes, quienFirma()) } : undefined })
   }
 
   return (

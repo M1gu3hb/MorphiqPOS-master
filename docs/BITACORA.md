@@ -2,6 +2,25 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 22 de diciembre de 2026 · P06, «Mapa de mesas», construida, y la cuenta dividida que se cobraba doble
+
+**El mapa de mesas**
+- **Se arma con el dedo o el mouse.** «Añadir mesa» la acomoda sola en el primer hueco. Se arrastra, se jala de la esquina para cambiar su tamaño y las sillas salen de las personas. Todo se deshace.
+- **Pisos en pestañas.** Una sección puede salir a su propia pestaña o quedarse en la misma vista. Una mesa se lleva a otro piso soltándola en su pestaña. Si en un piso que no se ve piden algo, su pestaña lo dice.
+- **Mesas se ve igual que antes.** Lo único nuevo es «Editar», que sólo ven la dueña y la gerencia. Con «Editar» escondido son los mismos píxeles en computadora, tableta y teléfono, de día, de noche y en la ligera. Queda una diferencia en la tableta de pie de noche: el degradado de una tarjeta varía un nivel de 255 y no se encontró la causa.
+- **Se puede editar durante el servicio.** Una mesa con cuenta se mueve, pero no se quita ni pierde la silla de alguien sentado, y se explica por qué.
+- **Nombre propio.** Si una mesa se llama «Privado», así sale en Orden, Cocina, Cobrar, los papeles, el corte y los reportes, y no pierde sus minutos.
+- **Sin mesas,** Orden y Cobrar lo dicen y llevan al mapa.
+- Lo revisó alguien que no lo construyó: quince fallas, todas corregidas (una es la de la cuenta, abajo). Se guarda en el aparato; con el servidor será para todos.
+
+**La cuenta dividida (falla que ya estaba publicada)**
+- **Qué pasaba:** al dividir, cobrar una parte, salir de Cobrar y volver, pedía otra vez la cuenta completa. Las partes pagadas vivían sólo en la pantalla.
+- **Qué se hizo:** viven en la sesión, con la mesa. Aguanta mudarla, unirla, cambiarle el número, pedir algo más o cancelar ese ticket. Mesas dice «Falta por cobrar» y el corte cuenta cada peso una vez.
+- **También:** al dividir por platillos, a quien no debía nada le podían salir −$0.01 o $0.01. Ya no, y las partes siempre suman el total.
+
+- Pruebas: 152 de la pantalla y 814 del motor. En el navegador, una mesa nueva de principio a fin y una cuenta en tres partes, en computadora y teléfono.
+- **Falta:** probarlo en una tableta y un teléfono de verdad, con lector de pantalla y en otro navegador. «Reservas y meseros» no se construyó: falta el motor. Si dos partes se cobran en cajas distintas, cancelar en una cancela las dos: se corrige con Cajas (P05).
+
 ## 22 de diciembre de 2026 · Servidor: orden, cocina, cobro, caja, corte, cajas y mapa
 
 El restaurante completo por el lado del servidor. **Está apagado:** el sitio publicado no tiene la base conectada y las migraciones 500 a 504 no se han aplicado en la nube.

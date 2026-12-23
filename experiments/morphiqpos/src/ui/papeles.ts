@@ -1,4 +1,4 @@
-import { CABEZA_PROPIA, type PapelId, type RenglonPapel } from '~/data/papel'
+import { CABEZA_PROPIA, mesaDelPapel, type PapelId, type RenglonPapel } from '~/data/papel'
 import { conMarca, logoDiceNombre, partesDeDomicilio } from '~/data/negocio'
 import { mxn, NEGOCIO } from '~/data/restaurante'
 import { totalesTicket, TICKET } from '~/data/muestras'
@@ -57,6 +57,8 @@ export type DatosTicket = Readonly<{
   /** El folio del cobro: en el papel es el número de orden. */
   folio: string
   mesa: number
+  /** Cómo se llamaba la mesa al cobrarla, si tenía nombre propio. */
+  lugar?: string
   /** Quién atendió la mesa. */
   mesero?: string
   /** «21/12/2026 14:08» (`fechaDePapel`). */
@@ -134,7 +136,7 @@ function cabeza(papel: 'ticket' | 'precuenta', t: DatosTicket, titulo: string | 
       { tipo: 'centro', texto: negocio().correo, clave: 'correo' },
       { tipo: 'centro', texto: `RFC ${NEGOCIO.rfc}`, clave: 'rfc' },
     )
-  p.push({ tipo: 'centro', texto: `Mesa ${t.mesa} · Orden ${t.folio}` }, { tipo: 'centro', texto: t.fecha })
+  p.push({ tipo: 'centro', texto: `${mesaDelPapel(t)} · Orden ${t.folio}` }, { tipo: 'centro', texto: t.fecha })
   if (t.mesero) p.push({ tipo: 'centro', texto: `${atendio} ${t.mesero}`, clave: 'atendio' })
   if (t.cliente) p.push({ tipo: 'centro', texto: `A nombre de ${t.cliente}`, clave: 'cliente' })
   return p
@@ -173,11 +175,11 @@ export const partesDePrecuenta = (t: DatosTicket, { todo }: Opciones = {}): Part
 
 // ─── La comanda ─────────────────────────────────────────────────────────────
 
-export type DatosComanda = Readonly<{ mesa: number; orden: string; hora: string; mesero?: string; lineas: readonly Readonly<{ cant: number; nombre: string; nota?: string }>[] }>
+export type DatosComanda = Readonly<{ mesa: number; lugar?: string; orden: string; hora: string; mesero?: string; lineas: readonly Readonly<{ cant: number; nombre: string; nota?: string }>[] }>
 
 /** Lo que se lee de lejos en la cocina: la mesa, lo que se prepara y sus notas. Nunca lleva precios. */
 export function partesDeComanda(c: DatosComanda, { todo }: Opciones = {}): Parte[] {
-  const p: Parte[] = [{ tipo: 'titulo', texto: `Mesa ${c.mesa}` }, { tipo: 'centro', texto: `Orden ${c.orden} · ${c.hora}` }]
+  const p: Parte[] = [{ tipo: 'titulo', texto: mesaDelPapel(c) }, { tipo: 'centro', texto: `Orden ${c.orden} · ${c.hora}` }]
   if (c.mesero) p.push({ tipo: 'centro', texto: c.mesero, clave: 'atendio' })
   p.push({ tipo: 'guiones' }, ...c.lineas.map((l): Parte => ({ tipo: 'pieza', cant: l.cant, nombre: l.nombre, nota: l.nota })))
   return quedan('comanda', p, todo)

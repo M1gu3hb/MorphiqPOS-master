@@ -1,0 +1,385 @@
+/* EL MAPA DE MESAS (P06): la cabecera, los pisos, la charola y la ficha. Lo del plano está en salon-plano.css. */
+
+/* ── La composición: la misma cabecera y la misma retícula que Mesas ─────── */
+.sl-arriba {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  padding: 2rem 0;
+}
+.sl-arriba .cf-regreso {
+  display: flex;
+  width: fit-content;
+}
+.sl-mandos,
+.sl-herramientas,
+.sl-pestanas {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sl-mandos {
+  gap: 20px;
+  min-width: 0;
+  max-width: 100%;
+}
+.sl-red {
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.sl-red button,
+.sl-quitada button {
+  position: relative;
+  flex: none;
+  margin-left: 10px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.sl-red button::after,
+.sl-quitada button::after {
+  content: '';
+  position: absolute;
+  inset: -12px -8px;
+}
+.sl-cuerpo {
+  display: grid;
+  align-items: start;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+@media (min-width: 1280px) {
+  /* Ocho y cuatro de doce, como en Mesas: el plano no cambia de lugar ni de tamaño. */
+  .sl-cuerpo {
+    grid-template-columns: minmax(0, calc((100% - 11rem) / 12 * 8 + 7rem)) minmax(0, 1fr);
+  }
+}
+.sl-columna {
+  display: grid;
+  gap: 1rem;
+}
+.sl-caja {
+  padding: 24px;
+}
+
+/* ── Los pisos ───────────────────────────────────────────────────────────── */
+.sl-pestanas {
+  min-width: 0;
+}
+.sl-pestanas > :is(.a-redondo, .a-boton) {
+  flex: none;
+}
+.sl-pestanas-riel {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+/* Al editar, una pestaña también se arrastra al plano. */
+.sl-pestanas .sl-pestanas-riel {
+  touch-action: none;
+}
+/* Si no caben, se deslizan y se desvanecen en la orilla donde hay más; el + se queda. */
+.sl-pestanas-riel[data-larga] {
+  --antes: 0px;
+  --despues: 0px;
+  margin: -4px;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: 999px;
+  mask-image: linear-gradient(to right, transparent, #000 var(--antes), #000 calc(100% - var(--despues)), transparent);
+}
+.sl-pestanas-riel[data-antes] {
+  --antes: 28px;
+}
+.sl-pestanas-riel[data-despues] {
+  --despues: 28px;
+}
+/* El vidrio de las pestañas también sigue al dedo de lado (se lo pone él mismo): aquí gana deslizarlas. */
+.sl-pestanas-riel[data-larga] [role='radiogroup'] {
+  touch-action: pan-x pan-y !important;
+}
+.sl-pestanas .sl-pestanas-riel[data-larga],
+.sl-pestanas .sl-pestanas-riel[data-larga] [role='radiogroup'] {
+  touch-action: pan-x !important;
+}
+.sl-ranura {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  padding: 0 18px;
+  border: 1.75px dashed var(--a-tinta);
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: transparent;
+}
+.sl-ranura[data-sobre] {
+  background: color-mix(in srgb, var(--a-tinta) 10%, transparent);
+}
+/* La pestaña que recibiría lo que va en el dedo. */
+.sl-pestanas-riel [role='radio']:has(.sl-sobre) {
+  color: var(--a-tinta);
+  background: var(--a-cristal-fuerte);
+  box-shadow: inset 0 0 0 2px var(--a-tinta);
+}
+/* Cuántas piden algo en el piso que no se ve (en la pantalla de Mesas). */
+.sl-pide {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin: -2px -4px -2px 7px;
+  padding: 0 5px;
+  border-radius: 7px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--a-alerta-texto);
+  background: var(--a-solido);
+  font-variant-numeric: tabular-nums;
+}
+.sl-pestana-nombre {
+  position: absolute;
+  z-index: 30;
+  border-radius: 999px;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--a-tinta);
+  background: var(--a-solido);
+  box-shadow: 0 0 0 2px var(--a-tinta);
+  outline: none;
+}
+/* Lo escrito, en su pestaña: da la medida del campo que va encima. */
+.sl-escrito {
+  display: inline-block;
+  min-width: 3em;
+  white-space: pre;
+}
+.sl-pestana-nombre[data-mal] {
+  color: var(--a-mal);
+  box-shadow: 0 0 0 2px var(--a-mal);
+}
+
+/* ── La charola ──────────────────────────────────────────────────────────── */
+.sl-charola {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+  container-type: inline-size;
+}
+.sl-formas {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  --a-mesa-u: min(6.1px, calc((100cqw - 18px) / 45.5));
+}
+.sl-forma {
+  position: relative;
+  touch-action: none;
+}
+.sl-forma .a-mesa {
+  cursor: grab;
+}
+/* El banco es chico: se toca más grande de lo que se ve. */
+.sl-forma .a-mesa::after {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: max(100%, 44px);
+  height: max(100%, 48px);
+  translate: -50% -50%;
+}
+.sl-forma.sl-en-mano {
+  opacity: 0.28;
+}
+.sl-forma .a-mesa .a-mesa-numero {
+  display: none;
+}
+.sl-forma .a-mesa-silla {
+  background: color-mix(in srgb, var(--a-tinta) 48%, transparent);
+}
+.sl-forma .a-mesa-tabla {
+  background: color-mix(in srgb, var(--a-cristal-fuerte) 32%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--a-tinta) 42%, transparent);
+}
+
+/* ── La ficha ────────────────────────────────────────────────────────────── */
+.sl-ficha {
+  display: grid;
+}
+.sl-cabeza {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 14px;
+}
+.sl-nombre {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  font-size: 2rem;
+  line-height: 1.05;
+  font-weight: 300;
+  letter-spacing: -0.035em;
+  text-align: left;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  cursor: text;
+  border-radius: 8px;
+  outline-offset: 4px;
+}
+.sl-nombre::after {
+  content: '';
+  position: absolute;
+  inset: -9px -8px;
+}
+.sl-nombre-campo {
+  width: 100%;
+  background: none;
+  outline: none;
+  border-radius: 0;
+  box-shadow: 0 2px 0 var(--a-tinta);
+}
+.sl-nombre-campo[data-mal] {
+  color: var(--a-mal);
+  box-shadow: 0 2px 0 var(--a-mal);
+}
+.sl-fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 56px;
+}
+.sl-fila .a-selector {
+  min-width: 138px;
+}
+.sl-figuras {
+  display: flex;
+  gap: 4px;
+}
+.sl-figura {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 44px;
+  border-radius: 14px;
+  cursor: pointer;
+}
+.sl-figura i {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1.75px solid var(--a-tinta-suave);
+}
+.sl-figura[data-forma='cuadrada'] i {
+  border-radius: 5px;
+}
+.sl-figura[data-forma='larga'] i {
+  width: 30px;
+  height: 17px;
+  border-radius: 5px;
+}
+.sl-figura[aria-checked='true'] {
+  background: var(--a-cristal-fuerte);
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    0 1px 3px rgb(var(--a-sombra) / 0.2);
+}
+.sl-figura[aria-checked='true'] i {
+  border-color: var(--a-tinta);
+  background: var(--a-tinta);
+}
+.sl-acciones {
+  display: flex;
+  gap: 4px;
+  margin: 12px -10px -8px;
+  padding-top: 8px;
+}
+.sl-accion,
+.sl-renglon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 10px;
+  border-radius: 14px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--a-tinta);
+  cursor: pointer;
+}
+.sl-accion:last-child:not(:only-child) {
+  margin-left: auto;
+}
+.sl-renglon {
+  justify-self: start;
+  margin: 2px -10px -10px;
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.sl-accion, .sl-renglon, .sl-figura:not([aria-checked='true'])):hover {
+    background: var(--a-cristal-hundido);
+  }
+}
+:is(.sl-accion, .sl-renglon, .sl-figura):active {
+  background: var(--a-cristal-hundido);
+}
+.sl-ocupada {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  margin-top: 14px;
+  padding-top: 18px;
+  border-top: 1px solid var(--a-raya);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+.sl-ocupada [role='alert'] {
+  color: var(--a-mal);
+}
+.sl-lista {
+  margin-top: 8px;
+}
+.sl-lista li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.sl-lista-boton {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 0;
+  text-align: left;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.sl-lista-boton > :first-child {
+  overflow-wrap: anywhere;
+}
+.sl-lista-boton > .a-etiqueta {
+  flex: none;
+}
+.sl-quitada {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+.sl-secciones-tel {
+  display: none;
+}

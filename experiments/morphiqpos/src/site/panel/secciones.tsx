@@ -57,6 +57,7 @@ import {
   type VidrioBarra,
 } from '../prefs'
 import { reponerGuias, verGuia } from '../guias'
+import { deshacer as deshacerMapa, restablecerMapa } from '../mapa'
 import { useNav } from '../nav'
 import { salir, usePersona } from '../persona'
 import { usePaletaPantalla, useRuta } from '../router'
@@ -793,10 +794,22 @@ const DIVISIONES: readonly { value: ModoDividir; label: string }[] = [
   { value: 'platillos', label: 'Cada quien lo suyo' },
 ]
 
+/** El mapa de ejemplo, con «Deshacer». Si una mesa que se iría tiene cuenta, se queda todo igual y se dice por qué. */
+function volverAlMapaDeEjemplo() {
+  const seQueda = (porque: string) => avisar({ titulo: 'El mapa se quedó como estaba', detalle: porque })
+  const hecho = restablecerMapa()
+  if (!hecho.ok) return seQueda(hecho.porque)
+  const alHacer = () => {
+    const vuelta = deshacerMapa()
+    if (!vuelta.ok) seQueda(vuelta.porque)
+  }
+  avisar({ titulo: 'Volvió el mapa de ejemplo', accion: { texto: 'Deshacer', alHacer } })
+}
+
 function CajaYGerencia() {
   const p = usePrefs()
   return (
-    <Seccion id="caja" titulo="Caja y gerencia" nota="Con qué caja empieza el turno de ejemplo, hasta dónde descuenta quien cobra sin pedir permiso y cómo se parte una cuenta.">
+    <Seccion id="caja" titulo="Caja y gerencia" nota="Con qué caja empieza el turno de ejemplo, cómo vuelve el mapa de mesas, hasta dónde descuenta quien cobra sin pedir permiso y cómo se parte una cuenta.">
       <Campo nombre="La caja al empezar" nota={DE_LA_CAJA[p.cajaAlEmpezar].nota}>
         <Segmentado
           etiqueta="La caja al empezar"
@@ -821,6 +834,11 @@ function CajaYGerencia() {
           }}
           talla="md"
         />
+      </Campo>
+      <Campo nombre="Mapa de mesas" nota="Si lo cambiaste para probar, aquí vuelve el de ejemplo. Las cuentas no se tocan.">
+        <Boton tono="secundario" talla="chico" onClick={volverAlMapaDeEjemplo}>
+          Volver al de ejemplo
+        </Boton>
       </Campo>
       <CampoDeslizador
         nombre="Descuento sin pedir permiso"

@@ -147,6 +147,17 @@ export const RUTAS = {
     roles: ['duena'],
     carga: () => import('~/routes/ticket'),
   },
+  // Donde se arma: poner, mover y quitar mesas. Se entra desde Configuración y desde Mesas.
+  'mapa-de-mesas': {
+    titulo: 'Mapa de mesas',
+    corto: 'Mapa de mesas',
+    resumen: 'Dónde va cada mesa, en cada sección y en cada piso.',
+    paleta: 'electrico',
+    icono: Table01Icon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => import('~/routes/salon'),
+  },
   componentes: {
     // («Piezas» se confundía con las «18 piezas» de la comanda, y «Componentes» no es palabra de restaurante.)
     titulo: 'Vitrina',

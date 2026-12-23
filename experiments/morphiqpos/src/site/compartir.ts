@@ -1,4 +1,5 @@
 import { logoDiceNombre, negocio } from '~/data/negocio'
+import { mesaDelPapel } from '~/data/papel'
 import { mxn } from '~/data/restaurante'
 import { GRANDE, hojaDeTicket, type Hoja } from '~/ui/escpos'
 import { ANCHO_QR, logoEnDibujo, qrEnTrazo, traerImagenes } from '~/ui/imagenes-papel'
@@ -140,7 +141,7 @@ export async function ticketParaCompartir(t: DatosTicket): Promise<ShareData> {
     if (!imagen) return soloTexto
     const archivo = new File([imagen], `ticket-${t.folio}.png`, { type: 'image/png' })
     // Con la imagen va sólo el saludo: las líneas ya se ven en el papel.
-    return navigator.canShare?.({ files: [archivo] }) ? { title: titulo, text: `${titulo} · Mesa ${t.mesa} · ${mxn(t.total)}`, files: [archivo] } : soloTexto
+    return navigator.canShare?.({ files: [archivo] }) ? { title: titulo, text: `${titulo} · ${mesaDelPapel(t)} · ${mxn(t.total)}`, files: [archivo] } : soloTexto
   } catch {
     return soloTexto
   }

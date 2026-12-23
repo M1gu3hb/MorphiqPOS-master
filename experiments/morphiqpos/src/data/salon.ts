@@ -6,11 +6,15 @@ import { AHORA, COCINA, MESAS, MESEROS, type EstadoMesa } from './restaurante'
 // El plano de ejemplo de MorphiqPOS: 22 mesas en tres zonas. Los estados salen de MESAS (los mismos que cuenta el
 // dashboard); aquí se les da lugar, forma, sillas y lo que pasa en cada una. Todo es de mentira.
 
-export type Zona = 'salon' | 'terraza' | 'barra'
+/** El id de una sección. Las tres de siempre son `salon`, `terraza` y `barra`; las que se agregan en el mapa traen el suyo. */
+export type Zona = string
 export type Forma = 'redonda' | 'cuadrada' | 'larga' | 'banco'
 
-/** Las zonas del plano. Son tres lugares fijos; con el motor llevan el nombre de las del negocio y sólo están las que tiene. */
 export type Zonas = Readonly<Record<Zona, { nombre: string; /** Con su barra dibujada bajo los bancos. */ mueble?: boolean }>>
+/**
+ * Las zonas del plano de siempre; con el motor llevan el nombre de las del negocio y sólo están las que tiene. Las que
+ * hay ahora, con lo que se le cambió al mapa, las da `zonas()` (site/sesion.ts).
+ */
 export let ZONAS: Zonas = {
   salon: { nombre: 'Salón' },
   terraza: { nombre: 'Terraza' },
@@ -25,6 +29,10 @@ export const PLANO = { ancho: 100, alto: 62 } as const
 
 export type Mesa = {
   n: number
+  /** Cómo la conoce el mapa guardado, aunque cambie de número. */
+  id?: string
+  /** Cómo le dicen, en vez del número. */
+  nombre?: string
   zona: Zona
   forma: Forma
   sillas: number
@@ -32,6 +40,8 @@ export type Mesa = {
   y: number
   w: number
   h: number
+  /** Cuántas sillas en cada lado (arriba, derecha, abajo, izquierda). Sin esto, van como siempre. */
+  lados?: readonly [number, number, number, number]
   estado: EstadoMesa
   /** Quien la atiende (índice en MESEROS). */
   mesero: number

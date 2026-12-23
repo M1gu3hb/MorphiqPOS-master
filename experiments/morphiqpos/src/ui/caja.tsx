@@ -2,9 +2,10 @@ import { Cancel01Icon, MoneyReceive01Icon, MoneySend01Icon, Undo02Icon } from '@
 import { useEffect, useState } from 'react'
 
 import { CONCEPTOS_ENTRADA, CONCEPTOS_SALIDA, METODOS, MOTIVOS_TICKET } from '~/data/caja'
+import { mesaDelPapel } from '~/data/papel'
 import { mxn } from '~/data/restaurante'
 import { momento } from '~/momentos'
-import { cancelarTicket, pagosDelTurno, quitarMovimiento, registrarMovimiento, ticketsDe, useSesion, type Ticket } from '~/site/sesion'
+import { cancelarTicket, cobroAbierto, mesaConFolio, pagosDelTurno, quitarMovimiento, registrarMovimiento, ticketsDe, useSesion, type Ticket } from '~/site/sesion'
 
 import { pedirAutorizacion, quienFirma } from './autorizar'
 import { avisar } from './aviso'
@@ -103,7 +104,7 @@ export function HojaMovimiento({ abierta, alCerrar, enCajon }: { abierta: boolea
 
 // ─── Los tickets del turno ──────────────────────────────────────────────────
 
-function FilaTicket({ t, abierto, alAbrir }: { t: Ticket; abierto: boolean; alAbrir: (folio: string | null) => void }) {
+function FilaTicket({ t, partes, abierto, alAbrir }: { t: Ticket; /** Todavía se está cobrando: en cuántas partes. */ partes?: number; abierto: boolean; alAbrir: (folio: string | null) => void }) {
   const [motivo, setMotivo] = useState<(typeof MOTIVOS_TICKET)[number] | null>(null)
   useEffect(() => {
     if (!abierto) setMotivo(null)
@@ -113,7 +114,7 @@ function FilaTicket({ t, abierto, alAbrir }: { t: Ticket; abierto: boolean; alAb
   const efectivo = centavos(t.pagos.reduce((s, p) => s + (p.metodo === 'efectivo' ? p.total + p.propina : 0), 0))
   const cancelar = async (boton: HTMLElement) => {
     if (!motivo) return
-    const g = await pedirAutorizacion({ que: `Cancelar el ticket ${t.folio}, mesa ${t.mesa}`, cifra: -total, motivo })
+    const g = await pedirAutorizacion({ que: `Cancelar el ticket ${t.folio}, ${t.lugar ?? `mesa ${t.mesa}`}`, cifra: -total, motivo })
     if (!g) return
     cancelarTicket(t.folio, { motivo, quien: quienFirma(), autorizo: g.corto })
     momento('cancelado', { desde: boton })
@@ -125,12 +126,12 @@ function FilaTicket({ t, abierto, alAbrir }: { t: Ticket; abierto: boolean; alAb
       <div className="flex items-center gap-3 py-3.5">
         <div className="min-w-0 flex-1">
           <p className="flex items-baseline gap-x-3 text-[0.9375rem]">
-            <span className="font-medium tabular-nums">Mesa {t.mesa}</span>
+            <span className="font-medium tabular-nums">{mesaDelPapel(t)}</span>
             <span className={cx('ml-auto text-right tabular-nums', t.cancelado && 'text-suave line-through')}>{mxn(total)}</span>
           </p>
           <p className="a-etiqueta mt-0.5 tabular-nums">
             {t.hora} · {t.folio} · {metodos}
-            {t.pagos.length > 1 && ` · ${t.pagos.length} partes`}
+            {partes ? ` · van ${t.pagos.length} de ${partes} partes` : t.pagos.length > 1 && ` · ${t.pagos.length} partes`}
             {t.cliente && ` · ${t.cliente}`}
           </p>
           {t.cancelado && (
@@ -155,7 +156,7 @@ function FilaTicket({ t, abierto, alAbrir }: { t: Ticket; abierto: boolean; alAb
           <div className="grid gap-4 pb-5">
             <Motivos titulo="¿Por qué se cancela?" opciones={MOTIVOS_TICKET} valor={motivo} alElegir={setMotivo} />
             <p className="a-etiqueta text-pretty">
-              Deja de contar en la venta del turno{efectivo > 0 ? ` y se devuelven ${mxn(efectivo)} en efectivo del cajón` : ''}. Queda en el reporte con su motivo.
+              Deja de contar en la venta del turno{efectivo > 0 ? ` y se devuelven ${mxn(efectivo)} en efectivo del cajón` : ''}.{partes ? ' La mesa vuelve a deber la cuenta completa.' : ''} Queda en el reporte con su motivo.
             </p>
             <Boton disabled={!motivo} onClick={(e) => cancelar(e.currentTarget)} className="justify-self-start">
               Cancelar el ticket · pide gerencia
@@ -175,6 +176,10 @@ export function HojaTickets({ abierta, alCerrar }: { abierta: boolean; alCerrar:
     if (!abierta) setAbierto(null)
   }, [abierta])
   const tickets = ticketsDe(pagosDelTurno(s))
+  const partesDe = (folio: string) => {
+    const n = mesaConFolio(s, folio)
+    return n === undefined ? undefined : cobroAbierto(s, n)?.partes
+  }
   return (
     <Hoja abierta={abierta} alCerrar={alCerrar} lado="derecha" titulo="Tickets del turno" nota="Los últimos cobros. Si uno se cobró mal, se cancela aquí y se vuelve a cobrar la mesa.">
       {tickets.length === 0 ? (
@@ -182,7 +187,7 @@ export function HojaTickets({ abierta, alCerrar }: { abierta: boolean; alCerrar:
       ) : (
         <ul className="divide-y divide-raya">
           {tickets.map((t) => (
-            <FilaTicket key={t.folio} t={t} abierto={abierto === t.folio} alAbrir={setAbierto} />
+            <FilaTicket key={t.folio} t={t} partes={partesDe(t.folio)} abierto={abierto === t.folio} alAbrir={setAbierto} />
           ))}
         </ul>
       )}

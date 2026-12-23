@@ -11,7 +11,8 @@ import { personaActual } from './persona'
 import { pedirMesa } from './qr'
 import { hrefDe, navegar, rutaActual } from './router'
 import { puede } from './routes'
-import { alCambiarSesion, reintentarEnvio, sesion } from './sesion'
+import { laMesa } from './nombres'
+import { alCambiarSesion, nombreDeMesa, reintentarEnvio, sesion } from './sesion'
 
 // LO QUE ESTE APARATO HACE CUANDO COCINA CONTESTA. La comanda cambia en la sesión; aquí se decide a quién se le
 // dice y cómo: con el sonido, la vibración y el fondo de su momento, y con un aviso sólo si no lo está viendo ya.
@@ -61,7 +62,7 @@ export function arrancarAvisosDeCocina() {
         if (enCocinaAhora) {
           momento('comandaNueva', { x: 0.82, y: 0.12 })
           // La comanda entra por arriba a la derecha (donde aparece el aviso): de ahí sale la luz (fondo/reaccion.ts).
-          avisar({ titulo: `Entra comanda · Mesa ${c.mesa}`, detalle: `${piezas(c)} · ${MESEROS[c.mesero].corto}`, icono: Notification01Icon, fuera: { url: hrefDe('cocina'), etiqueta: `comanda-${c.id}` } })
+          avisar({ titulo: `Entra comanda · ${nombreDeMesa(c.mesa)}`, detalle: `${piezas(c)} · ${MESEROS[c.mesero].corto}`, icono: Notification01Icon, fuera: { url: hrefDe('cocina'), etiqueta: `comanda-${c.id}` } })
         }
       }
       if (antes === fase || c.servida) continue
@@ -76,7 +77,7 @@ export function arrancarAvisosDeCocina() {
         if (vista) momento('error', { desde: vista.querySelector('[data-rec-origen]') })
         else
           avisar({
-            titulo: `La comanda de la mesa ${c.mesa} no llegó a cocina`,
+            titulo: `La comanda de ${laMesa(c.mesa)} no llegó a cocina`,
             detalle: sinRed ? 'Sin conexión. Se manda sola cuando vuelva la red.' : 'Cocina no contesta. Reintenta: no se duplica.',
             tono: 'mal',
             icono: Alert02Icon,
@@ -87,7 +88,7 @@ export function arrancarAvisosDeCocina() {
         const p = personaActual()
         if (!vista)
           avisar({
-            titulo: `Mesa ${c.mesa} · lista para servir`,
+            titulo: `${nombreDeMesa(c.mesa)} · lista para servir`,
             detalle: `${piezas(c)} en el pase`,
             icono: Dish01Icon,
             // Si su comanda está abierta aquí mismo (sólo quedó fuera de la vista), se va a ella; si no, a su mesa.

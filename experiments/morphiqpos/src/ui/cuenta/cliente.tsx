@@ -4,7 +4,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { buscarClientes, visitasDe, type Cliente } from '~/data/clientes'
 import { mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
-import { altaCliente, ponerCliente, useSesion } from '~/site/sesion'
+import { laMesa } from '~/site/nombres'
+import { altaCliente, nombreDeMesa, ponerCliente, useSesion } from '~/site/sesion'
 
 import { avisar } from '../aviso'
 import { cx, Ico } from '../base'
@@ -67,7 +68,7 @@ export function HojaCliente({ abierta, alCerrar, mesa }: { abierta: boolean; alC
     ponerCliente(mesa, c?.id ?? null)
     momento('opcion')
     alCerrar()
-    if (c) avisar({ titulo: `La cuenta de la mesa ${mesa} es de ${c.nombre}`, detalle: c.visitas ? `${visitasDe(c)} · vino ${c.ultima}` : 'Primera visita', icono: UserIcon })
+    if (c) avisar({ titulo: `La cuenta de ${laMesa(mesa)} es de ${c.nombre}`, detalle: c.visitas ? `${visitasDe(c)} · vino ${c.ultima}` : 'Primera visita', icono: UserIcon })
   }
   const abrirAlta = () => {
     // Lo que se buscó ya es el nombre (o el teléfono, si son números).
@@ -83,7 +84,7 @@ export function HojaCliente({ abierta, alCerrar, mesa }: { abierta: boolean; alC
     ponerCliente(mesa, nuevo)
     momento('agregar')
     alCerrar()
-    avisar({ titulo: `${nombre.trim()} ya es cliente`, detalle: `La cuenta de la mesa ${mesa} va a su nombre`, icono: UserAdd01Icon })
+    avisar({ titulo: `${nombre.trim()} ya es cliente`, detalle: `La cuenta de ${laMesa(mesa)} va a su nombre`, icono: UserAdd01Icon })
   }
 
   return (
@@ -91,7 +92,7 @@ export function HojaCliente({ abierta, alCerrar, mesa }: { abierta: boolean; alC
       abierta={abierta}
       alCerrar={alCerrar}
       titulo={alta ? 'Cliente nuevo' : 'Cliente de la cuenta'}
-      nota={alta ? 'Con su teléfono le llega el ticket por WhatsApp.' : `Mesa ${mesa} · busca por nombre o teléfono`}
+      nota={alta ? 'Con su teléfono le llega el ticket por WhatsApp.' : `${nombreDeMesa(mesa)} · busca por nombre o teléfono`}
       pie={
         alta ? (
           <>

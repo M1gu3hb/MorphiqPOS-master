@@ -6,7 +6,8 @@ import { mxn, mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { usePersona } from '~/site/persona'
 import { usePrefs } from '~/site/prefs'
-import { brutoDe, montoDescuento, pctDescuento, ponerDescuento, useSesion, type Descuento } from '~/site/sesion'
+import { laMesa, mesaEnFrase } from '~/site/nombres'
+import { brutoDe, montoDescuento, nombreDeMesa, pctDescuento, ponerDescuento, useSesion, type Descuento } from '~/site/sesion'
 
 import { pedirAutorizacion, quienFirma } from '../autorizar'
 import { avisar } from '../aviso'
@@ -62,7 +63,7 @@ export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; a
     if (!lista || !motivo) return
     let autorizo: string | undefined
     if (pideGerencia) {
-      const g = await pedirAutorizacion({ que: `Descuento de ${pctTexto(pct)} a la mesa ${mesa}`, cifra: -monto, motivo: motivo || undefined })
+      const g = await pedirAutorizacion({ que: `Descuento de ${pctTexto(pct)} a ${laMesa(mesa)}`, cifra: -monto, motivo: motivo || undefined })
       if (!g) return
       autorizo = g.corto
     }
@@ -71,7 +72,7 @@ export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; a
     momento('descuento', { desde: boton })
     alCerrar()
     avisar({
-      titulo: `Descuento de ${mxn(monto)} · mesa ${mesa}`,
+      titulo: `Descuento de ${mxn(monto)} · ${mesaEnFrase(mesa)}`,
       detalle: [tipo === 'pct' ? pctTexto(valor) : null, motivo, autorizo ? `autorizó ${autorizo}` : null].filter(Boolean).join(' · '),
       icono: Discount01Icon,
       accion: { texto: 'Deshacer', alHacer: () => ponerDescuento(mesa, previo, quienFirma()) },
@@ -82,7 +83,7 @@ export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; a
     ponerDescuento(mesa, null, quienFirma())
     momento('deshacer')
     alCerrar()
-    avisar({ titulo: `Descuento quitado · mesa ${mesa}`, detalle: `La cuenta vuelve a ${mxn(bruto)}`, icono: Discount01Icon, accion: { texto: 'Deshacer', alHacer: () => ponerDescuento(mesa, actual, quienFirma()) } })
+    avisar({ titulo: `Descuento quitado · ${mesaEnFrase(mesa)}`, detalle: `La cuenta vuelve a ${mxn(bruto)}`, icono: Discount01Icon, accion: { texto: 'Deshacer', alHacer: () => ponerDescuento(mesa, actual, quienFirma()) } })
   }
 
   return (
@@ -90,7 +91,7 @@ export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; a
       abierta={abierta}
       alCerrar={alCerrar}
       titulo="Descuento a la cuenta"
-      nota={`Mesa ${mesa} · consumo ${mxn(bruto)}`}
+      nota={`${nombreDeMesa(mesa)} · consumo ${mxn(bruto)}`}
       pie={
         <>
           <p className={cx('a-etiqueta mr-auto min-w-0 text-pretty', pasado && 'text-alerta')} role={pasado ? 'status' : undefined}>

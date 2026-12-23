@@ -3,15 +3,18 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent,
 
 import { billetesPara, METODOS, type Metodo } from '~/data/caja'
 import { CATEGORIAS, importeDe, IVA, piezasDe, platillo as platilloDe, resumenDe, sinIva, type Linea } from '~/data/menu'
+import { mesaDelPapel } from '~/data/papel'
 import { enServicio, esperaCobro, fechaDePapel, MESEROS, mxn, mxn0, NEGOCIO } from '~/data/restaurante'
 import { estadoVisual } from '~/data/salon'
 import { mallaCss } from '~/fondo/malla'
 import { momento } from '~/momentos'
+import { cobrarParte, cobroDe, propinaDe, type Ajuste } from '~/site/cobro'
 import { enCamino, idDeTrabajo, useIdaVuelta, type Vuelta } from '~/site/idavuelta'
 import { ajustesPapel } from '~/site/papel-negocio'
 import { animacionActiva, seMueve, usePrefs, type ModoDividir } from '~/site/prefs'
 import { asomar } from '~/site/router'
-import { brutoDe, cajaQueCobra, cobrarMesa, consumoDe, descuentoDe, elegirMesa, folioNuevo, lineasDe, registrarPago, sesion, useSesion, usarCaja, type Descuento } from '~/site/sesion'
+import { laMesa, lugarDe } from '~/site/nombres'
+import { brutoDe, cajaQueCobra, centavos, cobrarMesa, cobroAbierto, consumoDe, descuentoDe, elegirMesa, lineasDe, nombreDeMesa, usarCaja, useSesion, type Descuento, type Propina } from '~/site/sesion'
 import { diceTerminal, terminalSimulada, type Cobro, type FalloTerminal } from '~/site/terminal'
 import { PALETAS, RESORTES, resorteCss, type PaletaId } from '~/tokens'
 import { avisar } from '~/ui/aviso'
@@ -19,7 +22,7 @@ import { cx, Ico, useMedia, vars } from '~/ui/base'
 import { Cifra } from '~/ui/cifra'
 import { clienteDeMesa, HojaCliente } from '~/ui/cuenta/cliente'
 import { HojaDescuento, nombreDescuento, pctTexto } from '~/ui/cuenta/descuento'
-import { consumoPorPersona, HojaRepartir, repartirSegun, type Reparto } from '~/ui/cuenta/repartir'
+import { HojaRepartir } from '~/ui/cuenta/repartir'
 import { BotonEnvio } from '~/ui/boton-envio'
 import { Boton, BotonEnlace, BotonLiquido, Segmentado } from '~/ui/controles'
 import { Estado } from '~/ui/estado'
@@ -39,6 +42,7 @@ import { partesDeTicket, renglonesDe, type DatosTicket } from '~/ui/papeles'
 import { PapelTicket } from '~/ui/ticket'
 import { ElegirMesa } from '~/ui/elegir-mesa'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
+import { SinMesas } from '~/ui/mesas/sin-mesas'
 
 import { AbrirCaja } from './piezas/abrir-caja'
 
@@ -47,8 +51,6 @@ import { AbrirCaja } from './piezas/abrir-caja'
 // monto), en cuántas partes se divide y la cuenta, que se abre en un menú líquido. Así la pantalla cabe sin
 // desplazarse con cualquier cuenta (ronda 4). Al cobrar la última parte, el fondo se funde a otra paleta y la mesa
 // queda por limpiar.
-
-const centavos = (n: number) => Math.round(n * 100) / 100
 
 /** El fondo acompaña el cobro continuo: una paleta por método mientras se cobra y la lima al confirmar. */
 const PALETA_COBRO: Record<Metodo | 'exito', PaletaId> = { tarjeta: 'electrico', efectivo: 'cielo', transferencia: 'uva', exito: 'lima' }
@@ -67,9 +69,6 @@ function guionDe(metodo: Metodo, cambio: boolean, cifra: () => void, fin: () => 
 
 const PROPINAS_RAPIDAS = [0, 10, 15, 20].map((p) => ({ value: String(p), label: p === 0 ? 'Sin propina' : `${p}\u00a0%` }))
 
-/** La propina: un porcentaje del consumo o un monto fijo. */
-type Propina = { modo: 'pct' | 'monto'; valor: number }
-const montoDe = (p: Propina, consumo: number) => centavos(p.modo === 'pct' ? (consumo * p.valor) / 100 : p.valor)
 /** El porcentaje que es la propina del consumo, con un decimal si no es entero. */
 const pctDe = (p: Propina, consumo: number) => (p.modo === 'pct' ? p.valor : consumo > 0 ? Math.round((p.valor / consumo) * 1000) / 10 : 0)
 
@@ -93,6 +92,8 @@ const DIVIDIR: readonly { value: ModoDividir; label: string }[] = [
 
 type Recibo = {
   mesa: number
+  /** Cómo se llamaba la mesa, si tenía nombre propio. */
+  lugar?: string
   total: number
   propina: number
   metodo: Metodo
@@ -203,7 +204,7 @@ function ConTransferencia({ mesa, aPagar }: { mesa: number; aPagar: number }) {
  */
 function PropinaCompacta({ propina, consumo, alCambiar }: { propina: Propina; consumo: number; alCambiar: (p: Propina) => void }) {
   const rapida = propina.modo === 'pct' && PROPINAS_RAPIDAS.some((o) => Number(o.value) === propina.valor) ? String(propina.valor) : 'otra'
-  const monto = montoDe(propina, consumo)
+  const monto = propinaDe(propina, consumo)
   const propia = rapida === 'otra'
   // En el teléfono, el segmentado mediano: «Sin propina · 10 · 15 · 20 %» cabe hasta en 360 px.
   const chico = useMedia('(max-width: 639.98px)')
@@ -225,7 +226,7 @@ function PropinaCompacta({ propina, consumo, alCambiar }: { propina: Propina; co
           titulo="Otra propina"
           nota={`Consumo ${mxn(consumo)}`}
           modos={[
-            { id: 'pct', nombre: 'Porcentaje', unidad: 'porcentaje', tope: 100, pasado: 'Hasta 100 %', equivale: (v) => mxn(montoDe({ modo: 'pct', valor: v }, consumo)), teclado: 'Porcentaje de propina' },
+            { id: 'pct', nombre: 'Porcentaje', unidad: 'porcentaje', tope: 100, pasado: 'Hasta 100 %', equivale: (v) => mxn(propinaDe({ modo: 'pct', valor: v }, consumo)), teclado: 'Porcentaje de propina' },
             { id: 'monto', nombre: 'Monto', unidad: 'pesos', tope: consumo, pasado: 'Más que el consumo', equivale: (v) => pctTexto(pctDe({ modo: 'monto', valor: v }, consumo)), teclado: 'Monto de propina' },
           ]}
           actual={propina}
@@ -311,7 +312,7 @@ function CuentaResumen({
           <div className="flex items-baseline justify-between gap-3 px-1">
             <DesplegableTitulo>La cuenta</DesplegableTitulo>
             <DesplegableNota>
-              Mesa {mesa} · {platillos} {platillos === 1 ? 'platillo' : 'platillos'}
+              {nombreDeMesa(mesa)} · {platillos} {platillos === 1 ? 'platillo' : 'platillos'}
             </DesplegableNota>
           </div>
           <div className="a-desplegable-cuerpo a-desliza px-1">
@@ -406,7 +407,7 @@ function Exito({ recibo }: { recibo: Recibo }) {
     void compartir(paraCompartir.current ?? { title: `Ticket ${recibo.folio}`, text: textoDeTicket(recibo.ticket) }).then((r) => {
       if (r !== 'compartido') return
       momento('enviado', { desde })
-      avisar({ titulo: 'Ticket compartido', detalle: [recibo.folio, `Mesa ${recibo.mesa}`, recibo.cliente?.nombre].filter(Boolean).join(' · '), icono: WhatsappIcon })
+      avisar({ titulo: 'Ticket compartido', detalle: [recibo.folio, mesaDelPapel(recibo), recibo.cliente?.nombre].filter(Boolean).join(' · '), icono: WhatsappIcon })
     })
   }
   const palomita = (
@@ -424,7 +425,7 @@ function Exito({ recibo }: { recibo: Recibo }) {
       <Suelta i={0}>
         {!viene && palomita}
         <p className={cx('a-etiqueta', 'mt-7')} role="status">
-          Mesa {recibo.mesa} cobrada · folio {recibo.folio}
+          {mesaDelPapel(recibo)} cobrada · folio {recibo.folio}
           {recibo.cliente && <> · {recibo.cliente.nombre}</>}
         </p>
         <h1 ref={titulo} tabIndex={-1} className="sr-only">
@@ -484,6 +485,11 @@ function Exito({ recibo }: { recibo: Recibo }) {
 
 export default function Cobrar() {
   const s = useSesion()
+  return s.mesas.some((m) => m.n === s.mesa) ? <ConMesa /> : <SinMesas donde="Cobrar" />
+}
+
+function ConMesa() {
+  const s = useSesion()
   const mesa = s.mesas.find((m) => m.n === s.mesa)!
   const [recibo, setRecibo] = useState<Recibo | null>(null)
   // El fondo celebra: se funde a la paleta lima mientras dura el recibo.
@@ -504,28 +510,29 @@ export default function Cobrar() {
   if (recibo) return <Exito recibo={recibo} />
   if (caja === null || cajas) return <AbrirCaja donde="cobrar" alSeguir={() => setCajas(false)} />
 
-  // Con consumo, aunque un descuento lo deje en cero: esa cuenta también se cierra.
-  if (enServicio(mesa.estado) && brutoDe(s, mesa.n) > 0) return <Cuenta key={mesa.n} alTerminar={setRecibo} />
+  // Con consumo, aunque un descuento lo deje en cero: esa cuenta también se cierra. Y la que ya pagó una parte, aunque
+  // después se haya cancelado todo.
+  if (enServicio(mesa.estado) && (brutoDe(s, mesa.n) > 0 || cobroAbierto(s, mesa.n))) return <Cuenta key={mesa.n} alTerminar={setRecibo} />
 
   const porCobrar = s.mesas.filter((m) => esperaCobro(estadoVisual(m)))
   return (
     <>
       <Suelta i={0} className="pt-4 pb-6 sm:pt-8 sm:pb-8">
         <p className="a-etiqueta">Cobrar</p>
-        <h1 className="mt-1.5 text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">Mesa {mesa.n}</h1>
+        <h1 className="mt-1.5 text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">{nombreDeMesa(mesa.n)}</h1>
       </Suelta>
       <Tarjeta i={1} className="grid place-items-center px-6 py-14 text-center">
         <span aria-hidden className="grid size-14 place-items-center rounded-full bg-hundido text-suave">
           <Ico icon={Invoice01Icon} size={24} />
         </span>
-        <h2 className="mt-5 text-[1.5rem] font-light tracking-[-0.03em] text-balance">No hay nada que cobrar en la mesa {mesa.n}</h2>
+        <h2 className="mt-5 text-[1.5rem] font-light tracking-[-0.03em] text-balance">No hay nada que cobrar en {laMesa(mesa.n)}</h2>
         <p className="a-etiqueta mt-2 max-w-[44ch] text-pretty">{porCobrar.length ? 'Estas mesas ya pidieron la cuenta:' : 'Ninguna mesa ha pedido la cuenta. Puedes cobrar cualquiera que tenga consumo.'}</p>
         {porCobrar.length > 0 && (
           <ul className="mt-5 flex flex-wrap justify-center gap-2">
             {porCobrar.map((m) => (
               <li key={m.n}>
                 <Boton tono="secundario" onClick={() => elegirMesa(m.n)}>
-                  Mesa {m.n}
+                  {nombreDeMesa(m.n)}
                   <span className="font-normal text-suave tabular-nums">{mxn0(consumoDe(s, m.n))}</span>
                 </Boton>
               </li>
@@ -542,17 +549,13 @@ export default function Cobrar() {
 function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
   const s = useSesion()
   const mesa = s.mesas.find((m) => m.n === s.mesa)!
-  const [propina, setPropina] = useState<Propina>({ modo: 'pct', valor: 10 })
-  const [partes, setPartes] = useState(1)
-  const [pagadas, setPagadas] = useState(0)
   const [metodo, setMetodo] = useState<Metodo>('efectivo')
   const { formaPago, dividir } = usePrefs()
-  // Dividir: parejo o cada quien lo suyo (el panel dice con cuál se empieza), y de quién es cada pieza.
-  const [modo, setModo] = useState<ModoDividir>(dividir)
-  const [reparto, setReparto] = useState<Reparto>({})
+  // Lo que se elige antes de cobrar: la propina, y dividir parejo o cada quien lo suyo (el panel dice con cuál se
+  // empieza). Al cobrar la primera parte se queda en la sesión, con la mesa (site/cobro.ts).
+  const [elegido, setElegido] = useState<Ajuste>({ propina: { modo: 'pct', valor: 10 }, partes: 1, modo: dividir, reparto: {} })
+  const elegir = (cambio: Partial<Ajuste>) => setElegido((e) => ({ ...e, ...cambio }))
   const [hoja, setHoja] = useState<'descuento' | 'cliente' | 'repartir' | null>(null)
-  // El folio de esta cuenta: el mismo para todas sus partes, desde la primera que se cobra.
-  const folioDe = useRef<string | null>(null)
   const [escrito, setEscrito] = useState('')
   // La terminal de tarjeta: el cobro va y vuelve, y sólo cuenta cuando ella contesta «aprobado».
   const terminal = useIdaVuelta(terminalSimulada)
@@ -569,7 +572,9 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
   const entrega = useRef(false)
   const ocupado = terminal.ocupada || fase !== 'reposo'
 
-  const consumo = consumoDe(s, mesa.n)
+  const cobro = useMemo(() => cobroDe(s, mesa.n, elegido), [s, mesa.n, elegido])
+  const { cuenta: consumo, montoPropina, total, montos, pagadas, falta, sigue, aPagar, ultima } = cobro
+  const { propina, partes, modo, reparto } = cobro.ajuste
   const bruto = brutoDe(s, mesa.n)
   const descuento = s.descuentos[mesa.n]
   const montoDescuento = descuentoDe(s, mesa.n)
@@ -577,21 +582,11 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
   const lineas = lineasDe(s, mesa.n)
   const previo = s.previo[mesa.n] ?? 0
   const sinEnviar = piezasDe(lineas.filter((l) => !l.enviada))
-  const montoPropina = montoDe(propina, consumo)
-  const total = centavos(consumo + montoPropina)
   const porPlatillo = partes > 1 && modo === 'platillos'
-  // Lo que paga cada parte: parejo, o según lo que consumió cada quien (el descuento y la propina se reparten en la
-  // misma proporción). La última se lleva los centavos que sobran.
-  const montos = useMemo(
-    () => repartirSegun(total, porPlatillo ? consumoPorPersona(lineas, previo, reparto, partes) : Array.from({ length: partes }, () => 1)),
-    [total, porPlatillo, lineas, previo, reparto, partes],
-  )
-  const ultima = pagadas === partes - 1
-  const aPagar = montos[pagadas] ?? 0
-  const pagado = centavos(montos.slice(0, pagadas).reduce((t, m) => t + m, 0))
   const recibido = Number(escrito || 0)
   const alcanza = metodo !== 'efectivo' || recibido >= aPagar - 0.004
-  const empezada = pagadas > 0
+  // Con una parte cobrada la cuenta sigue abierta en la sesión: ya no se le cambia la propina ni la división.
+  const empezada = cobroAbierto(s, mesa.n) !== undefined
   const cambioDe = metodo === 'efectivo' ? Math.max(0, centavos(recibido - aPagar)) : 0
 
   // El fondo se funde a una paleta por método mientras se cobra y a la lima al confirmar. Si el usuario fijó
@@ -620,9 +615,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
   }, [fase, metodo, foto])
 
   const cobrar = () => {
-    const parteConsumo = total > 0 ? centavos((aPagar * consumo) / total) : 0
-    const folio = (folioDe.current ??= folioNuevo(sesion()))
-    registrarPago({ folio, mesa: mesa.n, metodo, total: parteConsumo, propina: centavos(aPagar - parteConsumo), cliente: cliente?.nombre })
+    const folio = cobrarParte(mesa.n, cobro, metodo, cliente?.nombre)
     const cambio = metodo === 'efectivo' ? centavos(recibido - aPagar) : 0
     // La palomita de la escena (si la hay) es de donde sale la del recibo.
     const caja = enEscena.current ? discoRef.current?.getBoundingClientRect() : undefined
@@ -636,8 +629,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
       reiniciar()
       setContar(false)
       asomar(null)
-      setPagadas(pagadas + 1)
-      avisar({ titulo: `Parte ${pagadas + 1} de ${partes} cobrada`, detalle: cambio > 0 ? `${mxn(aPagar)} · cambio ${mxn(cambio)}` : mxn(aPagar), icono: Tick02Icon })
+      avisar({ titulo: `Parte ${sigue + 1} de ${partes} cobrada`, detalle: cambio > 0 ? `${mxn(aPagar)} · cambio ${mxn(cambio)}` : mxn(aPagar), icono: Tick02Icon })
       return
     }
     entrega.current = true
@@ -645,6 +637,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
     const ticket: DatosTicket = {
       folio,
       mesa: mesa.n,
+      ...lugarDe(mesa.n),
       mesero: MESEROS[mesa.mesero].corto,
       fecha: fechaDePapel(),
       lineas: [
@@ -661,7 +654,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
       pago: { metodo: METODOS[metodo].nombre, partes: partes > 1 ? `${partes} ${porPlatillo ? 'personas' : 'partes'}` : undefined },
       cambio: cambio > 0.004 ? cambio : undefined,
     }
-    alTerminar({ mesa: mesa.n, total, propina: montoPropina, metodo, cambio, partes, folio, cliente: cliente ? { nombre: cliente.nombre, telefono: cliente.telefono } : undefined, ticket, desde })
+    alTerminar({ mesa: mesa.n, ...lugarDe(mesa.n), total, propina: montoPropina, metodo, cambio, partes, folio, cliente: cliente ? { nombre: cliente.nombre, telefono: cliente.telefono } : undefined, ticket, desde })
     cobrarMesa(mesa.n)
   }
   // ¿El botón vuelve a mandar el mismo cobro que no pasó? (Si cambió el monto, es otro cobro.)
@@ -757,7 +750,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
         <Suelta i={0} className="a-cobro-cab min-w-0 lg:col-span-7 lg:col-start-1 lg:pt-4">
           <p className="a-etiqueta">Cobrar</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <h1 className="text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">Mesa {mesa.n}</h1>
+            <h1 className="text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">{nombreDeMesa(mesa.n)}</h1>
             <CambiarMesa talla="chico" disabled={empezada || ocupado}>
               Cambiar mesa
             </CambiarMesa>
@@ -784,7 +777,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
         {/* El total: enorme y directo sobre el gradiente. */}
         <Suelta i={0} className="a-cobro-total min-w-0 pt-3 pb-2 lg:col-span-7 lg:col-start-1 lg:pt-6 lg:pb-5">
           <p className="a-etiqueta">{empezada ? `Falta por cobrar · van ${pagadas} de ${partes} partes` : 'Total a cobrar'}</p>
-          <Cifra key={mesa.n} valor={centavos(total - pagado)} decimales={2} prefijo="$" lectura={mxn(total - pagado)} ya className="-my-[0.07em] text-[clamp(4rem,9.6vw,8.5rem)]" />
+          <Cifra key={mesa.n} valor={falta} decimales={2} prefijo="$" lectura={mxn(falta)} ya className="-my-[0.07em] text-[clamp(4rem,9.6vw,8.5rem)]" />
           <p className="text-[0.9375rem] text-suave">
             Consumo <span className="font-medium text-tinta tabular-nums">{mxn(bruto)}</span>
             {montoDescuento > 0 && (
@@ -797,6 +790,12 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
             )}
             <span aria-hidden> · </span>
             propina <span className="font-medium text-tinta tabular-nums">{mxn(montoPropina)}</span>
+            {cobro.deMas > 0 && (
+              <>
+                <span aria-hidden> · </span>
+                pagaron de más <span className="font-medium text-alerta tabular-nums">{mxn(cobro.deMas)}</span>
+              </>
+            )}
           </p>
         </Suelta>
 
@@ -804,7 +803,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
         <div inert={empezada || ocupado} data-apagado={empezada || ocupado ? '' : undefined} className="a-cobro-lado min-w-0 lg:col-span-7 lg:col-start-1">
           <Tarjeta i={2} className="a-cobro-ajustes grid divide-y divide-raya px-6 sm:px-7">
             <div className="py-5 sm:py-6">
-              <PropinaCompacta propina={propina} consumo={consumo} alCambiar={setPropina} />
+              <PropinaCompacta propina={propina} consumo={consumo} alCambiar={(p) => elegir({ propina: p })} />
             </div>
             <div className="py-5" data-abierto={partes > 1 ? '' : undefined}>
               <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -813,7 +812,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
                   <p key={partes === 1 ? 'una' : porPlatillo ? 'suyo' : 'parejo'} className="a-cambia mt-1 text-[0.9375rem]">
                     {partes === 1 ? (
                       'Una sola cuenta'
-                    ) : porPlatillo ? (
+                    ) : porPlatillo || cobro.recalculada ? (
                       <span className="tabular-nums">
                         {montos.map((m, i) => (
                           <span key={i}>
@@ -829,7 +828,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
                     )}
                   </p>
                 </div>
-                <Contador etiqueta="Partes de la cuenta" valor={partes} min={1} max={Math.max(2, mesa.sillas)} alCambiar={setPartes} />
+                <Contador etiqueta="Partes de la cuenta" valor={partes} min={1} max={Math.max(2, mesa.sillas)} alCambiar={(n) => elegir({ partes: n })} />
               </div>
               {/* Con más de una parte se abre cómo: parejo o cada quien lo suyo. */}
               <div className="a-dobla" inert={partes === 1}>
@@ -840,7 +839,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
                       opciones={DIVIDIR}
                       valor={modo}
                       alCambiar={(m) => {
-                        setModo(m)
+                        elegir({ modo: m })
                         if (m === 'platillos') setHoja('repartir')
                       }}
                       talla="md"
@@ -878,8 +877,8 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
             {partes > 1 && (
               <p className="text-[0.9375rem] text-suave">
                 {porPlatillo ? 'Persona' : 'Parte'}{' '}
-                <span key={pagadas} className="a-brinca inline-block font-medium text-tinta tabular-nums">
-                  {pagadas + 1}
+                <span key={sigue} className="a-brinca inline-block font-medium text-tinta tabular-nums">
+                  {sigue + 1}
                 </span>{' '}
                 de {partes}
               </p>
@@ -940,7 +939,7 @@ function Cuenta({ alTerminar }: { alTerminar: (r: Recibo) => void }) {
 
       <HojaDescuento abierta={hoja === 'descuento'} alCerrar={() => setHoja(null)} mesa={mesa.n} />
       <HojaCliente abierta={hoja === 'cliente'} alCerrar={() => setHoja(null)} mesa={mesa.n} />
-      <HojaRepartir abierta={hoja === 'repartir'} alCerrar={() => setHoja(null)} lineas={lineas} previo={previo} personas={partes} reparto={reparto} alRepartir={setReparto} paga={porPlatillo ? montos : undefined} />
+      <HojaRepartir abierta={hoja === 'repartir'} alCerrar={() => setHoja(null)} lineas={lineas} previo={previo} personas={partes} reparto={reparto} alRepartir={(r) => elegir({ reparto: r })} paga={porPlatillo ? montos : undefined} />
     </>
   )
 }
@@ -957,7 +956,7 @@ function CambiarMesa({ talla, disabled, className, children }: { talla?: 'chico'
       nota="Se puede cobrar cualquier mesa con consumo."
       mesas={s.mesas}
       valor={s.mesa}
-      puede={(m) => enServicio(m.estado) && consumoDe(s, m.n) > 0}
+      puede={(m) => enServicio(m.estado) && (consumoDe(s, m.n) > 0 || cobroAbierto(s, m.n) !== undefined)}
       alElegir={elegirMesa}
     >
       {children}

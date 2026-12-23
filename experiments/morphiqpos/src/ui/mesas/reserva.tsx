@@ -4,7 +4,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { AHORA } from '~/data/restaurante'
 import type { Mesa } from '~/data/salon'
 import { momento } from '~/momentos'
-import { liberarMesa, reservarMesa, sesion, useSesion } from '~/site/sesion'
+import { laMesa } from '~/site/nombres'
+import { liberarMesa, nombreDeMesa, reservarMesa, sesion, useSesion } from '~/site/sesion'
 
 import { avisar } from '../aviso'
 import { Boton } from '../controles'
@@ -65,7 +66,7 @@ export function HojaReserva({ abierta, alCerrar, mesa: sugerida, alGuardar }: { 
     alCerrar()
     alGuardar?.(n)
     avisar({
-      titulo: `Mesa ${n} reservada a las ${hora}`,
+      titulo: `${nombreDeMesa(n)} reservada a las ${hora}`,
       detalle: `${quien}, ${personas(vienen)}`,
       icono: Calendar03Icon,
       accion: {
@@ -89,7 +90,7 @@ export function HojaReserva({ abierta, alCerrar, mesa: sugerida, alGuardar }: { 
             Cancelar
           </Boton>
           <Boton icono={Calendar03Icon} aria-disabled={!!falta} onClick={guardar} data-sonido="ninguno">
-            {falta ?? `Reservar la mesa ${elegida!.n}`}
+            {falta ?? `Reservar ${laMesa(elegida!.n)}`}
           </Boton>
           <p className="sr-only" role="status">
             {falta ? `Falta: ${falta.charAt(0).toLowerCase()}${falta.slice(1)}.` : ''}
@@ -120,7 +121,7 @@ export function HojaReserva({ abierta, alCerrar, mesa: sugerida, alGuardar }: { 
         <div ref={campoMesa}>
           <div className="flex items-baseline justify-between gap-3">
             <p className="text-[0.9375rem] font-medium">Mesa</p>
-            <p className="a-etiqueta">{elegida ? `Mesa ${elegida.n}, para ${elegida.sillas}` : `Libres donde caben ${vienen}`}</p>
+            <p className="a-etiqueta">{elegida ? `${nombreDeMesa(elegida.n)}, para ${elegida.sillas}` : `Libres donde caben ${vienen}`}</p>
           </div>
           <SelectorMesa className="mt-3" mesas={s.mesas} valor={elegida?.n ?? null} puede={cabe} alElegir={setMesa} />
         </div>

@@ -1,4 +1,4 @@
-import { comandaDe, enCocina, idDeRonda, LLEGADAS } from '~/data/cocina'
+import { comandaDe, enCocina, LLEGADAS } from '~/data/cocina'
 
 import { avisaFuera } from './avisos-fuera'
 import { esMia } from './cocina-avisa'
@@ -6,7 +6,7 @@ import { alCambiarConexion, enLinea, ENVIO, relojes, SIN_RED, SIN_RESPUESTA } fr
 import { personaActual } from './persona'
 import { prefs, type RitmoCocina } from './prefs'
 import { rutaActual } from './router'
-import { alCambiarSesion, entraComanda, falloEnvio, latir, llegoComanda, llegoSinAvisar, reintentarEnvio, sacarComanda, servirComanda, sesion, terminarPiezas, tomarComanda } from './sesion'
+import { alCambiarSesion, entraComanda, falloEnvio, latir, llegoComanda, llegoSinAvisar, reintentarEnvio, rondaAbierta, sacarComanda, servirComanda, sesion, terminarPiezas, tomarComanda } from './sesion'
 
 // EL OTRO LADO, SIMULADO. No hay servidor: esto hace de red, de cocina y del resto del salón, con tiempos de
 // restaurante, para que el POS se vea y se sienta real. Sólo llama a las mismas acciones de la sesión que usaría
@@ -121,8 +121,7 @@ export function arrancarCocinaSimulada() {
       // Con la pantalla oculta no entran (nadie las ve), salvo que el aparato avise en segundo plano.
       else if (ahora >= proximaLlegada && (document.visibilityState === 'visible' || avisaFuera())) {
         const l = LLEGADAS[llegadas++]
-        const k = sesion().cocina.filter((c) => c.mesa === l.mesa).length + 1
-        entraComanda(comandaDe(l.mesa, 0, l.recetas, { id: idDeRonda(l.mesa, k), tomada: false }))
+        entraComanda(comandaDe(l.mesa, 0, l.recetas, { id: rondaAbierta(sesion(), l.mesa), tomada: false }))
         proximaLlegada = ahora + t.llega
       }
     } else proximaLlegada = 0

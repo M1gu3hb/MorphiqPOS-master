@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { buscarClientes, visitasDe, type Cliente } from '~/data/clientes'
 import { mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
+import { laMesa } from '~/site/nombres'
 import { altaCliente, useSesion } from '~/site/sesion'
 
 import { avisar } from '../aviso'
@@ -29,7 +30,7 @@ const iniciales = (nombre: string) => {
 function Detalle({ c, mesa }: { c: Cliente; mesa?: number }) {
   return (
     <div className="grid gap-6">
-      {mesa !== undefined && <p className="rounded-control bg-hundido px-4 py-3 text-[0.9375rem]">Ahora mismo está en la <span className="font-medium">mesa {mesa}</span>.</p>}
+      {mesa !== undefined && <p className="rounded-control bg-hundido px-4 py-3 text-[0.9375rem]">Ahora mismo está en <span className="font-medium">{laMesa(mesa)}</span>.</p>}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-5">
         <div>
           <dt className="a-etiqueta">Ha venido</dt>
@@ -190,7 +191,7 @@ export function Clientes() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[0.9375rem] font-medium">{c.nombre}</span>
                       <span className="a-etiqueta block truncate tabular-nums">
-                        {mesa !== undefined ? `En la mesa ${mesa} ahora · ` : ''}
+                        {mesa !== undefined ? `En ${laMesa(mesa)} ahora · ` : ''}
                         {c.visitas === 0 ? 'Primera vez' : `${visitasDe(c)} · vino ${c.ultima}`}
                         {c.nota && !esAlergia(c.nota) ? ` · ${c.nota}` : ''}
                       </span>

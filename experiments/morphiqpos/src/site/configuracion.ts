@@ -27,7 +27,7 @@ export type Seccion = {
 
 export const SECCIONES: readonly Seccion[] = [
   { id: 'negocio', nombre: 'El negocio', icono: Store01Icon, pantalla: 'el-negocio', abrir: () => navegar('el-negocio') },
-  { id: 'salon', nombre: 'Zonas y mesas', icono: Table01Icon, de: 'mesas' },
+  { id: 'salon', nombre: 'Mapa de mesas', icono: Table01Icon, de: 'mesas', pantalla: 'mapa-de-mesas', abrir: () => navegar('mapa-de-mesas') },
   { id: 'cocina', nombre: 'Estaciones y tiempos', icono: KitchenUtensilsIcon, de: 'cocina' },
   { id: 'cobro', nombre: 'Propina y descuentos', icono: ReceiptDollarIcon, de: 'cobrar' },
   { id: 'ticket', nombre: 'Ticket y folios', icono: Invoice03Icon, pantalla: 'ticket', abrir: () => navegar('ticket') },

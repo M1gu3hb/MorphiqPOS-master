@@ -21,17 +21,23 @@ export {
   brutoDe,
   cajaDe,
   cajaQueCobra,
+  centavos,
   cobradoCon,
+  cobroAbierto,
   consumoDe,
+  cuentaDe,
   descuentoDe,
   elegirMesa,
   folioNuevo,
   latir,
   lineasDe,
+  mesaConFolio,
   montoDescuento,
+  nombreDeMesa,
   numeroDeCorte,
   numeroDeFolio,
   pagosDelTurno,
+  partesPagadas,
   pctDescuento,
   porSalir,
   propinasCobradas,
@@ -41,8 +47,9 @@ export {
   sesion,
   ticketsDe,
   useSesion,
+  zonas,
 } from './datos/estado'
-export type { Cancelacion, Descuento, Movimiento, Pago, Rebaja, Reserva, Sesion, OtraCaja, Ticket, Turno } from './datos/estado'
+export type { Cancelacion, CobroAbierto, Descuento, Movimiento, Pago, Propina, Rebaja, Reserva, Sesion, OtraCaja, Ticket, Turno } from './datos/estado'
 
 export const {
   // Mesas
@@ -57,6 +64,7 @@ export const {
   pasarMesa,
   pedirCuenta,
   ponerFuera,
+  ponerMapa,
   quitarFuera,
   reservarMesa,
   restaurarMesa,

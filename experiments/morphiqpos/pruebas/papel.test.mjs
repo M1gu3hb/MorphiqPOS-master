@@ -46,6 +46,12 @@ test('mesa, fecha, platillos y total no se pueden quitar', () => {
   assert.equal(p.filter((x) => x.tipo === 'platillo').length, 2)
 })
 
+test('el papel dice cómo se llamaba la mesa al cobrarla', () => {
+  const p = m.partesDeTicket({ ...LLENO, lugar: 'Privado' })
+  assert.ok(p.some((x) => x.texto === 'Privado · Orden MP-4181') && !p.some((x) => x.texto?.includes('Mesa 7')))
+  assert.equal(m.partesDeComanda({ mesa: 7, lugar: 'Privado', orden: '1', hora: '19:40', lineas: [] })[0].texto, 'Privado')
+})
+
 test('quitar algo del ticket no toca la precuenta ni el corte', () => {
   const antes = m.partesDeCorte(CORTE)
   m.ponerAjustesPapel({ ...m.DE_FABRICA, fuera: { ...m.DE_FABRICA.fuera, ticket: ['logo'] } })

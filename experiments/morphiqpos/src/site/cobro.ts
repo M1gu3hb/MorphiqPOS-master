@@ -1,0 +1,80 @@
+import type { Metodo } from '~/data/caja'
+import { consumoPorPersona, repartirSegun } from '~/ui/cuenta/repartir'
+
+import { lugarDe } from './nombres'
+import { centavos, cobroAbierto, cuentaDe, folioNuevo, lineasDe, partesPagadas, registrarPago, sesion, type CobroAbierto, type Propina, type Sesion } from './sesion'
+
+// Cuánto se le cobra ahora a una mesa. Se calcula cada vez de la cuenta como está y de lo que ya se pagó, que vive en la
+// sesión: por eso da lo mismo si se fueron a otra pantalla, si la mesa se mudó o si pidieron algo más.
+
+/** Lo que se elige antes de cobrar: la propina y cómo se divide. */
+export type Ajuste = Omit<CobroAbierto, 'folio' | 'pagaron'>
+
+export const propinaDe = (p: Propina, cuenta: number) => centavos(p.modo === 'pct' ? (cuenta * p.valor) / 100 : p.valor)
+const suma = (xs: readonly number[]) => centavos(xs.reduce((t, x) => t + x, 0))
+
+/**
+ * Lo que paga cada parte. Mientras la cuenta no cambie, lo que se dijo al dividir. Si cambió después de cobrar alguna, las
+ * que ya pagaron se quedan en lo que pagaron, y lo que falta se reparte entre las demás.
+ */
+function montosDe(total: number, falta: number, pesos: readonly number[], pagaron: readonly number[], pagado: readonly number[]) {
+  const alDividir = repartirSegun(total, pesos)
+  if (pagaron.every((i, k) => pagado[k] === alDividir[i])) return { montos: alDividir, recalculada: false }
+  const deben = pesos.map((_, i) => i).filter((i) => !pagaron.includes(i))
+  const suyo = repartirSegun(falta, deben.map((i) => pesos[i]))
+  return { montos: pesos.map((_, i) => (pagaron.includes(i) ? pagado[pagaron.indexOf(i)] : suyo[deben.indexOf(i)])), recalculada: true }
+}
+
+export type CobroDeMesa = ReturnType<typeof cobroDe>
+
+/** `elegido` sólo cuenta mientras nadie ha pagado: con una parte cobrada mandan la propina y la división con que se cobró. */
+export function cobroDe(s: Sesion, n: number, elegido: Ajuste) {
+  const abierto = cobroAbierto(s, n)
+  const { propina, partes, modo, reparto } = abierto ?? elegido
+  const pagaron = abierto?.pagaron ?? []
+  const cuenta = cuentaDe(s, n)
+  const montoPropina = propinaDe(propina, cuenta)
+  const total = centavos(cuenta + montoPropina)
+  const pagos = partesPagadas(s, n)
+  const pagado = pagos.map((p) => centavos(p.total + p.propina))
+  const falta = Math.max(0, centavos(total - suma(pagado)))
+  const pesos = partes > 1 && modo === 'platillos' ? consumoPorPersona(lineasDe(s, n), s.previo[n] ?? 0, reparto, partes) : Array.from({ length: partes }, () => 1)
+  const { montos, recalculada } = montosDe(total, falta, pesos, pagaron, pagado)
+  // A quien no le toca nada no se le cobra: se salta, y no detiene a los demás.
+  const deben = montos.flatMap((x, i) => (x > 0 && !pagaron.includes(i) ? [i] : []))
+  const sigue = deben[0] ?? partes - 1
+  const aPagar = deben.length ? montos[sigue] : 0
+  // De lo que paga, cuánto es consumo; lo demás es propina. La última parte se lleva los centavos: juntas suman la cuenta.
+  const consumo = Math.min(falta, Math.max(0, centavos(cuenta - suma(pagos.map((p) => p.total)))))
+  return {
+    ajuste: { propina, partes, modo, reparto },
+    cuenta,
+    montoPropina,
+    total,
+    montos,
+    /** La cuenta ya no es la que se dividió: las partes pueden ser distintas. */
+    recalculada,
+    /** Cuántas partes ya no deben nada. */
+    pagadas: partes - deben.length,
+    pagaron,
+    falta,
+    /** Pagaron más de lo que quedó en la cuenta (se canceló o se descontó algo después). */
+    deMas: Math.max(0, centavos(suma(pagado) - total)),
+    /** La parte que paga ahora (desde 0), y cuánto. */
+    sigue,
+    aPagar,
+    suConsumo: falta > 0 ? centavos((aPagar * consumo) / falta) : 0,
+    /** Con este cobro la cuenta queda cerrada. */
+    ultima: deben.length <= 1,
+    folio: abierto?.folio,
+  }
+}
+
+/** Registra lo que se cobra ahora y devuelve su folio. Si faltan partes, la cuenta queda abierta con ese folio. */
+export function cobrarParte(n: number, c: CobroDeMesa, metodo: Metodo, cliente?: string) {
+  // Ya estaba todo pagado: se cierra sin anotar un cobro de cero.
+  if (c.folio && c.aPagar === 0) return c.folio
+  const folio = c.folio ?? folioNuevo(sesion())
+  registrarPago({ folio, mesa: n, ...lugarDe(n), metodo, total: c.suConsumo, propina: centavos(c.aPagar - c.suConsumo), cliente }, c.ultima ? undefined : { ...c.ajuste, pagaron: [...c.pagaron, c.sigue] })
+  return folio
+}

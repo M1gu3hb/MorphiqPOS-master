@@ -1,11 +1,12 @@
 import { pendiente, piezasDeLineas, type Comanda, type FalloEnvio } from '~/data/cocina'
+import { conCuenta, mismoMapa, salonDe, seOcultaria, type Mapa, type No } from '~/data/mapa'
 import { platillo, valorDe, type Linea, type Opciones } from '~/data/menu'
 import { horaDelTurno, type EstadoMesa } from '~/data/restaurante'
 import { subyacente, type Mesa } from '~/data/salon'
 
 import type { CajaAlEmpezar } from '../prefs'
 import { cajasDeEjemplo } from './ejemplo'
-import { brutoDe, cajaDe, cajaQueCobra, centavos, consumoDe, estado, lineasDe, montoDescuento, numeroDeCorte, poner, porSalir, recibeCuenta, rondaAbierta, type Cancelacion, type Descuento, type OtraCaja, type Pago, type Reserva, type Sesion } from './estado'
+import { alCambiarSesion, brutoDe, cajaDe, cajaQueCobra, centavos, CLAVE_DEL_MAPA, cobroAbierto, conMapa, consumoDe, cuentaDe, estado, lineasDe, mapaGuardado, mesaConFolio, montoDescuento, nombreDeMesa, numeroDeCorte, poner, porSalir, recibeCuenta, rondaAbierta, type Cancelacion, type CobroAbierto, type Descuento, type OtraCaja, type Pago, type Reserva, type Sesion } from './estado'
 
 // LA SALIDA DE MEMORIA: lo que cada acción de las pantallas le hace al turno cuando no hay motor. Es la demostración de
 // siempre: al recargar vuelve al ejemplo. La otra salida, con los mismos nombres, es servidor.ts.
@@ -15,12 +16,18 @@ const conMesa = (n: number, cambio: Partial<Mesa>) => estado.mesas.map((m) => (m
 /** Lo que una mesa deja atrás al cambiar de estado: nada de lo anterior se arrastra. */
 const LIMPIA: Partial<Mesa> = { comensales: 0, minutos: 0, consumo: 0, cuentaHace: undefined, espera: undefined, antes: undefined, llamada: undefined, unidaCon: undefined, motivo: undefined, cobrado: undefined, pagoHace: undefined }
 
+/** Lo que pasaba en una mesa, sin su lugar ni su nombre: al deshacer, el mapa se queda como esté ahora. */
+function loQuePasaba({ n: _, id: _id, nombre: _nombre, zona: _zona, forma: _forma, sillas: _sillas, x: _x, y: _y, w: _w, h: _h, lados: _lados, ...suyo }: Mesa): Partial<Mesa> {
+  return suyo
+}
+
 const sin = <T,>(mapa: Readonly<Record<number, T>>, ns: readonly number[]) => Object.fromEntries(Object.entries(mapa).filter(([k]) => !ns.includes(Number(k)))) as Record<number, T>
 const sinComanda = (...ns: number[]) => ({
   comandas: { ...estado.comandas, ...Object.fromEntries(ns.map((n) => [n, []])) },
   previo: { ...estado.previo, ...Object.fromEntries(ns.map((n) => [n, 0])) },
   descuentos: sin(estado.descuentos, ns),
   clienteDe: sin(estado.clienteDe, ns),
+  ...(estado.cobros && { cobros: sin(estado.cobros, ns) }),
 })
 
 /**
@@ -37,15 +44,18 @@ export function abrirMesa(n: number, comensales: number, mesero: number) {
   poner({ ...estado, mesa: n, mesas: conMesa(n, { ...LIMPIA, estado: 'sentada', comensales, mesero, reserva: undefined }), ...sinComanda(n) })
 }
 
+/** Devuelve `false` si no se puede: con una parte ya cobrada, la cuenta se cierra cobrándola o cancelando ese ticket. */
 export function liberarMesa(n: number) {
+  if (cobroAbierto(estado, n)) return false
   poner({ ...estado, mesas: conMesa(n, { ...LIMPIA, estado: 'libre', reserva: undefined }), ...sinComanda(n) })
+  return true
 }
 
 /** Deshace «Liberar reserva»: la mesa vuelve a como estaba, si nadie la ocupó entretanto. */
 export function restaurarReserva(antes: Mesa) {
   const ahora = estado.mesas.find((m) => m.n === antes.n)
   if (ahora?.estado !== 'libre') return false
-  poner({ ...estado, mesas: conMesa(antes.n, antes) })
+  poner({ ...estado, mesas: conMesa(antes.n, loQuePasaba(antes)) })
   return true
 }
 
@@ -56,7 +66,11 @@ export function restaurarReserva(antes: Mesa) {
 export function restaurarMesa(antes: Mesa, si: EstadoMesa) {
   const ahora = estado.mesas.find((m) => m.n === antes.n)
   if (!ahora || ahora.estado !== si || (si === 'sentada' && lineasDe(estado, antes.n).length > 0)) return false
-  poner({ ...estado, mesas: conMesa(antes.n, antes) })
+  const abierto = cobroAbierto(estado, antes.n)
+  // Con una parte ya cobrada no vuelve a estar libre, y lo que debe es lo de ahora.
+  if (abierto && !conCuenta(antes)) return false
+  const vuelve = { ...estado, mesas: conMesa(antes.n, loQuePasaba(antes)) }
+  poner(abierto ? conConsumo(vuelve, antes.n) : vuelve)
   return true
 }
 
@@ -81,7 +95,7 @@ export function llevarCuenta(n: number) {
 export function cobrarMesa(n: number) {
   const m = estado.mesas.find((x) => x.n === n)
   const grupo = m?.unidaCon && estado.mesas.find((x) => x.n === m.unidaCon)?.unidaCon === n ? [n, m.unidaCon] : [n]
-  const cobrado = consumoDe(estado, n)
+  const cobrado = cuentaDe(estado, n)
   // Lo que quedara en cocina de una mesa que ya pagó se da por servido: no se queda esperando a nadie.
   const ahora = Date.now()
   const cocina = estado.cocina.map((c) => (grupo.includes(c.mesa) && pendiente(c) ? cerrada(c, ahora) : c))
@@ -138,7 +152,8 @@ export function separarMesas(n: number) {
     ...estado,
     mesas: estado.mesas.map((x) => {
       if (!grupo.includes(x.n)) return x
-      const vuelve = x.antes ?? 'comiendo'
+      // La que se había unido vacía queda libre, a menos que ya se le haya cobrado algo.
+      const vuelve = x.antes === undefined || (x.antes === 'libre' && cobroAbierto(estado, x.n)) ? 'comiendo' : x.antes
       return vuelve === 'libre' ? { ...x, ...LIMPIA, estado: 'libre' } : { ...x, estado: vuelve, antes: undefined, unidaCon: undefined }
     }),
   })
@@ -146,6 +161,7 @@ export function separarMesas(n: number) {
 
 /** Una mesa libre o por limpiar sale de servicio, con su motivo. */
 export function ponerFuera(n: number, motivo: string) {
+  if (cobroAbierto(estado, n)) return
   poner({ ...estado, mesas: conMesa(n, { ...LIMPIA, estado: 'fuera', motivo }) })
 }
 
@@ -246,6 +262,8 @@ const cerrada = (c: Comanda, ahora: number): Comanda => ({ ...c, envio: undefine
 
 /** Entra a cocina la comanda de otro mesero (las llegadas de ejemplo): su mesa, si aún no pedía, queda esperando. */
 export function entraComanda(c: Comanda) {
+  // Las de ejemplo vienen con su número puesto: si esa mesa ya no se ve, no hay a quién servirla.
+  if (!estado.mesas.some((m) => m.n === c.mesa)) return
   poner({ ...estado, cocina: [...estado.cocina, c], mesas: estado.mesas.map((m) => (m.n === c.mesa ? alPedir(m) : m)) })
 }
 
@@ -288,9 +306,13 @@ export function servirComanda(id: string) {
 
 // ─── Cobro ──────────────────────────────────────────────────────────────────
 
-/** Registra un pago (una cuenta completa o una parte: las partes comparten folio). */
-export function registrarPago(pago: Omit<Pago, 'hora' | 'turno'>) {
-  poner({ ...estado, pagos: [...estado.pagos, { ...pago, hora: horaDelTurno(), turno: estado.turno?.folio }] })
+/**
+ * Registra un pago: una cuenta completa o una de sus partes, que comparten folio. `queda`: todavía faltan partes, y así se
+ * está dividiendo. Desde ahí la cuenta sigue abierta con ese folio, aunque la mesa se mude o cambie de número.
+ */
+export function registrarPago(pago: Omit<Pago, 'hora' | 'turno'>, queda?: Omit<CobroAbierto, 'folio'>) {
+  const sig = { ...estado, pagos: [...estado.pagos, { ...pago, hora: horaDelTurno(), turno: estado.turno?.folio }] }
+  poner(queda ? conConsumo({ ...sig, cobros: { ...estado.cobros, [pago.mesa]: { ...queda, folio: pago.folio } } }, pago.mesa) : sig)
 }
 
 // ─── La caja ────────────────────────────────────────────────────────────────
@@ -418,13 +440,18 @@ export function cancelarLinea(n: number, id: string, cantidad: number, datos: { 
   poner(conConsumo({ ...estado, comandas, cocina, cancelaciones: [...estado.cancelaciones, una] }, n))
 }
 
-/** Cancela un ticket ya cobrado: deja de contar en la venta y en el cajón, y queda anotado. */
+/**
+ * Cancela un ticket ya cobrado: deja de contar en la venta y en el cajón, y queda anotado. Si era de una cuenta a medio
+ * cobrar, la mesa vuelve a deberla completa.
+ */
 export function cancelarTicket(folio: string, datos: { motivo: string; quien: string; autorizo: string }) {
   const suyos = estado.pagos.filter((p) => p.folio === folio)
   if (!suyos.length || suyos[0].cancelado) return
   const total = centavos(suyos.reduce((t, p) => t + p.total + p.propina, 0))
   const una: Cancelacion = { ...nota(), clase: 'ticket', mesa: suyos[0].mesa, detalle: `Ticket ${folio}`, monto: total, ...datos }
-  poner({ ...estado, pagos: estado.pagos.map((p) => (p.folio === folio ? { ...p, cancelado: { motivo: datos.motivo, autorizo: datos.autorizo } } : p)), cancelaciones: [...estado.cancelaciones, una] })
+  const sig = { ...estado, pagos: estado.pagos.map((p) => (p.folio === folio ? { ...p, cancelado: { motivo: datos.motivo, autorizo: datos.autorizo } } : p)), cancelaciones: [...estado.cancelaciones, una] }
+  const mesa = mesaConFolio(estado, folio)
+  poner(mesa === undefined ? sig : conConsumo({ ...sig, cobros: sin(sig.cobros!, [mesa]) }, mesa))
 }
 
 // ─── Mover y pasar ──────────────────────────────────────────────────────────
@@ -450,6 +477,7 @@ export function moverCuenta(de: number, a: number) {
     previo: { ...lleva(estado.previo), [de]: 0 },
     descuentos: lleva(estado.descuentos),
     clienteDe: lleva(estado.clienteDe),
+    ...(estado.cobros && { cobros: lleva(estado.cobros) }),
     cocina: estado.cocina.map((c) => (c.mesa === de && pendiente(c) ? { ...c, mesa: a } : c)),
   })
   return true
@@ -461,6 +489,29 @@ export function pasarMesa(n: number, mesero: number) {
   if (!m || m.mesero === mesero) return
   const grupo = m.unidaCon ? [n, m.unidaCon] : [n]
   poner({ ...estado, mesas: estado.mesas.map((x) => (grupo.includes(x.n) ? { ...x, mesero } : x)), cocina: estado.cocina.map((c) => (grupo.includes(c.mesa) && pendiente(c) ? { ...c, mesero } : c)) })
+}
+
+/** El mapa de mesas cambió (site/mapa.ts): cada mesa toma su lugar y su número, con su cuenta y su comanda. */
+export function ponerMapa(antes: Mapa, mapa: Mapa) {
+  poner(conMapa(estado, antes, mapa))
+}
+
+/** Otra ventana guardó un mapa que aquí esconde una mesa ocupada: se pone cuando quede libre. Mientras, éste no se edita. */
+let enEspera: No | null = null
+export const mapaEnEspera = () => enEspera
+
+/** Toma el mapa que guardó otra ventana de este aparato. Las cuentas de ésta no se tocan. */
+function tomarElGuardado() {
+  const antes = estado.mapa!
+  const mapa = mapaGuardado()
+  const estorba = seOcultaria(salonDe(antes, estado.mesas, estado.aparte), mapa)
+  enEspera = estorba && { ...estorba, porque: `El mapa cambió en otra ventana. Aquí se verá cuando quede libre ${nombreDeMesa(estorba.mesa!)}.` }
+  if (!estorba && !mismoMapa(antes, mapa)) ponerMapa(antes, mapa)
+}
+if (estado.mapa && typeof window !== 'undefined') {
+  // `null`: se borró todo lo de este sitio.
+  window.addEventListener('storage', (e) => (e.key === CLAVE_DEL_MAPA || e.key === null) && tomarElGuardado())
+  alCambiarSesion(() => enEspera && tomarElGuardado())
 }
 
 // ─── Reservas ───────────────────────────────────────────────────────────────

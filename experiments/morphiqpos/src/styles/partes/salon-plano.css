@@ -1,0 +1,365 @@
+/* EL PLANO QUE SE EDITA (P06). La mesa y el suelo salen de mesas.css; aquí va lo que se agrega al editar: la cuadrícula, la
+   huella, la esquina y lo que va en el dedo. */
+
+/* ── «Editar», en la pantalla de Mesas ───────────────────────────────────── */
+/* Nunca baja el mapa: si no cabe en la fila de los demás, es sólo el lápiz en la esquina de arriba, que está libre. */
+.sl-cabecera {
+  position: relative;
+  container: sl-cabecera / inline-size;
+}
+@container sl-cabecera (max-width: 1036px) {
+  .sl-editar.a-boton {
+    position: absolute;
+    top: 4px;
+    right: 0;
+    width: 48px;
+    padding-inline: 0;
+  }
+  .sl-editar-dicho {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* Con los demás abajo del título, queda a la altura del título. */
+@container sl-cabecera (max-width: 880px) {
+  .sl-editar.a-boton {
+    top: 50px;
+  }
+}
+@container sl-cabecera (max-width: 600px) {
+  .sl-editar.a-boton {
+    top: 32px;
+  }
+}
+
+/* ── El plano ────────────────────────────────────────────────────────────── */
+.sl-marco {
+  position: relative;
+  padding-top: 1.75rem;
+}
+.sl-plano {
+  position: relative;
+  aspect-ratio: 100 / var(--sl-alto);
+}
+.sl-plano .a-mesa {
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+/* El banco es chico: se toca más grande de lo que se ve. */
+.sl-plano .a-mesa[data-forma='banco']::after {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  translate: -50% -50%;
+}
+/* Elegida: el anillo no tapa las sillas, que aquí también se agarran. */
+.sl-plano .a-mesa[aria-pressed='true'] .a-mesa-tabla {
+  transform: none;
+  box-shadow:
+    0 0 0 2.25px var(--a-tinta),
+    0 12px 22px -10px rgb(var(--a-sombra) / 0.5);
+}
+.sl-plano .a-mesa[aria-pressed='true'] .a-mesa-silla {
+  background: color-mix(in srgb, var(--a-tinta) 58%, transparent);
+}
+.sl-plano .a-mesa.sl-choca .a-mesa-tabla {
+  box-shadow:
+    0 0 0 3px var(--a-papel),
+    0 0 0 5px var(--a-mal);
+}
+/* La que va en el dedo: aquí queda la suya, sin verse. */
+.sl-plano .a-mesa.sl-ausente {
+  opacity: 0;
+  transition: none;
+}
+.sl-plano .a-mesa.sl-escribiendo .a-mesa-tabla {
+  box-shadow: none;
+}
+.sl-rotulo {
+  position: absolute;
+  z-index: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: 6px;
+  outline-offset: 4px;
+  touch-action: none;
+}
+.sl-rotulo::after {
+  content: '';
+  position: absolute;
+  inset: -14px;
+}
+.sl-rotulo[aria-pressed='true'] {
+  color: var(--a-tinta);
+}
+.sl-rotulo[data-apagada] {
+  opacity: 0.4;
+}
+
+/* La cuadrícula sólo aparece mientras algo se mueve. */
+.sl-cuadricula {
+  position: absolute;
+  inset: -1.2% -1.2% auto;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--a-tinta) 26%, transparent) 0.8px, transparent 1.1px);
+  background-size: 2.5cqw 2.5cqw;
+  pointer-events: none;
+}
+.sl-recibe {
+  position: absolute;
+  border-radius: 26px;
+  background: color-mix(in srgb, var(--a-cristal-fuerte) 62%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--a-tinta) 34%, transparent);
+  pointer-events: none;
+}
+/* Donde estaba: un contorno tenue. Donde caerá: la huella punteada. */
+.sl-rastro,
+.sl-huella {
+  position: absolute;
+  translate: -50% -50%;
+  border-radius: 999px;
+  pointer-events: none;
+}
+.sl-rastro {
+  border: 1.5px dotted color-mix(in srgb, var(--a-tinta) 34%, transparent);
+}
+.sl-huella {
+  border: 1.75px dashed var(--a-tinta);
+  background: color-mix(in srgb, var(--a-tinta) 7%, transparent);
+}
+.sl-huella.sl-primera {
+  display: grid;
+  place-items: center;
+  color: var(--a-tinta);
+  pointer-events: auto;
+  cursor: pointer;
+}
+:is(.sl-rastro, .sl-huella)[data-forma='cuadrada'] {
+  border-radius: 24%;
+}
+:is(.sl-rastro, .sl-huella)[data-forma='larga'] {
+  border-radius: 20px;
+}
+.sl-guia {
+  position: absolute;
+  background: var(--a-tinta);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.sl-guia[data-eje='x'] {
+  top: 0;
+  width: 1px;
+}
+.sl-guia[data-eje='y'] {
+  left: 0;
+  width: 100%;
+  height: 1px;
+}
+
+/* La esquina: se ve chica y se toca grande. */
+.sl-asa {
+  position: absolute;
+  z-index: 4;
+  width: 22px;
+  height: 22px;
+  translate: -62% -62%;
+  cursor: nwse-resize;
+  touch-action: none;
+  border-radius: 8px;
+}
+.sl-asa::after {
+  content: '';
+  position: absolute;
+  inset: -11px;
+}
+.sl-asa svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.sl-asa path {
+  fill: none;
+  stroke: var(--a-tinta);
+  stroke-width: 4;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 0.5px var(--a-papel)) drop-shadow(0 1px 2px rgb(var(--a-sombra) / 0.3));
+}
+.sl-gente {
+  position: absolute;
+  z-index: 6;
+  translate: -50% calc(-100% - 10px);
+  padding: 7px 13px;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--a-tinta);
+  background: var(--a-solido);
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    0 8px 20px -8px rgb(var(--a-sombra) / 0.5);
+  pointer-events: none;
+}
+.sl-silla-era {
+  position: absolute;
+  z-index: 4;
+  translate: -50% -50%;
+  border: 1.5px dashed var(--a-tinta);
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+/* ── Escribir en la mesa ─────────────────────────────────────────────────── */
+.sl-escribe {
+  position: absolute;
+  z-index: 6;
+  translate: -50% -50%;
+}
+.sl-escribe input {
+  display: block;
+  min-width: 3em;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  text-align: center;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--a-tinta);
+  background: var(--a-solido);
+  box-shadow:
+    0 0 0 2px var(--a-tinta),
+    0 12px 24px -8px rgb(var(--a-sombra) / 0.5);
+  outline: none;
+}
+.sl-escribe input[data-mal] {
+  color: var(--a-mal);
+  box-shadow:
+    0 0 0 2px var(--a-mal),
+    0 12px 24px -8px rgb(var(--a-sombra) / 0.5);
+}
+.sl-aviso {
+  margin-top: 6px;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--a-mal);
+}
+
+/* ── Lo que va en el dedo ────────────────────────────────────────────────── */
+.sl-vuelo {
+  position: fixed;
+  z-index: 70;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+.sl-vuelo > * {
+  position: absolute;
+  translate: -50% -50%;
+}
+.a-mesa.sl-suelta {
+  scale: 1.1;
+  filter: drop-shadow(0 18px 16px rgb(var(--a-sombra) / 0.34));
+}
+.a-mesa.sl-suelta .a-mesa-tabla[data-estado] {
+  background: var(--a-solido);
+}
+/* Sobre una pestaña se hace chica y se quita de encima, para que se lea cuál es. */
+.a-mesa.sl-suelta.sl-a-pestana {
+  translate: -50% calc(-50% - 36px);
+  scale: 0.6;
+}
+/* Fuera del plano no cae en ningún lado. */
+.a-mesa.sl-suelta.sl-fuera {
+  opacity: 0.6;
+}
+.sl-silla-va {
+  scale: 1.18;
+  border-radius: 999px;
+  background: var(--a-tinta);
+  box-shadow: 0 8px 12px -2px rgb(var(--a-sombra) / 0.5);
+}
+.sl-hoja {
+  translate: -50% 14px;
+  rotate: -2.5deg;
+  width: 132px;
+  padding: 10px 12px 13px;
+  border-radius: 18px;
+  color: var(--a-tinta);
+  background: var(--a-solido);
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    0 28px 48px -14px rgb(var(--a-sombra) / 0.55);
+}
+.sl-mini {
+  position: relative;
+  display: block;
+  margin-top: 8px;
+}
+.sl-mini i {
+  position: absolute;
+  translate: -50% -50%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--a-tinta) 20%, transparent);
+}
+.sl-mini i[data-forma='cuadrada'] {
+  border-radius: 26%;
+}
+.sl-mini i[data-forma='larga'] {
+  border-radius: 7px;
+}
+
+/* ── Teléfono: la sección que se ve, a lo ancho ──────────────────────────── */
+@media (max-width: 639px) {
+  .sl-marco {
+    container-type: inline-size;
+    /* Arriba, lugar para el aviso de personas de la primera fila. */
+    margin: -28px -20px 0;
+    padding: 0;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+  /* Sólo se desliza hasta donde llega la sección, no todo el piso. */
+  .sl-ventana {
+    --u: clamp(5.7px, (100cqw - 40px) / var(--sl-w), 7.8px);
+    display: flow-root;
+    width: max(100%, calc(var(--sl-w) * var(--u) + 40px));
+    padding: 34px 20px 0;
+    overflow: hidden;
+    overflow: clip;
+  }
+  .sl-ventana .sl-plano {
+    width: calc(100 * var(--u));
+    margin: calc(var(--sl-y0) * -1 * var(--u)) 0 calc((var(--sl-y0) + var(--sl-h) - var(--sl-alto)) * var(--u)) calc(max(0px, (100cqw - 40px - var(--sl-w) * var(--u)) / 2) - var(--sl-x0) * var(--u));
+  }
+}
+/* Con menos de 16 px, el iPhone acerca la pantalla al escribir. */
+@media (pointer: coarse) {
+  .sl-escribe input {
+    height: 40px;
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-movimiento='calma']) .sl:not([data-ligera]) :is(.sl-escribe input, .sl-nombre-campo, .sl-pestana-nombre)[data-mal] {
+    animation: sl-tiembla 420ms var(--ease-out);
+  }
+}
+@keyframes sl-tiembla {
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
+}

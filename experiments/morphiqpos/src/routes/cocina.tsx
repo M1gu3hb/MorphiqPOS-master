@@ -9,7 +9,8 @@ import { MOTOR } from '~/site/datos/encendido'
 import { enCarta, useCarta } from '~/site/carta'
 import { usePantallaEncendida } from '~/site/despierta'
 import { usePrefs } from '~/site/prefs'
-import { alternarPieza, regresarComanda, restaurarComanda, sacarComanda, terminarPiezas, tomarComanda, useSesion } from '~/site/sesion'
+import { laMesa } from '~/site/nombres'
+import { alternarPieza, nombreDeMesa, regresarComanda, restaurarComanda, sacarComanda, terminarPiezas, tomarComanda, useSesion } from '~/site/sesion'
 import { avisar } from '~/ui/aviso'
 import { cx, Ico, useMedia, vars } from '~/ui/base'
 import { Cifra, Matriz } from '~/ui/cifra'
@@ -17,6 +18,7 @@ import { HojaAgotados } from '~/ui/cocina/agotados'
 import { Boton, Segmentado } from '~/ui/controles'
 import { Estado } from '~/ui/estado'
 import { useEstirar } from '~/ui/estirar'
+import { EnPalabras } from '~/ui/mesa'
 import { Menu, MenuBoton, MenuCasilla, MenuGrupo, MenuGrupoRadio, MenuLista, MenuRadio, MenuRaya, MenuRotulo } from '~/ui/menus'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
 
@@ -88,7 +90,7 @@ function Ficha({ c, ahora, filtro, i }: { c: Comanda; ahora: number; filtro: Fil
     const antes = c
     sacarComanda(c.id)
     avisar({
-      titulo: `Mesa ${c.mesa} sale de cocina`,
+      titulo: `${nombreDeMesa(c.mesa)} sale de cocina`,
       detalle: `${piezasDe(total)} en ${reloj(segundos)}`,
       tono: urgencia === 'mal' ? 'alerta' : 'bien',
       icono: Tick02Icon,
@@ -97,13 +99,13 @@ function Ficha({ c, ahora, filtro, i }: { c: Comanda; ahora: number; filtro: Fil
   }
 
   return (
-    <li data-e={c.id} data-comanda={c.id} tabIndex={-1} aria-label={`Comanda ${nueva ? 'nueva ' : ''}de la mesa ${c.mesa}`} className="min-w-0 rounded-ficha outline-offset-2">
+    <li data-e={c.id} data-comanda={c.id} tabIndex={-1} aria-label={`Comanda ${nueva ? 'nueva ' : ''}de ${laMesa(c.mesa)}`} className="min-w-0 rounded-ficha outline-offset-2">
       <Tarjeta i={i} talla="ficha" silueta={false} hueco="h-full" className={cx('flex h-full flex-col p-3.5 transition-[background-color,box-shadow] duration-200 ease-out', filtro !== 'todo' && completa && 'a-comanda-atras')}>
         {/* Nueva: el canto de la ficha se enciende hasta que alguien la toma. */}
         <span aria-hidden className="a-ficha-luz" data-nueva={nueva ? '' : undefined} />
         <header className="flex items-start justify-between gap-3 px-1.5 pt-1.5">
           <div className="min-w-0">
-            <h2 className="text-[1.625rem] leading-none font-light tracking-[-0.03em]">Mesa {c.mesa}</h2>
+            <h2 className="text-[1.625rem] leading-none font-light tracking-[-0.03em]">{/^Mesa \d+$/.test(nombreDeMesa(c.mesa)) ? nombreDeMesa(c.mesa) : <EnPalabras de={nombreDeMesa(c.mesa)} />}</h2>
             <p className="a-etiqueta mt-1.5 truncate">
               {MESEROS[c.mesero].corto} · {piezasDe(total)}
             </p>
@@ -379,11 +381,11 @@ export default function Cocina() {
           <ul ref={salidas} {...estiraSalidas} className="mt-3 flex flex-wrap gap-2">
             {salieron.slice(0, 6).map((c) => (
               <li key={c.id} data-e={c.id} className="a-salida">
-                <span className="font-medium">Mesa {c.mesa}</span>
+                <span className="font-medium">{nombreDeMesa(c.mesa)}</span>
                 <span className="text-suave tabular-nums">{reloj((c.salio! - c.entro) / 1000)}</span>
                 {/* Quién la tiene: en el pase espera a su mesero; servida, ya está en la mesa. */}
                 <span className={c.servida ? 'text-tenue' : 'text-suave'}>{c.servida ? 'servida' : `espera a ${MESEROS[c.mesero].corto}`}</span>
-                <button type="button" className="a-salida-regresa" aria-label={`Regresar la comanda de la mesa ${c.mesa} a la cola`} onClick={(e) => {
+                <button type="button" className="a-salida-regresa" aria-label={`Regresar la comanda de ${laMesa(c.mesa)} a la cola`} onClick={(e) => {
                   momento('deshacer', { desde: e.currentTarget })
                   regresarComanda(c.id)
                   // El botón se va con su ficha: el foco sigue a la comanda, que vuelve a la rejilla.

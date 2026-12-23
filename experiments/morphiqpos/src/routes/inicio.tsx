@@ -11,7 +11,7 @@ import { estadoVisual } from '~/data/salon'
 import { abrirPanel } from '~/site/panel/estado'
 import { asomar, BASE, Enlace } from '~/site/router'
 import { esRuta, RUTAS, type RutaId } from '~/site/routes'
-import { cajaDe, cajaQueCobra, cobradoCon, consumoDe, lineasDe, useSesion } from '~/site/sesion'
+import { cajaDe, cajaQueCobra, cobradoCon, consumoDe, cuentaDe, lineasDe, nombreDeMesa, useSesion } from '~/site/sesion'
 import { cx, Ico } from '~/ui/base'
 import { Cifra, Matriz } from '~/ui/cifra'
 import { Boton } from '~/ui/controles'
@@ -79,7 +79,7 @@ export default function Inicio() {
   const enCurso = s.cocina.filter(enCocina).length
 
   const lineas = lineasDe(s, s.mesa)
-  const consumo = consumoDe(s, s.mesa)
+  const consumo = cuentaDe(s, s.mesa)
   const porEnviar = piezasDe(lineas.filter((l) => !l.enviada))
   // Lo que debe haber en el cajón, como lo calcula el Corte: el fondo, lo que entró y salió, y el efectivo cobrado.
   // Con varias, la que cobra en este aparato, aunque la última que se vio en Corte sea otra.
@@ -160,7 +160,7 @@ export default function Inicio() {
               <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[0.875rem] text-suave tabular-nums">
                 {cuentas.slice(0, 3).map((c) => (
                   <span key={c.n} className="whitespace-nowrap">
-                    Mesa {c.n} · <span className="text-tinta">{mxn0(c.debe)}</span>
+                    {nombreDeMesa(c.n)} · <span className="text-tinta">{mxn0(c.debe)}</span>
                   </span>
                 ))}
                 {cuentas.length > 3 && <span className="whitespace-nowrap">y {cuentas.length - 3} más</span>}
@@ -173,7 +173,7 @@ export default function Inicio() {
         <Pantalla i={3} hueco="lg:col-span-4" a="orden">
           <div className="mt-auto pt-8">
             <p className="a-etiqueta tabular-nums">
-              Mesa {s.mesa}
+              {nombreDeMesa(s.mesa)}
               {lineas.length > 0 && ` · ${cuantos(piezasDe(lineas), 'pieza', 'piezas')}`}
             </p>
             <Cifra valor={consumo} decimales={2} prefijo="$" lectura={mxn(consumo)} className="mt-1 text-[2.5rem]" />

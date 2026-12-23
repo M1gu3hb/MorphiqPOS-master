@@ -1,0 +1,184 @@
+/* EL MAPA DE MESAS (P06) en tableta de pie y en teléfono. */
+
+/* ── Tableta de pie y ventanas medianas: el plano arriba y lo demás abajo, lado a lado ── */
+@media (max-width: 959px) {
+  .sl-cuerpo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sl-columna {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .sl-ficha {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+  }
+  .sl-ficha > :is(.sl-cabeza, .sl-ocupada, .sl-acciones, .sl-lista, .sl-renglon, .sl-aviso, h2) {
+    grid-column: 1 / -1;
+  }
+  .sl-cabeza {
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .sl-nombre {
+    font-size: 1.625rem;
+  }
+  .sl-fila {
+    display: grid;
+    gap: 4px;
+    justify-content: stretch;
+    min-height: 0;
+    padding-block: 6px;
+  }
+  .sl-fila .a-selector {
+    width: 100%;
+    min-width: 0;
+  }
+  .sl-fila > :is(.a-contador, .a-interruptor) {
+    justify-self: start;
+  }
+  .sl-figuras {
+    gap: 0;
+    margin-left: -6px;
+  }
+  .sl-figura {
+    flex: 0 1 46px;
+    min-width: 0;
+  }
+  .sl-acciones {
+    margin: 4px -8px -8px;
+    padding-top: 2px;
+  }
+  .sl-ocupada {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    margin-top: 8px;
+    padding-top: 12px;
+    font-size: 0.875rem;
+  }
+  /* La barra de abajo se guarda mientras se edita. */
+  body:has(.sl) .a-barra-flotante {
+    display: none;
+  }
+}
+
+/* ── Terminal: es baja; por qué no se quita y su botón van juntos para que la ficha quepa ── */
+@media (min-width: 960px) and (max-height: 800px) {
+  .sl-ocupada {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    margin-top: 6px;
+    padding-top: 12px;
+    font-size: 0.875rem;
+  }
+}
+
+/* ── Teléfono: una sección a la vez; lo de abajo se queda pegado al borde ── */
+@media (max-width: 639px) {
+  .sl {
+    padding-bottom: 260px;
+  }
+  .sl-arriba {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 14px 8px;
+    padding: 10px 0 14px;
+  }
+  .sl-mandos {
+    display: contents;
+  }
+  .sl-herramientas {
+    grid-area: 1 / 2;
+    align-self: end;
+    gap: 6px;
+  }
+  .sl-pestanas {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    padding-block: 4px;
+  }
+  .sl-red {
+    grid-column: 1 / -1;
+    margin: -4px 0;
+  }
+  .sl-secciones-tel {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    gap: 20px;
+    margin: -6px 0 10px;
+  }
+  .sl-secciones-riel {
+    display: flex;
+    gap: 20px;
+    min-width: 0;
+    margin: -5px -10px;
+    padding: 5px 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .sl-secciones-tel button {
+    position: relative;
+    flex: none;
+    height: 34px;
+    font-size: 0.9375rem;
+    color: var(--a-tinta-suave);
+    cursor: pointer;
+  }
+  .sl-secciones-tel button::after {
+    content: '';
+    position: absolute;
+    inset: -5px -10px;
+  }
+  .sl-secciones-tel [aria-pressed='true'] {
+    font-weight: 600;
+    color: var(--a-tinta);
+  }
+  .sl-secciones-tel [data-apagada] {
+    opacity: 0.5;
+  }
+  .sl-secciones-tel [data-sobre] {
+    color: var(--a-tinta);
+    opacity: 1;
+  }
+  .sl-secciones-tel [data-sobre]::after {
+    inset: -1px -10px;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 2px var(--a-tinta);
+  }
+  .sl-secciones-tel .sl-piso-tel {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
+    font-weight: 500;
+    color: var(--a-tinta);
+  }
+  .sl-columna {
+    display: contents;
+  }
+  .sl-hueco-charola,
+  .sl-hueco-ficha {
+    position: fixed;
+    z-index: 30;
+    inset: auto 10px calc(10px + env(safe-area-inset-bottom));
+  }
+  .sl .sl-caja {
+    padding: 16px 18px;
+    background: var(--a-solido);
+  }
+  .sl-charola {
+    gap: 14px;
+  }
+  .sl[data-ficha] .sl-hueco-charola,
+  .sl:not([data-ficha]) .sl-hueco-ficha {
+    display: none;
+  }
+}
+/* Con menos de 16 px, el iPhone acerca la pantalla al escribir. */
+@media (pointer: coarse) {
+  .sl-pestana-nombre,
+  .sl-escrito {
+    font-size: 1rem;
+  }
+}

@@ -37,12 +37,16 @@ export function consumoPorPersona(lineas: readonly Linea[], previo: number, repa
   return suyo.map((x) => centavos(x + comun / personas))
 }
 
-/** Reparte `total` según lo que pesa cada quien; los centavos que sobren se los lleva la última persona. */
+/** Reparte `total` según lo que pesa cada quien; los centavos que sobren se los lleva la última persona que debe algo. Nadie paga en negativo. */
 export function repartirSegun(total: number, pesos: readonly number[]) {
   const suma = pesos.reduce((t, p) => t + p, 0)
-  const partes = pesos.map((p) => centavos(suma > 0 ? (total * p) / suma : total / pesos.length))
-  partes[partes.length - 1] = centavos(total - partes.slice(0, -1).reduce((t, p) => t + p, 0))
-  return partes
+  const ultima = pesos.reduce((u, p, i) => (p > 0 ? i : u), pesos.length - 1)
+  let queda = total
+  return pesos.map((p, i) => {
+    const suya = i === ultima ? queda : Math.min(queda, centavos(suma > 0 ? (total * p) / suma : total / pesos.length))
+    queda = centavos(queda - suya)
+    return suya
+  })
 }
 
 export function HojaRepartir({
