@@ -1,0 +1,89 @@
+import type { CuentaEnPantalla } from '@morphiqpos/contracts';
+import { sql } from 'kysely';
+
+import type { Transaccion } from '../cliente.ts';
+
+/** La cuenta completa en una consulta. El folio, y si el descuento está topado, los dice una regla. */
+export type CuentaLeida = Omit<CuentaEnPantalla, 'folio' | 'impuestoIncluido' | 'descuento'> & {
+  readonly descuento: Omit<NonNullable<CuentaEnPantalla['descuento']>, 'topado'> | null;
+  readonly serie: string;
+  readonly folio: number | null;
+};
+
+const UTC = sql.raw(`'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`);
+
+export async function leerCuenta(
+  tx: Transaccion,
+  organizacionId: string,
+  cuentaId: string,
+): Promise<CuentaLeida | null> {
+  const { rows } = await sql<{ cuenta: CuentaLeida }>`
+    with renglones as (
+      select l.*, a.nombre as autorizo,
+             (select max(c.ronda) from comanda_items i join comandas c on c.id = i.comanda_id
+               where i.orden_linea_id = l.id and i.organizacion_id = l.organizacion_id) as ronda,
+             (l.estado_preparacion <> 'pendiente' or exists (
+               select 1 from comanda_items i
+                where i.orden_linea_id = l.id and i.organizacion_id = l.organizacion_id)) as enviado
+        from orden_lineas l
+        left join empleos e on e.id = l.cortesia_autoriza_id
+        left join personas a on a.id = e.persona_id
+       where l.organizacion_id = ${organizacionId} and l.orden_id = ${cuentaId}
+    )
+    select json_build_object(
+      'id', o.id, 'estado', o.estado, 'serie', o.serie, 'folio', o.folio,
+      'mesaId', o.mesa_id, 'personas', o.personas, 'nombre', o.cliente_nombre,
+      'atiende', pa.nombre,
+      'abiertaEn', to_char(o.created_at at time zone 'UTC', ${UTC}),
+      'mesas', (select coalesce(json_agg(m.numero order by m.numero), '[]')
+                  from mesas p join mesas m
+                    on m.organizacion_id = p.organizacion_id and m.activa
+                   and coalesce(m.unida_a_mesa_id, m.id) = p.id
+                 where p.organizacion_id = o.organizacion_id and p.orden_activa_id = o.id),
+      'subtotalCentavos', o.subtotal_centavos,
+      'cortesiasCentavos', (select coalesce(sum(r.subtotal_centavos), 0)::bigint from renglones r
+                             where r.cortesia_motivo is not null and r.anulada_en is null),
+      'descuento', case when o.descuento_tipo is null then null else json_build_object(
+        'tipo', o.descuento_tipo, 'valor', o.descuento_valor, 'motivo', o.descuento_motivo,
+        'autorizo', pd.nombre,
+        'montoCentavos', (select coalesce(sum(r.descuento_centavos), 0)::bigint from renglones r
+                           where r.cortesia_motivo is null and r.anulada_en is null)) end,
+      'impuestosCentavos', o.impuestos_centavos, 'totalCentavos', o.total_centavos,
+      'vecesImpresa', o.precuentas_impresas,
+      'partes', (select coalesce(json_agg(json_build_object(
+                          'indice', q.indice, 'totalCentavos', q.total_centavos,
+                          'pagada', q.pagada_en is not null) order by q.indice), '[]')
+                   from partes_cuenta q where q.orden_id = o.id),
+      'pagos', (select coalesce(json_agg(json_build_object(
+                          'id', g.id, 'parte', g.parte, 'metodo', g.metodo,
+                          'montoCentavos', g.monto_centavos, 'propinaCentavos', g.propina_centavos,
+                          'recibidoCentavos', g.recibido_centavos, 'cambioCentavos', g.cambio_centavos,
+                          'cobradoEn', to_char(g.created_at at time zone 'UTC', ${UTC}),
+                          'devuelto', g.estado = 'reembolsado' or exists (
+                            select 1 from devoluciones d where d.pago_id = g.id)
+                        ) order by g.created_at, g.parte, g.id), '[]')
+                  from pagos g where g.organizacion_id = o.organizacion_id and g.orden_id = o.id),
+      'renglones', (select coalesce(json_agg(json_build_object(
+          'id', r.id, 'productoId', r.producto_id, 'nombre', r.producto_nombre,
+          'cantidad', r.cantidad, 'precioCentavos', r.precio_unitario_centavos,
+          'valorCentavos', r.subtotal_centavos,
+          'importeCentavos', case when r.anulada_en is null then r.total_centavos else 0 end,
+          'opciones', coalesce(r.opciones, '[]'::jsonb), 'nota', r.notas,
+          'vaDespues', r.marcha_estado = 'retenida', 'enviado', r.enviado, 'ronda', r.ronda,
+          'estado', r.estado_preparacion,
+          'cancelado', case when r.anulada_en is null then null
+                            else json_build_object('motivo', r.motivo_anulacion) end,
+          'cortesia', case when r.cortesia_motivo is null then null
+                           else json_build_object('motivo', r.cortesia_motivo,
+                                                  'autorizo', r.autorizo) end
+        ) order by r.orden_visual, r.created_at, r.anulada_en nulls first, r.id), '[]') from renglones r)
+    ) as cuenta
+      from ordenes o
+      left join empleos ea on ea.id = o.empleado_atiende_id
+      left join personas pa on pa.id = ea.persona_id
+      left join empleos ed on ed.id = o.descuento_autoriza_id
+      left join personas pd on pd.id = ed.persona_id
+     where o.organizacion_id = ${organizacionId} and o.id = ${cuentaId}
+  `.execute(tx);
+  return rows[0]?.cuenta ?? null;
+}

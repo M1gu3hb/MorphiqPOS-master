@@ -1,0 +1,112 @@
+import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts';
+import { repoCuentas, repoRenglones, repoSala } from '@morphiqpos/data';
+import { exigirMesaDisponible } from '@morphiqpos/domain/sala';
+import { z } from 'zod';
+
+import { definirComando } from '../definicion.ts';
+import { id } from '../entradas.ts';
+import { apartarMesas, comoDeSala, grupoDe, principalDe, quien, type Contexto } from './apartar.ts';
+import { DEL_PISO } from './roles.ts';
+
+/** Deja vacías las mesas de una cuenta: sin cuenta, sin gente y sin unir. */
+export async function vaciarMesas(
+  ctx: Contexto,
+  mesas: readonly repoSala.MesaApartada[],
+  estado: 'libre' | 'limpieza',
+): Promise<void> {
+  const principal = mesas.find((mesa) => mesa.unidaA === null);
+  if (mesas.length > 1 && principal !== undefined) {
+    await repoSala.cerrarUnion(ctx.tx, principal.id, quien(ctx));
+  }
+  for (const mesa of mesas) {
+    await repoSala.escribirMesa(
+      ctx.tx,
+      mesa,
+      { estado, cuentaId: null, personas: 0, ocupadaDesde: null, atiendeId: null, unidaA: null },
+      quien(ctx),
+    );
+  }
+}
+
+/**
+ * Suelta una mesa que ya no tiene gente. Si se abrió y no consumieron, su cuenta se cancela; con algo
+ * por cobrar no se suelta: se cobra o se cancela platillo por platillo, con su motivo.
+ *
+ * Devuelve las mesas que soltó, o ninguna si ya estaba así.
+ */
+async function soltar(
+  ctx: Contexto,
+  mesaId: string,
+  hacia: 'libre' | 'limpieza',
+): Promise<{ readonly mesaId: string }> {
+  const { tx, ambito, ahora } = ctx;
+  const { organizacionId, empleoId } = ambito;
+  const { mesas, ajustes } = await apartarMesas(ctx, [mesaId]);
+  const principal = principalDe(mesas, mesaId);
+  const grupo = grupoDe(mesas, principal);
+  const auditar = (soltadas: readonly repoSala.MesaApartada[], cuentaId: string | null) => {
+    ctx.auditar({
+      entidadId: mesaId,
+      payload: { hacia, cuentaId, mesas: soltadas.map((mesa) => mesa.numero) },
+    });
+    return { mesaId };
+  };
+
+  if (principal.cuentaId === null) {
+    // Un doble toque: ya está como se pide.
+    if (grupo.every((mesa) => mesa.estado === hacia)) return auditar([], null);
+    if (hacia === 'limpieza') {
+      // Ensuciarla no quita su reserva: la espera limpia.
+      for (const mesa of grupo) {
+        exigirMesaDisponible({ ...comoDeSala(mesa), reserva: null }, 0, ajustes.hoy);
+      }
+    }
+    await vaciarMesas(ctx, grupo, hacia);
+    return auditar(grupo, null);
+  }
+
+  const { cuentaId } = principal;
+  const renglones = await repoRenglones.leerRenglones(tx, organizacionId, cuentaId);
+  if (renglones.some((renglon) => !renglon.anulada)) {
+    throw new ErrorDominio(
+      CODIGOS_ERROR.MESA_NO_LIBERABLE,
+      `La mesa ${String(principal.numero)} tiene una cuenta por cobrar.`,
+      { cuentaId },
+    );
+  }
+  await repoCuentas.cancelarCuenta(
+    tx,
+    organizacionId,
+    cuentaId,
+    'Mesa liberada sin consumo',
+    empleoId,
+    ahora,
+  );
+  // Si algo salió de cocina y se canceló, la mesa se usó: hay que limpiarla.
+  await vaciarMesas(ctx, grupo, renglones.some((r) => r.enviado) ? 'limpieza' : hacia);
+  return auditar(grupo, cuentaId);
+}
+
+const soloLaMesa = z.object({ mesaId: id });
+
+export const liberarMesa = definirComando({
+  nombre: 'mesa.liberar',
+  entidad: 'mesa',
+  escribe: true,
+  roles: DEL_PISO,
+  modulo: 'mesas',
+  sucursal: { mesaId: 'mesas' },
+  entrada: soloLaMesa,
+  ejecutar: async (ctx: Contexto, { mesaId }) => soltar(ctx, mesaId, 'libre'),
+});
+
+export const mesaPorLimpiar = definirComando({
+  nombre: 'mesa.por_limpiar',
+  entidad: 'mesa',
+  escribe: true,
+  roles: DEL_PISO,
+  modulo: 'mesas',
+  sucursal: { mesaId: 'mesas' },
+  entrada: soloLaMesa,
+  ejecutar: async (ctx: Contexto, { mesaId }) => soltar(ctx, mesaId, 'limpieza'),
+});

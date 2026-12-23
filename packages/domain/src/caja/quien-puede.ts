@@ -18,24 +18,36 @@ export function autorizaEnLaCaja(rol: string, accion: AccionDeCaja): boolean {
   return accion === 'reabrir' ? rol === 'dueno' : esDeGerencia(rol);
 }
 
+/** Quién le paga a proveedores con dinero de la caja. `ambos`: la caja y el almacén. */
+export const QUIENES_PAGAN = ['ambos', 'caja', 'almacen', 'gerencia'] as const;
+export type QuienPaga = (typeof QUIENES_PAGAN)[number];
+
+/** Lo que el negocio decidió sobre el dinero que sale. */
+export interface ReglasDeSalida {
+  /** Desde esa cantidad, el retiro de la caja lleva PIN: cero es siempre; nulo, nunca. */
+  readonly retiroConPinDesde?: bigint | null;
+  /** Si no le toca a la caja, se le pide el PIN de gerencia. */
+  readonly pagaProveedores?: QuienPaga;
+}
+
 /**
  * Quién puede mover el efectivo. La caja hace sola su retiro y mete cambio. Lo demás lleva el PIN de
  * gerencia; sobre todo el ajuste, que cambia lo que el corte espera sin que haya pasado dinero: en
  * manos de quien cuenta el cajón, tapa su propio faltante.
- *
- * `pinDesdeCentavos`: arriba de ese monto, también el retiro de la caja lleva PIN. `null` si el negocio
- * no puso límite, que es lo de fábrica.
  */
 export function permisoParaMover(
   rol: string,
   tipo: TipoDeMovimiento,
   montoCentavos: bigint,
-  pinDesdeCentavos: bigint | null = null,
+  { retiroConPinDesde = null, pagaProveedores = 'gerencia' }: ReglasDeSalida = {},
 ): Permiso {
   if (esDeGerencia(rol)) return 'libre';
   if (rol !== 'cajero') return 'no';
   if (tipo === 'entrada_cambio') return 'libre';
+  if (tipo === 'gasto') {
+    return pagaProveedores === 'caja' || pagaProveedores === 'ambos' ? 'libre' : 'con_pin';
+  }
   if (tipo !== 'retiro') return 'con_pin';
   const monto = montoCentavos < 0n ? -montoCentavos : montoCentavos;
-  return pinDesdeCentavos !== null && monto > pinDesdeCentavos ? 'con_pin' : 'libre';
+  return retiroConPinDesde !== null && monto >= retiroConPinDesde ? 'con_pin' : 'libre';
 }

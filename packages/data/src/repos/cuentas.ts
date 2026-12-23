@@ -1,0 +1,354 @@
+import { sql, type Updateable } from 'kysely';
+
+import type { Transaccion } from '../cliente.ts';
+import type { Esquema } from '../esquema.ts';
+
+/** La cuenta de una mesa (`ordenes`) y sus partes, para cambiarla. Sus renglones, en `renglones.ts`. */
+
+export interface DescuentoDeCuenta {
+  /** `porcentaje`: `valor` en puntos base. `monto`: en centavos. */
+  readonly tipo: 'porcentaje' | 'monto';
+  readonly valor: bigint;
+  readonly motivo: string;
+  readonly pideId: string;
+  readonly autorizaId: string;
+}
+
+/** El que ya tenía una cuenta: sobre cuánto se calculó y de cuánto fue. */
+export interface DescuentoPuesto extends DescuentoDeCuenta {
+  readonly baseCentavos: bigint;
+  readonly montoCentavos: bigint;
+}
+
+export interface CuentaApartada {
+  readonly id: string;
+  readonly sucursalId: string;
+  readonly mesaId: string | null;
+  readonly estado: string;
+  readonly personas: number;
+  readonly serie: string;
+  readonly folio: bigint | null;
+  readonly atiendeId: string | null;
+  readonly subtotalCentavos: bigint;
+  readonly descuentoCentavos: bigint;
+  readonly totalCentavos: bigint;
+  readonly descuento: DescuentoPuesto | null;
+}
+
+/** Con la cuenta ya apartada: antes, otro podría estar cambiando sus renglones. */
+async function deCuantoFue(tx: Transaccion, organizacionId: string, cuentas: readonly string[]) {
+  if (cuentas.length === 0) return new Map<string, never>();
+  const { rows } = await sql<{ id: string; baseCentavos: bigint; montoCentavos: bigint }>`
+    select orden_id as id, sum(subtotal_centavos)::bigint as "baseCentavos",
+           sum(descuento_centavos)::bigint as "montoCentavos"
+      from orden_lineas
+     where organizacion_id = ${organizacionId} and orden_id = any(${cuentas}::uuid[])
+       and cortesia_motivo is null and anulada_en is null
+     group by orden_id
+  `.execute(tx);
+  return new Map(rows.map(({ id, ...cuanto }) => [id, cuanto]));
+}
+
+/** Aparta las cuentas, siempre por id. Es el primer candado: todo lo de una cuenta espera aquí. */
+export async function apartarCuentas(
+  tx: Transaccion,
+  organizacionId: string,
+  ids: readonly string[],
+): Promise<readonly CuentaApartada[]> {
+  if (ids.length === 0) return [];
+  const filas = await tx
+    .selectFrom('ordenes')
+    .selectAll()
+    .where('organizacion_id', '=', organizacionId)
+    .where('id', 'in', [...ids])
+    .orderBy('id')
+    .forUpdate()
+    .execute();
+  const conDescuento = filas.filter((o) => o.descuento_tipo !== null).map((o) => o.id);
+  const cuanto = await deCuantoFue(tx, organizacionId, conDescuento);
+  return filas.map((o) => ({
+    id: o.id,
+    sucursalId: o.sucursal_id,
+    mesaId: o.mesa_id,
+    estado: o.estado,
+    personas: o.personas,
+    serie: o.serie,
+    folio: o.folio,
+    atiendeId: o.empleado_atiende_id,
+    subtotalCentavos: o.subtotal_centavos,
+    descuentoCentavos: o.descuento_centavos,
+    totalCentavos: o.total_centavos,
+    descuento:
+      o.descuento_tipo === null
+        ? null
+        : {
+            tipo: o.descuento_tipo as DescuentoDeCuenta['tipo'],
+            valor: o.descuento_valor ?? 0n,
+            motivo: o.descuento_motivo ?? '',
+            pideId: o.descuento_pide_id ?? '',
+            autorizaId: o.descuento_autoriza_id ?? '',
+            ...(cuanto.get(o.id) ?? { baseCentavos: 0n, montoCentavos: 0n }),
+          },
+  }));
+}
+
+export async function crearCuenta(
+  tx: Transaccion,
+  datos: {
+    readonly organizacionId: string;
+    readonly sucursalId: string;
+    readonly terminalId: string | null;
+    readonly mesaId: string;
+    readonly personas: number;
+    readonly atiendeId: string;
+    readonly nombre: string | null;
+    readonly unionId: string | null;
+    readonly ahora: Date;
+  },
+): Promise<string> {
+  const { id } = await tx
+    .insertInto('ordenes')
+    .values({
+      organizacion_id: datos.organizacionId,
+      sucursal_id: datos.sucursalId,
+      terminal_id: datos.terminalId,
+      mesa_id: datos.mesaId,
+      personas: datos.personas,
+      empleado_atiende_id: datos.atiendeId,
+      cliente_nombre: datos.nombre,
+      union_id: datos.unionId,
+      estrategia_captura: 'mesa',
+      estrategia_cumplimiento: 'preparacion',
+      created_at: datos.ahora,
+      updated_at: datos.ahora,
+    })
+    .returning('id')
+    .executeTakeFirstOrThrow();
+  return id;
+}
+
+/** Cambia una cuenta ya apartada. */
+export async function escribirCuenta(
+  tx: Transaccion,
+  organizacionId: string,
+  cuentaId: string,
+  cambio: Updateable<Esquema['ordenes']>,
+  ahora: Date,
+): Promise<void> {
+  await tx
+    .updateTable('ordenes')
+    .set({ ...cambio, version: sql<number>`version + 1`, updated_at: ahora })
+    .where('organizacion_id', '=', organizacionId)
+    .where('id', '=', cuentaId)
+    .execute();
+}
+
+export interface ParteDeCuenta {
+  readonly indice: number;
+  readonly totalCentavos: bigint;
+  readonly pagadaEn: Date | null;
+}
+
+export async function leerPartes(
+  tx: Transaccion,
+  organizacionId: string,
+  cuentaId: string,
+): Promise<readonly ParteDeCuenta[]> {
+  return tx
+    .selectFrom('partes_cuenta')
+    .select(['indice', 'total_centavos as totalCentavos', 'pagada_en as pagadaEn'])
+    .where('organizacion_id', '=', organizacionId)
+    .where('orden_id', '=', cuentaId)
+    .orderBy('indice')
+    .execute();
+}
+
+/** Deja la cuenta dividida en esas partes; sin ninguna, entera. */
+export async function guardarPartes(
+  tx: Transaccion,
+  organizacionId: string,
+  cuentaId: string,
+  totales: readonly bigint[],
+): Promise<void> {
+  await tx
+    .deleteFrom('partes_cuenta')
+    .where('organizacion_id', '=', organizacionId)
+    .where('orden_id', '=', cuentaId)
+    .execute();
+  if (totales.length === 0) return;
+  await tx
+    .insertInto('partes_cuenta')
+    .values(
+      totales.map((total, i) => ({
+        organizacion_id: organizacionId,
+        orden_id: cuentaId,
+        indice: i + 1,
+        total_centavos: total,
+      })),
+    )
+    .execute();
+}
+
+/** El siguiente número de una serie. Bloquea esa serie hasta que termina la transacción. */
+export async function tomarFolio(
+  tx: Transaccion,
+  organizacionId: string,
+  sucursalId: string,
+  serie: string,
+): Promise<bigint> {
+  const { rows } = await sql<{ folio: bigint }>`
+    insert into folios as f (organizacion_id, sucursal_id, serie, siguiente)
+    values (${organizacionId}, ${sucursalId}, ${serie}, 2)
+    on conflict (organizacion_id, sucursal_id, serie) do update set siguiente = f.siguiente + 1
+    returning f.siguiente - 1 as folio
+  `.execute(tx);
+  const folio = rows[0]?.folio;
+  if (folio === undefined) throw new Error(`No se pudo tomar folio de la serie ${serie}.`);
+  return folio;
+}
+
+/** Lo que un negocio configuró y hace falta para cobrar: su zona y su documento de ajustes. */
+export async function leerAjustes(
+  tx: Transaccion,
+  organizacionId: string,
+): Promise<{ readonly zona: string; readonly valores: unknown }> {
+  const fila = await tx
+    .selectFrom('organizaciones as o')
+    .leftJoin('configuracion as c', 'c.organizacion_id', 'o.id')
+    .select(['o.zona_horaria as zona', 'c.valores'])
+    .where('o.id', '=', organizacionId)
+    .executeTakeFirstOrThrow();
+  return fila;
+}
+
+export interface TopeGuardado {
+  readonly rol: string;
+  readonly topeBp: number;
+  readonly topeCentavos: bigint;
+}
+
+/** Los topes de descuento que puso el negocio. Un puesto sin fila usa el de fábrica. */
+export async function leerTopes(
+  tx: Transaccion,
+  organizacionId: string,
+): Promise<readonly TopeGuardado[]> {
+  return tx
+    .selectFrom('topes_descuento')
+    .select(['rol', 'tope_bp as topeBp', 'tope_centavos as topeCentavos'])
+    .where('organizacion_id', '=', organizacionId)
+    .execute();
+}
+
+/** Cierra una cuenta que no consumió nada. */
+export async function cancelarCuenta(
+  tx: Transaccion,
+  organizacionId: string,
+  cuentaId: string,
+  motivo: string,
+  empleadoId: string,
+  ahora: Date,
+): Promise<void> {
+  const cierre = sql<Date>`greatest(created_at, ${ahora})`;
+  await tx
+    .updateTable('ordenes')
+    .set({
+      estado: 'cancelada',
+      motivo_cancelacion: motivo,
+      cancelada_por: empleadoId,
+      cancelada_en: cierre,
+      cerrada_en: cierre,
+      version: sql<number>`version + 1`,
+      updated_at: ahora,
+    })
+    .where('organizacion_id', '=', organizacionId)
+    .where('id', '=', cuentaId)
+    .execute();
+}
+
+/**
+ * Pasa todo lo de una cuenta a otra al unir sus mesas. La que se vacía queda `absorbida`: no se borra,
+ * porque su apertura y sus relevos ya ocurrieron.
+ */
+export async function absorberCuenta(
+  tx: Transaccion,
+  organizacionId: string,
+  absorbida: { readonly id: string; readonly mesaNumero: number },
+  queda: { readonly id: string; readonly mesaId: string; readonly unionId: string },
+  ahora: Date,
+): Promise<void> {
+  await tx
+    .updateTable('orden_lineas')
+    .set({
+      orden_id: queda.id,
+      // De qué mesa venía, para poder separar la cuenta por mesa después.
+      mesa_origen_numero: sql<number>`coalesce(mesa_origen_numero, ${absorbida.mesaNumero}::int)`,
+      updated_at: ahora,
+    })
+    .where('organizacion_id', '=', organizacionId)
+    .where('orden_id', '=', absorbida.id)
+    .execute();
+  await tx
+    .updateTable('comandas')
+    .set({ orden_id: queda.id, mesa_id: queda.mesaId, updated_at: ahora })
+    .where('organizacion_id', '=', organizacionId)
+    .where('orden_id', '=', absorbida.id)
+    .execute();
+  await tx
+    .updateTable('relevos_atencion')
+    .set({ hasta: sql<Date>`greatest(desde, ${ahora})`, consumo_fin_centavos: sql`consumo_inicio_centavos` })
+    .where('organizacion_id', '=', organizacionId)
+    .where('orden_id', '=', absorbida.id)
+    .where('hasta', 'is', null)
+    .execute();
+  await guardarPartes(tx, organizacionId, absorbida.id, []);
+  await tx
+    .updateTable('ordenes')
+    .set({
+      estado: 'absorbida',
+      union_id: queda.unionId,
+      subtotal_centavos: 0n,
+      descuento_centavos: 0n,
+      impuestos_centavos: 0n,
+      total_centavos: 0n,
+      costo_total_centavos: 0n,
+      utilidad_centavos: 0n,
+      margen_bp: 0,
+      descuento_tipo: null,
+      descuento_valor: null,
+      descuento_motivo: null,
+      descuento_pide_id: null,
+      descuento_autoriza_id: null,
+      cerrada_en: sql<Date>`greatest(created_at, ${ahora})`,
+      version: sql<number>`version + 1`,
+      updated_at: ahora,
+    })
+    .where('organizacion_id', '=', organizacionId)
+    .where('id', '=', absorbida.id)
+    .execute();
+}
+
+/** La pidieron; `llevada`: además se imprimió y se llevó a la mesa. */
+export async function pedirCuenta(
+  tx: Transaccion,
+  organizacionId: string,
+  cuentaId: string,
+  llevada: boolean,
+  ahora: Date,
+): Promise<void> {
+  await tx
+    .updateTable('ordenes')
+    .set({
+      estado: 'cuenta_solicitada',
+      ...(llevada
+        ? {
+            precuentas_impresas: sql<number>`precuentas_impresas + 1`,
+            precuenta_impresa_en: ahora,
+          }
+        : {}),
+      version: sql<number>`version + 1`,
+      updated_at: ahora,
+    })
+    .where('organizacion_id', '=', organizacionId)
+    .where('id', '=', cuentaId)
+    .execute();
+}

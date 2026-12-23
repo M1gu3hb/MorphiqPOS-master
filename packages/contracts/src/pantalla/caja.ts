@@ -1,0 +1,206 @@
+import type { FormaDePago } from './cuenta.ts';
+
+/** La caja y su corte, como los ve quien cobra. Los importes, en centavos. */
+
+export type TipoDeMovimientoDeCaja =
+  | 'retiro'
+  | 'gasto'
+  | 'propina_entregada'
+  | 'deposito'
+  | 'entrada_cambio'
+  | 'ajuste';
+
+export interface MovimientoEnPantalla {
+  readonly id: string;
+  readonly tipo: TipoDeMovimientoDeCaja;
+  /** Con signo: lo que sale va en negativo. */
+  readonly montoCentavos: number;
+  readonly motivo: string;
+  readonly quien: string | null;
+  /** Nulo si no hizo falta PIN. */
+  readonly autorizo: string | null;
+  readonly hora: string;
+  /** Otro movimiento lo deshizo. */
+  readonly deshecho: boolean;
+  /** El que deshace. */
+  readonly deshaceId: string | null;
+}
+
+/** En qué caja y en qué turno se cobró o se devolvió un ticket. */
+export interface TurnoDeCaja {
+  readonly cajaId: string;
+  /** «Caja 1», o el que le puso el negocio. */
+  readonly nombre: string;
+  /** El de su corte. Nulo si todavía no se ha cerrado. */
+  readonly folio: string | null;
+  /** Es el mismo turno que se está viendo. */
+  readonly esEste: boolean;
+}
+
+/** Un ticket que se devolvió desde esta caja, aunque se hubiera cobrado en otra o en otro turno. */
+export interface TicketDevuelto {
+  readonly cuentaId: string;
+  readonly folio: string;
+  readonly mesa: number | null;
+  readonly hora: string;
+  /** Lo que se regresó de la cuenta, sin la propina. */
+  readonly montoCentavos: number;
+  readonly propinaCentavos: number;
+  /** De esa propina, la que ya se le había entregado al equipo: el negocio la pagó dos veces. */
+  readonly propinaYaEntregadaCentavos: number;
+  readonly metodos: readonly FormaDePago[];
+  /** Nulo si no se sabe: lo cobró el motor viejo sin decir en cuál. */
+  readonly cobradoEn: TurnoDeCaja | null;
+}
+
+/** Una cuenta que se cobró en esta caja, entera o en partes. */
+export interface CuentaCobrada {
+  readonly cuentaId: string;
+  readonly folio: string;
+  readonly mesa: number | null;
+  readonly hora: string;
+  readonly montoCentavos: number;
+  readonly propinaCentavos: number;
+  readonly metodos: readonly FormaDePago[];
+  readonly cancelada: boolean;
+  /**
+   * Dónde se devolvió lo que se cobró aquí. Si no `esEste`, se devolvió después, en otra caja: este corte no
+   * lo resta. Vacío si no se ha devuelto; dos si se cobró, se canceló y se volvió a cobrar.
+   */
+  readonly devoluciones: readonly {
+    readonly hora: string;
+    readonly montoCentavos: number;
+    readonly propinaCentavos: number;
+    /** Nulo si lo devolvió el motor viejo sin decir en cuál. */
+    readonly en: TurnoDeCaja | null;
+  }[];
+}
+
+export interface CorteEnPantalla {
+  readonly formasDePago: readonly {
+    readonly metodo: FormaDePago;
+    readonly cobros: number;
+    readonly ventaCentavos: number;
+    readonly propinaCentavos: number;
+    readonly totalCentavos: number;
+    readonly devueltoCentavos: number;
+  }[];
+  readonly ventaCentavos: number;
+  readonly propinaCentavos: number;
+  readonly cuentasCobradas: number;
+  readonly cuentasCanceladas: number;
+  /** De dónde sale lo que debería haber: `fondo`, `ventas`, `propinas`, `devoluciones` y cada movimiento. */
+  readonly cajon: readonly { readonly concepto: string; readonly montoCentavos: number }[];
+  readonly esperadoCentavos: number;
+}
+
+export interface CierreEnPantalla {
+  readonly folio: string;
+  readonly cerradaEn: string;
+  readonly cerro: string | null;
+  readonly esperadoCentavos: number;
+  readonly contadoCentavos: number;
+  /** Positivo sobra, negativo falta. */
+  readonly diferenciaCentavos: number;
+  readonly fondoDeMananaCentavos: number;
+  readonly retiradoCentavos: number;
+  readonly piezas: readonly { readonly denominacionCentavos: number; readonly piezas: number }[];
+}
+
+export interface CajaEnPantalla {
+  readonly id: string;
+  /** El que le puso el negocio, o «Caja 1». No cambia si pasa a otro aparato. */
+  readonly nombre: string;
+  readonly abrio: string | null;
+  readonly abiertaEn: string;
+  /** Se abrió otro día: no cobra hasta hacer su corte. */
+  readonly esDeOtroDia: boolean;
+  readonly corte: CorteEnPantalla;
+  readonly movimientos: readonly MovimientoEnPantalla[];
+  readonly cuentas: readonly CuentaCobrada[];
+  /** Los tickets que se devolvieron desde aquí: sumados, son lo devuelto de este corte. */
+  readonly devueltos: readonly TicketDevuelto[];
+  /** La propina de la sucursal que todavía no se le entrega al equipo, de cualquier día. */
+  readonly propinaPorEntregarCentavos: number;
+  /** Lo que se canceló sin cobrarse. La pérdida es lo que la cocina ya había hecho. */
+  readonly cancelaciones: {
+    readonly cuantas: number;
+    readonly importeCentavos: number;
+    readonly perdidaCentavos: number;
+  };
+  /** Nulo mientras sigue abierta. */
+  readonly cierre: CierreEnPantalla | null;
+  /** Los cierres anteriores de esta caja, si se reabrió. El más viejo primero. */
+  readonly corregidos: readonly {
+    readonly reabiertaEn: string;
+    readonly reabrio: string | null;
+    readonly autorizo: string | null;
+    readonly motivo: string;
+    readonly contadoCentavos: number;
+    readonly diferenciaCentavos: number;
+    /**
+     * Lo que se había llevado de la caja al cerrarla. Reabierta, el corte lo vuelve a esperar en el cajón: hay
+     * que regresarlo o anotar su retiro.
+     */
+    readonly retiradoCentavos: number;
+  }[];
+}
+
+/** La respuesta de `caja`. */
+export interface CajasEnPantalla {
+  /** La que se pidió o, sin pedir ninguna, en la que cobraría este aparato. */
+  readonly caja: CajaEnPantalla | null;
+  /** Las abiertas en la sucursal. */
+  readonly abiertas: readonly {
+    readonly id: string;
+    /** El mismo que en `libres`. Nulo en las muy viejas. */
+    readonly lugar: number | null;
+    readonly nombre: string;
+    /** El que le puso el negocio. Nulo si no le ha puesto: entonces sale de su `lugar`. */
+    readonly color: string | null;
+    readonly abrio: string | null;
+    readonly abiertaEn: string;
+    /** Se quedó abierta de otro día: no cobra, espera su corte. */
+    readonly esDeOtroDia: boolean;
+    /** Está en este aparato. Puede haber dos: la de hoy y la que espera su corte. */
+    readonly esTuya: boolean;
+    /** Dónde está ahora. `traer-caja` lo pide para no quitársela a quien la acaba de tomar. */
+    readonly aparatoId: string;
+    readonly aparato: string;
+    /** El aparato de donde se trajo, si se puede devolver con `devolver-caja`. */
+    readonly vieneDe: string | null;
+  }[];
+  /** Las que se pueden abrir, de la primera a la última. */
+  readonly libres: readonly {
+    /** Desde 1, y siempre el mismo para la misma caja. */
+    readonly lugar: number;
+    readonly nombre: string;
+    /** El que le puso el negocio. Nulo si no le ha puesto: entonces sale de su `lugar`. */
+    readonly color: string | null;
+    /** Lo que dejó su último corte. Nulo si es la primera vez, o si a quien pregunta no le toca verlo. */
+    readonly dejadoCentavos: number | null;
+  }[];
+  /** Con cuánto abren siempre las cajas del negocio. Nulo si no lo ha fijado. */
+  readonly fondoFijoCentavos: number | null;
+  /** El último corte de este aparato: lo que dejó y cómo reabrirlo. */
+  readonly ultimoCorte: {
+    readonly cajaId: string;
+    readonly folio: string;
+    readonly cerradaEn: string;
+    readonly dejadoCentavos: number;
+  } | null;
+}
+
+export interface CajaAbierta {
+  readonly cajaId: string;
+  readonly fondoCentavos: number;
+  /** Lo que dejó su último corte, o nulo si es la primera vez. */
+  readonly esperadoCentavos: number | null;
+  readonly diferenciaCentavos: number;
+}
+
+export interface CajaCerrada {
+  readonly caja: CajaEnPantalla;
+  /** Quedan cuentas sin cobrar para otra caja, dicho para leerse. */
+  readonly aviso: string | null;
+}

@@ -27,9 +27,18 @@ const CLAVES_DE_AMBITO = new Set([
   'ambito',
 ]);
 
+/** Alguien de gerencia que puso su PIN para que otro haga algo. */
+export interface Autoriza {
+  readonly identidadId: string;
+  readonly empleoId: string;
+  readonly rol: Rol;
+}
+
 /** Lo que recibe el cuerpo de una acción. Todo lo que lea o escriba va por `tx`. */
 export interface ContextoComando<TX> {
   readonly ambito: Ambito;
+  /** Nulo si no se mandó ningún PIN. Se usa con `exigirPermiso`. */
+  readonly autoriza: Autoriza | null;
   readonly correlationId: string;
   readonly ahora: Date;
   readonly tx: TX;
@@ -55,6 +64,8 @@ export interface DefinicionComando<TX, E extends ZodType, S> {
    * abrir caja): una perilla ahí lo dejaría sin vender.
    */
   readonly modulo?: Modulo;
+  /** `true`: acepta el PIN de gerencia. No va en `entrada`: la ruta lo comprueba aparte y no lo pasa. */
+  readonly pideGerencia?: true;
   /** Qué campos son ids de algo de una sucursal (ver `sucursal/frontera.ts`). */
   readonly sucursal?: FronteraDelComando;
   readonly entrada: E;

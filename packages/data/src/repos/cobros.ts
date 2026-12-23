@@ -1,0 +1,179 @@
+import type { FormaDePago } from '@morphiqpos/contracts';
+import { sql } from 'kysely';
+
+import type { Transaccion } from '../cliente.ts';
+
+/** Los pagos de una cuenta y lo que se devolvió de ellos. Se escriben con la cuenta y la caja apartadas. */
+
+export interface PagoNuevo {
+  readonly metodo: FormaDePago;
+  readonly montoCentavos: bigint;
+  readonly propinaCentavos: bigint;
+  readonly recibidoCentavos: bigint | null;
+  readonly cambioCentavos: bigint;
+  readonly referencia: string | null;
+}
+
+export async function guardarPagos(
+  tx: Transaccion,
+  donde: {
+    readonly organizacionId: string;
+    readonly cuentaId: string;
+    readonly cajaId: string;
+    readonly parte: number | null;
+    readonly ahora: Date;
+  },
+  pagos: readonly PagoNuevo[],
+): Promise<void> {
+  if (pagos.length === 0) return;
+  await tx
+    .insertInto('pagos')
+    .values(
+      pagos.map((pago) => ({
+        organizacion_id: donde.organizacionId,
+        orden_id: donde.cuentaId,
+        sesion_caja_id: donde.cajaId,
+        parte: donde.parte,
+        metodo: pago.metodo,
+        monto_centavos: pago.montoCentavos,
+        propina_centavos: pago.propinaCentavos,
+        recibido_centavos: pago.recibidoCentavos,
+        cambio_centavos: pago.cambioCentavos,
+        referencia: pago.referencia,
+        created_at: donde.ahora,
+      })),
+    )
+    .execute();
+}
+
+export interface PagoCobrado {
+  readonly id: string;
+  /** `text`: el motor viejo también cobró a crédito y con puntos. */
+  readonly metodo: string;
+  readonly montoCentavos: bigint;
+  readonly propinaCentavos: bigint;
+}
+
+/** Lo que se cobró de una cuenta y sigue sin devolverse. */
+export async function pagosVigentes(
+  tx: Transaccion,
+  organizacionId: string,
+  cuentaId: string,
+): Promise<readonly PagoCobrado[]> {
+  return tx
+    .selectFrom('pagos as p')
+    .select([
+      'p.id',
+      'p.metodo',
+      'p.monto_centavos as montoCentavos',
+      'p.propina_centavos as propinaCentavos',
+    ])
+    .where('p.organizacion_id', '=', organizacionId)
+    .where('p.orden_id', '=', cuentaId)
+    .where('p.estado', '=', 'confirmado')
+    .where(({ not, exists, selectFrom }) =>
+      not(exists(selectFrom('devoluciones as d').select('d.id').whereRef('d.pago_id', '=', 'p.id'))),
+    )
+    .orderBy('p.created_at')
+    .orderBy('p.id')
+    .execute();
+}
+
+/**
+ * Anota lo devuelto, un renglón por pago, y cuánta de su propina ya se le había entregado al equipo. El pago no
+ * se toca: el corte donde entró no cambia.
+ */
+export async function devolverPagos(
+  tx: Transaccion,
+  datos: {
+    readonly organizacionId: string;
+    readonly sucursalId: string;
+    readonly cuentaId: string;
+    readonly cajaId: string;
+    readonly motivo: string;
+    readonly empleadoId: string;
+    readonly autorizaId: string;
+    readonly ahora: Date;
+  },
+  pagos: readonly (PagoCobrado & { readonly propinaEntregadaCentavos: bigint })[],
+): Promise<void> {
+  if (pagos.length === 0) return;
+  await tx
+    .insertInto('devoluciones')
+    .values(
+      pagos.map((pago) => ({
+        organizacion_id: datos.organizacionId,
+        sucursal_id: datos.sucursalId,
+        orden_id: datos.cuentaId,
+        sesion_caja_id: datos.cajaId,
+        pago_id: pago.id,
+        metodo: pago.metodo,
+        // Todo lo que se regresa; la propina dice cuánto de eso no era venta.
+        monto_centavos: pago.montoCentavos + pago.propinaCentavos,
+        propina_centavos: pago.propinaCentavos,
+        propina_entregada_centavos: pago.propinaEntregadaCentavos,
+        motivo: datos.motivo,
+        empleado_id: datos.empleadoId,
+        autoriza_id: datos.autorizaId,
+        // La comida ya se hizo: nada vuelve al almacén.
+        regresa_al_inventario: false,
+        created_at: datos.ahora,
+      })),
+    )
+    .execute();
+}
+
+export async function pagarParte(
+  tx: Transaccion,
+  organizacionId: string,
+  cuentaId: string,
+  indice: number,
+  ahora: Date,
+): Promise<void> {
+  await tx
+    .updateTable('partes_cuenta')
+    .set({ pagada_en: ahora })
+    .where('organizacion_id', '=', organizacionId)
+    .where('orden_id', '=', cuentaId)
+    .where('indice', '=', indice)
+    .execute();
+}
+
+/** La cuenta quedó pagada, y hasta aquí la atendió quien la tenía. */
+export async function cerrarCobrada(
+  tx: Transaccion,
+  datos: {
+    readonly organizacionId: string;
+    readonly cuentaId: string;
+    readonly cajaId: string;
+    readonly folio: bigint;
+    readonly cobraId: string;
+    readonly totalCentavos: bigint;
+    readonly ahora: Date;
+  },
+): Promise<void> {
+  await tx
+    .updateTable('ordenes')
+    .set({
+      estado: 'pagada',
+      folio: datos.folio,
+      sesion_caja_id: datos.cajaId,
+      empleado_cobra_id: datos.cobraId,
+      cerrada_en: sql<Date>`greatest(created_at, ${datos.ahora}::timestamptz)`,
+      version: sql<number>`version + 1`,
+      updated_at: datos.ahora,
+    })
+    .where('organizacion_id', '=', datos.organizacionId)
+    .where('id', '=', datos.cuentaId)
+    .execute();
+  await tx
+    .updateTable('relevos_atencion')
+    .set({
+      hasta: sql<Date>`greatest(desde, ${datos.ahora}::timestamptz)`,
+      consumo_fin_centavos: sql<bigint>`greatest(consumo_inicio_centavos, ${datos.totalCentavos}::bigint)`,
+    })
+    .where('organizacion_id', '=', datos.organizacionId)
+    .where('orden_id', '=', datos.cuentaId)
+    .where('hasta', 'is', null)
+    .execute();
+}

@@ -100,6 +100,11 @@ export async function renovarSesion(
     .execute();
 }
 
+/** Aparta una sesión: lo que se haga con ella va de uno en uno. */
+export async function apartarSesion(tx: Kysely<Esquema>, sid: string): Promise<void> {
+  await tx.selectFrom('sesiones').select('sid').where('sid', '=', sid).forUpdate().execute();
+}
+
 /** Cierra una sesión. Cerrarla dos veces deja la hora de la primera. */
 export async function revocarSesion(tx: Kysely<Esquema>, sid: string, ahora: Date): Promise<void> {
   await tx

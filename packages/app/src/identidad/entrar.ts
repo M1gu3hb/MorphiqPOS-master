@@ -1,6 +1,5 @@
 import { createHmac, randomBytes } from 'node:crypto';
 
-import { esRol, type Rol } from '@morphiqpos/contracts';
 import {
   conTransaccion,
   obtenerDb,
@@ -13,17 +12,12 @@ import {
 import { ErrorDeEntorno, type Entorno } from '../entorno.ts';
 import { politicaDeSesion } from '../sesion/politica.ts';
 import { firmarSesion, nuevoIdDeSesion } from '../sesion/token.ts';
-import { topesDelPin, VENTANA_MAS_LARGA_SEGUNDOS, type TopeDelPin } from './limites.ts';
-import { FORMA_PIN, hashearPin, huellaDelPin, verificarPin } from './pin.ts';
+import { comprobarPin } from './comprobar-pin.ts';
+import { VENTANA_MAS_LARGA_SEGUNDOS } from './limites.ts';
 
 /**
- * Entrar escribiendo sólo el PIN.
- *
- *   1. El negocio sale de la configuración del servidor; el aparato, de su cookie.
- *   2. Se cuenta el intento ANTES de mirar el PIN. Si se pasó, se acabó: no se compara nada.
- *   3. La huella encuentra a la persona y Argon2id decide. Si no es de nadie se compara igual, contra un
- *      hash de mentira, para que tarde lo mismo.
- *   4. Todo lo que sale mal contesta igual. Decir «bloqueado» o «de baja» confirmaría que el PIN era bueno.
+ * Entrar escribiendo sólo el PIN. El negocio sale de la configuración del servidor; el aparato, de su
+ * cookie; y el PIN se comprueba en `comprobar-pin.ts`.
  */
 
 export interface PeticionDeEntrada {
@@ -71,17 +65,13 @@ export async function entrarConPin(
   const terminalId = conocido?.terminalId ?? null;
 
   const { direccion, correlationId, pin } = peticion;
-  const topes = topesDelPin({ organizacionId, terminalId, direccion }, pimienta);
-  const rebasado = await repoLimite.contarIntento(topes);
-  if (rebasado !== null) {
-    if (rebasado.primero) {
-      await anotarFreno({ organizacionId, terminalId, correlationId }, topes, rebasado);
-    }
-    return { ok: false, motivo: 'espera', esperaSegundos: rebasado.esperaSegundos };
-  }
-
-  const persona = await quienEs(pin, organizacionId, pimienta, ahora);
-  if (persona === null) return { ok: false, motivo: 'pin' };
+  const comprobado = await comprobarPin(
+    { pin, organizacionId, terminalId, direccion, correlationId, identidadId: null },
+    pimienta,
+    ahora,
+  );
+  if (!comprobado.ok) return comprobado;
+  const { persona } = comprobado;
 
   const politica = politicaDeSesion(persona.rol);
   const sid = nuevoIdDeSesion();
@@ -89,10 +79,7 @@ export async function entrarConPin(
   const tokenNuevo = randomBytes(32).toString('base64url');
 
   const aparatoDeLaSesion = await conTransaccion(async (tx) => {
-    await repoLimite.devolverIntento(
-      tx,
-      topes.map((tope) => tope.clave),
-    );
+    await repoLimite.devolverIntento(tx, comprobado.intentos);
     await repoLimite.purgarCuentas(tx, VENTANA_MAS_LARGA_SEGUNDOS);
     await repoSesion.purgarSesiones(
       tx,
@@ -141,63 +128,7 @@ export async function entrarConPin(
   };
 }
 
-type Persona = repoIdentidad.DuenoDelPin & { readonly rol: Rol };
-
-/** La persona, sólo si el PIN es bueno y puede entrar. Compara siempre, también si no es de nadie. */
-async function quienEs(
-  pin: string,
-  organizacionId: string,
-  pimienta: string,
-  ahora: Date,
-): Promise<Persona | null> {
-  const persona = FORMA_PIN.test(pin)
-    ? await repoIdentidad.duenoDelPin(
-        obtenerDb(),
-        organizacionId,
-        huellaDelPin(pin, organizacionId, pimienta),
-        ahora,
-      )
-    : null;
-  const guardado = persona?.pinHash ?? (await hashDeMentira(pimienta));
-  const esBueno = await verificarPin(pin, guardado, pimienta);
-  if (persona === null || !esBueno) return null;
-  if (persona.bloqueadaHasta !== null && persona.bloqueadaHasta > ahora) return null;
-  const { rol } = persona;
-  return esRol(rol) ? { ...persona, rol } : null;
-}
-
-let mentira: Promise<string> | undefined;
-
-/** Uno por proceso: lo que cuenta es que cueste lo mismo que uno de verdad. */
-function hashDeMentira(pimienta: string): Promise<string> {
-  mentira ??= hashearPin(randomBytes(16).toString('hex'), pimienta);
-  return mentira;
-}
-
 /** En la base queda la huella del token del aparato: con la tabla en la mano no se puede imitar a ninguno. */
-function huellaDelAparato(token: string, pimienta: string): string {
+export function huellaDelAparato(token: string, pimienta: string): string {
   return createHmac('sha256', pimienta).update(`dispositivo:${token}`, 'utf8').digest('hex');
-}
-
-/** Se anota el primer rechazo de cada ventana, no cada petición: si no, un ataque llenaría la auditoría. */
-async function anotarFreno(
-  quien: {
-    readonly organizacionId: string;
-    readonly terminalId: string | null;
-    readonly correlationId: string;
-  },
-  topes: readonly TopeDelPin[],
-  { clave, esperaSegundos }: repoLimite.TopeRebasado,
-): Promise<void> {
-  const motivo = topes.find((tope) => tope.clave === clave)?.motivo ?? null;
-  await conTransaccion((tx) =>
-    repoComandos.escribirAuditoria(tx, {
-      ...quien,
-      identidadId: null,
-      accion: 'sesion.frenar',
-      entidad: 'sesion',
-      entidadId: null,
-      payload: { v: 1, motivo, esperaSegundos },
-    }),
-  );
 }

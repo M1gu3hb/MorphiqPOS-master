@@ -26,3 +26,19 @@ it('las tablas de registro tampoco se pueden leer desde fuera', async () => {
   );
   expect(rows).toEqual([]);
 });
+
+it('el rastro del dinero se escribe una vez: la app no lo cambia ni lo borra', async ({ skip }) => {
+  const { rowCount } = await cliente.query("select 1 from pg_roles where rolname = 'morphiqpos_app'");
+  skip(rowCount === 0, 'este Postgres no tiene el rol de la app');
+  const { rows } = await cliente.query<{ tabla: string; puede: string[] }>(
+    `select tabla, array_agg(que order by que) filter (
+              where has_table_privilege('morphiqpos_app', 'public.' || tabla, que)) as puede
+       from unnest(array['cortes_corregidos', 'propinas_entregadas']) tabla,
+            unnest(array['select', 'insert', 'update', 'delete', 'truncate']) que
+      group by tabla order by tabla`,
+  );
+  expect(rows).toEqual([
+    { tabla: 'cortes_corregidos', puede: ['insert', 'select'] },
+    { tabla: 'propinas_entregadas', puede: ['insert', 'select'] },
+  ]);
+});

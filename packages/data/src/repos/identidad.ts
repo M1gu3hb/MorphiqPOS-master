@@ -121,6 +121,26 @@ export async function aparatoConocido(
   return fila ?? null;
 }
 
+export interface SucursalDelNegocio {
+  readonly id: string;
+  readonly nombre: string;
+}
+
+/** Las sucursales abiertas de un negocio, la más vieja primero. */
+export async function sucursalesDe(
+  db: Kysely<Esquema>,
+  organizacionId: string,
+): Promise<readonly SucursalDelNegocio[]> {
+  return db
+    .selectFrom('sucursales')
+    .select(['id', 'nombre'])
+    .where('organizacion_id', '=', organizacionId)
+    .where('activa', '=', true)
+    .orderBy('created_at')
+    .orderBy('id')
+    .execute();
+}
+
 const NOMBRES_QUE_PRUEBA = 20;
 
 /** Da de alta un aparato con el siguiente nombre libre: «Aparato 3». */

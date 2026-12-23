@@ -50,54 +50,59 @@ export interface CajaDelDia {
 }
 
 /**
- * ¿Su corte es el cierre del día? Lo es el de la última caja: al cerrar no quedaba ninguna otra abierta.
- * Si dos cierran en el mismo instante, el de id mayor.
+ * Las cancelaciones de un corte. Cada una sale en UN solo corte: sumados los de la noche, dan lo que se
+ * canceló. Y un corte ya cerrado no cambia, aunque esa cuenta se cobre después en otra caja.
+ *
+ * `cajas` son las de la sucursal.
  */
-export function cierraElDia(caja: CajaDelDia, cajas: readonly CajaDelDia[]): boolean {
-  const cierre = caja.cerradaEn?.getTime();
-  if (cierre === undefined) return false;
-  return !cajas.some((otra) => {
-    if (otra.id === caja.id || otra.abiertaEn.getTime() > cierre) return false;
-    const suCierre = otra.cerradaEn?.getTime() ?? Infinity;
-    return suCierre > cierre || (suCierre === cierre && otra.id > caja.id);
-  });
+export function cancelacionesDelCorte(
+  caja: Pick<CajaDelDia, 'id'>,
+  cajas: readonly CajaDelDia[],
+  platillos: readonly PlatilloCancelado[],
+): readonly PlatilloCancelado[] {
+  return platillos.filter((platillo) => cajaDeLaCancelacion(platillo, cajas)?.id === caja.id);
 }
 
 /**
- * Las cancelaciones de un corte, para que ninguna salga en dos cortes del día ni se pierda:
- *  - el de UNA caja trae las de las cuentas que cobró, y las que hizo quien la abrió mientras estaba
- *    abierta si nadie cobró esa cuenta;
- *  - el del CIERRE DEL DÍA trae todas las de la sucursal desde el cierre anterior, también las que se
- *    hicieron sin ninguna caja abierta.
+ * De qué caja es una cancelación, entre las que estaban abiertas en ese momento:
+ *  1. la de quien canceló. Si tiene dos, la de hoy y no la que espera su corte;
+ *  2. la que cobró el resto de la cuenta;
+ *  3. la última en cerrar. Mientras no se sepa cuál es, todavía no es de ninguna.
+ * Sin ninguna abierta, es de la siguiente que se abra.
  *
- * `cajas` y `platillos` son los de la sucursal. Con la caja todavía abierta cuenta hasta `ahora`.
+ * El orden importa: una que no estaba abierta puede cobrar la cuenta mucho después, cuando el corte donde
+ * ya salió está cerrado. Por eso cobrarla no se la lleva.
  */
-export function cancelacionesDelCorte(
-  caja: CajaDelDia,
+export function cajaDeLaCancelacion(
+  { canceladoEn, canceloId, cajaId }: PlatilloCancelado,
   cajas: readonly CajaDelDia[],
-  platillos: readonly PlatilloCancelado[],
-  ahora: Date,
-): readonly PlatilloCancelado[] {
-  const hasta = (caja.cerradaEn ?? ahora).getTime();
-  const anteriores = platillos.filter((p) => p.canceladoEn.getTime() <= hasta);
-  if (cierraElDia(caja, cajas)) {
-    const desde = cierreAnterior(caja, cajas);
-    return anteriores.filter((p) => p.canceladoEn.getTime() > desde);
+): CajaDelDia | null {
+  const cuando = canceladoEn.getTime();
+  const abiertas = cajas.filter((c) => c.abiertaEn.getTime() <= cuando && cuando <= cierreDe(c));
+  if (abiertas.length === 0) {
+    const siguientes = cajas.filter((c) => c.abiertaEn.getTime() > cuando);
+    return ultimaPor(siguientes, (c) => -c.abiertaEn.getTime());
   }
-  const abrio = caja.abiertaEn.getTime();
-  return anteriores.filter((p) =>
-    p.cajaId === null
-      ? p.canceloId === caja.abrioId && p.canceladoEn.getTime() >= abrio
-      : p.cajaId === caja.id,
+  const suya = ultimaPor(
+    abiertas.filter((c) => c.abrioId === canceloId),
+    (c) => c.abiertaEn.getTime(),
   );
+  const laQueCobro = abiertas.find((c) => c.id === cajaId);
+  if (suya !== null || laQueCobro !== undefined) return suya ?? laQueCobro ?? null;
+  const sinCerrar = abiertas.filter((c) => c.cerradaEn === null);
+  return sinCerrar.length > 1 ? null : ultimaPor(abiertas, cierreDe);
 }
 
-/** La hora del cierre del día anterior. Lo que pasó en ese instante es de aquél, no de éste. */
-function cierreAnterior(caja: CajaDelDia, cajas: readonly CajaDelDia[]): number {
-  const cierre = caja.cerradaEn?.getTime() ?? Infinity;
-  const horas = cajas
-    .filter((c) => c.id !== caja.id && cierraElDia(c, cajas))
-    .map((c) => c.cerradaEn?.getTime() ?? Infinity)
-    .filter((hora) => hora < cierre);
-  return Math.max(-Infinity, ...horas);
+const cierreDe = (caja: CajaDelDia): number => caja.cerradaEn?.getTime() ?? Infinity;
+
+/** La de valor más alto. Si dos empatan, la de id mayor: siempre la misma. */
+function ultimaPor(
+  cajas: readonly CajaDelDia[],
+  valor: (caja: CajaDelDia) => number,
+): CajaDelDia | null {
+  return cajas.reduce<CajaDelDia | null>((mejor, una) => {
+    if (mejor === null) return una;
+    const [a, b] = [valor(una), valor(mejor)];
+    return a > b || (a === b && una.id > mejor.id) ? una : mejor;
+  }, null);
 }

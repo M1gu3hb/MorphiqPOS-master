@@ -1,0 +1,91 @@
+import { CODIGOS_ERROR, ErrorDominio, type CajasEnPantalla } from '@morphiqpos/contracts';
+import { repoCajas } from '@morphiqpos/data';
+import { folioVisible } from '@morphiqpos/domain/venta';
+import { z } from 'zod';
+
+import { leerAjustes } from '../ajustes.ts';
+import { definirComando } from '../definicion.ts';
+import { aNumero, id } from '../entradas.ts';
+import type { Contexto } from '../mesas/apartar.ts';
+import { sucursalDe } from '../mesas/donde.ts';
+import { DE_LA_CAJA, DEL_PISO } from '../mesas/roles.ts';
+import { cajaEnPantalla } from './corte.ts';
+import { cajasPosibles, esperaSuCorte } from './elegir.ts';
+
+/**
+ * La caja de este aparato, o la que se pida, y cuáles hay abiertas y libres. Quien sólo atiende mesas ve
+ * si hay una abierta, no cuánto trae.
+ */
+export async function cajasEnPantalla(ctx: Contexto, cajaId?: string): Promise<CajasEnPantalla> {
+  const { tx, ambito, ahora } = ctx;
+  const { organizacionId, terminalId } = ambito;
+  const sucursalId = sucursalDe(ambito);
+  const veImportes = DE_LA_CAJA.includes(ambito.rol);
+  const ajustes = await leerAjustes(tx, organizacionId, ahora);
+  const fondoFijoCentavos = ajustes.fondoFijo === null ? null : aNumero(ajustes.fondoFijo);
+  const abiertas = await repoCajas.cajasAbiertas(tx, organizacionId, sucursalId);
+  const libres = (await repoCajas.cajasLibres(tx, organizacionId, sucursalId)).map(
+    ({ lugar, nombre, color, dejadoCentavos }) => ({
+      lugar,
+      nombre,
+      color,
+      dejadoCentavos: veImportes && dejadoCentavos !== null ? aNumero(dejadoCentavos) : null,
+    }),
+  );
+  const lista = abiertas.map((caja) => ({
+    id: caja.id,
+    lugar: caja.lugar,
+    nombre: caja.nombre,
+    color: caja.color,
+    abrio: caja.abrio,
+    abiertaEn: caja.abiertaEn.toISOString(),
+    esDeOtroDia: esperaSuCorte(caja, ahora, ajustes),
+    esTuya: caja.terminalId === terminalId,
+    aparatoId: caja.terminalId,
+    aparato: caja.aparato,
+    vieneDe: caja.vieneDe,
+  }));
+  if (!veImportes) {
+    return { caja: null, abiertas: lista, libres, fondoFijoCentavos, ultimoCorte: null };
+  }
+
+  const posibles = cajasPosibles(ctx, ajustes, abiertas);
+  const caja =
+    cajaId === undefined
+      ? posibles.length === 1
+        ? posibles[0]
+        : undefined
+      : await repoCajas.leerCaja(tx, organizacionId, cajaId);
+  if (caja === null) {
+    throw new ErrorDominio(CODIGOS_ERROR.CORTE_NO_ENCONTRADO, 'Ese corte no existe.');
+  }
+  const ultimo =
+    terminalId === null ? null : await repoCajas.ultimoCorte(tx, organizacionId, terminalId);
+  return {
+    caja: caja === undefined ? null : await cajaEnPantalla(ctx, caja, ajustes),
+    abiertas: lista,
+    libres,
+    fondoFijoCentavos,
+    ultimoCorte:
+      ultimo?.cierre == null
+        ? null
+        : {
+            cajaId: ultimo.id,
+            folio: folioVisible(ultimo.serie, ultimo.folio, ajustes.prefijo),
+            cerradaEn: ultimo.cierre.cerradaEn.toISOString(),
+            dejadoCentavos: aNumero(
+              ultimo.cierre.contadoCentavos - ultimo.cierre.retiradoCentavos,
+            ),
+          },
+  };
+}
+
+export const verCaja = definirComando({
+  nombre: 'caja.ver',
+  entidad: 'sesion_caja',
+  escribe: false,
+  roles: DEL_PISO,
+  sucursal: { cajaId: 'sesiones_caja' },
+  entrada: z.object({ cajaId: id.optional() }),
+  ejecutar: (ctx: Contexto, { cajaId }) => cajasEnPantalla(ctx, cajaId),
+});

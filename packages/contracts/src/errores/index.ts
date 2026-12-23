@@ -261,6 +261,17 @@ export const CODIGOS_ERROR = {
   // --- entrar ---
   /** Ese PIN ya lo usa otra persona del negocio: aquí se entra sólo con el PIN. */
   PIN_REPETIDO: 'PIN_REPETIDO',
+  /** Lo que se pide lleva el PIN de gerencia y no llegó. */
+  PIN_DE_GERENCIA_REQUERIDO: 'PIN_DE_GERENCIA_REQUERIDO',
+  /** El PIN que llegó no es de alguien que pueda autorizarlo. */
+  PIN_DE_GERENCIA_INVALIDO: 'PIN_DE_GERENCIA_INVALIDO',
+
+  // --- cobrar ---
+  /** Hay varias cajas abiertas y el aparato no tiene la suya: hay que decir en cuál se cobra. */
+  CAJA_SIN_ELEGIR: 'CAJA_SIN_ELEGIR',
+  /** La cuenta está dividida y se pidió cobrar una parte que no existe o que ya se cobró. */
+  PARTE_NO_DISPONIBLE: 'PARTE_NO_DISPONIBLE',
+
   // --- andamiaje de pruebas ---
   /** Se pidio interrumpir despues de un paso que no existe (inyeccion de fallos). */
   PASO_INEXISTENTE: 'PASO_INEXISTENTE',

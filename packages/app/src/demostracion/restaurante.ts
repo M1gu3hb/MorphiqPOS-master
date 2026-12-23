@@ -1,5 +1,6 @@
 import type { FormaDeMesa, TamanoDeMesa } from '@morphiqpos/contracts';
 
+import { CARTA_DE_DEMOSTRACION } from './carta-de-demostracion.ts';
 import type { NegocioNuevo } from './negocio.ts';
 
 /** El restaurante de demostración. Todo es inventado; los PIN no están aquí, se generan al crearlo. */
@@ -57,4 +58,5 @@ export const RESTAURANTE_DE_DEMOSTRACION: Omit<NegocioNuevo, 'slug'> = {
     { nombre: 'Mesera dos', rol: 'mesero' },
     { nombre: 'Cocina de prueba', rol: 'cocina' },
   ],
+  carta: CARTA_DE_DEMOSTRACION,
 };

@@ -132,6 +132,18 @@ export interface Caducidades {
   registrada_por: string | null;
 }
 
+export interface Cajas {
+  organizacion_id: string;
+  sucursal_id: string;
+  lugar: number;
+  nombre: string | null;
+  color: string | null;
+  orden: number | null;
+  activa: Generated<boolean>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
 export interface CarritoMesaLineas {
   id: Generated<string>;
   organizacion_id: string;
@@ -319,6 +331,7 @@ export interface Comandas {
   cobrado_en: Date | null;
   llamados: Generated<number>;
   sucursal_id: string | null;
+  ronda: number | null;
 }
 
 export interface ComandosEjecutados {
@@ -447,6 +460,22 @@ export interface ConteosDenominacion {
   piezas: number;
   contado_en: Generated<Date>;
   contado_por: string | null;
+}
+
+export interface CortesCorregidos {
+  id: Generated<string>;
+  organizacion_id: string;
+  sesion_caja_id: string;
+  cerrada_en: Date;
+  empleado_cierra_id: string;
+  efectivo_esperado_centavos: bigint;
+  efectivo_contado_centavos: bigint;
+  efectivo_retirado_centavos: bigint;
+  piezas: Generated<unknown>;
+  reabierta_en: Generated<Date>;
+  empleado_reabre_id: string;
+  autoriza_id: string;
+  motivo: string;
 }
 
 export interface CortesMaterial {
@@ -595,6 +624,10 @@ export interface Devoluciones {
   regresa_al_inventario: Generated<boolean>;
   created_at: Generated<Date>;
   documento_credito_id: string | null;
+  propina_centavos: Generated<bigint>;
+  propina_entregada_centavos: Generated<bigint>;
+  pago_id: string | null;
+  autoriza_id: string | null;
 }
 
 export interface DevolucionesLineas {
@@ -1103,6 +1136,19 @@ export interface Mesas {
   updated_at: Generated<Date>;
   ocupada_desde: Date | null;
   unida_a_mesa_id: string | null;
+  acomodo: unknown;
+}
+
+export interface MesasFueraDeServicio {
+  id: Generated<string>;
+  organizacion_id: string;
+  sucursal_id: string;
+  mesa_id: string;
+  motivo: string;
+  empleado_id: string;
+  desde: Generated<Date>;
+  hasta: Date | null;
+  empleado_regresa_id: string | null;
 }
 
 export interface ModificadorOpciones {
@@ -1153,6 +1199,8 @@ export interface MovimientosCaja {
   motivo: string | null;
   created_at: Generated<Date>;
   categoria: string | null;
+  deshace_id: string | null;
+  autoriza_id: string | null;
 }
 
 export interface MovimientosCuenta {
@@ -1330,6 +1378,9 @@ export interface OrdenLineas {
   cita_servicio_id: string | null;
   material_centavos: Generated<bigint>;
   mesa_origen_numero: number | null;
+  cortesia_motivo: string | null;
+  cortesia_autoriza_id: string | null;
+  cortesia_en: Date | null;
 }
 
 export interface Ordenes {
@@ -1396,6 +1447,11 @@ export interface Ordenes {
   numero_pedido: number | null;
   dia_del_pedido: string | null;
   telefono_pedido: string | null;
+  descuento_tipo: string | null;
+  descuento_valor: bigint | null;
+  descuento_motivo: string | null;
+  descuento_pide_id: string | null;
+  descuento_autoriza_id: string | null;
 }
 
 export interface OrganizacionModulos {
@@ -1435,6 +1491,8 @@ export interface Pagos {
   estado: Generated<string>;
   idempotency_key: string | null;
   created_at: Generated<Date>;
+  parte: number | null;
+  propina_entregada_en: Date | null;
 }
 
 export interface PagosAProveedor {
@@ -1482,6 +1540,14 @@ export interface PaquetesVendidos {
   vence_en: string | null;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+}
+
+export interface PartesCuenta {
+  orden_id: string;
+  indice: number;
+  organizacion_id: string;
+  total_centavos: bigint;
+  pagada_en: Date | null;
 }
 
 export interface PasivosTerceros {
@@ -1541,6 +1607,17 @@ export interface PiezasAbiertas {
   abierta_en: Generated<Date>;
   cerrada_en: Date | null;
   movimiento_cierre_id: string | null;
+}
+
+export interface Pisos {
+  id: Generated<string>;
+  organizacion_id: string;
+  sucursal_id: string;
+  nombre: string;
+  orden: Generated<number>;
+  activo: Generated<boolean>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
 }
 
 export interface PlantillasCompra {
@@ -1716,6 +1793,15 @@ export interface Profesionales {
   orden_agenda: Generated<number>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+}
+
+export interface PropinasEntregadas {
+  id: Generated<string>;
+  organizacion_id: string;
+  pago_id: string;
+  movimiento_id: string | null;
+  monto_centavos: bigint;
+  creada_en: Generated<Date>;
 }
 
 export interface Proveedores {
@@ -1898,6 +1984,21 @@ export interface RentasHerramienta {
   updated_at: Generated<Date>;
 }
 
+export interface ReservasMesa {
+  id: Generated<string>;
+  organizacion_id: string;
+  sucursal_id: string;
+  mesa_id: string;
+  dia: string;
+  hora: string;
+  nombre: string;
+  personas: number;
+  estado: Generated<string>;
+  empleado_id: string;
+  creada_en: Generated<Date>;
+  cerrada_en: Date | null;
+}
+
 export interface SaldosComisionista {
   organizacion_id: string;
   comisionista_id: string;
@@ -1982,6 +2083,9 @@ export interface SesionesCaja {
   saldo_recargas_apertura_centavos: Generated<bigint>;
   saldo_recargas_cierre_centavos: bigint | null;
   lugar: number | null;
+  dia_de_trabajo: string | null;
+  viene_de_id: string | null;
+  nombre_de_caja: string | null;
 }
 
 export interface SesionesPaquete {
@@ -2173,6 +2277,8 @@ export interface Zonas {
   activa: Generated<boolean>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+  sucursal_id: string | null;
+  piso_id: string | null;
 }
 
 export interface ZonasAnaquel {
@@ -2198,6 +2304,7 @@ export interface Esquema {
   bitacora_sincronizacion: BitacoraSincronizacion;
   bloqueos_agenda: BloqueosAgenda;
   caducidades: Caducidades;
+  cajas: Cajas;
   carrito_mesa_lineas: CarritoMesaLineas;
   carritos_mesa: CarritosMesa;
   categorias: Categorias;
@@ -2217,6 +2324,7 @@ export interface Esquema {
   consentimientos: Consentimientos;
   consumos_internos: ConsumosInternos;
   conteos_denominacion: ConteosDenominacion;
+  cortes_corregidos: CortesCorregidos;
   cortes_material: CortesMaterial;
   cortes_turno: CortesTurno;
   cotizacion_eventos: CotizacionEventos;
@@ -2261,6 +2369,7 @@ export interface Esquema {
   lotes_grano: LotesGrano;
   menu_qr_secciones: MenuQrSecciones;
   mesas: Mesas;
+  mesas_fuera_de_servicio: MesasFueraDeServicio;
   modificador_opciones: ModificadorOpciones;
   modificadores: Modificadores;
   motivos_merma: MotivosMerma;
@@ -2281,10 +2390,12 @@ export interface Esquema {
   pagos_a_proveedor: PagosAProveedor;
   pagos_credito: PagosCredito;
   paquetes_vendidos: PaquetesVendidos;
+  partes_cuenta: PartesCuenta;
   pasivos_terceros: PasivosTerceros;
   pedidos_anticipados: PedidosAnticipados;
   personas: Personas;
   piezas_abiertas: PiezasAbiertas;
+  pisos: Pisos;
   plantillas_compra: PlantillasCompra;
   plantillas_gasto: PlantillasGasto;
   presencias_turno: PresenciasTurno;
@@ -2293,6 +2404,7 @@ export interface Esquema {
   producto_presentaciones: ProductoPresentaciones;
   productos: Productos;
   profesionales: Profesionales;
+  propinas_entregadas: PropinasEntregadas;
   proveedores: Proveedores;
   recetas: Recetas;
   recursos: Recursos;
@@ -2304,6 +2416,7 @@ export interface Esquema {
   remisiones: Remisiones;
   rentas_estacion: RentasEstacion;
   rentas_herramienta: RentasHerramienta;
+  reservas_mesa: ReservasMesa;
   saldos_comisionista: SaldosComisionista;
   servicios: Servicios;
   servicios_mostrador: ServiciosMostrador;

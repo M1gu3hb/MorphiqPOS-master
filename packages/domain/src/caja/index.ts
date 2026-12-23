@@ -1,7 +1,6 @@
 export { abrirCaja, type Apertura } from './apertura.ts';
 export {
   cancelacionesDelCorte,
-  cierraElDia,
   perdidaDe,
   resumirCancelaciones,
   type CajaDelDia,
@@ -42,7 +41,9 @@ export {
   autorizaEnLaCaja,
   permisoEnLaCaja,
   permisoParaMover,
+  QUIENES_PAGAN,
   type AccionDeCaja,
+  type QuienPaga,
 } from './quien-puede.ts';
 export {
   cambiosDelCorte,

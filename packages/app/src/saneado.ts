@@ -3,10 +3,10 @@ import { createHash } from 'node:crypto';
 /**
  * Lo que se guarda en la auditoría no lleva secretos: alguien la va a leer, exportar y mandar por
  * correo. Se tapa por el NOMBRE de la clave, a cualquier profundidad; adivinar por la forma del valor
- * falla en silencio.
+ * falla en silencio. «Propina» contiene «pin» y no es un secreto.
  */
 const CLAVES_SENSIBLES =
-  /(pin|hash|password|contrase|token|secret|authorization|cookie|pepper|pimienta|^dispositivo$)/i;
+  /((?<!pro)pin|hash|password|contrase|token|secret|authorization|cookie|pepper|pimienta|^dispositivo$)/i;
 
 /**
  * `autorizacion` es a veces la firma del supervisor (`cuerpo.firma`, una credencial) y a veces su

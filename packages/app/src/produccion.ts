@@ -6,7 +6,7 @@ import type { RepositorioComandos } from './repositorio.ts';
 import { fueraDeLaSucursal } from './sucursal/fuera.ts';
 
 /** El envoltorio enlazado a Postgres de verdad. */
-const repositorio: RepositorioComandos<Transaccion> = {
+export const repositorio: RepositorioComandos<Transaccion> = {
   async leerPerfil(tx, organizacionId) {
     const perfil = await repoComandos.leerPerfil(tx, organizacionId);
     if (perfil === null) return null;

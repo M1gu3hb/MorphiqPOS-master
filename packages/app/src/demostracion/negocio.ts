@@ -2,8 +2,10 @@ import type { FormaDeMesa, Rol, TamanoDeMesa } from '@morphiqpos/contracts';
 import { PAQUETE_RESTAURANTE } from '@morphiqpos/contracts';
 import type { Transaccion } from '@morphiqpos/data';
 
+import { crearCarta, type CartaCreada, type CartaNueva } from './carta.ts';
+
 /**
- * Da de alta un restaurante completo: sucursal, zonas, mesas y equipo, sin PIN.
+ * Da de alta un restaurante completo: sucursal, zonas, mesas, equipo y carta, sin PIN.
  *
  * Lo usan el guion de la demostración y las pruebas. No es la puerta para dar de alta clientes: sólo se
  * llama en una base de esta computadora.
@@ -25,6 +27,7 @@ export interface NegocioNuevo {
     }[];
   }[];
   readonly equipo: readonly { readonly nombre: string; readonly rol: Rol }[];
+  readonly carta?: CartaNueva;
 }
 
 export interface PersonaCreada {
@@ -38,6 +41,9 @@ export interface NegocioCreado {
   readonly organizacionId: string;
   readonly sucursalId: string;
   readonly equipo: readonly PersonaCreada[];
+  /** Por número. */
+  readonly mesas: ReadonlyMap<number, string>;
+  readonly carta: CartaCreada;
 }
 
 export async function crearNegocio(tx: Transaccion, datos: NegocioNuevo): Promise<NegocioCreado> {
@@ -58,14 +64,20 @@ export async function crearNegocio(tx: Transaccion, datos: NegocioNuevo): Promis
     .returning('id')
     .executeTakeFirstOrThrow();
 
+  const mesas = new Map<number, string>();
   for (const [orden, zona] of datos.zonas.entries()) {
     const { id: zonaId } = await tx
       .insertInto('zonas')
-      .values({ organizacion_id: organizacionId, nombre: zona.nombre, orden })
+      .values({
+        organizacion_id: organizacionId,
+        sucursal_id: sucursalId,
+        nombre: zona.nombre,
+        orden,
+      })
       .returning('id')
       .executeTakeFirstOrThrow();
     if (zona.mesas.length === 0) continue;
-    await tx
+    const creadas = await tx
       .insertInto('mesas')
       .values(
         zona.mesas.map(({ x, y, ...mesa }) => ({
@@ -78,14 +90,20 @@ export async function crearNegocio(tx: Transaccion, datos: NegocioNuevo): Promis
           orden: mesa.numero,
         })),
       )
+      .returning(['id', 'numero'])
       .execute();
+    for (const { id, numero } of creadas) mesas.set(numero, id);
   }
 
   const equipo: PersonaCreada[] = [];
   for (const { nombre, rol } of datos.equipo) {
     equipo.push({ nombre, rol, ...(await darDeAlta(tx, organizacionId, sucursalId, nombre, rol)) });
   }
-  return { organizacionId, sucursalId, equipo };
+  const carta =
+    datos.carta === undefined
+      ? { platillos: new Map<string, string>(), opciones: new Map() }
+      : await crearCarta(tx, organizacionId, datos.carta);
+  return { organizacionId, sucursalId, equipo, mesas, carta };
 }
 
 async function darDeAlta(

@@ -2,7 +2,7 @@ import { esErrorDominio, type Ambito, type Resultado } from '@morphiqpos/contrac
 import type { ZodType } from 'zod';
 
 import { auditar } from './auditoria.ts';
-import type { ContextoComando, DefinicionComando } from './definicion.ts';
+import type { Autoriza, ContextoComando, DefinicionComando } from './definicion.ts';
 import { fallo, validar } from './errores.ts';
 import { PasoInexistente, Rechazo, Reintento, SinRastro, type Rastro } from './fallos.ts';
 import { claseDelFallo, codigoDe, correlationIdDe, registrar } from './observabilidad.ts';
@@ -30,6 +30,8 @@ export interface PeticionComando {
   readonly entrada: unknown;
   /** De la sesión, nunca del cuerpo de la petición. */
   readonly ambito: Ambito;
+  /** Quien puso su PIN para autorizarla, ya comprobado. */
+  readonly autoriza?: Autoriza | null;
   readonly idempotencyKey?: string;
   readonly correlationId?: string;
   /** Sólo en pruebas: corta la acción en ese paso. */
@@ -69,7 +71,7 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
     peticion: PeticionComando,
   ): Promise<Resultado<S>> {
     const correlationId = correlationIdDe(peticion.correlationId);
-    const { ambito } = peticion;
+    const { ambito, autoriza = null } = peticion;
     const instante = ahora();
     const { nombre, escribe } = definicion;
 
@@ -111,7 +113,12 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
           ambito,
           correlationId,
           entidadId: rastro.entidadId,
-          payload: { resultado: 'ok', entrada: validada.datos, ...rastro.payload },
+          payload: {
+            resultado: 'ok',
+            entrada: validada.datos,
+            ...rastro.payload,
+            ...(autoriza === null ? {} : { autoriza: { empleoId: autoriza.empleoId, rol: autoriza.rol } }),
+          },
         });
       }
       if (clave !== null) {
@@ -181,6 +188,7 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
       const { interrumpirEn } = peticion;
       const ctx: ContextoComando<TX> = {
         ambito,
+        autoriza,
         correlationId,
         ahora: instante,
         tx,
@@ -236,7 +244,7 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
         return { ok: false, error: error.error, correlationId };
       }
       if (esErrorDominio(error)) {
-        const datos = { regla: error.codigo };
+        const datos = { ...error.detalles, regla: error.codigo };
         const regla = { codigo: 'REGLA_DE_NEGOCIO', mensaje: error.message, datos } as const;
         return { ok: false, error: regla, correlationId };
       }

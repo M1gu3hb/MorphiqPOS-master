@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Ambito, Rol } from '@morphiqpos/contracts';
 import { conTransaccion } from '@morphiqpos/data';
 
-import { crearNegocio, type NegocioCreado } from '../demostracion/negocio.ts';
+import { crearNegocio, type NegocioCreado, type NegocioNuevo } from '../demostracion/negocio.ts';
 
 /** Un restaurante nuevo para cada prueba con base: así no se estorban ni hay que limpiar. */
 export interface NegocioDePrueba extends NegocioCreado {
@@ -12,7 +12,9 @@ export interface NegocioDePrueba extends NegocioCreado {
   ambito(rol: Rol, cambios?: Partial<Ambito>): Ambito;
 }
 
-export async function negocioDePrueba(): Promise<NegocioDePrueba> {
+export async function negocioDePrueba(
+  cambios: Partial<NegocioNuevo> = {},
+): Promise<NegocioDePrueba> {
   const slug = `prueba-${randomUUID()}`;
   const mesa = (numero: number, x: number) =>
     ({ numero, capacidad: 4, forma: 'redonda', tamano: 'mediana', x, y: 20 }) as const;
@@ -33,12 +35,13 @@ export async function negocioDePrueba(): Promise<NegocioDePrueba> {
         { nombre: 'Mesera', rol: 'mesero' },
         { nombre: 'Cocinero', rol: 'cocina' },
       ],
+      ...cambios,
     }),
   );
   return {
     ...creado,
     slug,
-    ambito: (rol, cambios = {}) => {
+    ambito: (rol, otros = {}) => {
       const persona = creado.equipo.find((una) => una.rol === rol);
       if (persona === undefined) throw new Error(`No hay ${rol} en el negocio de prueba.`);
       return {
@@ -48,7 +51,7 @@ export async function negocioDePrueba(): Promise<NegocioDePrueba> {
         identidadId: persona.identidadId,
         empleoId: persona.empleoId,
         rol,
-        ...cambios,
+        ...otros,
       };
     },
   };

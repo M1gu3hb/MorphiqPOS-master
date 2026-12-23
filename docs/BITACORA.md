@@ -2,6 +2,24 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 22 de diciembre de 2026 · Servidor: orden, cocina, cobro, caja, corte, cajas y mapa
+
+El restaurante completo por el lado del servidor. **Está apagado:** el sitio publicado no tiene la base conectada y las migraciones 500 a 504 no se han aplicado en la nube.
+
+| Pieza | Qué se trajo y qué cambió |
+|---|---|
+| Venta y cuenta | Revisado pieza por pieza. El descuento en % nunca pasa del tope de quien lo puso. Unir mesas conserva la cuenta con consumo y su descuento |
+| Cobro y cancelación | Una parte de $0 ya no atora la cuenta. Cancelar un cobro con la propina ya entregada avisa. Una cuenta cobrada sin pagos no se cancela en silencio |
+| Propinas | Lo entregado se anota aparte y no se puede cambiar ni borrar. Dos cajas a la vez no entregan la misma propina |
+| Caja y corte | El PIN de gerencia se pide en la caja de otro aparato. Después del último corte no se puede pedir hasta abrir una caja. Un corte corregido guarda cómo estaba |
+| Retiros | Piden PIN desde la cantidad, no arriba de ella; con 0, siempre, y también si la cantidad está dañada |
+| Cajas y mapa (P05, P06) | Hasta cuatro cajas por sucursal. El mapa se guarda en un solo paso; si otra persona lo cambió, no se encima |
+
+- Revisado dos veces por alguien que no lo escribió, con varias cajas trabajando a la vez: siete fallas, corregidas y vueltas a probar. En la segunda vuelta, sólo menores.
+- Pruebas: 814 sin base, 267 con Postgres desde cero, 94 de la pantalla. Las migraciones se deshacen y se reaplican sin perder nada.
+- **Falta:** aplicarlas en la nube, probar la función publicada y un aparato de verdad. Si muchos cambios chocan a la vez en las mismas mesas, puede contestar «Algo falló» en vez de «alguien más la movió»; no guarda nada a medias.
+- **Antes de encenderlo:** la propina se entrega en un solo sistema, el viejo o éste, porque el viejo no ve lo que entrega el nuevo. Y se cuenta la propina vieja sin liquidar, que el primer día saldría toda como pendiente.
+
 ## 22 de diciembre de 2026 · La primera entrada tarda menos
 
 - **Qué pasaba:** la primera vez que un navegador abría el punto de venta, se quedaba quieto unos segundos después del PIN. Es lo que Windows tarda en preparar el vidrio. Las siguientes veces entra al instante.

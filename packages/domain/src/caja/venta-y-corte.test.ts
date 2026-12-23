@@ -82,7 +82,7 @@ describe('la venta y el corte, juntos', () => {
     ]);
     const cobrado = [...cobros, ...otra.cobros];
     const devoluciones = cancelarCobro(
-      { pagos: cobros, yaCancelada: false, motivo: 'Cobro duplicado' },
+      { pagos: cobros, cobradoCentavos: totalCentavos, yaCancelada: false, motivo: 'Cobro duplicado' },
       corte({ cobros: cobrado }).esperadoCentavos,
     );
     const c = corte({ cobros: cobrado, devoluciones });
@@ -93,26 +93,45 @@ describe('la venta y el corte, juntos', () => {
   });
 
   it('cancelar dos veces no saca el dinero dos veces', () => {
-    const { cobros } = mixta();
-    expect(cancelarCobro({ pagos: cobros, yaCancelada: true, motivo: 'Cobro duplicado' }, 0n)).toEqual([]);
+    const { totalCentavos: cobradoCentavos } = mixta();
+    const otraVez = { pagos: [], cobradoCentavos, yaCancelada: true, motivo: 'Cobro duplicado' };
+    expect(cancelarCobro(otraVez, 0n)).toEqual([]);
   });
 
-  it('cancelar pide motivo, un pago que devolver y los billetes en el cajón', () => {
+  it('cancelar pide motivo y los billetes en el cajón; en ceros no devuelve nada', () => {
     const { cobros, billetes } = mixta();
     const cancelar = (motivo: string, pagos: readonly PagoEnCaja[], enCajon: bigint) => () =>
-      cancelarCobro({ pagos, yaCancelada: false, motivo }, enCajon);
+      cancelarCobro(
+        {
+          pagos,
+          cobradoCentavos: pagos.reduce((suma, pago) => suma + pago.montoCentavos, 0n),
+          yaCancelada: false,
+          motivo,
+        },
+        enCajon,
+      );
     expect(cancelar('  ', cobros, FONDO)).toThrow(falla('MOTIVO_OBLIGATORIO'));
-    expect(cancelar('Cobro duplicado', [], FONDO)).toThrow(falla('TRANSICION_INVALIDA'));
+    expect(cancelar('Cobro duplicado', [], 0n)()).toEqual([]);
     expect(cancelar('Cobro duplicado', cobros, billetes - 1n)).toThrow(falla('EFECTIVO_INSUFICIENTE'));
     expect(cancelar('Cobro duplicado', cobros, billetes)()).toHaveLength(2);
     // La de tarjeta no necesita billetes: se devuelve en la terminal.
     expect(cancelar('Cobro duplicado', cobros.slice(1), 0n)()).toHaveLength(1);
   });
 
+  it('una que dice cobrada y no tiene pagos no se cancela: nadie sabe qué devolver', () => {
+    const cancelar = (cobradoCentavos: bigint) => () =>
+      cancelarCobro({ pagos: [], cobradoCentavos, yaCancelada: false, motivo: 'Cobro duplicado' }, FONDO);
+    expect(cancelar(1n)).toThrow(falla('TRANSICION_INVALIDA'));
+    expect(cancelar(0n)()).toEqual([]);
+  });
+
   it('una venta de ayer que se cancela hoy no cambia el corte de ayer: se resta en la caja de hoy', () => {
-    const { cobros, billetes } = mixta();
+    const { cobros, billetes, totalCentavos: cobradoCentavos } = mixta();
     const ayer = corte({ cobros });
-    const devoluciones = cancelarCobro({ pagos: cobros, yaCancelada: false, motivo: 'Reclamo' }, FONDO);
+    const devoluciones = cancelarCobro(
+      { pagos: cobros, cobradoCentavos, yaCancelada: false, motivo: 'Reclamo' },
+      FONDO,
+    );
     const hoy = corte({ devoluciones });
     expect(corte({ cobros })).toEqual(ayer);
     expect(hoy.esperadoCentavos).toBe(FONDO - billetes);
@@ -180,7 +199,10 @@ describe('turnos al azar', () => {
         cobros.push(...cuenta.cobros);
         cajon += cuenta.billetes;
         if (n(5) === 0) {
-          const devuelto = cancelarCobro({ pagos: cuenta.cobros, yaCancelada: false, motivo: 'Al azar' }, cajon);
+          const devuelto = cancelarCobro(
+            { pagos: cuenta.cobros, cobradoCentavos: total, yaCancelada: false, motivo: 'Al azar' },
+            cajon,
+          );
           devoluciones.push(...devuelto);
           cajon -= enBilletes(devuelto);
         } else {

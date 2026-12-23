@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { fallo, validar } from '../errores.ts';
-import { direccionDe } from '../http/cabeceras.ts';
+import { direccionDe, esAutomatica } from '../http/cabeceras.ts';
 import {
   borrarCookie,
   COOKIE_APARATO,
@@ -12,6 +12,7 @@ import {
 import type { Ruta } from '../http/puerta.ts';
 import { sinSesion } from '../http/ruta.ts';
 import { cerrarSesion, resolverSesion } from '../sesion/resolver.ts';
+import { elegirSucursal } from './elegir-sucursal.ts';
 import { entrarConPin } from './entrar.ts';
 
 /** Entrar, salir y saber quién está. No son acciones del envoltorio: todavía no hay sesión que revisar. */
@@ -76,10 +77,35 @@ export const rutaSalir: Ruta = async ({ cabeceras, entorno, correlationId }) => 
 
 export const rutaSesion: Ruta = async ({ cabeceras, entorno, correlationId }) => {
   const token = leerCookie(cabeceras.get('cookie'), COOKIE_SESION);
-  const sesion = await resolverSesion(token, entorno.secretoSesion);
+  const sesion = await resolverSesion(
+    token,
+    entorno.secretoSesion,
+    new Date(),
+    !esAutomatica(cabeceras),
+  );
   return {
     resultado: sesion.ok
       ? { ok: true, datos: sesion.pantalla, correlationId, reintento: false }
       : { ok: false, error: sinSesion(sesion.motivo), correlationId },
+  };
+};
+
+/**
+ * A qué sucursal pertenece este aparato, cuando es nuevo y el negocio tiene varias. Se elige una vez: con
+ * su cookie, el aparato ya se reconoce después, entre quien entre.
+ */
+export const rutaElegirSucursal: Ruta = async ({ entrada, cabeceras, entorno, correlationId }) => {
+  const validada = validar(z.object({ sucursal: z.uuid() }), entrada);
+  if (!validada.ok) return { resultado: { ok: false, error: validada.error, correlationId } };
+  const token = leerCookie(cabeceras.get('cookie'), COOKIE_SESION);
+  const eligio = await elegirSucursal(token, validada.datos.sucursal, correlationId, entorno);
+  if (!eligio.ok) return { resultado: { ...eligio, correlationId } };
+  const segura = entorno.cookiesSeguras;
+  return {
+    resultado: { ok: true, datos: eligio.pantalla, correlationId, reintento: false },
+    cookies: [
+      escribirCookie(COOKIE_SESION, eligio.sesion, { maxEdadSegundos: null, segura }),
+      escribirCookie(COOKIE_APARATO, eligio.aparato, { maxEdadSegundos: ANIO_SEGUNDOS, segura }),
+    ],
   };
 };

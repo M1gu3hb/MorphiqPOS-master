@@ -13,6 +13,15 @@ describe('lo que se guarda no lleva secretos', () => {
     });
   });
 
+  it('la propina no es un PIN: el corte la necesita leer', () => {
+    expect(sanear({ propinaCentavos: 500, propina: 5n, pinDeGerencia: '1', pin_hash: 'x' })).toEqual({
+      propinaCentavos: 500,
+      propina: '5',
+      pinDeGerencia: '[redactado]',
+      pin_hash: '[redactado]',
+    });
+  });
+
   it('tapa la firma del supervisor y conserva su número de un solo uso', () => {
     expect(sanear({ autorizacion: 'cuerpo.firma' })).toEqual({ autorizacion: '[redactado]' });
     expect(sanear({ autorizacion: 'abc123' })).toEqual({ autorizacion: 'abc123' });

@@ -54,7 +54,7 @@ export function politicaDeSesion(rol: Rol): PoliticaDeSesion {
   return POLITICAS[rol];
 }
 
-/** Las pantallas preguntan cada pocos segundos: sólo se escribe si el vencimiento corre más que esto. */
+/** Un toque sigue a otro: sólo se escribe si el vencimiento corre más que esto. */
 const MARGEN_SEGUNDOS = 60;
 
 /** El vencimiento nuevo de una sesión que se acaba de usar, o `null` si no hay nada que escribir. */

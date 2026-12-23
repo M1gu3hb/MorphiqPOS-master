@@ -3,9 +3,9 @@ import { cerrarDb, obtenerDb } from '@morphiqpos/data';
 import { sql } from 'kysely';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
-import type { Entorno } from '../entorno.ts';
 import { COOKIE_APARATO, COOKIE_SESION } from '../http/cookies.ts';
 import { crearPuerta, type RespuestaHttp } from '../http/puerta.ts';
+import { entornoDe, navegadorEn } from '../pruebas/navegador.ts';
 import { negocioDePrueba, type NegocioDePrueba } from '../pruebas/negocio.ts';
 import { RUTAS } from '../rutas.ts';
 import { asignarPin } from './asignar-pin.ts';
@@ -19,14 +19,6 @@ let negocio: NegocioDePrueba;
 let puerta: ReturnType<typeof crearPuerta>;
 /** Cada prueba usa una dirección propia: comparten la base. */
 let direccion: string;
-
-const entornoDe = (slug: string): Entorno => ({
-  secretoSesion: 's'.repeat(32),
-  pimienta: 'p'.repeat(32),
-  organizacion: slug,
-  origenes: ['http://localhost'],
-  cookiesSeguras: false,
-});
 
 const darPin = (rol: Rol, pin: string, en = negocio) =>
   asignarPin(
@@ -42,37 +34,7 @@ beforeEach(async () => {
 });
 afterAll(cerrarDb);
 
-/** Un navegador: guarda las cookies que le mandan. */
-function navegador(desde = direccion) {
-  const frasco = new Map<string, string>();
-  return {
-    frasco,
-    async pedir(accion: string, entrada: unknown = {}): Promise<RespuestaHttp> {
-      const cabeceras: Record<string, string> = {
-        'content-type': 'application/json',
-        'content-length': '20',
-        'x-morphiqpos-request': '1',
-        'x-forwarded-for': desde,
-        cookie: [...frasco].map(([nombre, valor]) => `${nombre}=${valor}`).join('; '),
-      };
-      const respuesta = await puerta(accion, {
-        metodo: 'POST',
-        cabeceras: { get: (nombre) => cabeceras[nombre] ?? null },
-        leerCuerpo: async () => entrada,
-      });
-      for (const cookie of respuesta.cabeceras['set-cookie'] ?? []) {
-        const [par = '', ...banderas] = cookie.split('; ');
-        const [nombre = '', valor = ''] = par.split('=');
-        if (banderas.includes('Max-Age=0')) frasco.delete(nombre);
-        else frasco.set(nombre, valor);
-      }
-      return respuesta;
-    },
-    entrar(pin: string) {
-      return this.pedir('entrar', { pin });
-    },
-  };
-}
+const navegador = (desde = direccion) => navegadorEn(puerta, desde);
 
 const rastros = (accion: string) =>
   obtenerDb()
@@ -103,6 +65,31 @@ describe('entrar', () => {
         },
       },
     });
+  });
+
+  it('lo que la pantalla pregunta sola no alarga la sesión de gerencia; lo que se toca, sí', async () => {
+    const oficina = navegador();
+    await oficina.entrar(PINES.dueno);
+    const vence = () =>
+      obtenerDb()
+        .selectFrom('sesiones')
+        .select('expira_en')
+        .where('empleo_id', '=', negocio.ambito('dueno').empleoId)
+        .where('revocada_en', 'is', null)
+        .executeTakeFirstOrThrow();
+    const enDiez = new Date(Date.now() + 10 * 60_000);
+    await obtenerDb()
+      .updateTable('sesiones')
+      .set({ expira_en: enDiez })
+      .where('empleo_id', '=', negocio.ambito('dueno').empleoId)
+      .execute();
+    for (const accion of ['mesas', 'cocina', 'caja', 'sesion']) {
+      const sola = await oficina.pedir(accion, {}, undefined, { 'x-morphiqpos-automatica': '1' });
+      expect(sola).toMatchObject({ estado: 200 });
+      expect((await vence()).expira_en).toEqual(enDiez);
+    }
+    await oficina.pedir('mesas');
+    expect((await vence()).expira_en.getTime()).toBeGreaterThan(Date.now() + 25 * 60_000);
   });
 
   it('la respuesta no trae el PIN, ni ids, ni el token', async () => {

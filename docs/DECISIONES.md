@@ -20,3 +20,6 @@ Una por renglón: qué, por qué y cómo se deshace.
 | 13 | 22-12-2026 | El ticket lleva dirección, teléfono y RFC desde que el negocio pone su primer dato; antes sale como siempre | La imagen aprobada de P02 los trae, y los de muestra no deben salir impresos solos | Quitarlos en «Ticket y folios» |
 | 14 | 22-12-2026 | Abren caja la dueña y la caja; a los demás les pide gerencia. Traer la caja de otro siempre pide gerencia, y devolverla también | Es dinero ajeno, y así queda quién lo autorizó | Los puestos están en la acción `abrir-caja` y en `abrir-caja.tsx` |
 | 15 | 22-12-2026 | El servidor se enciende al construir (`MOTOR=1`) y no desde la pantalla | Mientras se conecta por partes, lo publicado no debe mezclar datos de verdad con los de muestra | Construir con la variable encendida |
+| 16 | 22-12-2026 | Después del último corte del día no se puede pedir hasta abrir una caja | Una venta sin caja abierta no entraría en ningún corte | El candado está en `packages/app/src/orden/` |
+| 17 | 22-12-2026 | Al cancelar un cobro se devuelve también su propina, y no se redondea a 50 centavos | El cliente recupera lo que pagó, exacto | `packages/domain/src/caja/cancelar-cobro.ts` |
+| 18 | 22-12-2026 | Cuatro cajas por sucursal como máximo | Es lo que aguanta la base que se comparte con el sistema viejo | Una migración que cambie los tres topes |

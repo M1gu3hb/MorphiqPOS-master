@@ -213,6 +213,23 @@ describe('lo que se contesta y lo que se anota', () => {
     });
   });
 
+  it('con los datos que da la regla, sin que puedan cambiar su código', async () => {
+    const datos = { cuentaId: ORDEN, regla: 'OTRA' };
+    cuerpo = async () => Promise.reject(new ErrorDominio('MESA_YA_ABIERTA', 'Ocupada.', datos));
+    expect(await correr()).toMatchObject({
+      error: { datos: { cuentaId: ORDEN, regla: 'MESA_YA_ABIERTA' } },
+    });
+  });
+
+  it('si alguien la autorizó, el rastro dice quién', async () => {
+    const autoriza = { identidadId: ORDEN, empleoId: ORDEN, rol: 'gerente' } as const;
+    await correr({ autoriza });
+    expect(base.auditoria[0]?.payload).toMatchObject({
+      autoriza: { empleoId: ORDEN, rol: 'gerente' },
+    });
+    expect(base.auditoria[0]?.payload['autoriza']).not.toHaveProperty('identidadId');
+  });
+
   it('un fallo inesperado no enseña el mensaje de la base, ni a la pantalla ni en los registros', async () => {
     const consola = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     cuerpo = async () => Promise.reject(conCodigo('23503'));

@@ -8,7 +8,8 @@ import { cerrarSesion, resolverSesion } from './resolver.ts';
 import { firmarSesion, nuevoIdDeSesion } from './token.ts';
 
 const SECRETO = 's'.repeat(32);
-const AHORA = new Date('2026-06-10T18:00:00Z');
+/** En el futuro: otras pruebas, al entrar, borran de la base las sesiones que ya vencieron. */
+const AHORA = new Date('2036-06-10T18:00:00Z');
 const en = (minutos: number) => new Date(AHORA.getTime() + minutos * 60_000);
 
 let negocio: NegocioDePrueba;
@@ -58,6 +59,16 @@ describe('la sesión', () => {
     expect(await ver(token, 90)).toEqual({ ok: false, motivo: 'expirada' });
   });
 
+  it('lo que la pantalla pregunta sola no la alarga: a la media hora sin tocarla, vence', async () => {
+    const token = await abrir('dueno');
+    for (const minuto of [5, 10, 20, 29]) {
+      expect(await resolverSesion(token, SECRETO, en(minuto), false)).toMatchObject({ ok: true });
+    }
+    expect(await resolverSesion(token, SECRETO, en(30), false)).toEqual({ ok: false, motivo: 'expirada' });
+    // Y ya vencida, tocarla tampoco la revive.
+    expect(await ver(token, 30)).toEqual({ ok: false, motivo: 'expirada' });
+  });
+
   it('la del cajero no se renueva: su jornada son 12 horas desde el PIN', async () => {
     const token = await abrir('cajero');
     expect(await ver(token, 11 * 60)).toMatchObject({ ok: true });
@@ -83,7 +94,7 @@ describe('la sesión', () => {
     const token = await abrir('mesero');
     await obtenerDb()
       .updateTable('empleos')
-      .set({ vigente_desde: '2026-01-01', vigente_hasta: '2026-06-10' })
+      .set({ vigente_desde: '2036-01-01', vigente_hasta: '2036-06-10' })
       .where('id', '=', negocio.ambito('mesero').empleoId)
       .execute();
     // 19:00 del día 10 en México: en el servidor ya es el 11.

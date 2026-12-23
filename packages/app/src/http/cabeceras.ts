@@ -32,6 +32,16 @@ export function vieneDeLaApp(cabeceras: Cabeceras, origenes: readonly string[]):
   return origen === null || origenes.includes(origen);
 }
 
+/**
+ * ¿La mandó la pantalla sola, para ponerse al día, sin que nadie la tocara? Entonces no cuenta como uso y
+ * no renueva la sesión: si no, la de gerencia no vencería nunca con las mesas a la vista.
+ *
+ * Mentir aquí no sirve de nada: la marca sólo puede hacer que la sesión no se alargue.
+ */
+export function esAutomatica(cabeceras: Cabeceras): boolean {
+  return cabeceras.get('x-morphiqpos-automatica') !== null;
+}
+
 const MAXIMO_BYTES = 256 * 1024;
 
 /** Sin tamaño declarado no se puede saber si cabe antes de leerlo: tampoco pasa. */

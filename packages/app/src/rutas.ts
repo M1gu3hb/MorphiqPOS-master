@@ -1,12 +1,105 @@
+import { abrirCaja } from './caja/abrir.ts';
+import {
+  agregarCaja,
+  cambiarCaja,
+  fijarFondo,
+  ordenarCajas,
+  quitarCaja,
+  verCajasDelNegocio,
+} from './caja/cajas-del-negocio.ts';
+import { cerrarCaja, reabrirCaja } from './caja/cerrar.ts';
+import { deshacerMovimiento, moverCaja } from './caja/mover.ts';
+import { devolverCaja, traerCaja } from './caja/traer.ts';
+import { verCaja } from './caja/ver.ts';
+import { moverPlatillos, regresarPlatillos } from './cocina/mover.ts';
+import { verCocina } from './cocina/ver.ts';
 import type { Ruta } from './http/puerta.ts';
 import { rutaDeComando } from './http/ruta.ts';
-import { rutaEntrar, rutaSalir, rutaSesion } from './identidad/rutas.ts';
+import { verSucursales } from './identidad/elegir-sucursal.ts';
+import { rutaElegirSucursal, rutaEntrar, rutaSalir, rutaSesion } from './identidad/rutas.ts';
+import { guardarMapa } from './mapa/guardar.ts';
+import { verMapa } from './mapa/ver.ts';
+import { abrirMesa } from './mesas/abrir.ts';
+import { verEquipo } from './mesas/equipo.ts';
+import { cambiarDeMesa, pasarMesa } from './mesas/mover.ts';
+import {
+  cancelarReserva,
+  moverReserva,
+  regresarAServicio,
+  reservarMesa,
+  sacarDeServicio,
+} from './mesas/reservas.ts';
+import { liberarMesa, mesaPorLimpiar } from './mesas/soltar.ts';
+import { separarMesas, unirMesas } from './mesas/unir.ts';
+import { cancelarRenglon } from './orden/cancelar.ts';
+import { enviarACocina } from './orden/enviar.ts';
+import { guardarRenglones } from './orden/guardar.ts';
+import { verCarta } from './orden/ver-carta.ts';
 import { verSalon } from './salon/ver-salon.ts';
+import { cancelarCobro } from './venta/cancelar-cobro.ts';
+import { cobrar } from './venta/cobrar.ts';
+import { ponerCortesia } from './venta/cortesia.ts';
+import { descontar } from './venta/descuento.ts';
+import { dividirCuenta } from './venta/dividir.ts';
+import { llevarCuenta, pedirCuenta } from './venta/pedir-cuenta.ts';
+import { verCuenta } from './venta/ver-cuenta.ts';
 
 /** Todo lo que se le puede pedir al motor por HTTP. Lo que no está aquí contesta 404. */
 export const RUTAS: Readonly<Record<string, Ruta>> = {
   entrar: rutaEntrar,
   salir: rutaSalir,
   sesion: rutaSesion,
+  sucursales: rutaDeComando(verSucursales),
+  'elegir-sucursal': rutaElegirSucursal,
+
   mesas: rutaDeComando(verSalon),
+  mapa: rutaDeComando(verMapa),
+  'guardar-mapa': rutaDeComando(guardarMapa),
+  equipo: rutaDeComando(verEquipo),
+  'abrir-mesa': rutaDeComando(abrirMesa),
+  'liberar-mesa': rutaDeComando(liberarMesa),
+  'mesa-por-limpiar': rutaDeComando(mesaPorLimpiar),
+  'unir-mesas': rutaDeComando(unirMesas),
+  'separar-mesas': rutaDeComando(separarMesas),
+  'cambiar-mesa': rutaDeComando(cambiarDeMesa),
+  'pasar-mesa': rutaDeComando(pasarMesa),
+  'reservar-mesa': rutaDeComando(reservarMesa),
+  'mover-reserva': rutaDeComando(moverReserva),
+  'cancelar-reserva': rutaDeComando(cancelarReserva),
+  'mesa-fuera': rutaDeComando(sacarDeServicio),
+  'mesa-en-servicio': rutaDeComando(regresarAServicio),
+
+  carta: rutaDeComando(verCarta),
+  cuenta: rutaDeComando(verCuenta),
+  'guardar-renglones': rutaDeComando(guardarRenglones),
+  'enviar-cocina': rutaDeComando(enviarACocina),
+  'cancelar-renglon': rutaDeComando(cancelarRenglon),
+  'pedir-cuenta': rutaDeComando(pedirCuenta),
+  'llevar-cuenta': rutaDeComando(llevarCuenta),
+
+  descuento: rutaDeComando(descontar),
+  cortesia: rutaDeComando(ponerCortesia),
+  'dividir-cuenta': rutaDeComando(dividirCuenta),
+  cobrar: rutaDeComando(cobrar),
+  'cancelar-cobro': rutaDeComando(cancelarCobro),
+
+  caja: rutaDeComando(verCaja),
+  'abrir-caja': rutaDeComando(abrirCaja),
+  'traer-caja': rutaDeComando(traerCaja),
+  'devolver-caja': rutaDeComando(devolverCaja),
+  'mover-caja': rutaDeComando(moverCaja),
+  'deshacer-movimiento': rutaDeComando(deshacerMovimiento),
+  'cerrar-caja': rutaDeComando(cerrarCaja),
+  'reabrir-caja': rutaDeComando(reabrirCaja),
+
+  cajas: rutaDeComando(verCajasDelNegocio),
+  'agregar-caja': rutaDeComando(agregarCaja),
+  'cambiar-caja': rutaDeComando(cambiarCaja),
+  'ordenar-cajas': rutaDeComando(ordenarCajas),
+  'quitar-caja': rutaDeComando(quitarCaja),
+  'fijar-fondo': rutaDeComando(fijarFondo),
+
+  cocina: rutaDeComando(verCocina),
+  'mover-platillos': rutaDeComando(moverPlatillos),
+  'regresar-platillos': rutaDeComando(regresarPlatillos),
 };

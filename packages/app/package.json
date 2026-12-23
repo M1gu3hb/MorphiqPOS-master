@@ -10,6 +10,7 @@
   "dependencies": {
     "@morphiqpos/contracts": "0.0.0",
     "@morphiqpos/data": "0.0.0",
+    "@morphiqpos/domain": "0.0.0",
     "@node-rs/argon2": "2.2.0",
     "kysely": "0.29.5",
     "zod": "4.6.7"

@@ -1,0 +1,144 @@
+import { CODIGOS_ERROR, ErrorDominio, type CajaEnPantalla } from '@morphiqpos/contracts';
+import { repoCajas, repoPropinas } from '@morphiqpos/data';
+import {
+  deshacerMovimiento as contrario,
+  exigirCajaAbierta,
+  permisoParaMover,
+  prepararEntregaDePropina,
+  prepararMovimiento,
+  type MovimientoDeCaja,
+} from '@morphiqpos/domain/caja';
+import { z } from 'zod';
+
+import { leerAjustes, type Ajustes } from '../ajustes.ts';
+import { definirComando } from '../definicion.ts';
+import { TOPE_CENTAVOS, id } from '../entradas.ts';
+import { exigirPermiso } from '../identidad/gerencia.ts';
+import type { Contexto } from '../mesas/apartar.ts';
+import { sucursalDe } from '../mesas/donde.ts';
+import { DE_LA_CAJA } from '../mesas/roles.ts';
+import { cajaEnPantalla, comoMovimiento, corteDe } from './corte.ts';
+import { apartarCaja, comoCajaDelTurno, exigirCaja } from './elegir.ts';
+
+/** La caja abierta donde se va a mover dinero, de uno en uno: nadie más saca mientras se hace la cuenta. */
+async function cajaPorMover(ctx: Contexto, ajustes: Ajustes, cajaId: string | undefined) {
+  const caja = await apartarCaja(ctx, ajustes, sucursalDe(ctx.ambito), cajaId, 'mover');
+  exigirCajaAbierta(caja && comoCajaDelTurno(caja));
+  return exigirCaja(caja);
+}
+
+async function anotar(
+  ctx: Contexto,
+  caja: repoCajas.CajaGuardada,
+  ajustes: Ajustes,
+  movimiento: MovimientoDeCaja,
+  deshaceId: string | null,
+): Promise<CajaEnPantalla> {
+  const { tx, ambito, autoriza, ahora } = ctx;
+  const movimientoId = await repoCajas.anotarMovimiento(tx, {
+    ...movimiento,
+    organizacionId: ambito.organizacionId,
+    cajaId: caja.id,
+    empleadoId: ambito.empleoId,
+    autorizaId: autoriza?.empleoId ?? null,
+    deshaceId,
+    ahora,
+  });
+  if (deshaceId !== null) {
+    await repoPropinas.volverADeber(tx, ambito.organizacionId, deshaceId);
+  } else if (movimiento.tipo === 'propina_entregada') {
+    await repoPropinas.apuntarEntrega(
+      tx,
+      { organizacionId: ambito.organizacionId, sucursalId: caja.sucursalId },
+      { movimientoId, montoCentavos: -movimiento.montoCentavos, ahora },
+    );
+  }
+  ctx.auditar({
+    entidadId: caja.id,
+    payload: {
+      movimientoId,
+      tipo: movimiento.tipo,
+      montoCentavos: String(movimiento.montoCentavos),
+      motivo: movimiento.motivo,
+      deshaceId,
+    },
+  });
+  return cajaEnPantalla(ctx, caja, ajustes);
+}
+
+/** Efectivo que entra o sale sin ser una venta. */
+export const moverCaja = definirComando({
+  nombre: 'caja.mover',
+  entidad: 'sesion_caja',
+  escribe: true,
+  roles: DE_LA_CAJA,
+  pideGerencia: true,
+  sucursal: { cajaId: 'sesiones_caja' },
+  entrada: z.object({
+    cajaId: id.optional(),
+    tipo: z.enum(['retiro', 'gasto', 'propina_entregada', 'deposito', 'entrada_cambio', 'ajuste']),
+    /** El signo lo pone el tipo; sólo el ajuste puede ir en negativo. */
+    montoCentavos: z.number().int().min(-TOPE_CENTAVOS).max(TOPE_CENTAVOS),
+    /** La entrega de propina lleva el suyo. */
+    motivo: z.string().trim().max(200).default(''),
+  }),
+  ejecutar: async (ctx: Contexto, { cajaId, tipo, montoCentavos, motivo }) => {
+    const { tx, ambito, ahora } = ctx;
+    const { organizacionId, rol } = ambito;
+    const ajustes = await leerAjustes(tx, organizacionId, ahora);
+    exigirPermiso(ctx, permisoParaMover(rol, tipo, BigInt(montoCentavos), ajustes));
+    // Dos cajas no entregan la misma propina: la segunda espera y ve lo que quedó.
+    if (tipo === 'propina_entregada') {
+      await repoPropinas.apartarPropinas(tx, organizacionId, { sucursalId: sucursalDe(ambito) });
+    }
+    const caja = await cajaPorMover(ctx, ajustes, cajaId);
+    const { esperadoCentavos } = await corteDe(ctx, caja);
+    const movimiento =
+      tipo === 'propina_entregada'
+        ? prepararEntregaDePropina(
+            montoCentavos,
+            await repoPropinas.propinaDe(tx, organizacionId, caja.sucursalId),
+            esperadoCentavos,
+          )
+        : prepararMovimiento({ tipo, montoCentavos, motivo }, esperadoCentavos);
+    return anotar(ctx, caja, ajustes, movimiento, null);
+  },
+});
+
+/** Deshace un movimiento anotando el contrario, mientras su caja siga abierta. */
+export const deshacerMovimiento = definirComando({
+  nombre: 'caja.deshacer',
+  entidad: 'sesion_caja',
+  escribe: true,
+  roles: DE_LA_CAJA,
+  pideGerencia: true,
+  sucursal: { cajaId: 'sesiones_caja' },
+  entrada: z.object({ cajaId: id, movimientoId: id }),
+  ejecutar: async (ctx: Contexto, { cajaId, movimientoId }) => {
+    const { tx, ambito, ahora } = ctx;
+    const { organizacionId, rol } = ambito;
+    const ajustes = await leerAjustes(tx, organizacionId, ahora);
+    // Lo que se anota es un ajuste, y lo autoriza quien autoriza un ajuste.
+    exigirPermiso(ctx, permisoParaMover(rol, 'ajuste', 0n));
+    // Puede ser una propina que se entregó, y otra caja puede estar cancelando su cobro.
+    await repoPropinas.apartarPropinas(tx, organizacionId, { sucursalId: sucursalDe(ambito) });
+    const caja = await cajaPorMover(ctx, ajustes, cajaId);
+    const movimientos = await repoCajas.movimientosDe(tx, organizacionId, caja.id);
+    const suyo = movimientos.find((uno) => uno.id === movimientoId);
+    if (suyo === undefined) {
+      throw new ErrorDominio(
+        CODIGOS_ERROR.MOVIMIENTO_NO_PERMITIDO,
+        'Ese movimiento no es de esta caja.',
+      );
+    }
+    if (suyo.esPropinaDelViejo) {
+      throw new ErrorDominio(
+        CODIGOS_ERROR.MOVIMIENTO_NO_PERMITIDO,
+        'Esa propina se entregó en el sistema anterior: corrígela allá.',
+      );
+    }
+    const { esperadoCentavos } = await corteDe(ctx, caja);
+    const movimiento = contrario(comoMovimiento(suyo), suyo.deshecho, esperadoCentavos);
+    return anotar(ctx, caja, ajustes, movimiento, suyo.id);
+  },
+});

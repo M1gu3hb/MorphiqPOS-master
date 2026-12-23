@@ -17,6 +17,8 @@ export async function resolverSesion(
   token: string | undefined,
   secreto: string,
   ahora: Date = new Date(),
+  /** `false`: la pantalla preguntó sola. Se revisa igual, pero no cuenta como uso. */
+  cuentaComoUso = true,
 ): Promise<SesionResuelta> {
   const verificada = verificarSesion(token, secreto, ahora);
   if (!verificada.ok) return verificada;
@@ -40,12 +42,14 @@ export async function resolverSesion(
     return { ok: false, motivo: 'revocada' };
   }
 
-  const expiraEn = nuevaExpiracion({
-    rol: fila.rol,
-    ahora,
-    expiraEn: fila.expiraEn,
-    topeDelToken: new Date(exp * 1000),
-  });
+  const expiraEn = cuentaComoUso
+    ? nuevaExpiracion({
+        rol: fila.rol,
+        ahora,
+        expiraEn: fila.expiraEn,
+        topeDelToken: new Date(exp * 1000),
+      })
+    : null;
   if (expiraEn !== null) {
     await conTransaccion((tx) => repoSesion.renovarSesion(tx, sid, expiraEn, ahora));
   }
