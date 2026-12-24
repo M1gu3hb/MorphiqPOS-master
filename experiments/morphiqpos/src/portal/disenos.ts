@@ -10,7 +10,7 @@ import { cambiarDiseno, DISENO_DE_FABRICA, DISENOS, estiloDe, temaDe, varsDeEsti
 export const conDiseno = (g: Guardado, hay: (d: DisenoId) => boolean): Guardado => (hay(g.diseno) ? g : cambiarDiseno(g, DISENO_DE_FABRICA))
 
 /** El color de la marca de muestra, para quien pide «el del negocio» y no ha puesto el suyo. */
-const COLOR_DE_CASA: Hex = '#e8481f'
+export const COLOR_DE_CASA: Hex = '#e8481f'
 
 export function armado(guardado: Guardado, delTelefono: Tema, negocio: Hex = COLOR_DE_CASA) {
   const estilo = estiloDe(guardado)

@@ -23,7 +23,8 @@ const corrido = ({ renglones, de, a }: Arrastre) => renglones.reduce((s, r, i) =
 
 const TARDA = 200
 
-export function useOrden(lista: RefObject<HTMLUListElement | null>, cajas: readonly CajaViva[], alMover: (c: CajaViva, a: number) => void) {
+/** Sirve para cualquier lista de renglones con `data-caja`: también para las secciones del portal. */
+export function useOrdenDe<C extends { id: string }>(lista: RefObject<HTMLUListElement | null>, cajas: readonly C[], alMover: (c: C, a: number) => void) {
   const { version, movimiento } = usePrefs()
   const [arrastre, setArrastre] = useState<Arrastre | null>(null)
   const desde = useRef(0)
@@ -62,7 +63,7 @@ export function useOrden(lista: RefObject<HTMLUListElement | null>, cajas: reado
   }, [llevando])
 
   /** Lo que lleva el botón de los puntitos de cada caja. */
-  const asa = (c: CajaViva, i: number) => ({
+  const asa = (c: C, i: number) => ({
     onPointerDown(e: PointerEvent<HTMLButtonElement>) {
       if (e.button !== 0 || arrastre) return
       const renglones = cajas.map((x): Renglon => {
@@ -104,3 +105,4 @@ export function useOrden(lista: RefObject<HTMLUListElement | null>, cajas: reado
   }
   return { asa, lugar, ordenando: llevando }
 }
+export const useOrden = useOrdenDe<CajaViva>

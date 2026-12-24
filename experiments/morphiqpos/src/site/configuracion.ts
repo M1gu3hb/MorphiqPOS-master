@@ -32,7 +32,7 @@ export const SECCIONES: readonly Seccion[] = [
   { id: 'cobro', nombre: 'Ventas y cobro', icono: ReceiptDollarIcon, de: 'cobrar', pantalla: 'ventas-y-cobro', abrir: () => navegar('ventas-y-cobro') },
   { id: 'ticket', nombre: 'Ticket y folios', icono: Invoice03Icon, pantalla: 'ticket', abrir: () => navegar('ticket') },
   { id: 'cajas', nombre: 'Cajas', icono: CashierIcon, pantalla: 'cajas', abrir: () => navegar('cajas') },
-  { id: 'portal', nombre: 'Portal QR', icono: QrCodeIcon },
+  { id: 'portal', nombre: 'Portal QR', icono: QrCodeIcon, pantalla: 'portal-qr', abrir: () => navegar('portal-qr') },
   { id: 'personas', nombre: 'Personas y permisos', icono: IdentityCardIcon },
   { id: 'apariencia', nombre: 'Apariencia', icono: PaintBucketIcon, soloPortada: true, abrir: () => abrirPanel('apariencia') },
   { id: 'avisos', nombre: 'Avisos y sonido', icono: VolumeHighIcon, soloPortada: true, abrir: () => abrirPanel('sonido') },

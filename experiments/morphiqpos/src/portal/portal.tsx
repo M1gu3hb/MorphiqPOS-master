@@ -16,6 +16,7 @@ import { armado, conDiseno, reglasDeColor } from './disenos'
 import { seccionesDe, type Estilo } from './estilos'
 import { Fondo, funde } from './fondo'
 import { LaMesa } from './la-mesa'
+import { irASeccion, type Lleva } from './lleva'
 import { Muelle } from './muelle'
 import { Parado } from './parado'
 import { HojaPlatillo } from './platillo'
@@ -35,7 +36,7 @@ const porSecciones = (carta: readonly Platillo[], estilo: Estilo): readonly Secc
   seccionesDe(estilo, CATEGORIAS.map((c) => c.id).filter((c) => carta.some((p) => p.categoria === c))).map((id) => ({ id, nombre: CATEGORIAS.find((c) => c.id === id)!.nombre, platillos: carta.filter((p) => p.categoria === id) }))
 const soloVer = (f: Foto): Foto => ({ ...f, puede: { ...f.puede, pide: false, llamar: false, cuenta: false } })
 
-export function Portal({ puerta, tema, colorNegocio }: { puerta: Puerta; /** El del teléfono. */ tema: Tema; colorNegocio?: Hex }) {
+export function Portal({ puerta, tema, colorNegocio, lleva }: { puerta: Puerta; /** El del teléfono. */ tema: Tema; colorNegocio?: Hex; /** Sólo en «Portal QR»: enseña lo que se está cambiando. */ lleva?: Lleva }) {
   const real = useSyncExternalStore(puerta.alCambiar, puerta.foto, puerta.foto)
   const [viendo, setViendo] = useState(false)
   // «Ver la carta mientras»: sólo verla. Para pedir hay que leer otra vez el código.
@@ -68,7 +69,14 @@ export function Portal({ puerta, tema, colorNegocio }: { puerta: Puerta; /** El 
   const pantalla = mira ? vista : foto.parada ? 'parado' : foto.toca ? 'valorar' : vista
   const hoja = abierto && pantalla !== 'parado' && pantalla !== 'valorar' ? (foto.carta.find((p) => p.id === abierto) ?? null) : null
   const atras = () => (abierto ? setAbierto(null) : setVista('carta'))
-  useAtras(Number(vista !== 'carta') + Number(!!abierto), atras)
+  useAtras(lleva ? 0 : Number(vista !== 'carta') + Number(!!abierto), atras)
+  useEffect(() => {
+    if (!lleva) return
+    setAbierto(null)
+    setVista(lleva.vista)
+    const cuadro = requestAnimationFrame(() => irASeccion(raiz.current, secciones.findIndex((s) => s.id === lleva.seccion)))
+    return () => cancelAnimationFrame(cuadro)
+  }, [lleva?.vez])
   // Pagaron o apagaron el portal con algo abierto: al volver se empieza por la carta.
   useEffect(() => {
     if (pantalla !== 'parado' && pantalla !== 'valorar') return
@@ -77,7 +85,7 @@ export function Portal({ puerta, tema, colorNegocio }: { puerta: Puerta; /** El 
   }, [pantalla])
 
   const queda = mira ? SOLO_VER : loQuePasa(foto)
-  useGuia(foto.puede.pide && !foto.trayendo && pantalla === 'carta' && !queda, di)
+  useGuia(!lleva && foto.puede.pide && !foto.trayendo && pantalla === 'carta' && !queda, di)
   const dicho = paso ?? queda
 
   const abre = (p: Platillo) => {

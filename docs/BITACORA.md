@@ -2,6 +2,20 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 24 de diciembre de 2026 · P08, Portal QR, su configuración
+
+En **Configuración → Portal QR** se decide cómo se ve y qué deja hacer el portal del cliente. El teléfono del centro trae adentro el portal de verdad: lo que se cambia a la derecha se ve ahí en ese momento.
+
+- **Diseño:** los cuatro diseños, su color, su letra y su fondo. En «Lo demás» están las esquinas, el logo y la portada. Si un color no se alcanza a leer, la letra se aclara o se oscurece sola.
+- **Carta:** el saludo, el orden de las secciones, el color de cada una, cuáles salen y qué se enseña de cada platillo.
+- **Pedido:** si el cliente sólo ve la carta o también pide, quién manda el pedido a la cocina y si puede llamar a su mesero.
+- **Cuenta:** pedirla, propina y opinión. La propina se decide en **Ventas y cobro**; aquí sólo se lee cómo quedó.
+- **Apagar el portal** deja una sola frase: «Pide la carta a tu mesero». Lo elegido se conserva.
+- Todo se guarda solo y se deshace ahí mismo. Un portal que ya está abierto cambia sin recargarse.
+- La versión ligera lleva el teléfono plano, sin 3D.
+- Pruebas: 597 de pantalla, tipos en 0. El motor no se toca. Vista en computadora y teléfono (390, 360 y 320), de día, de noche y en ligera.
+- **Falta:** el botón «Códigos de las mesas», que llega con P28; un teléfono de verdad y otros navegadores; y el servidor: hoy lo elegido vive en este navegador.
+
 ## 24 de diciembre de 2026 · Pestañas claras
 
 De día, las pestañas que van sobre el fondo llevan un carril claro: Mesas, Día, Negocio, Cocina, Retiros y corte, y Ventas y cobro. Las que van dentro de una tarjeta y las de noche no cambian.

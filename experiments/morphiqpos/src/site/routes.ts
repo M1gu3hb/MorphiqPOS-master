@@ -1,10 +1,11 @@
-import { CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, ReceiptDollarIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon } from '@hugeicons/core-free-icons'
+import { CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, QrCodeIcon, ReceiptDollarIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon } from '@hugeicons/core-free-icons'
 import type { ComponentType } from 'react'
 
 import type { Rol } from '~/data/personal'
 import type { PaletaId } from '~/tokens'
 
 import { conectada, MOTOR } from './datos/encendido'
+import { conHoja } from './hoja-de-ruta'
 import { ventaGuardada } from './venta-guardada'
 
 // Las pantallas de MorphiqPOS. Cada una trae su paleta: al navegar, el gradiente se funde hacia la siguiente.
@@ -201,6 +202,17 @@ export const RUTAS = {
     grupo: 'admin',
     roles: ['duena'],
     carga: () => import('~/routes/estaciones'),
+  },
+  // Cómo se ve y qué deja hacer el portal del cliente. Se entra desde Configuración.
+  'portal-qr': {
+    titulo: 'Portal QR',
+    corto: 'Portal QR',
+    resumen: 'Lo que ve el cliente en su teléfono al leer el código de su mesa.',
+    paleta: 'electrico',
+    icono: QrCodeIcon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => conHoja('portal-qr', import('~/routes/portal-qr')),
   },
   componentes: {
     // («Piezas» se confundía con las «18 piezas» de la comanda, y «Componentes» no es palabra de restaurante.)

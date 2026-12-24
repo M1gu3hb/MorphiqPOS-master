@@ -6,6 +6,8 @@ import { useEffect, useRef, type KeyboardEvent, type RefObject } from 'react'
 export function useVentana(ref: RefObject<HTMLElement | null>, alCerrar: () => void) {
   useEffect(() => {
     const antes = document.activeElement
+    // En «Portal QR» quien configura está tocando otra cosa: el foco se queda con él.
+    if (antes && antes !== document.body && !ref.current?.closest('.p')?.contains(antes)) return
     ref.current?.focus({ preventScroll: true })
     return () => {
       if (antes instanceof HTMLElement && antes.isConnected) antes.focus({ preventScroll: true })

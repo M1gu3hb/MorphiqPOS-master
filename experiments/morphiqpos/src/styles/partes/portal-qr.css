@@ -1,0 +1,913 @@
+/* PORTAL QR (P08): la mesa con el teléfono a todo lo alto; a la derecha, una sola tarjeta de vidrio. */
+.pq {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 396px;
+  height: calc(100dvh - 41px);
+  min-height: 640px;
+  margin-bottom: -81px;
+}
+.pq-cabeza {
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: start;
+  padding-top: 32px;
+  z-index: 3;
+}
+.pq-cabeza h1 {
+  margin: 6px 0 20px;
+  font-size: clamp(2rem, 4.2vw, 3.6rem);
+  font-weight: 300;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+}
+.pq-encendido {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+
+/* ── La mesa y el teléfono ── */
+.pq-mesa {
+  grid-area: 1 / 1;
+  position: relative;
+  min-height: 0;
+  /* Llega a las orillas: por debajo de la barra y por detrás de la tarjeta. */
+  margin: -31px -440px -22px -318px;
+  overflow: hidden;
+}
+.pq-mesa > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pq-mesa > :is(canvas, .pq-pantalla) {
+  opacity: 0;
+  transition: opacity 0.2s linear;
+}
+.pq-mesa > [data-lista] {
+  opacity: 1;
+}
+.pq-pantalla {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 390px;
+  height: 844px;
+  overflow: hidden;
+  border-radius: 54px;
+  transform-origin: 0 0;
+  isolation: isolate;
+  background: #08080c;
+}
+.pq-portal {
+  position: absolute;
+  inset: 0;
+}
+/* Lo único del botón del portal que el del punto de venta no trae (portal/hojas/boton.css). */
+.p .a-boton.p-ancho {
+  height: 56px;
+  min-width: 0;
+  flex: 1;
+  padding-inline: 16px;
+  border-radius: var(--p-r-boton, 999px);
+}
+/* Apagado: la pantalla se va a negro y sólo queda lo que leería quien escanee el código. */
+.pq-portal::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #08080c;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.42s ease-out;
+}
+.pq-portal[data-apagado] .p {
+  color: rgb(255 255 255 / 0.62);
+  background: #08080c;
+}
+.pq-portal[data-apagado] :is(.p-fondo, .p-parado-mesa) {
+  opacity: 0;
+}
+.pq-portal[data-apagado] .p-parado-casa {
+  opacity: 0.7;
+}
+/* La luz de la ventana sobre el vidrio. */
+.pq-reflejo {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(112deg, rgb(255 255 255 / 0.16) 0%, rgb(255 255 255 / 0.05) 22%, transparent 22.2%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+[data-theme='dark'] .pq-reflejo {
+  opacity: 0.4;
+}
+
+.pq-porque {
+  text-wrap: balance;
+  display: grid;
+  max-width: 17rem;
+  justify-items: start;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+.pq-porque button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 4px;
+  font-weight: 500;
+}
+.pq-huesos {
+  display: grid;
+  gap: 26px;
+}
+.pq-huesos span {
+  border-radius: 16px;
+}
+
+/* ── Versión ligera: la misma mesa, de frente y sin 3D ── */
+.pq[data-version='ligera'] .pq-mesa,
+.pq-mesa:has(.pq-frente) {
+  /* La pared es el fondo de la pantalla, como en la completa; aquí sólo va la mesa. */
+  background: linear-gradient(transparent 76%, #fbf4ea 76%);
+}
+[data-theme='dark'] .pq-mesa:has(.pq-frente) {
+  background: linear-gradient(transparent 76%, #3a333b 76%);
+}
+.pq-frente {
+  --z: 0.88;
+  --x: 64%;
+  position: absolute;
+  inset: 0 440px 0 318px;
+}
+.pq-cuerpo {
+  position: absolute;
+  top: 50%;
+  left: var(--x);
+  width: 414px;
+  height: 868px;
+  margin: -434px 0 0 -207px;
+  border-radius: 66px;
+  background: #16161b;
+  box-shadow: inset 0 0 0 1.5px #3a3a44, 0 1px 2px rgb(var(--a-sombra) / 0.3), 0 40px 60px -28px rgb(var(--a-sombra) / 0.55);
+  transform: scale(var(--z));
+}
+.pq-cuerpo .pq-pantalla {
+  top: 12px;
+  left: 12px;
+  opacity: 1;
+}
+.pq-acrilico {
+  position: absolute;
+  bottom: 12%;
+  left: calc(var(--x) - 207px * var(--z) - 146px);
+  display: grid;
+  width: 124px;
+  gap: 8px;
+  padding: 14px 14px 10px;
+  justify-items: center;
+  border-radius: 14px;
+  background: #fff;
+  color: #16161b;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px rgb(var(--a-sombra) / 0.1), 0 18px 26px -16px rgb(var(--a-sombra) / 0.5);
+}
+.pq-acrilico svg {
+  width: 100%;
+}
+.pq-acrilico path {
+  fill: #16161b;
+}
+@media (max-height: 860px) {
+  .pq-frente {
+    --z: 0.82;
+  }
+}
+@media (max-height: 780px) {
+  .pq-frente {
+    --z: 0.79;
+  }
+}
+@media (max-width: 1360px) {
+  .pq-frente {
+    --x: 67%;
+  }
+}
+
+/* ── La tarjeta ── */
+.pq-lado {
+  grid-area: 1 / 2;
+  /* Arriba y fija: al cambiar de pestaña, las pestañas no se mueven de su lugar. */
+  align-self: start;
+  margin-top: max(8px, calc((100dvh - 41px - 748px) / 2));
+  z-index: 2;
+}
+.pq-tapa {
+  transition: opacity 0.3s;
+}
+.pq[data-apagado] .pq-tapa {
+  opacity: 0.45;
+}
+.pq-panel {
+  display: grid;
+  gap: 20px;
+  padding: 16px 18px 18px;
+  border-radius: 32px;
+}
+.pq-dentro {
+  display: grid;
+  min-height: 0;
+  gap: inherit;
+}
+.pq-panel .a-segmentado {
+  width: 100%;
+}
+.pq-panel .a-segmentado button {
+  flex: 1;
+}
+/* La columna donde se centra el teléfono: el lienzo es más ancho que ella. */
+.pq-guia {
+  position: absolute;
+  inset: 0 440px 0 318px;
+  pointer-events: none;
+}
+.pq-grupo {
+  display: grid;
+  gap: 8px;
+}
+.pq-rotulo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-inline: 4px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.pq-grupo p,
+.pq-prende small {
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--a-tinta-suave);
+  text-wrap: balance;
+}
+.pq-grupo p {
+  padding-inline: 4px;
+}
+.pq-guardado {
+  display: inline-flex;
+  gap: 8px;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.pq-guardado b {
+  font-weight: 500;
+  color: var(--a-mal-texto);
+}
+.pq-guardado button {
+  position: relative;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pq-guardado button::after {
+  content: '';
+  position: absolute;
+  inset: -14px -10px;
+}
+.pq-prende {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 48px;
+  padding-inline: 4px;
+}
+.pq-prende label {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+.pq-prende b {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.pq-prende small {
+  display: block;
+  margin-top: 2px;
+}
+.pq-panel [data-apagado] > :not(p, label),
+.pq-panel [data-apagado] label b {
+  opacity: 0.45;
+}
+/* ── Diseño: los cuatro teléfonos ── */
+.pq-disenos {
+  --pq-mini: 80px;
+  display: grid;
+  grid-template-columns: repeat(4, var(--pq-mini));
+  justify-content: space-between;
+}
+.pq-disenos > button {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  font-size: 0.8125rem;
+  color: var(--a-tinta-suave);
+  white-space: nowrap;
+}
+.pq-disenos > button[aria-checked='true'] {
+  font-weight: 500;
+  color: var(--a-tinta);
+}
+.pq-mini {
+  position: relative;
+  display: block;
+  width: var(--pq-mini);
+  height: calc(var(--pq-mini) * var(--pq-alto, 2.16));
+  overflow: hidden;
+  border-radius: 14px;
+  text-align: left;
+  background: var(--a-solido);
+  box-shadow: 0 0 0 1px rgb(var(--a-sombra) / 0.1), 0 10px 18px -10px rgb(var(--a-sombra) / 0.5);
+  transition: box-shadow 0.2s, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  isolation: isolate;
+}
+.pq-disenos > button:active .pq-mini {
+  transform: scale(0.96);
+}
+.pq-disenos > [aria-checked='true'] .pq-mini {
+  box-shadow: 0 0 0 3px var(--a-cristal-fuerte), 0 0 0 5px var(--a-tinta), 0 14px 22px -10px rgb(var(--a-sombra) / 0.55);
+}
+.pq-mini > span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 390px;
+  height: 844px;
+  transform: scale(calc(var(--pq-mini) / 390px));
+  transform-origin: 0 0;
+}
+
+/* ── Los renglones de muestras ── */
+.pq-rotulo small {
+  margin-left: 8px;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--a-tinta-suave);
+}
+.pq-muestras {
+  display: flex;
+  gap: 6px;
+}
+.pq-muestras > [role='radiogroup'] {
+  display: contents;
+}
+.pq-muestras button {
+  position: relative;
+  display: grid;
+  flex: 1;
+  height: 46px;
+  place-items: center;
+  border-radius: 14px;
+}
+.pq-muestras i {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  overflow: hidden;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(var(--a-sombra) / 0.14);
+}
+.pq-muestras [aria-checked='true'],
+.pq-muestras .pq-otro[data-elegida] {
+  box-shadow: 0 0 0 2px var(--a-cristal-fuerte), 0 0 0 4px var(--a-tinta);
+}
+.pq-tonos button,
+.pq-tonos .a-menu-boton.pq-otro {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+}
+.pq-tonos {
+  justify-content: space-between;
+  padding-inline: 2px;
+}
+.pq-otro i {
+  display: block;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+}
+.pq-tonos .pq-seis {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: repeat(3, 1fr);
+}
+.pq-seis b {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(160deg, var(--a-cat-de), var(--a-cat-a));
+}
+.pq-letras button {
+  height: 52px;
+  background: var(--a-cristal-hundido);
+}
+.pq-letras b {
+  line-height: 1;
+}
+.pq-letras [aria-checked='true'],
+.pq-formas [aria-checked='true'] {
+  background: var(--a-cristal-fuerte);
+}
+.pq-fondos i[data-fondo='color'] {
+  background: linear-gradient(120deg, #e4f5b4, #cfe3ff 48%, #ffc7a6);
+}
+[data-theme='dark'] .pq-fondos i[data-fondo='color'] {
+  background: linear-gradient(120deg, #41541a, #1f3b73 48%, #7a3617);
+}
+.pq .pq-fondos i[data-fondo='color'][data-uno] {
+  background: linear-gradient(150deg, var(--p-de), var(--p-a));
+}
+.pq-fondos i[data-fondo='liso'] {
+  background: var(--a-solido);
+}
+.pq-fondos i[data-fondo='papel'],
+.pq-fondos i[data-fondo='noche'] {
+  background: var(--p-papel);
+}
+
+.pq-mas {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pq-volver {
+  min-height: 44px;
+  padding-inline: 8px 4px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pq-mas .pq-guardado + .pq-volver {
+  display: none;
+}
+.a-desplegable.pq-caja-color {
+  --a-ancho: 21rem;
+  gap: 14px;
+}
+.pq-paleta {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+.pq-paleta button {
+  height: 44px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px rgb(var(--a-sombra) / 0.14);
+}
+.pq-paleta button[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--a-solido), 0 0 0 4px var(--a-tinta);
+}
+.pq-codigo-color {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 14px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.pq-codigo-color input {
+  font-family: 'Geist Mono', monospace;
+}
+.pq-ajustado {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--a-tinta-suave);
+}
+.pq-ajustado span {
+  flex: none;
+  padding: 6px 12px;
+  border-radius: 12px;
+  font-size: 1.25rem;
+}
+.a-desplegable.pq-caja-resto {
+  --a-ancho: 21.5rem;
+  gap: 18px;
+}
+.pq-formas button {
+  height: 56px;
+  background: var(--a-cristal-hundido);
+}
+.pq-formas i {
+  width: 40px;
+  height: 34px;
+  margin: 12px 0 0 12px;
+  border-radius: 0;
+  border-top: 2px solid var(--a-tinta);
+  border-left: 2px solid var(--a-tinta);
+  box-shadow: none;
+}
+.pq-portada {
+  display: grid;
+  gap: 10px;
+  padding-inline: 4px;
+}
+.pq-portada b {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.pq-portada small {
+  font-size: 0.875rem;
+  color: var(--a-tinta-suave);
+}
+.pq-portada img {
+  width: 100%;
+  height: 92px;
+  object-fit: cover;
+  border-radius: 16px;
+}
+.pq-portada-botones {
+  display: flex;
+  gap: 8px;
+}
+
+/* ── Lo que se ve de cada platillo: se toca y queda tachado ── */
+.pq-ve {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+  padding-inline: 4px;
+}
+.pq-ve button {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+.pq-ve button[aria-pressed='false'] {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  color: var(--a-tinta-suave);
+}
+
+.pq-secciones {
+  position: relative;
+  margin-inline: -8px;
+}
+.pq-secciones li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
+  align-items: center;
+  border-radius: 16px;
+}
+.pq-secciones li[data-elegida] {
+  background: var(--a-cristal-fuerte);
+}
+.pq-secciones[data-ordenando] li {
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.pq-secciones[data-ordenando] li[data-arrastra] {
+  z-index: 2;
+  background: var(--a-solido);
+  box-shadow: 0 1px 2px rgb(var(--a-sombra) / 0.16), 0 16px 30px -10px rgb(var(--a-sombra) / 0.42);
+  transition: none;
+}
+.pq-secciones[data-un-color] li {
+  grid-template-columns: minmax(0, 1fr) 44px 44px;
+}
+.pq-secciones[data-un-color] .pq-seccion {
+  padding-left: 12px;
+}
+.pq-seccion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding-inline: 4px 6px;
+  border-radius: 16px;
+  text-align: left;
+  font-size: 0.9375rem;
+}
+.pq-secciones .a-menu-boton.pq-tinte {
+  width: 44px;
+  height: 44px;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.pq-tinte i {
+  display: block;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: linear-gradient(160deg, var(--a-cat-de), var(--a-cat-a));
+  box-shadow: inset 0 0 0 1px rgb(var(--a-sombra) / 0.08);
+}
+.pq-seccion b {
+  font-weight: 500;
+}
+.pq-seccion span {
+  font-size: 0.875rem;
+  color: var(--a-tinta-suave);
+  font-variant-numeric: tabular-nums;
+}
+.pq-secciones li[data-fuera] :is(i, b) {
+  opacity: 0.4;
+}
+.pq-de-siempre {
+  min-height: 44px;
+  justify-self: start;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pq-ojo,
+.pq-asa {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--a-tinta-suave);
+}
+.pq-asa {
+  cursor: grab;
+  touch-action: none;
+}
+.pq-pies {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.pq-pies button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  padding-inline: 4px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pq-pies .pq-codigos {
+  margin-left: auto;
+  padding-inline: 16px 10px;
+  border-radius: 999px;
+  background: var(--a-cristal-fuerte);
+  box-shadow: inset 0 0 0 1px var(--a-filo), var(--a-sombra-control);
+}
+.pq-pies .pq-guardado {
+  align-items: center;
+  padding-inline: 10px;
+}
+.pq-pies .pq-guardado button {
+  min-height: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+/* Cambiar de diseño: el nuevo entra mientras el teléfono da la vuelta. */
+.pq-portal .p {
+  animation: pq-entra 0.28s ease-out backwards;
+}
+@keyframes pq-entra {
+  from {
+    opacity: 0;
+  }
+}
+[data-movimiento='calma'] .pq-portal .p,
+[data-version='ligera'] .pq-portal .p {
+  animation: none;
+}
+
+/* ── Terminales: menos alto, todo a la vista ── */
+@media (min-width: 1024px) and (max-height: 800px) {
+  .pq-cabeza {
+    padding-top: 12px;
+  }
+  .pq-cabeza h1 {
+    margin: 2px 0 12px;
+    font-size: 2.6rem;
+  }
+  .pq-lado {
+    margin-top: 6px;
+  }
+  .pq-panel {
+    gap: 14px;
+    padding: 12px 16px 12px;
+  }
+  .pq-disenos {
+    --pq-alto: 1.72;
+  }
+  .pq-disenos > button {
+    gap: 6px;
+  }
+  .pq-secciones {
+    margin-block: -4px;
+  }
+  .pq-seccion,
+  .pq-ojo,
+  .pq-asa {
+    height: 44px;
+  }
+}
+
+/* ── La tablet de pie: el teléfono a la izquierda, a todo lo alto; la tarjeta a su lado ── */
+@media (min-width: 700px) and (max-width: 1023px), (min-width: 700px) and (orientation: portrait) {
+  .pq {
+    grid-template-columns: minmax(0, 1fr) 392px;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: calc(100dvh - 130px);
+    margin-bottom: 0;
+  }
+  .pq-cabeza {
+    grid-area: 1 / 1 / 2 / -1;
+    justify-self: stretch;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding-top: 10px;
+  }
+  .pq-cabeza > .cf-regreso {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .pq-cabeza h1 {
+    margin: 6px 0 0;
+    font-size: 2.9rem;
+  }
+  .pq-mesa {
+    grid-area: 1 / 1 / -1 / -1;
+    margin: -40px -40px -130px;
+  }
+  .pq-guia {
+    inset: 0 440px 0 40px;
+  }
+  .pq-lado {
+    grid-area: 2 / 2;
+    margin-top: 22px;
+  }
+}
+
+/* ── El teléfono de quien configura: arriba, siempre a la vista, el portal; abajo, lo que se toca ── */
+@media (max-width: 699px) {
+  .pq {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 24.5rem);
+    height: calc(100dvh - 78px);
+    min-height: 0;
+    margin-bottom: 0;
+  }
+  .pq:has(.pq-porque) {
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 18.5rem);
+  }
+  .pq-cabeza {
+    grid-area: 1 / 1;
+    justify-self: stretch;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding-top: 0;
+  }
+  .pq-cabeza > .cf-regreso {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  /* La barra de arriba tapa parte de lo que se toca: crece hacia abajo. */
+  .pq-cabeza > .cf-regreso::after {
+    inset: -8px -12px -29px;
+  }
+  .pq-cabeza h1 {
+    margin: 2px 0 8px;
+    font-size: 2.3rem;
+  }
+  .pq-mesa {
+    grid-area: 2 / 1;
+    margin: 0 -1rem -26px;
+    /* Se deshace justo en la orilla de la tarjeta: nada del portal queda detrás de sus letras. */
+    mask-image: linear-gradient(transparent, #000 34px calc(100% - 58px), transparent calc(100% - 24px));
+  }
+  .pq-guia {
+    inset: 0;
+  }
+  .pq-lado {
+    grid-area: 3 / 1;
+    align-self: stretch;
+    min-height: 0;
+    margin: 0 -8px;
+    z-index: 3;
+  }
+  .pq-lado {
+    display: flex;
+    flex-direction: column;
+  }
+  .pq-tapa {
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+  }
+  /* Apagado, lo único que se puede tocar va arriba de la tarjeta. */
+  .pq-lado > .pq-pies {
+    order: -1;
+    margin: 0 8px 8px;
+  }
+  .pq-panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    gap: 12px;
+    padding: 12px 12px 0;
+    border-radius: 28px;
+  }
+  .pq-dentro {
+    margin-inline: -12px;
+    padding: 5px 16px 104px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }  .pq-disenos {
+    --pq-mini: calc((100vw - 92px) / 4);
+    --pq-alto: 1.5;
+  }
+  .pq-tonos button,
+  .pq-tonos .a-menu-boton.pq-otro {
+    width: 44px;
+    height: 44px;
+  }  .pq-frente {
+    inset: 0;
+    --z: calc(0.9);
+  }
+  .pq-frente .pq-acrilico {
+    display: none;
+  }
+  .pq-frente .pq-cuerpo {
+    top: 14px;
+    left: 50%;
+    margin-top: 0;
+    transform-origin: 50% 0;
+    transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .pq-frente[data-parte='abajo'] .pq-cuerpo {
+    transform: translateY(calc(-868px * var(--z) + 40dvh)) scale(var(--z));
+  }
+  .pq-porque {
+    max-width: none;
+  }
+}
+@media (max-width: 379px) {
+  .pq-frente {
+    --z: 0.8;
+  }
+  .pq-cabeza h1 {
+    font-size: 1.85rem;
+    white-space: nowrap;
+  }
+  .pq-panel .a-segmentado button {
+    min-width: 0;
+    padding-inline: 4px;
+  }
+  .pq-dentro {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pq-disenos {
+    --pq-mini: calc((100vw - 86px) / 4);
+  }
+  .pq-disenos > button {
+    font-size: 0.75rem;
+  }
+  .pq-tonos {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 4px;
+  }
+}
+@media (min-width: 700px) and (orientation: portrait) {
+  .pq-frente {
+    --z: 0.8;
+    --x: 50%;
+    inset: 0 440px 0 40px;
+  }
+  .pq-frente .pq-acrilico {
+    display: none;
+  }
+}
