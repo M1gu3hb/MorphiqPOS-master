@@ -2,6 +2,15 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 24 de diciembre de 2026 · Día dice qué hay por atender
+
+En **Día**, una línea bajo el titular dice lo que espera a alguien: el corte de otro día sin hacer, las cajas abiertas y los insumos que se acaban. Si no hay nada, no sale.
+
+- Las cajas llevan a Corte. Los insumos se despliegan con lo que queda y hasta cuándo alcanza.
+- En «Ayer» no sale.
+- Pruebas: cuatro nuevas en `por-atender.test.mjs`; con todo lo demás, 644 de 644 de pantalla y 912 del motor. Vista de día en computadora, 390 y 320; de noche en computadora y 390; ligera en computadora.
+- **Falta:** los insumos son de ejemplo hasta que esté Inventario.
+
 ## 24 de diciembre de 2026 · Avisos y sonido
 
 En **Configuración → Avisos y sonido** se dice quién se entera de cada cosa y con qué suena. Al tocar un aviso, la campana de recepción lo hace sonar y sale el gafete de quien se entera.

@@ -12,6 +12,8 @@ import { Anillos, Area, BarraFila, BarrasH, GrupoGrafica, LineaAyer, MapaCalor, 
 import { FichaLiquida } from '~/ui/ficha-liquida'
 import { Heroes, Suelta, Tarjeta } from '~/ui/tarjeta'
 
+import { PorAtender } from './piezas/por-atender'
+
 // Dashboard del día: lo que el dueño de MorphiqPOS quiere saber de un vistazo a las 19:40.
 // Cada gráfica responde una pregunta: ¿a qué hora vendo? (barras por hora) · ¿voy a llegar a la meta? (medidor) ·
 // ¿voy mejor que ayer? (acumulado con ayer fantasma) · ¿qué se pide? (barras horizontales) · ¿cómo va la semana? (área) ·
@@ -450,6 +452,7 @@ export default function Dashboard() {
             {fechaLarga(rango === 'hoy' ? undefined : new Date(Date.now() - 86_400_000))} · {NEGOCIO.sucursal}
           </p>
           <Titular dia={dia} />
+          {rango === 'hoy' && <PorAtender />}
         </div>
         <div className="flex items-center gap-3">
           <Estado tono="bien" talla="grande">
