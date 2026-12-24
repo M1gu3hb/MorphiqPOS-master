@@ -2,6 +2,21 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 24 de diciembre de 2026 · P28, Códigos de las mesas
+
+En **Portal QR → Códigos de las mesas**, o tocando el acrílico, cada mesa tiene su acrílico con su código, listo para imprimirse.
+
+- **El código no dice el número de la mesa:** lleva una llave de 14 letras y números. Es de la mesa y no de su número: si a la 5 le ponen 30, su código abre la 30.
+- **Una mesa nueva ya trae el suyo.** El botón negro sabe cuáles faltan por imprimir.
+- **Cambiar el código** cierra el de antes en ese momento. Se puede deshacer.
+- Se elige el color, la forma, la medida y qué más va impreso. El color se oscurece solo si no se alcanzaría a leer.
+- **Se imprimen en hojas carta**, varios por hoja, según la medida.
+- Los códigos de antes, con el número, siguen abriendo.
+- La dirección de los códigos va tras la misma puerta que lo demás del sitio.
+- La versión ligera lleva los acrílicos planos, sin 3D.
+- Pruebas: 11 propias, 635 de pantalla y 912 del motor, tipos en 0. El motor no se toca. Los 22 códigos de la hoja se leyeron con el lector del punto de venta. Vista en computadora y teléfono (390 y 320), de día, de noche y en ligera.
+- **Falta:** el servidor. Mientras tanto las llaves viven en este navegador y **un código impreso no le abre todavía a un cliente**. También una impresora de verdad, un teléfono de verdad y otros navegadores.
+
 ## 24 de diciembre de 2026 · Cocina: las tarjetas trabajan mejor, y la vista por estación queda como opción
 
 **Las tarjetas de comanda se ven igual que siempre.** Lo que cambia es lo que hacen cuando alguien elige su estación:

@@ -225,6 +225,16 @@ export const RUTAS = {
     roles: ['duena'],
     carga: () => import('~/routes/catalogo'),
   },
+  codigos: {
+    titulo: 'Códigos de las mesas',
+    corto: 'Códigos',
+    resumen: 'El código de cada mesa: cómo se ve, imprimirlo y cambiarlo.',
+    paleta: 'electrico',
+    icono: QrCodeIcon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => conHoja('portal-qr', import('~/routes/codigos')),
+  },
   componentes: {
     // («Piezas» se confundía con las «18 piezas» de la comanda, y «Componentes» no es palabra de restaurante.)
     titulo: 'Vitrina',

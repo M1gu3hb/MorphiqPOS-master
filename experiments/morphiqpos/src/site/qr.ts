@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
+import { llaveDeRuta, mesaDeLlave } from '~/data/llaves'
+
 import { MOTOR } from './datos/encendido'
 import { sesion } from './sesion'
 
@@ -7,7 +9,7 @@ import { sesion } from './sesion'
 //
 // El QR de cada mesa lleva la dirección del portal con la mesa: https://…/morphiqpos/portal?mesa=7. Así sirve dos veces:
 // con la cámara del teléfono, el cliente abre la carta de su mesa; con el lector del POS (ui/lector-qr.tsx), el mesero abre
-// la mesa sin salir. Los de antes (…/mesas?mesa=7) siguen abriendo el POS, y también se aceptan «mesa:7», «Mesa 7» o el
+// la mesa sin salir. Los que se imprimen en «Códigos de las mesas» llevan una llave (…/m/…, data/llaves.ts). Los de antes (…/mesas?mesa=7) siguen abriendo el POS, y también se aceptan «mesa:7», «Mesa 7» o el
 // número solo, por si las etiquetas ya impresas dicen otra cosa.
 // Un aviso del sistema que se toca (el service worker) y la dirección con ?mesa= al abrir el POS llegan aquí también.
 
@@ -23,7 +25,9 @@ export function mesaDelCodigo(texto: string): number | null {
     try {
       const url = new URL(t, typeof location === 'undefined' ? 'https://morphiqpos-master.vercel.app' : location.origin)
       const m = url.searchParams.get('mesa')
-      if (m && RUTAS_CON_MESA.test(url.pathname) && /^\d{1,3}$/.test(m)) n = Number(m)
+      const llave = llaveDeRuta(url.pathname)
+      if (llave) n = mesaDeLlave(llave)
+      else if (m && RUTAS_CON_MESA.test(url.pathname) && /^\d{1,3}$/.test(m)) n = Number(m)
     } catch {}
   }
   // Con el motor, qué mesas hay lo dice el servidor: aquí sólo se pide que sea un número de mesa.

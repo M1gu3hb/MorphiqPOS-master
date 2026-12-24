@@ -102,7 +102,7 @@ function Muestrario({ viste, m, tema, nombre }: { viste: Viste; m: Muestra; tema
   const { diseno } = viste.guardado
   return (
     <figure className="pq-mesa" aria-label="Así lo ve el cliente en su teléfono">
-      <TelefonoPortal negocio={nombre} apagado={!encendido} parte={m.parte} vez={m.vez} diseno={diseno}>
+      <TelefonoPortal negocio={nombre} apagado={!encendido} parte={m.parte} vez={m.vez} diseno={diseno} alCodigo={() => navegar('codigos')}>
         <Portal key={encendido ? diseno : 'no'} puerta={puerta} colorNegocio={COLOR_DE_CASA} tema={tema} lleva={{ vista: m.vista === 'valorar' ? 'carta' : m.vista, seccion: m.seccion, vez: m.vez }} />
       </TelefonoPortal>
     </figure>
@@ -176,6 +176,10 @@ export default function PortalQR() {
         </button>
       )}
       {pestana !== 'diseno' && guardado('vuelta')}
+      <button type="button" className="pq-codigos" onClick={() => (momento('pantalla'), navegar('codigos'))}>
+        Códigos de las mesas
+        <Ico icon={ArrowRight01Icon} size={18} />
+      </button>
     </div>
   )
 

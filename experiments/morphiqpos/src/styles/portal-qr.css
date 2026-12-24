@@ -1,4 +1,4 @@
-/* La hoja de «Portal QR»: sólo la baja quien la abre. El portal va con sus mismas hojas; la única
+/* La hoja de «Portal QR» y de «Códigos de las mesas»: sólo la baja quien las abre. El portal va con sus mismas hojas; la única
    que no se trae es la del botón, porque aquí ya está la del punto de venta. */
 @import '../portal/hojas/base.css';
 @import './partes/foto-mancha.css';
@@ -14,3 +14,4 @@
 @import '../portal/hojas/fotos.css';
 @import '../portal/hojas/tallas.css';
 @import './partes/portal-qr.css';
+@import './partes/codigos.css';

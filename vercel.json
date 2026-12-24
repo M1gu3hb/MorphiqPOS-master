@@ -8,6 +8,10 @@
   "trailingSlash": false,
   "rewrites": [
     {
+      "source": "/m/:llave",
+      "destination": "/morphiqpos/portal"
+    },
+    {
       "source": "/morphiqpos/:page",
       "destination": "/morphiqpos"
     }

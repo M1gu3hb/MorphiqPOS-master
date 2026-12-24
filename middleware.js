@@ -10,6 +10,8 @@ export const config = {
     // Una sola página que sirve también /morphiqpos/<sección> (reescritura en vercel.json). Sólo un segmento: sus
     // archivos (/morphiqpos/js/…, /css/…, /assets/…) no pasan por aquí.
     '/morphiqpos', '/morphiqpos/', '/morphiqpos/index', '/morphiqpos/index.html', '/morphiqpos/:page',
+    // El código de cada mesa abre el portal (reescritura en vercel.json): va tras la misma puerta.
+    '/m/:llave',
     // La app firmada de Android: sólo con acceso. Ruta exacta: una versión nueva se agrega aquí junto con su archivo.
     '/morphiqpos/assets/app/Morphiq-POS-1.0.2.apk',
   ],
