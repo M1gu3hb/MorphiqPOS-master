@@ -1,0 +1,140 @@
+/* AVISOS Y SONIDO (P11): la forma de Ventas (ventas.css) con la campana en la mesa. Aquí, sólo lo que se suma. */
+.av {
+  --cj-fila: 46px;
+}
+.av .ac-palabra {
+  --talla: 6.4rem;
+}
+.av-pie {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.av-sube {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 1rem;
+}
+.av-sube .a-selector {
+  min-width: 13.5rem;
+}
+.av-fila i {
+  width: 12px;
+  height: 12px;
+  margin-left: 6px;
+  border-radius: 4px;
+  background: var(--suyo);
+}
+.av-fila i[data-nadie] {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--a-tinta-suave);
+}
+.av .av-fila {
+  grid-column: 1 / -1;
+}
+.av-fila > span {
+  padding-right: 10px;
+}
+/* De noche la mesa clara se ve a través de la tarjeta: a quién le toca va con la tinta entera. */
+:root[data-theme='dark'] .av-fila > span {
+  color: var(--a-tinta);
+}
+/* La campana se toca: el botón va encima del dibujo. */
+.av-tocar {
+  position: absolute;
+  top: 34%;
+  left: 50%;
+  width: min(300px, 24vw);
+  height: 44%;
+  border-radius: 48% 48% 22% 22%;
+  outline-offset: 6px;
+  cursor: pointer;
+}
+/* ── La campana de la versión ligera ── */
+.cp-frente {
+  position: relative;
+  aspect-ratio: 700 / 480;
+}
+.cp-frente > * {
+  position: absolute;
+}
+.cp-frente svg {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 16px 20px rgb(var(--a-sombra) / 0.22));
+}
+/* Se pintan de una vez: no esperan a que llegue el 3D, y miden lo suyo. */
+.av .cp-frente .cp-gafete {
+  inset: auto;
+  height: auto;
+  opacity: 1;
+  border-radius: 7px;
+  box-shadow: 0 2px 3px rgb(var(--a-sombra) / 0.3), 0 16px 24px -10px rgb(var(--a-sombra) / 0.5);
+}
+.av .cp-frente .cp-gafete[data-cual='quien'] {
+  right: 3%;
+  bottom: 9%;
+  width: 34%;
+}
+.av .cp-frente .cp-gafete[data-cual='sube'] {
+  right: -3%;
+  bottom: 33%;
+  width: 27%;
+}
+.av:has(.cp-frente) .ac-mostrador {
+  display: grid;
+  place-items: center;
+}
+.av .cp-frente {
+  width: min(100% - 40px, 620px);
+}
+@media (min-width: 1024px) and (orientation: landscape) {
+  .av .cp-frente {
+    justify-self: end;
+    width: min(60%, 760px);
+    margin-right: 3%;
+  }
+}
+@media (min-width: 1024px) and (max-height: 800px) {
+  .av {
+    --cj-fila: 42px;
+  }
+  .av .ac-palabra {
+    --talla: 5.2rem;
+  }
+}
+@media (max-width: 699px) {
+  .av {
+    --cj-fila: 52px;
+  }
+  .av .ac-palabra {
+    --talla: 4.3rem;
+  }
+  .av .cp-frente {
+    width: min(100% - 32px, 350px);
+  }
+  /* El nombre se lee entero, en dos renglones si hace falta. */
+  .av .av-fila strong {
+    line-height: 1.2;
+    white-space: normal;
+  }
+  /* Todas las opciones caben en su renglón, también en el más angosto. */
+  .av .ac-pie .a-segmentado button {
+    padding-inline: clamp(5px, 10vw - 27.5px, 18px);
+  }
+  .av-tocar {
+    top: 22%;
+    left: 8%;
+    width: 46%;
+    height: 60%;
+  }
+}
+@media (max-width: 359px) {
+  .av .ac-pie .a-segmentado button {
+    min-width: 44px;
+    font-size: 0.875rem;
+  }
+}

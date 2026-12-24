@@ -36,7 +36,7 @@ export const SECCIONES: readonly Seccion[] = [
   { id: 'personas', nombre: 'Personas y permisos', icono: IdentityCardIcon },
   { id: 'insumos', nombre: 'Catálogo e insumos', icono: WeightScale01Icon, pantalla: 'catalogo', abrir: () => navegar('catalogo') },
   { id: 'apariencia', nombre: 'Apariencia', icono: PaintBucketIcon, soloPortada: true, abrir: () => abrirPanel('apariencia') },
-  { id: 'avisos', nombre: 'Avisos y sonido', icono: VolumeHighIcon, soloPortada: true, abrir: () => abrirPanel('sonido') },
+  { id: 'avisos', nombre: 'Avisos y sonido', icono: VolumeHighIcon, pantalla: 'avisos', abrir: () => navegar('avisos') },
 ]
 
 /** La portada, con todas las secciones y la maqueta del negocio (P01). */

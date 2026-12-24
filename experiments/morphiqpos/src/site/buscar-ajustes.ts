@@ -95,8 +95,12 @@ export const AJUSTES: readonly Ajuste[] = [
   { id: 'cifras', nombre: 'Estilo de las cifras', seccion: 'apariencia', palabras: 'letra tipografía números', panel: 'tipografia' },
   { id: 'tarjetas', nombre: 'Tarjetas y vidrio', seccion: 'apariencia', palabras: 'transparencia cristal', panel: 'tarjetas' },
   { id: 'navegacion', nombre: 'Barra de navegación', seccion: 'apariencia', palabras: 'menú lateral abajo', panel: 'navegacion' },
-  { id: 'sonido', nombre: 'Sonido', seccion: 'avisos', palabras: 'volumen ruido silencio campana', panel: 'sonido' },
-  { id: 'vibracion', nombre: 'Vibración', seccion: 'avisos', palabras: 'vibrar', panel: 'sonido' },
+  { id: 'sonido', nombre: 'Sonido', seccion: 'avisos', palabras: 'volumen ruido silencio campana callar fuerte', lugar: 'como-suena' },
+  { id: 'vibracion', nombre: 'Vibración', seccion: 'apariencia', palabras: 'vibrar', panel: 'sonido' },
+  { id: 'aviso-mesa', nombre: 'A quién le avisa una mesa que llama', seccion: 'avisos', palabras: 'mesero llamar cuenta portal QR notificación', lugar: 'mesa-llama' },
+  { id: 'aviso-listo', nombre: 'A quién le avisa un platillo listo', seccion: 'avisos', palabras: 'cocina mesero comanda servir notificación', lugar: 'platillo-listo' },
+  { id: 'aviso-insumo', nombre: 'A quién le avisa lo que se acaba', seccion: 'avisos', palabras: 'insumo inventario gerencia notificación', lugar: 'insumo-acaba' },
+  { id: 'aviso-corte', nombre: 'A quién le avisa un corte con faltante', seccion: 'avisos', palabras: 'falta dinero caja dueña notificación', lugar: 'corte-falta' },
 ]
 
 /** Sin acentos ni mayúsculas, en palabras. */

@@ -1836,6 +1836,7 @@ html:has(.a-dialogo[open]) {
 @import './partes/cajas-tallas.css';
 @import './partes/ventas.css';
 @import './partes/estaciones.css';
+@import './partes/avisos.css';
 @import './partes/catalogo.css';
 @import './partes/estacion.css';
 @import './partes/idavuelta.css';

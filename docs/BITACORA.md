@@ -2,6 +2,18 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 24 de diciembre de 2026 · Avisos y sonido
+
+En **Configuración → Avisos y sonido** se dice quién se entera de cada cosa y con qué suena. Al tocar un aviso, la campana de recepción lo hace sonar y sale el gafete de quien se entera.
+
+- **Seis avisos:** una mesa llama, piden la cuenta, platillo listo, entra una comanda, se acaba un insumo y falta dinero en un corte. Cada uno sólo se puede dar a quien le toca, o a nadie.
+- **Y si no va:** en 2 o 5 minutos se entera también gerencia.
+- **Sonido:** la voz (Seda, Cine o Sound Lab) es una para todo el negocio; qué tan fuerte suena es de cada aparato. «Así suena un turno» toca ocho sonidos seguidos.
+- Todo se guarda solo y se deshace. Se encuentra desde el buscador de Configuración, con cinco ajustes. En la versión ligera va la misma campana, de frente.
+
+- Pruebas: 640 de pantalla (5 nuevas) y 912 del motor, tipos en 0. Vista en computadora, dos terminales, tablet y dos teléfonos, de día y de noche: nada se sale de lado y todo se lee.
+- **Falta:** se guarda en este aparato y todavía no decide a qué aparato le llega cada aviso, ni sube a gerencia, ni calla el celular del cliente: eso lo hace el servidor.
+
 ## 24 de diciembre de 2026 · P28, Códigos de las mesas
 
 En **Portal QR → Códigos de las mesas**, o tocando el acrílico, cada mesa tiene su acrílico con su código, listo para imprimirse.

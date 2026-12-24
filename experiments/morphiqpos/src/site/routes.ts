@@ -1,4 +1,4 @@
-import { CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, QrCodeIcon, ReceiptDollarIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon, WeightScale01Icon } from '@hugeicons/core-free-icons'
+import { CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, QrCodeIcon, Notification01Icon, ReceiptDollarIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon, WeightScale01Icon } from '@hugeicons/core-free-icons'
 import type { ComponentType } from 'react'
 
 import type { Rol } from '~/data/personal'
@@ -234,6 +234,17 @@ export const RUTAS = {
     grupo: 'admin',
     roles: ['duena'],
     carga: () => conHoja('portal-qr', import('~/routes/codigos')),
+  },
+  // Qué se avisa, a quién y con qué suena. Se entra desde Configuración.
+  avisos: {
+    titulo: 'Avisos y sonido',
+    corto: 'Avisos',
+    resumen: 'Quién se entera de cada cosa, y cómo suena.',
+    paleta: 'electrico',
+    icono: Notification01Icon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => import('~/routes/avisos'),
   },
   componentes: {
     // («Piezas» se confundía con las «18 piezas» de la comanda, y «Componentes» no es palabra de restaurante.)
