@@ -16,10 +16,12 @@ export type Cocina = Readonly<{
   /** Si este aparato lee cada comanda. Es del aparato: la tableta de la brasa lee y la de la caja no. */
   lee: boolean
   avisa: boolean
+  /** Quien elige una estación en Cocina la ve en papeles, con su pase. Apagada, ve sus tarjetas. */
+  porEstacion: boolean
   /** Las que se quitaron: las comandas que ya estaban en ellas conservan su nombre y su color. */
   quitadas?: readonly Estacion[]
 }>
-export type Parte = 'estaciones' | 'tiempos' | 'voz'
+export type Parte = 'estaciones' | 'tiempos' | 'voz' | 'vista'
 
 export const LAS_CATEGORIAS = CATEGORIAS.map((c) => c.id)
 export const NOMBRE = Object.fromEntries(CATEGORIAS.map((c) => [c.id, c.nombre])) as Record<Categoria, string>
@@ -45,6 +47,7 @@ export const DE_FABRICA: Cocina = {
   roja: 14,
   lee: false,
   avisa: false,
+  porEstacion: false,
 }
 
 export const loDe = (c: Cocina, id: string) => LAS_CATEGORIAS.filter((k) => c.de[k] === id)
@@ -112,5 +115,5 @@ export function leerCocina(v: unknown): Cocina {
   const ambar = minuto(g.ambar, 1, REGLA - 1) ?? F.ambar
   const roja = minuto(g.roja, 2, REGLA) ?? F.roja
   const quitadas = unas(g.quitadas).filter((q) => !estaciones.some((e) => e.id === q.id))
-  return { estaciones, de, ...(Object.keys(aparte).length && { aparte }), ...(roja > ambar ? { ambar, roja } : { ambar: F.ambar, roja: F.roja }), lee: g.lee === true, avisa: g.avisa === true, ...(quitadas.length && { quitadas }) }
+  return { estaciones, de, ...(Object.keys(aparte).length && { aparte }), ...(roja > ambar ? { ambar, roja } : { ambar: F.ambar, roja: F.roja }), lee: g.lee === true, avisa: g.avisa === true, porEstacion: g.porEstacion === true, ...(quitadas.length && { quitadas }) }
 }

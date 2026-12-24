@@ -2,6 +2,22 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 24 de diciembre de 2026 · Cocina: las tarjetas trabajan mejor, y la vista por estación queda como opción
+
+**Las tarjetas de comanda se ven igual que siempre.** Lo que cambia es lo que hacen cuando alguien elige su estación:
+
+- **Recuerda la estación:** el aparato abre donde se quedó, con su orden.
+- **«Todo listo» se puede deshacer.** Marcar un platillo sigue siendo un toque, y otro toque lo regresa.
+- **La mesa que se completa sale sola** a los cinco segundos, con aviso y «Deshacer». En «Todo» se sigue sacando con «Sale».
+- **Primero lo que falta:** lo que una estación ya terminó pasa detrás de lo que todavía debe.
+- **Lo cancelado se quita con un toque.** Si se canceló la comanda entera, se cierra y nadie la espera en el pase.
+- **Voz, sonido y aviso** sólo de lo que le toca a esa estación.
+
+**Vista por estación, apagada de fábrica.** Se prende en **Configuración → Cocina → Vista**. Prendida, quien elige Brasa, Línea o Barra ve sus papeles en un riel, con el pase a un lado; quien elige «Todo» sigue en tarjetas. En la versión ligera siempre son tarjetas. Se encuentra desde el buscador de Configuración.
+
+- Pruebas: 624 de pantalla (16 nuevas) y 912 del motor, tipos en 0.
+- **Falta:** con el motor encendido no sale todavía la vista por estación; las tarjetas sí tienen lo demás.
+
 ## 24 de diciembre de 2026 · Catálogo e insumos
 
 En **Configuración → Catálogo e insumos** se dice cuánto trae lo que se compra, con qué motivos se cancela o se descuenta, y cuándo avisar que algo se acaba. Lo que se elige cae en una báscula y los números corren.

@@ -345,6 +345,11 @@
 .es-dice > div:first-child {
   min-height: 92px;
 }
+.es-dice p {
+  font-size: 1.125rem;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
 .es-dice q {
   font-size: 1.25rem;
   line-height: 1.35;

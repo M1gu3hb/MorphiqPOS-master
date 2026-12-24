@@ -19,6 +19,8 @@ export type Pieza = {
   estacion: string
   /** Cuántas de estas se cancelaron después de mandarlas: cocina lo ve tachado, con su aviso. */
   canceladas?: number
+  /** En cocina ya vieron que se canceló: deja de estorbar. */
+  enterada?: boolean
 }
 
 /** Por qué una comanda no llegó (o no se supo si llegó): este aparato no tiene red, o cocina no contestó a tiempo. */

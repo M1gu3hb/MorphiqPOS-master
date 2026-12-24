@@ -10,6 +10,7 @@ import { mostrarRonda, rondaALaVista, rondaEnSuLista } from '~/ui/vuelta-cocina'
 import type { Fase } from './idavuelta'
 import { personaActual } from './persona'
 import { pedidoDe, traerAlFrente } from './llevar'
+import { enPapeles, miEstacion, TODO } from './mi-estacion'
 import { pedirMesa } from './qr'
 import { hrefDe, navegar, rutaActual } from './router'
 import { puede } from './routes'
@@ -23,7 +24,7 @@ import { alCambiarSesion, nombreDeMesa, reintentarEnvio, sesion } from './sesion
 // · No llegó: suena a error. Si la comanda no está a la vista, un aviso con «Reintentar».
 // · Lista para servir: el momento grande (sonido, vibración y la luz cálida del pase). Si su recorrido no está a
 //   la vista, un aviso con «Ver mesa». Sólo a quien la sigue: quien la mandó, o la mesera de esa mesa.
-// · En la pantalla de Cocina, lo que entra suena y se anuncia como «Entra comanda».
+// · En la pantalla de Cocina, lo que entra suena y se anuncia como «Entra comanda». En una estación, sólo si trae algo suyo.
 
 const piezas = (c: Comanda) => {
   const n = c.piezas.reduce((s, p) => s + p.cantidad, 0)
@@ -67,10 +68,12 @@ export function arrancarAvisosDeCocina() {
       // Entra a cocina: lo oye quien está en Cocina.
       if (c.llego !== undefined && !llegadas.has(c.id)) {
         llegadas.add(c.id)
-        if (enCocinaAhora) {
+        const mia = miEstacion()
+        if (enCocinaAhora && (mia === TODO || c.piezas.some((p) => p.estacion === mia))) {
           momento('comandaNueva', { x: 0.82, y: 0.12 })
           // La comanda entra por arriba a la derecha (donde aparece el aviso): de ahí sale la luz (fondo/reaccion.ts).
-          avisar({ titulo: `Entra comanda · ${nombreDeMesa(c.mesa)}`, detalle: `${piezas(c)} · ${MESEROS[c.mesero].corto}`, icono: Notification01Icon, fuera: { url: hrefDe('cocina'), etiqueta: `comanda-${c.id}` } })
+          // En la vista por estación llega como papel a su riel: el aviso taparía el pase.
+          if (!enPapeles()) avisar({ titulo: `Entra comanda · ${nombreDeMesa(c.mesa)}`, detalle: `${piezas(c)} · ${MESEROS[c.mesero].corto}`, icono: Notification01Icon, fuera: { url: hrefDe('cocina'), etiqueta: `comanda-${c.id}` } })
         }
       }
       if (antes === fase || c.servida) continue

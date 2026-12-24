@@ -102,6 +102,7 @@ export const {
   reintentarEnvio,
   // Cocina
   alternarPieza,
+  darseEnterado,
   entraComanda,
   falloEnvio,
   llegoComanda,

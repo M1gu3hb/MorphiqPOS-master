@@ -75,6 +75,7 @@ export const AJUSTES: readonly Ajuste[] = [
   { id: 'estaciones', nombre: 'Estaciones de cocina', seccion: 'cocina', palabras: 'nueva otra añadir borrar brasa línea barra parrilla quién prepara qué platillos color carril', lugar: 'estaciones' },
   { id: 'minutos-cocina', nombre: 'Cuándo se atrasa una comanda', seccion: 'cocina', palabras: 'minutos tiempo tarda rojo ámbar amarillo alerta retraso meta cocina', lugar: 'tiempos' },
   { id: 'voz-cocina', nombre: 'Leer las comandas en voz alta', seccion: 'cocina', palabras: 'voz sonido habla anuncia dice escuchar oír aviso cocina', lugar: 'voz' },
+  { id: 'vista-cocina', nombre: 'Vista por estación', seccion: 'cocina', palabras: 'papel comandas riel pase tarjetas pantalla cocina', lugar: 'vista' },
   { id: 'compra-trae', nombre: 'Cuánto trae lo que compras', seccion: 'insumos', palabras: 'medidas unidades kilos gramos litros piezas costal bulto garrafa conversión convertir ingrediente empaque pesa', lugar: 'compra' },
   { id: 'motivos-merma', nombre: 'Motivos de merma', seccion: 'insumos', palabras: 'tirar tiró desperdicio echó perder razones', lugar: 'merma' },
   { id: 'motivos-cancelar', nombre: 'Motivos para cancelar', seccion: 'insumos', palabras: 'cancelación razones por qué', lugar: 'cancelar' },

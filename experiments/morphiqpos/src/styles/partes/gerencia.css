@@ -280,9 +280,6 @@ button.a-unidad:active {
   flex-shrink: 0;
   margin-top: 2px;
 }
-.a-pieza[data-cancelada] {
-  cursor: default;
-}
 .a-pieza[data-cancelada] .a-pieza-nombre {
   text-decoration: line-through;
   text-decoration-color: var(--a-mal-texto);

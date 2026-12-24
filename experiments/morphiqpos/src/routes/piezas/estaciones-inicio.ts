@@ -10,6 +10,7 @@ export const LUGARES: Readonly<Record<LugarDeCocina, { parte: Parte; foco: strin
   estaciones: { parte: 'estaciones', foco: '.es-pies > .a-boton, .es-pies > .cj-tope' },
   tiempos: { parte: 'tiempos', foco: '.es-tope[data-que=roja]' },
   voz: { parte: 'voz', foco: '.es-voz [aria-checked=true]' },
+  vista: { parte: 'vista', foco: '.es-voz [aria-checked=true]' },
 }
 export const inicio = (): Inicio => {
   const pedido = tomarLugar(LUGARES)

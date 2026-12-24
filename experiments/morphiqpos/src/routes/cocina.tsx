@@ -1,7 +1,8 @@
 import { Alert02Icon, FilterHorizontalIcon, PlayIcon, Tick02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 
-import { enCocina, reloj, urgenciaDe, type Comanda, type Urgencia } from '~/data/cocina'
+import { enCocina, reloj, urgenciaDe, type Comanda, type Pieza, type Urgencia } from '~/data/cocina'
+import { porVer } from '~/data/estacion'
 import { horaDe } from '~/data/llevar'
 import { platillo } from '~/data/menu'
 import { COCINA, MESEROS } from '~/data/restaurante'
@@ -11,9 +12,10 @@ import { enCarta, useCarta } from '~/site/carta'
 import { usePantallaEncendida } from '~/site/despierta'
 import { laEstacion, useEstaciones } from '~/site/estaciones'
 import { pedidoDe, usePedidoDe } from '~/site/llevar'
+import { enPapeles, ponerMia, TODO, useMia, type Orden } from '~/site/mi-estacion'
 import { usePrefs } from '~/site/prefs'
 import { laMesa } from '~/site/nombres'
-import { alternarPieza, nombreDeMesa, regresarComanda, restaurarComanda, sacarComanda, terminarPiezas, tomarComanda, useSesion } from '~/site/sesion'
+import { alternarPieza, darseEnterado, nombreDeMesa, regresarComanda, restaurarComanda, sacarComanda, sesion, terminarPiezas, tomarComanda, useSesion } from '~/site/sesion'
 import { avisar } from '~/ui/aviso'
 import { cx, Ico, useMedia, vars } from '~/ui/base'
 import { Cifra, Matriz } from '~/ui/cifra'
@@ -26,9 +28,13 @@ import { Menu, MenuBoton, MenuCasilla, MenuGrupo, MenuGrupoRadio, MenuLista, Men
 import { BolsaMini } from '~/ui/llevar/mini'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
 
+import { Estacion } from './piezas/estacion'
+import { useSalenSolas } from './piezas/estacion-estado'
+
 // Cocina: lo que se lee a dos metros. Cada comanda es una ficha con su reloj en matriz de puntos, que
 // pasa de verde a ámbar a rojo según la meta; las piezas se tachan con un toque y la ficha sale entera.
-// Con el filtro, cada estación ve sólo lo suyo.
+// Con el filtro, cada estación ve sólo lo suyo, y el aparato recuerda cuál es (site/mi-estacion.ts). Si en Configuración → Cocina
+// se prende la vista por estación, la suya se ve en papeles con su pase (piezas/estacion.tsx).
 //
 // Lo que se toca aquí es la vuelta de quien mandó la comanda (ronda 5, site/idavuelta.ts): una comanda llega
 // «nueva»; al empezarla (o al tachar su primera pieza) el mesero ve «En preparación»; cada pieza tachada avanza
@@ -37,7 +43,6 @@ import { Suelta, Tarjeta } from '~/ui/tarjeta'
 
 /** «todo» o el id de una estación. */
 type Filtro = string
-type Orden = 'viejas' | 'nuevas' | 'mesa'
 
 const ORDENES: { value: Orden; label: string; corto: string }[] = [
   { value: 'viejas', label: 'Más viejas primero', corto: 'Viejas primero' },
@@ -57,6 +62,27 @@ const TEXTO: Record<Urgencia, string> = { bien: 'En tiempo', alerta: 'Apurar', m
 const COLOR: Record<Urgencia, string> = { bien: 'text-bien', alerta: 'text-alerta', mal: 'text-mal' }
 const piezasDe = (n: number) => (n === 1 ? '1 pieza' : `${n} piezas`)
 
+const deQuien = (mesa: number) => {
+  const nombre = pedidoDe(mesa)?.nombre
+  return nombre ? `La bolsa de ${nombre}` : nombreDeMesa(mesa)
+}
+function avisarQueSale(antes: Comanda, segundos: number, tarde: boolean, deshacer: () => void) {
+  avisar({
+    titulo: `${deQuien(antes.mesa)} sale de cocina`,
+    detalle: `${piezasDe(antes.piezas.reduce((n, p) => n + p.cantidad, 0))} en ${reloj(segundos)}`,
+    tono: tarde ? 'alerta' : 'bien',
+    icono: Tick02Icon,
+    accion: { texto: 'Deshacer', alHacer: deshacer },
+  })
+}
+/** Regresa lo que se terminó de un toque, aunque la mesa ya haya salido. Si ya se sirvió, no. */
+function regresarPiezas(comanda: string, piezas: readonly string[]) {
+  const hoy = sesion().cocina.find((c) => c.id === comanda)
+  if (!hoy || hoy.servida) return
+  if (hoy.salio) regresarComanda(comanda)
+  for (const p of hoy.piezas) if (p.hecha && piezas.includes(p.id)) alternarPieza(comanda, p.id)
+}
+
 /** La hora, que avanza cada segundo. */
 function useAhora() {
   const [t, setT] = useState(() => Date.now())
@@ -67,12 +93,12 @@ function useAhora() {
   return t
 }
 
-function Ficha({ c, ahora, filtro, i }: { c: Comanda; ahora: number; filtro: Filtro; i: number }) {
+function Ficha({ c, ahora, filtro, i, alTerminar }: { c: Comanda; ahora: number; filtro: Filtro; i: number; /** Se terminó algo desde una estación. */ alTerminar: (id: string, piezas: readonly string[]) => void }) {
   const llevar = usePedidoDe(c.mesa)
   const segundos = Math.max(0, Math.floor((ahora - c.entro) / 1000))
   const cocina = useEstaciones()
   const urgencia = urgenciaDe(segundos, cocina)
-  const mias = filtro === 'todo' ? c.piezas : c.piezas.filter((p) => p.estacion === filtro)
+  const mias = c.piezas.filter((p) => !p.enterada && (filtro === TODO || p.estacion === filtro))
   const hechas = mias.filter((p) => p.hecha).length
   const completa = hechas === mias.length
   const total = mias.reduce((s, p) => s + p.cantidad, 0)
@@ -85,10 +111,33 @@ function Ficha({ c, ahora, filtro, i }: { c: Comanda; ahora: number; filtro: Fil
   // Las piezas que se filtran por estación se pliegan y la ficha se estira o encoge con ellas.
   const estiraPiezas = useEstirar(piezasUl, mias.map((p) => p.id).join())
 
+  const tachar = (p: Pieza, desde: HTMLElement) => {
+    if (!p.hecha) {
+      momento('tachar', { desde })
+      if (filtro !== TODO) alTerminar(c.id, [p.id])
+    }
+    alternarPieza(c.id, p.id)
+  }
+  const enterarse = (p: Pieza, desde: HTMLElement) => {
+    momento('opcion', { desde })
+    // El renglón se va: el foco se queda en su ficha.
+    desde.closest<HTMLElement>('[data-comanda]')?.focus({ preventScroll: true })
+    darseEnterado(c.id, p.id)
+  }
   const sale = (e: MouseEvent<HTMLButtonElement>) => {
     if (filtro !== 'todo') {
       momento('tachar', { desde: e.currentTarget })
-      return terminarPiezas(c.id, mias.map((p) => p.id))
+      const estas = mias.filter((p) => !p.hecha)
+      const ids = estas.map((p) => p.id)
+      terminarPiezas(c.id, ids)
+      alTerminar(c.id, ids)
+      return avisar({
+        titulo: `${laEstacion(filtro).nombre} terminó · ${deQuien(c.mesa)}`,
+        detalle: piezasDe(estas.reduce((n, p) => n + p.cantidad, 0)),
+        tono: 'bien',
+        icono: Tick02Icon,
+        accion: { texto: 'Deshacer', alHacer: () => regresarPiezas(c.id, ids) },
+      })
     }
     momento('comandaLista', { desde: e.currentTarget })
     // La ficha desaparece con su botón: el foco pasa a la ficha vecina (a la ficha, no a su botón,
@@ -96,16 +145,9 @@ function Ficha({ c, ahora, filtro, i }: { c: Comanda; ahora: number; filtro: Fil
     const ficha = e.currentTarget.closest('li')
     const vecina = (ficha?.nextElementSibling ?? ficha?.previousElementSibling) as HTMLElement | null
     requestAnimationFrame(() => (vecina ?? document.getElementById('contenido'))?.focus({ preventScroll: true }))
-    // Deshacer la regresa a la tabla tal cual estaba (sus piezas sin tachar siguen sin tachar).
-    const antes = c
     sacarComanda(c.id)
-    avisar({
-      titulo: `${llevar?.nombre ? `La bolsa de ${llevar.nombre}` : nombreDeMesa(c.mesa)} sale de cocina`,
-      detalle: `${piezasDe(total)} en ${reloj(segundos)}`,
-      tono: urgencia === 'mal' ? 'alerta' : 'bien',
-      icono: Tick02Icon,
-      accion: { texto: 'Deshacer', alHacer: () => void restaurarComanda(antes) },
-    })
+    // Deshacer la regresa a la tabla tal cual estaba (sus piezas sin tachar siguen sin tachar).
+    avisarQueSale(c, segundos, urgencia === 'mal', () => void restaurarComanda(c))
   }
 
   return (
@@ -138,14 +180,11 @@ function Ficha({ c, ahora, filtro, i }: { c: Comanda; ahora: number; filtro: Fil
         <ul ref={piezasUl} {...estiraPiezas} className="mt-2 grid gap-0.5">
           {mias.map((p) => {
             const alergia = /alergi/i.test(p.detalle)
-            // El mesero la canceló entera: se queda a la vista, tachada y sin toque, para que nadie la cocine.
+            // El mesero la canceló entera: se queda a la vista, tachada, hasta que alguien la toca. Con eso se dan por enterados.
             const cancelada = p.cantidad === 0 && !!p.canceladas
             return (
               <li key={p.id} data-e={p.id}>
-                <button type="button" className="a-pieza" data-cancelada={cancelada ? '' : undefined} aria-pressed={p.hecha} disabled={cancelada} onClick={(e) => {
-                    if (!p.hecha) momento('tachar', { desde: e.currentTarget })
-                    alternarPieza(c.id, p.id)
-                  }}>
+                <button type="button" className="a-pieza" data-cancelada={cancelada ? '' : undefined} aria-pressed={p.hecha} onClick={(e) => (cancelada ? enterarse(p, e.currentTarget) : tachar(p, e.currentTarget))}>
                   <span className="a-pieza-marca" aria-hidden>
                     <svg viewBox="0 0 16 16" fill="none">
                       <path d="m4 8.4 2.6 2.6L12 5.4" />
@@ -156,6 +195,7 @@ function Ficha({ c, ahora, filtro, i }: { c: Comanda; ahora: number; filtro: Fil
                     <span className="a-pieza-nombre block text-[0.9375rem] leading-snug font-medium text-pretty">{platillo(p.platillo).nombre}</span>
                     {p.detalle && <span className={cx('mt-0.5 block text-[0.8125rem] leading-snug text-pretty', alergia ? 'font-medium text-mal' : 'text-suave')}>{p.detalle}</span>}
                     {!!p.canceladas && <span className="a-cambia mt-0.5 block text-[0.8125rem] leading-snug font-medium text-mal">{cancelada ? 'Cancelado: no se prepara' : `Cancelaron ${p.canceladas}: ${p.cantidad === 1 ? 'queda 1' : `quedan ${p.cantidad}`}`}</span>}
+                    {cancelada && <span className="sr-only">Tócalo para quitarlo de aquí</span>}
                   </span>
                   {filtro === 'todo' && <span className="shrink-0 pt-0.5 text-[0.6875rem] text-tenue">{laEstacion(p.estacion).nombre}</span>}
                 </button>
@@ -196,9 +236,9 @@ export default function Cocina() {
   const s = useSesion()
   const ahora = useAhora()
   const cocina = useEstaciones()
-  const [elegido, setFiltro] = useState<Filtro>('todo')
-  const [orden, setOrden] = useState<Orden>('viejas')
-  const [verSalidas, setVerSalidas] = useState(true)
+  // Qué estación es, en qué orden las ve y si enseña las que salieron se quedan en este aparato: la tableta de la brasa abre en Brasa.
+  const { id: elegido, orden, salidas: verSalidas } = useMia()
+  const setFiltro = (id: Filtro) => ponerMia({ id })
   const { filtroCocina: filtroPref, pantallaEncendida } = usePrefs()
   // En el teléfono la estación va en el mismo botón que el orden: la cabecera cabe en un tercio de pantalla.
   const telefono = useMedia('(max-width: 639.98px)')
@@ -214,17 +254,24 @@ export default function Cocina() {
   const enCurso = s.cocina.filter(enCocina)
   // Las del negocio y, hasta que acabe lo que tiene, la que se quitó a medio servicio. Si la elegida ya no está, se ve todo.
   const estaciones = [...cocina.estaciones, ...(cocina.quitadas ?? []).filter((q) => enCurso.some((c) => c.piezas.some((p) => p.estacion === q.id && !p.hecha)))].map((e) => e.id)
-  const filtro = estaciones.includes(elegido) ? elegido : 'todo'
+  const filtro = estaciones.includes(elegido) ? elegido : TODO
   // Con muchas estaciones, los botones ya no caben en la tableta.
   const filtroCocina = telefono || estaciones.length > BOTONES ? 'menu' : filtroPref
   // La que salió al pase y regresa llega como una nueva, de inmediato y entera: no vuelve a hacer fila en la escalera de la entrada.
   for (const id of deInicio.current) if (!enCurso.some((c) => c.id === id)) deInicio.current.delete(id)
   const nuevas = enCurso.filter((c) => !c.vista).length
-  const visibles = (filtro === 'todo' ? enCurso : enCurso.filter((c) => c.piezas.some((p) => p.estacion === filtro))).sort(ORDENAR[orden])
+  // Desde una estación, la mesa que se completa sale sola: nadie tiene que volver a «Todo» a tocar «Sale».
+  const { tocar, enGracia } = useSalenSolas((c, ultimas) => {
+    const segundos = (Date.now() - c.entro) / 1000
+    avisarQueSale(c, segundos, urgenciaDe(segundos, cocina) === 'mal', () => regresarPiezas(c.id, ultimas))
+  })
+  // Lo que esta estación ya terminó pasa atrás de lo que le falta (no mientras se puede regresar con otro toque).
+  const yaAcabo = (c: Comanda) => filtro !== TODO && !enGracia(c.id) && c.piezas.every((p) => p.estacion !== filtro || (p.hecha && !porVer(p)))
+  const visibles = (filtro === TODO ? enCurso : enCurso.filter((c) => c.piezas.some((p) => p.estacion === filtro && !p.enterada))).sort((a, b) => Number(yaAcabo(a)) - Number(yaAcabo(b)) || ORDENAR[orden](a, b))
   // Orden de llegada (ui/construir.ts): cuántas hay y las atrasadas (0), los filtros (1) y las comandas de la más vieja a la más nueva (1…).
   const antiguedad = [...visibles].sort((a, b) => a.entro - b.entro).map((c) => c.id)
   // El pase: primero las que esperan a su mesero, luego las que ya se llevaron.
-  const salieron = s.cocina.filter((c) => c.salio).sort((a, b) => Number(!!a.servida) - Number(!!b.servida) || b.salio! - a.salio!)
+  const salieron = s.cocina.filter((c) => c.salio && c.piezas.some((p) => !p.enterada)).sort((a, b) => Number(!!a.servida) - Number(!!b.servida) || b.salio! - a.salio!)
   // Las fichas que salen se pliegan, las demás se deslizan a su lugar y la rejilla se estira (las nuevas traen su propia entrada).
   const estiraLista = useEstirar(lista, visibles.map((c) => c.id).join(), { entra: false })
   const salidas = useRef<HTMLUListElement>(null)
@@ -247,6 +294,8 @@ export default function Cocina() {
       'aria-label': `${laEstacion(e).nombre}: faltan ${piezasDe(faltan(e))}`,
     })),
   ]
+
+  if (enPapeles(filtro)) return <Estacion id={filtro} cocina={s.cocina} ahora={ahora} opciones={opciones} compacto={telefono || estaciones.length > BOTONES} alCambiar={setFiltro} />
 
   return (
     <>
@@ -344,7 +393,7 @@ export default function Cocina() {
               )}
               <MenuGrupo>
                 <MenuRotulo>Orden</MenuRotulo>
-                <MenuGrupoRadio value={orden} onValueChange={(v) => setOrden(v as Orden)}>
+                <MenuGrupoRadio value={orden} onValueChange={(v) => ponerMia({ orden: v as Orden })}>
                   {ORDENES.map((o) => (
                     <MenuRadio key={o.value} value={o.value}>
                       {o.label}
@@ -353,7 +402,7 @@ export default function Cocina() {
                 </MenuGrupoRadio>
               </MenuGrupo>
               <MenuRaya />
-              <MenuCasilla value="salidas" checked={verSalidas} onCheckedChange={(v) => setVerSalidas(v)}>
+              <MenuCasilla value="salidas" checked={verSalidas} onCheckedChange={(v) => ponerMia({ salidas: v })}>
                 Mostrar las que salieron
               </MenuCasilla>
             </MenuLista>
@@ -375,7 +424,7 @@ export default function Cocina() {
       {/* La rejilla siempre está: al salir la última ficha se pliega en su sitio y entonces aparece el aviso. */}
       <ul ref={lista} {...estiraLista} className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18.5rem),1fr))] gap-3 sm:gap-4">
         {visibles.map((c, k) => (
-          <Ficha key={c.id} c={c} ahora={ahora} filtro={filtro} i={deInicio.current.has(c.id) ? 1 + Math.max(0, antiguedad.indexOf(c.id)) : 0} />
+          <Ficha key={c.id} c={c} ahora={ahora} filtro={filtro} i={deInicio.current.has(c.id) ? 1 + Math.max(0, antiguedad.indexOf(c.id)) : 0} alTerminar={tocar} />
         ))}
       </ul>
       {visibles.length === 0 && (

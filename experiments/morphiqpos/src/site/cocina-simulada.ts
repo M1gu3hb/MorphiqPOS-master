@@ -3,6 +3,7 @@ import { comandaDe, enCocina, LLEGADAS } from '~/data/cocina'
 import { avisaFuera } from './avisos-fuera'
 import { esMia } from './cocina-avisa'
 import { alCambiarConexion, enLinea, ENVIO, relojes, SIN_RED, SIN_RESPUESTA } from './idavuelta'
+import { enPapeles, miEstacion, TODO } from './mi-estacion'
 import { personaActual } from './persona'
 import { prefs, type RitmoCocina } from './prefs'
 import { rutaActual } from './router'
@@ -88,9 +89,19 @@ export function arrancarCocinaSimulada() {
       for (const c of sesion().cocina) if (enCocina(c)) toca.set(c.id, ahora + 2500 + k++ * 1800)
     }
     enMano = mano
+    // Con la vista por estación abierta, las demás siguen cocinando: la suya la lleva quien está aquí.
+    const mia = mano && prefs().modoAutomatico && rutaActual() === 'cocina' && enPapeles() ? miEstacion() : TODO
 
     for (const c of sesion().cocina) {
-      if (enCocina(c) && !mano) {
+      if (mia !== TODO && enCocina(c)) {
+        const ajena = c.piezas.find((p) => !p.hecha && p.estacion !== mia)
+        const cuando = toca.get(c.id)
+        if (cuando === undefined) toca.set(c.id, ahora + cerca(t.pieza) * 2)
+        else if (ajena && ahora >= cuando) {
+          terminarPiezas(c.id, [ajena.id])
+          toca.set(c.id, ahora + cerca(t.pieza) * 2)
+        }
+      } else if (enCocina(c) && !mano) {
         const cuando = toca.get(c.id)
         if (cuando === undefined) toca.set(c.id, ahora + cerca(c.vista ? t.pieza : t.ver))
         else if (ahora >= cuando) {

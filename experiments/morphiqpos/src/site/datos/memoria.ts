@@ -307,6 +307,15 @@ export function terminarPiezas(comanda: string, piezas: readonly string[]) {
   cambiarComanda(comanda, (c) => ({ ...tomada(c), piezas: c.piezas.map((p) => (piezas.includes(p.id) ? { ...p, hecha: true } : p)) }))
 }
 
+/** En cocina ya vieron que esa pieza se canceló. Si no queda nada que servir, la comanda se cierra: nadie la espera en el pase. */
+export function darseEnterado(comanda: string, pieza: string) {
+  const ahora = Date.now()
+  cambiarComanda(comanda, (c) => {
+    const piezas = c.piezas.map((p) => (p.id === pieza ? { ...p, enterada: true } : p))
+    return piezas.every((p) => p.cantidad === 0 && p.enterada) ? cerrada({ ...c, piezas }, ahora) : { ...c, piezas }
+  })
+}
+
 /** La comanda sale de cocina: queda en el pase, lista para servir. */
 export function sacarComanda(id: string) {
   const ahora = Date.now()
@@ -503,7 +512,7 @@ export function cancelarLinea(n: number, id: string, cantidad: number, datos: { 
           piezas: c.piezas.map((pz) => {
             if (pz.id !== `${c.id}-${l.id}`) return pz
             const queda = pz.cantidad - k
-            return { ...pz, cantidad: Math.max(0, queda), canceladas: (pz.canceladas ?? 0) + k, hecha: queda <= 0 ? true : pz.hecha }
+            return { ...pz, cantidad: Math.max(0, queda), canceladas: (pz.canceladas ?? 0) + k, enterada: undefined, hecha: queda <= 0 ? true : pz.hecha }
           }),
         },
   )

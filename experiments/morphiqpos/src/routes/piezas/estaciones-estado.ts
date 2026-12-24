@@ -95,6 +95,7 @@ export function useEstado() {
     recomendados: () => guardar({ ...cocina, ambar: DE_FABRICA.ambar, roja: DE_FABRICA.roja }),
     reintentar: () => setNota({ tipo: guardarEstaciones(cocina) ? 'guardado' : 'fallo' }),
     leer: (lee: boolean) => guardar({ ...cocina, lee }, lee ? 'encender' : 'apagar'),
+    verPorEstacion: (porEstacion: boolean) => guardar({ ...cocina, porEstacion }, porEstacion ? 'encender' : 'apagar'),
     avisar: (avisa: boolean) => guardar({ ...cocina, avisa }, avisa ? 'encender' : 'apagar'),
     /** Se oye de verdad, con la voz del aparato. */
     oir() {
@@ -105,7 +106,8 @@ export function useEstado() {
   // El nombre que se escribe se ve en el carril letra por letra.
   const vestido = useMemo<Vestido>(() => {
     const visto = nombre?.trim() && !mal ? { ...cocina, estaciones: cocina.estaciones.map((e) => (e.id === suya.id ? { ...e, nombre } : e)) } : cocina
-    return { cocina: visto, parte, elegida: suya.id }
+    // La vista se elige con el pase delante, como en las estaciones.
+    return { cocina: visto, parte: parte === 'vista' ? 'estaciones' : parte, elegida: suya.id }
   }, [cocina, parte, suya.id, nombre, mal])
   return { cocina, parte, suya, nota, nombre, mal, vestido, puedeDeshacer: antes.current !== null, carga: como.carga ?? false, al }
 }

@@ -6,8 +6,9 @@ import { COCINA } from '~/data/restaurante'
 import { ElPase } from '~/pase/el-pase'
 import { frase } from '~/pase/muestra'
 import { MOTOR } from '~/site/datos/encendido'
-import { seMueve } from '~/site/prefs'
-import { Enlace } from '~/site/router'
+import { ponerMia } from '~/site/mi-estacion'
+import { seMueve, usePrefs } from '~/site/prefs'
+import { Enlace, navegar } from '~/site/router'
 import { Ico, teclasRadio, vars } from '~/ui/base'
 import { Boton, Segmentado } from '~/ui/controles'
 import { Interruptor } from '~/ui/entradas'
@@ -27,6 +28,8 @@ const PARTES: readonly { value: Parte; label: string }[] = [
   { value: 'estaciones', label: 'Estaciones' },
   { value: 'tiempos', label: 'Tiempos' },
   { value: 'voz', label: 'Voz' },
+  // Con el motor las comandas todavía no llegan a Cocina: no hay vista que elegir.
+  ...(MOTOR ? [] : [{ value: 'vista' as const, label: 'Vista' }]),
 ]
 
 const Enlazado = ({ alTocar, children }: { alTocar: () => void; children: ReactNode }) => (
@@ -270,6 +273,48 @@ function Voz({ e }: { e: Estado }) {
   )
 }
 
+// ─── Vista ──────────────────────────────────────────────────────────────────
+
+/** Cómo ve la Cocina de diario quien elige su estación: sus tarjetas de siempre o sus papeles con el pase. */
+function Vista({ e }: { e: Estado }) {
+  const { cocina, suya, al } = e
+  const { version } = usePrefs()
+  return (
+    <>
+      <Suelta i={1} className="es-suya es-voz">
+        <p className="ac-antes">La vista por estación está</p>
+        <div className="ac-grande ac-palabra es-palabra">{cocina.porEstacion ? 'prendida' : 'apagada'}</div>
+        <Segmentado
+          etiqueta="Vista por estación"
+          opciones={[
+            { value: 'no', label: 'Apagada' },
+            { value: 'si', label: 'Prendida' },
+          ]}
+          valor={cocina.porEstacion ? 'si' : 'no'}
+          alCambiar={(v) => al.verPorEstacion(v === 'si')}
+        />
+        <LaNota e={e}>{version === 'ligera' ? 'Este aparato va en versión ligera: siempre ve tarjetas' : null}</LaNota>
+      </Suelta>
+      <div className="es-abajo">
+        <Tarjeta i={2} className="cj-reglas es-dice">
+          <div>
+            <p>{cocina.porEstacion ? 'Al elegir una estación en Cocina, sus comandas cuelgan en papel y abajo se junta cada mesa.' : 'Al elegir una estación en Cocina, se quedan sus tarjetas, como siempre.'}</p>
+            <Boton
+              tono="secundario"
+              onClick={() => {
+                ponerMia({ id: suya.id })
+                navegar('cocina')
+              }}
+            >
+              Abrir {suya.nombre}
+            </Boton>
+          </div>
+        </Tarjeta>
+      </div>
+    </>
+  )
+}
+
 export default function Estaciones() {
   const e = useEstado()
   const { cocina, parte, suya, al } = e
@@ -315,6 +360,7 @@ export default function Estaciones() {
           )}
           {parte === 'tiempos' && <Tiempos e={e} />}
           {parte === 'voz' && <Voz e={e} />}
+          {parte === 'vista' && <Vista e={e} />}
         </>
       )}
     </div>

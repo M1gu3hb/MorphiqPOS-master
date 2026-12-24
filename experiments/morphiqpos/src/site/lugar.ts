@@ -8,7 +8,7 @@ import { rutaAnterior } from './router'
 export type LugarDeCajas = 'monto' | 'cajas' | 'colores' | 'retiros' | 'pagan' | 'cancela' | 'cocina' | 'comision' | 'sale'
 export type LugarDelMapa = 'mesas' | 'pisos' | 'secciones'
 export type LugarDeVentas = 'propina' | 'ofrecidas' | 'elige' | 'descuento' | 'cobran' | 'formas' | 'dividir' | 'iva'
-export type LugarDeCocina = 'estaciones' | 'tiempos' | 'voz'
+export type LugarDeCocina = 'estaciones' | 'tiempos' | 'voz' | 'vista'
 export type LugarDeCatalogo = 'compra' | 'merma' | 'cancelar' | 'rebaja' | 'aviso' | 'agotado'
 export type Lugar = LugarDeCajas | LugarDelMapa | LugarDeVentas | LugarDeCocina | LugarDeCatalogo
 

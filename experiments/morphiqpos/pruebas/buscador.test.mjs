@@ -101,7 +101,7 @@ const titulo = (html) => halla(html, 'h1').texto
 const HAY = {
   monto: '$2,000', cajas: 'Caben hasta cuatro', colores: /^(Verde|Naranja|Amarillo|Azul|Rosa|Morado|Celeste|Olivo)$/, retiros: '$500', pagan: 'Quién le paga a proveedores con dinero de la caja', cancela: 'Quién cancela lo que ya se mandó a cocina',
   cocina: 'Parte de la propina para cocina', comision: 'Comisión de la terminal, por ciento', sale: 'En qué sale el corte', mesas: 'Añadir mesa', pisos: /^(Piso|Agregar un piso)$/, secciones: /^(Salón|Cambiar el nombre: Salón)/,
-  estaciones: 'Añadir estación', tiempos: 'Se atrasa a los', voz: 'No suena',
+  estaciones: 'Añadir estación', tiempos: 'Se atrasa a los', voz: 'No suena', vista: 'Apagada',
   compra: 'Añadir lo que compras', merma: 'Añadir motivo', cancelar: 'Añadir motivo', rebaja: 'Añadir motivo', aviso: '2 días', agotado: 'Lo que se acaba sale de la carta',
   propina: '10 %', ofrecidas: 'Propina de 10 por ciento', elige: 'Quién elige la propina', descuento: 'Hasta cuánto descuenta el mesero sin PIN', cobran: 'Sí, en su nombre', formas: 'Efectivo', dividir: 'Cómo empieza al dividir la cuenta', iva: 'Tus cuentas llevan IVA',
 }
@@ -191,8 +191,10 @@ test('se encuentran con las palabras de la gente', () => {
     estaciones: ['estación', 'estaciones', 'nueva estación', 'parrilla', 'quién prepara'],
     'minutos-cocina': ['minutos', 'comanda atrasada', 'cuándo se atrasa', 'meta de cocina'],
     'voz-cocina': ['voz', 'leer comandas', 'voz alta', 'sonido de cocina'],
+    'vista-cocina': ['vista por estación', 'vista de cocina', 'comandas en papel'],
   }
   assert.deepEqual(Object.keys(PIDEN).sort(), m.AJUSTES.filter((a) => a.lugar).map((a) => a.id).sort())
   for (const [id, pedidos] of Object.entries(PIDEN)) for (const q of pedidos) assert.ok(da(q).includes(id), `«${q}» da ${da(q).join(', ') || 'nada'}`)
-  for (const [q, id] of [['comisión', 'comision'], ['piso', 'pisos'], ['terraza', 'secciones'], ['zona', 'secciones'], ['papel del corte', 'corte-sale'], ['mesa nueva', 'mesas'], ['estación', 'estaciones'], ['voz alta', 'voz-cocina'], ['dividir', 'dividir'], ['spei', 'formas'], ['quién cobra', 'cobran']]) assert.deepEqual(da(q), [id], `«${q}», y nada más`)
+  for (const [q, id] of [['comisión', 'comision'], ['piso', 'pisos'], ['terraza', 'secciones'], ['zona', 'secciones'], ['papel del corte', 'corte-sale'], ['mesa nueva', 'mesas'], ['voz alta', 'voz-cocina'], ['dividir', 'dividir'], ['spei', 'formas'], ['quién cobra', 'cobran']]) assert.deepEqual(da(q), [id], `«${q}», y nada más`)
+  assert.deepEqual(da('estación'), ['estaciones', 'vista-cocina'], 'primero cuáles hay; luego cómo se ven')
 })
