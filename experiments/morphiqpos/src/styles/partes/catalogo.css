@@ -1,0 +1,263 @@
+/* CATÁLOGO E INSUMOS (P09): la forma de Ventas (ventas.css) con la báscula en la mesa. Aquí, sólo lo que se suma. */
+.ct .ac-cifra > [aria-hidden]:last-child {
+  letter-spacing: -0.02em;
+}
+/* La lista corre dentro de su tarjeta: se asoma el que sigue. */
+.ct-abajo {
+  min-height: 0;
+  max-height: 100%;
+}
+.ct-lista {
+  overflow: hidden;
+  padding: 8px;
+  border-radius: 28px;
+}
+.ct-lista ul {
+  position: relative;
+  max-height: 324px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 20px;
+  scrollbar-width: none;
+}
+.ct-lista li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 44px;
+  align-items: center;
+  min-height: 50px;
+  border-radius: 18px;
+}
+.ct-lista li[data-elegida] {
+  background: var(--a-cristal-fuerte);
+}
+.ct-lista small {
+  grid-column: 1 / -1;
+  padding: 2px 16px 10px;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  color: var(--a-mal-texto);
+}
+/* Añadir se queda arriba mientras la lista corre. */
+.ct-lista .ct-nueva {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: block;
+  margin-bottom: 2px;
+  background: var(--a-solido);
+  box-shadow: 0 1px 2px rgb(var(--a-sombra) / 0.12), 0 8px 18px -12px rgb(var(--a-sombra) / 0.4);
+}
+.ct-nueva form {
+  display: flex;
+  align-items: center;
+  padding-right: 6px;
+}
+.ct-nueva label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding-left: 14px;
+}
+.ct-nueva input {
+  flex: 1;
+  min-width: 0;
+  height: 50px;
+  outline: 0;
+  background: transparent;
+  font-size: 1.0625rem;
+}
+.ct-nueva input::placeholder {
+  color: var(--a-tinta-suave);
+}
+.ct-nueva:has(input:focus-visible) {
+  box-shadow: inset 0 0 0 1.5px var(--a-anillo), 0 8px 18px -12px rgb(var(--a-sombra) / 0.4);
+}
+.ct-que {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 9px;
+  min-height: 50px;
+  padding: 13px 8px 12px 16px;
+  border-radius: 18px;
+  outline-offset: -2px;
+  text-align: left;
+}
+.ct-que strong,
+.ct-que span,
+.ct-motivo {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ct-que strong,
+.ct-motivo {
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+.ct-que span,
+.ct-veces {
+  font-size: 0.9375rem;
+  color: var(--a-tinta-suave);
+}
+.ct-veces {
+  padding-right: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.ct-trae {
+  width: 92px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 99px;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.ct-motivo {
+  width: 100%;
+  height: 50px;
+  padding: 0 8px 0 16px;
+  border-radius: 18px;
+  outline-offset: -2px;
+  background: transparent;
+}
+:is(.ct-trae, .ct-motivo)[aria-invalid='true'] {
+  color: var(--a-mal-texto);
+}
+.ct-quitar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  outline-offset: -2px;
+  color: var(--a-tinta-suave);
+}
+/* Con ratón, la equis sale en la que se toca: la lista se lee limpia. */
+@media (hover: hover) and (pointer: fine) {
+  .ct-lista li:not([data-elegida], :hover, :focus-within) .ct-quitar {
+    opacity: 0;
+  }
+}
+.ct .ct-ejemplo {
+  margin-top: 12px;
+  font-size: 1rem;
+}
+.ct[data-parte='avisos'] .ac-nota {
+  margin-top: 4px;
+}
+
+/* ── La báscula de la versión ligera ── */
+.ct .bs-frente {
+  position: absolute;
+  aspect-ratio: 660 / 560;
+}
+.bs-frente svg,
+.bs-frente canvas {
+  position: absolute;
+}
+.bs-frente svg {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 18px 22px rgb(var(--a-sombra) / 0.24));
+}
+/* Se pinta de una vez: no espera a que llegue el 3D, y mide lo suyo. */
+.ct .bs-frente canvas {
+  inset: auto;
+  height: auto;
+  opacity: 1;
+}
+.ct .bs-frente .bs-pantalla {
+  top: 69.3%;
+  left: 24.7%;
+  width: 50.6%;
+}
+.ct .bs-frente .bs-etiqueta {
+  top: 33.6%;
+  left: 34.2%;
+  width: 31.6%;
+  border-radius: 3px;
+}
+.ct .bs-frente[data-cosa='costal'] .bs-etiqueta {
+  top: 26%;
+}
+.ct .bs-frente[data-cosa='garrafa'] .bs-etiqueta,
+.ct .bs-frente[data-cosa='cubeta'] .bs-etiqueta {
+  top: 29%;
+}
+.ct .bs-frente[data-cosa='nota'] .bs-etiqueta {
+  top: 19.4%;
+  left: 21.8%;
+  width: 56.4%;
+}
+.ct .bs-frente[data-cosa='nota'] .bs-etiqueta {
+  clip-path: inset(0 0 4% 0);
+}
+.ct:has(.bs-frente) .ac-mostrador {
+  display: grid;
+  place-items: center;
+}
+.ct .bs-frente {
+  position: relative;
+  width: min(100% - 40px, 700px, calc((100dvh - 120px) * 1.18));
+}
+@media (min-width: 1024px) and (orientation: landscape) {
+  .ct .bs-frente {
+    justify-self: end;
+    width: min(60%, 700px);
+    margin-right: 3%;
+  }
+}
+@media (max-width: 699px) {
+  .ct .bs-frente {
+    width: min(100% - 32px, 330px);
+  }
+  .ct-lista ul {
+    max-height: none;
+    overflow: visible;
+  }
+  .ct-lista .ct-nueva {
+    position: relative;
+  }
+  .ct-lista li,
+  .ct-que {
+    min-height: 54px;
+  }
+  .ct-trae {
+    height: 44px;
+  }
+  /* Todas las opciones caben en su renglón, también en el más angosto. */
+  .ct .ac-pie .a-segmentado button {
+    padding-inline: clamp(5px, 10vw - 27.5px, 18px);
+  }
+}
+@media (min-width: 700px) and (max-width: 1023px), (min-width: 700px) and (orientation: portrait) {
+  .ct .bs-frente {
+    width: min(70%, 620px);
+  }
+}
+@media (min-width: 1024px) and (max-height: 800px) {
+  .ct-lista ul {
+    max-height: 256px;
+  }
+}
+@media (max-width: 359px) {
+  /* El empaque va bajo su nombre: ninguno se recorta. */
+  .ct-que {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 1px;
+  }
+  .ct-que strong {
+    line-height: 1.2;
+    white-space: normal;
+  }
+  .ct .ac-pie .a-segmentado button {
+    min-width: 44px;
+    font-size: 0.875rem;
+  }
+}

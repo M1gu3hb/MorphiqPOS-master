@@ -1,4 +1,4 @@
-import { CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, QrCodeIcon, ReceiptDollarIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon } from '@hugeicons/core-free-icons'
+import { CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, QrCodeIcon, ReceiptDollarIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon, WeightScale01Icon } from '@hugeicons/core-free-icons'
 import type { ComponentType } from 'react'
 
 import type { Rol } from '~/data/personal'
@@ -213,6 +213,17 @@ export const RUTAS = {
     grupo: 'admin',
     roles: ['duena'],
     carga: () => conHoja('portal-qr', import('~/routes/portal-qr')),
+  },
+  // Cómo se compra cada cosa, los motivos y con cuánto se avisa. Se entra desde Configuración.
+  catalogo: {
+    titulo: 'Catálogo e insumos',
+    corto: 'Catálogo',
+    resumen: 'Cuánto trae lo que compras, los motivos y cuándo avisar que se acaba.',
+    paleta: 'electrico',
+    icono: WeightScale01Icon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => import('~/routes/catalogo'),
   },
   componentes: {
     // («Piezas» se confundía con las «18 piezas» de la comanda, y «Componentes» no es palabra de restaurante.)

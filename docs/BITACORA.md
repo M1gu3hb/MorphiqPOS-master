@@ -2,6 +2,19 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 24 de diciembre de 2026 · Catálogo e insumos
+
+En **Configuración → Catálogo e insumos** se dice cuánto trae lo que se compra, con qué motivos se cancela o se descuenta, y cuándo avisar que algo se acaba. Lo que se elige cae en una báscula y los números corren.
+
+- **Medidas:** se escribe como se dice, «costal de cebolla 20 kg», y la báscula lo marca. Se cambia escribiendo encima.
+- **Motivos:** merma, cancelar, descuento y cortesía, cada uno con los suyos y cuántas veces se usó. Lo que se escribe aquí ya es lo que se ofrece al **cancelar**, **invitar** y **descontar**, con los más usados primero. El último de cada uno no se quita.
+- **Avisos:** uno para todo, «avisa cuando quede para 2 días», con lo que de verdad se gasta.
+- Todo se guarda solo y se deshace. Se encuentra desde el buscador de Configuración, con seis ajustes. En la versión ligera va la misma báscula, de frente.
+- El movimiento de los objetos en 3D queda en una pieza (`maqueta/escenario.ts` y `ui/en-tres-d.tsx`), que también usarán Avisos y Datos.
+
+- Pruebas: 608 de pantalla (11 nuevas), tipos en 0. Vista en computadora, dos terminales, tablet y dos teléfonos, de día y de noche: nada se sale de lado y el peor texto queda en 5.4:1.
+- **Falta:** se guarda en este aparato; al servidor le toca «Motor». La merma todavía no tiene dónde usarse (Inventario), y el aviso y «Lo que se acaba sale de la carta» se guardan, pero no hacen nada hasta que haya existencias.
+
 ## 24 de diciembre de 2026 · P08, Portal QR, su configuración
 
 En **Configuración → Portal QR** se decide cómo se ve y qué deja hacer el portal del cliente. El teléfono del centro trae adentro el portal de verdad: lo que se cambia a la derecha se ve ahí en ese momento.

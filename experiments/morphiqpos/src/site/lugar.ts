@@ -9,7 +9,8 @@ export type LugarDeCajas = 'monto' | 'cajas' | 'colores' | 'retiros' | 'pagan' |
 export type LugarDelMapa = 'mesas' | 'pisos' | 'secciones'
 export type LugarDeVentas = 'propina' | 'ofrecidas' | 'elige' | 'descuento' | 'cobran' | 'formas' | 'dividir' | 'iva'
 export type LugarDeCocina = 'estaciones' | 'tiempos' | 'voz'
-export type Lugar = LugarDeCajas | LugarDelMapa | LugarDeVentas | LugarDeCocina
+export type LugarDeCatalogo = 'compra' | 'merma' | 'cancelar' | 'rebaja' | 'aviso' | 'agotado'
+export type Lugar = LugarDeCajas | LugarDelMapa | LugarDeVentas | LugarDeCocina | LugarDeCatalogo
 
 let pedido: Lugar | null = null
 export const pedirLugar = (l: Lugar | null) => {

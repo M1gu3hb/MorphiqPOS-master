@@ -1,11 +1,11 @@
 import { Discount01Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useState } from 'react'
 
-import { MOTIVOS_DESCUENTO } from '~/data/caja'
 import { conIva } from '~/data/iva'
 import { mxn, mxn0 } from '~/data/restaurante'
 import { pasaDelTope, topeDe } from '~/data/ventas'
 import { momento } from '~/momentos'
+import { useMotivos } from '~/site/catalogo'
 import { personaActual, usePersona } from '~/site/persona'
 import { laMesa, mesaEnFrase } from '~/site/nombres'
 import { brutoDe, centavos, ivaDe, montoDescuento, nombreDeMesa, pctDescuento, ponerDescuento, sesion, useSesion, type Descuento } from '~/site/sesion'
@@ -60,6 +60,7 @@ export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; a
   const [tipo, setTipo] = useState<Descuento['tipo']>('pct')
   const [escrito, setEscrito] = useState('')
   const [motivo, setMotivo] = useState<string | null>(null)
+  const motivos = useMotivos('descuento')
   const [otro, setOtro] = useState(false)
   // Cada vez que se abre: con el descuento que la cuenta ya trae, o en blanco.
   useEffect(() => {
@@ -208,7 +209,7 @@ export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; a
             </div>
           </div>
         </div>
-        <Motivos opciones={MOTIVOS_DESCUENTO} valor={motivo} alElegir={setMotivo} />
+        <Motivos opciones={motivos} valor={motivo} alElegir={setMotivo} />
       </div>
     </Hoja>
   )

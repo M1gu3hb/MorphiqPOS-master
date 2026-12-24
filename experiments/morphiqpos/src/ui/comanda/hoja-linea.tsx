@@ -1,10 +1,10 @@
 import { Cancel01Icon, GiftIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useState } from 'react'
 
-import { MOTIVOS_CANCELAR, MOTIVOS_CORTESIA } from '~/data/caja'
 import { platillo as platilloDe, resumenDe, valorDe, type Linea } from '~/data/menu'
 import { mxn, mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
+import { useMotivos } from '~/site/catalogo'
 import { usePersona } from '~/site/persona'
 import { pideCancelar } from '~/site/reglas-caja'
 import { laMesa, mesaEnFrase } from '~/site/nombres'
@@ -91,6 +91,7 @@ function Enviada({ l, mesa, hecha, abierta, alCerrar }: { l: Linea; mesa: number
   const [que, setQue] = useState<(typeof QUE)[number]['value']>('cancelar')
   const [cuantas, setCuantas] = useState(1)
   const [motivo, setMotivo] = useState<string | null>(null)
+  const motivos = useMotivos(que)
   const detalle = resumenDe(l)
   const unidad = valorDe(l) / l.cantidad
   const baja = que === 'cancelar' ? unidad * Math.min(cuantas, l.cantidad) : valorDe(l)
@@ -186,7 +187,7 @@ function Enviada({ l, mesa, hecha, abierta, alCerrar }: { l: Linea; mesa: number
             </p>
             {que === 'cancelar' && l.cantidad > 1 && <Contador etiqueta="Cuántos se cancelan" valor={Math.min(cuantas, l.cantidad)} min={1} max={l.cantidad} alCambiar={setCuantas} />}
           </div>
-          <Motivos key={que} opciones={que === 'cancelar' ? MOTIVOS_CANCELAR : MOTIVOS_CORTESIA} valor={motivo} alElegir={setMotivo} />
+          <Motivos key={que} opciones={motivos} valor={motivo} alElegir={setMotivo} />
         </div>
       )}
     </Hoja>

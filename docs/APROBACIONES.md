@@ -34,6 +34,6 @@ Pantalla nueva o cambio de distribución: primero la imagen, y se construye con 
 | P28 · Códigos de las mesas | [la que vio](pantallas/P28-codigos/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
 | P14 · Apariencia | [la que vio](pantallas/P14-apariencia/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
 | P30 · Abre tu restaurante | [la que vio](pantallas/P30-arranque/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
-| P09 · Catálogo e insumos | [la que vio](pantallas/P09-catalogo/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
+| P09 · Catálogo e insumos | [la que vio](pantallas/P09-catalogo/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | P11 · Avisos y sonido | [la que vio](pantallas/P11-avisos/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
 | P12 · Datos | [la que vio](pantallas/P12-datos/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |

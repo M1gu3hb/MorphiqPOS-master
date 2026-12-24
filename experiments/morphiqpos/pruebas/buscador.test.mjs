@@ -31,9 +31,9 @@ before(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'buscador-'))
   const contents = `export * from '~/site/buscar-ajustes'; export { SECCIONES } from '~/site/configuracion'; export { RUTAS } from '~/site/routes'; export { ponerRuta } from '~/site/router'
     export { pedirLugar } from '~/site/lugar'; export { PAPEL_TIENE } from '~/data/papel'; export { SECCIONES as DEL_PANEL } from '~/site/panel/secciones'; export { cajasVivas } from '~/site/reglas-caja'
-    export { LUGARES as DE_CAJAS } from '~/routes/piezas/cajas-estado'; export { LUGARES as DEL_MAPA } from '~/routes/piezas/salon-estado'; export { LUGARES as DE_COCINA } from '~/routes/piezas/estaciones-inicio'; export { LUGARES as DE_VENTAS } from '~/routes/piezas/ventas-estado'
-    import { createElement } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import Cajas from '~/routes/cajas'; import Mapa from '~/routes/salon'; import Estaciones from '~/routes/estaciones'; import Ventas from '~/routes/ventas-y-cobro'
-    export const PANTALLAS = { cajas: () => renderToStaticMarkup(createElement(Cajas)), 'mapa-de-mesas': () => renderToStaticMarkup(createElement(Mapa)), estaciones: () => renderToStaticMarkup(createElement(Estaciones)), 'ventas-y-cobro': () => renderToStaticMarkup(createElement(Ventas)) }`
+    export { LUGARES as DE_CAJAS } from '~/routes/piezas/cajas-estado'; export { LUGARES as DEL_MAPA } from '~/routes/piezas/salon-estado'; export { LUGARES as DE_COCINA } from '~/routes/piezas/estaciones-inicio'; export { LUGARES as DE_VENTAS } from '~/routes/piezas/ventas-estado'; export { LUGARES as DE_CATALOGO } from '~/routes/piezas/catalogo-estado'
+    import { createElement } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import Cajas from '~/routes/cajas'; import Mapa from '~/routes/salon'; import Estaciones from '~/routes/estaciones'; import Ventas from '~/routes/ventas-y-cobro'; import Catalogo from '~/routes/catalogo'
+    export const PANTALLAS = { cajas: () => renderToStaticMarkup(createElement(Cajas)), 'mapa-de-mesas': () => renderToStaticMarkup(createElement(Mapa)), estaciones: () => renderToStaticMarkup(createElement(Estaciones)), 'ventas-y-cobro': () => renderToStaticMarkup(createElement(Ventas)), catalogo: () => renderToStaticMarkup(createElement(Catalogo)) }`
   await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: path.join(dir, 'm.mjs'), alias: { '~': SRC }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, plugins: [enTexto], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as traer } from 'node:module'; const require = traer(import.meta.url);" } })
 })
 after(() => rm(dir, { recursive: true, force: true }))
@@ -93,7 +93,7 @@ function llega(lugar, pantalla, de = 'configuracion') {
   return m.PANTALLAS[pantalla]()
 }
 const pantallaDe = (a) => m.SECCIONES.find((s) => s.id === a.seccion).pantalla
-const lugaresDe = (pantalla) => ({ cajas: m.DE_CAJAS, 'mapa-de-mesas': m.DEL_MAPA, estaciones: m.DE_COCINA, 'ventas-y-cobro': m.DE_VENTAS })[pantalla]
+const lugaresDe = (pantalla) => ({ cajas: m.DE_CAJAS, 'mapa-de-mesas': m.DEL_MAPA, estaciones: m.DE_COCINA, 'ventas-y-cobro': m.DE_VENTAS, catalogo: m.DE_CATALOGO })[pantalla]
 const focoDe = (pantalla, lugar) => (pantalla === 'mapa-de-mesas' ? m.DEL_MAPA[lugar] : lugaresDe(pantalla)[lugar].foco)
 const titulo = (html) => halla(html, 'h1').texto
 
@@ -102,6 +102,7 @@ const HAY = {
   monto: '$2,000', cajas: 'Caben hasta cuatro', colores: /^(Verde|Naranja|Amarillo|Azul|Rosa|Morado|Celeste|Olivo)$/, retiros: '$500', pagan: 'Quién le paga a proveedores con dinero de la caja', cancela: 'Quién cancela lo que ya se mandó a cocina',
   cocina: 'Parte de la propina para cocina', comision: 'Comisión de la terminal, por ciento', sale: 'En qué sale el corte', mesas: 'Añadir mesa', pisos: /^(Piso|Agregar un piso)$/, secciones: /^(Salón|Cambiar el nombre: Salón)/,
   estaciones: 'Añadir estación', tiempos: 'Se atrasa a los', voz: 'No suena',
+  compra: 'Añadir lo que compras', merma: 'Añadir motivo', cancelar: 'Añadir motivo', rebaja: 'Añadir motivo', aviso: '2 días', agotado: 'Lo que se acaba sale de la carta',
   propina: '10 %', ofrecidas: 'Propina de 10 por ciento', elige: 'Quién elige la propina', descuento: 'Hasta cuánto descuenta el mesero sin PIN', cobran: 'Sí, en su nombre', formas: 'Efectivo', dividir: 'Cómo empieza al dividir la cuenta', iva: 'Tus cuentas llevan IVA',
 }
 
@@ -177,6 +178,12 @@ test('se encuentran con las palabras de la gente', () => {
     formas: ['forma de pago', 'transferencia', 'pago con tarjeta', 'efectivo', 'spei'],
     dividir: ['dividir cuenta', 'partir la cuenta', 'cuentas separadas', 'partes iguales'],
     iva: ['IVA', 'iva', 'quitar iva', 'impuesto', 'iva de frontera', '16'],
+    'compra-trae': ['kilos', 'cuánto trae', 'costal', 'conversión'],
+    'motivos-merma': ['merma', 'se echó a perder'],
+    'motivos-cancelar': ['motivos cancelar', 'por qué cancelar'],
+    'motivos-rebaja': ['motivo descuento', 'motivos cortesía'],
+    'aviso-acaba': ['mínimo', 'se acaba', 'queda poco'],
+    agotado: ['agotado'],
     'corte-sale': ['papel del corte', 'corte en pdf', 'imprimir corte'],
     mesas: ['mesa nueva', 'agregar mesa', 'quitar mesas', 'mover mesa', 'número de mesa'],
     pisos: ['piso', 'pisos', 'segundo piso', 'planta alta', 'nuevo piso'],
