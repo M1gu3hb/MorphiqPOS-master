@@ -4,7 +4,8 @@ import type { Transaccion } from '../cliente.ts';
 
 /**
  * Las migraciones sin las que este código no trabaja, cada una con una columna que ella puso. Se busca la
- * columna y no el registro de migraciones, porque ése la app no lo puede leer.
+ * columna y no el registro de migraciones, porque ése la app no lo puede leer. Sin columna: sólo dio permiso para esa
+ * tabla, y lo que se busca es el permiso.
  */
 export const NECESARIAS = [
   { version: 500, tabla: 'credenciales_pin', columna: 'huella' },
@@ -20,6 +21,10 @@ export const NECESARIAS = [
   { version: 510, tabla: 'sesiones_caja', columna: 'primer_conteo_centavos' },
   { version: 511, tabla: 'sesiones_caja', columna: 'del_equipo_centavos' },
   { version: 512, tabla: 'ordenes', columna: 'descuento_tope_bp' },
+  { version: 519, tabla: 'sesiones', columna: null },
+  { version: 520, tabla: 'movimientos_stock', columna: 'operacion_id' },
+  { version: 521, tabla: 'productos', columna: 'receta_rinde' },
+  { version: 522, tabla: 'pagos_de_papeles', columna: 'movimiento_caja_id' },
 ] as const;
 
 /** Los números de las que esta base no tiene, en orden. */
@@ -27,10 +32,12 @@ export async function migracionesQueFaltan(tx: Transaccion): Promise<readonly nu
   const { rows } = await sql<{ version: number }>`
     select n.version
       from json_to_recordset(${JSON.stringify(NECESARIAS)}::json) n (version int, tabla text, columna text)
-     where not exists (
-       select 1 from pg_catalog.pg_attribute a
-        where a.attrelid = to_regclass('public.' || n.tabla) and a.attname = n.columna
-          and not a.attisdropped)
+     where case when n.columna is null
+       then has_table_privilege(to_regclass('public.' || n.tabla), 'delete') is not true
+       else not exists (
+         select 1 from pg_catalog.pg_attribute a
+          where a.attrelid = to_regclass('public.' || n.tabla) and a.attname = n.columna
+            and not a.attisdropped) end
      order by n.version
   `.execute(tx);
   return rows.map(({ version }) => version);

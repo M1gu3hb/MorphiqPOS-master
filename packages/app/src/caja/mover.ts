@@ -70,7 +70,7 @@ async function anotar(
 }
 
 /** Lo que el negocio decidió sobre el dinero que sale, y lo que esta caja ya sacó sola. */
-async function deSalida(ctx: Contexto, { reglas }: Ajustes, cajaId: string): Promise<ReglasDeSalida> {
+export async function deSalida(ctx: Contexto, { reglas }: Ajustes, cajaId: string): Promise<ReglasDeSalida> {
   const movimientos = await repoCajas.movimientosDe(ctx.tx, ctx.ambito.organizacionId, cajaId);
   return {
     retiroConPinDesde: reglas.retiroCentavos === null ? null : BigInt(reglas.retiroCentavos),
@@ -148,6 +148,12 @@ export const deshacerMovimiento = definirComando({
       throw new ErrorDominio(
         CODIGOS_ERROR.MOVIMIENTO_NO_PERMITIDO,
         'Esa propina se entregó en el sistema anterior: corrígela allá.',
+      );
+    }
+    if (suyo.esDeUnaNota) {
+      throw new ErrorDominio(
+        CODIGOS_ERROR.MOVIMIENTO_NO_PERMITIDO,
+        'Ese dinero es de una nota: se corrige en Compras y gastos, y la caja se arregla sola.',
       );
     }
     const { esperadoCentavos } = await corteDe(ctx, caja);

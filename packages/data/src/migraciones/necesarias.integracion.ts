@@ -1,10 +1,15 @@
 import { sql } from 'kysely';
-import { afterAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
 import { cerrarDb, conTransaccion } from '../cliente.ts';
 import { migracionesQueFaltan } from './necesarias.ts';
 
-afterAll(cerrarDb);
+// Quitar columnas sólo lo puede el dueño.
+beforeAll(() => vi.stubEnv('DATABASE_URL', process.env['MOTOR_PRUEBAS_DUENO']));
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await cerrarDb();
+});
 
 /** Lo que faltaría sin esas columnas. Se deshace siempre. */
 async function sin(columnas: readonly (readonly [tabla: string, columna: string])[]) {
@@ -35,8 +40,11 @@ it('con todas aplicadas no falta ninguna; sin alguna, dice cuáles', async () =>
       ['sesiones_caja', 'primer_conteo_centavos'],
       ['sesiones_caja', 'del_equipo_centavos'],
       ['ordenes', 'descuento_tope_bp'],
+      ['movimientos_stock', 'operacion_id'],
+      ['productos', 'receta_rinde'],
+      ['pagos_de_papeles', 'movimiento_caja_id'],
     ]),
-  ).toEqual([505, 506, 507, 508, 509, 510, 511, 512]);
+  ).toEqual([505, 506, 507, 508, 509, 510, 511, 512, 520, 521, 522]);
 });
 
 it('el rol de la app también se entera, aunque no pueda leer el registro de migraciones', async ({ skip }) => {
@@ -49,4 +57,13 @@ it('el rol de la app también se entera, aunque no pueda leer el registro de mig
     return migracionesQueFaltan(tx);
   });
   expect(faltan).toEqual([]);
+  // Sin permiso para las sesiones no entra nadie: que se diga al arrancar.
+  const deshacer = new Error('se deshace');
+  const sinPermiso = conTransaccion(async (tx) => {
+    await sql`revoke delete on sesiones from morphiqpos_app`.execute(tx);
+    await sql`set local role morphiqpos_app`.execute(tx);
+    expect(await migracionesQueFaltan(tx)).toEqual([519]);
+    throw deshacer;
+  });
+  await expect(sinPermiso).rejects.toBe(deshacer);
 });

@@ -4,8 +4,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { configuracionDe } from '../cliente.ts';
 import { migrar } from './ejecutor.ts';
 
-/** `scripts/motor-pruebas.mjs` ya aplicó todo en esta base nueva antes de correr esto. */
-const cliente = new pg.Client(configuracionDe(process.env['DATABASE_URL'] ?? ''));
+/** `scripts/motor-pruebas.mjs` ya aplicó todo en esta base nueva antes de correr esto. Migra el dueño, no la app. */
+const cliente = new pg.Client(configuracionDe(process.env['MOTOR_PRUEBAS_DUENO'] ?? ''));
 beforeAll(() => cliente.connect());
 afterAll(() => cliente.end());
 
@@ -33,12 +33,11 @@ it('el rastro del dinero se escribe una vez: la app no lo cambia ni lo borra', a
   const { rows } = await cliente.query<{ tabla: string; puede: string[] }>(
     `select tabla, array_agg(que order by que) filter (
               where has_table_privilege('morphiqpos_app', 'public.' || tabla, que)) as puede
-       from unnest(array['cortes_corregidos', 'propinas_entregadas']) tabla,
+       from unnest(array['conteos_de_insumo', 'cortes_corregidos', 'operaciones', 'pagos_de_papeles',
+                         'propinas_entregadas']) tabla,
             unnest(array['select', 'insert', 'update', 'delete', 'truncate']) que
       group by tabla order by tabla`,
   );
-  expect(rows).toEqual([
-    { tabla: 'cortes_corregidos', puede: ['insert', 'select'] },
-    { tabla: 'propinas_entregadas', puede: ['insert', 'select'] },
-  ]);
+  expect(rows).toHaveLength(5);
+  expect(rows.filter((una) => una.puede.join() !== 'insert,select')).toEqual([]);
 });

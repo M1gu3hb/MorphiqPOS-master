@@ -9,6 +9,7 @@
     "./caja": "./src/caja/index.ts",
     "./cocina": "./src/cocina/index.ts",
     "./dinero": "./src/dinero/index.ts",
+    "./inventario": "./src/inventario/index.ts",
     "./sala": "./src/sala/index.ts",
     "./tiempo": "./src/tiempo/index.ts",
     "./venta": "./src/venta/index.ts"

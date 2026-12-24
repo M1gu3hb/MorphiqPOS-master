@@ -118,6 +118,13 @@ describe('cobrar', () => {
     expect(await enCajon(suya)).toBe(10_000 + 2 * 9_633);
   });
 
+  it('en la de otra sucursal no se cobra, aunque la dueña la diga sin estar en un aparato', async () => {
+    const { cajaId } = await s.como('Dueña', { aparato: 'alla' }).hace(abrirCaja, { fondoCentavos: 0 });
+    const enLaDeAlla = await cobro(1, cajaId);
+    expect(await s.como('Dueña', { aparato: null }).intenta(cobrar, enLaDeAlla)).toMatchObject(regla('CAJA_CERRADA'));
+    expect(await enCajon(cajaId)).toBe(0);
+  });
+
   it('desde un aparato sin caja, con dos abiertas elige en cuál, sin PIN y a su nombre', async () => {
     for (const [quien, mesa] of [['Mesera', 1], ['Cajero', 3]] as const) {
       const enElPiso = s.como(quien);

@@ -82,9 +82,11 @@ export async function apartarCaja(
   const abiertas = await repoCajas.cajasAbiertas(tx, organizacionId, sucursalId);
   const posibles = cajasPosibles(ctx, ajustes, abiertas);
   const caja = elegirCaja(abiertas, posibles, cajaId);
-  // Se pidió una que no está abierta: se lee igual, para poder decir que ya se cerró.
   if (caja === null) {
-    return cajaId === undefined ? null : repoCajas.leerCaja(tx, organizacionId, cajaId);
+    if (cajaId === undefined) return null;
+    // Se pidió una que no está abierta: se lee igual, para poder decir que ya se cerró. La de otra sucursal, no.
+    const pedida = await repoCajas.leerCaja(tx, organizacionId, cajaId);
+    return pedida?.sucursalId === sucursalId ? pedida : null;
   }
   await repoCajas.apartarCajas(tx, organizacionId, [caja.id], para);
   const apartada = await repoCajas.leerCaja(tx, organizacionId, caja.id);

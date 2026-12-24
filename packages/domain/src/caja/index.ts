@@ -41,6 +41,7 @@ export {
   type PropinaPorEntregar,
   type TipoDeMovimiento,
 } from './movimientos.ts';
+export { permisoParaPagar } from './pagar.ts';
 export { pistasDelConteo, type LoDelTurno } from './pistas.ts';
 export {
   propinaPorApartar,

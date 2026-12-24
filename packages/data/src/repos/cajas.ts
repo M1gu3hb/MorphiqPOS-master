@@ -577,6 +577,8 @@ export interface MovimientoGuardado {
   readonly deshecho: boolean;
   /** Entregó propina que el motor viejo lleva en otra tabla: anotar el contrario no la vuelve a deber. */
   readonly esPropinaDelViejo: boolean;
+  /** Con eso se pagó una compra o un gasto. */
+  readonly esDeUnaNota: boolean;
 }
 
 /**
@@ -602,7 +604,11 @@ export async function movimientosDe(
            pq.nombre as quien, eq.rol, pa.nombre as autorizo, m.autoriza_id is not null as "conPin",
            m.created_at as hora, m.deshace_id as "deshaceId",
            exists (select 1 from movimientos_caja d where d.deshace_id = m.id) as deshecho,
-           coalesce(m.referencia_tipo in ('liquidacion', 'pasivo'), false) as "esPropinaDelViejo"
+           coalesce(m.referencia_tipo in ('liquidacion', 'pasivo'), false) as "esPropinaDelViejo",
+           -- Lo que la pagó, y lo que regresó al deshacerla.
+           (exists (select 1 from pagos_de_papeles h where h.movimiento_caja_id = m.id)
+             or exists (select 1 from operaciones o where o.id = m.referencia_id and o.organizacion_id = m.organizacion_id)
+           ) as "esDeUnaNota"
       from movimientos_caja m
       left join empleos eq on eq.id = m.empleado_id
       left join personas pq on pq.id = eq.persona_id
@@ -628,6 +634,8 @@ export async function anotarMovimiento(
     readonly autorizaId: string | null;
     readonly deshaceId: string | null;
     readonly ahora: Date;
+    /** De qué es. Sin decirlo, se anotó a mano. */
+    readonly referencia?: { readonly tipo: 'gasto' | 'pago_proveedor'; readonly id: string };
   },
 ): Promise<string> {
   const { id } = await tx
@@ -638,7 +646,8 @@ export async function anotarMovimiento(
       tipo: datos.tipo,
       monto_centavos: datos.montoCentavos,
       motivo: datos.motivo,
-      referencia_tipo: 'manual',
+      referencia_tipo: datos.referencia?.tipo ?? 'manual',
+      referencia_id: datos.referencia?.id ?? null,
       empleado_id: datos.empleadoId,
       autoriza_id: datos.autorizaId,
       deshace_id: datos.deshaceId,

@@ -2,6 +2,38 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 24 de diciembre de 2026 · Motor: almacén, recetas, compras y gastos (P18 a P22), apagado
+
+El motor ya sabe llevar el inventario, contar, anotar lo que se echó a perder, costear recetas, recibir notas, anotar gastos y pagar a proveedores. **La pantalla publicada todavía no lo llama.**
+
+**Lo que cambió respecto del viejo**
+
+| Tema | En el viejo | Aquí |
+|---|---|---|
+| Corregir | Se captura otro ajuste | Todo es una operación y se deshace completa con el movimiento contrario. Quien la hizo, solo, en media hora; después, con el PIN de gerencia |
+| Contar | Se abre una toma y se aplica al final | Cada insumo contado ya vale, y se compara contra lo que había en ese instante |
+| Receta | Un renglón por insumo, sin salsas | Preparaciones que se usan en muchos platillos, también dentro de otra |
+| Costo | Sin costo se guarda cero, y parece gratis | El mismo promedio exacto; sin costo es «falta», no cero |
+| Mínimo | Se teclea insumo por insumo | Sale de lo que se gasta y de cuándo vuelve el proveedor. Si se escribe a mano, manda ése |
+| Compra | Se llena desde cero y la deuda va aparte | La nota llega propuesta; existencia, costo, caja y deuda van en una sola transacción |
+| Por pagar | El pago en efectivo no salía de la caja | Sale de la caja elegida. Con deuda, un proveedor no se archiva |
+| Gastos fijos | Una plantilla que hay que acordarse de abrir | Aparecen el día que tocan, siempre se confirman y no se anotan dos veces |
+
+- **Las cuentas viven una sola vez**, en `packages/domain/src/inventario`: las usan el motor y la pantalla.
+- **Pagar del cajón cuenta para el límite de la caja** (de fábrica, $500 por turno), junto con los retiros. Pasado eso, PIN de gerencia.
+- **Donde se cuenta a ciegas**, Por pagar y la nota propuesta ya no dicen cuánto efectivo hay.
+- **Dos insumos que eran el mismo** se unen y se separan. El nombre del que se fue ya es el del que se quedó, en notas y recetas. Si ya se contaron juntos, primero se deshace ese conteo; `insumos-unidos` dice qué está unido y qué hay que deshacer.
+- **El primer conteo de un insumo** dice lo que había: nunca sale como faltante ni como sobrante.
+- **Una operación, un conteo y un pago no se cambian ni se borran**: la base no se lo permite a la app.
+- **Caja:** nadie cobra ni regresa dinero en la caja de otra sucursal, tampoco la dueña sin aparato (`caja/elegir.ts`).
+- **Las pruebas con base entran con el rol de la app**, no con el dueño: si a una tabla le falta un permiso, se ve.
+- **El rol de la app** (migración 519): el permiso para las sesiones se había dado a mano en la base de verdad y no estaba escrito. Una base hecha sólo con las migraciones no dejaba entrar a nadie. Ahora queda escrito, y si falta, el motor lo dice al arrancar.
+- **Migraciones 520, 521 y 522.** Sólo agregan. Van antes de publicar un motor con este código: el arranque avisa si faltan.
+- **37 acciones nuevas**, cada una con permiso, transacción, clave de intento y auditoría.
+
+- Pruebas: 963 sin base y 556 con base; tipos en 0. Las 37 acciones por HTTP con el motor empaquetado, 15 comprobaciones.
+- **Falta:** descontar el inventario al mandar a cocina, dónde guardar las fotos de las notas, y conectar las pantallas.
+
 ## 24 de diciembre de 2026 · Día dice qué hay por atender
 
 En **Día**, una línea bajo el titular dice lo que espera a alguien: el corte de otro día sin hacer, las cajas abiertas y los insumos que se acaban. Si no hay nada, no sale.

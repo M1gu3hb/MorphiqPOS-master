@@ -19,6 +19,7 @@ const EQUIPO = {
   Mesera: 'mesero',
   'Otro mesero': 'mesero',
   Cocinero: 'cocina',
+  Almacenista: 'almacen',
 } as const satisfies Readonly<Record<string, Rol>>;
 
 export type Quien = keyof typeof EQUIPO;
@@ -27,8 +28,8 @@ export interface OtrasSenas {
   /** Quién puso su PIN de gerencia. */
   readonly autoriza?: Quien;
   readonly clave?: string;
-  /** Nulo: uno que todavía no es de ninguna sucursal. */
-  readonly aparato?: 'caja' | 'piso' | 'barra' | null;
+  /** Nulo: uno que todavía no es de ninguna sucursal. «Allá» está en la otra. */
+  readonly aparato?: 'caja' | 'piso' | 'barra' | 'alla' | null;
   /** Otra hora que la de verdad. */
   readonly ahora?: Date;
   /** Corre cuando la acción ya hizo todo y sólo le falta guardarse. */
@@ -46,7 +47,7 @@ export interface Sesion {
 
 export interface Servicio {
   readonly negocio: NegocioDePrueba;
-  readonly aparatos: { readonly caja: string; readonly piso: string; readonly barra: string };
+  readonly aparatos: { readonly caja: string; readonly piso: string; readonly barra: string; readonly alla: string };
   /** Una mesa de otra sucursal del mismo negocio. */
   readonly ajena: { readonly sucursalId: string; readonly mesaId: string };
   mesa(numero: number): string;
@@ -72,12 +73,12 @@ export async function servicioDePrueba(): Promise<Servicio> {
   });
   const { organizacionId, sucursalId, carta } = negocio;
 
-  const aparato = async (nombre: string) => {
+  const aparato = async (nombre: string, donde = sucursalId) => {
     const { id } = await obtenerDb()
       .insertInto('terminales')
       .values({
         organizacion_id: organizacionId,
-        sucursal_id: sucursalId,
+        sucursal_id: donde,
         nombre,
         enrolada_en: new Date(),
       })
@@ -85,16 +86,17 @@ export async function servicioDePrueba(): Promise<Servicio> {
       .executeTakeFirstOrThrow();
     return id;
   };
-  const aparatos = {
-    caja: await aparato('Mostrador'),
-    piso: await aparato('Piso'),
-    barra: await aparato('Barra'),
-  };
   const otra = await obtenerDb()
     .insertInto('sucursales')
     .values({ organizacion_id: organizacionId, nombre: 'Otra' })
     .returning('id')
     .executeTakeFirstOrThrow();
+  const aparatos = {
+    caja: await aparato('Mostrador'),
+    piso: await aparato('Piso'),
+    barra: await aparato('Barra'),
+    alla: await aparato('Allá', otra.id),
+  };
   const suya = await obtenerDb()
     .insertInto('mesas')
     .values({ organizacion_id: organizacionId, sucursal_id: otra.id, numero: 90 })
@@ -112,7 +114,7 @@ export async function servicioDePrueba(): Promise<Servicio> {
     const donde = senas.aparato === undefined ? 'piso' : senas.aparato;
     const ambito: Ambito = {
       organizacionId,
-      sucursalId: donde === null && rol === 'dueno' ? null : sucursalId,
+      sucursalId: donde === 'alla' ? otra.id : donde === null && rol === 'dueno' ? null : sucursalId,
       terminalId: donde === null ? null : aparatos[donde],
       identidadId,
       empleoId,

@@ -22,6 +22,25 @@ import type { Ruta } from './http/puerta.ts';
 import { rutaDeComando } from './http/ruta.ts';
 import { verSucursales } from './identidad/elegir-sucursal.ts';
 import { rutaElegirSucursal, rutaEntrar, rutaSalir, rutaSesion } from './identidad/rutas.ts';
+import {
+  archivarGastoFijo,
+  guardarCategoriaDeGasto,
+  guardarGastoFijo,
+  registrarGasto,
+  verCategoriasDeGasto,
+  verGastosFijos,
+} from './compras/gastos.ts';
+import { moverVencimiento, pagar, verPorPagar } from './compras/por-pagar.ts';
+import { archivarProveedor, guardarProveedor, verProveedor, verProveedores } from './compras/proveedores.ts';
+import { registrarCompra } from './compras/registrar.ts';
+import { verComprasYGastos, verNotaPropuesta } from './compras/ver.ts';
+import { anotarConteo, explicarDiferencia, verPorContar, verResumenDelConteo } from './inventario/contar.ts';
+import { deshacerOperacion } from './inventario/deshacer.ts';
+import { archivarInsumo, guardarInsumo } from './inventario/insumos.ts';
+import { registrarConsumo, registrarEntrada, registrarMerma, verMotivos } from './inventario/mermar.ts';
+import { verMovimientos } from './inventario/movimientos.ts';
+import { unirInsumos, verUnidos } from './inventario/unir.ts';
+import { verInventario } from './inventario/ver.ts';
 import { guardarMapa } from './mapa/guardar.ts';
 import { verMapa } from './mapa/ver.ts';
 import { abrirMesa } from './mesas/abrir.ts';
@@ -43,6 +62,9 @@ import { verCarta } from './orden/ver-carta.ts';
 import { entregarParaLlevar } from './para-llevar/entregar.ts';
 import { abrirParaLlevar, cambiarParaLlevar, descartarParaLlevar } from './para-llevar/tomar.ts';
 import { verParaLlevar } from './para-llevar/ver.ts';
+import { ponerCosto } from './recetas/costo.ts';
+import { guardarPreparacion, guardarReceta } from './recetas/guardar.ts';
+import { recetasPorEscribir, verPreparaciones, verReceta } from './recetas/ver.ts';
 import { verSalon } from './salon/ver-salon.ts';
 import { fijarAjustesDeVenta, verAjustesDeVenta } from './venta/ajustes-de-venta.ts';
 import { cancelarCobro } from './venta/cancelar-cobro.ts';
@@ -130,4 +152,44 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   cocina: rutaDeComando(verCocina),
   'mover-platillos': rutaDeComando(moverPlatillos),
   'regresar-platillos': rutaDeComando(regresarPlatillos),
+
+  inventario: rutaDeComando(verInventario),
+  'movimientos-de-insumo': rutaDeComando(verMovimientos),
+  'insumos-unidos': rutaDeComando(verUnidos),
+  'guardar-insumo': rutaDeComando(guardarInsumo),
+  'archivar-insumo': rutaDeComando(archivarInsumo),
+  'unir-insumos': rutaDeComando(unirInsumos),
+  'poner-costo': rutaDeComando(ponerCosto),
+  'por-contar': rutaDeComando(verPorContar),
+  'anotar-conteo': rutaDeComando(anotarConteo),
+  'explicar-diferencia': rutaDeComando(explicarDiferencia),
+  'resumen-del-conteo': rutaDeComando(verResumenDelConteo),
+  'motivos-de-merma': rutaDeComando(verMotivos),
+  'registrar-merma': rutaDeComando(registrarMerma),
+  'registrar-consumo': rutaDeComando(registrarConsumo),
+  'registrar-entrada': rutaDeComando(registrarEntrada),
+  'deshacer-operacion': rutaDeComando(deshacerOperacion),
+
+  'compras-y-gastos': rutaDeComando(verComprasYGastos),
+  'nota-propuesta': rutaDeComando(verNotaPropuesta),
+  'registrar-compra': rutaDeComando(registrarCompra),
+  'registrar-gasto': rutaDeComando(registrarGasto),
+  'categorias-de-gasto': rutaDeComando(verCategoriasDeGasto),
+  'guardar-categoria-de-gasto': rutaDeComando(guardarCategoriaDeGasto),
+  'gastos-fijos': rutaDeComando(verGastosFijos),
+  'guardar-gasto-fijo': rutaDeComando(guardarGastoFijo),
+  'archivar-gasto-fijo': rutaDeComando(archivarGastoFijo),
+  'por-pagar': rutaDeComando(verPorPagar),
+  pagar: rutaDeComando(pagar),
+  'mover-vencimiento': rutaDeComando(moverVencimiento),
+  proveedores: rutaDeComando(verProveedores),
+  proveedor: rutaDeComando(verProveedor),
+  'guardar-proveedor': rutaDeComando(guardarProveedor),
+  'archivar-proveedor': rutaDeComando(archivarProveedor),
+
+  receta: rutaDeComando(verReceta),
+  'recetas-por-escribir': rutaDeComando(recetasPorEscribir),
+  'guardar-receta': rutaDeComando(guardarReceta),
+  preparaciones: rutaDeComando(verPreparaciones),
+  'guardar-preparacion': rutaDeComando(guardarPreparacion),
 };

@@ -181,6 +181,14 @@ export interface Categorias {
   estacion_color: string | null;
 }
 
+export interface CategoriasDeGasto {
+  id: Generated<string>;
+  organizacion_id: string;
+  nombre: string;
+  activa: Generated<boolean>;
+  created_at: Generated<Date>;
+}
+
 export interface CitaRecursos {
   id: Generated<string>;
   organizacion_id: string;
@@ -396,6 +404,7 @@ export interface CompraLineas {
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
   clave_proveedor: string | null;
+  presentacion_id: string | null;
 }
 
 export interface Compras {
@@ -413,6 +422,10 @@ export interface Compras {
   idempotency_key: string | null;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+  operacion_id: string | null;
+  descuento_centavos: Generated<bigint>;
+  vence_en: string | null;
+  foto: string | null;
 }
 
 export interface Configuracion {
@@ -450,6 +463,19 @@ export interface ConsumosInternos {
   motivo: string;
   empleado_id: string;
   created_at: Generated<Date>;
+}
+
+export interface ConteosDeInsumo {
+  operacion_id: string;
+  organizacion_id: string;
+  sucursal_id: string;
+  insumo_id: string;
+  empleado_id: string;
+  contado_en: Date;
+  conto: string;
+  debia: string;
+  partes: Generated<unknown>;
+  costo_exacto_dmc: bigint | null;
 }
 
 export interface ConteosDenominacion {
@@ -850,6 +876,25 @@ export interface Gastos {
   idempotency_key: string | null;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+  operacion_id: string | null;
+  categoria_id: string | null;
+  fijo_id: string | null;
+  vence_en: string | null;
+  foto: string | null;
+}
+
+export interface GastosFijos {
+  id: Generated<string>;
+  organizacion_id: string;
+  sucursal_id: string;
+  concepto: string;
+  categoria_id: string | null;
+  ultimo_centavos: bigint | null;
+  cada: string;
+  dia: number;
+  activo: Generated<boolean>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
 }
 
 export interface HorariosProfesional {
@@ -872,6 +917,17 @@ export interface Identidades {
   activa: Generated<boolean>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+}
+
+export interface InsumoPresentaciones {
+  id: Generated<string>;
+  organizacion_id: string;
+  insumo_id: string;
+  nombre: string;
+  trae: string;
+  activa: Generated<boolean>;
+  usada_en: Date | null;
+  created_at: Generated<Date>;
 }
 
 export interface Insumos {
@@ -902,6 +958,10 @@ export interface Insumos {
   unidad_captura_preferida: string | null;
   zona_id: string | null;
   costo_exacto_dmc: Generated<bigint>;
+  version: Generated<number>;
+  lleva_cuenta: Generated<boolean>;
+  gratis: Generated<boolean>;
+  unido_a: string | null;
 }
 
 export interface LealtadMovimientos {
@@ -1255,6 +1315,9 @@ export interface MovimientosStock {
   sesion_caja_id: string | null;
   nota: string | null;
   costo_exacto_dmc: Generated<bigint>;
+  operacion_id: string | null;
+  ocurrio_en: Date | null;
+  renglon_id: string | null;
 }
 
 export interface NoShows {
@@ -1302,6 +1365,21 @@ export interface Obras {
   limite_centavos: bigint | null;
   abierta_en: Generated<Date>;
   cerrada_en: Date | null;
+}
+
+export interface Operaciones {
+  id: Generated<string>;
+  organizacion_id: string;
+  sucursal_id: string;
+  tipo: string;
+  empleado_id: string;
+  autoriza_id: string | null;
+  hecha_en: Date;
+  created_at: Generated<Date>;
+  motivo: string | null;
+  nota: string | null;
+  detalle: Generated<unknown>;
+  deshace_id: string | null;
 }
 
 export interface OperacionesComision {
@@ -1536,6 +1614,20 @@ export interface PagosCredito {
   recibido_en: Date | null;
 }
 
+export interface PagosDePapeles {
+  id: Generated<string>;
+  organizacion_id: string;
+  operacion_id: string;
+  compra_id: string | null;
+  gasto_id: string | null;
+  forma: string;
+  centavos: bigint;
+  movimiento_caja_id: string | null;
+  referencia: string | null;
+  quien: string | null;
+  created_at: Generated<Date>;
+}
+
 export interface PaquetesVendidos {
   id: Generated<string>;
   organizacion_id: string;
@@ -1656,6 +1748,29 @@ export interface PlantillasGasto {
   activa: Generated<boolean>;
   ultimo_uso_en: Date | null;
   veces_usada: Generated<number>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface PreparacionRenglones {
+  id: Generated<string>;
+  organizacion_id: string;
+  preparacion_id: string;
+  insumo_id: string | null;
+  lleva_id: string | null;
+  cantidad: string;
+  merma_bp: Generated<number>;
+  orden: Generated<number>;
+}
+
+export interface Preparaciones {
+  id: Generated<string>;
+  organizacion_id: string;
+  nombre: string;
+  unidad_base: string;
+  rinde: string;
+  activa: Generated<boolean>;
+  version: Generated<number>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -1784,6 +1899,9 @@ export interface Productos {
   solo_presets_variable: Generated<boolean>;
   fondo_tarjeta: string | null;
   orden_en_categoria: number | null;
+  receta_rinde: Generated<string>;
+  receta_version: Generated<number>;
+  version: Generated<number>;
 }
 
 export interface Profesionales {
@@ -1835,6 +1953,19 @@ export interface Proveedores {
   dias_entrega: Generated<number>;
   acepta_garantias: Generated<boolean>;
   contacto_garantias: string | null;
+  version: Generated<number>;
+}
+
+export interface RecetaPreparaciones {
+  id: Generated<string>;
+  organizacion_id: string;
+  producto_id: string;
+  preparacion_id: string;
+  cantidad: string;
+  cantidad_capturada: string;
+  merma_bp: Generated<number>;
+  aplica_canal: string[] | null;
+  orden: Generated<number>;
 }
 
 export interface Recetas {
@@ -1853,6 +1984,7 @@ export interface Recetas {
   notas: string | null;
   aplica_canal: string[] | null;
   sustituible_por_grupo_id: string | null;
+  orden: Generated<number>;
 }
 
 export interface Recursos {
@@ -2324,6 +2456,7 @@ export interface Esquema {
   carrito_mesa_lineas: CarritoMesaLineas;
   carritos_mesa: CarritosMesa;
   categorias: Categorias;
+  categorias_de_gasto: CategoriasDeGasto;
   cita_recursos: CitaRecursos;
   cita_servicios: CitaServicios;
   citas: Citas;
@@ -2339,6 +2472,7 @@ export interface Esquema {
   configuracion: Configuracion;
   consentimientos: Consentimientos;
   consumos_internos: ConsumosInternos;
+  conteos_de_insumo: ConteosDeInsumo;
   conteos_denominacion: ConteosDenominacion;
   cortes_corregidos: CortesCorregidos;
   cortes_material: CortesMaterial;
@@ -2367,8 +2501,10 @@ export interface Esquema {
   fotos_expediente: FotosExpediente;
   garantias_proveedor: GarantiasProveedor;
   gastos: Gastos;
+  gastos_fijos: GastosFijos;
   horarios_profesional: HorariosProfesional;
   identidades: Identidades;
+  insumo_presentaciones: InsumoPresentaciones;
   insumos: Insumos;
   lealtad_movimientos: LealtadMovimientos;
   lealtad_saldos: LealtadSaldos;
@@ -2396,6 +2532,7 @@ export interface Esquema {
   no_shows: NoShows;
   notas_mostrador: NotasMostrador;
   obras: Obras;
+  operaciones: Operaciones;
   operaciones_comision: OperacionesComision;
   orden_linea_modificadores: OrdenLineaModificadores;
   orden_lineas: OrdenLineas;
@@ -2405,6 +2542,7 @@ export interface Esquema {
   pagos: Pagos;
   pagos_a_proveedor: PagosAProveedor;
   pagos_credito: PagosCredito;
+  pagos_de_papeles: PagosDePapeles;
   paquetes_vendidos: PaquetesVendidos;
   partes_cuenta: PartesCuenta;
   pasivos_terceros: PasivosTerceros;
@@ -2414,6 +2552,8 @@ export interface Esquema {
   pisos: Pisos;
   plantillas_compra: PlantillasCompra;
   plantillas_gasto: PlantillasGasto;
+  preparacion_renglones: PreparacionRenglones;
+  preparaciones: Preparaciones;
   presencias_turno: PresenciasTurno;
   producto_atributos: ProductoAtributos;
   producto_modificadores: ProductoModificadores;
@@ -2422,6 +2562,7 @@ export interface Esquema {
   profesionales: Profesionales;
   propinas_entregadas: PropinasEntregadas;
   proveedores: Proveedores;
+  receta_preparaciones: RecetaPreparaciones;
   recetas: Recetas;
   recursos: Recursos;
   recursos_servicio: RecursosServicio;

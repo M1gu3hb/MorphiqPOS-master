@@ -4,11 +4,16 @@ import { leerMigraciones } from './lectura.ts';
 import { NECESARIAS } from './necesarias.ts';
 import { esNueva } from './plan.ts';
 
-it('cada migración de este repo tiene su seña, y la seña sale de ella', () => {
+// Lee todas las migraciones del disco: con la computadora ocupada pasa de los 5 segundos de fábrica.
+it('cada migración de este repo tiene su seña, y la seña sale de ella', { timeout: 60_000 }, () => {
   const nuevas = leerMigraciones().filter(({ version }) => esNueva(version));
   expect(NECESARIAS.map(({ version }) => version)).toEqual(nuevas.map(({ version }) => version));
   for (const { version, tabla, columna } of NECESARIAS) {
     const sql = nuevas.find((una) => una.version === version)?.sql ?? '';
+    if (columna === null) {
+      expect(sql).toContain(`grant select, insert, update, delete on table public.${tabla} to morphiqpos_app;`);
+      continue;
+    }
     const deLaTabla = sql.split(/(?=alter table |create table )/).filter((trozo) =>
       new RegExp(`^(alter|create) table public\\.${tabla}\\b`).test(trozo),
     );
