@@ -36,6 +36,7 @@ import {
   type CajaAlEmpezar,
   type CambioCifras,
   type LeyendaMesas,
+  type Pestanas,
   type DireccionRelleno,
   type EstiloAvisos,
   type EstiloCifras,
@@ -156,6 +157,10 @@ const FILTROS: { value: FiltroCocina; label: string }[] = [
 const CABECERAS: { value: Cabecera; label: string }[] = [
   { value: 'menu', label: 'Ajustes rápidos' },
   { value: 'botones', label: 'Panel directo' },
+]
+const PESTANAS_PANEL: { value: Pestanas; label: string }[] = [
+  { value: 'claras', label: 'Claras' },
+  { value: 'color', label: 'De color' },
 ]
 const LEYENDAS: { value: LeyendaMesas; label: string }[] = [
   { value: 'menu', label: 'Menú' },
@@ -403,6 +408,9 @@ function Tarjetas() {
         </>
       )}
       <FilaInterruptor titulo="Brillo en el filo" nota="Un lente de luz en el borde de arriba: más grueso cerca del centro, se adelgaza hacia los lados." activo={p.brillo} alCambiar={(v) => setPersonal('brillo', v)} />
+      <Campo nombre="Pestañas" nota={p.pestanas === 'claras' ? 'Las que van sobre el fondo, como las de Mesas y Día, llevan un carril claro: de día se leen con cualquier paleta.' : 'Las que van sobre el fondo toman el color de detrás: de día se leen menos en Uva y Eléctrico.'}>
+        <Segmentado etiqueta="Pestañas" opciones={PESTANAS_PANEL} valor={p.pestanas} alCambiar={(v) => setPersonal('pestanas', v)} talla="md" />
+      </Campo>
       <FilaCostosa
         clave="fichas"
         nivel="alto"

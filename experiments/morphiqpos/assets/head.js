@@ -120,6 +120,7 @@
     d2.setAttribute('data-color-categoria', si(bool(o.colorCategoria, true)));
     d2.setAttribute('data-cifras', uno(o.cifras, ['delgada', 'cursiva', 'contorno', 'apilada', 'tambor', 'segmentos', 'matriz', 'matrizFina'], 'delgada'));
     d2.setAttribute('data-estados', uno(o.estados, ['tipo', 'grabado', 'luz', 'canto', 'instrumento'], 'tipo'));
+    d2.setAttribute('data-pestanas', uno(o.pestanas, ['claras', 'color'], 'claras'));
     d2.setAttribute('data-avisos', uno(o.avisos, ['barra', 'llegar'], 'barra'));
     var anims = ['gota', 'estirar', 'cobro', 'construccion', 'graficas', 'morph', 'indicador'];
     var oa = o.animaciones && typeof o.animaciones === 'object' ? o.animaciones : {};

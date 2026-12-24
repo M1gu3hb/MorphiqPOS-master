@@ -26,6 +26,10 @@
   --a-e-c: var(--a-bien);
   --a-e-t: color-mix(in oklab, var(--a-bien-texto) 84%, var(--a-tinta));
 }
+/* Suelto sobre el gradiente, de día («Abierto» en Día, «Todo en tiempo» en Cocina): casi la tinta, para que se lea. */
+[data-theme='light'] .a-suelta .a-estado[data-tono='bien'][data-talla='grande'] {
+  --a-e-t: var(--a-bien-suelto);
+}
 :is(.a-estado, .a-comparacion)[data-tono='alerta'] {
   --a-e-c: var(--a-alerta);
   --a-e-t: color-mix(in oklab, var(--a-alerta-texto) 84%, var(--a-tinta));

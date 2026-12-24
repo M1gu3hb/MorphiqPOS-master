@@ -43,3 +43,29 @@ test('la entrada con PIN conserva el gris de sus letras, también en su teclado'
   const puerta = (await readFile(path.join(SRC, 'styles/partes/entrada.css'), 'utf8')).match(/^\.a-puerta \{[^}]+\}/m)[0]
   for (const k of ['suave', 'tenue']) for (const v of [`--a-tinta-${k}`, `--a-mat-tinta-${k}-base`]) assert.ok(puerta.includes(`${v}: var(--a-puerta-${k});`), v)
 })
+
+test('sin tarjeta debajo, las pestañas claras se leen sobre la mancha más viva de cada paleta', () => {
+  const tinta = rgb(TEMAS.light['tinta-suave'])
+  let sinCarril = 99
+  for (const id of PALETA_IDS)
+    for (const mancha of PALETAS[id].light.malla) {
+      const c = contraste(tinta, bajoCristal(mancha, TEMAS.light['riel-claro']))
+      assert.ok(c >= 4.5, `${id}, ${mancha}: ${c.toFixed(2)}`)
+      sinCarril = Math.min(sinCarril, contraste(tinta, bajoCristal(mancha, TEMAS.light['cristal-hundido'])))
+    }
+  // Si algún día el carril de color también se leyera, esta opción sobra.
+  assert.ok(sinCarril < 4.5, sinCarril.toFixed(2))
+})
+
+test('las pestañas vienen claras de fábrica y las de color se pueden elegir', async () => {
+  const lee = (f) => readFile(path.join(SRC, f), 'utf8')
+  const [prefs, css, head] = await Promise.all([lee('site/prefs.ts'), lee('styles/app.css'), lee('../assets/head.js')])
+  const fabrica = prefs.slice(prefs.indexOf('export const PERSONAL_DEF'))
+  assert.match(fabrica.slice(0, fabrica.indexOf('\n})')), /\n {2}pestanas: 'claras',/)
+  assert.ok(prefs.includes("['data-pestanas', e.pestanas]"))
+  assert.ok(head.includes("d2.setAttribute('data-pestanas', uno(o.pestanas, ['claras', 'color'], 'claras'))"))
+  const regla = css.match(/:root\[data-theme='light'\]:not\(\[data-pestanas='color'\]\) \.a-suelta \.a-segmentado \{[^}]+\}/)
+  assert.ok(regla?.[0].includes('background: var(--a-riel-claro);'))
+  // Sólo pinta el carril: la lente que se desliza es del kit y no se toca.
+  assert.ok(!/transition|animation|transform/.test(regla[0]))
+})

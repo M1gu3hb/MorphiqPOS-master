@@ -115,6 +115,10 @@ export const TEMAS: Record<Tema, Record<string, string>> = {
     cristal: 'rgb(255 255 255 / 0.6)',
     'cristal-fuerte': 'rgb(255 255 255 / 0.82)',
     'cristal-hundido': 'rgb(20 22 40 / 0.055)',
+    // Lo que va suelto sobre el gradiente, sin tarjeta: el carril de las pestañas y la palabra de un estado que va bien.
+    'riel-claro': 'rgb(255 255 255 / 0.44)',
+    'riel-claro-filo': 'rgb(255 255 255 / 0.35)',
+    'bien-suelto': '#010a06',
     filo: 'rgb(255 255 255 / 0.78)',
     brillo: 'rgb(255 255 255 / 0.95)',
     raya: 'rgb(20 22 40 / 0.09)',

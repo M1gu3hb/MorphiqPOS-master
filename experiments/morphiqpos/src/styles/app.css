@@ -749,6 +749,13 @@ html:is([data-ahorro='2'], [data-ahorro='3'], [data-ahorro='4']) {
     inset 0 1px 2px rgb(var(--a-sombra) / 0.1),
     inset 0 -1px 0 var(--a-filo);
 }
+/* Sin tarjeta debajo, de día, el carril aclara lo que tiene detrás: con «De color» en el panel vuelve a tomar su tono. */
+:root[data-theme='light']:not([data-pestanas='color']) .a-suelta .a-segmentado {
+  background: var(--a-riel-claro);
+  box-shadow:
+    inset 0 1px 2px rgb(var(--a-sombra) / 0.08),
+    inset 0 0 0 1px var(--a-riel-claro-filo);
+}
 /* El segmentado del kit pinta la opción sin elegir en gris neutro (≈4.3:1 en claro): aquí va en la tinta suave
    (≥ 4.7:1 sobre las tarjetas y ≥ 6:1 en el panel) y se oscurece a la tinta al pasar el puntero. */
 .a-segmentado [role='radio']:not([aria-checked='true']) {

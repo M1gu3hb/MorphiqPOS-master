@@ -2,6 +2,17 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 24 de diciembre de 2026 · Pestañas claras
+
+De día, las pestañas que van sobre el fondo llevan un carril claro: Mesas, Día, Negocio, Cocina, Retiros y corte, y Ventas y cobro. Las que van dentro de una tarjeta y las de noche no cambian.
+
+- **Se conservan las dos.** Vienen claras; en el panel de la demostración, **Tarjetas y vidrio → Pestañas**, se regresa a las de color.
+- **La animación es la misma:** la gota de vidrio se desliza igual, y se comparó contra la versión publicada.
+- «Abierto», en Día, y «Todo en tiempo», en Cocina, pasan a un verde casi negro.
+
+- Pruebas: 593 de pantalla y 912 del motor, tipos en 0. Medido en pantalla en las seis paletas, computadora y teléfono: 244 textos de pestañas, el peor queda en 6.0:1 (antes, 2.8).
+- «Abierto» pasa de 1.9 a 4.8:1 en Uva, que es la más difícil.
+
 ## 23 de diciembre de 2026 · Textos chicos más oscuros
 
 De día, las letras chicas de todo el punto de venta pasan a un gris más oscuro. De noche no cambia nada.

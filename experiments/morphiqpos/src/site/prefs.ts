@@ -58,6 +58,9 @@ export const CABECERAS: readonly Cabecera[] = ['menu', 'botones']
 /** La leyenda de estados en Mesas: menú líquido que sale de su botón, o pliegue al pie del plano que se desliza. */
 export type LeyendaMesas = 'menu' | 'plegable'
 export const LEYENDAS_MESAS: readonly LeyendaMesas[] = ['menu', 'plegable']
+/** Las pestañas que van sobre el fondo, de día: con el carril claro, o teñidas de lo que tienen detrás. */
+export type Pestanas = 'claras' | 'color'
+export const PESTANAS: readonly Pestanas[] = ['claras', 'color']
 /** Cómo suena este aparato: nada, el mismo sonido 9 dB más bajo, o como viene. */
 export type PerfilSonido = 'apagado' | 'suave' | 'normal'
 export const PERFILES_SONIDO: readonly PerfilSonido[] = ['apagado', 'suave', 'normal']
@@ -129,6 +132,7 @@ export type Personal = {
   filtroCocina: FiltroCocina
   cabecera: Cabecera
   leyendaMesas: LeyendaMesas
+  pestanas: Pestanas
   /** Gradiente por categoría de la carta. */
   colorCategoria: boolean
   /** 0–1: cuánto se nota el fondo. */
@@ -233,6 +237,7 @@ export const PERSONAL_DEF: Readonly<Personal> = Object.freeze({
   filtroCocina: 'botones',
   cabecera: 'menu',
   leyendaMesas: 'menu',
+  pestanas: 'claras',
   colorCategoria: true,
   fondoIntensidad: 1,
   fondoSaturacion: 1,
@@ -388,6 +393,8 @@ function validar(k: keyof Personal, v: unknown): unknown {
       return uno(v, CABECERAS)
     case 'leyendaMesas':
       return uno(v, LEYENDAS_MESAS)
+    case 'pestanas':
+      return uno(v, PESTANAS)
     case 'familia':
       return uno(v, FAMILIA_IDS)
     case 'sonido':
@@ -724,6 +731,7 @@ function aplicar() {
     ['data-color-categoria', si(e.colorCategoria)],
     ['data-cifras', e.cifras],
     ['data-estados', e.estados],
+    ['data-pestanas', e.pestanas],
     ['data-avisos', e.avisos],
     ['data-sin', sin || null],
     ['data-ahorro', nivelAhorro ? String(nivelAhorro) : null],
