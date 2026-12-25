@@ -1,0 +1,110 @@
+/* Unir arrastrando (routes/piezas/unir-arrastrando.tsx): la mesa que se lleva se levanta; la que la recibe se enciende. */
+.a-mesa[data-lista] {
+  scale: 1.03;
+}
+.a-mesa[data-arrastra] {
+  z-index: 30;
+  scale: 1.06;
+  cursor: grabbing;
+  transition: none;
+  filter: drop-shadow(0 14px 22px color-mix(in srgb, var(--a-tinta) 26%, transparent));
+  pointer-events: none;
+}
+.a-plano[data-uniendo] {
+  cursor: grabbing;
+}
+.a-mesa[data-recibe] {
+  z-index: 20;
+  scale: 1.05;
+  outline: 2px solid var(--a-tinta);
+  outline-offset: 5px;
+  border-radius: 14px;
+}
+.a-mesa[data-recibe='no'] {
+  scale: 1;
+  outline: 2px dashed var(--a-tinta-suave);
+}
+/* La píldora sólida de siempre, sobre la mesa; si dice por qué no se puede, cabe en dos renglones. */
+.a-unir-dice.a-pildora {
+  position: absolute;
+  z-index: 40;
+  width: max-content;
+  max-width: 15rem;
+  height: auto;
+  min-height: 34px;
+  padding-block: 0.45rem;
+  translate: -50% calc(-100% - 12px);
+  font-size: 0.875rem;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+  pointer-events: none;
+}
+.a-unir-dice.a-pildora[data-no] {
+  border-radius: 16px;
+}
+
+/* «Espera», arriba del mapa. Como «Editar» (salon-plano.css), nunca lo baja. En la computadora de diario va en la fila, con
+   su palabra, y a la esquina sube el lápiz, que se usa menos. */
+@container sl-cabecera (min-width: 1036px) and (max-width: 1190px) {
+  .sl-editar.a-boton {
+    position: absolute;
+    top: 4px;
+    right: 0;
+    width: 48px;
+    padding-inline: 0;
+  }
+  .sl-editar-dicho {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* Donde ya no cabe, va en la esquina de arriba, junto al lápiz, con el ícono y cuántos; en el teléfono sí cabe en la fila,
+   también sin la palabra. */
+@container sl-cabecera (max-width: 1060.98px) {
+  .sl-espera.a-boton {
+    position: absolute;
+    top: 4px;
+    right: 0;
+    min-width: 48px;
+    padding-inline: 13px;
+  }
+  .sl-espera-dicho {
+    display: none;
+  }
+}
+@container sl-cabecera (max-width: 1060.98px) {
+  .sl-cabecera > :has(.sl-editar) .sl-espera.a-boton {
+    right: 56px;
+  }
+}
+@container sl-cabecera (max-width: 880px) {
+  .sl-espera.a-boton {
+    top: 50px;
+  }
+}
+@container sl-cabecera (max-width: 600px) {
+  .sl-espera.a-boton {
+    position: static;
+  }
+}
+/* En el teléfono más angosto, para que los tres quepan en su renglón, «Escanear» también es sólo su ícono. */
+@container sl-cabecera (max-width: 330px) {
+  .sl-escanear.a-boton {
+    width: 48px;
+    padding-inline: 0;
+  }
+  .sl-escanear-dicho {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

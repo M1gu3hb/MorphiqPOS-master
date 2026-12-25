@@ -1843,6 +1843,7 @@ html:has(.a-dialogo[open]) {
 @import './partes/construccion.css';
 @import './partes/mesas.css';
 @import '../portal/hojas/mesa.css';
+@import './partes/mesas-unir.css';
 @import './partes/pide-la-mesa.css';
 @import './partes/piezas-controles.css';
 @import './partes/ruleta.css';

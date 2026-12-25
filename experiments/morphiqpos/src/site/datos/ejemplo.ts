@@ -55,6 +55,10 @@ export function cajasDeEjemplo(como: CajaAlEmpezar): EnCaja & Pick<Sesion, 'aqui
 
 export const EJEMPLO: Sesion = {
   mesas: SALON_INICIAL,
+  espera: [
+    { id: 'e-1', nombre: 'Familia Ortega', personas: 5, llego: Date.now() - 14 * 60_000 },
+    { id: 'e-2', nombre: 'Lucía', personas: 2, llego: Date.now() - 6 * 60_000 },
+  ],
   mesa: MESA_EJEMPLO,
   comandas: { [MESA_EJEMPLO]: COMANDA_EJEMPLO.map((l) => ({ ...l, ronda: RONDA_EJEMPLO })) },
   previo: Object.fromEntries(SALON_INICIAL.filter((m) => m.n !== MESA_EJEMPLO).map((m) => [m.n, m.consumo])),

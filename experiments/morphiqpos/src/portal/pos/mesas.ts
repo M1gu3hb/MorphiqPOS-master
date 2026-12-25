@@ -1,3 +1,4 @@
+import { grupoDe } from '~/data/grupos'
 import { CARTA_INICIAL, cartaViva } from '~/data/menu'
 import { enServicio } from '~/data/restaurante'
 import { subyacente, type Mesa } from '~/data/salon'
@@ -19,15 +20,17 @@ const yaPago = (s: Sesion, m: Mesa) => subyacente(m) === 'limpiar' || (m.unidaCo
 export const tieneCuenta = (s: Sesion, m: Mesa) => enServicio(subyacente(m)) && !yaPago(s, m)
 
 /**
- * LA MESA QUE LLEVA LA CUENTA de la mesa `n`: ella misma, o la otra si está unida y se sumó sin cuenta propia. `con`: cuál la
- * llevaba (`Codigos.con`), para cuando la sesión ya no lo dice.
+ * LA MESA QUE LLEVA LA CUENTA de la mesa `n`: ella misma, o la primera de su grupo si está unida. `con`: cuál la llevaba
+ * (`Codigos.con`), para cuando la sesión ya no lo dice.
  */
 export function titular(s: Sesion, n: number, con: Codigos['con']): number {
   const m = mesaDe(s, n)
-  const otra = m && mesaDe(s, m.unidaCon)
-  if (!m || !otra || otra.unidaCon !== n) return n
+  const lleva = m?.grupo?.[0]
+  const otra = m && mesaDe(s, lleva === undefined || lleva === n ? m.unidaCon : lleva)
+  if (!m || !otra || (lleva === undefined && otra.unidaCon !== n)) return n
   // Una de las dos ya pagó y la otra no: la que pagó se queda con lo suyo, y la que falta también.
   if (yaPago(s, otra) || yaPago(s, m)) return n
+  if (lleva !== undefined) return lleva
   if ((m.antes === 'libre') !== (otra.antes === 'libre')) return m.antes === 'libre' ? otra.n : n
   // Una llamada borra de dónde venía cada una: la lleva la que tiene algo que cobrar y, si ninguna, la que ya la llevaba.
   const [suyo, ajeno] = [brutoDe(s, n), brutoDe(s, otra.n)]
@@ -48,8 +51,9 @@ function renumeradas(antes: Sesion, s: Sesion): Paso['van'] {
  * misma comanda. Si no, pagar una y abrir otra de corrido llevaría a los que pagaron a la cuenta de otros.
  */
 function mudadas(antes: Sesion, s: Sesion): Paso['van'] {
+  const cobraron = (m: Mesa) => grupoDe(antes.mesas, m.n).some((n) => mesaDe(s, n)?.cobrado !== undefined)
   const reciben = s.mesas.filter((m) => tieneCuenta(s, m) && !tieneCuenta(antes, mesaDe(antes, m.n) ?? m))
-  const deja = (m: Mesa) => tieneCuenta(antes, m) && [mesaDe(s, m.n), mesaDe(s, m.unidaCon)].every((x, i) => (i ? x?.cobrado === undefined : x?.estado === 'limpiar' && x.cobrado === undefined))
+  const deja = (m: Mesa) => tieneCuenta(antes, m) && mesaDe(s, m.n)?.estado === 'limpiar' && !cobraron(m)
   const esLaMisma = (era: Mesa, m: Mesa) => era.comensales === m.comensales && era.mesero === m.mesero && lineasDe(antes, era.n).every((l) => lineasDe(s, m.n).some((x) => x.id === l.id))
   return new Map(
     antes.mesas.filter(deja).flatMap((era) => {
@@ -67,7 +71,7 @@ export function pasoDe(antes: Sesion, s: Sesion, con: Codigos['con'] = {}): Paso
     const ahora = mesaDe(s, m.n)
     if (van.has(m.n) || !ahora || !tieneCuenta(antes, m) || tieneCuenta(s, ahora) || titular(antes, m.n, con) !== m.n || titular(s, m.n, con) !== m.n) continue
     // En un grupo, lo cobrado se anota en la mesa desde la que se cobró.
-    acaban.set(m.n, [ahora, mesaDe(s, m.unidaCon)].some((x) => x && subyacente(x) === 'limpiar' && x.cobrado !== undefined) ? 'pagada' : 'cerrada')
+    acaban.set(m.n, grupoDe(antes.mesas, m.n).some((n) => ((x) => x && subyacente(x) === 'limpiar' && x.cobrado !== undefined)(mesaDe(s, n))) ? 'pagada' : 'cerrada')
   }
   return van.size || acaban.size ? { van, acaban } : null
 }

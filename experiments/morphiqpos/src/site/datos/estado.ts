@@ -48,7 +48,7 @@ export type CorteHecho = { id: string | null; caja: string; folio: string; quien
 /** Efectivo que entra o sale del cajón sin ser una venta. */
 export type Movimiento = { id: string; hora: string; concepto: string; monto: number; /** A quién se le dio, si fue propina. */ para?: string; /** Si fue propina, el último ticket que ya estaba cobrado. */ tras?: string; quien?: string; /** Quién dio su PIN, si lo pedía. */ autorizo?: string; /** El que deshace: suman cero. */ deshace?: string }
 /** Un descuento a toda la cuenta, con su porqué y, si pasó del tope, quién lo autorizó. */
-export type Descuento = { tipo: 'pct' | 'monto'; valor: number; motivo: string; autorizo?: string; /** El puesto de quien lo dio. */ rol?: Rol; /** Hasta dónde no le hacía falta gerencia cuando lo dio: con ése se revisa si luego baja la cuenta. */ tope?: TopeDeDescuento }
+export type Descuento = { tipo: 'pct' | 'monto'; valor: number; motivo: string; autorizo?: string; /** El puesto de quien lo dio. */ rol?: Rol; /** Hasta dónde no le hacía falta gerencia cuando lo dio: con ése se revisa si luego baja la cuenta. */ tope?: TopeDeDescuento; /** Su renglón en el reporte (`rebajas`): al quitarlo se va ése, y no los de cuentas ya cobradas en la mesa. */ registro?: string }
 /** La propina: un porcentaje de la cuenta o un monto fijo. */
 export type Propina = { modo: 'pct' | 'monto'; valor: number }
 /**
@@ -114,6 +114,8 @@ export type Sesion = EnCaja & {
   /** El cobro con tarjeta de cada mesa, desde que sale a la terminal hasta que se anota. Va con su mesa, y sigue aunque se salgan de Cobrar (site/en-terminal.ts). */
   enTerminal?: Readonly<Record<number, EnTerminal>>
   porAclarar?: readonly PorAclarar[]
+  /** La lista de espera, por orden de llegada. */
+  espera?: readonly EnEspera[]
   noPasaron?: readonly NoPaso[]
   /** El anticipo de cada cuenta abierta, por su mesa: va con ella si la mudan. */
   anticipos?: Readonly<Record<number, Anticipo>>
@@ -208,10 +210,13 @@ export function conMapa(s: Sesion, antes: Mapa, mapa: Mapa): Sesion {
     const previa = eran.get(m.id)
     const conQuien = previa && previa.mesero !== m.mesero && viva.mesero === previa.mesero ? { ...viva, mesero: m.mesero } : viva
     if (conQuien !== viva) pasan.set(m.n, m.mesero)
-    const pareja = viva.unidaCon === undefined ? undefined : a(viva.unidaCon)
+    const grupo = viva.grupo?.flatMap((x) => a(x) ?? [])
+    // La que lleva la cuenta de un grupo sigue unida mientras le quede alguna de las otras.
+    const otra = viva.grupo?.[0] === viva.n ? grupo?.find((x) => x !== m.n) : undefined
+    const pareja = viva.unidaCon === undefined ? undefined : (a(viva.unidaCon) ?? otra ?? null)
     // Se quedó sin su pareja: vuelve a lo que era.
-    if (pareja === null) return viva.antes === 'libre' ? libre(m) : puesta({ ...conQuien, estado: viva.antes ?? 'comiendo', antes: undefined, unidaCon: undefined }, m)
-    return puesta(pareja === viva.unidaCon ? conQuien : { ...conQuien, unidaCon: pareja }, m)
+    if (pareja === null) return viva.antes === 'libre' ? libre(m) : puesta({ ...conQuien, estado: viva.antes ?? 'comiendo', antes: undefined, unidaCon: undefined, grupo: undefined }, m)
+    return puesta(pareja === viva.unidaCon && !grupo ? conQuien : { ...conQuien, unidaCon: pareja, ...(grupo && { grupo }) }, m)
   })
   const seVen = new Set(visibles.map((m) => m.id))
   const guardadas = antes.mesas.flatMap((m) => {
@@ -582,6 +587,8 @@ export function cajaQueCobra(s: Sesion): string | null {
 export const recibeCuenta = (m: Mesa) => m.estado === 'libre' || (m.estado === 'limpiar' && m.cobrado === undefined && !m.parcial)
 
 export type Reserva = NonNullable<Mesa['reserva']>
+/** Un grupo sin mesa todavía. `llego`: a qué hora se anotó (ms). */
+export type EnEspera = { id: string; nombre: string; personas: number; llego: number }
 
 // ─── Lo que sólo es de esta pantalla ────────────────────────────────────────
 // No cambia nada del negocio: igual con el motor encendido o apagado.

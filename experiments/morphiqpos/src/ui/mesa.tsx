@@ -2,6 +2,7 @@ import { Invoice01Icon, Link01Icon, Money03Icon, Notification03Icon } from '@hug
 import { Fragment, type CSSProperties, type ReactNode } from 'react'
 
 import { comoSeLlama } from '~/data/mapa'
+import { enLista } from '~/data/grupos'
 import { mxn0 } from '~/data/restaurante'
 import { estadoVisual, META_ESPERA, PLANO, type Forma, type Mesa } from '~/data/salon'
 import { nombreDeMesa, zonas } from '~/site/sesion'
@@ -121,6 +122,7 @@ const NOMBRE_DICHO: Record<Mesa['estado'], string> = {
 
 /** Le pusieron nombre: su número ya no se ve en ningún lado. */
 const seLlama = (n: number) => nombreDeMesa(n) !== `Mesa ${n}`
+const susOtras = (m: Mesa) => m.grupo?.filter((n) => n !== m.n) ?? (m.unidaCon === undefined ? [] : [m.unidaCon])
 
 /** Lo que dice el lector de pantalla: la mesa, su estado y lo que importa de ese estado. */
 export const dicho = (m: Mesa) => {
@@ -137,7 +139,7 @@ export const dicho = (m: Mesa) => {
   else if (m.parcial && v !== 'unida') resto = gente
   else if (v === 'esperando') resto = `${gente}, esperan la comida hace ${m.espera ?? 0} de ${META_ESPERA} minutos`
   else if (v === 'cuenta' || v === 'cobrar') resto = `${gente}, la pidieron hace ${plural(m.cuentaHace ?? 0, 'minuto', 'minutos')}`
-  else if (v === 'unida') resto = `con ${m.unidaCon !== undefined && seLlama(m.unidaCon) ? nombreDeMesa(m.unidaCon) : `la mesa ${m.unidaCon}`}, ${gente}`
+  else if (v === 'unida') resto = `con ${enLista(susOtras(m).map((n) => (seLlama(n) ? nombreDeMesa(n) : `la mesa ${n}`)))}, ${gente}`
   else resto = gente
   const llama = m.estado === 'llamando' ? `${m.llamada?.motivo === 'tiempo' ? 'se pasó el tiempo, la mesa llama' : 'llama al mesero'} hace ${plural(m.llamada?.hace ?? 0, 'minuto', 'minutos')}; estaba ${NOMBRE_DICHO[v]}` : NOMBRE_DICHO[v]
   const cocina = m.cocina ? `su comanda ${cocinaEnCorto[m.cocina.fase]}` : ''
@@ -151,7 +153,8 @@ export const datoDe = (m: Mesa, corto = false) => {
   if (v === 'reservada') return m.reserva?.hora
   if (v === 'fuera') return corto ? 'fuera' : undefined
   if (v === 'limpiar') return corto ? 'limpiar' : m.parcial ? undefined : `${m.pagoHace ?? 0}\u00a0min`
-  if (v === 'unida') return m.unidaCon !== undefined && seLlama(m.unidaCon) ? 'unida' : `con ${m.unidaCon}`
+  // En un grupo grande no caben todas: la que lleva la cuenta dice cuántas son, y las demás con cuál van.
+  if (v === 'unida') return m.grupo && m.grupo.length > 2 && m.grupo[0] === m.n ? `${m.grupo.length} mesas` : m.unidaCon !== undefined && seLlama(m.unidaCon) ? 'unida' : `con ${m.unidaCon}`
   // Lo que pide que alguien vaya: la comida ya salió, o la comanda no llegó.
   if (m.cocina?.fase === 'listo' && (v === 'esperando' || v === 'comiendo')) return 'lista'
   if (m.cocina?.fase === 'fallo') return 'no llegó'
@@ -266,6 +269,7 @@ export function MesaObjeto({
   apagada,
   deshabilitada,
   noRecibe,
+  recibe,
   enPlano,
   conPuente,
   alElegir,
@@ -279,6 +283,8 @@ export function MesaObjeto({
   deshabilitada?: boolean
   /** En una mudanza, no puede recibirla: se queda enfocable (no se pierde en el recorrido), pero no hace nada. */
   noRecibe?: boolean
+  /** Le están arrastrando otra encima: si se puede unir, o no. */
+  recibe?: 'si' | 'no'
   /** Colocada por sus coordenadas dentro del plano (si no, fluye como cualquier botón). */
   enPlano?: boolean
   /** El plano ya dibuja el puente con su pareja: no lleva eslabón. */
@@ -299,6 +305,7 @@ export function MesaObjeto({
       data-forma={mesa.forma}
       data-mesa={mesa.n}
       data-apagada={apagada ? '' : undefined}
+      data-recibe={recibe}
       aria-pressed={elegida ?? undefined}
       aria-label={noRecibe ? `${dicho(mesa)}, no puede recibirla` : dicho(mesa)}
       aria-disabled={noRecibe ? 'true' : undefined}

@@ -1,6 +1,7 @@
 import type { MesaPorGuardar, PisoDelSalon, ZonaPorGuardar } from '@morphiqpos/contracts'
 
 import { acomodar, alJalar, anadir, apartar, filasDe, girar, jalar, ladosDe, laMasUsada, medidaDe, moverSilla, nuevaMesa, ORILLA, PASILLO, PASO, sinPasillo, soltar, type Guias, type Lados, type Mesa, type Region } from './acomodo'
+import { grupoDe } from './grupos'
 import { MESEROS } from './restaurante'
 import { SALON_INICIAL, type Forma, type Zonas } from './salon'
 
@@ -190,7 +191,7 @@ export const conCuenta = (m: Pick<Mesa, 'estado'>) => !['libre', 'reservada', 'f
 
 /** Lo que no deja quitar una mesa de la vista, y qué hacer. */
 function ocupacion(m: Mesa, mesas: readonly Mesa[]): { esta: string; haz: string } | null {
-  if (m.estado === 'unida' || m.antes === 'unida') return { esta: `está unida a ${mesas.find((x) => x.n === m.unidaCon)?.nombre ?? `la ${m.unidaCon}`}`, haz: 'Sepárala primero.' }
+  if (m.estado === 'unida' || m.unidaCon !== undefined) return { esta: `está unida a ${mesas.find((x) => x.n === m.unidaCon)?.nombre ?? `la ${m.unidaCon}`}`, haz: 'Sepárala primero.' }
   if (m.estado === 'reservada') return { esta: `tiene una reserva${m.reserva ? ` a las ${m.reserva.hora}` : ''}`, haz: 'Pásala a otra mesa primero.' }
   if (!conCuenta(m)) return null
   return m.comensales > 0 ? { esta: 'tiene la cuenta abierta', haz: 'Se quita cuando la cobres.' } : { esta: 'está en uso', haz: 'Se quita cuando quede libre.' }
@@ -403,7 +404,8 @@ export function nombrarMesa(s: Salon, n: number, texto: string): Cambio {
     const repetida = otras.find((x) => x.n === numero)
     // Si se llama de otra forma, su número no se ve en el plano: se dice de quién es.
     if (repetida) return no(repetida.nombre ? `Es el número de ${repetida.nombre}, en ${donde(s, repetida.zona)}.` : `La ${numero} ya está en ${donde(s, repetida.zona)}.`, numero)
-    const mesas = s.mesas.map((x) => (x.n === n ? { ...x, n: numero, nombre: undefined } : x.unidaCon === n ? { ...x, unidaCon: numero } : x))
+    const grupo = (x: Mesa) => x.grupo?.includes(n) && { grupo: x.grupo.map((g) => (g === n ? numero : g)) }
+    const mesas = s.mesas.map((x) => (x.n === n ? { ...x, n: numero, nombre: undefined, ...grupo(x) } : x.unidaCon === n ? { ...x, unidaCon: numero, ...grupo(x) } : x.grupo?.includes(n) ? { ...x, ...grupo(x) } : x))
     return { ok: true, salon: { ...s, mesas }, n: numero }
   }
   if (escrito.length > MAX_LETRAS) return no(`El nombre lleva hasta ${MAX_LETRAS} letras.`, n)
@@ -423,8 +425,8 @@ export function pasarASeccion(s: Salon, n: number, seccion: string): Cambio {
 
 export function ponerQuienAtiende(s: Salon, ns: readonly number[], mesero: number): Cambio {
   if (!MESEROS[mesero]) return no('Esa persona ya no está en el equipo.')
-  // Las dos de un grupo las lleva la misma persona.
-  const todas = s.mesas.filter((m) => ns.includes(m.n) || (m.unidaCon !== undefined && ns.includes(m.unidaCon))).map((m) => m.n)
+  // Las de un grupo las lleva la misma persona.
+  const todas = s.mesas.filter((m) => grupoDe(s.mesas, m.n).some((x) => ns.includes(x))).map((m) => m.n)
   if (!todas.length && ns.length) return NO_ESTA
   return { ok: true, salon: { ...s, mesas: s.mesas.map((m) => (todas.includes(m.n) ? { ...m, mesero } : m)) }, atiende: todas, ...(ns.length === 1 && { n: ns[0] }) }
 }

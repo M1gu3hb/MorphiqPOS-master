@@ -58,8 +58,10 @@ export type Mesa = {
   antes?: EstadoMesa
   /** Llamando: por qué y desde hace cuánto. */
   llamada?: { motivo: 'mesero' | 'tiempo'; hace: number }
-  /** Unida: la otra mesa del grupo. */
+  /** Unida: la mesa que lleva la cuenta (y la que la lleva, a la primera que se le sumó). */
   unidaCon?: number
+  /** Unida: todas las del grupo, primero la que lleva la cuenta (data/grupos.ts). */
+  grupo?: readonly number[]
   /** Fuera de servicio: por qué. */
   motivo?: string
   /** Por limpiar: cuánto se cobró y hace cuántos minutos. */

@@ -80,7 +80,7 @@ export {
   useSesion,
   zonas,
 } from './datos/estado'
-export type { Cancelacion, CobroAbierto, CorteHecho, Descuento, EnTerminal, Movimiento, NoAlcanza, Pago, Propina, Rebaja, Reserva, Sesion, OtraCaja, Ticket, Turno, Anticipo, AnticipoCerrado, NoPaso, PorAclarar } from './datos/estado'
+export type { Cancelacion, CobroAbierto, CorteHecho, Descuento, EnEspera, EnTerminal, Movimiento, NoAlcanza, Pago, Propina, Rebaja, Reserva, Sesion, OtraCaja, Ticket, Turno, Anticipo, AnticipoCerrado, NoPaso, PorAclarar } from './datos/estado'
 
 export const {
   // Mesas
@@ -101,6 +101,11 @@ export const {
   restaurarMesa,
   restaurarReserva,
   separarMesas,
+  anotarEspera,
+  quitarEspera,
+  deshacerUnion,
+  regresarEspera,
+  sentarEspera,
   servirMesa,
   unirMesas,
   // La comanda

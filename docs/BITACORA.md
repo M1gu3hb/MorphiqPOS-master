@@ -2,6 +2,18 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Mesas: unir arrastrando y lista de espera
+
+En **Mesas**, el mapa se ve igual y hace más.
+
+- **Unir arrastrando:** se lleva una mesa sobre otra. La que recibe dice qué va a pasar, o por qué no se puede. Se suman las que hagan falta, y todas llevan una sola cuenta.
+- **Juntar dos cuentas:** si las dos ya consumieron, pregunta y enseña en cuánto queda. Sin ese sí nunca se juntan, y con una tarjeta en la terminal tampoco. Los descuentos de las dos se quitan, porque eran para una sola cuenta. El anticipo de una reserva pasa a la cuenta que queda; si las dos traen, no se juntan. Después ya no se separan.
+- **Espera:** un botón con cuántos hay. Se anota el nombre y cuántos son; «Sentar» enciende las mesas donde caben.
+- El teléfono del cliente sigue a su mesa cuando se une con otra.
+- **Una mesa libre que llama ya no puede perder lo que pide:** si le toman el pedido sin abrirla, deja de contar como libre.
+- Pruebas: dos archivos nuevos, `mesas-grupos` y `unir-arrastrando`: una sola cuenta, cobrar con tarjeta en camino, el anticipo, deshacer, y la que ya pagó y se abre otra vez.
+- **Falta:** una tableta de verdad, y la lista de espera en la base cuando se conecte el motor.
+
 ## 25 de diciembre de 2026 · Motor de Orden: el precio sigue a la carta, y dos arreglos del almacén
 
 - Lo pedido vale lo que diga la carta hasta que se manda a cocina o se cobra algo. Ahí se queda, también lo que cuesta hacerlo. Lo que la carta ya no sabe cotizar vale lo que valía.
