@@ -19,6 +19,7 @@ import { useAnimacion } from '~/site/prefs'
 import { mensajeDe, puente } from '~/site/puente'
 import { pedirMesa } from '~/site/qr'
 import { comisionDe, comoSaleElCorte } from '~/site/reglas-caja'
+import { cuidaElLibroDesdeCorte } from '~/site/reservas-en-linea'
 import { asomar, navegar } from '~/site/router'
 import { anotarCorte, anticiposDelTurno, cajaQueCobra, cajonDelTurno, cerrarTurno, cifrasDelTurno, elegirMesa, mesasPorSaberse, noPasaronDelTurno, pagosDelTurno, porAclararDelTurno, porCobrar, propinaEnElCajon, ticketsDe, ultimoCorte, useSesion, type Turno } from '~/site/sesion'
 import { useVentas, ventaDelTurno, ventasDelTurno, verVentas } from '~/site/tickets'
@@ -317,6 +318,7 @@ const PASO_MS = 520
 /** El corte es de un turno: con la caja cerrada (y sin un corte recién hecho a la vista) lo que toca es abrirla. */
 export default function Corte() {
   const s = useSesion()
+  useEffect(cuidaElLibroDesdeCorte, [])
   const turno = s.turno ?? s.turnoPrevio
   const [hecho, setHecho] = useState<Cierre | null>(null)
   const cierre = !s.turno && hecho?.folio === turno?.folio ? hecho : null
@@ -607,6 +609,13 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
               Y <span className="font-medium text-tinta tabular-nums">{mxn(anticipos.usado)}</span> de anticipos, que ya habían pagado al reservar. No entraron a la caja.
             </p>
           )}
+          {/* Lo decide y lo revisa gerencia; en el papel sale siempre. */}
+          {personaActual()?.rol === 'duena' &&
+            anticipos.seQuedan?.map((x, i) => (
+              <p key={i} className={cx('text-[0.9375rem] text-pretty text-suave', i || anticipos.usado > 0 ? 'mt-2' : 'mt-4 lg:mt-8')}>
+                Se quedan <span className="font-medium text-tinta tabular-nums">{mxn(x.monto)}</span> del anticipo de {x.quien}, que {x.porque === 'no-llego' ? 'no llegó' : 'canceló tarde'}. No entraron a la caja.
+              </p>
+            ))}
           {lasBajas.length > 0 && (
             <button type="button" className="a-hundido ba-abre" onClick={() => setBajo(true)}>
               {lasBajas.map((b) => (

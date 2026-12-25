@@ -239,7 +239,7 @@ export type DatosCorte = Readonly<{
   /** Lo que el banco aprobó con tarjeta y no es de ninguna cuenta: no va en la venta. */
   porAclarar?: readonly Readonly<{ concepto: string; monto: number }>[]
   /** Lo que se pagó al reservar: no entró a la caja. Lo que sobra lo resuelve gerencia. */
-  anticipos?: Readonly<{ usado: number; sobran: readonly Readonly<{ quien: string; monto: number }>[] }>
+  anticipos?: Readonly<{ usado: number; sobran: readonly Readonly<{ quien: string; monto: number }>[]; /** De quien reservó y no llegó, o canceló tarde. */ seQuedan?: readonly Readonly<{ quien: string; monto: number; porque: 'no-llego' | 'cancelada' }>[] }>
   /** Lo que la terminal dejó sin contestar y alguien dijo que no pasó. */
   noPasaron?: readonly Readonly<{ concepto: string; monto: number }>[]
   folio: string
@@ -288,6 +288,7 @@ export function partesDeCorte(c: DatosCorte, { todo }: Opciones = {}): Parte[] {
     { tipo: 'total', nombre: 'Venta', valor: mxn(c.venta) },
     ...(c.anticipos?.usado ? [suma('Anticipos, fuera de caja', c.anticipos.usado)] : []),
     ...(c.anticipos?.sobran ?? []).map((x) => suma(`Sobró de anticipo · ${x.quien}`, x.monto)),
+    ...(c.anticipos?.seQuedan ?? []).map((x) => suma(`Anticipo que se queda · ${x.quien}`, x.monto)),
     ...(c.porAclarar ?? []).map((x) => suma(`Tarjeta por aclarar · ${x.concepto}`, x.monto)),
     ...(c.noPasaron ?? []).map((x) => suma(`Dijeron que no pasó · ${x.concepto}`, x.monto)),
     ...(c.bajas?.length ? [{ tipo: 'guiones' } as const, ...c.bajas.map((b) => suma(b.nombre, b.monto))] : []),

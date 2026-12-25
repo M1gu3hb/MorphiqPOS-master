@@ -2,6 +2,24 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Reservas en línea
+
+Cada negocio puede tener su página de reservaciones: un enlace para sus redes, con su cara, donde la gente aparta. **Publicar viene apagado.** Hoy todo es de ejemplo y corre en el aparato de quien la abre: no hay ninguna ruta pública.
+
+- **La página:** cuántos, qué día, a qué hora, dónde y quién eres. Al final da un folio con su código, para el calendario y para llegar, y desde ahí se cambia o se cancela. Trae los cuatro diseños del portal del comensal.
+- **El lugar:** el mapa con lo libre y lo ocupado, sólo la zona, o lo asigna el restaurante. En el teléfono, si la zona no cabe, el mapa se recorre con el dedo.
+- **Cómo se confirma:** sola, la contesta el restaurante, con anticipo o con tarjeta en garantía. Se combinan con una regla, como «de 6 en adelante, con anticipo».
+- **La configuración:** en Configuración, «Reservas en línea». Empieza por cuatro formas de trabajar ya armadas, con la página viva al lado.
+- **En Mesas:** un renglón, «En línea», con su libro: quién viene, cuántos, si pagó y si ya ha faltado. Las confirmadas de hoy caen solas en el mapa. Sin publicar, Mesas queda igual.
+- **El anticipo:** al sentarla, lo que dejó entra a su cuenta como «Anticipo», una sola vez por folio. No cuenta como efectivo en el corte.
+- **Cuando llegan:** si su mesa está ocupada, «Sentar» deja escoger otra o decir en cuál ya están. Si otros se sentaron en la mesa apartada, el anticipo no entra hasta que alguien toca «Son ellos».
+- **Devolver dinero:** cancelar, rechazar o devolver un anticipo pide el PIN de gerencia, como un retiro. Lo que no se pudo devolver sale en «Dinero por revisar», con su botón.
+- **Quien no llegó:** lo que se queda sale una sola vez, en el primer corte que se cierre, junto a los anticipos y sólo para gerencia. No se suma al efectivo.
+- **Si pasó el día y nadie dijo si llegaron**, su dinero sale en «Dinero por revisar» hasta que alguien lo marca.
+- **Con mesas unidas:** el anticipo entra a la cuenta del grupo. Una mesa que espera una reserva en línea no se une arrastrando: primero se pasa a otra.
+- **Para que nadie juegue:** no se aparta nada sin comprobar el teléfono con un código, lo que no se paga se suelta solo, y hay topes por teléfono, aparato, red y negocio. La lista completa, con su prueba, está en `SEGURIDAD.md` de la entrega.
+- **Falta:** conectarla al servidor (el motor ya está escrito, con los mismos nombres y reglas), quien mande los códigos, la cuenta de pagos de cada negocio, el reto contra robots y el dominio aparte.
+
 ## 25 de diciembre de 2026 · Portal del cliente, motor: quién sigue en la mesa y quién confirma
 
 Migración 555. Nada en la nube; de fábrica, el portal sigue apagado.

@@ -1,0 +1,271 @@
+/* Lo que cambia con cada diseño del portal. Los colores, letras y esquinas ya llegaron en `--p-*`: aquí va el material. */
+
+/* ── Letras grandes: un día o una hora por renglón, y se pasan con el dedo ── */
+.r-en-grande {
+  display: grid;
+  margin-inline: calc(var(--r-orilla) * -1);
+  padding-inline: var(--r-orilla);
+}
+.r-en-grande[data-dias] {
+  max-height: 348px;
+  overflow: hidden auto;
+  scroll-snap-type: y proximity;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 64px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 64px), transparent);
+  padding-bottom: 40px;
+}
+.r-en-grande[data-dias] button {
+  display: flex;
+  align-items: baseline;
+  gap: 0.24em;
+  min-height: 60px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font-family: var(--p-titulo, inherit);
+  font-size: min(calc(2.75rem * var(--p-titulo-escala, 1)), 13cqw);
+  font-weight: var(--p-titulo-peso, 300);
+  letter-spacing: var(--p-titulo-aire, -0.05em);
+  line-height: 60px;
+  text-align: left;
+  scroll-snap-align: start;
+  transition: transform var(--r-vivo);
+}
+.r-en-grande[data-dias] b {
+  font-weight: inherit;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.r-en-grande[data-dias] small {
+  margin-left: auto;
+  color: var(--r-suave);
+  font-family: var(--p-texto, inherit);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.r-en-grande[data-dias] button:not([data-hay='si']) {
+  color: color-mix(in srgb, var(--a-tinta) 58%, var(--a-solido));
+  cursor: default;
+}
+.r-en-grande[data-dias] button[aria-pressed='true'] {
+  color: var(--p-letra, var(--a-tinta));
+  transform: translateX(10px);
+}
+.r-horas.r-en-grande {
+  gap: 0;
+}
+.r-horas.r-en-grande > div > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+}
+.r-horas.r-en-grande button {
+  height: 58px;
+  font-family: var(--p-titulo, inherit);
+  font-size: calc(1.875rem * var(--p-titulo-escala, 1));
+  font-weight: var(--p-titulo-peso, 300);
+  letter-spacing: -0.04em;
+}
+
+/* Lo que va a dejar, en su renglón, antes de confirmar. */
+.r .r-trato {
+  padding: 14px 18px;
+  border-radius: var(--p-r-campo, 16px);
+  color: var(--a-tinta);
+  background: color-mix(in srgb, var(--a-tinta) 7%, transparent);
+  font-size: 0.9375rem;
+}
+
+/* ── Con portada: la foto es la escena y la mesa se le sienta encima ── */
+.r-portada[data-ve] {
+  -webkit-mask-image: linear-gradient(#000 62%, transparent);
+  mask-image: linear-gradient(#000 62%, transparent);
+}
+
+/* ── Carta impresa: todo a tinta, sobre papel ── */
+.r[data-diseno='impresa'] .r-tabla {
+  background: none;
+  box-shadow:
+    inset 0 0 0 1.5px var(--p-punto),
+    inset 0 0 0 7px var(--p-papel),
+    inset 0 0 0 8px color-mix(in srgb, var(--p-punto) 46%, transparent);
+}
+.r[data-diseno='impresa'] .r-silla {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--p-punto);
+}
+.r[data-diseno='impresa'] .r-plato {
+  background: none;
+  box-shadow:
+    inset 0 0 0 1.5px var(--p-punto),
+    inset 0 0 0 9px var(--p-papel),
+    inset 0 0 0 10px color-mix(in srgb, var(--p-punto) 46%, transparent);
+}
+.r[data-diseno='impresa'] .r-hoja {
+  border-radius: 0;
+  background: var(--p-papel, var(--a-papel));
+  box-shadow:
+    inset 0 1.5px 0 var(--p-punto),
+    inset 0 5px 0 var(--p-papel),
+    inset 0 6px 0 color-mix(in srgb, var(--p-punto) 40%, transparent);
+}
+.r[data-diseno='impresa'] :is(.r-paso, .r-mia) > h2 {
+  text-align: center;
+}
+.r[data-diseno='impresa'] :is(.r-paso, .r-mia) > p {
+  text-align: center;
+}
+.r[data-diseno='impresa'] :is(.r-suma, .r-riel) {
+  background: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a-tinta) 34%, transparent);
+}
+.r[data-diseno='impresa'] :is(.r-suma button, .r-riel button[aria-current]) {
+  color: var(--p-sobre-punto);
+  background: var(--p-punto);
+  box-shadow: none;
+}
+.r[data-diseno='impresa'] :is(.a-boton[data-tono='primario'], .r-gota i) {
+  background: var(--p-punto);
+  box-shadow: none;
+}
+.r[data-diseno='impresa'] .r-horas > div > div {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-inline: 0;
+  border-top: 1px solid var(--r-raya);
+}
+.r[data-diseno='impresa'] .r-horas button {
+  min-width: 0;
+  border-bottom: 1px solid var(--r-raya);
+  border-radius: 0;
+}
+.r[data-diseno='impresa'] .r-horas p {
+  text-align: center;
+  font-family: var(--p-titulo, inherit);
+  font-size: 1.125rem;
+}
+.r[data-diseno='impresa'] :is(.r-talon, .r-folio) {
+  border-radius: 0;
+}
+.r[data-diseno='impresa'] :is(.r-zona, .r-m-tabla) {
+  background: var(--p-papel, var(--a-papel));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--p-punto) 70%, transparent);
+}
+.r[data-diseno='impresa'] .r-m:is([data-esta='ocupada'], [data-esta='chica']) .r-m-tabla {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--p-punto) 34%, transparent) 0 1.5px, transparent 1.5px 8px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--p-punto) 40%, transparent);
+}
+.r[data-diseno='impresa'] .r-m[aria-checked='true'] .r-m-tabla {
+  color: var(--p-sobre-punto);
+  background: var(--p-punto);
+  box-shadow: none;
+}
+
+/* ── En grande: el número es la mesa ── */
+.r[data-diseno='grande'] .r-tabla {
+  opacity: 0;
+}
+.r[data-diseno='grande'] .r-plato {
+  display: none;
+}
+.r[data-diseno='grande'] .r-objeto:not([data-boleto]) .r-cuantos {
+  font-size: calc(190px * min(1, var(--p-titulo-escala, 1)));
+}
+.r[data-diseno='grande'] .r-riel {
+  background: color-mix(in srgb, var(--a-tinta) 13%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a-tinta) 22%, transparent);
+}
+.r[data-diseno='grande'] .r-hoja {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--a-solido) 92%, transparent), var(--p-papel, var(--a-papel)) 220px);
+}
+
+/* ── De barra: rótulo pintado, colores planos y orilla de tinta ── */
+.r[data-diseno='barra'] {
+  --r-tinta: 2.5px;
+}
+.r[data-diseno='barra'] .r-escena {
+  background:
+    linear-gradient(var(--a-tinta), var(--a-tinta)) 0 100% / 100% var(--r-tinta) no-repeat,
+    var(--p-punto);
+  color: var(--p-sobre-punto);
+}
+.r[data-diseno='barra'] :is(.r-cabeza, .r-donde, .r-zonas button) {
+  color: var(--p-sobre-punto);
+}
+.r[data-diseno='barra'] :is(.r-tabla, .r-plato, .r-silla, .r-m-tabla) {
+  border: 0;
+  color: #141418;
+  background: #fff;
+  box-shadow: inset 0 0 0 var(--r-tinta) #141418;
+}
+.r[data-diseno='barra'] .r-silla {
+  background: #141418;
+}
+.r[data-diseno='barra'] .r-plato {
+  box-shadow:
+    inset 0 0 0 var(--r-tinta) #141418,
+    inset 0 0 0 9px #fff,
+    inset 0 0 0 11px #141418;
+}
+.r[data-diseno='barra'] .r-cuantos {
+  color: #141418;
+}
+.r[data-diseno='barra'] .r-hoja {
+  border-radius: 0;
+  background: var(--p-papel, var(--a-papel));
+  box-shadow: 0 calc(var(--r-tinta) * -1) 0 var(--a-tinta);
+}
+.r[data-diseno='barra'] :is(.r-suma, .r-riel) {
+  background: var(--p-papel, var(--a-papel));
+  box-shadow: inset 0 0 0 var(--r-tinta) var(--a-tinta);
+}
+.r[data-diseno='barra'] :is(.r-suma button, .r-riel button[aria-current]) {
+  color: var(--p-sobre-punto);
+  background: var(--p-punto);
+  box-shadow: inset 0 0 0 var(--r-tinta) var(--a-tinta);
+}
+.r[data-diseno='barra'] .a-boton[data-tono='primario'] {
+  color: var(--p-sobre-punto);
+  background: var(--p-punto);
+  box-shadow:
+    inset 0 0 0 var(--r-tinta) var(--a-tinta),
+    0 4px 0 var(--a-tinta);
+}
+.r[data-diseno='barra'] .r-gota i {
+  background: var(--p-punto);
+  box-shadow: inset 0 0 0 var(--r-tinta) var(--a-tinta);
+}
+.r[data-diseno='barra'] :is(.r-talon, .r-folio) {
+  border-radius: 0;
+}
+.r[data-diseno='barra'] .r-m:is([data-esta='ocupada'], [data-esta='chica']) .r-m-tabla {
+  color: var(--p-sobre-punto);
+  background: none;
+  box-shadow: inset 0 0 0 var(--r-tinta) color-mix(in srgb, var(--p-sobre-punto) 50%, transparent);
+}
+.r[data-diseno='barra'] .r-m[aria-checked='true'] .r-m-tabla {
+  color: #fff;
+  background: #141418;
+  box-shadow: none;
+}
+.r[data-diseno='barra'] .r-m[aria-checked='true'] .r-m-silla {
+  background: #141418;
+}
+.r[data-diseno='barra'] .r-zona {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--p-sobre-punto) 40%, transparent);
+}
+
+/* Al lado, en computadora, la hoja se ve entera: su filete le da la vuelta. */
+@container reservar (width >= 860px) {
+  .r[data-diseno='impresa'] .r-hoja {
+    box-shadow:
+      inset 0 0 0 1.5px var(--p-punto),
+      inset 0 0 0 5px var(--p-papel),
+      inset 0 0 0 6px color-mix(in srgb, var(--p-punto) 40%, transparent);
+  }
+  .r[data-diseno='barra'] .r-hoja {
+    box-shadow: inset 0 0 0 var(--r-tinta) var(--a-tinta);
+  }
+}

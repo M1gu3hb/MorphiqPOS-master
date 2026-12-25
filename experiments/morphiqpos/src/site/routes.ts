@@ -1,4 +1,4 @@
-import { ArchiveIcon, CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, IdentityCardIcon, Invoice01Icon, NoteEditIcon, PaintBucketIcon, PackageIcon, QrCodeIcon, Notification01Icon, ReceiptDollarIcon, ReceiptTextIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon, WeightScale01Icon } from '@hugeicons/core-free-icons'
+import { ArchiveIcon, CalendarCheckIn01Icon, CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, IdentityCardIcon, Invoice01Icon, NoteEditIcon, Notification01Icon, PackageIcon, PaintBucketIcon, QrCodeIcon, ReceiptDollarIcon, ReceiptTextIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon, WeightScale01Icon } from '@hugeicons/core-free-icons'
 import type { ComponentType } from 'react'
 
 import type { Rol } from '~/data/personal'
@@ -233,6 +233,17 @@ export const RUTAS = {
     grupo: 'admin',
     roles: ['duena'],
     carga: () => conHoja('portal-qr', import('~/routes/portal-qr')),
+  },
+  // Cómo aparta la gente desde su teléfono. Se entra desde Configuración.
+  'reservas-en-linea': {
+    titulo: 'Reservas en línea',
+    corto: 'Reservas',
+    resumen: 'La página donde tu gente aparta su mesa: cómo se confirma, a qué horas y con qué cara.',
+    paleta: 'electrico',
+    icono: CalendarCheckIn01Icon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => conHoja('reservas-linea', import('~/routes/reservas-en-linea')),
   },
   apariencia: {
     titulo: 'Apariencia',

@@ -1,0 +1,361 @@
+/* Se mide por la caja en que vive (container queries): el teléfono de quien reserva, o el de la vista previa. Se anima sólo
+   `transform`, `opacity` y `clip-path`. Los colores, las letras y las esquinas llegan como `--p-*` desde portal/estilos.ts. */
+.r {
+  --r-orilla: 22px;
+  --r-vidrio: color-mix(in srgb, var(--a-solido) 74%, transparent);
+  --r-vidrio-filo: var(--a-filo);
+  --r-luz: #ffffff;
+  --r-suave: color-mix(in srgb, var(--a-tinta) 82%, transparent);
+  --r-raya: color-mix(in srgb, var(--a-tinta) 14%, transparent);
+  --r-mov: var(--a-resorte-firme-ms) var(--a-resorte-firme);
+  --r-vivo: var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+  --pu-papel: color-mix(in srgb, var(--a-solido) 88%, transparent);
+  --pu-tinta: var(--a-tinta);
+  --pu-suave: var(--r-suave);
+  --pu-filo: color-mix(in srgb, var(--a-tinta) 46%, var(--a-solido));
+  --pu-mal: var(--a-mal-texto);
+  --pu-radio: var(--p-r-campo, 16px);
+  --pu-radio-boton: var(--p-r-boton, 999px);
+  --pu-letra: var(--p-texto, inherit);
+  position: relative;
+  isolation: isolate;
+  container: reservar / size;
+  /* `clip`, no `hidden`: así nada la recorre por dentro al enfocar un campo. */
+  overflow: clip;
+  width: 100%;
+  height: 100%;
+  color: var(--a-tinta);
+  background: var(--p-papel, var(--a-papel));
+  font-family: var(--p-texto, 'Geist', ui-sans-serif, system-ui, sans-serif);
+  font-size-adjust: var(--p-texto-ajuste, none);
+  font-size: 1rem;
+  line-height: 1.35;
+  font-variant-numeric: lining-nums;
+  -webkit-font-smoothing: antialiased;
+}
+.r[data-theme='dark'] {
+  --r-luz: #3a2f28;
+  --r-vidrio: color-mix(in srgb, var(--a-solido) 78%, transparent);
+  --r-suave: color-mix(in srgb, var(--a-tinta) 86%, transparent);
+}
+.r[data-uno][data-theme] {
+  --a-acento: var(--p-punto);
+  --a-acento-tinta: var(--p-sobre-punto);
+}
+.r :is(h1, h2, p, fieldset, legend) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.r :is(button, a) {
+  touch-action: manipulation;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.r :is(h1, h2) {
+  font-family: var(--p-titulo, inherit);
+  font-weight: var(--p-titulo-peso, 300);
+  letter-spacing: var(--p-titulo-aire, -0.055em);
+  line-height: var(--p-titulo-renglon, 1.02);
+  text-transform: var(--p-titulo-caja, none);
+}
+.r h2 {
+  font-size: min(calc(2.125rem * var(--p-titulo-escala, 1)), 11cqw);
+  outline: 0;
+  text-wrap: balance;
+}
+.p-ico {
+  flex-shrink: 0;
+}
+.r-num {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.r-liga {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.r-liga[data-mal] {
+  color: var(--a-mal-texto);
+}
+.r-mal {
+  color: var(--a-mal-texto);
+  font-weight: 500;
+}
+.r .a-boton.p-ancho {
+  height: 60px;
+  width: 100%;
+  flex: 1;
+  padding-inline: 18px;
+  border-radius: var(--p-r-boton, 999px);
+  font-size: 1.0625rem;
+}
+.r[data-uno] .a-boton[data-tono='primario'] {
+  color: var(--p-sobre-punto);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--p-punto) 88%, white), var(--p-punto) 62%);
+}
+.r .a-boton:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ── El fondo: una malla por paso ── */
+.r-fondo {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+}
+.r-malla {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: var(--malla);
+  transition: opacity 620ms var(--ease-out, ease-out);
+}
+.r-malla[data-ve] {
+  opacity: 1;
+}
+.r[data-uno] .r-malla {
+  background:
+    radial-gradient(86% 60% at 0% 0%, var(--p-papel, var(--a-papel)) 0%, transparent 100%),
+    radial-gradient(90% 56% at 100% 6%, var(--p-de) 0%, transparent 100%),
+    radial-gradient(120% 60% at 100% 100%, var(--p-a) 0%, transparent 100%), var(--p-de);
+}
+.r:not([data-fondo='color']) .r-malla {
+  display: none;
+}
+.r[data-fondo='papel'] .r-fondo {
+  background:
+    radial-gradient(120% 80% at 50% 40%, transparent 55%, rgb(120 84 40 / 0.1)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .33 0 0 0 0 .2 0 0 0 .5 -.18'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='.34'/%3E%3C/svg%3E");
+}
+
+/* ── El encabezado: el nombre llega grande y se hace chico en cuanto se empieza ── */
+.r-portada {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: min(190px, 22cqh);
+  object-fit: cover;
+  transform: translateY(-102%);
+  transition: transform var(--r-mov);
+}
+.r-portada[data-ve] {
+  transform: none;
+}
+.r-cabeza {
+  position: absolute;
+  z-index: 3;
+  inset: max(14px, env(safe-area-inset-top)) var(--r-orilla) auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 46px;
+}
+.r-cabeza h1 {
+  min-width: 0;
+  font-size: calc(3.5rem * var(--p-titulo-escala, 1));
+  white-space: nowrap;
+  transform: scale(0.45);
+  transform-origin: 0 50%;
+  transition: transform var(--r-mov);
+}
+.r-cabeza h1 img {
+  display: block;
+  width: auto;
+  height: 74px;
+  max-width: 60cqw;
+  object-fit: contain;
+  object-position: 0 50%;
+}
+.r[data-vista='personas'] .r-cabeza h1 {
+  transform: translateY(calc(48px + var(--foto))) scale(1);
+}
+.r-donde {
+  position: absolute;
+  top: calc(100% + 56px + var(--foto));
+  left: 2px;
+  color: var(--r-suave);
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+.r[data-vista='personas'] .r-donde {
+  opacity: 1;
+  transition-delay: 160ms;
+}
+/* En un teléfono bajito, desde el segundo paso su renglón es de lo que ya se escogió. */
+.r[data-sin-nombre] .r-cabeza {
+  opacity: 0;
+  pointer-events: none;
+}
+.r[data-sin-nombre] .r-riel {
+  top: max(12px, env(safe-area-inset-top));
+}
+.r-cabeza {
+  transition: opacity 200ms ease-out;
+}
+.r-tuya {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  margin-left: auto;
+  padding: 0 12px 0 16px;
+  border: 0;
+  border-radius: var(--p-r-boton, 999px);
+  color: inherit;
+  background: var(--a-cristal-fuerte);
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 var(--a-brillo),
+    0 6px 14px -8px rgb(var(--a-sombra) / 0.4);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* ── El renglón que va creciendo ── */
+.r-riel {
+  position: absolute;
+  z-index: 3;
+  top: calc(max(14px, env(safe-area-inset-top)) + 50px);
+  left: calc(var(--r-orilla) - 6px);
+  display: flex;
+  max-width: calc(100% - var(--r-orilla) * 2 + 12px);
+  padding: 3px;
+  border-radius: var(--p-r-boton, 999px);
+  background: var(--a-riel-claro);
+  box-shadow:
+    inset 0 0 0 1px var(--a-riel-claro-filo),
+    inset 0 2px 5px rgb(var(--a-sombra) / 0.1);
+  opacity: 0;
+  transform: translateY(-14px) scale(0.94);
+  transform-origin: 0 50%;
+  transition:
+    transform var(--r-mov),
+    opacity 200ms ease-out;
+}
+.r-riel[data-ve] {
+  opacity: 1;
+  transform: none;
+}
+.r-riel button {
+  min-width: 0;
+  height: 44px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: var(--p-r-boton, 999px);
+  color: var(--a-tinta);
+  background: transparent;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+  animation: r-crece var(--r-vivo) backwards;
+}
+.r-riel button[aria-current] {
+  background: linear-gradient(180deg, #fff, color-mix(in srgb, #fff 82%, transparent));
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 1px 2px rgb(var(--a-sombra) / 0.18),
+    0 8px 14px -8px rgb(var(--a-sombra) / 0.5);
+}
+.r[data-theme='dark'] .r-riel button[aria-current] {
+  background: linear-gradient(180deg, #4d4038, #392e27);
+  box-shadow:
+    inset 0 1px 0 rgb(255 236 220 / 0.24),
+    0 8px 14px -8px rgb(0 0 0 / 0.7);
+}
+.r-riel span {
+  display: inline-block;
+  animation: r-cae 240ms var(--ease-out, ease-out);
+}
+@keyframes r-crece {
+  from {
+    opacity: 0;
+    transform: translateX(-18px) scale(0.7);
+  }
+}
+@keyframes r-cae {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5em);
+  }
+}
+
+/* ── En pausa, y la página del proveedor de ejemplo ── */
+.r-parado {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 14px;
+  height: 100%;
+  padding: 32px var(--r-orilla);
+}
+.r-parado h1 {
+  font-size: min(calc(3.5rem * var(--p-titulo-escala, 1)), 15cqw);
+}
+.r-parado .a-boton {
+  height: 56px;
+  margin-top: 8px;
+  padding-inline: 24px;
+  border-radius: var(--p-r-boton, 999px);
+  text-decoration: none;
+}
+.r-pago {
+  display: grid;
+  align-content: center;
+  gap: 16px;
+  width: min(100%, 420px);
+  min-height: 100%;
+  margin: auto;
+  padding: 24px;
+  color: #1b1d22;
+  background: #f3f4f6;
+  font-family: system-ui, sans-serif;
+}
+html:has(.r-pago) {
+  background: #f3f4f6;
+}
+.r-pago h1 {
+  font-size: 2.75rem;
+  font-weight: 600;
+}
+.r-pago button {
+  min-height: 54px;
+  border: 1px solid #6b7280;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-weight: 600;
+}
+.r-pago button:first-of-type {
+  border-color: transparent;
+  color: #fff;
+  background: #1f2937;
+}
+
+/* ── Sin movimiento, y la versión ligera ── */
+[data-movimiento='calma'] .r :is(*, *::before, *::after) {
+  animation-duration: 1ms !important;
+  animation-delay: 0s !important;
+  transition-duration: 1ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .r :is(*, *::before, *::after) {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 1ms !important;
+  }
+}

@@ -1,0 +1,10 @@
+/* Todo lo de la página de reservaciones. La carga `styles/reservar.css` y también la vista previa de la configuración. */
+@import '../../portal/hojas/boton.css';
+@import '../../styles/partes/ruleta.css';
+@import '../../publico/publico.css';
+@import './base.css';
+@import './escena.css';
+@import './mapa.css';
+@import './hoja.css';
+@import './boleto.css';
+@import './disenos.css';

@@ -1,0 +1,372 @@
+/* Lo que comparten las páginas públicas: el teléfono comprobado y el aviso de privacidad. Cada página lo pinta con sus `--pu-*`;
+   lo que va después de cada coma es lo de la casa. El campo y las seis casillas miden lo mismo: uno se vuelve el otro. */
+.pu {
+  --_papel: var(--pu-papel, #fffdfa);
+  --_tinta: var(--pu-tinta, #15161c);
+  --_suave: var(--pu-suave, color-mix(in srgb, var(--_tinta) 74%, var(--_papel)));
+  --_filo: var(--pu-filo, color-mix(in srgb, var(--_tinta) 48%, var(--_papel)));
+  --_foco: var(--pu-foco, var(--_tinta));
+  --_mal: var(--pu-mal, #b3261e);
+  --_radio: var(--pu-radio, 16px);
+  --_boton: var(--pu-boton, var(--_tinta));
+  --_boton-tinta: var(--pu-boton-tinta, var(--_papel));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  color: var(--_tinta);
+  font-family: var(--pu-letra, inherit);
+  font-size: 1rem;
+  line-height: 1.4;
+}
+.pu :is(h2, h3, p) {
+  margin: 0;
+}
+.pu-grupo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+.pu-rotulo {
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.pu-campo,
+.pu-casillas {
+  position: relative;
+  height: 62px;
+}
+.pu-campo {
+  display: flex;
+  align-items: center;
+  border-radius: var(--_radio);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--_papel) 94%, var(--_tinta)), var(--_papel) 46%);
+  box-shadow:
+    inset 0 0 0 1px var(--_filo),
+    inset 0 2px 4px color-mix(in srgb, var(--_tinta) 9%, transparent);
+  transition: box-shadow 160ms ease-out;
+}
+.pu-campo:focus-within {
+  box-shadow:
+    inset 0 0 0 2px var(--_foco),
+    inset 0 2px 4px color-mix(in srgb, var(--_tinta) 9%, transparent);
+}
+.pu-campo[data-mal] {
+  box-shadow: inset 0 0 0 2px var(--_mal);
+}
+.pu-pais {
+  padding-left: 18px;
+  color: var(--_suave);
+  font-variant-numeric: tabular-nums;
+}
+.pu-entrada {
+  flex: 1;
+  /* Un campo pide de ancho veinte letras: en un teléfono angosto se salía. */
+  width: 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0 18px 0 10px;
+  border: 0;
+  outline: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  font-size: 1.375rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.pu-entrada::placeholder {
+  color: var(--_suave);
+  opacity: 0.62;
+  font-weight: 400;
+}
+
+/* ── Las seis casillas: empiezan juntas, como el campo que eran, y se separan ── */
+.pu-casillas {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.pu-casilla {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: min(var(--_radio), 18px);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--_papel) 94%, var(--_tinta)), var(--_papel) 46%);
+  box-shadow:
+    inset 0 0 0 1px var(--_filo),
+    inset 0 2px 4px color-mix(in srgb, var(--_tinta) 9%, transparent);
+  font-size: 1.5rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  transition:
+    box-shadow 160ms ease-out,
+    color 220ms ease-out,
+    background-color 220ms ease-out;
+  animation: pu-separa 420ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+.pu-casilla b {
+  font-weight: inherit;
+  animation: pu-cae 260ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.pu-casillas:focus-within:not([data-ocupado], [data-listo]) .pu-casilla[data-sigue] {
+  box-shadow:
+    inset 0 0 0 2px var(--_foco),
+    0 6px 14px -8px color-mix(in srgb, var(--_tinta) 50%, transparent);
+}
+.pu-casillas[data-mal] .pu-casilla {
+  box-shadow: inset 0 0 0 2px var(--_mal);
+}
+.pu-casillas[data-mal] {
+  animation: pu-no 340ms ease-out;
+}
+.pu-casillas[data-ocupado] .pu-casilla {
+  animation: pu-late 900ms ease-in-out calc(var(--i) * 90ms) infinite;
+}
+.pu-casillas[data-listo] .pu-casilla {
+  color: var(--_boton-tinta);
+  background: var(--_boton);
+  box-shadow: none;
+  animation: pu-sube 420ms cubic-bezier(0.34, 1.4, 0.64, 1) calc(var(--i) * 36ms) backwards;
+}
+.pu-codigo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  outline: 0;
+  color: transparent;
+  background: none;
+  caret-color: transparent;
+  /* 16 o más: el iPhone no acerca la página al tocarlo. */
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+.pu-codigo::selection {
+  background: transparent;
+}
+@keyframes pu-separa {
+  from {
+    transform: translateX(calc((2.5 - var(--i)) * 8px)) scaleX(1.16);
+  }
+}
+@keyframes pu-cae {
+  from {
+    opacity: 0;
+    transform: translateY(-0.4em) scale(1.12);
+  }
+}
+@keyframes pu-late {
+  50% {
+    opacity: 0.55;
+  }
+}
+@keyframes pu-sube {
+  40% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes pu-no {
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+
+/* El renglón del error siempre ocupa su lugar: al salir no empuja nada. */
+.pu-mal {
+  min-height: 1.4em;
+  color: var(--_mal);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.pu-pie,
+.pu-otro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 18px;
+}
+.pu-liga {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  color: var(--_tinta);
+  background: none;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.pu-liga:disabled {
+  color: var(--_suave);
+  text-decoration-color: transparent;
+  cursor: default;
+}
+.pu-boton {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 58px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: var(--pu-radio-boton, 999px);
+  color: var(--_boton-tinta);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--_boton) 84%, white), var(--_boton) 62%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.26),
+    0 1px 2px rgb(0 0 0 / 0.28),
+    0 12px 22px -12px color-mix(in srgb, var(--_boton) 80%, transparent);
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.pu-boton:active {
+  transform: translateY(1px) scale(0.985);
+}
+.pu-boton > span {
+  animation: pu-cae 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.pu :is(.pu-liga, .pu-boton):focus-visible {
+  outline: 2px solid var(--_foco);
+  outline-offset: 3px;
+}
+
+/* ── El aviso, en una hoja que sube y baja ── */
+.pu-hoja {
+  width: min(100%, 520px);
+  max-width: none;
+  max-height: min(86dvh, 760px);
+  margin: auto auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: 28px 28px 0 0;
+  color: var(--_tinta);
+  background: var(--_papel);
+  box-shadow: 0 -20px 60px -20px rgb(0 0 0 / 0.4);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pu-hoja:not([open]) {
+  display: none;
+}
+.pu-hoja[open] {
+  animation: pu-hoja 420ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.pu-hoja::backdrop {
+  background: rgb(10 8 12 / 0.46);
+}
+@supports (transition-behavior: allow-discrete) {
+  .pu-hoja,
+  .pu-hoja::backdrop {
+    transition:
+      transform 360ms cubic-bezier(0.23, 1, 0.32, 1),
+      opacity 280ms ease-out,
+      display 360ms allow-discrete,
+      overlay 360ms allow-discrete;
+  }
+  .pu-hoja {
+    transform: translateY(100%);
+  }
+  .pu-hoja::backdrop {
+    opacity: 0;
+  }
+  .pu-hoja[open] {
+    transform: none;
+    animation: none;
+  }
+  .pu-hoja[open]::backdrop {
+    opacity: 1;
+  }
+  @starting-style {
+    .pu-hoja[open] {
+      transform: translateY(100%);
+    }
+    .pu-hoja[open]::backdrop {
+      opacity: 0;
+    }
+  }
+}
+@keyframes pu-hoja {
+  from {
+    transform: translateY(100%);
+  }
+}
+.pu-hoja-dentro {
+  display: grid;
+  gap: 18px;
+  padding: 28px 24px calc(24px + env(safe-area-inset-bottom));
+}
+.pu-asa {
+  position: sticky;
+  top: 10px;
+  z-index: 1;
+  display: block;
+  justify-self: center;
+  width: 44px;
+  height: 5px;
+  margin: -16px 0 -4px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--_tinta) 26%, var(--_papel));
+  cursor: grab;
+}
+/* Se agarra más fácil de lo que se ve. */
+.pu-asa::after {
+  content: '';
+  position: absolute;
+  inset: -20px -90px;
+}
+.pu-hoja h2 {
+  font-size: 1.75rem;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+}
+.pu-hoja h3 {
+  margin-bottom: 2px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.pu-hoja p {
+  color: var(--_suave);
+  text-wrap: pretty;
+}
+@media (min-width: 720px) {
+  .pu-hoja {
+    margin: auto;
+    border-radius: 28px;
+  }
+  .pu-asa {
+    display: none;
+  }
+}
+@media (width < 350px) {
+  .pu-casillas {
+    gap: 5px;
+  }
+}
+[data-movimiento='calma'] .pu :is(.pu-casilla, .pu-casillas, b, span),
+[data-movimiento='calma'] .pu-hoja[open] {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pu *,
+  .pu-hoja,
+  .pu-hoja::backdrop {
+    animation: none !important;
+    transition-duration: 1ms !important;
+  }
+}

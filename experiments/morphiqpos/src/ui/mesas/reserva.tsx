@@ -5,6 +5,7 @@ import { enHora, horaSensata, ventanaDe } from '~/data/horas'
 import { AHORA } from '~/data/restaurante'
 import type { Mesa } from '~/data/salon'
 import { momento } from '~/momentos'
+import { estorbosEnLinea, useLibroEnLinea } from '~/site/libro-en-linea'
 import { negocio, useNegocio } from '~/site/negocio-vivo'
 import { laMesa } from '~/site/nombres'
 import { liberarMesa, nombreDeMesa, reservarMesa, sesion, useSesion } from '~/site/sesion'
@@ -42,9 +43,13 @@ export function HojaReserva({ abierta, alCerrar, mesa: sugerida, alGuardar }: { 
     setMesa(sugerida)
   }, [abierta, sugerida])
 
-  const cabe = (m: Mesa) => m.estado === 'libre' && m.sillas >= vienen
+  // La que ya reservaron en línea a esa hora no se aparta dos veces, aunque entre mientras esta hoja está abierta.
+  useLibroEnLinea(false)
+  const estorba = hora === null ? null : estorbosEnLinea(hora, vienen)
+  const cabe = (m: Mesa) => m.estado === 'libre' && m.sillas >= vienen && !estorba?.(m.n)
+  const yaEs = mesa === null ? null : estorba?.(mesa)
   const elegida = s.mesas.find((m) => m.n === mesa && cabe(m)) ?? null
-  const falta = nombre.trim().length < 2 ? 'Escribe a nombre de quién' : hora === null ? 'Hoy ya no hay horas' : !elegida ? 'Elige una mesa donde quepan' : null
+  const falta = nombre.trim().length < 2 ? 'Escribe a nombre de quién' : hora === null ? 'Hoy ya no hay horas' : !elegida ? (yaEs ? 'Elige otra mesa' : 'Elige una mesa donde quepan') : null
 
   // Con algo faltante el botón no guarda: lleva al primer campo que falta.
   const campoNombre = useRef<HTMLInputElement>(null)
@@ -125,7 +130,7 @@ export function HojaReserva({ abierta, alCerrar, mesa: sugerida, alGuardar }: { 
         <div ref={campoMesa}>
           <div className="flex items-baseline justify-between gap-3">
             <p className="text-[0.9375rem] font-medium">Mesa</p>
-            <p className="a-etiqueta">{elegida ? `${nombreDeMesa(elegida.n)}, para ${elegida.sillas}` : `Libres donde caben ${vienen}`}</p>
+            <p className="a-etiqueta">{elegida ? `${nombreDeMesa(elegida.n)}, para ${elegida.sillas}` : yaEs ? `${nombreDeMesa(mesa!)} ya es de las ${yaEs}` : `Libres donde caben ${vienen}`}</p>
           </div>
           <SelectorMesa className="mt-3" mesas={s.mesas} valor={elegida?.n ?? null} puede={cabe} alElegir={setMesa} />
         </div>

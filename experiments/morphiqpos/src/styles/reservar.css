@@ -1,0 +1,30 @@
+/* La hoja de la página de reservaciones (reservas.html). Aparte de la del punto de venta: aquí sólo va lo que ve quien aparta. */
+@import 'tailwindcss' source(none);
+@theme {
+  --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+/* La única letra de fábrica. Las demás las pide quien las elija (src/reservar/vestir.ts). */
+@font-face {
+  font-family: 'Geist';
+  src: url(/fonts/geist.woff2) format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@layer base {
+  html,
+  body,
+  #reservas {
+    height: 100%;
+    overscroll-behavior: none;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  :focus-visible {
+    outline: 2px solid var(--a-anillo);
+    outline-offset: 2px;
+  }
+}
+@import '../reservar/hojas/todo.css';

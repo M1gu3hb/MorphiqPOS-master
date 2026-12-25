@@ -66,6 +66,8 @@ export type NoPaso = Readonly<{ id: string; mesa: number; lugar?: string; monto:
 export type Anticipo = Readonly<{ folio: string; monto: number; cliente?: string; hora: string }>
 /** El anticipo de una cuenta que ya se cerró: cuánto pagó de ella, en centavos. Lo que sobra (`monto - usado`) no se regresa solo: lo resuelve gerencia. */
 export type AnticipoCerrado = Anticipo & Readonly<{ mesa: number; lugar?: string; usado: number; /** El folio del ticket que cerró la cuenta. */ ticket?: string; /** Es la parte que se le devolvió de esa venta. */ devolucion?: string; /** Se fueron sin pedir nada y nadie más se ha ido de esa mesa: «Deshacer» lo regresa. */ suelto?: boolean; /** El turno en que se cerró. */ turno?: string }>
+/** El anticipo de quien reservó y no llegó, o canceló cuando ya no se devolvía. No entró a ninguna caja. `monto`: en centavos enteros. */
+export type SeQueda = Readonly<{ folio: string; quien: string; monto: number; porque: 'no-llego' | 'cancelada'; /** El turno en cuyo corte salió. Sin él todavía no sale: va en el primero que se cierre. */ turno?: string }>
 /** Lo que se canceló después de mandado o de cobrado: es lo que la dueña revisa. */
 export type Cancelacion = { id: string; hora: string; clase: 'platillo' | 'ticket'; mesa: number; detalle: string; monto: number; motivo: string; quien: string; autorizo: string }
 /** Una cortesía o un descuento ya aplicado, para el reporte. */
@@ -129,6 +131,8 @@ export type Sesion = EnCaja & {
   clientes: readonly Cliente[]
   /** El cliente de cada mesa (su id), si se le puso nombre a la cuenta. */
   clienteDe: Readonly<Record<number, string>>
+  /** Lo que se queda de las reservas en línea que no llegaron (site/libro-en-linea.ts). */
+  seQuedan?: readonly SeQueda[]
   /** Sólo con el motor: por qué no hay mesas que enseñar (se están trayendo, no hay, o no se puede). */
   sinMesas?: string
   /** El mapa de mesas: pisos, secciones y lugares (site/mapa.ts lo cambia). Con el motor todavía no hay. */
@@ -418,7 +422,8 @@ export function anticiposDelTurno(s: Sesion) {
   const folio = (s.turno ?? s.turnoPrevio)?.folio
   const suyos = (s.anticiposCerrados ?? []).filter((a) => a.turno === undefined || a.turno === folio)
   const sobran = suyos.filter((a) => a.monto > a.usado).map((a) => ({ quien: a.cliente ?? a.lugar ?? `Mesa ${a.mesa}`, monto: (a.monto - a.usado) / 100 }))
-  return { usado: suyos.reduce((t, a) => t + a.usado, 0) / 100, sobran }
+  const seQuedan = (s.seQuedan ?? []).filter((x) => (x.turno === undefined ? s.turno : x.turno === folio)).map(({ quien, monto, porque }) => ({ quien, monto: monto / 100, porque }))
+  return { usado: suyos.reduce((t, a) => t + a.usado, 0) / 100, sobran, ...(seQuedan.length > 0 && { seQuedan }) }
 }
 /** Lo que el banco aprobó en ese turno y no se pudo anotar. No va en la venta. */
 export const porAclararDelTurno = (s: Sesion) => (s.porAclarar ?? []).filter((x) => x.turno === undefined || x.turno === (s.turno ?? s.turnoPrevio)?.folio)

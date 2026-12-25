@@ -30,6 +30,8 @@ import { Hoja } from '~/ui/hoja'
 import { LectorQr } from '~/ui/lector-qr'
 import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableNota, DesplegableTitulo, Menu, MenuBoton, MenuGrupo, MenuLista, MenuOpcion, MenuRaya, MenuRotulo, MenuSub, MenuSubBoton, MenuSubLista } from '~/ui/menus'
 import { FiguraMesa, MesaObjeto } from '~/ui/mesa'
+import { estorbosEnLinea } from '~/site/libro-en-linea'
+import { CancelaEnLinea, EnLinea, SonEllos } from '~/ui/mesas/en-linea'
 import { PideLaMesa } from '~/ui/mesas/pide-la-mesa'
 import { SeAcaboYaCobrado } from '~/ui/mesas/ya-cobrado'
 import { HojaReserva, personas } from '~/ui/mesas/reserva'
@@ -807,28 +809,32 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
           <Boton tono="secundario" antes={ArrowDataTransferHorizontalIcon} onClick={() => alMudar({ de: mesa.n, que: 'reserva' })}>
             Cambiar de mesa
           </Boton>
-          <Boton
-            tono="fantasma"
-            onClick={() => {
-              liberarMesa(mesa.n)
-              // Una hoja modal vuelve inerte lo que queda fuera, también el aviso: se cierra para que «Deshacer» responda.
-              alTerminar?.()
-              avisar({
-                titulo: `Reserva de ${laMesa(mesa.n)} cancelada`,
-                detalle: `${mesa.reserva!.nombre}, ${mesa.reserva!.hora}`,
-                tono: 'alerta',
-                icono: Calendar03Icon,
-                accion: {
-                  texto: 'Deshacer',
-                  alHacer: () => {
-                    if (restaurarReserva(mesa)) avisar({ titulo: `La reserva de ${laMesa(mesa.n)} sigue en pie`, icono: Calendar03Icon })
+          {mesa.reserva.enLinea ? (
+            <CancelaEnLinea mesa={mesa} alTerminar={alTerminar} />
+          ) : (
+            <Boton
+              tono="fantasma"
+              onClick={() => {
+                liberarMesa(mesa.n)
+                // Una hoja modal vuelve inerte lo que queda fuera, también el aviso: se cierra para que «Deshacer» responda.
+                alTerminar?.()
+                avisar({
+                  titulo: `Reserva de ${laMesa(mesa.n)} cancelada`,
+                  detalle: `${mesa.reserva!.nombre}, ${mesa.reserva!.hora}`,
+                  tono: 'alerta',
+                  icono: Calendar03Icon,
+                  accion: {
+                    texto: 'Deshacer',
+                    alHacer: () => {
+                      if (restaurarReserva(mesa)) avisar({ titulo: `La reserva de ${laMesa(mesa.n)} sigue en pie`, icono: Calendar03Icon })
+                    },
                   },
-                },
-              })
-            }}
-          >
-            Cancelar reserva
-          </Boton>
+                })
+              }}
+            >
+              Cancelar reserva
+            </Boton>
+          )}
         </div>
       </div>
     )
@@ -937,6 +943,7 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
         </div>
       )}
 
+      {mesa.reserva?.enLinea && <SonEllos mesa={mesa} />}
       <SinSaberse mesa={mesa} s={s} alVer={cobra ? cobrar : undefined} />
 
       {sinCuenta ? (
@@ -1160,6 +1167,7 @@ function Resumen({ s, alElegir, alReservar }: { s: Sesion; alElegir: (m: Mesa) =
               Nueva
             </Boton>
           </div>
+          {!MOTOR && <EnLinea />}
           {reservas.length === 0 ? (
             <p className="mt-3 text-[0.875rem] text-pretty text-suave">{MOTOR ? 'Nadie ha reservado para hoy. Apartar una mesa desde aquí todavía no pasa por el servidor.' : 'Nadie ha reservado. Con «Nueva» se guarda una mesa a nombre de alguien, a su hora.'}</p>
           ) : (
@@ -1294,7 +1302,9 @@ export default function Mesas() {
   const seMuda = mudanza ? s.mesas.find((m) => m.n === mudanza.de) : undefined
   // Sólo donde quepan: los que están sentados, o los que vienen en la reserva.
   const caben = mudanza?.que === 'espera' ? mudanza.grupo.personas : mudanza?.que === 'cuenta' ? (seMuda?.comensales ?? 0) : (seMuda?.reserva?.personas ?? 0)
-  const recibe = (m: Mesa) => (mudanza?.que === 'cuenta' ? recibeCuenta(m) : m.estado === 'libre') && m.sillas >= caben
+  /** Las que a esa hora ya tienen otra reserva en línea. */
+  const estorba = mudanza?.que === 'reserva' && seMuda?.reserva ? estorbosEnLinea(seMuda.reserva.hora, caben, seMuda.reserva.enLinea) : null
+  const recibe = (m: Mesa) => (mudanza?.que === 'cuenta' ? recibeCuenta(m) : m.estado === 'libre' && !estorba?.(m.n)) && m.sillas >= caben
   const empezarMudanza = (m: Mudanza) => {
     exigir(m.que === 'cuenta' ? 'moverCuenta' : m.que === 'espera' ? 'sentarEspera' : 'moverReserva')
     setMudanza(m)

@@ -22,6 +22,9 @@ const SIN_UNIR: Partial<Record<Mesa['estado'], string>> = {
   reservada: 'está reservada. Libérala primero.',
 }
 
+/** La que entró en línea no se libera: se cancelaría y habría que devolverle lo que pagó. */
+const ESPERA = 'espera una reserva en línea. Pásala a otra mesa primero.'
+
 export type Union =
   /** `juntan`: las que traen su propia cuenta y la suman a la de la principal. */
   | { ok: true; principal: number; nuevas: readonly number[]; juntan: readonly number[] }
@@ -46,7 +49,7 @@ export function unionDe(mesas: Mesas, una: number, otra: number, dice: (n: numbe
   // Alguna del grupo ya pagó lo suyo: esas cuentas ya van cada una por su lado.
   const pagada = [cae, va].flatMap((m) => grupoDe(mesas, m.n)).find((n) => ((m) => m?.unidaCon !== undefined && (subyacente(m) === 'limpiar' || m.cobrado !== undefined))(mesas.find((m) => m.n === n)))
   if (pagada !== undefined) return no(`${dice(pagada)} ya pagó lo suyo. Separa el grupo primero.`)
-  for (const m of [cae, va]) if (SIN_UNIR[m.estado]) return no(`${dice(m.n)} ${SIN_UNIR[m.estado]}`)
+  for (const m of [cae, va]) if (SIN_UNIR[m.estado]) return no(`${dice(m.n)} ${m.reserva?.enLinea ? ESPERA : SIN_UNIR[m.estado]}`)
   if (!grupos.length && !conGente(cae) && !conGente(va)) return no('Las dos están libres. Abre una primero.')
   const manda = grupos.length ? mesas.find((m) => m.n === grupoDe(mesas, grupos[0].n)[0])! : ([cae, va].find((m) => m.consumo > 0) ?? [cae, va].find(conGente)!)
   const nueva = grupos.length ? (grupos[0] === cae ? va : cae) : manda === cae ? va : cae

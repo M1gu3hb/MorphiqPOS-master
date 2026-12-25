@@ -1,0 +1,203 @@
+/* La pieza que persiste: mide 300 y se mueve entera con `--x`, `--y` y `--e` (reservar/escena.ts). */
+.r-escena {
+  position: absolute;
+  inset: 0;
+}
+.r-objeto {
+  position: absolute;
+  z-index: 1;
+  top: -150px;
+  left: -150px;
+  width: 300px;
+  height: 300px;
+  transform: translate(var(--x), var(--y)) scale(var(--e));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--r-mov),
+    opacity 260ms ease-out;
+}
+.r-objeto[data-ve] {
+  opacity: 1;
+}
+.r-objeto[data-ve]:not([inert]) {
+  pointer-events: auto;
+}
+/* Sobre el papel blanco del boleto, chiquita y sin su sombra larga. */
+.r-objeto[data-boleto] {
+  z-index: 3;
+}
+.r-objeto[data-boleto] .r-tabla {
+  background: #fff;
+  box-shadow: inset 0 0 0 4px rgb(20 20 24 / 0.1);
+}
+.r-objeto[data-boleto] .r-cuantos {
+  color: #141418;
+  font-size: 104px;
+}
+/* La rueda cae en su mesa y ahí se queda la mesa del mapa. */
+.r-objeto[data-cae] {
+  opacity: 0;
+  transition:
+    transform 460ms cubic-bezier(0.5, 0, 0.2, 1),
+    opacity 160ms ease-in 320ms;
+}
+.r-cara {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: scale(0.86);
+  transition:
+    transform var(--r-mov),
+    opacity 240ms ease-out;
+}
+.r-cara[data-rueda] {
+  transform: scale(0.84) rotate(-70deg);
+}
+.r-cara[data-ve] {
+  opacity: 1;
+  transform: none;
+}
+.r-cara .a-ruleta {
+  width: 300px;
+}
+
+/* ── La mesa puesta ── */
+.r-mesa {
+  position: absolute;
+  inset: 0;
+  --radio: 112px;
+}
+.r-tabla {
+  position: absolute;
+  inset: 44px;
+  z-index: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(60% 44% at 34% 20%, rgb(255 255 255 / 0.95), transparent 70%),
+    linear-gradient(160deg, color-mix(in srgb, var(--a-solido) 96%, transparent), color-mix(in srgb, var(--a-solido) 62%, transparent));
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 2px 0 var(--a-brillo),
+    inset 0 -14px 26px -14px rgb(var(--a-sombra) / 0.26),
+    0 2px 4px rgb(var(--a-sombra) / 0.12),
+    0 30px 44px -20px rgb(var(--a-sombra) / 0.42);
+}
+.r[data-theme='dark'] .r-tabla {
+  background:
+    radial-gradient(60% 44% at 34% 18%, rgb(255 236 220 / 0.2), transparent 70%),
+    linear-gradient(160deg, #40342c, #2a211b);
+}
+.r-puesto {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  opacity: 0;
+  transform: rotate(var(--giro)) translateY(-86px) scale(0.7);
+  transition:
+    transform var(--r-vivo),
+    opacity 200ms ease-out;
+}
+.r-puesto[data-esta] {
+  opacity: 1;
+  transform: rotate(var(--giro));
+}
+.r-silla {
+  position: absolute;
+  top: -142px;
+  left: -32px;
+  width: 64px;
+  height: 22px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--a-cat-punto) 74%, white), var(--a-cat-punto));
+  box-shadow:
+    inset 0 1.5px 0 rgb(255 255 255 / 0.6),
+    0 8px 12px -6px rgb(var(--a-sombra) / 0.5);
+}
+.r-plato {
+  position: absolute;
+  top: -96px;
+  left: -24px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 36% 28%, rgb(255 255 255 / 0.9), transparent 42%),
+    radial-gradient(circle, color-mix(in oklab, var(--a-cat-a) 82%, white) 0 52%, #fff 54% 60%, transparent 61%),
+    #fff;
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--a-cat-punto) 72%, transparent),
+    0 5px 9px -4px rgb(var(--a-sombra) / 0.5);
+}
+.r[data-theme='dark'] .r-plato {
+  background:
+    radial-gradient(circle at 36% 28%, rgb(255 240 225 / 0.34), transparent 42%),
+    radial-gradient(circle, var(--a-cat-a) 0 52%, #1c1511 54% 60%, transparent 61%),
+    #241c17;
+}
+/* Más de ocho: puestos más chicos para que quepan. */
+.r-mesa[data-apretada] .r-silla {
+  left: -23px;
+  width: 46px;
+}
+.r-mesa[data-apretada] .r-plato {
+  scale: 0.76;
+}
+.r[data-uno] .r-puesto {
+  --a-cat-punto: var(--p-punto);
+  --a-cat-de: var(--p-de);
+  --a-cat-a: var(--p-a);
+}
+.r-cuantos {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  font-family: var(--p-titulo, inherit);
+  font-size: 76px;
+  font-weight: var(--p-titulo-peso, 300);
+  letter-spacing: -0.05em;
+  line-height: 1;
+}
+/* Los clavos salen de las sillas: al volverse rueda se meten a la orilla. */
+.r-objeto[data-en-rueda] .r-puesto[data-esta] {
+  transform: rotate(var(--giro)) scale(0.84);
+}
+
+/* ── La rueda de las horas: la misma de Mesas, con la hora completa en cada casilla ── */
+.r-ruleta .a-ruleta-disco text {
+  font-size: 11.8px;
+  letter-spacing: -0.035em;
+}
+.r-ruleta .a-ruleta-disco [data-aqui]:not([data-no]) text {
+  font-size: 13.4px;
+}
+.r-visor {
+  display: grid;
+  place-items: center;
+  font-size: 13.4cqi;
+  font-weight: 300;
+  letter-spacing: -0.045em;
+  font-variant-numeric: lining-nums tabular-nums;
+  outline: 0;
+}
+.r-visor > [data-no] {
+  color: color-mix(in srgb, var(--a-tinta) 40%, transparent);
+}
+
+.r-capa {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 320ms ease-out,
+    visibility 0s 320ms;
+}
+.r-capa[data-ve] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 320ms ease-out 80ms;
+}

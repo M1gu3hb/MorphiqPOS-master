@@ -1,0 +1,11 @@
+/* La hoja de «Reservas en línea»: sólo la baja quien la abre. La página va con sus mismas hojas; la única que no se trae es la del
+   botón, porque aquí ya está la del punto de venta. */
+@import '../publico/publico.css';
+@import '../reservar/hojas/base.css';
+@import '../reservar/hojas/escena.css';
+@import '../reservar/hojas/mapa.css';
+@import '../reservar/hojas/hoja.css';
+@import '../reservar/hojas/boleto.css';
+@import '../reservar/hojas/disenos.css';
+@import './partes/portal-qr.css';
+@import './partes/rl.css';

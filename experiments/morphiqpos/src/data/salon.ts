@@ -67,7 +67,8 @@ export type Mesa = {
   /** Por limpiar: cuánto se cobró y hace cuántos minutos. */
   cobrado?: number
   pagoHace?: number
-  reserva?: { hora: string; nombre: string; personas: number }
+  /** `enLinea`: la que entró por la página de reservaciones (su `id` en el libro). */
+  reserva?: { hora: string; nombre: string; personas: number; enLinea?: string }
   /**
    * El motor la manda sin lo que todavía no sabe (cuánto se cobró, desde cuándo esperan, pidieron la cuenta o falta
    * limpiarla): eso no se enseña, en vez de enseñarse en cero.

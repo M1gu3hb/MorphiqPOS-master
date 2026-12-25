@@ -162,6 +162,9 @@ export function restaurarReserva(antes: Mesa) {
 export function restaurarMesa(antes: Mesa, si: EstadoMesa) {
   const ahora = estado.mesas.find((m) => m.n === antes.n)
   if (!ahora || ahora.estado !== si || (si === 'sentada' && lineasDe(estado, antes.n).length > 0)) return false
+  // El anticipo que hay ahora es de otra gente, o entró después de abrirla: quitarlo lo dejaría en ningún lado.
+  const anticipo = estado.anticipos?.[antes.n]
+  if (anticipo && !conCuenta(antes) && antes.reserva?.nombre !== anticipo.cliente) return false
   const abierto = cobroAbierto(estado, antes.n)
   // Con una parte ya cobrada no vuelve a estar libre, y lo que debe es lo de ahora.
   if (conDinero(antes.n) && !conCuenta(antes)) return false
@@ -668,7 +671,10 @@ export function abrirTurno(fondo: number, quien: string) {
 export function cerrarTurno(fondo: number, contado = fondo, visto?: LoDelCajon) {
   if (!estado.turno || porCobrar(estado).length || mesasPorSaberse(estado).length || (visto && cambioElCajon(visto, loDelCajon(estado)))) return false
   const { alEquipo, seQueda } = paraManana(fondo, contado, propinaEnElCajon(estado))
-  poner({ ...estado, ...conSuTurno(estado.turno.folio), turno: null, turnoPrevio: { ...estado.turno, ...(alEquipo > 0 && { alEquipo }) }, fondoDejado: seQueda })
+  const { folio } = estado.turno
+  // Lo que se queda de quien reservó y no llegó sale en el primer corte que se cierre, de la caja que sea, y en ningún otro.
+  const seQuedan = estado.seQuedan?.map((x) => (x.turno === undefined ? { ...x, turno: folio } : x))
+  poner({ ...estado, ...conSuTurno(folio), ...(seQuedan && { seQuedan }), turno: null, turnoPrevio: { ...estado.turno, ...(alEquipo > 0 && { alEquipo }) }, fondoDejado: seQueda })
   return true
 }
 

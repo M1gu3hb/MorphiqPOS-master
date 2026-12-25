@@ -1,0 +1,126 @@
+/* El boleto: el talón mientras se llena, y completo cuando ya es tuya. Un papel blanco con sus muescas. */
+.r-lleva-boleto {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  transform: translate(var(--bx), var(--by)) scale(var(--be));
+  transform-origin: 0 0;
+  transition:
+    transform var(--r-mov),
+    opacity 200ms ease-out;
+}
+.r-lleva-boleto:not([data-cabe]) {
+  opacity: 0;
+}
+.r-boleto {
+  --corte: 178px;
+  position: absolute;
+  width: 318px;
+  left: -159px;
+  top: 0;
+  translate: 0 -50%;
+  color: var(--a-termico-tinta, #141418);
+  filter: drop-shadow(0 24px 28px rgb(var(--a-sombra) / 0.34)) drop-shadow(0 2px 3px rgb(var(--a-sombra) / 0.16));
+  animation: r-nace-boleto var(--r-mov) backwards;
+}
+@keyframes r-nace-boleto {
+  from {
+    opacity: 0;
+    transform: scale(0.5) rotate(-5deg);
+  }
+}
+.r-talon,
+.r-folio {
+  background: #fffefb;
+}
+.r-talon {
+  display: grid;
+  align-content: space-between;
+  height: var(--corte);
+  padding: 24px 24px 16px;
+  border-radius: 24px 24px 24px 24px;
+}
+.r-boleto[data-abierto] .r-talon {
+  border-radius: 24px 24px 0 0;
+}
+.r-talon > strong {
+  font-family: var(--p-titulo, inherit);
+  font-size: 66px;
+  font-weight: var(--p-titulo-peso, 300);
+  letter-spacing: -0.06em;
+  line-height: 0.9;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.r-talon > span {
+  font-size: 1.0625rem;
+}
+.r-talon p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgb(20 20 24 / 0.12);
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+/* La parte del folio cuelga del talón: se desdobla al quedar. */
+.r-folio {
+  display: grid;
+  grid-template-columns: 124px 1fr;
+  align-items: center;
+  gap: 20px;
+  height: 172px;
+  padding: 24px;
+  border-radius: 0 0 24px 24px;
+  -webkit-mask: radial-gradient(circle 10px at 0 0, transparent 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 10px at 100% 0, transparent 98%, #000) 100% 0 / 51% 100% no-repeat;
+  mask: radial-gradient(circle 10px at 0 0, transparent 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 10px at 100% 0, transparent 98%, #000) 100% 0 / 51% 100% no-repeat;
+  background-image: linear-gradient(90deg, color-mix(in srgb, #141418 34%, transparent) 50%, transparent 0);
+  background-size: 9px 1.5px;
+  background-position: 0 0;
+  background-repeat: repeat-x;
+  transform-origin: 50% 0;
+  animation: r-desdobla 620ms var(--ease-out, ease-out) 160ms backwards;
+}
+@keyframes r-desdobla {
+  from {
+    opacity: 0;
+    transform: perspective(700px) rotateX(-86deg);
+  }
+}
+.r-folio svg {
+  width: 100%;
+  fill: #141418;
+}
+.r-folio > div {
+  display: grid;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+.r-folio b {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.r-folio b + span {
+  margin-top: 8px;
+}
+.r-letras-folio {
+  font-size: 1.375rem !important;
+  letter-spacing: 0.02em;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+/* La que ya no vale se despinta. */
+.r-boleto:not([data-vale]) :is(.r-talon, .r-folio) > * {
+  opacity: 0.42;
+  transition: opacity 300ms ease-out;
+}
+.r-boleto:not([data-vale]) .r-talon > strong {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}

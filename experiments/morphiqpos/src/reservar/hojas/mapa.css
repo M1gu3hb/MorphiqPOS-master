@@ -1,0 +1,176 @@
+/* El mapa: las mesas de `ui/mesa.tsx`, en su lugar. Libre es maciza y brilla; ocupada se hunde y sus sillas están llenas. */
+.r-mapa {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+/* Sólo en su página, que no se desplaza. */
+.r-mapa[data-recorre] {
+  touch-action: none;
+  cursor: grab;
+}
+/* Lo que se recorre se pierde antes del encabezado y de la hoja, que son de vidrio: debajo se leería encimado. */
+.r-ventana {
+  position: absolute;
+  inset: 0;
+}
+.r-ventana[data-corta] {
+  mask-image: linear-gradient(transparent var(--desde), #000 calc(var(--desde) + 18px), #000 calc(var(--hasta) - 18px), transparent var(--hasta));
+}
+.r-plano {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  transition: transform var(--r-mov);
+}
+.r-mapa[data-jala] .r-plano {
+  transition: none;
+}
+.r-zona {
+  position: absolute;
+  border-radius: 44px;
+  background: color-mix(in srgb, var(--a-solido) 26%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--a-solido) 60%, transparent);
+  opacity: 0.6;
+  transition: opacity 300ms ease-out;
+}
+.r-zona[data-aqui] {
+  opacity: 1;
+}
+.r-m {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--a-tinta);
+  font: inherit;
+}
+/* Se toca como de 44, aunque se dibuje más chica. */
+.r-m::before {
+  content: '';
+  position: absolute;
+  inset: var(--dedo, 0);
+}
+.r-m-silla {
+  position: absolute;
+  width: 34px;
+  height: 11px;
+  margin: -5.5px 0 0 -17px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--a-tinta) 26%, transparent);
+  transition: background-color 240ms ease-out;
+}
+.r-m-tabla {
+  position: absolute;
+  inset: 9%;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(170deg, #fff, color-mix(in srgb, #fff 84%, transparent));
+  box-shadow:
+    inset 0 0 0 1px #fff,
+    0 2px 3px rgb(var(--a-sombra) / 0.16),
+    0 14px 20px -10px rgb(var(--a-sombra) / 0.5);
+  transition:
+    background-color 240ms ease-out,
+    box-shadow 240ms ease-out,
+    transform var(--r-vivo);
+}
+.r[data-theme='dark'] .r-m-tabla {
+  background: linear-gradient(170deg, #5a4a40, #3b3029);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 236 220 / 0.24),
+    0 14px 20px -10px rgb(0 0 0 / 0.8);
+}
+.r-m[data-forma='cuadrada'] .r-m-tabla {
+  border-radius: 24px;
+}
+.r-m[data-forma='larga'] .r-m-tabla {
+  inset: 9% 2%;
+  border-radius: 36px;
+}
+.r-m b {
+  font-size: calc(34px - max(0, var(--letras) - 2) * 3px);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.r-m[data-esta='ocupada'] .r-m-silla {
+  background: color-mix(in srgb, var(--a-tinta) 66%, transparent);
+}
+.r-m:is([data-esta='ocupada'], [data-esta='chica']) .r-m-tabla {
+  color: color-mix(in srgb, var(--a-tinta) 74%, transparent);
+  background: color-mix(in srgb, var(--a-tinta) 9%, transparent);
+  box-shadow:
+    inset 0 3px 7px rgb(var(--a-sombra) / 0.24),
+    inset 0 0 0 1px color-mix(in srgb, var(--a-tinta) 14%, transparent);
+}
+/* Ahí no caben: sólo su contorno, con el número que se lea. */
+.r-m[data-esta='chica'] .r-m-tabla {
+  background: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a-tinta) 24%, transparent);
+}
+.r-m[data-esta='chica'] .r-m-silla {
+  background: color-mix(in srgb, var(--a-tinta) 14%, transparent);
+}
+.r-m[aria-checked='true'] .r-m-tabla {
+  color: var(--a-acento-tinta);
+  background: linear-gradient(170deg, color-mix(in oklab, var(--a-acento) 80%, white), var(--a-acento) 70%);
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.5),
+    inset 0 0 0 1px rgb(255 255 255 / 0.28),
+    0 0 0 5px color-mix(in srgb, var(--a-solido) 72%, transparent),
+    0 18px 26px -10px rgb(var(--a-sombra) / 0.7);
+  transform: scale(1.09);
+}
+.r-m[aria-checked='true'] .r-m-silla {
+  background: var(--a-acento);
+}
+.r-m[data-tiembla] {
+  animation: r-no 320ms ease-out;
+}
+@keyframes r-no {
+  25%,
+  65% {
+    transform: translateX(-7px);
+  }
+  45%,
+  85% {
+    transform: translateX(7px);
+  }
+}
+.r-zonas {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  padding-inline: var(--r-orilla);
+}
+.r-zonas button {
+  position: relative;
+  height: 46px;
+  padding: 0 14px;
+  border: 0;
+  color: var(--a-tinta);
+  background: none;
+  font: inherit;
+  font-size: 1.0625rem;
+}
+.r-zonas button[aria-selected='true'] {
+  font-weight: 600;
+}
+.r-zonas button::after {
+  content: '';
+  position: absolute;
+  inset: auto 14px 6px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleX(0);
+  transition: transform var(--r-vivo);
+}
+.r-zonas button[aria-selected='true']::after {
+  transform: none;
+}

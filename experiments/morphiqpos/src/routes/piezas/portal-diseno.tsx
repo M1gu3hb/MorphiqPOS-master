@@ -96,7 +96,7 @@ const Mini = memo(function Mini({ g, viste, colorNegocio, tema }: { g: Guardado;
 })
 
 /** Un renglón de muestras: una sola elegida, se toca y ya. */
-function Muestras<T extends string>({ etiqueta, ids, valor, nombre, alElegir, className, children }: { etiqueta: string; ids: readonly T[]; valor: T; nombre: (id: T) => string; alElegir: (id: T) => void; className?: string; children: (id: T) => ReactNode }) {
+export function Muestras<T extends string>({ etiqueta, ids, valor, nombre, alElegir, className, children }: { etiqueta: string; ids: readonly T[]; valor: T; nombre: (id: T) => string; alElegir: (id: T) => void; className?: string; children: (id: T) => ReactNode }) {
   return (
     <div className={`pq-muestras ${className ?? ''}`} role="radiogroup" aria-label={etiqueta}>
       {ids.map((id) => (
@@ -121,7 +121,7 @@ function Muestras<T extends string>({ etiqueta, ids, valor, nombre, alElegir, cl
   )
 }
 
-function Colores({ e, suyos, colorNegocio, tema, guardado, alPoner }: { e: Estilo; suyos: Viste['colores']; colorNegocio: Hex; tema: Tema; guardado: ReactNode; alPoner: (c: ColorDe) => void }) {
+export function Colores({ e, suyos, colorNegocio, tema, guardado, alPoner }: { e: Estilo; suyos: Viste['colores']; colorNegocio: Hex; tema: Tema; guardado: ReactNode; alPoner: (c: ColorDe) => void }) {
   const c = e.color
   const sugerido = c.de === 'suyo' ? SUGERIDOS.find((s) => s.hex === c.hex) : undefined
   const suyo = c.de === 'suyo' && !sugerido ? c.hex : null
@@ -170,7 +170,7 @@ function OtroColor({ suyo, tema, alPoner }: { suyo: Hex | null; tema: Tema; alPo
   )
 }
 
-function Resto({ e, conLogo, alPoner }: { e: Estilo; conLogo: boolean; alPoner: Pone }) {
+export function Resto({ e, conLogo, alPoner }: { e: Estilo; conLogo: boolean; alPoner: Pone }) {
   const archivo = useRef<HTMLInputElement>(null)
   const [falla, setFalla] = useState(false)
   return (
