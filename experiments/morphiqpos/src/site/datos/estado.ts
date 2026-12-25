@@ -1,8 +1,11 @@
 import type { TopeDeDescuento } from '@morphiqpos/contracts'
 import { useMemo, useSyncExternalStore } from 'react'
 
-import { CIFRAS_EJEMPLO, PROPINAS_PAGADAS, SIN_CIFRAS, type Metodo } from '~/data/caja'
+import type { Billetes } from '~/data/billetes'
+import { CIFRAS_EJEMPLO, porMetodo, PROPINAS_PAGADAS, SIN_CIFRAS, type Metodo } from '~/data/caja'
+import { COCINA, SIN_NADIE } from '~/data/cierre'
 import type { Cliente } from '~/data/clientes'
+import { minutoDe, type Devolucion, type RenglonDeVenta } from '~/data/tickets'
 import { faseDeComanda, hechasDe, idDeRonda, pendiente, type Comanda } from '~/data/cocina'
 import { conIva, type Iva } from '~/data/iva'
 import { bolsaDe, esDeLlevar } from '~/data/llevar'
@@ -32,15 +35,18 @@ import { MOTOR } from './encendido'
  * Un pago: una cuenta completa o una de sus partes (todas llevan el folio del ticket). `total` es el consumo ya con
  * descuento; la propina va aparte. `ejemplo`: es de antes de abrir la página y su venta ya va en las cifras del día.
  */
-export type Pago = { folio: string; hora: string; mesa: number; /** Cómo se llamaba la mesa al cobrarla, si tenía nombre propio. */ lugar?: string; metodo: Metodo; total: number; propina: number; cliente?: string; cancelado?: { motivo: string; autorizo: string; /** La cuenta ya estaba cerrada: ese dinero se devolvió y nadie lo vuelve a deber. */ cerrada?: true }; ejemplo?: boolean; /** El folio del turno en que se cobró. */ turno?: string }
+export type Pago = { folio: string; hora: string; mesa: number; /** Cómo se llamaba la mesa al cobrarla, si tenía nombre propio. */ lugar?: string; metodo: Metodo; total: number; propina: number; cliente?: string; cancelado?: { motivo: string; autorizo: string; /** La cuenta ya estaba cerrada: ese dinero se devolvió y nadie lo vuelve a deber. */ cerrada?: true }; ejemplo?: boolean; /** El folio del turno en que se cobró. */ turno?: string; /** Lo que se cobró, para encontrarlo y corregirlo en Ventas. */ cuenta?: CuentaCobrada; /** Cómo se había anotado, si se corrigió. */ era?: { metodo: Metodo; propina: number }; /** Con qué billetes pagaron y qué se dio de cambio, si se anotó. */ billetes?: Billetes }
+export type CuentaCobrada = { /** Lo que puso su anticipo, en pesos. */ anticipo?: number; renglones: readonly RenglonDeVenta[]; descuento?: { nombre: string; monto: number }; /** El IVA con que se cobró. */ iva?: Iva; mesero?: string; cobro?: string }
 
 /**
  * El turno de caja abierto: quién lo abrió, a qué hora y con cuánto. `dia`: sólo si se abrió otro día («2026-12-21»);
  * no cobra hasta hacer su corte. `ejemplo`: de qué día son las cifras que ya traía al abrir la página.
  */
 export type Turno = { abrio: string; quien: string; fondo: number; folio: string; dia?: string; ejemplo?: 'hoy' | 'ayer'; /** Las propinas del equipo que ya estaban en el cajón al abrirlo, aparte del fondo. */ deAntes?: number; /** Ya cerrado: las que su corte dejó en el cajón. */ alEquipo?: number; /** Su corte se corrigió: por qué, y quién lo autorizó. */ reabierto?: Readonly<{ motivo: string; autorizo: string }> }
+/** Un corte ya hecho, como lo suma el del día. */
+export type CorteHecho = { id: string | null; caja: string; folio: string; quien: string; fecha: string; hora: string; venta: number; propina: number; tickets: number; diferencia: number; motivo?: string; /** A quién se le sigue debiendo propina. */ porDar: readonly { nombre: string; monto: number }[] }
 /** Efectivo que entra o sale del cajón sin ser una venta. */
-export type Movimiento = { id: string; hora: string; concepto: string; monto: number; quien?: string; /** Quién dio su PIN, si lo pedía. */ autorizo?: string; /** El que deshace: suman cero. */ deshace?: string }
+export type Movimiento = { id: string; hora: string; concepto: string; monto: number; /** A quién se le dio, si fue propina. */ para?: string; /** Si fue propina, el último ticket que ya estaba cobrado. */ tras?: string; quien?: string; /** Quién dio su PIN, si lo pedía. */ autorizo?: string; /** El que deshace: suman cero. */ deshace?: string }
 /** Un descuento a toda la cuenta, con su porqué y, si pasó del tope, quién lo autorizó. */
 export type Descuento = { tipo: 'pct' | 'monto'; valor: number; motivo: string; autorizo?: string; /** El puesto de quien lo dio. */ rol?: Rol; /** Hasta dónde no le hacía falta gerencia cuando lo dio: con ése se revisa si luego baja la cuenta. */ tope?: TopeDeDescuento }
 /** La propina: un porcentaje de la cuenta o un monto fijo. */
@@ -59,7 +65,7 @@ export type NoPaso = Readonly<{ id: string; mesa: number; lugar?: string; monto:
 /** Lo que ya se pagó en línea al reservar, puesto en la cuenta de su mesa. `folio`: el de la reserva. `monto`: en centavos enteros. No es dinero de ninguna caja. */
 export type Anticipo = Readonly<{ folio: string; monto: number; cliente?: string; hora: string }>
 /** El anticipo de una cuenta que ya se cerró: cuánto pagó de ella, en centavos. Lo que sobra (`monto - usado`) no se regresa solo: lo resuelve gerencia. */
-export type AnticipoCerrado = Anticipo & Readonly<{ mesa: number; lugar?: string; usado: number; /** El folio del ticket que cerró la cuenta. */ ticket?: string; /** Se fueron sin pedir nada y nadie más se ha ido de esa mesa: «Deshacer» lo regresa. */ suelto?: boolean; /** El turno en que se cerró. */ turno?: string }>
+export type AnticipoCerrado = Anticipo & Readonly<{ mesa: number; lugar?: string; usado: number; /** El folio del ticket que cerró la cuenta. */ ticket?: string; /** Es la parte que se le devolvió de esa venta. */ devolucion?: string; /** Se fueron sin pedir nada y nadie más se ha ido de esa mesa: «Deshacer» lo regresa. */ suelto?: boolean; /** El turno en que se cerró. */ turno?: string }>
 /** Lo que se canceló después de mandado o de cobrado: es lo que la dueña revisa. */
 export type Cancelacion = { id: string; hora: string; clase: 'platillo' | 'ticket'; mesa: number; detalle: string; monto: number; motivo: string; quien: string; autorizo: string }
 /** Una cortesía o un descuento ya aplicado, para el reporte. */
@@ -113,6 +119,10 @@ export type Sesion = EnCaja & {
   anticipos?: Readonly<Record<number, Anticipo>>
   anticiposCerrados?: readonly AnticipoCerrado[]
   cancelaciones: readonly Cancelacion[]
+  /** Los cortes que ya se hicieron, para el del día y para lo que se le sigue debiendo a cada quien. */
+  cortes?: readonly CorteHecho[]
+  /** Lo que se regresó de ventas ya cobradas (Ventas). */
+  devoluciones?: readonly Devolucion[]
   rebajas: readonly Rebaja[]
   clientes: readonly Cliente[]
   /** El cliente de cada mesa (su id), si se le puso nombre a la cuenta. */
@@ -412,10 +422,14 @@ export const noPasaronDelTurno = (s: Sesion) => (s.noPasaron ?? []).filter((x) =
  * Lo cobrado en el turno con un método, sobre las cifras del día de ejemplo: lo cobrado aquí suma; un ticket del
  * ejemplo cancelado resta (su venta ya iba dentro); uno cobrado y cancelado aquí no cuenta.
  */
-export const cobradoCon = (s: Sesion, m: Metodo) => centavos(pagosDelTurno(s).reduce((t, p) => t + (p.metodo === m ? loQueCuenta(p, p.total) : 0), 0))
+export const cobradoCon = (s: Sesion, m: Metodo) => centavos(pagosDelTurno(s).reduce((t, p) => t + loQueCuenta(p, p.total, p.total, m), 0))
 /** Las propinas, con la misma regla: las de un método o todas. */
-export const propinasCobradas = (s: Sesion, m?: Metodo) => centavos(pagosDelTurno(s).reduce((t, p) => t + (m === undefined || p.metodo === m ? loQueCuenta(p, p.propina) : 0), 0))
-const loQueCuenta = (p: Pago, monto: number) => (p.ejemplo ? (p.cancelado ? -monto : 0) : p.cancelado ? 0 : monto)
+export const propinasCobradas = (s: Sesion, m?: Metodo) => centavos(pagosDelTurno(s).reduce((t, p) => t + loQueCuenta(p, p.propina, p.era?.propina ?? p.propina, m), 0))
+/** Uno del ejemplo ya iba dentro como se anotó: se quita de ahí y, si sigue cobrado, se pone como quedó. */
+function loQueCuenta(p: Pago, monto: number, era: number, m?: Metodo) {
+  const va = p.cancelado || (m !== undefined && p.metodo !== m) ? 0 : monto
+  return p.ejemplo ? va - (m === undefined || (p.era?.metodo ?? p.metodo) === m ? era : 0) : va
+}
 
 /**
  * El turno hasta ahora: la venta y las propinas por método, y lo que debe haber en el cajón. De aquí sale en todas partes
@@ -425,9 +439,8 @@ const loQueCuenta = (p: Pago, monto: number) => (p.ejemplo ? (p.cancelado ? -mon
 export function cifrasDelTurno(s: Sesion) {
   const turno = s.turno ?? s.turnoPrevio
   const antes = turno?.ejemplo ? CIFRAS_EJEMPLO[turno.ejemplo] : SIN_CIFRAS
-  const porMetodo = (de: (m: Metodo) => number): Record<Metodo, number> => ({ efectivo: centavos(de('efectivo')), tarjeta: centavos(de('tarjeta')), transferencia: centavos(de('transferencia')) })
-  const venta = porMetodo((m) => antes.venta[m] + cobradoCon(s, m))
-  const propinas = porMetodo((m) => antes.propinas[m] + propinasCobradas(s, m))
+  const venta = porMetodo((m) => centavos(antes.venta[m] + cobradoCon(s, m)))
+  const propinas = porMetodo((m) => centavos(antes.propinas[m] + propinasCobradas(s, m)))
   const movimientos = s.movimientos.reduce((t, m) => t + m.monto, 0)
   return { venta, propinas, debeHaber: centavos((turno?.fondo ?? 0) + (turno?.deAntes ?? 0) + movimientos + venta.efectivo + propinas.efectivo) }
 }
@@ -442,6 +455,9 @@ export const numeroDeCorte = (s: Sesion) => siguienteNumero([...[s, ...Object.va
 
 const SIN_USAR: OtraCaja = { turno: null, turnoPrevio: null, fondoDejado: null, movimientos: [] }
 export const cajaDe = (s: Sesion, id: string): OtraCaja => (id === s.aqui ? { turno: s.turno, turnoPrevio: s.turnoPrevio, fondoDejado: s.fondoDejado, movimientos: s.movimientos } : (s.otras[id] ?? SIN_USAR))
+
+/** El último corte de una caja, sin contar el del turno `sin`. */
+export const ultimoCorte = (s: Sesion, id: string | null, sin?: string) => s.cortes?.filter((c) => c.id === id && c.folio !== sin).at(-1)
 
 /** El cajón del turno, renglón por renglón: es lo que va en el papel del corte, y suma lo que debe haber. */
 export function cajonDelTurno(s: Sesion) {
@@ -476,10 +492,36 @@ export function propinaDelTurno({ turno, turnoPrevio, movimientos }: EnCaja) {
   const ejemplo = (turno ?? turnoPrevio)?.ejemplo
   return suma([...(ejemplo ? Object.values(CIFRAS_EJEMPLO[ejemplo].propinas) : []), ...propinasPagadas(movimientos)])
 }
-/** Lo que se le debe al equipo: la propina cobrada, de cualquier forma, día y caja, menos la entregada. */
-export const propinaPorEntregar = (s: Sesion) => Math.max(0, suma([s.propinaDeAntes ?? 0, ...[s, ...Object.values(s.otras)].map(propinaDelTurno), ...s.pagos.map((p) => loQueCuenta(p, p.propina))]))
+/** Lo que se le debe al equipo: la propina cobrada, de cualquier forma, día y caja, menos la entregada y la que se devolvió sin haberla entregado. */
+export const propinaPorEntregar = (s: Sesion) => Math.max(0, suma([s.propinaDeAntes ?? 0, ...[s, ...Object.values(s.otras)].map(propinaDelTurno), ...s.pagos.map((p) => loQueCuenta(p, p.propina, p.era?.propina ?? p.propina)), ...(s.devoluciones ?? []).map((d) => (d.propinaDada ? 0 : -d.propina))]))
+/** De lo que se devolvió de este cajón, lo que era propina: ya no es del equipo. La que ya se le había entregado la puso el negocio. */
+const propinaDevuelta = (s: Sesion) => (s.devoluciones ?? []).filter((d) => !d.propinaDada).flatMap((d) => s.movimientos.flatMap((m) => (m.id === d.id ? [Math.max(-d.propina, m.monto)] : [])))
 /** Las propinas en efectivo que siguen en este cajón: las que ya estaban y las del turno, menos las entregadas. Nunca más de lo que se debe. */
-export const propinaEnElCajon = (s: Sesion) => Math.max(0, Math.min(suma([(s.turno ?? s.turnoPrevio)?.deAntes ?? 0, cifrasDelTurno(s).propinas.efectivo, ...propinasPagadas(s.movimientos)]), propinaPorEntregar(s)))
+export const propinaEnElCajon = (s: Sesion) => Math.max(0, Math.min(suma([(s.turno ?? s.turnoPrevio)?.deAntes ?? 0, cifrasDelTurno(s).propinas.efectivo, ...propinasPagadas(s.movimientos), ...propinaDevuelta(s)]), propinaPorEntregar(s)))
+
+/** De qué venta se habla. Una de la muestra no está en los pagos: dice su día, a qué hora se cobró y quién la atendió. */
+export type DeVenta = Readonly<{ folio: string; turno?: string; dia?: 'hoy' | 'ayer'; hora?: string; mesero?: string }>
+const pagoVivo = (s: Sesion, folio: string) => s.pagos.find((p) => p.folio === folio && !p.cancelado)
+/** La caja donde sigue abierto el turno en que se cobró. `undefined`: ya hizo su corte. */
+export function cajaDeVenta(s: Sesion, v: DeVenta): EnCaja | undefined {
+  const folio = v.turno ?? pagoVivo(s, v.folio)?.turno
+  return [s, ...Object.values(s.otras)].find(({ turno }) => turno && (folio === undefined ? v.dia !== undefined && turno.ejemplo === v.dia : turno.folio === folio))
+}
+/**
+ * Con qué movimientos, de cualquier caja, se le entregó al equipo la propina de una venta: las entregas de después de cobrarla a quien
+ * la atendió, a cocina o sin nombre. Si sólo se dio una parte, cuenta como dada: ante la duda no se le descuenta a nadie.
+ */
+export function entregasDe(s: Sesion, v: DeVenta): readonly string[] | undefined {
+  const pago = pagoVivo(s, v.folio)
+  const orden = (folio: string) => s.pagos.findIndex((p) => p.folio === folio)
+  // Las de la muestra ya estaban cobradas antes de cualquier entrega de aquí; de ésas sólo se sabe la hora.
+  const ya = (m: Movimiento) => (pago && !pago.ejemplo && m.tras !== undefined ? orden(v.folio) <= orden(m.tras) : minutoDe(m.hora) >= minutoDe(pago?.hora ?? v.hora ?? ''))
+  const suyos = [undefined, COCINA, v.mesero ?? pago?.cuenta?.mesero ?? SIN_NADIE]
+  const dadas = [s, ...Object.values(s.otras)].flatMap((caja) => vigentes(caja.movimientos)).filter((m) => m.concepto === PROPINAS_PAGADAS && suyos.includes(m.para) && ya(m))
+  return dadas.length ? dadas.map((m) => m.id) : undefined
+}
+/** Con qué se entregó ya, o «antes» si su turno ya cerró. `undefined`: todavía se debe. */
+export const propinaDada = (s: Sesion, v: DeVenta) => (cajaDeVenta(s, v) ? entregasDe(s, v) : ['antes'])
 
 /** Lo que se propone entregarle al equipo: lo suyo en efectivo, y nunca del fondo con el que abrió. */
 export const propinaPorProponer = (s: Sesion) => Math.max(0, Math.min(propinaEnElCajon(s), centavos(cifrasDelTurno(s).debeHaber - (s.turno?.fondo ?? 0))))
@@ -496,6 +538,8 @@ function noAlcanza(s: Sesion, caja: string, sale: number): NoAlcanza | null {
   const hay = cifrasDelTurno({ ...s, ...cajaDe(s, caja) }).debeHaber
   return sale > 0 && centavos(sale) > hay ? { caja, hay, sale: centavos(sale) } : null
 }
+/** Lo que ya se regresó de un ticket desde Ventas: ése ya no se cancela entero, se termina de devolver allá. */
+export const devueltoDelTicket = (s: Sesion, folio: string) => suma((s.devoluciones ?? []).flatMap((d) => (d.folio === folio ? [d.consumo, d.propina] : [])))
 /** Lo que el turno abierto cobró de un ticket, sin lo ya cancelado. */
 export const porCancelar = (s: Sesion, folio: string) => s.pagos.filter((p) => s.turno && p.turno === s.turno.folio && p.folio === folio && !p.cancelado)
 /**

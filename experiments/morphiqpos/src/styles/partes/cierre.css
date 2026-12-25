@@ -1,0 +1,299 @@
+/* CORTE COMPLETO (P25): el cajón con sus montones, las propinas de cada quien, lo que sigue abierto y lo que no se cobró. */
+
+/* ── El conteo ── */
+.co {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 17.5rem);
+  grid-template-areas: 'cuanto teclas' 'sigue teclas' 'pistas teclas' 'gaveta gaveta';
+  grid-template-rows: auto auto 1fr auto;
+  gap: 14px 40px;
+}
+.co-cuanto {
+  grid-area: cuanto;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.co h2 {
+  font-size: 1.375rem;
+  font-weight: 300;
+  letter-spacing: -0.025em;
+}
+.co-total {
+  max-width: 100%;
+  min-height: 60px;
+  border-radius: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.co-cifra {
+  font-size: clamp(3rem, 7vw, 5.5rem);
+}
+.co-debe {
+  min-height: 1.4em;
+}
+.co-debe strong {
+  font-weight: 500;
+  color: var(--a-tinta);
+}
+.co-teclas {
+  grid-area: teclas;
+}
+.co-teclas > p {
+  margin-bottom: 8px;
+  text-align: center;
+}
+.co-sigue {
+  grid-area: sigue;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 48px;
+}
+.co-pistas {
+  grid-area: pistas;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  font-size: 1.0625rem;
+}
+.co-pistas .a-boton {
+  margin-left: 8px;
+}
+.co > .ga {
+  grid-area: gaveta;
+  margin-top: 8px;
+}
+.co-anotado {
+  padding: 2px 18px 10px;
+  font-size: 0.875rem;
+  text-wrap: pretty;
+  color: #28242f;
+  background: linear-gradient(#c6c4be, #c6c4be);
+}
+[data-theme='dark'] .co-anotado {
+  background: #96929c;
+}
+
+/* Lo chico que va directo sobre el fondo, con más tinta: en la ligera del teléfono no alcanzaba a leerse bien. */
+.a-corte-bloque :is(.a-etiqueta, .text-suave) {
+  color: color-mix(in srgb, var(--a-tinta) 55%, var(--a-tinta-suave));
+}
+
+/* ── Lo que sigue abierto ── */
+.ab {
+  margin-top: 22px;
+  font-size: 1rem;
+}
+.ab h2 {
+  font-size: 1.125rem;
+  font-weight: 500;
+}
+.ab h2 span {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.ab ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+/* Cada una es su cuenta: un papelito con su corte de abajo. */
+.ab-mesa {
+  display: grid;
+  min-height: 52px;
+  padding: 7px 14px 11px;
+  font-family: var(--font-mono);
+  text-align: left;
+  color: var(--a-termico-tinta);
+  background: var(--a-termico);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 4px), 90% 100%, 80% calc(100% - 4px), 70% 100%, 60% calc(100% - 4px), 50% 100%, 40% calc(100% - 4px), 30% 100%, 20% calc(100% - 4px), 10% 100%, 0 calc(100% - 4px));
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+.ab-mesa span {
+  font-size: 0.8125rem;
+}
+.ab-mesa strong {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .ab-mesa:hover {
+    transform: translateY(-3px);
+  }
+}
+.ab-regresar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+}
+
+/* ── Las propinas ── */
+.pr-gente {
+  margin: 18px 0 14px;
+}
+.pr-gente li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 172px;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  border-top: 1px solid var(--a-raya);
+}
+.pr-gente strong {
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+.pr-gente small {
+  margin-left: 10px;
+  font-size: 0.875rem;
+  color: var(--a-tinta-suave);
+}
+.pr-gente li > :last-child {
+  justify-self: end;
+}
+.pr-gente li[data-lista] > span:nth-child(-n + 2) {
+  color: var(--a-tinta-suave);
+}
+.pr-ya {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.9375rem;
+}
+
+/* ── Lo que no se cobró ── */
+.ba-abre {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 20px;
+  min-height: 48px;
+  margin-top: 14px;
+  padding: 10px 18px;
+  border-radius: 20px;
+  align-items: center;
+  font-size: 0.9375rem;
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+/* En computadora la comisión va suelta en ese aire: la cápsula empieza debajo de ella. */
+@media (min-width: 1024px) {
+  .ba-abre {
+    margin-top: 40px;
+  }
+}
+.ba-abre:active {
+  transform: scale(0.98);
+}
+.ba-abre strong {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.ba + .ba {
+  margin-top: 26px;
+}
+.ba h3 {
+  display: flex;
+  justify-content: space-between;
+  font-size: 1.125rem;
+  font-weight: 500;
+}
+.ba li > * {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 0;
+  border-top: 1px solid var(--a-raya);
+  text-align: left;
+}
+.ba button {
+  cursor: pointer;
+}
+.ba time {
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  color: var(--a-tinta-suave);
+}
+.ba strong,
+.ba small,
+.di small {
+  display: block;
+}
+.ba strong {
+  font-weight: 500;
+}
+.ba small,
+.di small {
+  font-size: 0.875rem;
+  color: var(--a-tinta-suave);
+}
+
+/* ── El día ── */
+.di-falta {
+  margin-top: 22px;
+  color: var(--a-tinta-suave);
+}
+.di h2 {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 1.375rem;
+  font-weight: 300;
+}
+.di ul {
+  margin: 14px 0 18px;
+}
+.di li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 7.5rem;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  border-top: 1px solid var(--a-raya);
+}
+.di li > :last-child {
+  text-align: right;
+}
+.di strong {
+  font-weight: 500;
+}
+
+/* ── Tallas ── */
+@media (max-width: 639px) {
+  .co {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'cuanto' 'gaveta' 'teclas' 'sigue' 'pistas';
+    grid-template-rows: none;
+  }
+  .pr-gente li {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 10px;
+  }
+  .pr-gente small {
+    display: block;
+    margin: 0;
+  }
+  /* «Entregada» arriba de su «Deshacer»: el nombre no se aprieta. */
+  .pr-ya {
+    display: grid;
+    justify-items: end;
+    gap: 2px;
+    padding-block: 6px;
+  }
+  .di li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: 8px;
+  }
+  .di li > :nth-child(2) {
+    grid-row: 2;
+    font-size: 0.875rem;
+  }
+}

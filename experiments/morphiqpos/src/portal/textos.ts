@@ -51,10 +51,11 @@ export const GUIA = 'Toca un platillo para verlo, o + para sumarlo a la mesa.'
 function loQueDice(d: Dice, f: Foto): string {
   const nombres = (y?: string) => enFila((d.platillos ?? []).map((id) => f.carta.find((p) => p.id === id)?.nombre ?? 'eso'), y)
   switch (d.que) {
+    // No se dice quién: pudo ser el mesero, la caja al cobrar o la gerencia.
     case 'vacio':
-      return `${elMesero(f.mesa.mesero)} vació el pedido. Pueden empezar otro.`
+      return 'Quitaron su pedido de la cuenta. Pueden empezar otro.'
     case 'cambio':
-      return `${elMesero(f.mesa.mesero)} cambió su pedido. Vean cómo quedó.`
+      return 'Cambiaron su pedido. Vean cómo quedó.'
     case 'sin-confirmar':
       return 'Nadie alcanzó a confirmar su pedido y se borró. Pídanlo otra vez.'
     case 'mudada':

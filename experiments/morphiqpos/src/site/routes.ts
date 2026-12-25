@@ -1,4 +1,4 @@
-import { ArchiveIcon, CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, IdentityCardIcon, Invoice01Icon, NoteEditIcon, PaintBucketIcon, PackageIcon, QrCodeIcon, Notification01Icon, ReceiptDollarIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon, WeightScale01Icon } from '@hugeicons/core-free-icons'
+import { ArchiveIcon, CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, IdentityCardIcon, Invoice01Icon, NoteEditIcon, PaintBucketIcon, PackageIcon, QrCodeIcon, Notification01Icon, ReceiptDollarIcon, ReceiptTextIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon, WeightScale01Icon } from '@hugeicons/core-free-icons'
 import type { ComponentType } from 'react'
 
 import type { Rol } from '~/data/personal'
@@ -107,6 +107,16 @@ export const RUTAS = {
     grupo: 'servicio',
     roles: ['duena', 'cocina'],
     carga: () => import('~/routes/cocina'),
+  },
+  ventas: {
+    titulo: 'Ventas',
+    corto: 'Ventas',
+    resumen: 'Encontrar una venta, reimprimirla, corregirla o devolverla.',
+    paleta: 'cielo',
+    icono: ReceiptTextIcon,
+    grupo: 'caja',
+    roles: ['duena', 'caja'],
+    carga: () => import('~/routes/ventas'),
   },
   corte: {
     titulo: 'Corte de caja',

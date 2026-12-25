@@ -42,6 +42,7 @@ import { OtraCifra } from '~/ui/otra-cifra'
 import { AntesDeSalir } from '~/ui/cobro/antes-de-salir'
 import { NadieLoMando, type PorDecidir } from '~/ui/cobro/nadie-lo-mando'
 import { NoSeSabe } from '~/ui/cobro/no-se-sabe'
+import { ConBilletes, useBilletes, useGavetaDelCobro } from '~/ui/cobro/billetes'
 import { EscenaEfectivo } from '~/ui/cobro/efectivo'
 import { useGuion, type Paso } from '~/ui/cobro/guion'
 import { EscenaTarjeta } from '~/ui/cobro/tarjeta'
@@ -142,7 +143,9 @@ function Renglon({ nombre, children, fuerte }: { nombre: ReactNode; children: Re
 
 // ─── Las formas de pago ─────────────────────────────────────────────────────
 
-function Efectivo({ aPagar, escrito, setEscrito }: { aPagar: number; escrito: string; setEscrito: (f: (e: string) => string) => void }) {
+/** `billetes`: con ese ajuste, se anota con qué pagaron y qué se dio. Con la gaveta abierta, sus montones toman el lugar de las teclas. */
+function Efectivo({ aPagar, escrito, setEscrito, billetes }: { aPagar: number; escrito: string; setEscrito: (f: (e: string) => string) => void; billetes?: ReturnType<typeof useBilletes> }) {
+  const sinTeclas = useGavetaDelCobro() && billetes !== undefined
   const recibido = Number(escrito || 0)
   const alcanza = recibido >= aPagar - 0.004
   const [entero, decimal] = escrito.split('.')
@@ -177,7 +180,10 @@ function Efectivo({ aPagar, escrito, setEscrito }: { aPagar: number; escrito: st
           </button>
         ))}
       </div>
-      <Teclado className="a-cobro-teclado mt-4" etiqueta="Efectivo recibido" alPulsar={(t) => setEscrito((e) => teclear(e, t))} />
+      <div className="cb-teclas" data-plegadas={sinTeclas ? '' : undefined} inert={sinTeclas}>
+        <Teclado className="a-cobro-teclado mt-4" etiqueta="Efectivo recibido" alPulsar={(t) => setEscrito((e) => teclear(e, t))} />
+      </div>
+      {billetes && <ConBilletes b={billetes} recibido={recibido} cambio={Math.max(0, centavos(recibido - aPagar))} />}
     </div>
   )
 }
@@ -743,6 +749,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
   /** Con algo cobrado o cobrándose, la cuenta ya no se ajusta ni se cambia de mesa. */
   const fija = empezada || ocupado || !!toma
   const cambioDe = metodo === 'efectivo' ? Math.max(0, centavos(recibido - aPagar)) : 0
+  const billetes = useBilletes({ recibido, cambio: cambioDe, alRecibir: (monto) => setEscrito(monto ? String(monto) : '') })
 
   // Lo que nadie ha mandado a cocina se decide antes de cobrar (ui/cobro/nadie-lo-mando.tsx). `exacto`: iban a cobrar el efectivo justo.
   const [nadie, setNadie] = useState<{ exacto: boolean } | null>(null)
@@ -765,14 +772,14 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
   }, [s, mesa.n, cobro, dejados, empezada, metodo, nadie, exactoAqui, recibido, aPagar, carta])
   const faltaDecidir = !toma && decide.lineas.length > 0
   /** Ya se decidió: se cobra lo que decía el botón, con la cuenta ya cambiada. */
-  const [sigueCon, setSigueCon] = useState<PorDecidir['si'] | null>(null)
+  const [sigueCon, setSigueCon] = useState<(PorDecidir['si'] & { exacto: boolean }) | null>(null)
   const decidio = (que: PorDecidir['si'], hace: () => void) => {
     hace()
     // Falta decidir lo que se acabó y ya estaba cobrado: se queda abierta y pregunta eso.
     if (decide.sigue) return
     setNadie(null)
     if (exactoAqui && metodo === 'efectivo') setEscrito(String(que.monto))
-    setSigueCon(que)
+    setSigueCon({ ...que, exacto: exactoAqui })
   }
   const ids = decide.lineas.map((l) => l.id)
 
@@ -836,6 +843,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     if (!enEscena.current) momento('cobro')
     enEscena.current = false
     setEscrito('')
+    billetes.limpiar()
     if (!ultima) {
       soltar()
       reiniciar()
@@ -868,6 +876,8 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     avisarSiCambio(queda)
     alTerminar({ mesa: queda.mesa, ...lugarDe(queda.mesa), abierta: queda.abierta, falta: queda.falta, total, propina: montoPropina, anticipo: cobro.anticipo, sobra: queda.sobra, metodo, cambio, partes, folio, cliente: cliente ? { nombre: cliente.nombre, telefono: cliente.telefono } : undefined, ticket, desde })
   }
+  /** «Cobrar exacto», de un toque y sin ver el monto: no se sabe con qué billetes pagaron. */
+  const exacto = useRef(false)
   /** Con tarjeta, y la terminal va con otra mesa. */
   const esperaTurno = metodo === 'tarjeta' && terminal.conOtra !== undefined
   // ¿El botón vuelve a mandar el mismo cobro que no pasó? (Si cambió el monto, es otro cobro.)
@@ -879,7 +889,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     // La terminal es una: con otro cobro en camino, de ésta o de otra mesa, no recibe éste.
     if (ocupado || esperaTurno) return
     if (faltaDecidir) return setNadie({ exacto: false })
-    const t = toma ?? tomarCobro(s, mesa.n, cobro, metodo, cliente?.nombre)
+    const t = toma ?? tomarCobro(s, mesa.n, cobro, metodo, cliente?.nombre, metodo === 'efectivo' && venta.anotarBilletes && !pagoTodo && !exacto.current ? billetes.anota() : undefined)
     const conEscena = animacionActiva('cobro') && !pagoTodo
     if (metodo === 'tarjeta') {
       // Nada se da por cobrado todavía: el monto viaja a la terminal y la escena la sigue paso a paso.
@@ -961,21 +971,22 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     ve.observe(el)
     return () => ve.disconnect()
   }, [])
-  const exacto = useRef(false)
   // «Faltan $X» al tocarlo: el foco va a las teclas del monto recibido (ahí se resuelve) y no se cobra nada.
-  const irAlMonto = () => zonaCobro.current?.querySelector<HTMLElement>('.a-teclado .a-tecla')?.focus()
+  const irAlMonto = () => (zonaCobro.current?.querySelector<HTMLElement>('.ga[data-abierta] .mo-suma') ?? zonaCobro.current?.querySelector<HTMLElement>('.a-teclado .a-tecla'))?.focus()
   const cobrarAMano = () => {
     zonaCobro.current?.closest('.a-cobro-pago')?.scrollIntoView({ block: 'end', behavior: seMueve() ? 'smooth' : 'auto' })
     if (faltaDecidir) return setNadie({ exacto: true })
     if (metodo !== 'efectivo' || pagoTodo) return alCobrar()
+    // Ya estaba escrito: se cobra.
+    if (recibido === centavos(aPagar)) return alCobrar()
     // El efectivo exacto: se escribe y se cobra en el siguiente cuadro, ya con lo recibido puesto.
     exacto.current = true
     setEscrito(String(centavos(aPagar)))
   }
   useEffect(() => {
     if (!exacto.current) return
-    exacto.current = false
     if (recibido >= aPagar - 0.004) alCobrar()
+    exacto.current = false
     // Sólo cuando llega lo escrito por «Cobrar exacto».
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [escrito])
@@ -984,7 +995,10 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     setSigueCon(null)
     if (!sigueCon.cobra) return void (metodo === 'efectivo' && aPagar > 0 && irAlMonto())
     // Si la cuenta cambió otra vez entretanto, se queda a la vista con su total nuevo: no se cobra algo que el botón no decía.
-    if (aPagar === sigueCon.monto && alcanza) alCobrar()
+    if (aPagar !== sigueCon.monto || !alcanza) return
+    exacto.current = sigueCon.exacto
+    alCobrar()
+    exacto.current = false
     // Sólo al decidir: `alCobrar` es el de este mismo render, ya con la cuenta como quedó.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sigueCon])
@@ -1192,7 +1206,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
                   )}
                 </div>
               )}
-              {metodo === 'efectivo' && !pagoTodo && <Efectivo aPagar={aPagar} escrito={escrito} setEscrito={setEscrito} />}
+              {metodo === 'efectivo' && !pagoTodo && <Efectivo aPagar={aPagar} escrito={escrito} setEscrito={setEscrito} billetes={venta.anotarBilletes ? billetes : undefined} />}
               {metodo === 'tarjeta' && <ConTarjeta vuelta={terminal} conOtra={terminal.conOtra} alNoPaso={terminal.duda && !ocupado ? () => setPregunta('tarjeta') : undefined} />}
               {metodo === 'transferencia' && <ConTransferencia mesa={n} aPagar={aPagar} />}
             </div>

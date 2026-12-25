@@ -27,7 +27,7 @@ before(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'dos-cajas-'))
   const contents = `export * from '~/site/sesion'; export * from '~/site/cobro'
     import { createElement } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import { HojaTickets } from '~/ui/caja'
-    export const tickets = () => renderToStaticMarkup(createElement(HojaTickets, { abierta: true, alCerrar() {} }))`
+    export const tickets = (mesa) => renderToStaticMarkup(createElement(HojaTickets, { abierta: true, mesa, alCerrar() {} }))`
   await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: path.join(dir, 'm.mjs'), alias: { '~': SRC }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, plugins: [enTexto], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as traer } from 'node:module'; const require = traer(import.meta.url);" } })
 })
 after(() => rm(dir, { recursive: true, force: true }))
@@ -281,4 +281,24 @@ test('al azar entre dos cajas: lo pagado más lo que falta es la cuenta, y los c
       assert.equal(suma([...new Set(v.sesion().pagos.map((p) => p.turno))].map(deTurno)), pagado(v), paso)
     }
   }
+})
+
+test('desde una cuenta a medias sólo se ven sus pagos, y si se cobraron en otra caja lo dice', async () => {
+  const v = await ventana()
+  cobra(v, 'efectivo', 3)
+  const folio = v.sesion().pagos.at(-1).folio
+  const otra = v.sesion().mesas.find((m) => m.n !== 5 && m.estado === 'comiendo' && v.cuentaDe(v.sesion(), m.n) > 0).n
+  v.cobrarParte(otra, v.cobroDe(v.sesion(), otra, enPartes(1)), 'tarjeta')
+  v.cobrarMesa(otra)
+  const suFolio = v.sesion().pagos.at(-1).folio
+  assert.ok(v.tickets().includes(folio) && v.tickets().includes(suFolio))
+  assert.ok(v.tickets(5).includes(folio) && !v.tickets(5).includes(suFolio))
+  v.usarCaja('llevar')
+  v.abrirTurno(2000, 'Luis Prueba')
+  assert.ok(!v.tickets(5).includes(folio))
+  assert.match(v.tickets(5), /Se cobró en otra caja o en otro turno\./)
+  // De regreso en la suya se cancela: ya no queda nada pagado, y no culpa a otra caja.
+  v.usarCaja('barra')
+  cancela(v, folio)
+  assert.match(v.tickets(5), /Ya no hay nada pagado de esta cuenta\./)
 })

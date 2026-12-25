@@ -37,7 +37,7 @@ export const usePedidoDe = (mesa: number) => useSyncExternalStore(suscribir, () 
 
 const CON_QUE = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' } as const
 
-/** Con qué se cobró aquí y en qué ticket. Si ese ticket se canceló (también desde Corte), la bolsa está devuelta; si fue sólo en una de sus dos cajas, dice lo que falta. */
+/** Con qué se cobró aquí y en qué ticket. Si ese ticket se canceló, o en Ventas se devolvió todo lo que llevaba, la bolsa está devuelta; si fue sólo en una de sus dos cajas, dice lo que falta. */
 function suPago(s: Sesion, n: number): Pick<Pedido, 'pagado' | 'devuelto' | 'porDevolver' | 'total' | 'propina' | 'folio'> | undefined {
   const suyos = s.pagos.filter((x) => x.mesa === n)
   const folio = suyos.at(-1)?.folio
@@ -47,7 +47,8 @@ function suPago(s: Sesion, n: number): Pick<Pedido, 'pagado' | 'devuelto' | 'por
   if (!folio || !cuentan.length) return undefined
   const suma = (de: 'total' | 'propina') => centavos(cuentan.reduce((t, x) => t + x[de], 0))
   const metodos = new Set(cuentan.map((x) => x.metodo))
-  return { pagado: metodos.size > 1 ? 'Varias formas' : CON_QUE[cuentan[0].metodo], devuelto: valen.length === 0 || undefined, porDevolver: faltaDevolver(s, folio), total: suma('total'), propina: suma('propina'), folio }
+  const regresado = centavos((s.devoluciones ?? []).reduce((t, d) => t + (d.folio === folio ? d.consumo : 0), 0))
+  return { pagado: metodos.size > 1 ? 'Varias formas' : CON_QUE[cuentan[0].metodo], devuelto: !valen.length || (regresado > 0 && regresado >= suma('total')) || undefined, porDevolver: faltaDevolver(s, folio), total: suma('total'), propina: suma('propina'), folio }
 }
 
 /** Lo que ya dice la sesión de una bolsa: lo que se le agregó en Orden, lo que cocina terminó, lo que debe y si ya se cobró. */

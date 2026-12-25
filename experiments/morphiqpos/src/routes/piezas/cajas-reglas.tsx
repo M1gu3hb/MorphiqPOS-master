@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
 import { TOPE_COMISION, type Reglas } from '~/site/reglas-caja'
+import { Interruptor } from '~/ui/entradas'
 import { Selector } from '~/ui/menus'
 import { Tarjeta } from '~/ui/tarjeta'
 
@@ -112,6 +113,9 @@ export function LasReglas({ e }: { e: Estado }) {
           </Regla>
           <Regla e={e} cual="sale" dice="El corte sale en">
             <Selector etiqueta="En qué sale el corte" opciones={SALE} valor={reglas.sale} alCambiar={(v) => al.regla('sale', v)} />
+          </Regla>
+          <Regla e={e} cual="aCiegas" dice="Contar sin ver cuánto debe haber">
+            <Interruptor etiqueta="Contar sin ver cuánto debe haber" activo={reglas.aCiegas} alCambiar={(v) => al.regla('aCiegas', v)} />
           </Regla>
         </>
       )}

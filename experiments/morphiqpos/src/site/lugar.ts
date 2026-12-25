@@ -6,9 +6,9 @@ import type { RutaId } from './routes'
 // A QUÉ PARTE DE UNA PANTALLA IR. El buscador de la configuración deja pedido el lugar y la pantalla lo toma al abrirse, una
 // sola vez. Cada pantalla dice en su tabla qué lugares tiene; el que no es suyo o ya no está abre su entrada de siempre.
 
-export type LugarDeCajas = 'monto' | 'cajas' | 'colores' | 'retiros' | 'pagan' | 'cancela' | 'cocina' | 'comision' | 'sale'
+export type LugarDeCajas = 'monto' | 'cajas' | 'colores' | 'retiros' | 'pagan' | 'cancela' | 'cocina' | 'comision' | 'sale' | 'aCiegas'
 export type LugarDelMapa = 'mesas' | 'pisos' | 'secciones'
-export type LugarDeVentas = 'propina' | 'ofrecidas' | 'elige' | 'descuento' | 'cobran' | 'formas' | 'dividir' | 'iva'
+export type LugarDeVentas = 'propina' | 'ofrecidas' | 'elige' | 'descuento' | 'cobran' | 'formas' | 'billetes' | 'dividir' | 'iva'
 export type LugarDeCocina = 'estaciones' | 'tiempos' | 'voz' | 'vista'
 export type LugarDeCatalogo = 'compra' | 'merma' | 'cancelar' | 'rebaja' | 'aviso' | 'agotado'
 export type LugarDeApariencia = 'paleta' | 'tarjetas' | 'fondo' | 'numeros' | 'movimiento'

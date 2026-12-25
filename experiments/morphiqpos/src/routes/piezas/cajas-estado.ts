@@ -38,6 +38,7 @@ export const LUGARES: Readonly<Record<LugarDeCajas, { parte: Parte; foco: string
   cocina: { parte: 'corte', foco: ELEGIDO },
   comision: { parte: 'corte', foco: '[data-regla=comision] input' },
   sale: { parte: 'corte', foco: '[data-regla=sale] button' },
+  aCiegas: { parte: 'corte', foco: '[data-regla=aCiegas] button' },
 }
 
 /** «Retiros y corte» es de esta misma pantalla: la flecha de atrás regresa a las cajas. */

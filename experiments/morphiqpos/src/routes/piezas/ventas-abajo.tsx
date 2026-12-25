@@ -98,7 +98,7 @@ function DePropina({ e }: { e: Estado }) {
 }
 
 function DeCobro({ e }: { e: Estado }) {
-  const { formasDePago, dividir, alDividir } = e.vistos
+  const { formasDePago, dividir, alDividir, anotarBilletes } = e.vistos
   return (
     <>
       {LAS_FORMAS.map((f) => (
@@ -106,6 +106,11 @@ function DeCobro({ e }: { e: Estado }) {
           <Interruptor etiqueta={FORMAS[f]} activo={formasDePago.includes(f)} alCambiar={(v) => e.al.forma(f, v)} />
         </Regla>
       ))}
+      {formasDePago.includes('efectivo') && (
+        <Regla e={e} cual="billetes" dice="Anotar billetes al cobrar">
+          <Interruptor etiqueta="Anotar billetes al cobrar" activo={anotarBilletes} alCambiar={e.al.billetes} />
+        </Regla>
+      )}
       {dividir && (
         <Regla e={e} cual="dividir" dice="Al dividir">
           <Selector etiqueta="Cómo empieza al dividir la cuenta" opciones={DIVIDE} valor={alDividir} alCambiar={e.al.dividir} />

@@ -23,6 +23,40 @@ El servidor ya sabe llevar la tarjeta: visitas o puntos, premios, canjes y su re
 - Le falla: a quien ya dejó un abono le cambia el precio sin que haya pedido otra cosa.
 - Aquí: lo que ya se pidió se queda como estaba, a su precio. Sólo cambia si alguien le pide una medida.
 
+## 25 de diciembre de 2026 · El teléfono ya no culpa al mesero (BAJA 3 de P27)
+
+Si quitaban todo lo que pidió la mesa, su teléfono decía «Itzel vació el pedido», aunque lo hubiera quitado la caja al cobrar. Ahora dice «Quitaron su pedido de la cuenta. Pueden empezar otro.» Si sólo cambió algo: «Cambiaron su pedido. Vean cómo quedó.»
+
+- Pruebas: 26 de 26 en `cobrar-sin-mandar` y `portal-entrada`; una es nueva.
+- **Falta:** nada.
+
+## 25 de diciembre de 2026 · Ventas y Corte (P15 y P25)
+
+**Ventas** encuentra una venta y la corrige sin salir de ahí. **Corte** ayuda a cerrar sabiendo qué falta, cuánto hay y por qué no cuadra. Las dos aprobadas por Miguel el 24-12-2026, con sus cambios.
+
+**Ventas**
+- A la izquierda, el día en un ticket de vidrio: su ranura, su orilla y el total de hoy arriba. Cada venta es una ficha de la casa.
+- La que se elige se vuelve papel, y ese papel corre de una venta a otra hasta llegar a su ticket. El ticket es siempre la misma hoja: cambia lo impreso y su largo. En el teléfono el renglón crece hasta ser el ticket, y al volver se guarda en su lugar.
+- **Buscar** por folio, mesa, bolsa, persona, monto, platillo o forma de pago. **Reimprimir**, **mandar por WhatsApp** (lo manda la persona), **corregir el pago** y **devolver** una parte o todo, con motivo y PIN de gerencia.
+- Lo de tarjeta queda «por regresar» hasta que alguien dice que ya se hizo en la terminal: el sistema no mueve dinero de tarjetas.
+- **Abiertas:** mesas y bolsas sin cobrar; se cobran desde ahí. Si alguien ya pagó su parte y se cobró mal, ahí mismo se cancela ese pago.
+
+**Corte**
+- Se escribe la cifra contada y ya. **Billetes y monedas** van plegados en el frente de un cajón; al jalarlo sale la charola. Cada montón dice cuántos hay y cuánto suman; tocarlo suma uno, su pie quita uno, y con el teclado se escribe cuántos. Al plegarlo se conserva y se dice en una línea. Cada aparato recuerda si lo dejaron abierto.
+- Arriba, **lo que sigue abierto**, con lo que debe cada mesa o bolsa.
+- Si un cobro, un movimiento, una propina o un cambio mal dado vale justo la diferencia, lo dice. Con diferencia pide un motivo, de un toque.
+- **La propina, persona por persona**; la que no se entrega se sigue debiendo mañana. **Lo que no se cobró**, uno por uno. **Imprimir el día**, al cerrar la última caja.
+
+**Dos ajustes, apagados de fábrica**
+- **Contar sin ver cuánto debe haber** (Cajas → Retiros y corte).
+- **Anotar billetes al cobrar** (Ventas y cobro): al cobrar en efectivo se anota con qué billetes pagaron y qué se dio de cambio. Ya viene propuesto y se corrige tocando; si no cuadra lo dice y se cobra igual. Entonces Corte enseña, abajo de cada montón, cuántos se anotaron.
+
+**El dinero, después de la revisión**
+- La propina que ya se entregó no se le descuenta a nadie al devolver, aunque la haya entregado otra caja o se haya entregado después de devolver.
+
+- Pruebas: 31 de 31 roturas detectadas, toques en computadora y teléfono sin fallas, tipos en 0.
+- **Falta:** el motor. Con él encendido, Ventas dice que todavía no llegan y no enseña las de muestra. En Corte, la propina por persona, el motivo, el día y los billetes anotados se guardan en este aparato. Y si una devolución con tarjeta se deshace ya con otro turno, su propina vuelve a deberse sin decir a quién.
+
 ## 25 de diciembre de 2026 · Anticipo de una reserva en Cobrar
 
 Lo que alguien paga en línea al reservar baja lo que se le cobra en su mesa, una sola vez.
@@ -34,6 +68,8 @@ Lo que alguien paga en línea al reservar baja lo que se le cobra en su mesa, un
 - Si cubre la cuenta: «Ya está pagada», sin forma de pago, y el botón dice «Cerrar la cuenta».
 - Corte lo dice en su propio renglón, en pantalla y en su papel, porque no entró a la caja.
 - Lo que sobra no se regresa solo: queda dicho en el recibo y en el corte, y guardado para gerencia (`anticiposCerrados`).
+- En Ventas, la venta vale completa y dice con qué se pagó, su anticipo incluido. «Por cobrar» ya lo resta.
+- Al devolver, de la caja sale sólo lo que entró en ella. La parte del anticipo queda dicha en el corte, para que gerencia la resuelva; deshacer la devolución también la deshace.
 - No es dinero de la caja: no entra en efectivo, tarjeta ni en lo que debe haber en el cajón.
 - Cancelar una parte no lo pierde. Cancelar el ticket ya cerrado lo deja entero, por resolver.
 - Si se van sin pedir nada, la mesa se libera y el anticipo queda por resolver. Con algo pedido, la mesa no se libera: se cobra.
@@ -46,10 +82,9 @@ Lo que alguien paga en línea al reservar baja lo que se le cobra en su mesa, un
 
 **Dónde**: `site/datos/estado.ts`, `site/datos/memoria.ts`, `site/cobro.ts`, `site/sesion.ts`, `site/en-terminal.ts`, `site/ventas.ts`, `ui/papeles.ts`, `routes/cobrar.tsx`, `routes/mesas.tsx`, `portal/entrada.ts`. Lo de la terminal: `site/en-terminal.ts`, `site/terminal.ts`, `site/prefs.ts`, `site/panel/secciones.tsx`, `ui/cobro/por-aclarar.tsx` (nuevo), `ui/cobro/no-se-sabe.tsx`. Corte: `routes/corte.tsx`.
 
-**Pruebas**: `pruebas/anticipo.test.mjs` (24, nueva), una más en `pruebas/portal-cuenta.test.mjs` y ocho más en `pruebas/cobro-sin-saberse.test.mjs`. Pasada completa: 980 de 980.
+**Pruebas**: `pruebas/anticipo.test.mjs` (24, nueva), `pruebas/anticipo-en-ventas.test.mjs` (4, nueva), una más en `pruebas/portal-cuenta.test.mjs` y ocho más en `pruebas/cobro-sin-saberse.test.mjs`. Pasada completa: 980 de 980.
 
 **Falta**
-- El anticipo en Ventas y al devolver una venta: va encima de «Ventas y Corte».
 - Dónde resuelve gerencia lo que sobró: hoy sólo queda guardado y dicho.
 - Con el motor encendido, el folio de una sola vez lo tiene que cuidar el servidor.
 - «Por aclarar» no tiene cómo marcarse aclarado.

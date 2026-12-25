@@ -23,6 +23,8 @@ export type Reglas = Readonly<{
   comision: number | null
   sale: 'ambos' | 'papel' | 'pdf'
   costos: boolean
+  /** Quien lleva la caja la cuenta sin ver cuánto debe haber. La dueña siempre lo ve. */
+  aCiegas: boolean
 }>
 export type CajasDelNegocio = Readonly<{
   cajas: readonly CajaDelNegocio[]
@@ -41,7 +43,7 @@ export const CAJAS_DE_FABRICA: CajasDelNegocio = {
     { id: 'llevar', nombre: 'Para llevar', color: '#4a6cf0' },
   ],
   montoCentavos: 2000_00,
-  reglas: { retiroCentavos: 500_00, pagan: 'ambos', cancela: 'pin', cocina: 30, comision: null, sale: 'ambos', costos: false },
+  reglas: { retiroCentavos: 500_00, pagan: 'ambos', cancela: 'pin', cocina: 30, comision: null, sale: 'ambos', costos: false, aCiegas: false },
   quitadas: [],
 }
 
@@ -77,6 +79,7 @@ const SIRVE: { [K in keyof Reglas]: (v: unknown) => boolean } = {
   comision: (v) => v === null || entero(v, 0, TOPE_COMISION),
   sale: unaDe('ambos', 'papel', 'pdf'),
   costos: (v) => typeof v === 'boolean',
+  aCiegas: (v) => typeof v === 'boolean',
 }
 
 const comoObjeto = (v: unknown) => (v && typeof v === 'object' ? v : {}) as Record<string, unknown>

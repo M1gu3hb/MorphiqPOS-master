@@ -338,13 +338,15 @@ test('la última caja no cierra con mesas ni bolsas sin cobrar: dice cuántas so
   assert.equal(v.cerrarTurno(2000, 2000), false)
   assert.equal(v.sesion(), antes)
   const dice = texto(v.corte())
-  assert.ok(dice.includes(`Faltan ${faltan.length} cuentas por cobrar`) && dice.includes('Ver las mesas'), dice.slice(-1500))
+  assert.ok(dice.includes(`Faltan ${faltan.length} cuentas por cobrar: ${mesas.length} mesas y ${bolsas.length} bolsas.`), dice.slice(-1500))
+  assert.ok(dice.includes('Ver las mesas') && dice.includes('Ver las bolsas'), 'cada cosa con su botón')
   for (const n of bolsas) {
     v.atender(v.pedidoDe(n))
     v.cobrarParte(n, v.cobroDe(v.sesion(), n, { propina: { modo: 'pct', valor: 0 }, partes: 1, modo: 'iguales', reparto: {} }), 'tarjeta')
     v.cobrarMesa(n)
   }
-  assert.ok(texto(v.corte()).includes(`Faltan ${mesas.length} mesas por cobrar`), 'ya sin bolsas, dice mesas')
+  const sinBolsas = texto(v.corte())
+  assert.ok(sinBolsas.includes(`Faltan ${mesas.length} mesas por cobrar.`) && !sinBolsas.includes('Ver las bolsas'), 'ya sin bolsas, dice mesas')
   for (const n of mesas.slice(1)) {
     v.cobrarParte(n, v.cobroDe(v.sesion(), n, { propina: { modo: 'pct', valor: 0 }, partes: 1, modo: 'iguales', reparto: {} }), 'tarjeta')
     v.cobrarMesa(n)

@@ -47,6 +47,7 @@ export {
   mesaConFolio,
   mesasPorSaberse,
   montoDescuento,
+  devueltoDelTicket,
   noAlcanzaParaCancelar,
   noAlcanzaParaDeshacer,
   nombreDeMesa,
@@ -61,6 +62,7 @@ export {
   porCobrar,
   porDeshacer,
   porQueSeQuita,
+  propinaDada,
   propinaEnElCajon,
   propinaPorEntregar,
   propinasCobradas,
@@ -68,6 +70,7 @@ export {
   rondaAbierta,
   rondasDe,
   sacadoSinPin,
+  ultimoCorte,
   soltarCobro,
   sesion,
   ticketsDe,
@@ -77,7 +80,7 @@ export {
   useSesion,
   zonas,
 } from './datos/estado'
-export type { Cancelacion, CobroAbierto, Descuento, EnTerminal, Movimiento, NoAlcanza, Pago, Propina, Rebaja, Reserva, Sesion, OtraCaja, Ticket, Turno, Anticipo, AnticipoCerrado, NoPaso, PorAclarar } from './datos/estado'
+export type { Cancelacion, CobroAbierto, CorteHecho, Descuento, EnTerminal, Movimiento, NoAlcanza, Pago, Propina, Rebaja, Reserva, Sesion, OtraCaja, Ticket, Turno, Anticipo, AnticipoCerrado, NoPaso, PorAclarar } from './datos/estado'
 
 export const {
   // Mesas
@@ -133,8 +136,13 @@ export const {
   ponerDescuento,
   ponerAnticipo,
   registrarPago,
+  corregirPago,
+  deshacerDevolucion,
+  devolverVenta,
+  terminalRegresada,
   // La caja
   abrirTurno,
+  anotarCorte,
   cerrarTurno,
   regresarCuenta,
   dejarCaja,

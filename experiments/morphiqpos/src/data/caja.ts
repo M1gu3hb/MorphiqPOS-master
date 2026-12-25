@@ -3,28 +3,32 @@ import { DIAS, mxn } from './restaurante'
 // La caja de ejemplo de MorphiqPOS a la hora del corte. Todo cuadra: los tres métodos suman la venta del día y el
 // efectivo esperado sale de los movimientos.
 
-export type Metodo = 'efectivo' | 'tarjeta' | 'transferencia'
-
-export const METODOS: Record<Metodo, { nombre: string }> = {
-  efectivo: { nombre: 'Efectivo' },
+/** Cómo se pagó, en el orden en que se lee. De aquí salen Corte y Ventas: agregar una forma es un renglón. */
+export const METODOS = {
   tarjeta: { nombre: 'Tarjeta' },
+  efectivo: { nombre: 'Efectivo' },
   transferencia: { nombre: 'Transferencia' },
-}
+} as const satisfies Record<string, { nombre: string }>
+export type Metodo = keyof typeof METODOS
+export const LOS_METODOS = Object.keys(METODOS) as readonly Metodo[]
+/** Una cifra por forma de pago. */
+export const porMetodo = (de: (m: Metodo) => number) => Object.fromEntries(LOS_METODOS.map((m) => [m, de(m)])) as Record<Metodo, number>
+const conCero = (v: Partial<Record<Metodo, number>>) => porMetodo((m) => v[m] ?? 0)
 
 /** Lo vendido hoy por método (suma DIAS.hoy.venta). */
-export const VENTA_POR_METODO: Record<Metodo, number> = { tarjeta: 29379.5, efectivo: 12794.5, transferencia: 5212.5 }
+export const VENTA_POR_METODO = conCero({ tarjeta: 29379.5, efectivo: 12794.5, transferencia: 5212.5 })
 /** Las propinas de hoy por método (suman DIAS.hoy.propinas). */
-const PROPINAS_POR_METODO: Record<Metodo, number> = { tarjeta: 3232, efectivo: 1407.5, transferencia: 573 }
+const PROPINAS_POR_METODO = conCero({ tarjeta: 3232, efectivo: 1407.5, transferencia: 573 })
 
 export const TURNO = { cajera: 'Miguel Solís', abrio: '13:00', folio: 'MP-C-0213' } as const
 
 /** Lo que ya llevaba vendido un turno del ejemplo al abrir la página. */
 export type CifrasDelTurno = { venta: Record<Metodo, number>; propinas: Record<Metodo, number>; tickets: number }
-export const SIN_CIFRAS: CifrasDelTurno = { venta: { tarjeta: 0, efectivo: 0, transferencia: 0 }, propinas: { tarjeta: 0, efectivo: 0, transferencia: 0 }, tickets: 0 }
+export const SIN_CIFRAS: CifrasDelTurno = { venta: conCero({}), propinas: conCero({}), tickets: 0 }
 export const CIFRAS_EJEMPLO: Record<'hoy' | 'ayer', CifrasDelTurno> = {
   hoy: { venta: VENTA_POR_METODO, propinas: PROPINAS_POR_METODO, tickets: DIAS.hoy.tickets },
   /** Suman DIAS.ayer.venta y DIAS.ayer.propinas. */
-  ayer: { venta: { tarjeta: 38526.5, efectivo: 16778.5, transferencia: 6835 }, propinas: { tarjeta: 4160.9, efectivo: 1812, transferencia: 738.2 }, tickets: DIAS.ayer.tickets },
+  ayer: { venta: conCero({ tarjeta: 38526.5, efectivo: 16778.5, transferencia: 6835 }), propinas: conCero({ tarjeta: 4160.9, efectivo: 1812, transferencia: 738.2 }), tickets: DIAS.ayer.tickets },
 }
 
 /** Quién tiene las demás cajas en el ejemplo, desde qué hora y en qué aparato. */

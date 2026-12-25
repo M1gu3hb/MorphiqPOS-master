@@ -9,7 +9,7 @@ import { nombreDeCaja } from '~/site/cajas'
 import { personaActual } from '~/site/persona'
 import { conLimite, llevaRetirado, pideSalida } from '~/site/reglas-caja'
 import { navegar } from '~/site/router'
-import { cajaDe, cancelarTicket, cobroAbierto, deshacerMovimiento, faltaDevolver, mesaConFolio, noAlcanzaParaCancelar, noAlcanzaParaDeshacer, pagosDelTurno, porDeshacer, propinaPorEntregar, propinaPorProponer, reabrirTurno, registrarMovimiento, sesion, ticketsDe, usarCaja, useSesion, type NoAlcanza, type Pago, type Ticket } from '~/site/sesion'
+import { cajaDe, cancelarTicket, cobroAbierto, deshacerMovimiento, faltaDevolver, devueltoDelTicket, mesaConFolio, noAlcanzaParaCancelar, noAlcanzaParaDeshacer, pagosDelTurno, partesPagadas, porDeshacer, propinaPorEntregar, propinaPorProponer, reabrirTurno, registrarMovimiento, sesion, ticketsDe, usarCaja, useSesion, type NoAlcanza, type Pago, type Ticket } from '~/site/sesion'
 
 import { pedirAutorizacion, quienFirma } from './autorizar'
 import { avisar } from './aviso'
@@ -239,7 +239,7 @@ function queSeDevuelve(t: Ticket, caja: string, otras: readonly Pago[], debe: bo
 }
 
 /** `no`: su efectivo ya no está en el cajón. `faltan`: se canceló en otra caja, o sólo en ésta (site/datos/estado.ts). `otras`: las partes de esa cuenta que se cobraron en otro turno. `partes`: en cuántas va, si todavía se está cobrando. */
-function FilaTicket({ t, caja, no, faltan, otras, partes, abierto, alAbrir }: { t: Ticket; caja: string; no: NoAlcanza | null; faltan?: ReturnType<typeof faltaDevolver>; otras: readonly Pago[]; partes?: number; abierto: boolean; alAbrir: (folio: string | null) => void }) {
+function FilaTicket({ t, caja, no, faltan, devuelto, otras, partes, abierto, alAbrir }: { t: Ticket; caja: string; no: NoAlcanza | null; faltan?: ReturnType<typeof faltaDevolver>; /** Lo que ya se regresó desde Ventas. */ devuelto: number; otras: readonly Pago[]; partes?: number; abierto: boolean; alAbrir: (folio: string | null) => void }) {
   const [motivo, setMotivo] = useState<(typeof MOTIVOS_TICKET)[number] | null>(null)
   useEffect(() => {
     if (!abierto) setMotivo(null)
@@ -279,11 +279,16 @@ function FilaTicket({ t, caja, no, faltan, otras, partes, abierto, alAbrir }: { 
               Falta devolver {diceFaltaDevolver(faltan)}
             </Estado>
           )}
+          {!t.cancelado && devuelto > 0 && (
+            <Estado tono="alerta" className="mt-1">
+              Se devolvieron {mxn(devuelto)} · lo demás, en Ventas
+            </Estado>
+          )}
         </div>
         {/* El hueco del botón mide lo mismo en todas las filas (también en las ya canceladas): así los importes
             caen en una sola columna. */}
         <span className="grid w-[8.75rem] flex-none justify-items-end">
-          {!t.cancelado && (
+          {!t.cancelado && !devuelto && (
             <Boton tono="fantasma" talla="chico" aria-expanded={abierto} onClick={() => alAbrir(abierto ? null : t.folio)}>
               {abierto ? 'No cancelar' : 'Cancelar ticket'}
             </Boton>
@@ -312,27 +317,27 @@ function FilaTicket({ t, caja, no, faltan, otras, partes, abierto, alAbrir }: { 
   )
 }
 
-/** Los tickets cobrados en el turno, del más nuevo al más viejo. Uno se puede cancelar con su porqué y el PIN de gerencia. */
-export function HojaTickets({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => void }) {
+/** Los tickets cobrados en el turno, del más nuevo al más viejo. Uno se puede cancelar con su porqué y el PIN de gerencia. Con `mesa`, sólo lo que ya pagó esa cuenta, que sigue abierta. */
+export function HojaTickets({ abierta, mesa, alCerrar }: { abierta: boolean; mesa?: number; alCerrar: () => void }) {
   const s = useSesion()
   const [abierto, setAbierto] = useState<string | null>(null)
   useEffect(() => {
     if (!abierta) setAbierto(null)
   }, [abierta])
-  const tickets = ticketsDe(pagosDelTurno(s))
+  const tickets = ticketsDe(pagosDelTurno(s)).filter((t) => mesa === undefined || mesaConFolio(s, t.folio) === mesa)
   const deSuCuenta = (t: Ticket) => {
     if (t.cancelado) return { otras: [] }
     const n = mesaConFolio(s, t.folio)
     return { otras: s.pagos.filter((p) => p.folio === t.folio && !p.cancelado && !t.pagos.includes(p)), partes: n === undefined ? undefined : cobroAbierto(s, n)?.partes }
   }
   return (
-    <Hoja abierta={abierta} alCerrar={alCerrar} lado="derecha" titulo="Tickets del turno" nota="Los últimos cobros. Si uno se cobró mal, se cancela aquí y se vuelve a cobrar la mesa.">
+    <Hoja abierta={abierta} alCerrar={alCerrar} lado="derecha" titulo={mesa === undefined ? 'Tickets del turno' : 'Lo que ya pagó'} nota="Los últimos cobros. Si uno se cobró mal, se cancela aquí y se vuelve a cobrar la mesa.">
       {tickets.length === 0 ? (
-        <p className="a-etiqueta py-6 text-pretty">Todavía no se cobra nada en este turno. Cada cobro aparece aquí con su folio.</p>
+        <p className="a-etiqueta py-6 text-pretty">{mesa === undefined ? 'Todavía no se cobra nada en este turno. Cada cobro aparece aquí con su folio.' : partesPagadas(s, mesa).length ? 'Se cobró en otra caja o en otro turno. Se cancela en esa caja, mientras siga abierta.' : 'Ya no hay nada pagado de esta cuenta.'}</p>
       ) : (
         <ul className="divide-y divide-raya">
           {tickets.map((t) => (
-            <FilaTicket key={t.id} t={t} caja={nombreDeCaja(s.aqui)} no={t.cancelado ? null : noAlcanzaParaCancelar(s, t.folio)} faltan={faltaDevolver(s, t.folio)} {...deSuCuenta(t)} abierto={abierto === t.id} alAbrir={setAbierto} />
+            <FilaTicket key={t.id} t={t} caja={nombreDeCaja(s.aqui)} no={t.cancelado ? null : noAlcanzaParaCancelar(s, t.folio)} faltan={faltaDevolver(s, t.folio)} devuelto={devueltoDelTicket(s, t.folio)} {...deSuCuenta(t)} abierto={abierto === t.id} alAbrir={setAbierto} />
           ))}
         </ul>
       )}

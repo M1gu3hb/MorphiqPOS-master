@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from
 import { comoSeLlama, cuantoFalta, cuentaDe, estaLista, faltanDe, horaDe, laQueUrge, MINUTO_AHORA, piezasDe, prisaDe, seDevuelve, totalPedido, type Pedido } from '~/data/llevar'
 import { enDinero } from '~/data/restaurante'
 import { momento } from '~/momentos'
-import { noAlcanzaParaCancelar, porCancelar, useSesion } from '~/site/datos/estado'
+import { devueltoDelTicket, noAlcanzaParaCancelar, porCancelar, useSesion } from '~/site/datos/estado'
 import { enLinea } from '~/site/idavuelta'
 import { agregarPedido, atender, cancelarPedido, corregirPedido, dondeSeCobro, hayPorArmar, nadaPagado, numeroNuevo, recienAtendida, sacarPedido, usePedidos } from '~/site/llevar'
 import { usePersona } from '~/site/persona'
@@ -134,14 +134,16 @@ export default function ParaLlevar() {
       : p?.tarjeta
         ? `No se sabe si pasó su tarjeta. ${cobra ? 'Acláralo primero en «Ver el cobro».' : 'Primero lo aclara la caja, en Cobrar.'}`
         : p?.parte
-          ? 'Ya pagó una parte. Cancela primero ese ticket en Corte.'
+          ? 'Ya pagó una parte. Cancélala primero en Ventas, en Abiertas.'
           : donde === 'otra'
-            ? `${deAqui ? 'Una parte se cobró' : 'Se cobró'} en otra caja. Cancela allá su ticket, en Corte${deAqui ? ', y luego aquí' : ''}.`
+            ? `${deAqui ? 'Una parte se cobró' : 'Se cobró'} en otra caja. Devuélvela completa en Ventas.`
             : donde === 'corte'
-              ? `${deAqui ? 'Una parte' : 'Ese cobro'} ya entró en un corte: ya no se puede devolver${deAqui ? ' completa' : ''} desde aquí.`
-              : falta
-                ? diceNoAlcanza(falta)
-                : undefined
+              ? `${deAqui ? 'Una parte' : 'Ese cobro'} ya entró en un corte. Devuélvela completa en Ventas.`
+              : folio && devueltoDelTicket(sesion, folio) > 0
+                ? 'Ya se devolvió una parte. Lo demás se devuelve en Ventas.'
+                : falta
+                  ? diceNoAlcanza(falta)
+                  : undefined
   const nueva = vista.que === 'nueva' ? vista.b : null
   const corrige = vista.que === 'corrige' ? vista.b : null
   const listas = pedidos.filter((x) => estaLista(x) && !x.devuelto).length

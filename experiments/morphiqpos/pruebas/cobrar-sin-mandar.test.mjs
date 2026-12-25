@@ -90,6 +90,17 @@ test('«Quitarlo y cobrar»: no va a cocina ni se cobra, y el botón decía el t
   assert.deepEqual([enCentavos(mesa(n).cobrado), deCocina(n, 'jamaica').length], [debia, 0])
 })
 
+test('si la caja quita lo que pidieron, el teléfono lo dice sin culpar al mesero', async () => {
+  const { n, p } = await comiendo()
+  m.quitaAlCobrar(n, ids(n))
+  await pasa()
+  assert.equal(p.foto().dice?.que, 'vacio')
+  assert.match(m.loQueCambio(p.foto()), /Quitaron su pedido/)
+  const mesero = p.foto().mesa.mesero
+  assert.ok(mesero)
+  for (const que of ['vacio', 'cambio']) assert.ok(!m.loQueCambio({ ...p.foto(), dice: { que, cuando: 1 } }).includes(mesero), que)
+})
+
 test('con una parte ya pagada, quitarlo baja lo que falta y no lo pagado', async () => {
   const { n, debia } = await comiendo()
   const dos = { ...UNA, partes: 2 }

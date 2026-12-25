@@ -100,13 +100,13 @@ const titulo = (html) => halla(html, 'h1').texto
 /** Lo que hay en cada lugar, con las cuatro cajas de muestra: en la computadora y, si es otro, en el teléfono. */
 const HAY = {
   monto: '$2,000', cajas: 'Caben hasta cuatro', colores: /^(Verde|Naranja|Amarillo|Azul|Rosa|Morado|Celeste|Olivo)$/, retiros: '$500', pagan: 'Quién le paga a proveedores con dinero de la caja', cancela: 'Quién cancela lo que ya se mandó a cocina',
-  cocina: 'Parte de la propina para cocina', comision: 'Comisión de la terminal, por ciento', sale: 'En qué sale el corte', mesas: 'Añadir mesa', pisos: /^(Piso|Agregar un piso)$/, secciones: /^(Salón|Cambiar el nombre: Salón)/,
+  cocina: 'Parte de la propina para cocina', comision: 'Comisión de la terminal, por ciento', sale: 'En qué sale el corte', aCiegas: 'Contar sin ver cuánto debe haber', mesas: 'Añadir mesa', pisos: /^(Piso|Agregar un piso)$/, secciones: /^(Salón|Cambiar el nombre: Salón)/,
   estaciones: 'Añadir estación', tiempos: 'Se atrasa a los', voz: 'No suena', vista: 'Apagada',
   compra: 'Añadir lo que compras', merma: 'Añadir motivo', cancelar: 'Añadir motivo', rebaja: 'Añadir motivo', aviso: '2 días', agotado: 'Lo que se acaba sale de la carta',
   'mesa-llama': /^Una mesa llama/, 'platillo-listo': /^Platillo listo/, 'insumo-acaba': /^Se acaba/, 'corte-falta': /^Falta dinero/, 'como-suena': 'Seda', 'sonido-del-cliente': 'Que suene en el celular del cliente', 'cada-sonido': /^Tocar un botón/, 'mis-sonidos': 'Copiar mis sonidos',
   exportar: /^La carta/, respaldo: /^Todo/, importar: '', ceros: 'Escribe el nombre del negocio para dejar en ceros',
   'persona-nueva': '¿Cómo se llama?', puesto: /^Maydana Herrera/, pin: /^Maydana Herrera/,
-  propina: '10 %', ofrecidas: 'Propina de 10 por ciento', elige: 'Quién elige la propina', descuento: 'Hasta cuánto descuenta el mesero sin PIN', cobran: 'Sí, en su nombre', formas: 'Efectivo', dividir: 'Cómo empieza al dividir la cuenta', iva: 'Tus cuentas llevan IVA',
+  propina: '10 %', ofrecidas: 'Propina de 10 por ciento', elige: 'Quién elige la propina', descuento: 'Hasta cuánto descuenta el mesero sin PIN', cobran: 'Sí, en su nombre', formas: 'Efectivo', billetes: 'Anotar billetes al cobrar', dividir: 'Cómo empieza al dividir la cuenta', iva: 'Tus cuentas llevan IVA',
   paleta: 'Cada pantalla con el suyo', tarjetas: 'Vidrio', fondo: 'Malla', numeros: 'Delgada', movimiento: 'Normal',
 }
 
@@ -181,6 +181,7 @@ test('se encuentran con las palabras de la gente', () => {
     descuento: ['descuento', 'descuentos', 'tope de descuento', 'descuento sin PIN', 'descuento del mesero'],
     cobran: ['quién cobra', 'mesero cobra', 'cobrar'],
     formas: ['forma de pago', 'transferencia', 'pago con tarjeta', 'efectivo', 'spei'],
+    billetes: ['cambio', 'anotar billetes', 'monedas', 'billetes recibidos'],
     dividir: ['dividir cuenta', 'partir la cuenta', 'cuentas separadas', 'partes iguales'],
     iva: ['IVA', 'iva', 'quitar iva', 'impuesto', 'iva de frontera', '16'],
     'compra-trae': ['kilos', 'cuánto trae', 'costal', 'conversión'],
@@ -197,6 +198,7 @@ test('se encuentran con las palabras de la gente', () => {
     'aviso-listo': ['platillo listo'],
     'aviso-insumo': ['notificación insumo'],
     'aviso-corte': ['faltante'],
+    'corte-sin-ver': ['contar sin ver', 'corte a ciegas', 'conteo del cajón'],
     exportar: ['exportar', 'sacar clientes'],
     importar: ['importar', 'subir menú'],
     respaldo: ['copia seguridad'],

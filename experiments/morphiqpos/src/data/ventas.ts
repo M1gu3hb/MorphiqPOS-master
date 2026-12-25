@@ -18,6 +18,8 @@ export type AjustesDeVenta = Omit<DelServidor, 'propina' | 'cuentasAbiertas'> &
   Readonly<{
     /** Con cuál empieza al dividir una cuenta. */
     alDividir: ModoDividir
+    /** Al cobrar en efectivo se puede anotar con qué billetes pagaron y qué se dio de cambio. */
+    anotarBilletes: boolean
     /** `puesta`: la que ya sale puesta, una de `sugeridas`. Nula: ninguna, pero se sigue ofreciendo. */
     propina: DelServidor['propina'] & Readonly<{ puesta: number | null; elige: EligePropina }>
   }>
@@ -29,6 +31,7 @@ export const VENTA_DE_FABRICA: AjustesDeVenta = {
   cobran: 'piso',
   dividir: true,
   alDividir: 'iguales',
+  anotarBilletes: false,
   propina: { activa: true, sugeridas: [10, 15, 20], puesta: 10, elige: 'cliente' },
   descuentos: { activos: true, topes: { mesero: sinMaximo(1000), cajero: sinMaximo(1000), gerente: sinMaximo(100_00), administrador: sinMaximo(100_00) } },
 }
@@ -79,6 +82,7 @@ export function leerVentas(guardado: unknown, si: AjustesDeVenta = VENTA_DE_FABR
     cobran: una(g.cobran, ['piso', 'caja'], si.cobran),
     dividir: siNo(g.dividir, si.dividir),
     alDividir: una(g.alDividir, ['iguales', 'platillos'], si.alDividir),
+    anotarBilletes: siNo(g.anotarBilletes, si.anotarBilletes),
     // Una puesta que ya no se ofrece: ninguna.
     propina: { activa: siNo(p.activa, si.propina.activa), sugeridas, puesta: puesta !== null && sugeridas.includes(puesta) ? puesta : null, elige: una(p.elige, ['cliente', 'caja', 'todos'], si.propina.elige) },
     descuentos: { activos: siNo(d.activos, si.descuentos.activos), topes },
@@ -117,4 +121,5 @@ export function conForma(v: AjustesDeVenta, forma: FormaDePago, prendida: boolea
   const formasDePago = LAS_FORMAS.filter((f) => (f === forma ? prendida : v.formasDePago.includes(f)))
   return formasDePago.length ? si({ ...v, formasDePago }) : no(`${FORMAS[forma]} es la única que queda.`)
 }
+export const conBilletes = (v: AjustesDeVenta, anotarBilletes: boolean) => si({ ...v, anotarBilletes })
 export const conAlDividir = (v: AjustesDeVenta, alDividir: ModoDividir) => si({ ...v, alDividir })

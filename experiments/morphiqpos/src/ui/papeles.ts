@@ -243,6 +243,14 @@ export type DatosCorte = Readonly<{
   /** Lo que la terminal dejó sin contestar y alguien dijo que no pasó. */
   noPasaron?: readonly Readonly<{ concepto: string; monto: number }>[]
   folio: string
+  /** Qué pasó con lo que falta o sobra. */
+  motivo?: string
+  /** Lo que dijo quien contó a ciegas, si después lo corrigió. */
+  primero?: number
+  /** Lo que no se cobró, por clase. */
+  bajas?: readonly Readonly<{ nombre: string; monto: number }>[]
+  /** La propina de cada quien, y si ya se le dio. */
+  propinas?: readonly Readonly<{ nombre: string; toca: number; falta: number }>[]
 }>
 
 /** El local, en los papeles de la casa. Sin zona escrita no se repite el nombre. */
@@ -273,6 +281,8 @@ export function partesDeCorte(c: DatosCorte, { todo }: Opciones = {}): Parte[] {
     suma('Efectivo contado', c.contado),
     { tipo: 'suma', nombre: 'Diferencia', valor: c.diferencia === 0 ? 'Cuadra' : `${c.diferencia > 0 ? '+' : '−'}${monto(Math.abs(c.diferencia))}` },
     ...(c.alEquipo ? [suma('Del equipo, en propinas', c.alEquipo)] : []),
+    ...(c.motivo ? [{ tipo: 'suma', nombre: 'Motivo', valor: c.motivo } as const] : []),
+    ...(c.primero !== undefined ? [suma('Primer conteo', c.primero)] : []),
     suma('Al banco', c.deposito),
     suma('Fondo de mañana', c.fondo),
     { tipo: 'total', nombre: 'Venta', valor: mxn(c.venta) },
@@ -280,6 +290,8 @@ export function partesDeCorte(c: DatosCorte, { todo }: Opciones = {}): Parte[] {
     ...(c.anticipos?.sobran ?? []).map((x) => suma(`Sobró de anticipo · ${x.quien}`, x.monto)),
     ...(c.porAclarar ?? []).map((x) => suma(`Tarjeta por aclarar · ${x.concepto}`, x.monto)),
     ...(c.noPasaron ?? []).map((x) => suma(`Dijeron que no pasó · ${x.concepto}`, x.monto)),
+    ...(c.bajas?.length ? [{ tipo: 'guiones' } as const, ...c.bajas.map((b) => suma(b.nombre, b.monto))] : []),
+    ...(c.propinas?.length ? [{ tipo: 'guiones' } as const, { tipo: 'centro', texto: 'Propinas' } as const, ...c.propinas.map((p) => suma(p.falta > 0 ? `${p.nombre} (por dar)` : p.nombre, p.toca))] : []),
     { tipo: 'guiones' },
     { tipo: 'centro', texto: `Entrega ${c.entrega}`, clave: 'entrega' },
     { tipo: 'centro', texto: 'Recibe quien abre mañana', clave: 'entrega' },
@@ -287,6 +299,27 @@ export function partesDeCorte(c: DatosCorte, { todo }: Opciones = {}): Parte[] {
   ]
   return quedan('corte', p, todo)
 }
+
+/** El cierre del día: la suma de los cortes que se hicieron hoy, con el folio de cada uno. */
+export function partesDelDia(cortes: readonly CorteDelDia[], fecha: string): Parte[] {
+  const suma = (nombre: string, n: number): Parte => ({ tipo: 'suma', nombre, valor: `${n < 0 ? '−' : ''}${monto(Math.abs(n))}` })
+  const de = (que: (c: CorteDelDia) => number) => Math.round(cortes.reduce((t, c) => t + que(c) * 100, 0)) / 100
+  return [
+    ...deQuien(negocio().propio, false),
+    ...enQueLocal(),
+    { tipo: 'centro', texto: 'Cierre del día' },
+    { tipo: 'centro', texto: fecha },
+    { tipo: 'guiones' },
+    ...cortes.flatMap((c): Parte[] => [suma(c.caja, c.venta), { tipo: 'centro', texto: `${c.folio} · ${c.quien}` }, ...(c.motivo ? [suma(c.motivo, c.diferencia)] : [])]),
+    { tipo: 'guiones' },
+    suma('Propinas', de((c) => c.propina)),
+    suma('Diferencia', de((c) => c.diferencia)),
+    ...(de((c) => c.debe) > 0 ? [suma('Se debe al equipo', de((c) => c.debe))] : []),
+    { tipo: 'suma', nombre: 'Tickets', valor: String(cortes.reduce((t, c) => t + c.tickets, 0)) },
+    { tipo: 'total', nombre: 'Venta', valor: mxn(de((c) => c.venta)) },
+  ]
+}
+export type CorteDelDia = Readonly<{ caja: string; folio: string; quien: string; venta: number; propina: number; tickets: number; diferencia: number; motivo?: string; /** Lo que se le sigue debiendo al equipo. */ debe: number }>
 
 // ─── La hoja de prueba ──────────────────────────────────────────────────────
 

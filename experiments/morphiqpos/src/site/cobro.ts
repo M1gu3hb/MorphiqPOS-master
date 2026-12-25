@@ -1,3 +1,4 @@
+import type { Billetes } from '~/data/billetes'
 import type { Metodo } from '~/data/caja'
 import { esDeLlevar } from '~/data/llevar'
 import { platillo, unitarioDe, type Linea } from '~/data/menu'
@@ -98,11 +99,11 @@ export const cobroSin = (s: Sesion, n: number, { ajuste }: CobroDeMesa, ids: rea
 const conPrecios = (s: Sesion, n: number): Sesion => ({ ...s, comandas: { ...s.comandas, [n]: lineasDe(s, n).map((l) => ({ ...l, unitario: unitarioDe(l) })) } })
 
 /** Registra lo que se cobra ahora y devuelve su folio. La cuenta queda abierta con ese folio hasta `cobrarMesa`. `lineas`: las que se cobraron, con su precio. */
-export function cobrarParte(n: number, c: CobroDeMesa, metodo: Metodo, cliente?: string, turno?: string, lineas = lineasDe(sesion(), n)) {
+export function cobrarParte(n: number, c: CobroDeMesa, metodo: Metodo, cliente?: string, turno?: string, lineas = lineasDe(sesion(), n), billetes?: Billetes) {
   // Ya estaba todo pagado: se cierra sin anotar un cobro de cero.
   if (c.folio && c.aPagar === 0) return c.folio
   const folio = c.folio ?? folioNuevo(sesion())
-  registrarPago({ folio, mesa: n, ...lugarDe(n), metodo, total: c.suConsumo, propina: centavos(c.aPagar - c.suConsumo), cliente, turno }, { ...c.ajuste, pagaron: [...(cobroAbierto(sesion(), n)?.pagaron ?? []), c.sigue] }, new Map(lineas.map((l) => [l.id, unitarioDe(l)])))
+  registrarPago({ folio, mesa: n, ...lugarDe(n), metodo, total: c.suConsumo, propina: centavos(c.aPagar - c.suConsumo), cliente, turno, ...(billetes && { billetes }) }, { ...c.ajuste, pagaron: [...(cobroAbierto(sesion(), n)?.pagaron ?? []), c.sigue] }, new Map(lineas.map((l) => [l.id, unitarioDe(l)])))
   return folio
 }
 
@@ -110,10 +111,10 @@ export function cobrarParte(n: number, c: CobroDeMesa, metodo: Metodo, cliente?:
  * Lo que había al tocar «Cobrar»: la cuenta entera, cuánto se cobra y con qué. Eso, y no otra cosa, se anota y sale en el
  * recibo, aunque la cuenta cambie mientras llega el pago.
  */
-export type Toma = Readonly<{ s: Sesion; mesa: number; cobro: CobroDeMesa; metodo: Metodo; cliente?: string }>
-export function tomarCobro(s: Sesion, mesa: number, cobro: CobroDeMesa, metodo: Metodo, cliente?: string): Toma {
+export type Toma = Readonly<{ s: Sesion; mesa: number; cobro: CobroDeMesa; metodo: Metodo; cliente?: string; billetes?: Billetes }>
+export function tomarCobro(s: Sesion, mesa: number, cobro: CobroDeMesa, metodo: Metodo, cliente?: string, billetes?: Billetes): Toma {
   empezarCobro(mesa)
-  return { s: conPrecios(s, mesa), mesa, cobro, metodo, cliente }
+  return { s: conPrecios(s, mesa), mesa, cobro, metodo, cliente, billetes }
 }
 
 /**
@@ -121,8 +122,8 @@ export function tomarCobro(s: Sesion, mesa: number, cobro: CobroDeMesa, metodo: 
  * cierra; si entró algo, sigue abierta. `n`: dónde está hoy esa cuenta. La mesa pudo mudarse mientras tanto: se sigue a la
  * cuenta, no a su número.
  */
-export function terminarCobro({ s, mesa, cobro, metodo, cliente }: Toma, n = sesion().cobrando?.mesa ?? mesa) {
-  const folio = cobrarParte(n, cobro, metodo, cliente, s.turno?.folio, lineasDe(s, mesa))
+export function terminarCobro({ s, mesa, cobro, metodo, cliente, billetes }: Toma, n = sesion().cobrando?.mesa ?? mesa) {
+  const folio = cobrarParte(n, cobro, metodo, cliente, s.turno?.folio, lineasDe(s, mesa), billetes)
   const { falta, deMas, sobra } = cobroDe(sesion(), n, cobro.ajuste)
   const habia = new Map(lineasDe(s, mesa).map((l) => [l.id, l.cantidad]))
   // Lo que entró y no cuesta tampoco se pierde: todavía hay que mandarlo a cocina. Y lo que pidió la mesa nunca se cierra sin salir.
