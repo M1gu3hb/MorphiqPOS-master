@@ -13,7 +13,7 @@ import {
 
 import type { Ajustes } from '../ajustes.ts';
 import { enPesos } from '../entradas.ts';
-import type { Contexto } from '../mesas/apartar.ts';
+import type { EnServicio } from '../mesas/apartar.ts';
 import { topeDeQuien } from './topes.ts';
 
 /**
@@ -32,7 +32,7 @@ type Descuento = repoCuentas.DescuentoDeCuenta;
 
 /** `nuevo`: el descuento que se acaba de autorizar para esta cuenta, o nulo para quitar el que tenía. */
 export async function recalcularCuenta(
-  ctx: Contexto,
+  ctx: EnServicio,
   cuenta: Pick<repoCuentas.CuentaApartada, 'id' | 'descuento' | 'iva'>,
   { impuestoSinAnotar, venta }: Ajustes,
   nuevo?: Descuento | null,

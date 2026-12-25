@@ -61,8 +61,9 @@ export interface ComandaNueva {
   readonly area: 'cocina' | 'barra';
   readonly estacion: { readonly id: string; readonly nombre: string; readonly color: string };
   readonly ronda: number;
-  /** Quien la mandó. */
-  readonly empleadoId: string;
+  /** Quien la mandó. Nulo: la mandó la mesa y nadie la atiende todavía. */
+  readonly empleadoId: string | null;
+  readonly origen: 'mesero' | 'portal_qr';
   readonly ahora: Date;
   readonly platillos: readonly PlatilloNuevo[];
 }
@@ -86,6 +87,7 @@ export async function crearComanda(tx: Transaccion, nueva: ComandaNueva): Promis
       estacion_color: nueva.estacion.color,
       ronda: nueva.ronda,
       empleado_responsable_id: nueva.empleadoId,
+      origen: nueva.origen,
       created_at: nueva.ahora,
       updated_at: nueva.ahora,
     })

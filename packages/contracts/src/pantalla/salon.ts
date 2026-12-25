@@ -1,4 +1,5 @@
 import type { Rol } from '../comandos/ambito.ts';
+import type { LlamadaDeMesa } from './portal-en-piso.ts';
 
 /** Lo que el motor le contesta a la pantalla al entrar y al pedir las mesas. */
 
@@ -97,6 +98,8 @@ export interface MesaDelSalon {
   readonly reserva: ReservaEnPantalla | null;
   /** Por qué está fuera de servicio, si lo está. */
   readonly fuera: string | null;
+  /** Pidieron o llaman desde sus teléfonos. Nula, o sin decir, si no hay nada que atender. */
+  readonly llamada?: LlamadaDeMesa | null;
 }
 
 export interface ReservaEnPantalla {

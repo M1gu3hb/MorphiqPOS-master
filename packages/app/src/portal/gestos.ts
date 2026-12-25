@@ -1,0 +1,308 @@
+import {
+  esErrorDominio,
+  TOPES_DEL_PORTAL,
+  type NoDelPortal,
+  type RespuestaDelPortal,
+} from '@morphiqpos/contracts';
+import { repoCobros, repoCuentas, repoPortal, repoRenglones, repoSala } from '@morphiqpos/data';
+import { cuentaPorCobrar } from '@morphiqpos/domain/cocina';
+import { llevaSuAlergia, notaConAlergia, valeDesde } from '@morphiqpos/domain/portal';
+
+import type { Ajustes } from '../ajustes.ts';
+import { apartarParaPedir } from '../caja/elegir.ts';
+import { Cruce } from '../fallos.ts';
+import { apartarCuenta, quien, type CuentaConSusMesas } from '../mesas/apartar.ts';
+import { registrar } from '../observabilidad.ts';
+import { ajustesDelPortal, anotar, correr, NoSePudo, type EnElPortal, type Telefono } from './correr.ts';
+import type { Gesto, GestoDe } from './entrada.ts';
+import { verMesa } from './mesa.ts';
+import { pedir } from './pedir.ts';
+import { comoOpciones, cotizar, leerDelMenu } from './precio.ts';
+
+/** La mesa de un comensal, con su visita apartada. */
+export interface EnLaMesa {
+  readonly ctx: EnElPortal;
+  readonly ajustes: Ajustes;
+  readonly visita: repoPortal.Visita;
+  readonly yo: repoPortal.Lugar;
+  readonly lugares: readonly repoPortal.Lugar[];
+  /** Apartada, si el gesto la toca. Nula también si la mesa no se ha abierto. */
+  readonly cuenta: CuentaConSusMesas | null;
+}
+
+type Rastro = Readonly<Record<string, unknown>>;
+
+/**
+ * Un gesto de un teléfono: todo o nada, y contesta la mesa como quedó. Quién lo hizo lo dice su cookie. El repetido con la
+ * misma clave no vuelve a contar; el que no se pudo no dejó nada, así que ése sí se puede intentar otra vez.
+ */
+export async function hacerGesto(
+  telefono: Telefono & { readonly huella: string },
+  gesto: Gesto,
+): Promise<RespuestaDelPortal> {
+  let no: NoDelPortal | null = null;
+  try {
+    await correr(telefono, (ctx) => aplicar(ctx, telefono.huella, gesto));
+  } catch (error) {
+    no = porQueNo(error, telefono, gesto);
+  }
+  return { no, mesa: await correr(telefono, (ctx) => verMesa(ctx, telefono.huella)) };
+}
+
+function porQueNo(error: unknown, { organizacionId, correlationId }: Telefono, { que }: Gesto): NoDelPortal {
+  if (error instanceof NoSePudo) return error.no;
+  if (!esErrorDominio(error)) throw error;
+  // La caja cerrada, un platillo sin estación: a la mesa no se le explica, pero aquí se tiene que poder saber.
+  registrar({
+    nivel: 'alerta',
+    modulo: 'portal',
+    correlationId,
+    organizacionId,
+    mensaje: `${que} no se pudo: ${error.codigo}.`,
+  });
+  return 'no-se-puede';
+}
+
+async function aplicar(ctx: EnElPortal, huella: string, gesto: Gesto): Promise<void> {
+  const { tx, ahora } = ctx;
+  const { organizacionId } = ctx.ambito;
+  const ajustes = await ajustesDelPortal(ctx);
+  if (!ajustes.portal.encendido) throw new NoSePudo('no-se-puede');
+
+  // Para saber qué apartar primero hay que verlo, y verlo no lo aparta: después se vuelve a leer.
+  const visto = await repoPortal.lugarDe(tx, organizacionId, huella);
+  if (visto === null) return;
+  const cuenta = await apartarLoQueToca(ctx, visto, gesto);
+  if (gesto.que === 'pedir') await apartarParaPedir(ctx, ajustes, visto.visita.sucursalId);
+  await repoPortal.apartarVisita(tx, visto.visita.id);
+  const suyo = await repoPortal.lugarDe(tx, organizacionId, huella);
+  if (suyo?.visita.id !== visto.visita.id || suyo.visita.cuentaId !== visto.visita.cuentaId) {
+    throw new Cruce('Alguien más movió esa mesa. Vuelve a intentarlo.');
+  }
+
+  const { visita, estadoDeLaCuenta: estado } = suyo;
+  const pagada = estado === 'pagada';
+  if (visita.cerradaEn !== null || (estado !== null && !pagada && !cuentaPorCobrar(estado))) return;
+  if (visita.cuentaId === null) await repoPortal.vencer(tx, visita.id, valeDesde(ahora), ahora);
+  const lugares = await repoPortal.leerLugares(tx, visita.id);
+  const yo = lugares.find(({ id }) => id === suyo.lugarId);
+  // Dejó de tocar su teléfono: ya no está en la mesa.
+  if (yo === undefined) return;
+  if (gesto.que !== 'aqui' && !(await repoPortal.anotarIntento(tx, yo.id, gesto.intento))) return;
+  if (pagada !== (gesto.que === 'calificar')) throw new NoSePudo(pagada ? 'pagada' : 'no-se-puede');
+
+  await repoPortal.escribirLugar(tx, yo.id, { toco_en: ahora });
+  const rastro = await hacer({ ctx, ajustes, visita, yo, lugares, cuenta }, gesto);
+  if (gesto.que === 'aqui') return;
+  await anotar(ctx, gesto.que, { ...visita, lugarId: yo.id }, rastro);
+}
+
+/** Aparta la cuenta si el gesto la va a cambiar. Va antes que la visita, como en todo lo demás. */
+async function apartarLoQueToca(
+  ctx: EnElPortal,
+  { lugarId, visita, estadoDeLaCuenta }: repoPortal.LugarConSuVisita,
+  { que }: Gesto,
+): Promise<CuentaConSusMesas | null> {
+  if (visita.cuentaId === null || !cuentaPorCobrar(estadoDeLaCuenta ?? '')) return null;
+  const laToca =
+    que === 'pedir' ||
+    que === 'cuenta' ||
+    (que === 'alergia' && (await repoPortal.yaPidio(ctx.tx, lugarId)));
+  return laToca ? apartarCuenta(ctx, visita.cuentaId) : null;
+}
+
+async function hacer(mesa: EnLaMesa, gesto: Gesto): Promise<Rastro> {
+  const { ctx, yo } = mesa;
+  const { portal } = mesa.ajustes;
+  const exigir = (sePuede: boolean) => {
+    if (!sePuede) throw new NoSePudo('no-se-puede');
+  };
+  switch (gesto.que) {
+    case 'aqui':
+      return {};
+    case 'nombre':
+      await repoPortal.escribirLugar(ctx.tx, yo.id, { nombre: gesto.nombre });
+      return {};
+    case 'llamar':
+      exigir(portal.llamar);
+      return llamar(mesa, gesto.si);
+    case 'cuenta':
+      exigir(portal.cuenta);
+      return pedirLaCuenta(mesa, gesto);
+    case 'calificar':
+      return calificar(mesa, gesto);
+    case 'sumar':
+      exigir(portal.pide);
+      return sumar(mesa, gesto);
+    case 'quitar':
+      exigir(portal.pide);
+      return quitar(mesa, gesto);
+    case 'alergia':
+      exigir(portal.pide);
+      return decirSuAlergia(mesa, gesto.texto);
+    case 'pedir':
+      exigir(portal.pide);
+      return pedir(mesa);
+  }
+}
+
+async function llamar({ ctx, visita }: EnLaMesa, si: boolean): Promise<Rastro> {
+  // Ya llamaban: la hora es la de la primera vez.
+  if (si !== (visita.llamaEn !== null)) {
+    await repoPortal.escribirVisita(ctx.tx, visita.id, { llama_en: si ? ctx.ahora : null });
+  }
+  return { si };
+}
+
+const TOPE = TOPES_DEL_PORTAL;
+
+const mismas = (a: object, b: object) => {
+  const [una, otra] = [a, b].map((opciones) =>
+    JSON.stringify(
+      Object.entries(opciones)
+        .map(([grupo, ids]) => [grupo, [...(ids as readonly string[])].sort()])
+        .sort(([x], [y]) => (String(x) < String(y) ? -1 : 1)),
+    ),
+  );
+  return una === otra;
+};
+
+async function sumar(mesa: EnLaMesa, gesto: GestoDe<'sumar'>): Promise<Rastro> {
+  const { ctx, visita, yo } = mesa;
+  const { tx, ahora, ambito } = ctx;
+  const platillo = (await leerDelMenu(ctx, mesa.ajustes, [gesto.platillo])).get(gesto.platillo);
+  if (platillo === undefined) throw new NoSePudo('no-existe');
+  if (platillo.agotado) throw new NoSePudo('agotado');
+  const hoy = cotizar(platillo, gesto.opciones);
+  if (hoy === null) throw new NoSePudo('no-se-puede');
+
+  const opciones = comoOpciones(hoy.elegidas);
+  const todos = await repoPortal.leerRenglonesDelPortal(tx, visita.id);
+  const juntando = todos.filter(({ rondaId }) => rondaId === null);
+  const igual = juntando.find(
+    (renglon) =>
+      renglon.lugarId === yo.id &&
+      renglon.productoId === platillo.id &&
+      renglon.nota === gesto.nota &&
+      mismas(comoOpciones(renglon.opciones), opciones),
+  );
+  const cantidad = (igual?.cantidad ?? 0) + gesto.cantidad;
+  const cabe =
+    igual !== undefined ||
+    (juntando.length < TOPE.renglones && todos.length < TOPE.renglonesDeLaVisita);
+  if (!cabe || cantidad > TOPE.cantidad) throw new NoSePudo('lleno');
+
+  const { elegidas, precioCentavos } = hoy;
+  if (igual !== undefined) {
+    await repoPortal.escribirRenglonDelPortal(tx, igual.id, {
+      cantidad,
+      precio_centavos: precioCentavos,
+      opciones: JSON.stringify(elegidas),
+    });
+  } else {
+    await repoPortal.juntarRenglon(
+      tx,
+      ambito.organizacionId,
+      visita.id,
+      {
+        lugarId: yo.id,
+        productoId: platillo.id,
+        cantidad,
+        opciones: elegidas,
+        nota: gesto.nota,
+        precioCentavos,
+      },
+      ahora,
+    );
+  }
+  await repoPortal.decirle(tx, visita.id, null, ahora);
+  return { productoId: platillo.id, cantidad: gesto.cantidad };
+}
+
+/** Una pieza. Sólo lo propio, y sólo si no ha salido. */
+async function quitar({ ctx, visita, yo }: EnLaMesa, { linea }: GestoDe<'quitar'>): Promise<Rastro> {
+  const { tx, ambito } = ctx;
+  const renglones = await repoPortal.leerRenglonesDelPortal(tx, visita.id);
+  // Lo que ya está en la comanda se enseña con el id que tiene allá.
+  const enLaComanda =
+    visita.cuentaId === null
+      ? undefined
+      : (await repoRenglones.leerRenglones(tx, ambito.organizacionId, visita.cuentaId)).find(
+          ({ id, anulada }) => id === linea && !anulada,
+        );
+  const renglon = renglones.find(({ id }) => id === (enLaComanda?.portalId ?? linea));
+  if (renglon === undefined) throw new NoSePudo('no-existe');
+  if (renglon.lugarId !== yo.id) throw new NoSePudo('no-es-tuyo');
+  if (renglon.rondaId !== null) throw new NoSePudo('ya-salio');
+  const quedan = renglon.cantidad - 1;
+  if (quedan === 0) await repoPortal.soltarRenglon(tx, renglon.id);
+  else await repoPortal.escribirRenglonDelPortal(tx, renglon.id, { cantidad: quedan });
+  return { productoId: renglon.productoId, quedan };
+}
+
+/**
+ * Se guarda en cuanto llega, y se escribe en lo suyo que todavía no se manda. Si algo ya salió a la cocina sin ella, la mesa
+ * llama: alguien tiene que ir a decirlo en voz alta.
+ */
+async function decirSuAlergia(mesa: EnLaMesa, alergia: string | null): Promise<Rastro> {
+  const { ctx, visita, yo, cuenta } = mesa;
+  const { tx, ambito } = ctx;
+  await repoPortal.escribirLugar(tx, yo.id, { alergia });
+  // En la auditoría no va cuál: es de su salud.
+  const rastro = { tiene: alergia !== null };
+  if (cuenta === null) {
+    if (visita.cuentaId !== null && (await repoPortal.yaPidio(tx, yo.id))) {
+      throw new Cruce('Alguien pidió en este instante. Vuelve a intentarlo.');
+    }
+    return rastro;
+  }
+  const propios = new Set<string | null>(
+    (await repoPortal.leerRenglonesDelPortal(tx, visita.id))
+      .filter(({ lugarId }) => lugarId === yo.id)
+      .map(({ id }) => id),
+  );
+  const suyos = (
+    await repoRenglones.leerRenglones(tx, ambito.organizacionId, cuenta.cuenta.id)
+  ).filter(({ portalId, anulada }) => !anulada && propios.has(portalId));
+  await repoRenglones.escribirNotas(
+    tx,
+    ambito.organizacionId,
+    suyos
+      .filter(({ enviado }) => !enviado)
+      .map(({ id, nota }) => ({ id, nota: notaConAlergia(nota, alergia, yo.alergia) })),
+  );
+  const salioSinElla =
+    alergia !== null && suyos.some(({ enviado, nota }) => enviado && !llevaSuAlergia(nota, alergia));
+  if (salioSinElla && mesa.ajustes.portal.llamar) await llamar(mesa, true);
+  return { ...rastro, salioSinElla };
+}
+
+/** Piden la cuenta con la propina que eligieron. Con algo ya pagado, la propina no se mueve. */
+async function pedirLaCuenta(mesa: EnLaMesa, { propina }: GestoDe<'cuenta'>): Promise<Rastro> {
+  const { ctx, visita, cuenta, ajustes } = mesa;
+  const { tx, ahora, ambito } = ctx;
+  const { organizacionId } = ambito;
+  if (cuenta === null) throw new NoSePudo('vacio');
+  const { id } = cuenta.cuenta;
+  const renglones = await repoRenglones.leerRenglones(tx, organizacionId, id);
+  if (renglones.every(({ anulada }) => anulada)) throw new NoSePudo('vacio');
+  const elegida = ajustes.portal.propina ? propina : null;
+  const yaPagan = (await repoCobros.pagosVigentes(tx, organizacionId, id)).length > 0;
+  await repoPortal.escribirVisita(tx, visita.id, {
+    cuenta_en: ahora,
+    ...(!yaPagan && { propina_modo: elegida?.modo ?? null, propina_valor: elegida?.valor ?? null }),
+  });
+  await repoCuentas.pedirCuenta(tx, organizacionId, id, false, ahora);
+  for (const una of cuenta.mesas) {
+    await repoSala.escribirMesa(tx, una, { estado: 'cuenta_solicitada' }, quien(ctx));
+  }
+  return { propina: elegida };
+}
+
+async function calificar({ ctx, yo }: EnLaMesa, gesto: GestoDe<'calificar'>): Promise<Rastro> {
+  const { tx, ahora } = ctx;
+  if (!(await repoPortal.calificar(tx, yo.id, gesto.nota, gesto.comentario, ahora))) {
+    throw new NoSePudo('no-se-puede');
+  }
+  return { nota: gesto.nota };
+}

@@ -8,8 +8,9 @@ import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
 import { descontarLoMandado } from '../inventario/vender.ts';
-import { apartarCuenta, type Contexto, type CuentaConSusMesas } from '../mesas/apartar.ts';
+import { apartarCuenta, type Contexto, type CuentaConSusMesas, type EnServicio } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
+import { loQueNadieHaVisto } from '../portal/mandar.ts';
 import { cuentaEnPantalla } from '../venta/ver-cuenta.ts';
 
 export interface EnviadoACocina {
@@ -50,18 +51,28 @@ export const enviarACocina = definirComando({
         esCortesia: false,
       }),
     );
-    const { ronda, piezas, renglones } = await mandarLoNuevo(ctx, apartada);
+    // Lo que pidió la mesa desde su teléfono y nadie ha visto se queda: se confirma aparte.
+    const sinVer = await loQueNadieHaVisto(ctx, apartada);
+    const { ronda, piezas, renglones } = await mandarLoNuevo(
+      ctx,
+      apartada,
+      ({ portalId }) => !sinVer.has(portalId),
+    );
     ctx.auditar({ entidadId: cuentaId, payload: { ronda, piezas, renglones } });
     return { ronda, piezas, cuenta: await cuentaEnPantalla(ctx, cuentaId, apartada.ajustes) };
   },
 });
 
-/** Manda lo que no se ha mandado, con la cuenta ya apartada y abierta. */
-export async function mandarLoNuevo(ctx: Contexto, { cuenta, mesas }: CuentaConSusMesas) {
+/** Manda lo que no se ha mandado y pase por `cuales`, con la cuenta ya apartada y abierta. */
+export async function mandarLoNuevo(
+  ctx: EnServicio,
+  { cuenta, mesas }: CuentaConSusMesas,
+  cuales: (renglon: repoRenglones.Renglon) => boolean = () => true,
+) {
   const { tx, ambito, ahora } = ctx;
   const { organizacionId } = ambito;
   const vivos = (await repoRenglones.leerRenglones(tx, organizacionId, cuenta.id)).filter(
-    (renglon) => !renglon.anulada,
+    (renglon) => !renglon.anulada && cuales(renglon),
   );
   // Para llevar no hay tiempos: se empaca todo junto.
   const espera = (marcha: string) => marcha === 'retenida' && !cuenta.paraLlevar;
@@ -95,7 +106,7 @@ export async function mandarLoNuevo(ctx: Contexto, { cuenta, mesas }: CuentaConS
 }
 
 async function crearComandas(
-  { tx, ambito, ahora }: Contexto,
+  { tx, ambito, ahora }: EnServicio,
   cuenta: repoCuentas.CuentaApartada,
   ronda: number,
   renglones: readonly repoRenglones.Renglon[],
@@ -127,7 +138,9 @@ async function crearComandas(
         area,
         estacion,
         ronda,
-        empleadoId: empleoId,
+        // Si la mandó la mesa desde su teléfono, responde quien la atiende.
+        empleadoId: empleoId ?? cuenta.atiendeId,
+        origen: empleoId === null ? 'portal_qr' : 'mesero',
         ahora,
         platillos: [],
       };

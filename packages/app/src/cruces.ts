@@ -6,6 +6,7 @@ import { codigoDe } from './observabilidad.ts';
  */
 const CRUCES: ReadonlySet<string | null> = new Set(['40P01', '40001', '55P03']);
 const INTENTOS = 3;
+export const SE_CRUZO = 'Alguien más estaba cambiando lo mismo. Vuelve a intentarlo.';
 
 export const esCruce = (error: unknown): boolean => CRUCES.has(codigoDe(error));
 

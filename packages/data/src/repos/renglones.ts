@@ -45,6 +45,8 @@ export interface Renglon {
   readonly anulada: boolean;
   /** Si ya se mandó. Lo que no pasa por cocina no tiene comanda: al mandarlo queda servido. */
   readonly enviado: boolean;
+  /** De qué renglón del portal salió, o nulo si lo tomó el mesero. */
+  readonly portalId: string | null;
 }
 
 /** La medida de un renglón, de la cuenta o de la comanda. */
@@ -72,7 +74,7 @@ export async function leerRenglones(
            l.notas as nota, l.opciones, ${medidaDe('l', 'l.medida_id')} as medida, ${pesoDe('l')} as peso,
            l.precio_por_unidad_centavos as "precioPorUnidadCentavos", l.para_llevar as "paraLlevar", l.area_preparacion_snapshot as area,
            l.estado_preparacion as "estadoPreparacion", l.marcha_estado as marcha,
-           l.orden_visual as orden, l.anulada_en is not null as anulada,
+           l.orden_visual as orden, l.anulada_en is not null as anulada, l.portal_renglon_id as "portalId",
            case when l.cortesia_motivo is null then null
                 else json_build_object('motivo', l.cortesia_motivo,
                                        'autorizoId', l.cortesia_autoriza_id) end as cortesia,
@@ -185,6 +187,7 @@ export async function agregarRenglon(
   orden: number,
   renglon: ContenidoDelRenglon,
   ahora: Date,
+  portalId: string | null = null,
 ): Promise<string> {
   const { id } = await tx
     .insertInto('orden_lineas')
@@ -193,6 +196,7 @@ export async function agregarRenglon(
       organizacion_id: organizacionId,
       orden_id: cuentaId,
       orden_visual: orden,
+      portal_renglon_id: portalId,
       created_at: ahora,
       updated_at: ahora,
     })
@@ -257,6 +261,20 @@ export async function marcarEnviados(
     .where('organizacion_id', '=', organizacionId)
     .where('id', 'in', [...renglones.servidos])
     .execute();
+}
+
+/** Cambia lo que dice cada renglón para la cocina. */
+export async function escribirNotas(
+  tx: Transaccion,
+  organizacionId: string,
+  notas: readonly { readonly id: string; readonly nota: string | null }[],
+): Promise<void> {
+  if (notas.length === 0) return;
+  await sql`
+    update orden_lineas l set notas = n.nota
+      from unnest(${notas.map((una) => una.id)}::uuid[], ${notas.map((una) => una.nota)}::text[]) as n(id, nota)
+     where l.id = n.id and l.organizacion_id = ${organizacionId}
+  `.execute(tx);
 }
 
 /** Lo vuelve cortesía, o deja de serlo. En cortesía no suma: la base no acepta otra cosa. */
@@ -327,12 +345,13 @@ export async function apartarPiezas(
       precio_unitario_centavos, costo_unitario_centavos, descuento_centavos, subtotal_centavos,
       total_centavos, tipo_venta, notas, orden_visual, created_at, updated_at, estado_preparacion,
       area_preparacion_snapshot, marcha_estado, tiempo_servicio, opciones, mesa_origen_numero,
-      medida_id, nombre_porcion, para_llevar, gasto)
+      portal_renglon_id, medida_id, nombre_porcion, para_llevar, gasto)
     select orden_id, organizacion_id, producto_id, producto_nombre, sku, codigo_barras,
            ${seVan.cantidad}::numeric, unidad, precio_unitario_centavos, costo_unitario_centavos,
            ${seVan.descuentoCentavos}, ${seVan.subtotalCentavos}, ${seVan.totalCentavos}, tipo_venta,
            notas, orden_visual, created_at, ${ahora}, estado_preparacion, area_preparacion_snapshot,
-           marcha_estado, tiempo_servicio, opciones, mesa_origen_numero, medida_id, nombre_porcion, para_llevar, gasto
+           marcha_estado, tiempo_servicio, opciones, mesa_origen_numero, portal_renglon_id, medida_id, nombre_porcion,
+           para_llevar, gasto
       from orden_lineas where id = ${renglonId} and organizacion_id = ${organizacionId}
     returning id
   `.execute(tx);

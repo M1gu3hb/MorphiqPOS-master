@@ -2,6 +2,44 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Motor del portal del comensal, apagado
+
+Es lo único del motor que se usa sin PIN. Nada en la nube; de fábrica, apagado. Migraciones 513 y 514; sólo agregan.
+
+**La mesa en el teléfono (P26)**
+- El viejo: un carrito por número de mesa y, aparte, «solicitudes» para que vaya el mesero.
+- Le falla: al cambiar de mesa el teléfono se queda en la de antes; dos botones dicen cosas distintas; lo pedido y la cuenta no cuadran.
+- Aquí: el teléfono es de la CUENTA. Lo pedido entra a la comanda del mesero, así que la cuenta del teléfono es la de la caja.
+
+**Lo que ve el mesero (P27)**
+- El viejo: una lista de avisos aparte; se confirma todo o nada.
+- Le falla: si dos lo abren, sale doble; lo que el cliente pide se va junto con lo que el mesero traía a medias.
+- Aquí: lo manda uno solo, por renglón. «Enviar» del mesero nunca se lleva lo que un teléfono pidió y él no ha visto.
+
+**Encenderlo y configurarlo (P08)**
+- El viejo: claves sueltas (`portal_qr_…`) que se guardan todas juntas.
+- Le falla: si dos personas lo abren, la segunda borra lo de la primera; y no queda quién lo cambió.
+- Aquí: se manda sólo lo que cambió, con la `version` que se leyó; si otro cambió lo mismo, se dice quién y cuándo. Los porcentajes de propina salen de «Ventas y cobro», no se
+  guardan dos veces.
+
+**Los códigos de las mesas (P28)**
+- El viejo: el código lleva el número de la mesa (`/portal?mesa=5`).
+- Le falla: al renombrar una mesa, lo impreso ya no sirve, y no se puede cambiar un solo código.
+- Aquí: cada mesa tiene una llave al azar de 14 letras. Renombrarla o moverla no rompe lo impreso, se puede cambiar una sola, y se deshace. Queda anotado qué se imprimió.
+
+**Cómo quedó pensado**
+- **Partes:** 8a, el teléfono. 8b, el mesero. 8c, encenderlo y configurarlo (P08) y los códigos (P28).
+- **Quién es:** dos llaves. La del código dice la mesa y no da permisos. La del lugar va en una cookie que la página no puede leer; en la base sólo queda su huella.
+- **Visita:** la gente de una cuenta. Sin cuenta todavía, espera en la mesa; al abrirla, cambiarla o unirla, la visita la sigue. Se cierra sola con la cuenta: no hay que
+  acordarse de cerrarla al cobrar.
+- **Qué se guarda y qué se calcula:** la parada de un pedido, lo que falta y si el mesero cambió algo se leen de la comanda cada vez. No hay dos versiones.
+- **Precio:** el de la carta en el momento de pedir. Mientras se junta se ve el de ahora y, si cambió, el que habían visto. Lo agotado se queda a la vista y no detiene lo demás.
+- **Mesa sin abrir:** se guarda aparte y no toca ninguna cuenta. A los 15 minutos ya no vale.
+- **Alergia:** se lee al mandar a cocina, no al pedir: si la escribe mientras el mesero confirma, llega.
+- **Candados:** cuentas → mesas → caja → visita. Juntar platillos sólo aparta la visita: un teléfono no detiene al mesero ni a la caja.
+
+**Antes de abrir sus rutas:** faltan los arreglos que pidió la revisión de seguridad. Mientras, sigue apagado y sin ruta pública.
+
 ## 25 de diciembre de 2026 · Ventas y Corte: deshacer una devolución de un turno ya cerrado
 
 - Si se devolvió la propina de una venta y después cerró el turno que la cobró, esa devolución ya no se deshace, tampoco con tarjeta. Ese corte ya dijo a quién se le debe: la propina volvía a deberse sin estar a nombre de nadie.

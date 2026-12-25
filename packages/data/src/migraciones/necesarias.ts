@@ -21,6 +21,8 @@ export const NECESARIAS = [
   { version: 510, tabla: 'sesiones_caja', columna: 'primer_conteo_centavos' },
   { version: 511, tabla: 'sesiones_caja', columna: 'del_equipo_centavos' },
   { version: 512, tabla: 'ordenes', columna: 'descuento_tope_bp' },
+  { version: 513, tabla: 'orden_lineas', columna: 'portal_renglon_id' },
+  { version: 514, tabla: 'mesas', columna: 'qr_anterior' },
   { version: 519, tabla: 'sesiones', columna: null },
   { version: 520, tabla: 'movimientos_stock', columna: 'operacion_id' },
   { version: 521, tabla: 'productos', columna: 'receta_rinde' },

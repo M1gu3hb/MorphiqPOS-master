@@ -3,6 +3,8 @@
 export const COOKIE_SESION = 'morphiqpos_sesion';
 /** Reconoce el aparato (una caja, una tableta) de una vez para otra. */
 export const COOKIE_APARATO = 'morphiqpos_aparato';
+/** El lugar de un comensal en su mesa. No es una sesión: con ella no se entra al punto de venta. */
+export const COOKIE_LUGAR = 'morphiqpos_lugar';
 
 export function leerCookie(cabecera: string | null, nombre: string): string | undefined {
   for (const parte of (cabecera ?? '').split(';')) {

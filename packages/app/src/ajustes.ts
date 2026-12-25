@@ -1,4 +1,4 @@
-import type { ReglasDeCaja } from '@morphiqpos/contracts';
+import type { AjustesDelPortal, AspectoDelPortal, ReglasDeCaja } from '@morphiqpos/contracts';
 import { repoCuentas, type Transaccion } from '@morphiqpos/data';
 import {
   CLAVE_HORA_CAMBIO_DE_DIA,
@@ -11,6 +11,7 @@ import { z } from 'zod';
 
 import { reglasEn } from './caja/reglas-guardadas.ts';
 import { TOPE_CENTAVOS } from './entradas.ts';
+import { loQueSePuede, portalGuardado } from './portal/ajustes-guardados.ts';
 import { ventaEn, type VentaGuardada } from './venta/ajustes-guardados.ts';
 
 /** Lo que el negocio configuró, ya entendido. Algo dañado no detiene la venta: vale lo de fábrica. */
@@ -23,6 +24,10 @@ export interface Ajustes {
   readonly impuestoSinAnotar: ReglaImpuesto;
   /** Con qué se paga, quién cobra, la propina y los descuentos. */
   readonly venta: VentaGuardada;
+  /** Qué se puede desde el teléfono de un comensal. */
+  readonly portal: AjustesDelPortal;
+  /** Cómo se ve ahí. */
+  readonly aspecto: AspectoDelPortal;
   /** Las letras de adelante de un folio, o nulo. */
   readonly prefijo: string | null;
   /** Lo que decidió sobre el dinero de sus cajas. */
@@ -72,13 +77,17 @@ export async function leerAjustes(
     tasaPuntosBase: datos.impuesto.puntosBase,
     incluidoEnPrecio: datos.impuesto.incluidoEnPrecio,
   };
+  const venta = ventaEn(valores);
+  const { puede, aspecto } = portalGuardado(valores);
   return {
     zona,
     horaCambio,
     hoy,
     prefijo: prefijoDeFolio(datos?.folios?.prefijo ?? ''),
     reglas: reglasEn(valores),
-    venta: ventaEn(valores),
+    venta,
+    portal: loQueSePuede(puede, venta.propina),
+    aspecto,
     fondoFijo: fondoFijo === null ? null : BigInt(fondoFijo),
     impuesto: guardado ?? SIN_IVA,
     impuestoSinAnotar: guardado ?? DEL_VIEJO,

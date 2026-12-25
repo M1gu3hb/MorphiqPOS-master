@@ -78,6 +78,23 @@ import { verCarta } from './orden/ver-carta.ts';
 import { entregarParaLlevar } from './para-llevar/entregar.ts';
 import { abrirParaLlevar, cambiarParaLlevar, descartarParaLlevar } from './para-llevar/tomar.ts';
 import { verParaLlevar } from './para-llevar/ver.ts';
+import { atenderMesa } from './portal/atender.ts';
+import {
+  anotarImpresos,
+  cambiarCodigo,
+  fijarDisenoDeCodigos,
+  noSalieron,
+  regresarCodigo,
+  verCodigos,
+} from './portal/codigos.ts';
+import { fijarPortal, verPortal } from './portal/configurar.ts';
+import { mandarLoQuePidieron } from './portal/mandar.ts';
+import {
+  rutaCartaDelComensal,
+  rutaGestoDelComensal,
+  rutaMesaDelComensal,
+  rutaSentarse,
+} from './portal/rutas.ts';
 import { ponerEnlace, verEnlace } from './publico/enlace.ts';
 import { ponerCosto } from './recetas/costo.ts';
 import { guardarPreparacion, guardarReceta } from './recetas/guardar.ts';
@@ -169,6 +186,24 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   cocina: rutaDeComando(verCocina),
   'mover-platillos': rutaDeComando(moverPlatillos),
   'regresar-platillos': rutaDeComando(regresarPlatillos),
+
+  'mandar-lo-que-pidieron': rutaDeComando(mandarLoQuePidieron),
+  'atender-mesa': rutaDeComando(atenderMesa),
+
+  'portal-del-negocio': rutaDeComando(verPortal),
+  'fijar-portal': rutaDeComando(fijarPortal),
+  codigos: rutaDeComando(verCodigos),
+  'fijar-diseno-de-codigos': rutaDeComando(fijarDisenoDeCodigos),
+  'cambiar-codigo': rutaDeComando(cambiarCodigo),
+  'regresar-codigo': rutaDeComando(regresarCodigo),
+  'codigos-impresos': rutaDeComando(anotarImpresos),
+  'codigos-no-salieron': rutaDeComando(noSalieron),
+
+  // Sin PIN: son del teléfono de un cliente.
+  sentarse: rutaSentarse,
+  'mesa-del-comensal': rutaMesaDelComensal,
+  'carta-del-comensal': rutaCartaDelComensal,
+  'gesto-del-comensal': rutaGestoDelComensal,
 
   inventario: rutaDeComando(verInventario),
   'movimientos-de-insumo': rutaDeComando(verMovimientos),

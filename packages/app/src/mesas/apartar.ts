@@ -66,7 +66,7 @@ export interface CuentaConSusMesas {
 }
 
 /** Aparta una cuenta y las mesas donde está. */
-export async function apartarCuenta(ctx: Contexto, cuentaId: string): Promise<CuentaConSusMesas> {
+export async function apartarCuenta(ctx: EnServicio, cuentaId: string): Promise<CuentaConSusMesas> {
   const { tx, ahora } = ctx;
   const { organizacionId } = ctx.ambito;
   const [cuenta] = await repoCuentas.apartarCuentas(tx, organizacionId, [cuentaId]);
@@ -83,9 +83,9 @@ export function comoDeSala(mesa: repoSala.MesaApartada): MesaDeSala {
   return { ...mesa, fuera: mesa.fuera?.motivo ?? null };
 }
 
-export function quien(ctx: Contexto): repoSala.QuienYCuando {
+export function quien<C extends EnServicio>(ctx: C) {
   const { organizacionId, empleoId } = ctx.ambito;
-  return { organizacionId, empleadoId: empleoId, ahora: ctx.ahora };
+  return { organizacionId, empleadoId: empleoId as C['ambito']['empleoId'], ahora: ctx.ahora };
 }
 
 /** La mesa que manda en un grupo: la que tiene la cuenta. Sola, ella misma. */

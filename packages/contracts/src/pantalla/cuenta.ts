@@ -1,4 +1,6 @@
 import type { DatosParaLlevar } from './para-llevar.ts';
+import type { ComensalEnPiso, RenglonDelPortal } from './portal-en-piso.ts';
+import type { PropinaDelPortal } from './portal.ts';
 
 /** La cuenta de una mesa, como la ve quien la atiende y quien la cobra. Los importes, en centavos. */
 
@@ -52,6 +54,8 @@ export interface RenglonEnPantalla extends Partial<ComoVaElRenglon> {
   readonly estado: EstadoDelPlatillo;
   readonly cancelado: { readonly motivo: string } | null;
   readonly cortesia: { readonly motivo: string; readonly autorizo: string } | null;
+  /** Nulo, o sin decir, si lo tomó el mesero. */
+  readonly portal?: RenglonDelPortal | null;
 }
 
 export interface CuentaEnPantalla {
@@ -106,6 +110,10 @@ export interface CuentaEnPantalla {
   /** Listo para pintar. Vacío hasta que se cobra. */
   readonly folio: string;
   readonly pagos: readonly PagoEnPantalla[];
+  /** Quiénes están en esa cuenta desde su teléfono. */
+  readonly comensales?: readonly ComensalEnPiso[];
+  /** La que eligieron en su teléfono al pedir la cuenta. Nula si no eligieron o si ya no la están pidiendo. */
+  readonly propinaElegida?: PropinaDelPortal | null;
 }
 
 export type FormaDePago = 'efectivo' | 'tarjeta' | 'transferencia';

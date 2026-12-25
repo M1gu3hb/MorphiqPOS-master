@@ -292,6 +292,24 @@ export interface CobrosRenta {
   created_at: Generated<Date>;
 }
 
+export interface CodigosImpresos {
+  tanda_id: string;
+  organizacion_id: string;
+  mesa_id: string;
+  llave: string;
+  nombre: string;
+}
+
+export interface CodigosTandas {
+  id: Generated<string>;
+  organizacion_id: string;
+  sucursal_id: string;
+  empleado_id: string | null;
+  diseno: unknown;
+  anulada_en: Date | null;
+  created_at: Generated<Date>;
+}
+
 export interface ComandaItems {
   id: Generated<string>;
   organizacion_id: string;
@@ -1267,7 +1285,7 @@ export interface Mesas {
   notas_alergias: string | null;
   celebracion_especial: Generated<boolean>;
   tipo_celebracion: string | null;
-  qr_token: string | null;
+  qr_token: Generated<string | null>;
   qr_activa: Generated<boolean>;
   empleado_asignado_id: string | null;
   empleado_atiende_id: string | null;
@@ -1277,6 +1295,8 @@ export interface Mesas {
   ocupada_desde: Date | null;
   unida_a_mesa_id: string | null;
   acomodo: unknown;
+  qr_anterior: string | null;
+  qr_cambiada_en: Date | null;
 }
 
 export interface MesasFueraDeServicio {
@@ -1548,6 +1568,7 @@ export interface OrdenLineas {
   cortesia_motivo: string | null;
   cortesia_autoriza_id: string | null;
   cortesia_en: Date | null;
+  portal_renglon_id: string | null;
   medida_id: string | null;
   para_llevar: Generated<boolean>;
   gasto: unknown;
@@ -1842,6 +1863,70 @@ export interface PlantillasGasto {
   veces_usada: Generated<number>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+}
+
+export interface PortalIntentos {
+  lugar_id: string;
+  intento: string;
+  created_at: Generated<Date>;
+}
+
+export interface PortalLugares {
+  id: Generated<string>;
+  organizacion_id: string;
+  visita_id: string;
+  llave_huella: string;
+  numero: number;
+  silla: Generated<number>;
+  nombre: string | null;
+  alergia: string | null;
+  calificacion: number | null;
+  comentario: string | null;
+  calificada_en: Date | null;
+  toco_en: Generated<Date>;
+  created_at: Generated<Date>;
+}
+
+export interface PortalRenglones {
+  id: Generated<string>;
+  organizacion_id: string;
+  visita_id: string;
+  lugar_id: string;
+  ronda_id: string | null;
+  producto_id: string;
+  cantidad: number;
+  opciones: Generated<unknown>;
+  nota: string | null;
+  precio_centavos: bigint;
+  created_at: Generated<Date>;
+}
+
+export interface PortalRondas {
+  id: Generated<string>;
+  organizacion_id: string;
+  visita_id: string;
+  lugar_id: string | null;
+  pidio_en: Generated<Date>;
+  en_cuenta_en: Date | null;
+}
+
+export interface PortalVisitas {
+  id: Generated<string>;
+  organizacion_id: string;
+  sucursal_id: string;
+  mesa_id: string;
+  orden_id: string | null;
+  llama_en: Date | null;
+  cuenta_en: Date | null;
+  propina_modo: string | null;
+  propina_valor: number | null;
+  atendida_en: Date | null;
+  empleado_atendio_id: string | null;
+  dice_que: string | null;
+  dice_platillos: unknown;
+  dice_en: Date | null;
+  cerrada_en: Date | null;
+  created_at: Generated<Date>;
 }
 
 export interface PreciosCambiados {
@@ -2604,6 +2689,8 @@ export interface Esquema {
   citas: Citas;
   clientes: Clientes;
   cobros_renta: CobrosRenta;
+  codigos_impresos: CodigosImpresos;
+  codigos_tandas: CodigosTandas;
   comanda_items: ComandaItems;
   comandas: Comandas;
   comandos_ejecutados: ComandosEjecutados;
@@ -2702,6 +2789,11 @@ export interface Esquema {
   pisos: Pisos;
   plantillas_compra: PlantillasCompra;
   plantillas_gasto: PlantillasGasto;
+  portal_intentos: PortalIntentos;
+  portal_lugares: PortalLugares;
+  portal_renglones: PortalRenglones;
+  portal_rondas: PortalRondas;
+  portal_visitas: PortalVisitas;
   precios_cambiados: PreciosCambiados;
   preparacion_renglones: PreparacionRenglones;
   preparaciones: Preparaciones;

@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { ponerAlDia } from '../cocina/al-dia.ts';
 import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
+import { seguirLaCuenta } from '../portal/seguir.ts';
 import { recalcularCuenta } from '../venta/recalcular.ts';
 import {
   apartarMesas,
@@ -129,6 +130,12 @@ export const unirMesas = definirComando({
 
     const descuentoQuitado =
       queda === undefined ? null : await juntarCuentas(ctx, apartado, { principal, unionId, queda, nuevas });
+    await seguirLaCuenta(ctx, apartado.ajustes, {
+      cuentas: apartado.cuentas.map((cuenta) => cuenta.id),
+      mesas: apartado.mesas.map((mesa) => mesa.id),
+      hacia: { cuentaId: queda?.id ?? null, mesaId: principal.id, sucursalId: principal.sucursalId },
+      dice: 'juntas',
+    });
     ctx.auditar({
       entidadId: principal.id,
       payload: {

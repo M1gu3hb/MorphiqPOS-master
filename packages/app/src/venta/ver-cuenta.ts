@@ -95,9 +95,9 @@ export async function cuentaEnPantalla(
   cuentaId: string,
   ajustes: Ajustes,
 ): Promise<CuentaEnPantalla> {
-  const { tx, ambito } = ctx;
+  const { tx, ambito, ahora } = ctx;
   const { impuestoSinAnotar, prefijo, zona } = ajustes;
-  const leida = await repoCuentaEnPantalla.leerCuenta(tx, ambito.organizacionId, cuentaId, zona);
+  const leida = await repoCuentaEnPantalla.leerCuenta(tx, ambito.organizacionId, cuentaId, zona, ahora);
   if (leida === null) throw cuentaNoEncontrada();
   const { serie, folio, ...cuenta } = leida;
   const iva = ivaDe(leida, impuestoSinAnotar);

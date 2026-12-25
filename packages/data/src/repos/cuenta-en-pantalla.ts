@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
 import { prometidaDe } from './para-llevar.ts';
+import { COMO_COMENSAL } from './portal-en-piso.ts';
 import { medidaDe, pesoDe } from './renglones.ts';
 
 type LoQueDiceUnaRegla =
@@ -38,6 +39,7 @@ export async function leerCuenta(
   organizacionId: string,
   cuentaId: string,
   zona: string,
+  ahora: Date,
 ): Promise<CuentaLeida | null> {
   const { rows } = await sql<{ cuenta: CuentaLeida }>`
     with renglones as (
@@ -54,6 +56,13 @@ export async function leerCuenta(
     )
     select json_build_object(
       'id', o.id, 'estado', o.estado, 'serie', o.serie, 'folio', o.folio,
+      'comensales', (select coalesce(json_agg(${COMO_COMENSAL} order by g.numero), '[]')
+                       from portal_visitas v join portal_lugares g on g.visita_id = v.id
+                      where v.orden_id = o.id),
+      'propinaElegida', (select json_build_object('modo', v.propina_modo, 'valor', v.propina_valor)
+                           from portal_visitas v
+                          where v.orden_id = o.id and v.propina_modo is not null
+                            and o.estado in ('cuenta_solicitada', 'parcialmente_pagada', 'pagada')),
       'mesaId', o.mesa_id, 'personas', o.personas, 'nombre', o.cliente_nombre,
       'atiende', pa.nombre,
       'abiertaEn', to_char(o.created_at at time zone 'UTC', ${UTC}),
@@ -113,7 +122,11 @@ export async function leerCuenta(
                             else json_build_object('motivo', r.motivo_anulacion) end,
           'cortesia', case when r.cortesia_motivo is null then null
                            else json_build_object('motivo', r.cortesia_motivo,
-                                                  'autorizo', r.autorizo) end
+                                                  'autorizo', r.autorizo) end,
+          'portal', (select json_build_object('renglonId', t.id, 'ronda', t.ronda_id, 'de', t.lugar_id,
+                                              'agotado', coalesce(x.agotado_hasta > ${ahora}, false))
+                       from portal_renglones t join productos x on x.id = t.producto_id
+                      where t.id = r.portal_renglon_id)
         ) order by r.orden_visual, r.created_at, r.anulada_en nulls first, r.id), '[]') from renglones r)
     ) as cuenta
       from ordenes o

@@ -12,6 +12,7 @@ import { exigirPermiso } from '../identidad/gerencia.ts';
 import { regresarLoCancelado } from '../inventario/vender.ts';
 import { apartarCuenta, quien, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
+import { decirQueCambio } from '../portal/avisar.ts';
 import { comoQuedo, recalcularCuenta } from '../venta/recalcular.ts';
 import { cambioEnLaCuenta } from '../venta/ver-cuenta.ts';
 import { lineaNoEncontrada } from './guardar.ts';
@@ -74,6 +75,7 @@ export const cancelarRenglon = definirComando({
     }
     await ponerAlDia(ctx, cuentaId, mesas);
     const recalculada = await recalcularCuenta(ctx, cuenta, ajustes);
+    await decirQueCambio(ctx, cuentaId, [renglon]);
     const cancelado = {
       renglon_id: canceladoId,
       producto: renglon.nombre,

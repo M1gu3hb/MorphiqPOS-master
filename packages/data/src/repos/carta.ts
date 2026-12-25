@@ -78,7 +78,7 @@ const SE_PUEDE_PEDIR = sql.raw(`p.activo and p.visible_en_pos and p.destino = 'v
   and p.tipo_venta in ('precio_fijo', 'variable_medida') and coalesce(p.unidad_variable, 'kg') <> 'm'`);
 
 /** Con las que se agotaron hoy no se puede contar: ni se piden ni completan un grupo. */
-const gruposDe = (ahora: Date) => sql`
+export const gruposDe = (ahora: Date) => sql`
   (select coalesce(json_agg(json_build_object(
             'id', g.id, 'nombre', g.nombre, 'tipo', g.tipo, 'obligatorio', g.obligatorio,
             'minimo', g.minimo_elecciones, 'maximo', g.maximo_elecciones,

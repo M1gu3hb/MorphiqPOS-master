@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
 import { apartarMesas, comoDeSala, grupoDe, principalDe, quien, type Contexto } from './apartar.ts';
+import { cerrarLosQueEsperan } from '../portal/seguir.ts';
 import { DEL_PISO } from './roles.ts';
 
 /** Deja vacías las mesas de una cuenta: sin cuenta, sin gente y sin unir. */
@@ -62,6 +63,7 @@ async function soltar(
       }
     }
     await vaciarMesas(ctx, grupo, hacia);
+    await cerrarLosQueEsperan(ctx, grupo.map((mesa) => mesa.id));
     return auditar(grupo, null);
   }
 

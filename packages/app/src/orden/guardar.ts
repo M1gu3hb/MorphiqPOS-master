@@ -9,6 +9,7 @@ import { id, notaEntrada, piezasEntrada } from '../entradas.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
 import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
+import { decirQueCambio } from '../portal/avisar.ts';
 import { comoQuedo, recalcularCuenta } from '../venta/recalcular.ts';
 import { cambioEnLaCuenta } from '../venta/ver-cuenta.ts';
 import { exigirUnaPesada } from './cotizar.ts';
@@ -162,6 +163,10 @@ export const guardarRenglones = definirComando({
     }
 
     const recalculada = await recalcularCuenta(ctx, cuenta, ajustes);
+    await decirQueCambio(ctx, cuentaId, [
+      ...renglones.filter((renglon) => porQuitar.includes(renglon.id)),
+      ...porCambiar.flatMap(({ pedido, renglon }) => (seNota(pedido, renglon) ? [renglon] : [])),
+    ]);
     ctx.auditar({
       entidadId: cuentaId,
       payload: comoQuedo(recalculada),
@@ -183,3 +188,10 @@ const comoEstaba = (renglon: repoRenglones.Renglon): LoQueVale => ({
   precioCentavos: renglon.precioCentavos,
   costoCentavos: renglon.costoCentavos,
 });
+
+/** ¿Quien lo pidió vería otra cosa? Que vaya después es asunto de la cocina. */
+const seNota = (pedido: Cambio, renglon: repoRenglones.Renglon): boolean =>
+  seCotiza(pedido) ||
+  (pedido.cantidad !== undefined && pedido.cantidad !== Number(renglon.cantidad)) ||
+  (pedido.nota !== undefined && pedido.nota !== renglon.nota) ||
+  (pedido.paraLlevar !== undefined && pedido.paraLlevar !== renglon.paraLlevar);

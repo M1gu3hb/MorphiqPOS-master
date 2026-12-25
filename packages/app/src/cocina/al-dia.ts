@@ -1,7 +1,7 @@
 import { repoCocina, repoSala } from '@morphiqpos/data';
 import { estadoDeLaComanda, mesaSegunLaCocina } from '@morphiqpos/domain/cocina';
 
-import { quien, type Contexto } from '../mesas/apartar.ts';
+import { quien, type EnServicio } from '../mesas/apartar.ts';
 
 /**
  * Pone la cocina al día después de mover un platillo: su comanda, su renglón y las mesas de la cuenta se
@@ -10,7 +10,7 @@ import { quien, type Contexto } from '../mesas/apartar.ts';
  * `desde`: el estado de las mesas del que se parte, si no es el que tienen.
  */
 export async function ponerAlDia(
-  ctx: Contexto,
+  ctx: EnServicio,
   cuentaId: string,
   mesas: readonly repoSala.MesaApartada[],
   desde?: string,

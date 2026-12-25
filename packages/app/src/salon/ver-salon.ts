@@ -1,5 +1,6 @@
 import type { Salon } from '@morphiqpos/contracts';
-import { repoSalon, type Transaccion } from '@morphiqpos/data';
+import { repoPortalEnPiso, repoSalon, type Transaccion } from '@morphiqpos/data';
+import { valeDesde } from '@morphiqpos/domain/portal';
 import { z } from 'zod';
 
 import { leerAjustes } from '../ajustes.ts';
@@ -18,7 +19,16 @@ export const verSalon = definirComando({
   entrada: z.object({}),
   ejecutar: async ({ tx, ambito, ahora }: ContextoComando<Transaccion>): Promise<Salon> => {
     const sucursalId = sucursalDe(ambito);
-    const { hoy } = await leerAjustes(tx, ambito.organizacionId, ahora);
-    return comoSalon(await repoSalon.leerSalon(tx, ambito.organizacionId, sucursalId, hoy));
+    const { organizacionId } = ambito;
+    const { hoy, portal } = await leerAjustes(tx, organizacionId, ahora);
+    const salon = comoSalon(await repoSalon.leerSalon(tx, organizacionId, sucursalId, hoy));
+    if (!portal.encendido) return salon;
+    const llaman = await repoPortalEnPiso.leerLlamadas(
+      tx,
+      { organizacionId, sucursalId },
+      valeDesde(ahora),
+      ahora,
+    );
+    return { ...salon, mesas: salon.mesas.map((mesa) => ({ ...mesa, llamada: llaman.get(mesa.id) ?? null })) };
   },
 });

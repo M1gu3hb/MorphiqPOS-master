@@ -50,6 +50,8 @@ it('con todas aplicadas no falta ninguna; sin alguna, dice cuáles', async () =>
       ['sesiones_caja', 'primer_conteo_centavos'],
       ['sesiones_caja', 'del_equipo_centavos'],
       ['ordenes', 'descuento_tope_bp'],
+      ['orden_lineas', 'portal_renglon_id'],
+      ['mesas', 'qr_anterior'],
       ['movimientos_stock', 'operacion_id'],
       ['productos', 'receta_rinde'],
       ['pagos_de_papeles', 'movimiento_caja_id'],
@@ -59,7 +61,7 @@ it('con todas aplicadas no falta ninguna; sin alguna, dice cuáles', async () =>
       ['orden_lineas', 'gasto'],
       ['orden_lineas', 'medida_id'],
     ]),
-  ).toEqual([505, 506, 507, 508, 509, 510, 511, 512, 520, 521, 522, 523, 530, 531, 535, 552]);
+  ).toEqual([505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 520, 521, 522, 523, 530, 531, 535, 552]);
 });
 
 it('el rol de la app también se entera, aunque no pueda leer el registro de migraciones', async ({ skip }) => {

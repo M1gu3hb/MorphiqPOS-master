@@ -121,24 +121,24 @@ describe('mandar a cocina', () => {
   });
 
   it('con medidas, gasta la parte de la receta de la que se pidió, aunque ya no esté en la carta; sin decirla, de la primera', async () => {
-    const completa = crypto.randomUUID();
+    const grande = crypto.randomUUID();
     const comun = { producto_id: s.platillo('Tacos'), organizacion_id: s.negocio.organizacionId, precio_centavos: 9_000n };
     await obtenerDb()
       .insertInto('producto_medidas')
       .values([
         { ...comun, nombre: 'Doble', receta_pb: 20_000, orden: 0, activa: false },
         { ...comun, nombre: 'Media', receta_pb: 5_000, orden: 1 },
-        { ...comun, id: completa, nombre: 'Completa', receta_pb: 10_000, orden: 2 },
+        { ...comun, id: grande, nombre: 'Grande', receta_pb: 15_000, orden: 2 },
       ])
       .execute();
     await mandar('Tacos', 2);
     expect(await hay()).toBe('950');
-    const lineaId = await pedir('Tacos', 2, { medidaId: completa });
-    await obtenerDb().updateTable('producto_medidas').set({ activa: false }).where('id', '=', completa).execute();
+    const lineaId = await pedir('Tacos', 2, { medidaId: grande });
+    await obtenerDb().updateTable('producto_medidas').set({ activa: false }).where('id', '=', grande).execute();
     await enviar();
-    expect(await hay()).toBe('850');
+    expect(await hay()).toBe('800');
     await cancelar(lineaId, 1);
-    expect(await hay()).toBe('900');
+    expect(await hay()).toBe('875');
   });
 
   it('por peso, la receta es de un kilo: gasta la parte que pesó, y al cancelarlo vuelve', async () => {

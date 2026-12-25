@@ -6,7 +6,7 @@ import { cajaPendienteDeCorte } from '@morphiqpos/domain/tiempo';
 
 import type { Ajustes } from '../ajustes.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
-import type { Contexto } from '../mesas/apartar.ts';
+import type { Contexto, EnServicio } from '../mesas/apartar.ts';
 
 /** La caja como la entienden sus reglas. */
 export function comoCajaDelTurno(caja: repoCajas.CajaGuardada): CajaDelTurno {
@@ -104,7 +104,7 @@ export async function apartarCaja(
  * espera a que la orden termine y ve la mesa.
  */
 export async function apartarParaPedir(
-  { tx, ambito, ahora }: Contexto,
+  { tx, ambito, ahora }: EnServicio,
   ajustes: Ajustes,
   sucursalId: string,
 ): Promise<void> {

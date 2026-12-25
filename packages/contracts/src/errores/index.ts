@@ -205,6 +205,9 @@ export const CODIGOS_ERROR = {
   CARRITO_CUENTA_PEDIDA: 'CARRITO_CUENTA_PEDIDA',
   /** DP-13.3 · La cuenta pedida ya tiene pagos: no se reabre para mandarle más platillos. */
   CARRITO_CUENTA_CON_PAGOS: 'CARRITO_CUENTA_CON_PAGOS',
+  PEDIDO_YA_SALIO: 'PEDIDO_YA_SALIO',
+  /** El portal no se enciende sin nada que enseñar. */
+  PORTAL_SIN_CARTA: 'PORTAL_SIN_CARTA',
   /**
    * El aviso no existe, o es de otra organización, que se ve igual.
    *

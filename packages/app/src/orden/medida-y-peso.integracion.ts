@@ -128,6 +128,23 @@ describe('por peso', () => {
     ]);
   });
 
+  it('el precio que el motor viejo guardó por gramo se cobra por lo que pesó', async () => {
+    await obtenerDb()
+      .updateTable('productos')
+      .set({
+        unidad_variable: 'g',
+        precio_por_unidad_variable_centavos: 42n,
+        cantidad_minima_variable: '250',
+        cantidad_maxima_variable: '2000',
+        presets_variable: JSON.stringify([250, 500]),
+      })
+      .where('id', '=', s.platillo('Arrachera'))
+      .execute();
+    expect(await guardar({ agregar: [carne(350)] })).toMatchObject([
+      { precioCentavos: 14_700, importeCentavos: 14_700, cantidad: 1, peso: { cuanto: 350, unidad: 'g' } },
+    ]);
+  });
+
   it('sin peso, con menos del mínimo o dos en un renglón, no', async () => {
     expect(await intenta({ agregar: [carne()] })).toMatchObject(noVale);
     expect(await intenta({ agregar: [carne(249)] })).toMatchObject(noVale);

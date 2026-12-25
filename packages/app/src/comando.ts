@@ -2,7 +2,7 @@ import { esErrorDominio, type Ambito, type ErrorComando, type Resultado } from '
 import type { ZodType } from 'zod';
 
 import { auditar } from './auditoria.ts';
-import { esCruce, repitiendoSiSeCruza } from './cruces.ts';
+import { esCruce, repitiendoSiSeCruza, SE_CRUZO } from './cruces.ts';
 import type { Autoriza, ContextoComando, DefinicionComando, YaPaso } from './definicion.ts';
 import { fallo, validar } from './errores.ts';
 import { Cruce, PasoInexistente, Rechazo, Reintento, SinRastro, type Rastro } from './fallos.ts';
@@ -41,8 +41,6 @@ export interface PeticionComando {
 
 const CLAVE_MINIMA = 8;
 const CLAVE_MAXIMA = 200;
-
-const SE_CRUZO = 'Alguien más estaba cambiando lo mismo. Vuelve a intentarlo.';
 
 export function crearComando<TX>(deps: Dependencias<TX>) {
   const ahora = deps.ahora ?? (() => new Date());

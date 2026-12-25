@@ -107,6 +107,11 @@ export interface CambioDeMesa {
   readonly unidaA?: string | null;
 }
 
+/** Como `QuienYCuando`, y además lo que la mesa hizo desde su teléfono: ahí no hay empleado. */
+export interface AlguienYCuando extends Omit<QuienYCuando, 'empleadoId'> {
+  readonly empleadoId: string | null;
+}
+
 export interface QuienYCuando {
   readonly organizacionId: string;
   readonly empleadoId: string;
@@ -118,7 +123,7 @@ export async function escribirMesa(
   tx: Transaccion,
   mesa: MesaApartada,
   cambio: CambioDeMesa,
-  { organizacionId, empleadoId, ahora }: QuienYCuando,
+  { organizacionId, empleadoId, ahora }: AlguienYCuando,
 ): Promise<void> {
   const queda = { ...mesa, ...cambio };
   await tx

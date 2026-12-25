@@ -18,6 +18,7 @@ import {
   quien,
   type Contexto,
 } from './apartar.ts';
+import { seguirLaCuenta } from '../portal/seguir.ts';
 import { DEL_PISO } from './roles.ts';
 
 /** Pasa a la gente y su cuenta a una mesa libre. La que dejan queda por limpiar. */
@@ -85,6 +86,12 @@ export const cambiarDeMesa = definirComando({
       },
       quien(ctx),
     );
+    await seguirLaCuenta(ctx, ajustes, {
+      cuentas: [cuentaId],
+      mesas: [destino.id],
+      hacia: { cuentaId, mesaId: destino.id, sucursalId: destino.sucursalId },
+      dice: 'mudada',
+    });
     ctx.auditar({
       entidadId: destino.id,
       payload: { cuentaId, de: origen.numero, a: destino.numero },
