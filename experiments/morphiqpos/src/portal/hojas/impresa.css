@@ -70,7 +70,7 @@
   flex: 1;
   margin: 8px 12px 0;
   overflow: auto hidden;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
 }

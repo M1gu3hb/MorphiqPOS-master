@@ -25,6 +25,7 @@ function velos(hecho: number, total: number, visto: number): [number, number] {
 function mide(el: HTMLElement) {
   if (el.classList.contains('a-desliza')) {
     const [a, b] = velos(el.scrollTop, el.scrollHeight, el.clientHeight)
+    el.toggleAttribute('data-llena', el.scrollHeight > el.clientHeight + 1)
     el.style.setProperty('--a-desliza-arriba', `${(a * VELO).toFixed(1)}px`)
     el.style.setProperty('--a-desliza-abajo', `${(b * VELO).toFixed(1)}px`)
   }

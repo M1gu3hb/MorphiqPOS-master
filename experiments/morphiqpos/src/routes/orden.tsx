@@ -637,7 +637,7 @@ function Comanda({ mesa, cifras, enMenu, espera, alEnviar }: { mesa: Mesa; cifra
   )
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
+      <div data-asa={enMenu ? '' : undefined} className="flex items-center justify-between gap-3">
         {enMenu ? (
           <DesplegableTitulo data-comanda-titulo="" tabIndex={-1} className="a-comanda-titulo rounded-control outline-offset-4">
             {titulo}
@@ -868,7 +868,7 @@ function ComandaPildora({ mesa, cifras, llega, alEnviar, vuelve, alAbrir }: { me
           <span className={cx('font-normal tabular-nums opacity-80', cocina && 'max-sm:hidden')}>· {enDinero(porEnviar > 0 ? Math.max(0, cifras.totalNuevas - esperanDe(nuevas)) : cifras.total)}</span>
           <span className="sr-only">{porEnviar > 0 ? `, ${piezas(porEnviar)} por enviar` : cocina ? `, ${mesaEnFrase(mesa.n)}` : ''}</span>
         </DesplegableBoton>
-        <DesplegableCaja sobre="edge" side="top" className="a-comanda-menu a-velo-denso" style={vars({ '--a-ancho': '26rem' })}>
+        <DesplegableCaja sobre="edge" side="top" asa="Cerrar la comanda" className="a-comanda-menu a-velo-denso" style={vars({ '--a-ancho': '26rem' })}>
           <Comanda mesa={mesa} cifras={cifras} enMenu alEnviar={enviar} />
         </DesplegableCaja>
       </Desplegable>

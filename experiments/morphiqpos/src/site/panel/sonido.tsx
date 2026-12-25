@@ -2,10 +2,11 @@ import { ArrowDown01Icon, PlayIcon, StopIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState } from 'react'
 
 import { GRUPOS_MOMENTO, MOMENTO_IDS, MOMENTOS, type MomentoId } from '~/momentos'
+import { ponerSonido } from '~/site/avisos-del-negocio'
 import { capacidades } from '~/site/capacidades'
 import { BIBLIOTECA, type Receta } from '~/sonido/biblioteca'
 import { oir, oirMomento } from '~/sonido/gestor'
-import { cambiable, conTeclado, FAMILIA_IDS, FAMILIAS, sonidoDe, sonidosDe, TECLADOS, type Familia, type Teclado } from '~/sonido/mapa'
+import { conTeclado, FAMILIA_IDS, FAMILIAS, sonidoDe, sonidosDe, TECLADOS, type Familia, type Teclado } from '~/sonido/mapa'
 import { probarVibracion } from '~/sonido/tacto'
 import { cx, Ico } from '~/ui/base'
 import { Boton, Segmentado } from '~/ui/controles'
@@ -13,8 +14,9 @@ import { Boton, Segmentado } from '~/ui/controles'
 import { setPersonal, usePrefs, type PerfilSonido, type Vibracion } from '../prefs'
 import { Campo, CampoDeslizador, Seccion } from './piezas'
 
-// La sección «Sonido» del panel: la familia (Seda, Cine o Sound Lab), cómo suena este aparato y, momento por
-// momento, qué suena, con su botón para oírlo y las opciones que le quedan dentro de su familia.
+// La sección «Sonido» del panel: la familia (Seda, Cine, Sound Lab o Lanzamiento), cómo suena este aparato y, momento por
+// momento, qué suena, con su botón para oírlo y las opciones que le quedan dentro de su familia. Toda la
+// biblioteca, para cualquier momento, está en Avisos y sonido.
 
 const FAMILIAS_PANEL = FAMILIA_IDS.map((f) => ({ value: f, label: FAMILIAS[f].nombre }))
 
@@ -74,13 +76,12 @@ export function Sonido() {
   useEffect(() => () => reloj.current.forEach(clearTimeout), [])
 
   const elegir = (id: MomentoId, r: Receta) => {
-    const { [id]: _, ...resto } = p.sonidos[p.familia] ?? {}
-    setPersonal('sonidos', { ...p.sonidos, [p.familia]: r === sonidosDe(p.familia)[id].receta ? resto : { ...resto, [id]: r } })
+    ponerSonido(id, r === sonidosDe(p.familia)[id].receta ? null : r)
     oirMomento(id, r)
   }
 
   return (
-    <Seccion id="sonido" titulo="Sonido" nota="Cada momento del turno suena con un sonido de biblioteca; ninguno se hizo aquí. Nada suena antes del primer toque y nunca dos a la vez.">
+    <Seccion id="sonido" titulo="Sonido" nota="Cada momento del turno suena con un sonido de la biblioteca. Nada suena antes del primer toque y nunca dos a la vez.">
       <Campo nombre="Familia" nota={FAMILIAS[p.familia].nota}>
         <Segmentado
           etiqueta="Familia de sonidos"
@@ -137,7 +138,7 @@ export function Sonido() {
             <p className="a-sonidos-grupo-nombre">{g.nombre}</p>
             <ul className="a-sonidos">
               {MOMENTO_IDS.filter((id) => MOMENTOS[id].grupo === g.id).map((id) => (
-                <Fila key={id} id={id} familia={p.familia} receta={sonidoDe(id, p.familia, p.teclado, p.sonidos).receta} abierta={abierto === id} alAbrir={() => setAbierto(abierto === id ? null : id)} alElegir={(r) => elegir(id, r)} />
+                <Fila key={id} id={id} familia={p.familia} receta={sonidoDe(id, p.familia, p.teclado, p.aMano).receta} abierta={abierto === id} alAbrir={() => setAbierto(abierto === id ? null : id)} alElegir={(r) => elegir(id, r)} />
               ))}
             </ul>
           </div>
@@ -172,7 +173,9 @@ function Vibracion_() {
 function Fila({ id, familia, receta, abierta, alAbrir, alElegir }: { id: MomentoId; familia: Familia; receta: Receta; abierta: boolean; alAbrir: () => void; alElegir: (r: Receta) => void }) {
   const { titulo } = MOMENTOS[id]
   const s = sonidosDe(familia)[id]
-  const puede = cambiable(id, familia)
+  // La tecla de Sound Lab se elige arriba, en el teclado de cifras.
+  const puede = !s.delTeclado
+  const otros = s.otros.includes(receta) ? s.otros : [...s.otros, receta]
   const nombre = (
     <>
       <span className="min-w-0 truncate">{titulo}</span>
@@ -200,7 +203,7 @@ function Fila({ id, familia, receta, abierta, alAbrir, alElegir }: { id: Momento
         <div id={`sonido-${id}`} className="a-sonido-opciones" inert={!abierta}>
           <div className="a-sonido-opciones-dentro">
             <div role="radiogroup" aria-label={`Sonido para «${titulo}»`} className="a-sonido-lista">
-              {s.otros.map((r) => (
+              {otros.map((r) => (
                 <label key={r} className={cx('a-sonido-opcion')} data-elegida={r === receta ? '' : undefined}>
                   <input type="radio" name={`sonido-${id}`} value={r} checked={r === receta} onChange={() => alElegir(r)} className="sr-only" />
                   <span className="text-[0.875rem] font-medium">

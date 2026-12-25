@@ -16,7 +16,6 @@
   position: relative;
   max-height: 324px;
   overflow-y: auto;
-  overscroll-behavior: contain;
   border-radius: 20px;
   scrollbar-width: none;
 }

@@ -4,10 +4,11 @@ import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { momento } from '~/momentos'
 
 import { cx, Ico } from './base'
+import { enTelefono, sinJalar, useJalar } from './jalar'
 
 // La hoja: un diálogo modal nativo (<dialog>), así que el foco queda dentro, Esc la cierra y lo de atrás
 // no se puede tocar sin escribir nada de eso a mano. En pantallas anchas es un cuadro centrado (o un
-// panel a la derecha con `lado`); en el teléfono sube desde abajo.
+// panel a la derecha con `lado`); en el teléfono sube desde abajo y se quita jalándola hacia abajo (ui/jalar.ts).
 
 /** Un doble toque en el botón que la cierra: el segundo cae en lo que quedó debajo, y no era para eso (ms y px). */
 const DOBLE_TOQUE = 350
@@ -55,6 +56,7 @@ export function Hoja({
     if (!d) return
     if (abierta && !d.open) {
       toque.current = null
+      sinJalar(d)
       d.showModal()
       momento('abrir')
     } else if (!abierta && d.open) {
@@ -63,6 +65,7 @@ export function Hoja({
       momento('cerrar')
     }
   }, [abierta])
+  useJalar(ref, true, { cierra: alCerrar, puede: enTelefono, abierta: () => !!ref.current?.open })
 
   return (
     <dialog
@@ -77,7 +80,7 @@ export function Hoja({
       onClick={(e) => e.target === e.currentTarget && alCerrar()}
     >
       <div className="a-dialogo-caja">
-        <header className="flex items-start justify-between gap-4 px-6 pt-6 pb-4 sm:px-7">
+        <header data-asa="" className="flex items-start justify-between gap-4 px-6 pt-6 pb-4 sm:px-7">
           <div className="min-w-0">
             <h2 id={`${id}-t`} className="text-[1.5rem] leading-tight font-light tracking-[-0.03em] text-balance">
               {titulo}

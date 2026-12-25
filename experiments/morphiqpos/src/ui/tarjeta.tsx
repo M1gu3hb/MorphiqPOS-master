@@ -3,6 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 
 import { GlassLayer, type GlassOptics } from '@/components/liquid-glass'
 
+import { JALAR } from '~/tokens'
+
 import { cx, Ico, Orden, vars } from './base'
 import { useConstruye } from './construir'
 
@@ -56,16 +58,27 @@ export function Heroes({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!activo) return
     const tecla = (e: KeyboardEvent) => e.key === 'Escape' && cerrar()
-    // La tarjeta vuela respecto a su sitio: si la página se moviera, se iría con ella.
+    // La tarjeta vuela respecto a su sitio: si la página se moviera, se iría con ella. Con el dedo no se detiene la página:
+    // deslizar hacia arriba o hacia abajo la regresa a su lugar y se sigue de largo.
     const quieto = (e: Event) => e.preventDefault()
+    let baja: Touch | undefined
+    const pone = (e: TouchEvent) => (baja = e.touches[0])
+    const desliza = (e: TouchEvent) => {
+      const t = e.touches[0]
+      if (!baja || !t) return
+      const dy = Math.abs(t.clientY - baja.clientY)
+      if (dy > JALAR.holgura && dy > Math.abs(t.clientX - baja.clientX)) cerrar()
+    }
     window.addEventListener('keydown', tecla)
     window.addEventListener('wheel', quieto, { passive: false })
-    window.addEventListener('touchmove', quieto, { passive: false })
+    window.addEventListener('touchstart', pone, { passive: true })
+    window.addEventListener('touchmove', desliza, { passive: true })
     window.addEventListener('resize', cerrar)
     return () => {
       window.removeEventListener('keydown', tecla)
       window.removeEventListener('wheel', quieto)
-      window.removeEventListener('touchmove', quieto)
+      window.removeEventListener('touchstart', pone)
+      window.removeEventListener('touchmove', desliza)
       window.removeEventListener('resize', cerrar)
     }
   }, [activo, cerrar])

@@ -12,6 +12,7 @@ import { fotoDe } from '~/site/fotos-carta'
 import { cx, Ico, vars } from '../base'
 import { NumeroEnSuLugar, type Deshacer } from '../en-su-lugar'
 import { Estado } from '../estado'
+import { alMantener } from '../mantener'
 import { cambiarPrecio } from './cambiar-precio'
 
 // La carta en lista: el precio se corrige en su renglón, el asa la acomoda y tocar el nombre abre su ficha. Al cambiar varios
@@ -27,24 +28,27 @@ const margenDe = (a: Almacen, p: Platillo, precio = p.precio) => {
   return m === null ? null : Math.round(m / 100)
 }
 
-/** Arrastrar por el asa: el renglón sigue al dedo y una raya dice dónde cae. Con el teclado, flechas. */
+/** Arrastrar por el asa (con el dedo, dejándolo quieto un momento): el renglón lo sigue y una raya dice dónde cae. Con el teclado, flechas. */
 function useAcomodar(suyos: readonly Platillo[], d: Deshacer) {
   const lista = useRef<HTMLUListElement>(null)
   const [va, setVa] = useState<{ id: string; dy: number; antesDe: string | null; mueve: boolean } | null>(null)
   const asa = (p: Platillo) => ({
     onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
-      e.currentTarget.setPointerCapture(e.pointerId)
+      if (e.button !== 0) return
       const y0 = e.clientY
-      const filas = [...(lista.current?.children ?? [])].map((f) => f.getBoundingClientRect())
       const desde = suyos.indexOf(p)
       const boton = e.currentTarget
+      let filas: DOMRect[] = []
       const mueve = (ev: globalThis.PointerEvent) => {
         const antes = filas.findIndex((f) => ev.clientY < f.top + f.height / 2)
         const lugar = antes < 0 ? suyos.length : antes
         setVa({ id: p.id, dy: ev.clientY - y0, antesDe: suyos[lugar]?.id ?? null, mueve: lugar !== desde && lugar !== desde + 1 })
       }
-      const suelta = () => {
+      const suelta = (ev: globalThis.PointerEvent) => {
+        // Al tomarlo lo pierde el ícono, que traía el dedo: ése no cuenta.
+        if (ev.target !== boton) return
         boton.removeEventListener('pointermove', mueve)
+        boton.removeEventListener('lostpointercapture', suelta)
         setVa((v) => {
           if (v?.mueve) queueMicrotask(() => {
             d.anota(mover(p.id, v.antesDe))
@@ -53,8 +57,11 @@ function useAcomodar(suyos: readonly Platillo[], d: Deshacer) {
           return null
         })
       }
-      boton.addEventListener('pointermove', mueve)
-      boton.addEventListener('lostpointercapture', suelta, { once: true })
+      alMantener(boton, e, () => {
+        filas = [...(lista.current?.children ?? [])].map((f) => f.getBoundingClientRect())
+        boton.addEventListener('pointermove', mueve)
+        boton.addEventListener('lostpointercapture', suelta)
+      })
     },
     onKeyDown: (e: KeyboardEvent) => {
       const n = suyos.indexOf(p)

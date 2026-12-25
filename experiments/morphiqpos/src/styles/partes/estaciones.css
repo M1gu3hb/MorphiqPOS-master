@@ -86,12 +86,14 @@
   /* Un nombre largo se achica antes de cortarse. */
   font-size: calc(var(--nombre) * var(--mide, 1));
   font-weight: 300;
-  line-height: 1.1;
+  /* Lo que mide la letra: con un renglón más bajo, el campo cree que hay algo por desplazar y se queda con el dedo. Sobra 0.1em
+     arriba y abajo de lo que se ve (`.es-nombre` mide 1.1). */
+  line-height: 1.3;
   letter-spacing: -0.05em;
   text-overflow: ellipsis;
 }
 .es-nombre input:focus {
-  box-shadow: inset 0 -2px 0 var(--a-tinta);
+  background: linear-gradient(var(--a-tinta), var(--a-tinta)) 0 calc(100% - 0.1em) / 100% 2px no-repeat;
   border-radius: 0;
 }
 .es-nombre input[aria-invalid='true'] {
@@ -233,7 +235,7 @@
   display: flex;
   height: 56px;
   cursor: ew-resize;
-  touch-action: none;
+  touch-action: pan-y;
 }
 .es-barras > i {
   position: absolute;
@@ -264,7 +266,7 @@
   margin-left: -22px;
   outline: 0;
   cursor: ew-resize;
-  touch-action: none;
+  touch-action: pan-y;
 }
 .es-tope span {
   display: block;

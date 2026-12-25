@@ -1,9 +1,8 @@
 import { useSyncExternalStore } from 'react'
 
 import { ESTILOS_FONDO, REVELACIONES, type EstiloFondo, type Revelacion } from '~/fondo/malla'
-import type { MomentoId } from '~/momentos'
-import { esReceta, type Receta } from '~/sonido/biblioteca'
-import { cambiable, FAMILIA_DE_FABRICA, FAMILIA_IDS, sonidosDe, TECLADO_DE_FABRICA, TECLADOS, type CambiosDeSonido, type Familia, type Teclado } from '~/sonido/mapa'
+import { aManoDeAntes, limpiarAMano } from '~/sonido/a-mano'
+import { FAMILIA_DE_FABRICA, FAMILIA_IDS, TECLADO_DE_FABRICA, TECLADOS, type Familia, type SonidosAMano, type Teclado } from '~/sonido/mapa'
 import type { Movimiento, PaletaId, Tema } from '~/tokens'
 
 // Lo que el visitante elige en MorphiqPOS y se recuerda: tema, intensidad de movimiento, paleta fija (o la de
@@ -171,8 +170,8 @@ export type Personal = {
   sonido: PerfilSonido
   volumen: number
   teclado: Teclado
-  /** Sólo lo que difiere de fábrica, por familia: momento → sonido de sus opciones. */
-  sonidos: CambiosDeSonido
+  /** Lo elegido a mano: momento → cualquier sonido de la biblioteca. */
+  aMano: SonidosAMano
   /** Este aparato (panel → «Este aparato»): vibrar, no dejar que la pantalla se apague y avisar con la app cerrada. */
   vibracion: Vibracion
   pantallaEncendida: PantallaEncendida
@@ -262,7 +261,7 @@ export const PERSONAL_DEF: Readonly<Personal> = Object.freeze({
   sonido: 'suave',
   volumen: 70,
   teclado: TECLADO_DE_FABRICA,
-  sonidos: Object.freeze({}),
+  aMano: Object.freeze({}),
   vibracion: 'conSonido',
   pantallaEncendida: 'cocina',
   avisosFuera: false,
@@ -401,27 +400,8 @@ function validar(k: keyof Personal, v: unknown): unknown {
       return uno(v, PERFILES_SONIDO)
     case 'teclado':
       return uno(v, TECLADOS)
-    case 'sonidos': {
-      if (typeof v !== 'object' || v === null || Array.isArray(v)) return undefined
-      // Lo guardado antes de que hubiera familias (momento → receta) era de Sound Lab.
-      const o = v as Record<string, unknown>
-      const porFamilia = Object.keys(o).some((k) => (FAMILIA_IDS as string[]).includes(k)) ? o : { soundLab: o }
-      // Sólo momentos que existen, con un sonido de sus opciones y distinto al de fábrica.
-      const r: CambiosDeSonido = {}
-      for (const f of FAMILIA_IDS) {
-        const de = porFamilia[f]
-        if (typeof de !== 'object' || de === null || Array.isArray(de)) continue
-        const sonidos = sonidosDe(f)
-        const limpio: Partial<Record<MomentoId, Receta>> = {}
-        for (const [id, receta] of Object.entries(de as Record<string, unknown>)) {
-          if (!Object.hasOwn(sonidos, id) || !esReceta(receta)) continue
-          const m = id as MomentoId
-          if (cambiable(m, f) && sonidos[m].otros.includes(receta) && receta !== sonidos[m].receta) limpio[m] = receta
-        }
-        if (Object.keys(limpio).length) r[f] = limpio
-      }
-      return r
-    }
+    case 'aMano':
+      return limpiarAMano(v)
     case 'animaciones': {
       if (typeof v !== 'object' || v === null || Array.isArray(v)) return undefined
       const o = v as Record<string, unknown>
@@ -520,6 +500,7 @@ function propio(): Partial<Base> {
     const v = k in o ? validar(k, o[k]) : undefined
     if (v !== undefined && !(deAntes && igual(v, PERSONAL_DEF[k]))) suyo[k] = v
   }
+  if ('sonidos' in o && !('aMano' in o)) suyo.aMano = aManoDeAntes(o.sonidos, (suyo.familia as Familia | undefined) ?? PERSONAL_DEF.familia)
   return Object.fromEntries(Object.entries(suyo).filter(([, v]) => v !== undefined)) as Partial<Base>
 }
 const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -931,6 +912,9 @@ export function importarPrefs(texto: string): { ok: true; ignorados: string[] } 
       } else if (k === 'barra') {
         if (v === 'vivo' || v === 'quieto' || v === 'cristal') setBarra(v)
         else ignorados.push(k)
+      } else if (k === 'sonidos') {
+        // Una copia de cuando se elegían por familia.
+        if (!('aMano' in r)) setPersonal('aMano', aManoDeAntes(v, prefs().familia))
       } else if (k in PERSONAL_DEF) {
         const kp = k as keyof Personal
         const limpio = validar(kp, v)

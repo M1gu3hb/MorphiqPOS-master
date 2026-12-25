@@ -3,7 +3,6 @@
   position: absolute;
   inset: 0;
   overflow: hidden auto;
-  overscroll-behavior: contain;
   padding: var(--alto, 180px) 0 118px;
   /* Con el teclado, lo que se elige no queda debajo de los nombres ni del muelle. */
   scroll-padding: var(--corte, 180px) 0 calc(var(--pie, 104px) + 8px);

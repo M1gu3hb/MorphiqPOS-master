@@ -36,7 +36,7 @@ before(async () => {
     removeItem: (k) => void cajon.delete(k),
   }
   dir = await mkdtemp(path.join(os.tmpdir(), 'avisos-'))
-  const contents = `export * from '~/data/quien-se-entera'; export * from '~/site/avisos-del-negocio'; export { pedirLugar } from '~/site/lugar'; export { ponerRuta } from '~/site/router'
+  const contents = `export * from '~/data/quien-se-entera'; export * from '~/site/avisos-del-negocio'; export { pedirLugar } from '~/site/lugar'; export { ponerRuta } from '~/site/router'; export { MOMENTO_IDS, MOMENTOS } from '~/momentos'; export { BIBLIOTECA, ESTANTES } from '~/sonido/biblioteca'
     import { createElement } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import Pantalla from '~/routes/avisos'
     export const pantalla = () => renderToStaticMarkup(createElement(Pantalla))`
   await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: path.join(dir, 'm.mjs'), alias: { '~': SRC }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, plugins: [enTexto], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as traer } from 'node:module'; const require = traer(import.meta.url);" } })
@@ -95,6 +95,29 @@ test('la voz es una para todo el negocio, y el celular del cliente empieza calla
   assert.match(llega('como-suena'), /Los avisos suenan a Cine/)
   assert.ok(m.ponerVoz({ portal: true }).ok)
   assert.ok(m.deshacerAvisos().ok)
-  assert.deepEqual(m.avisosVivos().voz, { familia: 'cine', portal: false })
+  assert.deepEqual(m.avisosVivos().voz, { familia: 'cine', aMano: {}, portal: false })
   assert.equal(m.ponerVoz({ familia: 'otra' }).ok, false)
+})
+test('cada sonido: se ven todos los momentos con lo que suena y cuántos están a mano', () => {
+  assert.ok(m.ponerSonido('cobro', 'cobrado').ok)
+  assert.ok(m.ponerSonido('toque', 'tic').ok)
+  assert.match(llega('como-suena'), /Cada sonido 2 a mano Elegir/)
+  const t = llega('cada-sonido')
+  assert.match(t, /Seda, con 2 a mano Regresarlos todos/)
+  for (const id of m.MOMENTO_IDS) assert.ok(t.includes(m.MOMENTOS[id].titulo), id)
+  assert.match(t, /Cobro hecho Cobrado , a mano/)
+  assert.match(t, /Copiar mis sonidos .*Pegar/)
+  // La caja: lo sugerido, y toda la biblioteca.
+  assert.match(t, / Sugeridos /)
+  for (const e of Object.values(m.ESTANTES)) for (const r of e) assert.ok(t.includes(` ${m.BIBLIOTECA[r].nombre} `), r)
+})
+test('elegir a mano no cambia la familia, y cambiar de familia no borra lo elegido', () => {
+  m.ponerSonido('cobro', 'cobrado')
+  assert.equal(m.avisosVivos().voz.familia, 'seda')
+  m.ponerVoz({ familia: 'soundLab' })
+  assert.match(llega('cada-sonido'), /Sound Lab, con 1 a mano/)
+  m.ponerVoz({ aMano: {} })
+  assert.doesNotMatch(llega('cada-sonido'), /Regresarlos todos/)
+  m.deshacerAvisos()
+  assert.match(llega('cada-sonido'), /Sound Lab, con 1 a mano/)
 })

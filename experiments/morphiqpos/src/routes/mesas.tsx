@@ -212,7 +212,8 @@ const TIRON = 0.11
 
 /**
  * La leyenda plegada al pie del plano: un asa que se toca o se desliza. Hacia abajo se abre (el asa baja con el
- * dedo y deja ver los estados), hacia arriba se cierra; un tirón rápido basta. Al soltar, la altura llega con el
+ * dedo y deja ver los estados), hacia arriba se cierra; un tirón rápido basta. Con el dedo se desliza sólo desde el
+ * agarre de en medio: en lo demás del renglón se toca, y arrastrar desplaza la página. Al soltar, la altura llega con el
  * resorte firme de tokens.ts desde donde quedó. En «calma», sólo se funde.
  */
 function LeyendaPlegable({ mesas, resalta, alResaltar }: PropsLeyenda) {
@@ -241,6 +242,7 @@ function LeyendaPlegable({ mesas, resalta, alResaltar }: PropsLeyenda) {
   const bajar = (e: PointerEvent<HTMLButtonElement>) => {
     const el = caja.current
     if (!el || (e.pointerType === 'mouse' && e.button !== 0) || gesto.current) return
+    if (e.pointerType === 'touch' && !(e.target instanceof Element && e.target.closest('.a-pliegue-toma'))) return
     const h0 = el.getBoundingClientRect().height
     anim.current?.cancel()
     el.style.height = `${h0}px`
@@ -304,6 +306,7 @@ function LeyendaPlegable({ mesas, resalta, alResaltar }: PropsLeyenda) {
           onPointerCancel={soltar}
         >
           <span aria-hidden className="a-pliegue-agarre" />
+          <span aria-hidden className="a-pliegue-toma" />
           <span className="a-etiqueta">{abierta ? 'Ocultar los estados' : 'Estados de las mesas'}</span>
           {resalta && <span className="text-[0.8125rem] font-medium">{resumen(mesas, resalta)}</span>}
           <Ico icon={ArrowDown01Icon} size={16} className="a-pliegue-flecha ml-auto" />

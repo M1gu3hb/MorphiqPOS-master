@@ -18,7 +18,7 @@ import { Enlazado } from './cajas-cifra'
 
 const SUBE = SUBE_EN.map((m) => ({ value: String(m), label: m ? `Gerencia, en ${m} min` : 'Nadie más' }))
 
-function LaNota({ e: { nota, vivos, al } }: { e: Estado }) {
+export function LaNota({ e: { nota, vivos, al } }: { e: Estado }) {
   const enLinea = useEnLinea()
   if (nota?.tipo === 'no' || !vivos.guardado) {
     const no = nota?.tipo === 'no' ? nota : null
@@ -82,7 +82,7 @@ function Voz({ e }: { e: Estado }) {
       <p aria-hidden className="ac-antes">
         Los avisos suenan a
       </p>
-      <div aria-hidden className="ac-grande ac-palabra" style={vars({ '--letras': 9 })}>
+      <div aria-hidden className="ac-grande ac-palabra" style={vars({ '--letras': Math.max(9, FAMILIAS[familia].nombre.length) })}>
         {FAMILIAS[familia].nombre}
       </div>
       <div className="ac-pie">
@@ -92,8 +92,10 @@ function Voz({ e }: { e: Estado }) {
     </>
   )
 }
+/** Al elegir cada sonido, «Sonido» se queda puesto atrás. */
+const cara = (e: Estado) => (e.parte === 'avisos' ? 'avisos' : 'sonido')
 export const Respuesta = ({ e }: { e: Estado }) => (
-  <Suelta key={e.parte} i={1} className="ac-dice">
+  <Suelta key={cara(e)} i={1} className="ac-dice">
     {e.parte === 'avisos' ? <Quien e={e} /> : <Voz e={e} />}
   </Suelta>
 )
@@ -119,6 +121,7 @@ function ComoSuena({ e }: { e: Estado }) {
   const { sonido } = usePrefs()
   const [suena, setSuena] = useState(false)
   const calla = useRef<(() => void) | null>(null)
+  const aMano = Object.keys(e.vivos.voz.aMano).length
   useEffect(() => () => calla.current?.(), [])
   return (
     <>
@@ -137,6 +140,15 @@ function ComoSuena({ e }: { e: Estado }) {
       <div data-regla="portal">
         <span aria-hidden>El celular del cliente</span>
         <Interruptor activo={e.vivos.voz.portal} alCambiar={e.al.portal} etiqueta="Que suene en el celular del cliente" />
+      </div>
+      <div data-regla="cada">
+        <span>
+          Cada sonido
+          {aMano > 0 && <small>{aMano} a mano</small>}
+        </span>
+        <Boton tono="secundario" data-sonido="ninguno" onClick={() => e.al.ir('momentos')}>
+          Elegir
+        </Boton>
       </div>
       <div data-regla="turno">
         <span>Así suena un turno</span>
@@ -157,7 +169,7 @@ function ComoSuena({ e }: { e: Estado }) {
   )
 }
 export const Abajo = ({ e }: { e: Estado }) => (
-  <Tarjeta key={e.parte} i={2} hueco="ac-lista-hueco cj-abajo" className={e.parte === 'avisos' ? 'cj-lista' : 'cj-reglas'}>
+  <Tarjeta key={cara(e)} i={2} hueco="ac-lista-hueco cj-abajo" className={e.parte === 'avisos' ? 'cj-lista' : 'cj-reglas'}>
     {e.parte === 'avisos' ? <Avisos e={e} /> : <ComoSuena e={e} />}
   </Tarjeta>
 )

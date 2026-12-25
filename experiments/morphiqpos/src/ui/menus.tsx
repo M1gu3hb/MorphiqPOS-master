@@ -1,7 +1,7 @@
 import { Menu as MenuRaiz, MenuSubContent, MenuTrigger, type MenuProps } from '@ui-sdk/react/menu'
-import { Popover, PopoverTrigger, type PopoverProps } from '@ui-sdk/react/popover'
+import { Popover, PopoverClose, PopoverTrigger, type PopoverProps } from '@ui-sdk/react/popover'
 import { Select, SelectContent, SelectItem, SelectItemIcon, SelectItemIndicator, SelectList, SelectTrigger, SelectValue, SelectValueIcon } from '@ui-sdk/react/select'
-import { createContext, useContext, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 
 import {
   GlassMenuCheckboxItem,
@@ -22,6 +22,7 @@ import { momento } from '~/momentos'
 import { useEfectivo } from '~/site/prefs'
 
 import { cx, Ico, type IconoDe } from './base'
+import { jalar } from './jalar'
 
 // Menús líquidos (ronda 3, 3.4): los menús del kit que salen del propio botón, con la tipografía, la
 // tinta y los tamaños del POS. No se edita el kit: se arman con sus piezas exportadas (`useGlassPopup`,
@@ -234,9 +235,10 @@ export function DesplegableBoton({ talla, redondo, icono, flecha, className, chi
 
 /**
  * La tarjeta. Con vidrio queda sobre su botón (`sobre="center"`, o desde su canto con `sobre="edge"`), como
- * la hace el kit; en cristal sencillo cae justo debajo del botón, a 8 px.
+ * la hace el kit; en cristal sencillo cae justo debajo del botón, a 8 px. Con `asa` (lo que dice al lector, «Cerrar la
+ * comanda») se quita jalándola hacia abajo con el dedo, como una pestaña.
  */
-export function DesplegableCaja({ sobre = 'center', side = 'bottom', className, style, children, ...resto }: Omit<ComponentProps<typeof GlassPopoverContent>, 'over'> & { sobre?: 'center' | 'edge' }) {
+export function DesplegableCaja({ sobre = 'center', side = 'bottom', asa, className, style, children, ...resto }: Omit<ComponentProps<typeof GlassPopoverContent>, 'over'> & { sobre?: 'center' | 'edge'; asa?: string }) {
   const modo = useContext(Modo)
   const liquido = modo.liquido
   return (
@@ -249,6 +251,7 @@ export function DesplegableCaja({ sobre = 'center', side = 'bottom', className, 
       {...resto}
     >
       {children}
+      {asa && <Asa etiqueta={asa} />}
     </GlassPopoverContent>
   )
 }
@@ -260,6 +263,20 @@ export function DesplegableNota({ className, ...resto }: ComponentProps<typeof G
   return <GlassPopoverDescription className={cx('a-desplegable-nota', className)} {...resto} />
 }
 export const DesplegableCerrar = GlassPopoverClose
+
+/**
+ * El asa de una tarjeta que sale de abajo en el teléfono: se jala hacia abajo desde ahí (o desde la lista, si está hasta
+ * arriba) y se quita, como tocar afuera. También es su botón de cerrar: se toca, y lo leen el teclado y el lector.
+ */
+function Asa({ etiqueta }: { etiqueta: string }) {
+  const boton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const caja = boton.current?.closest<HTMLElement>('[data-glass-popup]')
+    if (!caja) return
+    return jalar(caja, { cierra: () => boton.current?.click(), abierta: () => caja.hasAttribute('data-open') })
+  }, [])
+  return <PopoverClose ref={boton} data-asa="" aria-label={etiqueta} className="a-desplegable-asa" />
+}
 
 // ─── Selector (estirar) ─────────────────────────────────────────────────────
 

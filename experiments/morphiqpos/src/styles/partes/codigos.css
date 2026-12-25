@@ -246,7 +246,6 @@
   .cm-panel {
     padding: 12px 12px 104px;
     overflow-y: auto;
-    overscroll-behavior: contain;
   }
   .cm-panel > * {
     flex: none;

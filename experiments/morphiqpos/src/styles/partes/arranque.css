@@ -233,7 +233,6 @@
   margin-inline: -8px;
   padding-inline: 8px;
   overflow-y: auto;
-  overscroll-behavior: contain;
 }
 .pa-carta li {
   display: grid;

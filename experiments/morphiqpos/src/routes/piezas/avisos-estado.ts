@@ -10,9 +10,12 @@ import { prefs } from '~/site/prefs'
 import { oirMomento } from '~/sonido/gestor'
 import type { Familia } from '~/sonido/mapa'
 
+import { pasar } from './sonidos-estado'
+
 // LO QUE SE ESTÁ HACIENDO EN AVISOS Y SONIDO (P11): qué aviso está en la campana y qué se dijo. Todo se guarda solo.
 
-export type Parte = 'avisos' | 'sonido'
+/** `momentos`: cada sonido, dentro de Sonido (sonidos.tsx). */
+export type Parte = 'avisos' | 'sonido' | 'momentos'
 export type Nota = Readonly<{ tipo: 'guardado' } | { tipo: 'no'; porque: string; vez: number }>
 /** Con qué suena cada aviso: los mismos momentos de siempre. */
 const SUENA: Readonly<Record<Aviso, MomentoId>> = { llama: 'llamada', cuenta: 'atencion', lista: 'listaServir', comanda: 'comandaNueva', acaba: 'agotado', corte: 'error' }
@@ -27,6 +30,9 @@ export const LUGARES: Readonly<Record<LugarDeAvisos, { parte: Parte; cual?: Avis
   'insumo-acaba': aviso('acaba'),
   'corte-falta': aviso('corte'),
   'como-suena': { parte: 'sonido', foco: '.ac-pie [aria-checked=true]' },
+  'sonido-del-cliente': { parte: 'sonido', foco: '[data-regla=portal] [role=switch]' },
+  'cada-sonido': { parte: 'momentos', foco: '.sn-fila[aria-pressed=true]' },
+  'mis-sonidos': { parte: 'momentos', foco: '.sn-copiar' },
 }
 
 export function useEstado(vivos: AvisosVivos) {
@@ -66,9 +72,19 @@ export function useEstado(vivos: AvisosVivos) {
   const al = {
     ir(p: Parte) {
       if (p === parte) return
-      momento('opcion')
-      setParte(p)
-      setNota(null)
+      const cambia = () => {
+        setParte(p)
+        setNota(null)
+      }
+      if (p !== 'momentos' && parte !== 'momentos') {
+        momento('opcion')
+        return cambia()
+      }
+      momento(p === 'momentos' ? 'abrir' : 'cerrar')
+      pasar(p === 'momentos' ? 'entra' : 'sale', cambia, () => {
+        window.scrollTo(0, 0)
+        if (p === 'sonido') document.querySelector<HTMLElement>('[data-regla=cada] button')?.focus({ preventScroll: true })
+      })
     },
     /** Al elegir un aviso ya se oye. */
     elegir(de: Aviso) {
@@ -76,7 +92,7 @@ export function useEstado(vivos: AvisosVivos) {
       setNota(null)
       suena(de, reglas[de].a)
     },
-    oir: () => (parte === 'sonido' ? toca('llamada') : suena(cual, reglas[cual].a)),
+    oir: () => (parte !== 'avisos' ? toca('llamada') : suena(cual, reglas[cual].a)),
     aQuien(quien: Entera) {
       if (hacer(() => a.ponerRegla(cual, { a: quien }))) suena(cual, quien)
     },
@@ -98,12 +114,12 @@ export function useEstado(vivos: AvisosVivos) {
   }
 
   const es = useMemo<ConCampana>(() => {
-    if (parte === 'sonido') return { quien: null, sube: null, toque }
+    if (parte !== 'avisos') return { quien: null, sube: null, toque }
     const { a: quien, sube } = reglas[cual]
     const va = AVISOS[cual].suben && sube > 0 && quien !== 'nadie'
     return { quien: quien === 'nadie' ? null : QUIENES[quien], sube: va ? { ...QUIENES.gerencia, abajo: `en ${sube} min` } : null, toque }
   }, [parte, reglas, cual, toque])
-  return { vivos, parte, cual, regla: reglas[cual], nota, dicho, es, al }
+  return { vivos, parte, cual, regla: reglas[cual], nota, dicho, es, hacer, al }
 }
 export type Estado = ReturnType<typeof useEstado>
 

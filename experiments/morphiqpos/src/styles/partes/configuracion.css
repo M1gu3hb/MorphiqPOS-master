@@ -199,7 +199,6 @@
 .cf-halla {
   max-height: min(60dvh, 520px);
   overflow-y: auto;
-  overscroll-behavior: contain;
   margin-inline: -4px;
   padding-inline: 4px;
 }

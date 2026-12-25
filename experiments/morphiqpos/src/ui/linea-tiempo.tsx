@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 
 import { cx, vars } from './base'
+import { useDeLado } from './de-lado'
 
 // La línea de tiempo arrastrable: una regla de horas que se mueve bajo una aguja fija en el centro y se
 // ajusta a cuartos de hora al soltar (para elegir, por ejemplo, la hora de una reserva). Los valores son
@@ -60,6 +61,14 @@ export function LineaTiempo({
     }
     soltar()
   }
+  const gesto = useDeLado<HTMLDivElement>({
+    toma: (e, yaVa) => {
+      agarre.current = { x: e.clientX, desde: valor, lejos: yaVa ? 5 : 0 }
+      setLibre(valor)
+    },
+    mueve: mover,
+    suelta: (e) => (e.type === 'pointerup' ? tocar(e) : soltar()),
+  })
   const tecla = (e: KeyboardEvent) => {
     const a: Record<string, number> = { ArrowRight: valor + paso, ArrowUp: valor + paso, ArrowLeft: valor - paso, ArrowDown: valor - paso, PageUp: valor + 60, PageDown: valor - 60, Home: min, End: max }
     if (!(e.key in a)) return
@@ -84,16 +93,7 @@ export function LineaTiempo({
       className={cx('a-regla', className)}
       style={vars({ '--px-min': `${PX_MIN}px` })}
       onKeyDown={deshabilitado ? undefined : tecla}
-      onPointerDown={(e) => {
-        if (e.button !== 0 || deshabilitado) return
-        e.currentTarget.setPointerCapture(e.pointerId)
-        agarre.current = { x: e.clientX, desde: valor, lejos: 0 }
-        setLibre(valor)
-      }}
-      onPointerMove={mover}
-      onPointerUp={tocar}
-      onPointerCancel={soltar}
-      onLostPointerCapture={soltar}
+      {...(deshabilitado ? undefined : gesto)}
     >
       <output aria-hidden className="a-regla-hora">
         {horaTexto(valor)}

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-import { ARCHIVOS_DE_SONIDO } from '~/sonido/biblioteca'
+import { ARCHIVOS_DE_SONIDO, ESTANTES, receta } from '~/sonido/biblioteca'
 import { imagenMaqueta } from '~/tokens'
 import { ARCHIVOS_LOGO, hayLogo } from '~/ui/logo'
 
@@ -19,7 +19,7 @@ import { RUTAS, type RutaId } from './routes'
 // · Registra el service worker (src/standalone/sw.js → /morphiqpos/js/sw.js) después de cargar, y NUNCA dentro del
 //   .exe o del .apk: ahí el modo sin internet es de la app, y dos dueños se pelearían. Ahí sólo se bajan, en los
 //   ratos libres, las pantallas y los sonidos, que el servidor marca como inmutables y la app conserva.
-// · Ya cuidada por el service worker, baja el código de todas las pantallas y los sonidos de las tres familias en los
+// · Ya cuidada por el service worker, baja el código de todas las pantallas y los sonidos de las cuatro familias en los
 //   ratos libres (salvo con «ahorro de datos»): así, si se va el internet con el POS abierto, se puede ir a cualquier
 //   pantalla, no sólo a las ya vistas, y todo sigue sonando.
 // · Lo que bajó antes de que el service worker la cuidara (la primera visita) se lo pasa para que lo guarde.
@@ -109,21 +109,27 @@ export async function instalar(): Promise<'aceptada' | 'rechazada' | null> {
 
 /**
  * Baja el código de todas las pantallas, una por una y en los ratos libres (con red). Después, de seis en seis, lo
- * del ticket (el logo y su letra: sin red el papel tiene que salir completo) y los sonidos de las tres familias: la
- * que está puesta ya la bajó el gestor, y así las otras dos también suenan sin internet.
+ * del ticket (el logo y su letra: sin red el papel tiene que salir completo) y los sonidos de las cuatro familias: la
+ * que está puesta ya la bajó el gestor, y así las otras también suenan y se pueden elegir sin internet.
  */
 function calentar(sw: ServiceWorker | null) {
   const libre: (cb: () => void) => void = 'requestIdleCallback' in window ? (cb) => requestIdleCallback(cb, { timeout: 900 }) : (cb) => setTimeout(cb, 300)
   const faltan = Object.keys(RUTAS) as RutaId[]
   const { paleta } = prefs()
   const archivos = [ARCHIVOS_LOGO.carpeta + ARCHIVOS_LOGO.ticket('stack'), '/fonts/geist-mono.woff2', imagenMaqueta(paleta, 'light'), imagenMaqueta(paleta, 'dark'), ...ARCHIVOS_DE_SONIDO]
+  // Estos no son archivos sueltos: van en trozos de código, chiquitos.
+  const recetas = [...ESTANTES.soundLab, ...ESTANTES.lanzamiento]
   const siguiente = () => {
     // Sin red se espera a que vuelva, y sigue donde iba.
     if (!navigator.onLine) return void window.addEventListener('online', siguiente, { once: true })
     const k = faltan.shift()
     if (k !== undefined) return libre(() => void precargar(k).then(siguiente))
     const tanda = archivos.splice(0, 6)
-    if (!tanda.length) return
+    if (!tanda.length) {
+      const otras = recetas.splice(0, 6)
+      if (otras.length) libre(() => void Promise.allSettled(otras.map(receta)).then(siguiente))
+      return
+    }
     libre(() => {
       // Dentro del .exe o del .apk no hay service worker: se piden y quedan en el guardado de la propia app (el
       // servidor los marca como inmutables, igual que los trozos de código).

@@ -104,7 +104,6 @@
 .dt-caja .dt-renglones {
   max-height: 268px;
   overflow-y: auto;
-  overscroll-behavior: contain;
   border-radius: 18px;
 }
 .dt-renglones li {

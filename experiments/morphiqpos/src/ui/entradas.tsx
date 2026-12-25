@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEve
 import { usePrefs } from '~/site/prefs'
 
 import { cx, Ico, vars } from './base'
+import { useDeLado } from './de-lado'
 
 // Controles con volumen: lo que se toca con el dedo en la tablet. La luz viene de arriba: las teclas
 // sobresalen del carril (que es un pozo) y se hunden al presionar.
@@ -181,7 +182,6 @@ export function Deslizador({
   const n = Math.round((max - min) / paso) + 1
   const aqui = Math.max(0, Math.min(n - 1, Math.round((valor - min) / paso)))
   const barras = useRef<HTMLDivElement>(null)
-  const baja = useRef(false)
   const [arrastrando, setArrastrando] = useState(false)
 
   const desde = (e: PointerEvent) => {
@@ -189,28 +189,21 @@ export function Deslizador({
     const k = Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - r.left) / r.width) * n)))
     if (k !== aqui) alCambiar(min + k * paso)
   }
+  const gesto = useDeLado({
+    toma: (e) => {
+      setArrastrando(true)
+      desde(e)
+    },
+    mueve: desde,
+    suelta: () => setArrastrando(false),
+  })
   return (
     <div className={cx('a-deslizador', className)} style={vars({ '--n': n })} data-forzar={forzar} data-deshabilitado={deshabilitado ? '' : undefined}>
       <div
         ref={barras}
         className="a-deslizador-barras"
         data-arrastra={arrastrando ? '' : undefined}
-        onPointerDown={(e) => {
-          if (e.button !== 0 || deshabilitado) return
-          baja.current = true
-          setArrastrando(true)
-          e.currentTarget.setPointerCapture(e.pointerId)
-          desde(e)
-        }}
-        onPointerMove={(e) => baja.current && desde(e)}
-        onPointerUp={() => {
-          baja.current = false
-          setArrastrando(false)
-        }}
-        onPointerCancel={() => {
-          baja.current = false
-          setArrastrando(false)
-        }}
+        {...(deshabilitado ? undefined : gesto)}
       >
         {Array.from({ length: n }, (_, k) => (
           <span key={k} aria-hidden data-enciende={k <= aqui ? '' : undefined} data-aqui={k === aqui ? '' : undefined} />

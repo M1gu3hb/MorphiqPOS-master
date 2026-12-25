@@ -837,7 +837,7 @@ html:has(.a-dialogo[open]) {
     display 240ms allow-discrete;
 }
 .a-dialogo[open]::backdrop {
-  background: rgb(var(--a-sombra) / 0.28);
+  background: rgb(var(--a-sombra) / calc(0.28 * (1 - var(--a-jala, 0))));
   -webkit-backdrop-filter: blur(5px);
   backdrop-filter: blur(5px);
 }
@@ -901,6 +901,18 @@ html:has(.a-dialogo[open]) {
   }
   .a-dialogo-caja {
     padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  /* Jalada con el dedo (ui/jalar.ts): el fondo se apaga conforme baja y, al soltarla, sigue de largo hasta salir. */
+  .a-dialogo [data-asa] {
+    touch-action: none;
+  }
+  .a-dialogo[data-jala]::backdrop {
+    transition: none;
+  }
+  html:not([data-movimiento='calma']) .a-dialogo[data-tirada]:not([open]) {
+    opacity: 1;
+    transform: translate3d(0, 100%, 0);
+    transition-duration: 240ms;
   }
   /* El asa: dice «esto sube desde abajo». */
   .a-dialogo-caja::before {
@@ -1232,11 +1244,22 @@ html:has(.a-dialogo[open]) {
   inherits: false;
   initial-value: 0px;
 }
+/* Al llegar a su tope (o si no le falta nada por ver) el dedo sigue moviendo la página: `contain` lo atrapaba, aun sin nada
+   que desplazar. Se quedan con él las listas de una hoja o un menú (atrás no debe moverse nada) y, con mouse, la que sí
+   tiene algo por ver (`data-llena`, ui/desliza.ts). */
 .a-desliza {
   overflow-y: auto;
-  overscroll-behavior: contain;
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--a-desliza-arriba), #000 calc(100% - var(--a-desliza-abajo)), transparent);
   mask-image: linear-gradient(to bottom, transparent, #000 var(--a-desliza-arriba), #000 calc(100% - var(--a-desliza-abajo)), transparent);
+}
+
+:is(.a-dialogo, .a-menu-superficie, .a-panel) .a-desliza {
+  overscroll-behavior: contain;
+}
+@media (hover: hover) and (pointer: fine) {
+  .a-desliza[data-llena] {
+    overscroll-behavior: contain;
+  }
 }
 
 /* Lo mismo de lado, para las filas que se desplazan (pestañas de la carta, secciones del panel, carriles de Piezas). */
@@ -1473,9 +1496,11 @@ html:has(.a-dialogo[open]) {
 }
 /* El menú de la comanda: la tarjeta en que se vuelve la píldora. Sus partes ya traen su aire. */
 .a-comanda-menu.a-desplegable {
+  --asa-aire: 1.25rem;
   padding: 1.25rem 1.25rem 1.125rem;
 }
 .a-comanda-menu > [data-glass-list] {
+  position: relative;
   flex: 1 1 auto;
   gap: 0;
 }
@@ -1842,6 +1867,7 @@ html:has(.a-dialogo[open]) {
 @import './partes/personas.css';
 @import './partes/datos.css';
 @import './partes/avisos.css';
+@import './partes/sonidos.css';
 @import './partes/catalogo.css';
 @import './partes/estacion.css';
 @import './partes/idavuelta.css';

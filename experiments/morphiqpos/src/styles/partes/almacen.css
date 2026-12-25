@@ -166,7 +166,7 @@
   min-height: 2.75rem;
   color: var(--a-tinta-tenue);
   cursor: grab;
-  touch-action: none;
+  touch-action: pan-y;
   position: relative;
 }
 /* Se ve angosta y se toca de 44. */

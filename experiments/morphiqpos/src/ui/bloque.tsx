@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 
 import { cx, vars } from './base'
+import { useDeLado } from './de-lado'
 
 // El deslizador de bloque: un pozo grande que se llena hasta el valor, con la cifra adentro («Temperatura del
 // aceite · 180 °C»). La cifra va dos veces: una en tinta sobre el pozo y otra, en la tinta del relleno, dentro
@@ -45,6 +46,14 @@ export function Bloque({
     const r = pozo.current!.getBoundingClientRect()
     poner(min + Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (max - min))
   }
+  const gesto = useDeLado({
+    toma: (e) => {
+      setArrastra(true)
+      desde(e)
+    },
+    mueve: desde,
+    suelta: () => setArrastra(false),
+  })
   const tecla = (e: KeyboardEvent) => {
     const tramo = Math.max(paso, Math.round((max - min) / 10 / paso) * paso)
     const a: Record<string, number> = { ArrowUp: valor + paso, ArrowRight: valor + paso, ArrowDown: valor - paso, ArrowLeft: valor - paso, PageUp: valor + tramo, PageDown: valor - tramo, Home: min, End: max }
@@ -77,15 +86,7 @@ export function Bloque({
       className={cx('a-bloque', className)}
       style={vars({ '--p': parte })}
       onKeyDown={deshabilitado ? undefined : tecla}
-      onPointerDown={(e) => {
-        if (e.button !== 0 || deshabilitado) return
-        e.currentTarget.setPointerCapture(e.pointerId)
-        setArrastra(true)
-        desde(e)
-      }}
-      onPointerMove={(e) => arrastra && desde(e)}
-      onPointerUp={() => setArrastra(false)}
-      onPointerCancel={() => setArrastra(false)}
+      {...(deshabilitado ? undefined : gesto)}
     >
       <div aria-hidden className="a-bloque-capa">
         {cifra}

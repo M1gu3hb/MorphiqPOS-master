@@ -2,6 +2,7 @@ import { Add01Icon, Cancel01Icon, MinusSignIcon } from '@hugeicons/core-free-ico
 import { useRef, useState } from 'react'
 
 import { MARCAS, type Opciones } from '~/data/menu'
+import { useJalar } from '~/ui/jalar'
 
 import { Boton, flechas, Ico } from './base'
 import { opcionesDe, precioDe } from './datos/carta'
@@ -42,6 +43,7 @@ function UnGrupo({ g, elegidas, precios, alTocar }: { g: Grupo; elegidas: readon
 export function HojaPlatillo({ p, foto, estilo, dicho, alCerrar, alAlergia, alSumar }: { p: Platillo; foto: Foto; estilo: Estilo; dicho: string | null; alCerrar: () => void; /** Con cada letra. */ alAlergia: (texto: string) => void; alSumar: (e: Elegido, desde: Element) => void }) {
   const hoja = useRef<HTMLDivElement>(null)
   const teclas = useVentana(hoja, alCerrar)
+  useJalar(hoja, true, { cierra: alCerrar, abierta: () => !!hoja.current?.isConnected, sale: true, raiz: () => hoja.current?.parentElement })
   const [o, setO] = useState<Opciones>(() => opcionesDe(p))
   const [n, setN] = useState(1)
   const [nota, setNota] = useState('')
@@ -60,6 +62,7 @@ export function HojaPlatillo({ p, foto, estilo, dicho, alCerrar, alAlergia, alSu
     <div className="p-hoja" data-categoria={p.categoria} onKeyDown={teclas}>
       <button type="button" className="p-hoja-fuera" aria-label="Cerrar" tabIndex={-1} onClick={alCerrar} />
       <div className="p-hoja-caja" role="dialog" aria-modal="true" aria-labelledby="p-hoja-titulo" tabIndex={-1} ref={hoja}>
+        <span aria-hidden data-asa="" className="p-hoja-asa" />
         <button type="button" className="p-cierra" aria-label="Cerrar" onClick={alCerrar}>
           <Ico icon={Cancel01Icon} size={20} />
         </button>

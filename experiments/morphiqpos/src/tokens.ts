@@ -592,3 +592,21 @@ export function tokensCss() {
     )
   return css.join('\n')
 }
+
+/** Las hojas que suben desde abajo en el teléfono: cómo se dejan jalar con el dedo para quitarlas (ui/jalar.ts). */
+export const JALAR = {
+  /** Lo que el dedo se mueve antes de decidir hacia dónde va, en px. */
+  holgura: 8,
+  /** Se quita si bajó esta parte de su alto… */
+  parte: 1 / 3,
+  /** …o si al soltarla iba a esta velocidad hacia abajo, en px por segundo. */
+  prisa: 520,
+  /** Cuánto cede hacia donde no va: hacia arriba, o hacia abajo cuando no se debe cerrar. */
+  cede: 0.16,
+  /** Lo más que tarda en irse hasta abajo la que no trae su propia salida, en ms. */
+  salida: 220,
+  /** Lo que el dedo se queda quieto en los puntitos de una lista para tomar el renglón, en ms. */
+  mantiene: 180,
+  /** Lo que se espera a que se cierre de verdad; si sigue abierta, regresa. En ms. */
+  espera: 90,
+} as const

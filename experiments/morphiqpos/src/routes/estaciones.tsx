@@ -11,6 +11,7 @@ import { seMueve, usePrefs } from '~/site/prefs'
 import { Enlace, navegar } from '~/site/router'
 import { Ico, teclasRadio, vars } from '~/ui/base'
 import { Boton, Segmentado } from '~/ui/controles'
+import { useDeLado } from '~/ui/de-lado'
 import { Interruptor } from '~/ui/entradas'
 import { Menu, MenuDisparo, MenuGrupo, MenuLista, MenuOpcion, MenuRaya, MenuRotulo } from '~/ui/menus'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
@@ -162,6 +163,15 @@ function Regla({ e: { cocina, al } }: { e: Estado }) {
     const r = barras.current!.getBoundingClientRect()
     return ((x.clientX - r.left) / r.width) * REGLA
   }
+  const gesto = useDeLado({
+    toma: (x) => {
+      const m = minutoEn(x)
+      cual.current = Math.abs(m - cocina.ambar) < Math.abs(m - cocina.roja) ? 'ambar' : 'roja'
+      al.minuto(cual.current, m)
+    },
+    mueve: (x) => cual.current && al.minuto(cual.current, minutoEn(x)),
+    suelta: () => (cual.current = null),
+  })
   const teclas = (que: 'ambar' | 'roja') => (x: KeyboardEvent) => {
     const paso = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 }[x.key]
     if (!paso) return
@@ -173,15 +183,7 @@ function Regla({ e: { cocina, al } }: { e: Estado }) {
       <div
         ref={barras}
         className="es-barras"
-        onPointerDown={(x) => {
-          const m = minutoEn(x)
-          cual.current = Math.abs(m - cocina.ambar) < Math.abs(m - cocina.roja) ? 'ambar' : 'roja'
-          x.currentTarget.setPointerCapture(x.pointerId)
-          al.minuto(cual.current, m)
-        }}
-        onPointerMove={(x) => cual.current && al.minuto(cual.current, minutoEn(x))}
-        onPointerUp={() => (cual.current = null)}
-        onPointerCancel={() => (cual.current = null)}
+        {...gesto}
       >
         {Array.from({ length: REGLA + 1 }, (_, i) => (
           <i key={i} aria-hidden data-como={comoVa(i, cocina)} style={vars({ '--en': i / REGLA })} />

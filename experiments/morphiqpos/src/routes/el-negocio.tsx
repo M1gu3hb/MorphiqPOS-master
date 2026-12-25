@@ -13,6 +13,7 @@ import { Ico, useMedia } from '~/ui/base'
 import { Boton } from '~/ui/controles'
 import { CAMPO, Deslizador } from '~/ui/entradas'
 import { Fachada } from '~/ui/fachada'
+import { useJalar } from '~/ui/jalar'
 import { cabezaDeMuestra } from '~/ui/papeles'
 import { ReglaSinFin } from '~/ui/regla-sin-fin'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
@@ -329,6 +330,9 @@ export default function ElNegocio() {
     antesHoja.current = null
   }, [abierta])
 
+  const suHoja = useRef<HTMLDialogElement>(null)
+  useJalar(suHoja, movil && abierta !== null, { cierra: cierraHoja, abierta: () => !!suHoja.current?.isConnected, sale: true })
+
   const enTicket = abierta !== null && EN_TICKET.includes(abierta)
   const deLaHoja = CAMPOS.find((c) => c.id === abierta)
   return (
@@ -370,6 +374,7 @@ export default function ElNegocio() {
           {deLaHoja && (
             // Un diálogo de verdad: el foco no se sale, y Esc y tocar fuera lo cierran. Su fondo no oscurece: arriba está la muestra.
             <dialog
+              ref={suHoja}
               className="ng-hoja"
               aria-label={deLaHoja.nombre}
               style={{ '--teclado': `${teclado}px` } as CSSProperties}
@@ -380,7 +385,7 @@ export default function ElNegocio() {
               onClose={() => setHoja(null)}
               onClick={(e) => e.target === e.currentTarget && cierraHoja()}
             >
-              <div>
+              <div data-asa="">
                 <span className="ng-hoja-titulo" aria-hidden>
                   {deLaHoja.nombre}
                 </span>

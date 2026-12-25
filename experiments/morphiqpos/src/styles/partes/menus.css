@@ -208,6 +208,29 @@
   padding: 0.25rem;
   /* Se desplaza con .a-desliza: sus bordes se desvanecen mientras queda algo arriba o abajo. */
 }
+/* El asa (ui/jalar.ts): se ve una rayita y se toca todo el ancho, 44 de alto. No ocupa lugar: va sobre el aire de arriba. */
+.a-desplegable-asa {
+  position: absolute;
+  inset: calc(-1 * var(--asa-aire, 1.125rem)) calc(-1 * var(--asa-aire, 1.125rem)) auto;
+  height: 44px;
+  cursor: grab;
+  touch-action: none;
+  border-radius: var(--a-r-tarjeta);
+}
+.a-desplegable-asa::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  translate: -50% 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--a-tinta) 18%, transparent);
+}
+.a-desplegable [data-asa] {
+  touch-action: none;
+}
 .a-desplegable-titulo {
   font-size: 1rem;
   font-weight: 500;

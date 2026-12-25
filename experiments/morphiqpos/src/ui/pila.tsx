@@ -2,6 +2,7 @@ import { ArrowLeft01Icon, ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 
 import { cx, Ico, vars } from './base'
+import { useDeLado } from './de-lado'
 
 // La pila de tarjetas: una asoma detrás de otra. La de enfrente se pasa con los botones, con las flechas del
 // teclado (cuando tiene el foco) o arrastrándola; la de atrás sube a su lugar. Se ven tres como máximo.
@@ -55,9 +56,7 @@ export function Pila({
   }
   const dx = (e: PointerEvent) => (arrastre.current ? e.clientX - arrastre.current.x : 0)
   const abajo = (e: PointerEvent<HTMLElement>) => {
-    if (deshabilitada || e.button > 0) return
     arrastre.current = { x: e.clientX, id: e.pointerId }
-    e.currentTarget.setPointerCapture(e.pointerId)
     e.currentTarget.setAttribute('data-arrastra', '')
   }
   const mueve = (e: PointerEvent<HTMLElement>) => {
@@ -76,6 +75,7 @@ export function Pila({
     el.style.removeProperty('--giro')
     if (Math.abs(d) > UMBRAL) pasar(d < 0 ? 1 : -1)
   }
+  const gesto = useDeLado<HTMLElement>({ toma: abajo, mueve, suelta })
 
   if (cargando)
     return (
@@ -114,10 +114,7 @@ export function Pila({
               className="s-carta"
               style={vars({ '--d': Math.min(d, 3) })}
               onKeyDown={esFrente ? alTeclear : undefined}
-              onPointerDown={esFrente ? abajo : undefined}
-              onPointerMove={esFrente ? mueve : undefined}
-              onPointerUp={esFrente ? suelta : undefined}
-              onPointerCancel={esFrente ? suelta : undefined}
+              {...(esFrente && !deshabilitada ? gesto : undefined)}
             >
               <span className="a-etiqueta">{c.etiqueta}</span>
               <h3 className="mt-3 text-[1.1875rem] leading-snug font-normal tracking-[-0.02em] text-pretty">{c.titulo}</h3>

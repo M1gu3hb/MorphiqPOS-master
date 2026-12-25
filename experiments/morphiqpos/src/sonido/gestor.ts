@@ -2,15 +2,16 @@ import { MOMENTO_IDS, MOMENTOS, type Matiz, type MomentoId, type Peso } from '~/
 import { prefs, type PerfilSonido } from '~/site/prefs'
 
 import { receta, type Receta } from './biblioteca'
-import { sonidoDe, sonidosDe, type Familia } from './mapa'
+import { sonidoDe, sonidosDe, type Familia, type SonidosAMano } from './mapa'
+import { preparar, tocarSolo } from './prueba'
 import felt from './sound-lab/felt'
 import { playSound, preloadSound, setSoundVolume, type Tune } from './sound-lab/react-bits-sound'
 
 // EL GESTOR DE SONIDO: el único lugar por donde suena MorphiqPOS. Quien hace algo llama a `momento(id)`
 // (momentos.ts) y aquí se decide si suena, con qué y cuándo. La arquitectura es la de MorphiqPOS
 // (apps/web/src/sonidos: mapa, `sonar(evento)`, reglas contra encimarse, perfil del aparato). Los sonidos son de
-// biblioteca (biblioteca.ts), repartidos en tres familias (mapa.ts); el motor que los toca y los afina es el de
-// Sound Lab, sin tocar. Las reglas son las mismas para las tres.
+// biblioteca (biblioteca.ts), repartidos en familias (mapa.ts), y encima va lo elegido a mano; el motor que los toca y
+// los afina es el de Sound Lab, sin tocar. Las reglas son las mismas para todos.
 //
 // Las reglas:
 //   · Nada antes del primer toque. Lo que quiso sonar antes no se guarda: se pierde.
@@ -56,7 +57,7 @@ const ahora = () => performance.now()
 
 function pedido(id: MomentoId, matiz?: Matiz): Pedido {
   const p = prefs()
-  const { receta: r, afinado } = sonidoDe(id, p.familia, p.teclado, p.sonidos)
+  const { receta: r, afinado } = sonidoDe(id, p.familia, p.teclado, p.aMano)
   // El matiz es afinar, no otro sonido: el mismo, unos semitonos arriba o abajo.
   const fino = matiz?.tono ? { ...afinado, pitch: (afinado.pitch ?? 0) + matiz.tono } : afinado
   return { id, peso: MOMENTOS[id].peso, receta: r, afinado: fino, gana: ganancia() }
@@ -130,10 +131,29 @@ export function oir(r: Receta, afinado: Tune = {}) {
   aLote({ id: null, peso: 4, receta: r, afinado, gana: g > 0 ? g : ganancia('suave', 70) })
 }
 
-/** Oír un momento con lo que tiene elegido (o con otra receta de sus opciones). */
-export function oirMomento(id: MomentoId, otra?: Receta) {
+/** Cómo suena un momento con esa receta. La de su familia, con su afinado: «como estaba». */
+function comoSuena(id: MomentoId, r: Receta) {
   const p = prefs()
-  const s = sonidoDe(id, p.familia, p.teclado, otra ? { ...p.sonidos, [p.familia]: { ...p.sonidos[p.familia], [id]: otra } } : p.sonidos)
+  const suyo = sonidoDe(id, p.familia, p.teclado, {})
+  return r === suyo.receta ? suyo : sonidoDe(id, p.familia, p.teclado, { [id]: r })
+}
+export const alistar = (id: MomentoId, r: Receta) => void preparar(r, comoSuena(id, r).afinado).catch(() => undefined)
+/** Para elegir: oír una receta en ese momento. De una en una; contesta con lo que sonó, para dibujarlo. */
+export function probar(id: MomentoId, r: Receta): Promise<AudioBuffer | null> {
+  desbloqueado = true
+  // Quien la toca quiere oírla a ella: lo que el mismo toque haya pedido se calla.
+  clearTimeout(relojDePaso)
+  dePaso = lote = null
+  calladoHasta = ahora() + CALLA_TRAS_ACCION
+  document.documentElement.setAttribute('data-ultimo-sonido', r)
+  document.documentElement.setAttribute('data-ultimo-momento', 'probar')
+  return tocarSolo(r, comoSuena(id, r).afinado, ganancia() || ganancia('suave', 70))
+}
+
+/** Oír un momento como suena hoy, con otro sonido o, con `null`, como suena en su familia. */
+export function oirMomento(id: MomentoId, otra?: Receta | null) {
+  const p = prefs()
+  const s = sonidoDe(id, p.familia, p.teclado, otra === undefined ? p.aMano : otra ? { [id]: otra } : {})
   oir(s.receta, s.afinado)
 }
 
@@ -154,14 +174,14 @@ function alGesto(e: Event) {
   precargar()
 }
 
-let precargada: Familia | null = null
+let precargada: { familia: Familia; aMano: SonidosAMano } | null = null
 function precargar() {
   const p = prefs()
-  if (precargada === p.familia || ganancia() <= 0) return
-  precargada = p.familia
-  const familia = p.familia
+  if ((precargada?.familia === p.familia && precargada.aMano === p.aMano) || ganancia() <= 0) return
+  const esta = { familia: p.familia, aMano: p.aMano }
+  precargada = esta
   const vistos = new Set<string>()
-  const cola = MOMENTO_IDS.map((id) => sonidoDe(id, p.familia, p.teclado, p.sonidos)).filter((s) => {
+  const cola = MOMENTO_IDS.map((id) => sonidoDe(id, p.familia, p.teclado, p.aMano)).filter((s) => {
     const k = s.receta + JSON.stringify(s.afinado)
     if (vistos.has(k)) return false
     vistos.add(k)
@@ -169,8 +189,8 @@ function precargar() {
   })
   const libre: (cb: () => void) => void = 'requestIdleCallback' in window ? (cb) => requestIdleCallback(cb, { timeout: 1500 }) : (cb) => setTimeout(cb, 120)
   const siguiente = () => {
-    // Si a media precarga se cambió de familia, esta cola se deja: lo suyo ya no hace falta y le quitaría lugar a la nueva.
-    const s = precargada === familia ? cola.shift() : undefined
+    // Si a media precarga se cambió de familia o de sonidos, esta cola se deja: lo suyo ya no hace falta y le quitaría lugar a la nueva.
+    const s = precargada === esta ? cola.shift() : undefined
     if (!s) return
     receta(s.receta)
       .then((r) => preloadSound(r, s.afinado))

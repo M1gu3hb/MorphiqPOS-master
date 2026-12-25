@@ -260,7 +260,7 @@
 }
 .cj-asa {
   cursor: grab;
-  touch-action: none;
+  touch-action: pan-y;
 }
 .cj-lista small {
   grid-column: 1 / -1;

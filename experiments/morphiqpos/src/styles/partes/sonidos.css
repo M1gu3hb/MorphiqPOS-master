@@ -1,0 +1,727 @@
+/* CADA SONIDO (P11): los momentos a un lado y la caja de sonidos al otro. En el teléfono, primero uno y luego la otra. */
+
+/* La campana se queda puesta atrás, sin verse ni alargar la página: conserva su tamaño y no se vuelve a armar. */
+.av-fondo {
+  display: contents;
+}
+.av-fondo[data-atras] {
+  position: absolute;
+  inset: 0 0 auto;
+  display: block;
+  height: 0;
+  overflow: clip;
+  visibility: hidden;
+}
+
+/* «2 a mano» es un dato, no un problema. */
+.cj-reglas [data-regla='cada'] small {
+  color: var(--a-tinta-suave);
+}
+
+.sn {
+  position: relative;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 430px minmax(0, 1fr);
+  gap: 18px 30px;
+  height: calc(100dvh - 41px);
+  min-height: 600px;
+  margin-bottom: -81px;
+  padding-bottom: 18px;
+}
+.sn .cj-cabeza h1 {
+  margin-bottom: 10px;
+}
+.sn-cuenta,
+.sn .ac-nota {
+  position: static;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  max-width: none;
+  min-height: 26px;
+  margin: 0;
+  font-size: 1.0625rem;
+}
+.sn-pies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+/* 40 a la vista, 44 al tacto. */
+.sn-pies .a-boton {
+  position: relative;
+}
+.sn-pies .a-boton::before {
+  content: '';
+  position: absolute;
+  inset: -3px 0;
+}
+.sn-copiar {
+  min-width: 11.4rem;
+}
+
+/* ── Los momentos ── */
+.sn-momentos {
+  grid-area: 2 / 1;
+  min-height: 0;
+}
+.sn-lista {
+  height: 100%;
+  padding: 8px;
+  border-radius: 28px;
+  scroll-padding: 56px 20px;
+}
+.sn-grupos {
+  position: relative;
+}
+.sn-lista h3,
+.sn-teclas h3 {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--a-tinta-suave);
+}
+.sn-lista h3 {
+  padding: 16px 14px 6px;
+}
+.sn-lista section:first-of-type h3 {
+  padding-top: 8px;
+}
+.sn-lista li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+}
+/* La luz de la elegida: una sola, que viaja. */
+.sn-luz {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--luz-alto, 0);
+  border-radius: 18px;
+  background: var(--a-cristal-fuerte);
+  box-shadow: inset 0 0 0 1px var(--a-filo), inset 0 1.5px 0 var(--a-brillo), 0 6px 16px -10px rgb(var(--a-sombra) / 0.5);
+  transform: translateY(var(--luz-y, 0));
+  transition: transform var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+}
+.sn-oir {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 46px;
+  border-radius: 16px;
+  outline-offset: -2px;
+  color: var(--a-tinta-suave);
+}
+.sn-oir:active {
+  scale: 0.9;
+}
+.sn-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(46%) 8px;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 14px 0 4px;
+  border-radius: 16px;
+  outline-offset: -2px;
+  text-align: left;
+}
+.sn-fila strong {
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.sn-fila > span:not(.sr-only) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 0.9375rem;
+  color: var(--a-tinta-suave);
+}
+/* El foquito: prendido en lo que se eligió a mano. */
+.sn-fila i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color 200ms linear, box-shadow 200ms linear;
+}
+li[data-a-mano] .sn-fila i,
+.sn-tecla[aria-pressed='true']::after {
+  background: var(--a-acento);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--a-acento), #000 32%), 0 0 9px 1px color-mix(in srgb, var(--a-acento) 80%, transparent);
+}
+
+/* ── La caja ── */
+.sn-caja {
+  grid-area: 1 / 2 / 3 / 3;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: 32px;
+}
+.sn-caja > * {
+  flex: 1;
+  min-height: 0;
+}
+.sn-caja-dentro {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 14px 14px 0;
+  border-radius: 34px;
+}
+.sn-regreso {
+  display: none;
+}
+/* El visor: hundido en la caja, con sus mandos abajo a la derecha. */
+.sn-fija {
+  position: relative;
+}
+.sn-visor {
+  position: relative;
+  display: grid;
+  grid-template: auto auto 52px / minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: end;
+  gap: 4px 26px;
+  padding: 10px 22px 16px 12px;
+  border-radius: 24px;
+  background:
+    radial-gradient(120% 130% at 88% 110%, color-mix(in srgb, var(--a-acento) 26%, transparent), transparent 62%),
+    var(--a-cristal-hundido);
+  box-shadow:
+    inset 0 2px 5px rgb(var(--a-sombra) / 0.24),
+    inset 0 0 0 1px rgb(var(--a-sombra) / 0.07),
+    0 1px 0 var(--a-filo);
+}
+.sn-visor-arriba {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.sn-visor-arriba h2 {
+  flex: 1;
+  min-width: 0;
+  margin-left: 8px;
+  font-size: 1.125rem;
+  font-weight: 500;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.sn-hoy {
+  flex: none;
+  max-width: 55%;
+  min-height: 44px;
+  padding: 0 14px;
+  margin-right: -12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 16px;
+  outline-offset: -2px;
+  font-size: 1rem;
+}
+.sn-hoy b {
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sn-dice {
+  grid-area: 2 / 1 / 4 / 2;
+  min-width: 0;
+  padding-left: 10px;
+}
+.sn-nombre {
+  margin-left: -0.04em;
+  font-size: min(4.4rem, calc(27rem / var(--letras)));
+  font-weight: 250;
+  line-height: 1.08;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+}
+.sn-nota {
+  min-height: 2.7em;
+  margin-top: 6px;
+  font-size: 1rem;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+/* La forma del sonido. Las mismas barras siempre: crecen o bajan, no se cambian. */
+.sn-onda {
+  grid-area: 2 / 2;
+  position: relative;
+  height: 104px;
+}
+.sn-onda > div {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.sn-onda i {
+  flex: 1;
+  height: 100%;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--a-tinta) 30%, transparent);
+  /* Nunca menos de un punto. */
+  clip-path: inset(calc(50% - max(1.5px, var(--v) * 50%)) 0 round 99px);
+  transition: clip-path var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+}
+.sn-onda-suena i {
+  background: linear-gradient(color-mix(in srgb, var(--a-acento), #fff 24%), var(--a-acento) 46%, color-mix(in srgb, var(--a-acento), #000 26%));
+}
+.sn-onda-suena {
+  animation: sn-suena var(--dura) linear both, sn-apaga 0.5s var(--dura) linear forwards;
+}
+@keyframes sn-suena {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes sn-apaga {
+  to {
+    opacity: 0;
+  }
+}
+
+/* «Poner» y «Siguiente»: el mismo botón. */
+.sn-mandos {
+  position: absolute;
+  right: 18px;
+  bottom: 16px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.sn-poner {
+  min-width: 10.5rem;
+}
+.sn-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0 10px;
+}
+.sn-barra .cf-busca {
+  flex: 1 1 172px;
+  min-width: 0;
+}
+.sn-saltos {
+  flex: 0 1 auto;
+  max-width: calc(100% + 12px);
+  margin: -6px;
+  padding: 6px;
+  scrollbar-width: none;
+}
+.sn-saltos::-webkit-scrollbar {
+  display: none;
+}
+
+/* ── Las teclas ── */
+.sn-teclas {
+  flex: 1;
+  min-height: 0;
+  margin-inline: -14px;
+  padding: 0 14px 26px;
+  border-radius: 0 0 34px 34px;
+}
+.sn-teclas h3 {
+  padding: 14px 4px 10px;
+}
+.sn-teclas section:first-child h3 {
+  padding-top: 6px;
+}
+.sn-teclas section > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px 8px;
+}
+.sn-tecla {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 50px;
+  padding: 0 22px 2px 14px;
+  overflow: hidden;
+  border-radius: 15px;
+  text-align: left;
+  font-size: 0.9688rem;
+  font-weight: 450;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  color: var(--a-tinta);
+  background: var(--a-cristal-fuerte);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow:
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 var(--a-brillo),
+    inset 0 -2px 0 rgb(var(--a-sombra) / 0.07),
+    0 0 0 1px rgb(var(--a-sombra) / 0.05),
+    0 3px 0 -1px rgb(var(--a-sombra) / 0.16),
+    0 8px 12px -8px rgb(var(--a-sombra) / 0.42);
+  transition: transform 110ms var(--ease-out), box-shadow 110ms var(--ease-out), background-color 160ms linear, color 160ms linear;
+}
+.sn-tecla::after {
+  content: '';
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+@media (hover: hover) and (pointer: fine) {
+  .sn-tecla:hover {
+    transform: translateY(-1px);
+  }
+}
+/* La que se oye se queda hundida y encendida. */
+.sn-tecla:is(:active, [data-oye]) {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 5px rgb(var(--a-sombra) / 0.32),
+    inset 0 0 0 1px rgb(var(--a-sombra) / 0.06);
+}
+.sn-tecla[data-oye] {
+  color: var(--a-acento-tinta);
+  background: linear-gradient(color-mix(in srgb, var(--a-acento), #000 5%), color-mix(in srgb, var(--a-acento), #fff 12%));
+}
+.sn-tecla[data-oye][aria-pressed='true']::after {
+  background: var(--a-acento-tinta);
+  box-shadow: none;
+}
+.sn-nada {
+  padding: 46px 8px;
+  text-align: center;
+  font-size: 1.0625rem;
+}
+
+/* ── Copiar y pegar ── */
+.sn-texto {
+  display: block;
+  width: 100%;
+  padding: 14px 16px;
+  resize: none;
+  border-radius: 18px;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+.sn-texto:focus {
+  outline: 2px solid var(--a-anillo);
+  outline-offset: 2px;
+}
+.sn-leido {
+  min-height: 1.5em;
+  margin-top: 14px;
+  font-size: 1.0625rem;
+}
+.sn-leido b {
+  font-weight: 500;
+}
+.sn-leido[data-mal] {
+  color: var(--a-mal-texto);
+}
+
+/* ── Lo que cambia se releva, no salta ── */
+@keyframes sn-llega {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-movimiento='calma']) .sn:not([data-ligera]) :is(.sn-nombre, .sn-visor h2, .sn-hoy, .sn-poner > span, .sn-copiar > span, .sn-fila > span) {
+    animation: sn-llega 0.22s var(--ease-out);
+  }
+}
+.sn[data-ligera] :is(.sn-luz, .sn-onda i),
+[data-movimiento='calma'] :is(.sn-luz, .sn-onda i) {
+  transition: none;
+}
+
+/* ── De Sonido a cada sonido, y de un momento a su caja: cada pieza viaja a su sitio ── */
+[data-sonidos-paso='entra'] :is(.av, .sn) h1,
+[data-sonidos-paso='sale'] :is(.av, .sn) h1 {
+  view-transition-name: sn-titulo;
+}
+:is([data-sonidos-paso='entra'], [data-sonidos-paso='sale']) :is(.av-fondo:not([data-atras]) .cj-abajo, .sn-momentos) {
+  view-transition-name: sn-tarjeta;
+}
+:is([data-sonidos-paso='entra'], [data-sonidos-paso='sale']) :is(.av-fondo:not([data-atras]) .ac-mostrador, .sn-caja) {
+  view-transition-name: sn-mesa;
+}
+:is([data-sonidos-paso='abre'], [data-sonidos-paso='cierra']) :is(.sn[data-vista='momentos'] .sn-fila[aria-pressed='true'], .sn[data-vista='sonidos'] .sn-visor) {
+  view-transition-name: sn-visor;
+}
+html[data-sonidos-paso]::view-transition-group(*) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+html[data-sonidos-paso]::view-transition-old(*),
+html[data-sonidos-paso]::view-transition-new(*) {
+  height: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+html[data-sonidos-paso]::view-transition-old(root),
+html[data-sonidos-paso]::view-transition-new(root) {
+  height: auto;
+  object-fit: fill;
+}
+html[data-sonidos-paso]::view-transition-group(sn-tarjeta),
+html[data-sonidos-paso]::view-transition-group(sn-visor) {
+  overflow: clip;
+  border-radius: 28px;
+}
+/* En el teléfono la lista es la página entera: viajando saldría encima de la barra y mal dibujada. Sólo viaja el título. */
+@media (max-width: 699px) {
+  html:is([data-sonidos-paso='entra'], [data-sonidos-paso='sale']) :is(.av-fondo:not([data-atras]) :is(.cj-abajo, .ac-mostrador), .sn-momentos, .sn-caja) {
+    view-transition-name: none;
+  }
+}
+/* Llega ya acomodada: la entrada de siempre no se repite encima del viaje. */
+.sn[data-viaja] .a-entra {
+  animation: none;
+}
+
+/* La terminal del mostrador y la tablet acostada. */
+@media (min-width: 1024px) and (orientation: landscape) and (max-width: 1279px), (min-width: 1024px) and (max-height: 800px) {
+  .sn {
+    grid-template-columns: 384px minmax(0, 1fr);
+    gap: 14px 22px;
+    min-height: 560px;
+  }
+  .sn-caja {
+    padding-top: 12px;
+  }
+  .sn-pies {
+    margin-top: 10px;
+  }
+  .sn-visor {
+    padding-bottom: 12px;
+  }
+  .sn-mandos {
+    bottom: 12px;
+  }
+  .sn-mandos .a-boton {
+    padding-inline: 1rem;
+  }
+  .sn-poner {
+    min-width: 7.6rem;
+  }
+  .sn-nombre {
+    font-size: min(3.3rem, calc(21rem / var(--letras)));
+  }
+  .sn-onda {
+    height: 82px;
+  }
+}
+@media (min-width: 1024px) and (orientation: landscape) and (max-width: 1120px) {
+  .sn {
+    grid-template-columns: 350px minmax(0, 1fr);
+  }
+}
+/* La tablet de pie: también lado a lado, más angosto. */
+@media (min-width: 700px) and (max-width: 1023px), (min-width: 700px) and (orientation: portrait) {
+  .sn {
+    grid-template: auto minmax(0, 1fr) / minmax(270px, 0.72fr) minmax(0, 1fr);
+    gap: 16px 18px;
+    height: calc(100dvh - 210px);
+    margin-bottom: 0;
+    padding-bottom: 0;
+  }
+  .sn-cabeza {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  .sn-caja {
+    grid-area: 2 / 2;
+    padding-top: 0;
+  }
+  .sn-visor {
+    grid-template: auto 74px auto / minmax(0, 1fr);
+  }
+  .sn-onda {
+    grid-area: 2 / 1;
+    height: 74px;
+    margin: 0 0 0 10px;
+  }
+  .sn-dice {
+    grid-area: 3 / 1;
+  }
+  .sn-nombre {
+    font-size: min(3.2rem, calc(20rem / var(--letras)));
+  }
+  .sn-mandos {
+    position: static;
+    margin-top: 12px;
+  }
+  .sn-barra {
+    flex-flow: column;
+    align-items: stretch;
+  }
+  .sn-barra .cf-busca {
+    flex: none;
+  }
+  .sn-fila {
+    grid-template-columns: minmax(0, 1fr) 8px;
+    align-content: center;
+    gap: 0 10px;
+    min-height: 58px;
+  }
+  .sn-fila strong,
+  .sn-fila > span:not(.sr-only) {
+    grid-column: 1;
+    text-align: left;
+  }
+  .sn-fila i {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+}
+
+/* El teléfono: los momentos son la página; al tocar uno, la caja la ocupa entera. */
+@media (max-width: 699px) {
+  .sn {
+    display: block;
+    height: auto;
+    min-height: 0;
+    margin-bottom: 0;
+    padding-bottom: 0;
+  }
+  .sn[data-vista='momentos'] .sn-caja,
+  .sn[data-vista='sonidos'] :is(.sn-cabeza, .sn-momentos) {
+    display: none;
+  }
+  .sn-momentos {
+    margin-top: 16px;
+  }
+  .sn-lista {
+    height: auto;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .sn-oir {
+    height: 52px;
+  }
+  .sn-fila {
+    min-height: 52px;
+    gap: 8px;
+  }
+  /* La caja no es tarjeta: es la página. El visor se queda arriba y las teclas pasan por debajo. */
+  .sn-caja {
+    display: block;
+    padding-top: 0;
+  }
+  .sn .sn-caja-dentro {
+    display: block;
+    height: auto;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  /* Sin tarjeta, tampoco su brillo de arriba: caía encima de «Cada sonido». */
+  .sn .sn-caja .sn-caja-dentro.a-cristal::before,
+  .sn .sn-caja .sn-caja-dentro.a-cristal::after {
+    content: none;
+  }
+  .sn-regreso {
+    display: inline-flex;
+    margin-bottom: 10px;
+  }
+  /* Al bajar, el regreso se va y el visor queda pegado arriba. */
+  .sn-fija {
+    position: sticky;
+    top: calc(env(safe-area-inset-top, 0px) - 21px);
+    z-index: 4;
+  }
+  .sn-visor {
+    grid-template: auto 56px auto / minmax(0, 1fr);
+    padding: 6px 16px 12px 8px;
+    border-radius: 26px;
+    background:
+      radial-gradient(120% 130% at 88% 110%, color-mix(in srgb, var(--a-acento) 26%, transparent), transparent 62%),
+      color-mix(in srgb, var(--a-solido), var(--a-tinta) 4%);
+    box-shadow:
+      inset 0 2px 5px rgb(var(--a-sombra) / 0.18),
+      inset 0 0 0 1px rgb(var(--a-sombra) / 0.07),
+      0 12px 22px -14px rgb(var(--a-sombra) / 0.6);
+  }
+  /* El momento nunca se tapa: lo que se acorta es el nombre de «Hoy». */
+  .sn-visor-arriba h2 {
+    min-width: min-content;
+  }
+  .sn-hoy {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: none;
+    padding-left: 8px;
+  }
+  .sn-onda {
+    grid-area: 2 / 1;
+    height: 56px;
+    margin-left: 10px;
+  }
+  .sn-onda > div {
+    gap: 2px;
+  }
+  .sn-dice {
+    grid-area: 3 / 1;
+  }
+  .sn-nombre {
+    font-size: min(2.7rem, calc(17rem / var(--letras)));
+  }
+  .sn-nota {
+    margin-top: 2px;
+    font-size: 0.9375rem;
+  }
+  /* Encima de la barra de navegación, donde cae el pulgar. */
+  .sn-mandos {
+    position: fixed;
+    inset: auto 16px calc(98px + env(safe-area-inset-bottom, 0px));
+    z-index: 30;
+  }
+  /* Sólidos: las teclas pasan por debajo. */
+  .sn-mandos .a-boton[data-tono='secundario'] {
+    background: linear-gradient(var(--a-cristal-fuerte), var(--a-cristal-fuerte)), var(--a-solido);
+  }
+  .sn-poner {
+    flex: 1;
+  }
+  .sn-barra {
+    display: block;
+  }
+  .sn-saltos {
+    margin: 8px -20px -6px;
+    padding: 6px 20px;
+  }
+  .sn-teclas {
+    margin: 0;
+    padding: 0 0 90px;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .sn-teclas section > div {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  }
+  .sn-tecla {
+    height: 54px;
+    padding: 0 16px 2px 11px;
+    font-size: 0.9063rem;
+  }
+}

@@ -15,7 +15,6 @@
 .ps-lista {
   max-height: calc(100dvh - 230px);
   overflow: auto;
-  overscroll-behavior: contain;
 }
 .ps-lista > ul > li > .cj-fila {
   grid-column: 1 / -1;

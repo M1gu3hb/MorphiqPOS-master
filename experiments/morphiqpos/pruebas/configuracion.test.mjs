@@ -38,7 +38,7 @@ test('encuentra con otras palabras y a media palabra', () => {
 })
 
 test('entiende los verbos de prender y apagar, y las siglas con puntos', () => {
-  assert.deepEqual(halla('apagar sonido'), ['sonido'])
+  assert.equal(halla('apagar sonido')[0], 'sonido')
   assert.deepEqual(halla('activar modo oscuro'), ['noche'])
   assert.deepEqual(halla('bajar volumen'), ['sonido'])
   assert.deepEqual(halla('desactivar qr'), halla('qr'))

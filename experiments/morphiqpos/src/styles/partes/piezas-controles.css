@@ -1134,7 +1134,7 @@
   height: var(--tam);
   border-radius: 50%;
   cursor: grab;
-  touch-action: none;
+  touch-action: pan-y;
   user-select: none;
   outline-offset: 4px;
   -webkit-tap-highlight-color: transparent;
@@ -1333,7 +1333,7 @@
   height: var(--tam);
   border-radius: 50%;
   cursor: grab;
-  touch-action: none;
+  touch-action: pan-y;
   user-select: none;
   outline-offset: 4px;
   -webkit-tap-highlight-color: transparent;

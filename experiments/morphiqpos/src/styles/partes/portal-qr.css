@@ -652,7 +652,7 @@
 }
 .pq-asa {
   cursor: grab;
-  touch-action: none;
+  touch-action: pan-y;
 }
 .pq-pies {
   display: flex;
@@ -844,7 +844,6 @@
     margin-inline: -12px;
     padding: 5px 16px 104px;
     overflow-y: auto;
-    overscroll-behavior: contain;
   }  .pq-disenos {
     --pq-mini: calc((100vw - 92px) / 4);
     --pq-alto: 1.5;

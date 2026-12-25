@@ -3,8 +3,9 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 import { momento } from '~/momentos'
 import type { CajaViva } from '~/site/reglas-caja'
 import { usePrefs } from '~/site/prefs'
+import { alMantener } from '~/ui/mantener'
 
-// ORDENAR LAS CAJAS: con el dedo, el lápiz o el ratón se jala de los puntitos; con el teclado, flechas arriba y abajo. El
+// ORDENAR LAS CAJAS: con el lápiz o el ratón se jala de los puntitos (con el dedo, dejándolo quieto un momento); con el teclado, flechas arriba y abajo. El
 // renglón se levanta y los demás le hacen lugar; la lista cambia una sola vez, al soltarlo. Esc lo regresa.
 
 type Renglon = { arriba: number; alto: number }
@@ -66,13 +67,15 @@ export function useOrdenDe<C extends { id: string }>(lista: RefObject<HTMLUListE
   const asa = (c: C, i: number) => ({
     onPointerDown(e: PointerEvent<HTMLButtonElement>) {
       if (e.button !== 0 || arrastre) return
-      const renglones = cajas.map((x): Renglon => {
-        const r = renglon(x.id)
-        return { arriba: r?.offsetTop ?? 0, alto: r?.offsetHeight ?? 0 }
+      const { clientY } = e
+      alMantener(e.currentTarget, e, () => {
+        const renglones = cajas.map((x): Renglon => {
+          const r = renglon(x.id)
+          return { arriba: r?.offsetTop ?? 0, alto: r?.offsetHeight ?? 0 }
+        })
+        desde.current = clientY
+        setArrastre({ id: c.id, de: i, a: i, dy: 0, renglones })
       })
-      desde.current = e.clientY
-      e.currentTarget.setPointerCapture(e.pointerId)
-      setArrastre({ id: c.id, de: i, a: i, dy: 0, renglones })
     },
     onPointerMove(e: PointerEvent<HTMLButtonElement>) {
       if (arrastre?.id !== c.id) return
@@ -86,7 +89,8 @@ export function useOrdenDe<C extends { id: string }>(lista: RefObject<HTMLUListE
     },
     onPointerUp: () => suelta(true),
     onPointerCancel: () => suelta(false),
-    onLostPointerCapture: () => suelta(false),
+    // (Al tomarlo lo pierde el ícono, que traía el dedo: ése no cuenta.)
+    onLostPointerCapture: (e: PointerEvent<HTMLButtonElement>) => e.target === e.currentTarget && suelta(false),
     onKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
       const hacia = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
       if (!hacia) return

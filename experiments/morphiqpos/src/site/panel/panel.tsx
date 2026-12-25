@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { avisar } from '~/ui/aviso'
 import { cx, Ico } from '~/ui/base'
 import { Boton } from '~/ui/controles'
+import { useJalar } from '~/ui/jalar'
 
 import { exportarPrefs, importarPrefs, restablecer } from '../prefs'
 import { alPedirSeccion, cerrarPanel, tomarSeccion, usePanelAbierto } from './estado'
@@ -96,6 +97,8 @@ function Cuerpo({ id, visible }: { id: string; visible: boolean }) {
     return () => window.removeEventListener('keydown', tecla)
   }, [])
 
+  useJalar(raiz, true, { cierra: cerrarPanel, puede: () => matchMedia('(max-width: 767.98px)').matches, abierta: () => !!raiz.current?.hasAttribute('data-visible') })
+
   const ir = (s: string) => {
     const el = document.getElementById(`panel-${s}`)
     const caja = lista.current
@@ -108,8 +111,8 @@ function Cuerpo({ id, visible }: { id: string; visible: boolean }) {
 
   return (
     <aside ref={raiz} id={id} role="dialog" aria-modal="false" aria-labelledby={titulo} tabIndex={-1} className="a-panel a-flotante" data-visible={visible ? '' : undefined}>
-      <span aria-hidden className="a-panel-asa" />
-      <header className="flex items-start justify-between gap-3 px-5 pt-4 pb-2.5">
+      <span aria-hidden data-asa="" className="a-panel-asa" />
+      <header data-asa="" className="flex items-start justify-between gap-3 px-5 pt-4 pb-2.5">
         <div className="min-w-0">
           <h2 id={titulo} className="text-[1.375rem] leading-tight font-light tracking-[-0.025em]">
             Personalización

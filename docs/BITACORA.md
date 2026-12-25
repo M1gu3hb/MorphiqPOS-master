@@ -2,6 +2,46 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · En el teléfono, el dedo siempre desplaza y las hojas se quitan jalándolas
+
+**Lo que fallaba**
+- En Cobrar, Códigos, Portal QR y Apariencia, si el dedo empezaba sobre la tarjeta grande la página no se movía. Esas tarjetas tenían su propio desplazamiento con la orden de quedarse con el dedo (`overscroll-behavior: contain`), y se lo quedaban aunque no les faltara nada por enseñar.
+- Los controles que se arrastran de lado (deslizadores, bloque, perilla, regla) tomaban el dedo al tocarlos: al bajar la página cambiaban de valor.
+- Los puntitos para ordenar (la carta en Negocio, Cajas y las secciones del portal) van en la orilla, justo por donde baja el pulgar, y ahí la página no se movía.
+- La comanda en teléfono sólo se quitaba tocando afuera, y casi no queda «afuera».
+
+**Lo que cambia**
+- La página se desplaza empiece donde empiece el dedo. Sólo lo que va encima de todo (una hoja, un menú, el panel de Personalización) se queda con él, para que atrás no se mueva nada.
+- Un control de lado toma el dedo cuando el gesto ya va claramente de lado. Si va de paso, no cambia. Un toque sigue siendo un toque, y con mouse todo es igual que antes.
+- Los puntitos se toman dejando el dedo quieto un momento (0.18 segundos). Con mouse, al presionar.
+- La comanda trae un asa arriba y se quita bajándola con el dedo, desde el asa, el título o la lista si está hasta arriba. Se va si pasa de un tercio o con un tirón; si no, regresa con su resorte. No se pierde nada de lo capturado, y el asa también es un botón que dice «Cerrar la comanda».
+- Lo mismo hacen todas las hojas que salen de abajo: las de cobro, mesas, caja, almacén y negocio, el panel de Personalización, la de El negocio y la del platillo en el portal del cliente. El fondo se aclara conforme bajan.
+- El nombre de la estación, en Cocina, ya no detiene el dedo.
+- En Mesas, los estados se deslizan desde el agarre de en medio; en el resto del renglón el dedo desplaza la página.
+- Con una tarjeta despegada, deslizar el dedo la regresa a su lugar; antes la página se quedaba detenida.
+
+**Piezas nuevas**
+- `ui/jalar.ts`: jalar una hoja para quitarla. `<Hoja>` ya lo trae; un desplegable lo pide con `asa="Cerrar la comanda"`.
+- `ui/de-lado.ts`: arrastrar de lado sin estorbar a la página.
+- `ui/mantener.ts`: dejar el dedo quieto para ordenar una lista.
+- Las medidas del gesto están en `JALAR` (`tokens.ts`).
+- `pruebas/dedo.test.mjs` revisa los tres gestos y también las hojas de estilo: si alguien vuelve a poner una lista que se queda con el dedo, la prueba lo dice con el nombre de la regla.
+
+## 25 de diciembre de 2026 · Cada sonido, a mano, y la familia «Lanzamiento»
+
+Aprobada por Miguel el 24 de diciembre.
+
+En **Avisos y sonido → Sonido** hay una familia nueva, «Lanzamiento», y un renglón, «Cada sonido», para elegir qué suena en cada cosa.
+
+- Los sonidos de hoy no cambiaron: una prueba falla si se mueve uno solo.
+- **Cada sonido:** los 53 momentos de un lado y los 166 sonidos del otro. Se elige un momento, se tocan los sonidos hasta que uno guste y se pone. Hay buscador, «Como estaba», deshacer y «Regresarlos todos». Se puede hacer todo con el teclado.
+- Lo elegido a mano manda sobre la familia, y cambiar de familia no lo borra.
+- «Copiar mis sonidos» da un texto corto; «Pegar» lo revisa y sólo toma lo que existe.
+- **Lanzamiento:** 60 sonidos con el estilo del video: aire, golpes, gotas, vidrio y tics. Están hechos aquí, en código. Los del video no entran al repo porque su licencia no deja repartirlos sueltos.
+- Los nombres de Seda y Sound Lab, y los que no son propios de Cine, van en español. Con el nombre original también se encuentran.
+- Se guarda en el aparato. En el servidor, cuando el motor se encienda.
+- En el teléfono, la lista ya no se dibuja encima de la barra al entrar, y en la versión ligera el cambio es directo.
+
 ## 24 de diciembre de 2026 · P27, lo que pide la mesa
 
 Cuando una mesa pide desde sus teléfonos, su mesero lo confirma en **Mesas**. La mesa pulsa como siempre que llama; al tocarla se lee «Quieren pedir» y qué pidió cada quien.

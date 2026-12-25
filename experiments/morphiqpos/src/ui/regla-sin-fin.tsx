@@ -4,6 +4,7 @@ import { momento } from '~/momentos'
 import { RESORTES } from '~/tokens'
 
 import { cx } from './base'
+import { useDeLado } from './de-lado'
 import { alResorte, Rastro, useCuadros, useRodar } from './inercia'
 import { alejado, pxPaso, rayaFina, rayas } from './regla-escala'
 import { useCalma } from './superficies-base'
@@ -245,6 +246,35 @@ export function ReglaSinFin({
     corre(cuadro)
   }
 
+  const gesto = useDeLado({
+    toma: (e, yaVa) => {
+      Object.assign(m.current, { modo: 'mano', v: 0, prisa: 0, pico: 1 })
+      agarre.current = { px: e.clientX, lejos: yaVa ? TOQUE : 0 }
+      rastro.current.empieza(e.timeStamp, e.clientX)
+      setEnMano(true)
+      if (!calma) corre(cuadro)
+    },
+    mueve: (e) => {
+      const a = agarre.current
+      if (!a) return
+      const d = e.clientX - a.px
+      a.lejos += Math.abs(d)
+      if (a.lejos < TOQUE) return
+      a.px = e.clientX
+      rastro.current.pon(e.timeStamp, e.clientX)
+      const g = m.current
+      const prisa = Math.abs(rastro.current.velocidad(e.timeStamp, SEGURO))
+      // Con calma no hay cuadros que la vayan bajando: es la del dedo en este momento, y al ir despacio vuelve a ser fina.
+      g.prisa = calma ? prisa : Math.max(g.prisa, prisa)
+      if (calma) g.pico = alejado(prisa)
+      const factor = calma ? g.pico : g.lejos
+      // Pasado el cero se estira y se siente que no hay más.
+      lleva(g.x - (d * paso * factor * (g.x <= 0 && d > 0 ? 0.25 : 1)) / pxPaso(ancho.current))
+      pinta()
+    },
+    suelta,
+  })
+
   const campo = useRef<HTMLInputElement>(null)
   const boton = useRef<HTMLButtonElement>(null)
   const escribe = (e: ChangeEvent<HTMLInputElement>) => {
@@ -325,37 +355,7 @@ export function ReglaSinFin({
         data-en-mano={enMano ? '' : undefined}
         {...encima}
         onKeyDown={tecla}
-        onPointerDown={(e) => {
-          if (e.button !== 0 || deshabilitado) return
-          e.currentTarget.setPointerCapture(e.pointerId)
-          const g = m.current
-          Object.assign(g, { modo: 'mano', v: 0, prisa: 0, pico: 1 })
-          agarre.current = { px: e.clientX, lejos: 0 }
-          rastro.current.empieza(e.timeStamp, e.clientX)
-          setEnMano(true)
-          if (!calma) corre(cuadro)
-        }}
-        onPointerMove={(e) => {
-          const a = agarre.current
-          if (!a) return
-          const d = e.clientX - a.px
-          a.lejos += Math.abs(d)
-          if (a.lejos < TOQUE) return
-          a.px = e.clientX
-          rastro.current.pon(e.timeStamp, e.clientX)
-          const g = m.current
-          const prisa = Math.abs(rastro.current.velocidad(e.timeStamp, SEGURO))
-          // Con calma no hay cuadros que la vayan bajando: es la del dedo en este momento, y al ir despacio vuelve a ser fina.
-          g.prisa = calma ? prisa : Math.max(g.prisa, prisa)
-          if (calma) g.pico = alejado(prisa)
-          const factor = calma ? g.pico : g.lejos
-          // Pasado el cero se estira y se siente que no hay más.
-          lleva(g.x - (d * paso * factor * (g.x <= 0 && d > 0 ? 0.25 : 1)) / pxPaso(ancho.current))
-          pinta()
-        }}
-        onPointerUp={suelta}
-        onPointerCancel={suelta}
-        onLostPointerCapture={suelta}
+        {...(deshabilitado ? undefined : gesto)}
       >
         <div ref={cinta} aria-hidden className="a-sinfin-cinta">
           <div>

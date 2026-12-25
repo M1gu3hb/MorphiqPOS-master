@@ -728,6 +728,17 @@
   .ng-hoja::backdrop {
     background: transparent;
   }
+  .ng-hoja > div::before {
+    content: '';
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    translate: -50% 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, currentColor 18%, transparent);
+  }
   .ng-hoja > div {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

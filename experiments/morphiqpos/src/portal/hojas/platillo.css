@@ -9,7 +9,28 @@
   inset: 0;
   background: rgb(18 16 26 / 0.34);
   border: 0;
+  /* Se apaga conforme se baja la hoja con el dedo (ui/jalar.ts). */
+  opacity: calc(1 - var(--a-jala, 0));
   animation: p-asoma 240ms ease both;
+}
+/* El asa: se ve una rayita y se toca todo el ancho. */
+.p-hoja-asa {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: 44px;
+  touch-action: none;
+}
+.p-hoja-asa::before {
+  content: '';
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 26%, transparent);
 }
 .p-hoja-caja {
   position: absolute;

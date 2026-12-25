@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 
 import { cx, vars } from './base'
+import { useDeLado } from './de-lado'
 
 // La perilla: un disco que sobresale, con su muesca, rodeado de un anillo que se enciende hasta el valor.
 // El centro no gira: es el visor. Se gira arrastrando alrededor (o con las flechas). Dos anillos: de marcas
@@ -42,17 +43,18 @@ export function useArco({ valor, alCambiar, min, max, paso, arco, deshabilitado 
     e.preventDefault()
     poner(a[e.key])
   }
-  const gesto = {
-    onKeyDown: tecla,
-    onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
-      if (e.button !== 0 || deshabilitado) return
-      e.currentTarget.setPointerCapture(e.pointerId)
+  // Se toma de lado (y ya tomada se puede dar la vuelta completa): de arriba abajo, el dedo es de la página.
+  const alrededor = useDeLado({
+    toma: (e) => {
       setArrastra(true)
       desde(e)
     },
-    onPointerMove: (e: PointerEvent) => arrastra && desde(e),
-    onPointerUp: () => setArrastra(false),
-    onPointerCancel: () => setArrastra(false),
+    mueve: desde,
+    suelta: () => setArrastra(false),
+  })
+  const gesto = {
+    onKeyDown: tecla,
+    ...(deshabilitado ? undefined : alrededor),
   }
   return { ref, arrastra, parte, giro, inicio, poner, gesto }
 }
