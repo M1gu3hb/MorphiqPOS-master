@@ -62,7 +62,7 @@ import { Children, createContext, useEffect, useMemo, useRef, type CSSProperties
 
 import { drawAround, drawDom } from './dom-snapshot'
 import { GLOW, GLOW_SMALL, GOOEY, HANDED_ON, MENU, MORPH, MORPH_GLOW, MORPH_GLOW_SMALL, QUICK, SPRINGS, TEMPO_CSS, clamp, getGlassEngine, lerp, mixRgb, rgbCss, smooth, stepSpring, surfaceColorOf, tempoOf, type GlassEngine, type GlassTempo, type GlassLens, type GlassView, type Rgb, type Spring } from './engine'
-import { GlassStyles, whenSettled, type GlassOptics } from './glass-layer'
+import { GlassStyles, useEngineArrivals, whenSettled, type GlassOptics } from './glass-layer'
 
 const DESIGN_HEIGHT = 120
 /** The control is GlassButton's glass: its tint, no frost, its light and shadow. */
@@ -1722,7 +1722,8 @@ export function GlassPopupSurface({ popup: morph }: { popup: GlassPopup }) {
 /** The anchor's share of the glass: the first child of the control that opens the popup. */
 export function GlassPopupAnchor({ popup }: { popup: GlassPopup }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  useEffect(() => popup.setTrigger(canvasRef.current), [popup])
+  const arrivals = useEngineArrivals()
+  useEffect(() => popup.setTrigger(canvasRef.current), [popup, arrivals])
   return (
     <>
       <GlassStyles />

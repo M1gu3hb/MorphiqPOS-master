@@ -2,13 +2,13 @@ import { MoreHorizontalIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from '@huge
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { GlassLayer, GlassLens } from '@/components/liquid-glass'
-import { getGlassEngine } from '@/components/liquid-glass/engine'
 import { esNueva, faseDeComanda } from '~/data/cocina'
 import { esDeLlevar } from '~/data/llevar'
 import { useFondoMedida } from '~/fondo/fondo'
 import { cx, Ico, useMedia, vars } from '~/ui/base'
 import { LogoMorphiq, SIMBOLO_EN_FULL } from '~/ui/logo'
 import { Menu, MenuDisparo, MenuGrupo, MenuGrupoRadio, MenuLista, MenuRadio, MenuRotulo } from '~/ui/menus'
+import { useMotorDeVidrio } from '~/ui/vidrio-tarde'
 
 import { esMia } from './cocina-avisa'
 import { BotonTema, Configuracion, Engrane, Quien } from './herramientas'
@@ -77,7 +77,7 @@ export function Navegacion() {
   const { fondo, barra } = useEfectivo()
   const { cabecera } = usePrefs()
   const { modo } = useFondoMedida()
-  const [motor] = useState(() => !!getGlassEngine())
+  const motor = useMotorDeVidrio()
   // Con la versión ligera no se gasta en vidrio: se queda en cristal lechoso.
   const vidrio = barra !== 'cristal' && modo === 'webgl' && fondo !== 'css'
   // El indicador líquido: encendido, sin «calma», y no en el nivel de ahorro que pone la barra en cristal.

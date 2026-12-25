@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { GlassLayer, GlassLens } from '@/components/liquid-glass'
-import { getGlassEngine } from '@/components/liquid-glass/engine'
 import { cx, Ico, type IconoDe } from '~/ui/base'
+import { useMotorDeVidrio } from '~/ui/vidrio-tarde'
 
 // La cápsula: la pieza suelta de la barra flotante, para la vitrina de Piezas (la navegación del POS, con sus dos
 // formas, es site/navegacion.tsx). Una cápsula de vidrio líquido del kit (experimento 002) suspendida sobre el
@@ -43,7 +43,7 @@ export function Capsula<T extends string>({
   // Con muchas paradas, en el teléfono van todas en icono y más juntas; en tableta sólo la elegida lleva nombre.
   // Seis ya son muchas: a 390 px, seis paradas con el nombre de la elegida no caben (4 px de más en la muestra de Componentes).
   const muchas = paradas.length > 5
-  const [motor] = useState(() => !!getGlassEngine())
+  const motor = useMotorDeVidrio()
   const conLente = lente && motor
   const nodos = useRef(new Map<T, HTMLElement>())
   const [marca, setMarca] = useState<{ x: number; w: number; lista: boolean }>({ x: 0, w: 0, lista: false })

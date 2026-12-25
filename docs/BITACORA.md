@@ -2,6 +2,17 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Quien abre por primera vez ya no espera 11 segundos
+
+Con un navegador nuevo, Mesas y Día tardaban 11 segundos en verse. Casi todo era una sola espera: la tarjeta de video compila el vidrio la primera vez, y la página se detenía hasta que acabara.
+
+- La pantalla sale con el cristal de la versión ligera y se usa de inmediato. Se ve a los 2.5 a 2.9 segundos, en computadora y en 390.
+- El vidrio vivo llega cuando está listo, entre los 10 y 13 segundos, y se funde en su lugar.
+- El cristal se copia un momento antes de que el vidrio dibuje. Copiado en ese instante, faltaba dos o tres cuadros y parpadeaba.
+- La segunda vez ya está compilado y se ve final desde que aparece, como antes.
+
+Queda un tirón de hasta medio segundo al llegar, una sola vez por navegador. La entrada con PIN no se tocó. Prueba nueva: `primera-carga`.
+
 ## 25 de diciembre de 2026 · Abrir la caja ya se puede guardar en el servidor
 
 Primera de las entregas que unen las pantallas con el motor. Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.

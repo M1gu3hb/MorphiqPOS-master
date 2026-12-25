@@ -1695,16 +1695,25 @@ void main() {
 `
 
 /**
- * The engine's context and its program, asked to compile and not waited for. The program is a long
+ * The engine's context and its programs, asked to compile and not waited for. The first is a long
  * one: the first time a browser meets it, Windows takes many seconds to compile it. The browser does
- * that on threads of its own, and the page only stops when it asks how it went (createEngine does).
+ * that on threads of its own, and the page only stops when it asks how it went (createEngine does,
+ * once `compiling` says they are done). The two small ones go along, so they are not waited for later.
  */
 function startEngine() {
   const glCanvas = document.createElement('canvas')
-  // Its size from the start: a canvas nothing was drawn on yet has nothing to wait for.
-  glCanvas.width = glCanvas.height = ROOM * 2
+  // Its size from the start: a canvas nothing was drawn on yet has nothing to wait for, and growing
+  // it on the first frames waits for the GPU (half a second, the first time). Enough for a bar down
+  // the side of a wide window, whose glass takes in almost as much again of what surrounds it; in a
+  // narrow one glass is short. What needs more still grows it.
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  const [wide, high] = [window.innerWidth || 0, window.innerHeight || 0]
+  glCanvas.width = roomy(Math.max(ROOM, Math.min(wide, ROOM * 2)) * dpr)
+  glCanvas.height = roomy((wide < 768 ? ROOM : Math.max(ROOM, high * 1.9)) * dpr)
   const gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!gl) return null
+  // Asked for before anything is linked: the browser then keeps the answer at hand, and asking whether a program is done never waits.
+  const parallel = gl.getExtension('KHR_parallel_shader_compile')
   const compile = (type: number, src: string) => {
     const s = gl.createShader(type)
     if (!s) return null
@@ -1714,12 +1723,30 @@ function startEngine() {
   }
   const vs = compile(gl.VERTEX_SHADER, VERTEX)
   const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT)
-  const program = gl.createProgram()
-  if (!vs || !fs || !program) return null
-  gl.attachShader(program, vs)
-  gl.attachShader(program, fs)
-  gl.linkProgram(program)
-  return { glCanvas, gl, compile, vs, fs, program }
+  if (!vs || !fs) return null
+  const link = (shader: WebGLShader | null) => {
+    const program = gl.createProgram()
+    if (!shader || !program) return null
+    gl.attachShader(program, vs)
+    gl.attachShader(program, shader)
+    // The one triangle they all draw is read from the same place.
+    gl.bindAttribLocation(program, 0, 'a')
+    gl.linkProgram(program)
+    return program
+  }
+  const program = link(fs)
+  if (!program) return null
+  return { glCanvas, gl, vs, fs, program, mixing: link(compile(gl.FRAGMENT_SHADER, MIX)), glancing: link(compile(gl.FRAGMENT_SHADER, GLANCE)), parallel }
+}
+
+/**
+ * Whether what was started is still being compiled. This question does not stop the page, unlike
+ * LINK_STATUS. A browser that cannot answer it says no, and is waited for as before.
+ */
+function compiling() {
+  if (!started?.parallel || started.gl.isContextLost()) return false
+  const { gl, program, mixing, glancing, parallel } = started
+  return [program, mixing, glancing].some((p) => p && !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR))
 }
 
 function createEngine(): GlassEngine | null {
@@ -1727,7 +1754,7 @@ function createEngine(): GlassEngine | null {
   const ready = started && !started.gl.isContextLost() ? started : startEngine()
   started = null
   if (!ready) return null
-  const { glCanvas, gl, compile, vs, fs, program } = ready
+  const { glCanvas, gl, vs, fs, program, mixing, glancing } = ready
   // A shader's own status is asked for only when linking fails: every such question waits for
   // the GPU, and a program that linked has answered it.
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
@@ -1761,6 +1788,24 @@ function createEngine(): GlassEngine | null {
     if (mipmapped) gl.generateMipmap(gl.TEXTURE_2D)
     return tex
   }
+  /**
+   * Whether the GPU can draw into a picture (RGBA8, which WebGL2 promises). Asked here, before
+   * anything is drawn: asked later, the answer waits for all that was sent (a third of a second,
+   * the first time a browser draws glass).
+   */
+  const paintable = (() => {
+    const tex = gl.createTexture()
+    const fbo = gl.createFramebuffer()
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+    const whole = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.deleteFramebuffer(fbo)
+    gl.deleteTexture(tex)
+    return whole
+  })()
   /** A picture on the GPU, and the size its storage was made for (0 = none yet). */
   type Picture = { tex: WebGLTexture | null; w: number; h: number }
   /** A part of a picture, in its px, the top row first. */
@@ -1918,29 +1963,21 @@ function createEngine(): GlassEngine | null {
   /** The views whose picture of the surroundings is going over to a new one: each is drawn on every frame until it has. */
   const turning = new Set<GlassView>()
   /**
-   * What mixes two pictures of the surroundings into a third (MIX), made when glass first takes
+   * What mixes two pictures of the surroundings into a third (MIX), set up when glass first takes
    * such a picture: a program of a few lines and the framebuffer it draws through. null = it could not be
    * made, and a new picture takes the old one's place at once, as it did.
    */
-  let mixer: { program: WebGLProgram; at: WebGLUniformLocation | null; fbo: WebGLFramebuffer; sure: boolean } | null | undefined
+  let mixer: { program: WebGLProgram; at: WebGLUniformLocation | null; fbo: WebGLFramebuffer } | null | undefined
   const mixerOf = () => {
     if (mixer !== undefined) return mixer
     mixer = null
-    const shader = compile(gl.FRAGMENT_SHADER, MIX)
-    const mixing = gl.createProgram()
     const fbo = gl.createFramebuffer()
-    if (!shader || !mixing || !fbo) return null
-    gl.attachShader(mixing, vs)
-    gl.attachShader(mixing, shader)
-    // The one triangle both programs draw is read from the same place.
-    gl.bindAttribLocation(mixing, attr, 'a')
-    gl.linkProgram(mixing)
-    if (!gl.getProgramParameter(mixing, gl.LINK_STATUS)) return null
+    if (!paintable || !mixing || !fbo || !gl.getProgramParameter(mixing, gl.LINK_STATUS)) return null
     gl.useProgram(mixing)
     gl.uniform1i(gl.getUniformLocation(mixing, 'uWas'), 4)
     gl.uniform1i(gl.getUniformLocation(mixing, 'uNext'), 5)
     gl.useProgram(program)
-    return (mixer = { program: mixing, at: gl.getUniformLocation(mixing, 'uMix'), fbo, sure: false })
+    return (mixer = { program: mixing, at: gl.getUniformLocation(mixing, 'uMix'), fbo })
   }
   /** A fade that has run its time: the new picture is the one the glass reads. */
   const settle = (a: Mirrored) => {
@@ -1952,15 +1989,9 @@ function createEngine(): GlassEngine | null {
   const glancerOf = () => {
     if (glancer !== undefined) return glancer
     glancer = null
-    const shader = compile(gl.FRAGMENT_SHADER, GLANCE)
-    const glancing = gl.createProgram()
     const fbo = gl.createFramebuffer()
-    if (!shader || !glancing || !fbo) return null
-    gl.attachShader(glancing, vs)
-    gl.attachShader(glancing, shader)
-    gl.bindAttribLocation(glancing, attr, 'a')
-    // (Whether it linked is not asked, the answer waits for the GPU: one that did not draws nothing, and new pictures start no fade.)
-    gl.linkProgram(glancing)
+    // (Whether it linked is not asked: one that did not draws nothing, and new pictures start no fade.)
+    if (!glancing || !fbo) return null
     return (glancer = { program: glancing, fbo, to: { tex: null, w: 0, h: 0 }, set: false })
   }
   /** Draws wherever one picture shows something the other does not. */
@@ -2031,15 +2062,6 @@ function createEngine(): GlassEngine | null {
     room(a.pic, a.w, a.h, true)
     gl.bindFramebuffer(gl.FRAMEBUFFER, m.fbo)
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, a.pic.tex, 0)
-    // Asked once: the answer waits for the GPU, and a picture of this kind can always be drawn into.
-    if (!m.sure) {
-      m.sure = true
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-        mixer = null
-        return settle(a)
-      }
-    }
     gl.viewport(0, 0, a.w, a.h)
     gl.useProgram(m.program)
     gl.uniform4f(m.at, a.dx, a.dy, share, 0)
@@ -2096,10 +2118,10 @@ function createEngine(): GlassEngine | null {
   const frostPassAt = gl.getUniformLocation(program, 'uFrostPass')
   /** What uFrostPass.x holds now. */
   let frostPassHeld = 0
-  const frostPic = { tex: null as WebGLTexture | null, fbo: null as WebGLFramebuffer | null, w: 0, h: 0, broken: false }
+  const frostPic = { tex: null as WebGLTexture | null, fbo: null as WebGLFramebuffer | null, w: 0, h: 0 }
   /** Makes room in the frost's picture for w × h texels (it only grows). False where this GPU cannot draw into it. */
   const frostRoom = (w: number, h: number) => {
-    if (frostPic.broken) return false
+    if (!paintable) return false
     if (frostPic.tex && frostPic.w >= w && frostPic.h >= h) return true
     const tw = Math.max(frostPic.w, w)
     const th = Math.max(frostPic.h, h)
@@ -2112,12 +2134,10 @@ function createEngine(): GlassEngine | null {
     frostPic.fbo ??= gl.createFramebuffer()
     gl.bindFramebuffer(gl.FRAMEBUFFER, frostPic.fbo)
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, frostPic.tex, 0)
-    // Asked once for each size the picture grows to: the answer waits for the GPU.
-    frostPic.broken = gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     frostPic.w = tw
     frostPic.h = th
-    return !frostPic.broken
+    return true
   }
   const locations = new Map<string, WebGLUniformLocation | null>()
   const u = (name: string) => {
@@ -3658,7 +3678,7 @@ let started: ReturnType<typeof startEngine> = null
 
 /**
  * Starts the shared engine's compiling ahead of time, without waiting for it: call it while the
- * page has nothing of glass to show yet. The engine is still made on first use, as always.
+ * page has nothing of glass to show yet. The engine is still made on first use, or once it is compiled.
  */
 export function prepareGlassEngine() {
   if (typeof window === 'undefined' || engine !== undefined || started) return
@@ -3667,9 +3687,73 @@ export function prepareGlassEngine() {
   started?.gl.flush()
 }
 
-/** The shared engine (created on first use, client only). `null` = no WebGL2: use the CSS look. */
+/** Who is told when an engine that was on its way arrives, and how many have. */
+const waiting = new Set<() => void>()
+/** Those told ahead of the glass, to get ready what it takes over from. */
+const ahead = new Set<() => void>()
+let arrivals = 0
+let lookout = 0
+/** How often the GPU is asked whether it is done (ms): often while it may be a program it already knows, seldom once it is a long wait (after `LOOK.soon` times). */
+const LOOK = { every: 30, soon: 12, seldom: 200 }
+
+const TOLD_PER_FRAME = 2
+/** The time those told ahead have to be painted before the first glass draws (ms). */
+const AHEAD_MS = 60
+
+/** Looks out for an engine on its way: makes it once the GPU is done, and tells whoever waits. */
+function lookOut() {
+  if (lookout) return
+  let looks = 0
+  const look = () => {
+    if (engine === undefined && compiling()) {
+      lookout = window.setTimeout(look, ++looks < LOOK.soon ? LOOK.every : LOOK.seldom)
+      return
+    }
+    lookout = 0
+    if (engine === undefined) engine = createEngine()
+    if (!engine) return
+    arrivals++
+    // A few on each frame: all the glass of a page made at once would stop it for half a second.
+    const due = [...waiting]
+    const next = () => {
+      for (const tell of due.splice(0, TOLD_PER_FRAME)) if (waiting.has(tell)) tell()
+      if (due.length) window.setTimeout(next, 16)
+    }
+    if (!ahead.size) return next()
+    for (const tell of [...ahead]) tell()
+    window.setTimeout(next, AHEAD_MS)
+  }
+  lookout = window.setTimeout(look, LOOK.every)
+}
+
+/** The GPU is still compiling the engine: for now `getGlassEngine` says `null`, and onGlassEngine tells when it is here. */
+export const glassEngineOnItsWay = () => engine === undefined && !!lookout
+
+/** Calls `tell` whenever an engine that was on its way arrives; `first`, before any glass draws. Returns what stops it. */
+export function onGlassEngine(tell: () => void, first = false) {
+  const them = first ? ahead : waiting
+  them.add(tell)
+  return () => void them.delete(tell)
+}
+
+/** How many engines arrived that way: glass put on the page before one did is made again when this changes. */
+export const glassEngineArrivals = () => arrivals
+
+/**
+ * The shared engine (created on first use, client only). `null` = use the CSS look: there is no
+ * WebGL2, or the GPU is still compiling it (glassEngineOnItsWay) and the page does not stop for it.
+ */
 export function getGlassEngine(): GlassEngine | null {
   if (typeof window === 'undefined') return null
-  if (engine === undefined) engine = createEngine()
+  if (engine === undefined) {
+    // Only the lookout asks the GPU, however many ask for the engine. (One started just now cannot be done.)
+    const now = !started
+    if (!lookout) prepareGlassEngine()
+    if (lookout || (now && started?.parallel) || compiling()) {
+      lookOut()
+      return null
+    }
+    engine = createEngine()
+  }
   return engine
 }

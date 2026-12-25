@@ -1,6 +1,8 @@
-import { getGlassEngine } from '@/components/liquid-glass/engine'
+import { getGlassEngine, glassEngineOnItsWay } from '@/components/liquid-glass/engine'
 import { prefs } from '~/site/prefs'
 import { CURVAS, TIEMPOS } from '~/tokens'
+
+import { graciaDelVidrio } from './vidrio-tarde'
 
 // Un vidrio se ve final desde el primer cuadro (ronda 4). Antes, el vidrio del kit se encendía casi un segundo
 // después de armarse la pantalla y mientras tanto se veía el cristal de CSS que lo esperaba, más plano y de otro
@@ -8,7 +10,7 @@ import { CURVAS, TIEMPOS } from '~/tokens'
 // pantalla y su anfitrión no se deja ver hasta que el vidrio dibujó (`data-glass-ready`, que el kit pone después
 // del primer cuadro dibujado): la tarjeta que entra espera con su entrada en pausa en el primer cuadro, y lo demás
 // aparece con un fundido corto. Sin WebGL2 no se espera nada, y si el vidrio no dibuja a tiempo (TOPE_MS) la pieza
-// se muestra con su cristal de CSS, como antes.
+// se muestra con su cristal de CSS, como antes. La primera vez en un navegador el vidrio se compila: eso no se espera (ui/vidrio-tarde.ts).
 
 /** Lo más que se espera a que un vidrio dibuje antes de mostrar la pieza sin él. */
 const TOPE_MS = 700
@@ -33,8 +35,11 @@ let finVigia = 0
 
 /** Sostiene los vidrios que acaban de entrar en `raiz` hasta que dibujan. Se llama al montar cada pantalla, antes de pintar. */
 export function sostenerVidrios(raiz: Element | null) {
-  if (!raiz || getGlassEngine() === null) return
-  sostener(anfitriones(raiz))
+  if (!raiz) return
+  const motor = getGlassEngine()
+  const tope = glassEngineOnItsWay() ? graciaDelVidrio() : motor && TOPE_MS
+  if (!tope) return
+  sostener(anfitriones(raiz), tope)
   // Y los que se monten en el rato que sigue: su lienzo llega en otro render.
   vigia ??= new MutationObserver((cambios) => {
     const nuevos = new Set<HTMLElement>()
@@ -43,7 +48,7 @@ export function sostenerVidrios(raiz: Element | null) {
         const host = n instanceof HTMLCanvasElement ? n.parentElement : n instanceof Element ? n : null
         if (host) for (const h of anfitriones(host)) nuevos.add(h)
       }
-    if (nuevos.size) sostener([...nuevos])
+    if (nuevos.size) sostener([...nuevos], glassEngineOnItsWay() ? graciaDelVidrio() : TOPE_MS)
   })
   vigia.observe(document.body, { childList: true, subtree: true })
   window.clearTimeout(finVigia)
@@ -64,7 +69,8 @@ function remirar(host: HTMLElement) {
   requestAnimationFrame(() => requestAnimationFrame(() => (host.style.minWidth = antes)))
 }
 
-function sostener(hosts: HTMLElement[]) {
+function sostener(hosts: HTMLElement[], espera: number) {
+  if (!espera) return
   const calma = prefs().movimiento === 'calma'
   for (const host of hosts) {
     if (sostenidos.has(host)) continue
@@ -89,6 +95,6 @@ function sostener(hosts: HTMLElement[]) {
       if ('glassReady' in host.dataset) suelta()
     })
     mira.observe(host, { attributes: true, attributeFilter: ['data-glass-ready'] })
-    const tope = window.setTimeout(suelta, TOPE_MS)
+    const tope = window.setTimeout(suelta, espera)
   }
 }

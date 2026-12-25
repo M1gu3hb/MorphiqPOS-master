@@ -54,8 +54,10 @@ import {
   clamp,
   cohesionSoftness,
   getGlassEngine,
+  glassEngineArrivals,
   lerp,
   mixRgb,
+  onGlassEngine,
   rgbCss,
   smooth,
   stepSpring,
@@ -464,6 +466,10 @@ export function GlassReveal({ word, shown, keep = false, children }: { word: Rea
   )
 }
 
+const none = () => 0
+/** Changes when the engine arrives after the glass was put on the page (its first compile takes many seconds): an effect that depends on it makes the glass then. */
+export const useEngineArrivals = () => useSyncExternalStore(onGlassEngine, glassEngineArrivals, none)
+
 /** The roots whose glass is being followed. */
 const followed = new WeakSet<Element>()
 /**
@@ -525,6 +531,7 @@ export function GlassLayer({
   optics,
 }: GlassLayerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const arrivals = useEngineArrivals()
   // The droplet mode changes without rebuilding the glass, so the change itself animates.
   const dropletRef = useRef(droplet)
   dropletRef.current = droplet
@@ -1321,7 +1328,7 @@ export function GlassLayer({
       nodRef.current = null
       unlit()
     }
-  }, [material, backdrop, live, roomX, roomY, fixedWidth, except, trigger, disabled, swell, pull])
+  }, [material, backdrop, live, roomX, roomY, fixedWidth, except, trigger, disabled, swell, pull, arrivals])
 
   return (
     <>
