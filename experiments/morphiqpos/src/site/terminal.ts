@@ -22,6 +22,8 @@ export const TERMINAL = 'Terminal 2'
 
 /** Lo que tarda cada tramo (ms): el monto en aparecer en la terminal, el cliente en acercar la tarjeta y el banco en contestar. */
 export const TIEMPOS_TERMINAL = { despierta: 700, tarjeta: 1500, banco: 1700 } as const
+/** Lo que tarda en aprobarla un banco que contesta tarde, ya que la terminal se dio por vencida (ms). */
+const TARDE = 20_000
 
 export const terminalSimulada: OtroLado<Cobro, FalloTerminal> = (_cobro, r, intento) => {
   const k = relojes()
@@ -30,8 +32,9 @@ export const terminalSimulada: OtroLado<Cobro, FalloTerminal> = (_cobro, r, inte
     return k.cancelar
   }
   const contesta = intento === 1 ? prefs().simTerminal : 'aprueba'
-  if (contesta === 'sinRespuesta') {
+  if (contesta === 'sinRespuesta' || contesta === 'tarde') {
     k.luego(SIN_RESPUESTA, () => r.fallo('sinRespuesta'))
+    if (contesta === 'tarde') k.luego(SIN_RESPUESTA + TARDE, r.listo)
     return k.cancelar
   }
   const t = TIEMPOS_TERMINAL

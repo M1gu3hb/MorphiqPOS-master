@@ -18,7 +18,7 @@ import { mensajeDe, puente } from '~/site/puente'
 import { pedirMesa } from '~/site/qr'
 import { comisionDe, comoSaleElCorte } from '~/site/reglas-caja'
 import { asomar, navegar } from '~/site/router'
-import { cajaQueCobra, cajonDelTurno, cerrarTurno, cifrasDelTurno, cobradoCon, elegirMesa, mesasPorSaberse, nombreDeMesa, pagosDelTurno, porAclararDelTurno, porCobrar, propinaEnElCajon, propinasCobradas, ticketsDe, useSesion, type Turno } from '~/site/sesion'
+import { anticiposDelTurno, cajaQueCobra, cajonDelTurno, cerrarTurno, cifrasDelTurno, cobradoCon, elegirMesa, mesasPorSaberse, noPasaronDelTurno, pagosDelTurno, porAclararDelTurno, porCobrar, propinaEnElCajon, propinasCobradas, ticketsDe, useSesion, type Turno } from '~/site/sesion'
 import { RESORTES, resorteCss } from '~/tokens'
 import { avisar } from '~/ui/aviso'
 import { BarraAccion } from '~/ui/barra-accion'
@@ -27,6 +27,7 @@ import { HojaMovimiento, HojaReabrir, HojaTickets } from '~/ui/caja'
 import { Cifra } from '~/ui/cifra'
 import { EscenaCorte, type PasoCierre } from '~/ui/cobro/corte'
 import { useGuion, type Paso } from '~/ui/cobro/guion'
+import { enElPapel, PorAclararDeLaTerminal } from '~/ui/cobro/por-aclarar'
 import { Boton, BotonEnlace, Segmentado } from '~/ui/controles'
 import { Estado, type TonoEstado } from '~/ui/estado'
 import { Impresion } from '~/ui/impresion'
@@ -126,6 +127,8 @@ type Cierre = {
   cajon: boolean
   /** Lo que el banco aprobó y no se anotó, para el papel. */
   porAclarar: NonNullable<DatosCorte['porAclarar']>
+  noPasaron: NonNullable<DatosCorte['noPasaron']>
+  anticipos: NonNullable<DatosCorte['anticipos']>
   /** Centro de la palomita de la escena, para que el resultado la reciba volando. */
   desde?: { x: number; y: number }
 }
@@ -134,7 +137,7 @@ type Cierre = {
 const quienCierra = (abrio: string) => personaActual()?.nombre ?? abrio
 
 /** Lo del corte que va en el papel. */
-const datosDelCorte = (c: Cierre): Required<DatosCorte> => ({ caja: c.caja, cajera: c.quien, entrega: quienCierra(c.quien), fecha: c.fecha, desde: c.abrio, hasta: c.hasta, tickets: c.tickets, cajon: c.cuenta, contado: c.contado, diferencia: c.diferencia, alEquipo: c.alEquipo, deposito: c.deposito, fondo: c.fondo, venta: c.venta, porAclarar: c.porAclarar, folio: c.folio })
+const datosDelCorte = (c: Cierre): Required<DatosCorte> => ({ caja: c.caja, cajera: c.quien, entrega: quienCierra(c.quien), fecha: c.fecha, desde: c.abrio, hasta: c.hasta, tickets: c.tickets, cajon: c.cuenta, contado: c.contado, diferencia: c.diferencia, alEquipo: c.alEquipo, deposito: c.deposito, fondo: c.fondo, venta: c.venta, porAclarar: c.porAclarar, noPasaron: c.noPasaron, anticipos: c.anticipos, folio: c.folio })
 const trabajoDelCorte = (c: Cierre, veces = ajustesPapel().copias.corte) => trabajoNuevo(msDeImpresion(renglonesDe(partesDeCorte(datosDelCorte(c)))), { papel: (o) => hojaDeCorte(datosDelCorte(c), o), veces })
 
 /** El mismo papel, del ancho del rollo que se usa aquí. Sólo si se pide: nunca se descarga solo. */
@@ -556,6 +559,8 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
   /** Ni sin saber si pasó un cobro suyo con tarjeta: si se cierra, ese dinero no cae en ningún corte. */
   const enLaTerminal = mesasPorSaberse(s)[0]
   const porAclarar = porAclararDelTurno(s)
+  const noPasaron = noPasaronDelTurno(s)
+  const anticipos = anticiposDelTurno(s)
   const verCobro = () => {
     elegirMesa(enLaTerminal!)
     navegar('cobrar')
@@ -572,7 +577,7 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
     navegar('mesas')
   }
 
-  const datos = { caja, otroDia: turno.dia !== undefined && cajaQueCobra(s) === null, quien: turno.quien, abrio, hasta: horaDelTurno(), fecha: fechaDePapel(), tickets: cuantosTickets, folio: turno.folio, venta, cuenta: cajonDelTurno(s), contado, diferencia, alEquipo, deposito, fondo: seQueda, imprimir, enviar, cajon, porAclarar: porAclarar.map((x) => ({ concepto: x.lugar ?? nombreDeMesa(x.mesa), monto: x.monto })) }
+  const datos = { caja, otroDia: turno.dia !== undefined && cajaQueCobra(s) === null, quien: turno.quien, abrio, hasta: horaDelTurno(), fecha: fechaDePapel(), tickets: cuantosTickets, folio: turno.folio, venta, cuenta: cajonDelTurno(s), contado, diferencia, alEquipo, deposito, fondo: seQueda, imprimir, enviar, cajon, porAclarar: porAclarar.map(enElPapel), noPasaron: noPasaron.map(enElPapel), anticipos }
   /** Cerrar el turno cierra la caja: desde aquí no se cobra hasta abrir otro. */
   const cerrarCon = (c: Cierre) => {
     // Pidieron algo mientras se cerraba, o cambió el cajón: el turno sigue.
@@ -690,6 +695,11 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
               </div>
             ))}
           </dl>
+          {anticipos.usado > 0 && (
+            <p className="mt-4 lg:mt-8 text-[0.9375rem] text-pretty text-suave">
+              Y <span className="font-medium text-tinta tabular-nums">{mxn(anticipos.usado)}</span> de anticipos, que ya habían pagado al reservar. No entraron a la caja.
+            </p>
+          )}
         </Suelta>
 
         <Tarjeta i={1} hueco="a-corte-bloque g-cajon lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1" className="p-6 sm:p-7">
@@ -801,9 +811,10 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
                 <FilaInterruptor titulo="Enviar el resumen al dueño" nota="Por WhatsApp, con la venta y la diferencia." activo={enviar} alCambiar={setEnviar} />
                 <FilaInterruptor titulo="Dejar el cajón abierto" nota="Para sacar el depósito del banco." activo={cajon} alCambiar={setCajon} />
               </div>
-              {porAclarar.map((x, i) => (
+              <PorAclararDeLaTerminal aprobados={porAclarar} dichos={noPasaron} />
+              {anticipos.sobran.map((x, i) => (
                 <p key={i} className="a-etiqueta mb-4 text-center text-pretty text-alerta">
-                  Por aclarar: {mxn(x.monto)} con tarjeta en {x.lugar ?? laMesa(x.mesa)}, {x.hora}. El banco lo aprobó y su cuenta ya no estaba: no va en la venta.
+                  Sobran {mxn(x.monto)} del anticipo de {x.quien}. No se regresan solos: lo resuelve gerencia.
                 </p>
               ))}
               {sinCobrar.length > 0 ? (

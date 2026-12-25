@@ -18,6 +18,8 @@ export const exigir: (accion: keyof Puerto) => void = typeof __MOTOR__ !== 'unde
 
 export {
   alCambiarSesion,
+  anticiposDelTurno,
+  anticipoUsado,
   brutoDe,
   cajaDe,
   cajaQueCobra,
@@ -53,6 +55,7 @@ export {
   pagosDelTurno,
   partesPagadas,
   pctDescuento,
+  noPasaronDelTurno,
   porAclararDelTurno,
   porSalir,
   porCobrar,
@@ -74,7 +77,7 @@ export {
   useSesion,
   zonas,
 } from './datos/estado'
-export type { Cancelacion, CobroAbierto, Descuento, EnTerminal, Movimiento, NoAlcanza, Pago, Propina, Rebaja, Reserva, Sesion, OtraCaja, Ticket, Turno } from './datos/estado'
+export type { Cancelacion, CobroAbierto, Descuento, EnTerminal, Movimiento, NoAlcanza, Pago, Propina, Rebaja, Reserva, Sesion, OtraCaja, Ticket, Turno, Anticipo, AnticipoCerrado, NoPaso, PorAclarar } from './datos/estado'
 
 export const {
   // Mesas
@@ -128,6 +131,7 @@ export const {
   ponerCliente,
   ponerCortesia,
   ponerDescuento,
+  ponerAnticipo,
   registrarPago,
   // La caja
   abrirTurno,

@@ -4,7 +4,7 @@ import { platillo, unitarioDe, type Linea } from '~/data/menu'
 import { consumoPorPersona, repartirSegun } from '~/ui/cuenta/repartir'
 
 import { lugarDe } from './nombres'
-import { centavos, cobrarMesa, cobroAbierto, cuentaDe, empezarCobro, folioNuevo, lineasDe, partesPagadas, porcentajeDe, registrarPago, sesion, type CobroAbierto, type Propina, type Sesion } from './sesion'
+import { anticipoUsado, centavos, cobrarMesa, cobroAbierto, cuentaDe, empezarCobro, folioNuevo, lineasDe, partesPagadas, porcentajeDe, registrarPago, sesion, type CobroAbierto, type Propina, type Sesion } from './sesion'
 
 // Cuánto se le cobra ahora a una mesa. Se calcula cada vez de la cuenta como está y de lo que ya se pagó, que vive en la
 // sesión: por eso da lo mismo si se fueron a otra pantalla, si la mesa se mudó o si pidieron algo más.
@@ -39,17 +39,20 @@ export function cobroDe(s: Sesion, n: number, elegido: Ajuste) {
   const total = centavos(cuenta + montoPropina)
   const pagos = partesPagadas(s, n)
   const pagado = pagos.map((p) => centavos(p.total + p.propina))
-  const falta = Math.max(0, centavos(total - suma(pagado)))
+  // Lo que ya pagó al reservar no se vuelve a cobrar: se reparte entre las partes sólo lo demás.
+  const anticipo = anticipoUsado(s, n)
+  const porPagar = centavos(total - anticipo)
+  const falta = Math.max(0, centavos(porPagar - suma(pagado)))
   // Ya pagaron todas y entró algo después: lo que falta es una parte más.
   const partes = falta > 0 && pagaron.length >= dichas ? dichas + 1 : dichas
   const pesos = partes > 1 && modo === 'platillos' ? consumoPorPersona(lineasDe(s, n), s.previo[n] ?? 0, reparto, partes) : Array.from({ length: partes }, () => 1)
-  const { montos, recalculada } = montosDe(total, falta, pesos, pagaron, pagado)
+  const { montos, recalculada } = montosDe(porPagar, falta, pesos, pagaron, pagado)
   // A quien no le toca nada no se le cobra: se salta, y no detiene a los demás.
   const deben = montos.flatMap((x, i) => (x > 0 && !pagaron.includes(i) ? [i] : []))
   const sigue = deben[0] ?? partes - 1
   const aPagar = deben.length ? montos[sigue] : 0
   // De lo que paga, cuánto es consumo; lo demás es propina. La última parte se lleva los centavos: juntas suman la cuenta.
-  const consumo = Math.min(falta, Math.max(0, centavos(cuenta - suma(pagos.map((p) => p.total)))))
+  const consumo = Math.min(falta, Math.max(0, centavos(cuenta - anticipo - suma(pagos.map((p) => p.total)))))
   return {
     ajuste: { propina, partes, modo, reparto },
     cuenta,
@@ -62,8 +65,11 @@ export function cobroDe(s: Sesion, n: number, elegido: Ajuste) {
     pagadas: partes - deben.length,
     pagaron,
     falta,
+    /** Lo que pone el anticipo de su reserva, y lo que le sobra: eso no se regresa solo. */
+    anticipo,
+    sobra: centavos((s.anticipos?.[n]?.monto ?? 0) / 100 - anticipo),
     /** Pagaron más de lo que quedó en la cuenta (se canceló o se descontó algo después). */
-    deMas: Math.max(0, centavos(suma(pagado) - total)),
+    deMas: Math.max(0, centavos(suma(pagado) - porPagar)),
     /** La parte que paga ahora (desde 0), y cuánto. */
     sigue,
     aPagar,
@@ -117,11 +123,11 @@ export function tomarCobro(s: Sesion, mesa: number, cobro: CobroDeMesa, metodo: 
  */
 export function terminarCobro({ s, mesa, cobro, metodo, cliente }: Toma, n = sesion().cobrando?.mesa ?? mesa) {
   const folio = cobrarParte(n, cobro, metodo, cliente, s.turno?.folio, lineasDe(s, mesa))
-  const { falta, deMas } = cobroDe(sesion(), n, cobro.ajuste)
+  const { falta, deMas, sobra } = cobroDe(sesion(), n, cobro.ajuste)
   const habia = new Map(lineasDe(s, mesa).map((l) => [l.id, l.cantidad]))
   // Lo que entró y no cuesta tampoco se pierde: todavía hay que mandarlo a cocina. Y lo que pidió la mesa nunca se cierra sin salir.
   const porEnviar = lineasDe(sesion(), n).some((l) => !l.enviada && (l.cantidad > (habia.get(l.id) ?? 0) || (l.aparte && !platillo(l.platillo).agotado)))
   const abierta = !cobro.ultima || falta > 0 || porEnviar
   if (!abierta) cobrarMesa(n)
-  return { folio, mesa: n, falta, deMas, abierta }
+  return { folio, mesa: n, falta, deMas, sobra: abierta ? 0 : sobra, abierta }
 }

@@ -442,6 +442,24 @@ test('con una parte ya pagada, el teléfono dice cuánto va y cuánto falta', as
   assert.deepEqual([v.pagado + v.falta, v.falta], [enCaja(n), Math.round(m.consumoDe(m.sesion(), n) * 100)])
 })
 
+test('lo que dejaron al reservar ya sale pagado en el teléfono: antes de cobrar y con una parte cobrada', async () => {
+  const { n, p } = await sentados()
+  await pide(p, 'ribeye', 'cerveza')
+  await manda(n)
+  assert.ok(m.ponerAnticipo(n, { monto: 12345, folio: 'R-1' }))
+  await pasa()
+  const cuadra = (pagado) => {
+    const f = p.foto()
+    const v = m.cuentaDelPortal(f, f.yo, null, f.carta)
+    assert.deepEqual([v.pagado, v.pagado + v.falta, v.falta], [pagado, enCaja(n), Math.round(m.consumoDe(m.sesion(), n) * 100)])
+  }
+  cuadra(12345)
+  const c = m.cobroDe(m.sesion(), n, { propina: { modo: 'pct', valor: 0 }, partes: 2, modo: 'iguales', reparto: {} })
+  m.cobrarParte(n, c, 'efectivo')
+  await pasa()
+  cuadra(12345 + Math.round(c.aPagar * 100))
+})
+
 test('con partes ya pagadas, al teléfono le falta lo mismo que a la caja: también de la propina', async () => {
   const aCentavos = (pesos) => Math.round(pesos * 100)
   for (const [propina, iva] of [

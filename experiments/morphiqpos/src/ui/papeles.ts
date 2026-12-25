@@ -74,6 +74,8 @@ export type DatosTicket = Readonly<{
   /** 0–1. */
   propinaPct: number
   total: number
+  /** Lo que ya había pagado al reservar. */
+  anticipo?: number
   /** Con qué se pagó y, si la cuenta se dividió, en cuántas («3 partes», «4 personas»): el método es el de la última. */
   pago?: Readonly<{ metodo: string; partes?: string }>
   /** Lo que se le regresó al cliente, si pagó en efectivo. */
@@ -158,6 +160,7 @@ function cuenta(t: DatosTicket): Parte[] {
   else if (t.descuento && t.propina > 0) p.push({ tipo: 'suma', nombre: 'Subtotal', valor: monto(t.total - t.propina) })
   if (t.propina > 0) p.push({ tipo: 'suma', nombre: `Propina ${Math.round(t.propinaPct * 100)}\u00a0%`, valor: monto(t.propina) })
   p.push({ tipo: 'total', nombre: 'Total', valor: mxn(t.total) })
+  if (t.anticipo) p.push({ tipo: 'suma', nombre: 'Anticipo', valor: `−${monto(t.anticipo)}` }, { tipo: 'suma', nombre: 'Por pagar', valor: monto(t.total - t.anticipo) })
   return p
 }
 
@@ -235,6 +238,10 @@ export type DatosCorte = Readonly<{
   venta: number
   /** Lo que el banco aprobó con tarjeta y no es de ninguna cuenta: no va en la venta. */
   porAclarar?: readonly Readonly<{ concepto: string; monto: number }>[]
+  /** Lo que se pagó al reservar: no entró a la caja. Lo que sobra lo resuelve gerencia. */
+  anticipos?: Readonly<{ usado: number; sobran: readonly Readonly<{ quien: string; monto: number }>[] }>
+  /** Lo que la terminal dejó sin contestar y alguien dijo que no pasó. */
+  noPasaron?: readonly Readonly<{ concepto: string; monto: number }>[]
   folio: string
 }>
 
@@ -269,7 +276,10 @@ export function partesDeCorte(c: DatosCorte, { todo }: Opciones = {}): Parte[] {
     suma('Al banco', c.deposito),
     suma('Fondo de mañana', c.fondo),
     { tipo: 'total', nombre: 'Venta', valor: mxn(c.venta) },
+    ...(c.anticipos?.usado ? [suma('Anticipos, fuera de caja', c.anticipos.usado)] : []),
+    ...(c.anticipos?.sobran ?? []).map((x) => suma(`Sobró de anticipo · ${x.quien}`, x.monto)),
     ...(c.porAclarar ?? []).map((x) => suma(`Tarjeta por aclarar · ${x.concepto}`, x.monto)),
+    ...(c.noPasaron ?? []).map((x) => suma(`Dijeron que no pasó · ${x.concepto}`, x.monto)),
     { tipo: 'guiones' },
     { tipo: 'centro', texto: `Entrega ${c.entrega}`, clave: 'entrega' },
     { tipo: 'centro', texto: 'Recibe quien abre mañana', clave: 'entrega' },

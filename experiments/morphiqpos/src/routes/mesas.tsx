@@ -15,7 +15,7 @@ import { seMueve, usePrefs } from '~/site/prefs'
 import { mesaDelCodigo, tomarMesaPedida, useMesaPedida } from '~/site/qr'
 import { hrefDe, navegar } from '~/site/router'
 import { puede } from '~/site/routes'
-import { abrirMesa, atender, cobroAbierto, cobroPorSaberse, consumoDe, cuentaAbierta, elegirMesa, exigir, liberarMesa, limpiarMesa, lineasDe, llamar, llevarCuenta, moverCuenta, moverReserva, nombreDeMesa, pasarMesa, pedirCuenta, quitarFuera, recibeCuenta, restaurarMesa, restaurarReserva, rondasDe, separarMesas, servirMesa, sesion, unirMesas, useSalon, zonas, type Sesion } from '~/site/sesion'
+import { abrirMesa, atender, brutoDe, cobroAbierto, cobroPorSaberse, consumoDe, cuentaAbierta, elegirMesa, exigir, liberarMesa, limpiarMesa, lineasDe, llamar, llevarCuenta, moverCuenta, moverReserva, nombreDeMesa, pasarMesa, pedirCuenta, quitarFuera, recibeCuenta, restaurarMesa, restaurarReserva, rondasDe, separarMesas, servirMesa, sesion, unirMesas, useSalon, zonas, type Sesion } from '~/site/sesion'
 import { momento } from '~/momentos'
 import { avisar } from '~/ui/aviso'
 import { cx, Ico, teclasRadio, useMedia, vars, type IconoDe } from '~/ui/base'
@@ -409,6 +409,7 @@ function EnCocina({ rondas }: { rondas: readonly Comanda[] }) {
 function Servicio({ mesa, s }: { mesa: Mesa; s: Sesion }) {
   const v = estadoVisual(mesa)
   const consumo = consumoDe(s, mesa.n)
+  const anticipo = s.anticipos?.[mesa.n]
   const rondas = rondasDe(s, mesa.n)
   const nuevas = piezasDe(lineasDe(s, mesa.n).filter((l) => !l.enviada))
   return (
@@ -416,10 +417,11 @@ function Servicio({ mesa, s }: { mesa: Mesa; s: Sesion }) {
       {/* `parcial`: el motor todavía no manda desde cuándo esperan ni desde cuándo pidieron la cuenta; no se enseñan en cero. */}
       {consumo > 0 || (v !== 'sentada' && !mesa.parcial) ? (
         <>
-          <p className="a-etiqueta mt-6">{cobroAbierto(s, mesa.n) ? 'Falta por cobrar' : 'Consumo'}</p>
+          <p className="a-etiqueta mt-6">{cobroAbierto(s, mesa.n) || anticipo ? 'Falta por cobrar' : 'Consumo'}</p>
           <Cifra key={mesa.n} valor={consumo} decimales={2} prefijo="$" lectura={mxn(consumo)} ya className="mt-1 text-[2.75rem]" />
         </>
       ) : null /* «Sin pedir» ya lo dice arriba, con su porqué: no se repite. */}
+      {anticipo && <p className="a-etiqueta mt-2 tabular-nums">Dejaron un anticipo de {mxn(anticipo.monto / 100)}</p>}
       {nuevas > 0 && <p className="a-etiqueta mt-2">Más {nuevas === 1 ? '1 pieza' : `${nuevas} piezas`} sin enviar a cocina</p>}
       <SeAcaboYaCobrado mesa={mesa.n} lineas={lineasDe(s, mesa.n)} />
       <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-5">
@@ -502,8 +504,9 @@ function MasAcciones({ mesa, s, alMudar, alTerminar }: { mesa: Mesa; s: Sesion; 
   // Servir sin esperar a cocina (se les pasó marcarla): lo que ya llegó allá queda servido.
   const rondas = rondasDe(s, mesa.n)
   const sirve = rondas.some((c) => !c.envio && !c.salio)
+  const anticipo = s.anticipos?.[mesa.n]
   // Se abrió la que no era, o se sentaron y se fueron: mientras no hayan pedido nada, se libera.
-  const libera = muda && (!mesa.parcial || mesa.estado === 'sentada') && rondas.length === 0 && lineasDe(s, mesa.n).length === 0 && consumoDe(s, mesa.n) === 0 && !cobroAbierto(s, mesa.n) && !cobroPorSaberse(s, mesa.n)
+  const libera = muda && (!mesa.parcial || mesa.estado === 'sentada') && rondas.length === 0 && lineasDe(s, mesa.n).length === 0 && consumoDe(s, mesa.n) === 0 && !cobroAbierto(s, mesa.n) && !cobroPorSaberse(s, mesa.n) && !(anticipo && brutoDe(s, mesa.n) > 0)
   return (
     <Menu>
       <MenuBoton redondo talla="chico" className="-mt-1 shrink-0 pm-acciones" aria-label={`Más acciones de ${laMesa(mesa.n)}`}>
@@ -614,9 +617,11 @@ function MasAcciones({ mesa, s, alMudar, alTerminar }: { mesa: Mesa; s: Sesion; 
             icono={Table01Icon}
             onSelect={() => {
               liberarMesa(mesa.n)
+              // Con una reserva en pie no queda libre, sino apartada.
+              const quedo = sesion().mesas.find((x) => x.n === mesa.n)?.estado ?? 'libre'
               alTerminar?.()
               momento('limpia')
-              avisar({ titulo: `${nombreDeMesa(mesa.n)} libre otra vez`, detalle: 'No pidieron nada', icono: Table01Icon, accion: { texto: 'Deshacer', alHacer: () => void restaurarMesa(mesa, 'libre') } })
+              avisar({ titulo: `${nombreDeMesa(mesa.n)} libre otra vez`, detalle: anticipo ? `No pidieron nada. Queda su anticipo de ${mxn(anticipo.monto / 100)}: lo resuelve gerencia.` : 'No pidieron nada', icono: Table01Icon, accion: { texto: 'Deshacer', alHacer: () => void restaurarMesa(mesa, quedo) } })
             }}
           >
             Liberar la mesa

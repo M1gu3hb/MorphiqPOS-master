@@ -3,7 +3,7 @@ import { esperaCobro, MESEROS } from '~/data/restaurante'
 import { subyacente, type Mesa } from '~/data/salon'
 import { cobroDe } from '~/site/cobro'
 import { poner } from '~/site/datos/estado'
-import { alCambiarSesion, atender, brutoDe, cambiarCantidad, cobroAbierto, descuentoDe, ivaDe, lineasDe, llamar, nombreDeMesa, partesPagadas, pedirCuenta, sesion } from '~/site/sesion'
+import { alCambiarSesion, anticipoUsado, atender, brutoDe, cambiarCantidad, cobroAbierto, descuentoDe, ivaDe, lineasDe, llamar, nombreDeMesa, partesPagadas, pedirCuenta, sesion } from '~/site/sesion'
 
 import { cambiaCuenta, CANDADO_POS, claveDeCuenta, CLAVE_CONFIG, entornoReal, leeCuenta, leeJson, type Entorno } from './datos/almacen'
 import { cambiaCodigos, CLAVE_CODIGOS, cuentaDelCodigo, leeCodigos, type Codigos } from './datos/codigos'
@@ -35,7 +35,8 @@ const mesaDe = (n: number) => sesion().mesas.find((x) => x.n === n)
 /** Con una parte ya cobrada, lo pagado y lo que falta de la propina son los de la caja: el teléfono no la calcula otra vez. */
 function yaPagaron(n: number): { pagado: number; dejan: number | null } {
   const abierto = cobroAbierto(sesion(), n)
-  if (!abierto) return { pagado: 0, dejan: null }
+  // Lo que ya pagó al reservar cuenta desde que se sienta.
+  if (!abierto) return { pagado: enCentavos(anticipoUsado(sesion(), n)), dejan: null }
   const c = cobroDe(sesion(), n, abierto)
   const falta = enCentavos(c.falta)
   const dejaron = partesPagadas(sesion(), n).reduce((a, p) => a + enCentavos(p.propina), 0)

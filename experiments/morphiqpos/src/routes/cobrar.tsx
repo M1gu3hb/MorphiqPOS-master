@@ -112,6 +112,9 @@ type Recibo = {
   lugar?: string
   total: number
   propina: number
+  /** Lo que ya había pagado al reservar, y lo que le sobró. */
+  anticipo: number
+  sobra: number
   metodo: Metodo
   cambio: number
   partes: number
@@ -324,6 +327,7 @@ function CuentaResumen({
   propina,
   montoPropina,
   total,
+  anticipo,
   sinEnviar,
   alDescontar,
 }: {
@@ -342,6 +346,8 @@ function CuentaResumen({
   propina: Propina
   montoPropina: number
   total: number
+  /** Lo que ya pagó al reservar. */
+  anticipo: number
   sinEnviar: number
   /** Sin él, el negocio no hace descuentos. */
   alDescontar?: () => void
@@ -438,6 +444,12 @@ function CuentaResumen({
                 {mxn(total)}
               </Renglon>
             </div>
+            {anticipo > 0 && (
+              <>
+                <Renglon nombre="Anticipo">−{mxn(anticipo)}</Renglon>
+                <Renglon nombre="Por pagar">{mxn(total - anticipo)}</Renglon>
+              </>
+            )}
           </dl>
         </DesplegableCaja>
       </Desplegable>
@@ -515,12 +527,22 @@ function Exito({ recibo }: { recibo: Recibo }) {
           Cobro completado
         </h1>
         <Cifra valor={recibo.total} decimales={2} prefijo="$" lectura={mxn(recibo.total)} className="mt-2 text-[clamp(3.5rem,11vw,7.5rem)]" />
+        {recibo.anticipo > 0 && (
+          <p className="mt-2 text-[0.9375rem] text-pretty text-suave tabular-nums">
+            Anticipo {mxn(recibo.anticipo)} · {recibo.total > recibo.anticipo ? `se cobraron ${mxn(recibo.total - recibo.anticipo)}` : 'no se cobró nada más'}
+          </p>
+        )}
+        {recibo.sobra > 0 && (
+          <Estado tono="alerta" className="mt-1.5">
+            Sobraron {mxn(recibo.sobra)} del anticipo: lo resuelve gerencia
+          </Estado>
+        )}
       </Suelta>
       <Tarjeta i={1} hueco="mt-9" className="p-6 text-left sm:p-7">
         <dl className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4">
           <div>
             <dt className="a-etiqueta">Forma de pago</dt>
-            <dd className="mt-1 text-[0.9375rem] font-medium">{recibo.partes > 1 ? `${recibo.partes} partes` : METODOS[recibo.metodo].nombre}</dd>
+            <dd className="mt-1 text-[0.9375rem] font-medium">{recibo.anticipo > 0 && recibo.total <= recibo.anticipo ? 'Anticipo' : recibo.partes > 1 ? `${recibo.partes} partes` : METODOS[recibo.metodo].nombre}</dd>
           </div>
           <div>
             <dt className="a-etiqueta">Propina</dt>
@@ -666,14 +688,13 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
   const mesero = rol === 'mesero'
   const formas = venta.formasDePago
   const [tocada, setMetodo] = useState<Metodo>(terminal.fase === 'quieta' ? formas[0] : 'tarjeta')
-  const metodo = toma?.metodo ?? (formas.includes(tocada) ? tocada : formas[0])
   // Lo que se elige antes de cobrar: la propina, y dividir parejo o cada quien lo suyo. Al cobrar la primera parte se queda
   // en la sesión, con la mesa (site/cobro.ts).
   // La propina que la mesa elige en su teléfono llega puesta, también con la cuenta ya abierta aquí. En cuanto alguien la
   // cambia en la caja, manda la de la caja.
   const eligio = usePropinaDelPortal(mesa.n)
-  /** Con la que se empieza si la mesa no eligió otra: la que el negocio dejó puesta al abrir esta cuenta aquí. Una bolsa, sin propina: nadie atendió la mesa. */
-  const [deSiempre] = useState<Propina>({ modo: 'pct', valor: (!esDeLlevar(n) && venta.propina.activa && venta.propina.puesta) || 0 })
+  /** Con la que se empieza si la mesa no eligió otra: la que el negocio dejó puesta al abrir esta cuenta aquí. Una bolsa, sin propina: nadie atendió la mesa. Si el anticipo ya la pagó, tampoco: queda en cero y se puede poner. */
+  const [deSiempre] = useState<Propina>({ modo: 'pct', valor: (!esDeLlevar(n) && !(s.anticipos?.[mesa.n] && consumoDe(s, mesa.n) === 0) && venta.propina.activa && venta.propina.puesta) || 0 })
   const [elegido, setElegido] = useState<Omit<Ajuste, 'propina'> & { propina: Propina | null }>(terminal.toma?.cobro.ajuste ?? { propina: null, partes: 1, modo: venta.alDividir, reparto: {} })
   const elegir = (cambio: Partial<Ajuste>) => setElegido((e) => ({ ...e, ...cambio }))
   const ajuste = useMemo((): Ajuste => toma?.cobro.ajuste ?? { ...elegido, propina: elegido.propina ?? eligio ?? deSiempre }, [toma, elegido, eligio, deSiempre])
@@ -697,6 +718,9 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
   const cobro = useMemo(() => cobroDe(s, mesa.n, ajuste), [s, mesa.n, ajuste])
   const { cuenta: consumo, montoPropina, total, montos, pagadas, falta, sigue, aPagar, ultima } = cobro
   const { propina, partes, modo, reparto } = cobro.ajuste
+  /** El anticipo de su reserva pagó todo: aquí no se cobra nada, sólo se cierra. */
+  const pagoTodo = cobro.anticipo > 0 && aPagar === 0
+  const metodo: Metodo = toma?.metodo ?? (pagoTodo ? 'efectivo' : formas.includes(tocada) ? tocada : formas[0])
   const bruto = brutoDe(s, mesa.n)
   const descuento = s.descuentos[mesa.n]
   const montoDescuento = descuentoDe(s, mesa.n)
@@ -711,7 +735,8 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
   const previo = s.previo[mesa.n] ?? 0
   const sinEnviar = piezasDe(lineas.filter((l) => !l.enviada))
   const porPlatillo = partes > 1 && modo === 'platillos'
-  const recibido = Number(escrito || 0)
+  // Lo tecleado antes de que el anticipo cubriera todo no es dinero que entregaron.
+  const recibido = pagoTodo ? 0 : Number(escrito || 0)
   const alcanza = metodo !== 'efectivo' || recibido >= aPagar - 0.004
   // Con una parte cobrada la cuenta sigue abierta en la sesión: ya no se le cambia la propina ni la división.
   const empezada = cobroAbierto(s, mesa.n) !== undefined
@@ -836,11 +861,12 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
       propina: montoPropina,
       propinaPct: pctDe(propina, consumo) / 100,
       total,
-      pago: { metodo: METODOS[metodo].nombre, partes: partes > 1 ? `${partes} ${porPlatillo ? 'personas' : 'partes'}` : undefined },
+      anticipo: cobro.anticipo || undefined,
+      pago: { metodo: pagoTodo ? 'Anticipo' : METODOS[metodo].nombre, partes: partes > 1 ? `${partes} ${porPlatillo ? 'personas' : 'partes'}` : undefined },
       cambio: cambio > 0.004 ? cambio : undefined,
     }
     avisarSiCambio(queda)
-    alTerminar({ mesa: queda.mesa, ...lugarDe(queda.mesa), abierta: queda.abierta, falta: queda.falta, total, propina: montoPropina, metodo, cambio, partes, folio, cliente: cliente ? { nombre: cliente.nombre, telefono: cliente.telefono } : undefined, ticket, desde })
+    alTerminar({ mesa: queda.mesa, ...lugarDe(queda.mesa), abierta: queda.abierta, falta: queda.falta, total, propina: montoPropina, anticipo: cobro.anticipo, sobra: queda.sobra, metodo, cambio, partes, folio, cliente: cliente ? { nombre: cliente.nombre, telefono: cliente.telefono } : undefined, ticket, desde })
   }
   /** Con tarjeta, y la terminal va con otra mesa. */
   const esperaTurno = metodo === 'tarjeta' && terminal.conOtra !== undefined
@@ -854,7 +880,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     if (ocupado || esperaTurno) return
     if (faltaDecidir) return setNadie({ exacto: false })
     const t = toma ?? tomarCobro(s, mesa.n, cobro, metodo, cliente?.nombre)
-    const conEscena = animacionActiva('cobro')
+    const conEscena = animacionActiva('cobro') && !pagoTodo
     if (metodo === 'tarjeta') {
       // Nada se da por cobrado todavía: el monto viaja a la terminal y la escena la sigue paso a paso.
       if (conEscena) {
@@ -941,7 +967,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
   const cobrarAMano = () => {
     zonaCobro.current?.closest('.a-cobro-pago')?.scrollIntoView({ block: 'end', behavior: seMueve() ? 'smooth' : 'auto' })
     if (faltaDecidir) return setNadie({ exacto: true })
-    if (metodo !== 'efectivo') return alCobrar()
+    if (metodo !== 'efectivo' || pagoTodo) return alCobrar()
     // El efectivo exacto: se escribe y se cobra en el siguiente cuadro, ya con lo recibido puesto.
     exacto.current = true
     setEscrito(String(centavos(aPagar)))
@@ -1034,6 +1060,12 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
                 propina <span className="font-medium text-tinta tabular-nums">{mxn(montoPropina)}</span>
               </>
             )}
+            {cobro.anticipo > 0 && (
+              <>
+                <span aria-hidden> · </span>
+                anticipo <span className="font-medium whitespace-nowrap text-tinta tabular-nums">−{mxn(cobro.anticipo)}</span>
+              </>
+            )}
             {cobro.deMas > 0 && (
               <>
                 <span aria-hidden> · </span>
@@ -1118,6 +1150,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
                 propina={propina}
                 montoPropina={montoPropina}
                 total={total}
+                anticipo={cobro.anticipo}
                 sinEnviar={sinEnviar}
                 alDescontar={venta.descuentos.activos || descuento ? () => setHoja('descuento') : undefined}
               />
@@ -1127,8 +1160,8 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
 
         <Tarjeta i={1} hueco="a-cobro-pago lg:sticky lg:top-4 lg:col-span-5 lg:col-start-8 lg:row-span-4 lg:row-start-1" className="a-cobro-pago-caja flex flex-col p-5 sm:p-6 lg:max-h-[calc(100dvh-11rem)]">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-[1.375rem] font-light tracking-[-0.025em]">Forma de pago</h2>
-            {partes > 1 && (
+            <h2 className="text-[1.375rem] font-light tracking-[-0.025em]">{pagoTodo ? 'Ya está pagada' : 'Forma de pago'}</h2>
+            {partes > 1 && !pagoTodo && (
               <p className="text-[0.9375rem] text-suave">
                 {porPlatillo ? 'Persona' : 'Parte'}{' '}
                 <span key={sigue} className="a-brinca inline-block font-medium text-tinta tabular-nums">
@@ -1138,7 +1171,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
               </p>
             )}
           </div>
-          <div inert={ocupado} className="mt-4">
+          <div inert={ocupado} hidden={pagoTodo} className="mt-4">
             {formaPago === 'lista' ? (
               <Selector etiqueta="Forma de pago" opciones={FORMAS_LISTA.filter((f) => formas.includes(f.value))} valor={metodo} alCambiar={elegirForma} className="w-full" />
             ) : (
@@ -1147,7 +1180,19 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
           </div>
           <div ref={zonaCobro} className="relative mt-5 flex min-h-[16.5rem] flex-1 flex-col">
             <div inert={fase !== 'reposo'} data-oculto={fase !== 'reposo' ? '' : undefined} className="a-cobro-contenido a-desliza -mx-1 min-h-0 flex-1 px-1 pb-1">
-              {metodo === 'efectivo' && <Efectivo aPagar={aPagar} escrito={escrito} setEscrito={setEscrito} />}
+              {pagoTodo && (
+                <div className="grid gap-1 text-[0.9375rem] text-pretty text-suave" role="status">
+                  <p>
+                    El anticipo{s.anticipos?.[mesa.n]?.cliente ? ` de ${s.anticipos[mesa.n].cliente}` : ''} cubrió la cuenta. No hay nada más que cobrar.
+                  </p>
+                  {cobro.sobra > 0 && (
+                    <p>
+                      Sobran <span className="font-medium text-tinta tabular-nums">{mxn(cobro.sobra)}</span>. No se regresan solos: lo resuelve gerencia.
+                    </p>
+                  )}
+                </div>
+              )}
+              {metodo === 'efectivo' && !pagoTodo && <Efectivo aPagar={aPagar} escrito={escrito} setEscrito={setEscrito} />}
               {metodo === 'tarjeta' && <ConTarjeta vuelta={terminal} conOtra={terminal.conOtra} alNoPaso={terminal.duda && !ocupado ? () => setPregunta('tarjeta') : undefined} />}
               {metodo === 'transferencia' && <ConTransferencia mesa={n} aPagar={aPagar} />}
             </div>
@@ -1169,9 +1214,9 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
                 <>
                   <span className="sr-only">Cobrar: </span>Faltan {mxn(aPagar - recibido)}
                 </>
-              ) : reintenta ? 'Reintentar cobro' : metodo === 'transferencia' ? 'Confirmar' : 'Cobrar'}
+              ) : pagoTodo ? 'Cerrar la cuenta' : reintenta ? 'Reintentar cobro' : metodo === 'transferencia' ? 'Confirmar' : 'Cobrar'}
             </span>
-            {alcanza && (
+            {alcanza && !pagoTodo && (
               <>
                 {' '}
                 <span className="font-normal tabular-nums opacity-80">· {mxn(aPagar)}</span>
@@ -1185,9 +1230,14 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
       <div className="a-carrito a-cobro-mano" data-oculto={!aMano || ocupado ? '' : undefined}>
         <BotonLiquido icono={ArrowRight01Icon} disabled={esperaTurno} tabIndex={aMano && !ocupado ? undefined : -1} onClick={cobrarAMano}>
           <span key={metodo} className="a-cambia">
-            {metodo === 'efectivo' ? 'Cobrar exacto' : metodo === 'transferencia' ? 'Confirmar' : reintenta ? 'Reintentar cobro' : 'Cobrar con tarjeta'}
-          </span>{' '}
-          <span className="font-normal tabular-nums opacity-80">· {mxn(aPagar)}</span>
+            {pagoTodo ? 'Cerrar la cuenta' : metodo === 'efectivo' ? 'Cobrar exacto' : metodo === 'transferencia' ? 'Confirmar' : reintenta ? 'Reintentar cobro' : 'Cobrar con tarjeta'}
+          </span>
+          {!pagoTodo && (
+            <>
+              {' '}
+              <span className="font-normal tabular-nums opacity-80">· {mxn(aPagar)}</span>
+            </>
+          )}
         </BotonLiquido>
       </div>
 
@@ -1233,7 +1283,7 @@ function CambiarMesa({ talla, disabled, className, children }: { talla?: 'chico'
       bolsas
       mesas={s.mesas}
       valor={s.mesa}
-      puede={(m) => enServicio(m.estado) && (consumoDe(s, m.n) > 0 || cobroAbierto(s, m.n) !== undefined || cobroPorSaberse(s, m.n) !== undefined)}
+      puede={(m) => enServicio(m.estado) && (consumoDe(s, m.n) > 0 || cobroAbierto(s, m.n) !== undefined || cobroPorSaberse(s, m.n) !== undefined || s.anticipos?.[m.n] !== undefined)}
       alElegir={elegirMesa}
     >
       {children}

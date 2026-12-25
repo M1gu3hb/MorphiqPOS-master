@@ -7,7 +7,7 @@ import { avisar } from '~/ui/aviso'
 import { terminarCobro, type Toma } from './cobro'
 import { porSaberse, poner } from './datos/estado'
 import { enCamino, mandarA, QUIETA, type Vuelta } from './idavuelta'
-import { laMesa, lugarDe } from './nombres'
+import { laMesa, LaMesa, lugarDe } from './nombres'
 import { personaActual } from './persona'
 import { navegar } from './router'
 import { puede } from './routes'
@@ -21,16 +21,17 @@ import { terminalSimulada, type Cobro, type FalloTerminal } from './terminal'
 //   aunque al reintentar ya no haya red, hasta que el banco conteste o una persona diga que no pasó.
 // · Lo rechaza, o no había red desde el principio: no se cobró nada; se avisa, y al volver dice por qué.
 //
-// Lo aprobado nunca se calla: si su cuenta ya no está, se avisa y queda en el corte, por aclarar.
+// Lo aprobado nunca se calla: si su cuenta ya no está, se avisa y queda en el corte, por aclarar. Lo mismo si una persona dijo
+// que no pasó y el banco contesta tarde que sí: queda escrito quién lo dijo, y ese dinero no se le abona a ninguna cuenta.
 //
 // Mientras no se sabe si cobró, la mesa no se libera y su caja no se cierra (datos/memoria.ts). La terminal es una: con un
 // cobro en camino no recibe otro. Todo esto vive en la página: al cerrarla o recargarla se pregunta antes.
 
 type VueltaDeCobro = Vuelta<Cobro, FalloTerminal>
-/** Cómo dejar de esperar cada cobro, por su id. */
-const esperas = new Map<string, () => void>()
 /** Lo que el banco aprobó y falta anotar, por su id. */
 const aprobados = new Map<string, Toma>()
+/** Los que el banco ya aprobó: aunque lo diga dos veces, cada cobro se anota una. */
+const yaAprobo = new Set<string>()
 /** El cobro que alguien está viendo en Cobrar: ése lo termina la pantalla, con su escena y su recibo. */
 let alaVista: string | null = null
 
@@ -40,9 +41,6 @@ const guardar = (n: number, e: EnTerminal) => poner({ ...sesion(), enTerminal: {
 function quitar(n: number) {
   const { [n]: suyo, ...resto } = sesion().enTerminal ?? {}
   if (!suyo) return
-  const id = suyo.vuelta.trabajo!.id
-  esperas.get(id)?.()
-  esperas.delete(id)
   poner({ ...sesion(), enTerminal: resto })
 }
 
@@ -51,23 +49,32 @@ function mandar(n: number, trabajo: Cobro, toma: Toma, intento: number) {
   const esElMismo = antes?.vuelta.trabajo?.id === trabajo.id
   // Uno que todavía no se sabe si pasó no lo tapa otro: serían dos cobros.
   if (antes && !esElMismo && porSaberse(antes)) return
-  esperas.get(trabajo.id)?.()
   const sale: VueltaDeCobro = { fase: 'enviando', fallo: null, trabajo, intento }
   guardar(n, { toma, vuelta: sale, duda: esElMismo && antes?.duda })
-  esperas.set(
-    trabajo.id,
-    mandarA(terminalSimulada, trabajo, intento, (f) => {
-      // La mesa pudo mudarse entretanto: se busca por el cobro.
-      const [en, e] = suMesa(trabajo.id) ?? []
-      const vuelta = f(e?.vuelta ?? sale)
-      if (vuelta.fase === 'listo') aprobados.set(trabajo.id, toma)
-      if (en === undefined || !e) return anotarSolo(trabajo.id)
-      if (vuelta === e.vuelta) return
-      // Sin red no se sabe nada nuevo: si ya había duda, sigue. Que la rechacen sí lo aclara.
-      guardar(en, { ...e, vuelta, duda: vuelta.fallo === 'sinRespuesta' || (vuelta.fallo !== 'rechazada' && e.duda) })
-      if (alaVista !== trabajo.id) contestoSola(en, vuelta)
-    }),
-  )
+  const alAprobar: typeof terminalSimulada = (cobro, r, k) => terminalSimulada(cobro, { ...r, listo: () => aprobo(cobro.id, toma) }, k)
+  // Nunca se deja de oír al banco, ni al intento de antes: puede contestar tarde.
+  mandarA(alAprobar, trabajo, intento, (f) => {
+    // La mesa pudo mudarse entretanto: se busca por el cobro.
+    const [en, e] = suMesa(trabajo.id) ?? []
+    if (en === undefined || !e) return
+    const vuelta = f(e.vuelta)
+    if (vuelta === e.vuelta) return
+    // Sin red no se sabe nada nuevo: si ya había duda, sigue. Que la rechacen sí lo aclara.
+    contesto(en, e, vuelta, vuelta.fallo === 'sinRespuesta' || (vuelta.fallo !== 'rechazada' && e.duda))
+  })
+}
+function contesto(n: number, e: EnTerminal, vuelta: VueltaDeCobro, duda = e.duda) {
+  guardar(n, { ...e, vuelta, duda })
+  if (alaVista !== vuelta.trabajo!.id) contestoSola(n, vuelta)
+}
+/** El banco aprobó: al momento, tarde, o cuando ya nadie lo esperaba. */
+function aprobo(id: string, toma: Toma) {
+  if (yaAprobo.has(id)) return
+  yaAprobo.add(id)
+  const [en, e] = suMesa(id) ?? []
+  aprobados.set(id, e?.toma ?? toma)
+  if (en === undefined || !e) return anotarSolo(id)
+  contesto(en, e, { ...e.vuelta, fase: 'listo', fallo: null })
 }
 
 /**
@@ -79,14 +86,34 @@ export function anotarCobro(id: string) {
   if (!toma) return undefined
   aprobados.delete(id)
   const [n] = suMesa(id) ?? []
-  if (n === undefined) return quedaPorAclarar(toma)
+  if (n === undefined) return quedaPorAclarar(id, toma)
   quitar(n)
   return terminarCobro(toma, n)
 }
-function quedaPorAclarar({ s, mesa, cobro }: Toma) {
-  poner({ ...sesion(), porAclarar: [...(sesion().porAclarar ?? []), { mesa, ...lugarDe(mesa), monto: cobro.aPagar, hora: horaDelTurno(), turno: s.turno?.folio }] })
-  avisar({ titulo: `El banco aprobó ${mxn(cobro.aPagar)} y no se anotó`, detalle: `La cuenta de ${laMesa(mesa)} ya no está. Queda por aclarar en el corte.`, tono: 'alerta', icono: Alert02Icon })
+function quedaPorAclarar(id: string, { s, mesa, cobro }: Toma) {
+  const ahora = sesion()
+  const dicho = ahora.noPasaron?.find((x) => x.id === id)
+  const abiertos = [ahora.turno, ...Object.values(ahora.otras).map((c) => c.turno)].flatMap((t) => (t ? [t.folio] : []))
+  const suyo = s.turno?.folio
+  poner({
+    ...ahora,
+    ...(dicho && { noPasaron: ahora.noPasaron!.filter((x) => x !== dicho) }),
+    // Si ese turno ya hizo su corte, sale en uno que esté abierto; si no hay ninguno, en el siguiente.
+    porAclarar: [...(ahora.porAclarar ?? []), { mesa, ...lugarDe(mesa), monto: cobro.aPagar, hora: horaDelTurno(), turno: suyo && abiertos.includes(suyo) ? suyo : abiertos[0], ...(dicho && { mesa: dicho.mesa, lugar: dicho.lugar, dijo: { quien: dicho.quien, hora: dicho.hora } }) }],
+  })
+  avisar(
+    dicho
+      ? { titulo: `El banco sí cobró ${mxn(cobro.aPagar)} en ${dicho.lugar ?? laMesa(dicho.mesa)}`, detalle: `${dicho.quien} dijo a las ${dicho.hora} que no pasó. Queda por aclarar en el corte: no se le abonó a la cuenta.`, tono: 'alerta', icono: Alert02Icon }
+      : { titulo: `El banco aprobó ${mxn(cobro.aPagar)} y no se anotó`, detalle: `La cuenta de ${laMesa(mesa)} ya no está. Queda por aclarar en el corte.`, tono: 'alerta', icono: Alert02Icon },
+  )
   return undefined
+}
+/** Una persona vio en la terminal que no se cobró: queda escrito quién. Al banco se le sigue oyendo, por si contesta tarde que sí. */
+function dijoQueNoPaso(n: number) {
+  const { [n]: e, ...resto } = sesion().enTerminal ?? {}
+  if (e?.vuelta.fase !== 'fallo' || !porSaberse(e)) return
+  const { id, monto } = e.vuelta.trabajo!
+  poner({ ...sesion(), enTerminal: resto, noPasaron: [...(sesion().noPasaron ?? []), { id, mesa: n, ...lugarDe(n), monto, quien: personaActual()?.corto ?? 'Caja', hora: horaDelTurno(), turno: e.toma.s.turno?.folio }] })
 }
 /** Se anota sin que nadie lo esté viendo. */
 function anotarSolo(id: string) {
@@ -104,6 +131,7 @@ export function avisarSiCambio({ mesa, falta, deMas, abierta }: ReturnType<typeo
 export function avisarCobrado({ aPagar, ultima }: Toma['cobro'], r: ReturnType<typeof terminarCobro>) {
   avisar({ titulo: `Se cobraron ${mxn(aPagar)} en ${laMesa(r.mesa)}`, icono: Tick02Icon })
   if (ultima) avisarSiCambio(r)
+  if (r.sobra > 0) avisar({ titulo: `Sobraron ${mxn(r.sobra)} del anticipo`, detalle: `${LaMesa(r.mesa)}. No se regresan solos: lo resuelve gerencia.`, tono: 'alerta', icono: Alert02Icon })
 }
 
 /** La terminal contestó y nadie está viendo ese cobro. */
@@ -160,7 +188,7 @@ export function useTerminal(n: number, suyos: Readonly<Record<number, EnTerminal
     /** Se olvida lo que no pasó. Lo que todavía no se sabe, no: eso sólo lo suelta `noPaso`. */
     cerrar: () => suyo && !porSaberse(suyo) && quitar(n),
     /** Una persona vio en la terminal que no se cobró. */
-    noPaso: () => vuelta.fase === 'fallo' && quitar(n),
+    noPaso: () => dijoQueNoPaso(n),
   }
 }
 

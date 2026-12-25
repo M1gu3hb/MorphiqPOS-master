@@ -34,7 +34,7 @@ before(async () => {
     export { poner } from '~/site/datos/estado'; export { porQueSale } from '~/site/ajena'; export { partesDeCorte } from '~/ui/papeles'
     import { vivir } from 'react'; import Cobrar from '~/routes/cobrar'; import Corte from '~/routes/corte'; import Mesas from '~/routes/mesas'; import { useAjena } from '~/site/ajena'
     export const abrir = () => vivir(Cobrar, ['ConMesa', 'Cuenta', 'ConTarjeta', 'EstadoVuelta', 'NoSeSabe'])
-    export const abrirCorte = () => vivir(Corte, ['CorteDe'])
+    export const abrirCorte = () => vivir(Corte, ['CorteDe', 'PorAclararDeLaTerminal'])
     export const abrirMesas = () => vivir(Mesas, ['Resumen', 'Detalle', 'Servicio', 'SinSaberse'])
     export const ajena = (rol) => vivir(function Ajena() { return { type: 'p', props: { ajena: useAjena(rol, 'cobrar') } } })`
   await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', keepNames: true, outfile: path.join(dir, 'm.mjs'), alias: { '~': SRC }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, plugins: [conGanchos(CAMBIA)], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as __c } from 'node:module'; const require = __c(import.meta.url)" } })
@@ -60,11 +60,13 @@ async function ventana(rol = 'caja') {
   v.abrirTurno(2000, 'Ana Prueba')
   return v
 }
+/** Las demás cajas del ejemplo, cerradas. */
+const soloLaMia = (v) => v.poner({ ...v.sesion(), otras: Object.fromEntries(Object.entries(v.sesion().otras).map(([id, c]) => [id, { ...c, turno: null }])) })
 /** Las mesas 1 y 2 del ejemplo van unidas y sólo la 1 trae cuenta: aquí la 2 también pide lo suyo. */
 async function unidas() {
   const v = await ventana()
   // Es la única caja abierta: no se cierra con mesas sin cobrar.
-  v.poner({ ...v.sesion(), otras: Object.fromEntries(Object.entries(v.sesion().otras).map(([id, c]) => [id, { ...c, turno: null }])) })
+  soloLaMia(v)
   v.agregar(2, 'guacamole', {}, 2)
   v.enviarACocina(2)
   return v
@@ -344,6 +346,159 @@ test('una persona dice que no pasó: se suelta, y lo siguiente ya es otro cobro'
     if (forma === 'tarjeta') assert.notEqual(enTerminal(v).vuelta.trabajo.id, id)
     p.pasan(9000)
     assert.deepEqual([pagos(v).map((x) => x.metodo), anotado(v)], [[forma], total])
+  }
+})
+
+test('«No pasó» queda escrito con quién y a qué hora, y sale en Corte y en su papel', async () => {
+  const { v, p } = await noContesta()
+  p.con('efectivo')
+  p.tocaEn('No pasó')
+  const { turno } = v.sesion()
+  const [dicho, ...mas] = v.noPasaronDelTurno(v.sesion())
+  assert.deepEqual([mas, dicho.mesa, dicho.monto, dicho.quien, dicho.turno], [[], 5, 3840.1, v.equipo().find((x) => x.rol === 'caja').corto, turno.folio])
+  assert.match(dicho.hora, /^\d\d:\d\d$/)
+  p.salir()
+  const corte = leido(v.abrirCorte().arbol())
+  assert.ok(corte.includes(`${dicho.quien} dijo a las ${dicho.hora} que no pasó`) && /\$3,840\.10 con tarjeta en la mesa 5/.test(corte), corte)
+  assert.doesNotMatch(corte, /Por aclarar/)
+  const papel = v.partesDeCorte({ caja: 'Barra', cajera: 'Ana', entrega: 'Ana', fecha: '', desde: '', hasta: '', tickets: 0, contado: 0, diferencia: 0, deposito: 0, fondo: 0, venta: 0, noPasaron: [{ concepto: `Mesa 5, ${dicho.quien} ${dicho.hora}`, monto: 3840.1 }], folio: 'x' })
+  assert.deepEqual(papel.filter((x) => /no pasó/i.test(x.nombre ?? '')).map((x) => [x.nombre, x.valor]), [[`Dijeron que no pasó · Mesa 5, ${dicho.quien} ${dicho.hora}`, '3,840.10']])
+  // Rechazada sí la dijo el banco: ahí nadie dice nada.
+  globalThis.TERMINAL = 'rechaza'
+  const w = await ventana()
+  const q = mandaTarjeta(w, 5, 9000)
+  q.con('efectivo')
+  q.pasan(100)
+  assert.deepEqual([q.hoja(), w.noPasaronDelTurno(w.sesion())], [undefined, []])
+})
+
+// ─── El banco contesta tarde ────────────────────────────────────────────────
+
+/** Cobra y la terminal se queda callada; el banco aprueba después. */
+async function contestaTarde() {
+  globalThis.TERMINAL = 'tarde'
+  const v = await ventana()
+  const p = mandaTarjeta(v, 5, 4000)
+  assert.deepEqual([enTerminal(v).vuelta.fallo, delBanco()], ['sinRespuesta', 0])
+  return { v, p, id: enTerminal(v).vuelta.trabajo.id }
+}
+
+test('contesta tarde y nadie había dicho nada: se anota solo, una vez, viéndolo o no', async () => {
+  for (const viendo of [true, false]) {
+    Object.assign(globalThis, { DICHO: [], BANCO: new Map() })
+    const { v, p } = await contestaTarde()
+    if (!viendo) p.salir()
+    viendo ? p.pasan(60_000) : corre(60_000)
+    assert.deepEqual([anotado(v), delBanco(), pagos(v).length, v.sesion().porAclarar ?? [], mesa(v, 5).estado], [3840.1, 3840.1, 1, [], 'limpiar'])
+    if (viendo) assert.equal(p.recibo().total, 3840.1)
+    else assert.deepEqual(dichos().slice(-1), ['Se cobraron $3,840.10 en la mesa 5'])
+  }
+})
+
+test('el banco contesta con la pregunta en pantalla: se anota, y tocar «No pasó» ya no suelta nada', async () => {
+  const { v, p } = await contestaTarde()
+  p.con('efectivo')
+  const noPaso = piezas(p.hoja().props.pie).find((e) => e.props.onClick && leido(e) === 'No pasó').props.onClick
+  p.pasan(25_000)
+  noPaso()
+  p.pasan(100)
+  assert.deepEqual([p.hoja(), p.recibo()?.total, anotado(v), v.noPasaronDelTurno(v.sesion()), v.sesion().porAclarar ?? []], [undefined, 3840.1, 3840.1, [], []])
+})
+
+test('dijeron que no pasó y el banco contesta tarde que sí: queda por aclarar, y no toca la cuenta, cobrada o no', async () => {
+  for (const despues of ['efectivo', 'tarjeta', 'nada']) {
+    Object.assign(globalThis, { DICHO: [], BANCO: new Map() })
+    const { v, p, id } = await contestaTarde()
+    p.con('efectivo')
+    p.tocaEn('No pasó')
+    const [dicho] = v.noPasaronDelTurno(v.sesion())
+    globalThis.TERMINAL = 'aprueba'
+    if (despues !== 'nada') {
+      p.con(despues)
+      if (despues === 'efectivo') p.recibe(9000)
+      p.cobrar()
+      p.pasan(9000)
+    }
+    p.salir()
+    const antes = [anotado(v), mesa(v, 5).estado, debe(v, 5), v.cifrasDelTurno(v.sesion()).debeHaber]
+    assert.equal(antes[0], despues === 'nada' ? 0 : 3840.1)
+    corre(60_000)
+    assert.deepEqual([anotado(v), mesa(v, 5).estado, debe(v, 5), v.cifrasDelTurno(v.sesion()).debeHaber], antes, despues)
+    assert.ok(globalThis.BANCO.has(id))
+    assert.deepEqual(v.porAclararDelTurno(v.sesion()).map((x) => [x.mesa, x.monto, x.dijo]), [[5, 3840.1, { quien: dicho.quien, hora: dicho.hora }]])
+    assert.deepEqual(v.noPasaronDelTurno(v.sesion()), [], 'ya no es que no pasó: está por aclarar')
+    assert.equal(centavos(conTarjeta(v) + suma(v.sesion().porAclarar.map((x) => x.monto))), delBanco(), 'todo lo que cobró el banco está escrito')
+    assert.equal(dichos().at(-1), 'El banco sí cobró $3,840.10 en la mesa 5')
+    assert.match(leido(v.abrirCorte().arbol()), new RegExp(`Por aclarar: \\$3,840\\.10 con tarjeta en la mesa 5.*${dicho.quien} dijo a las ${dicho.hora} que no pasó`))
+  }
+})
+
+test('contesta tarde el primer intento cuando ya va otro: es el mismo cobro, y se anota una vez', async () => {
+  // Antes del segundo, a medio segundo, y con el segundo sin red.
+  for (const [red, ms] of [[true, 14_000], [true, 17_500], [false, 0]]) {
+    Object.assign(globalThis, { DICHO: [], BANCO: new Map(), RED: true })
+    const { v, p, id } = await contestaTarde()
+    globalThis.TERMINAL = 'aprueba'
+    globalThis.RED = red
+    p.pasan(ms)
+    p.cobrar()
+    p.pasan(60_000)
+    assert.deepEqual([[...globalThis.BANCO.keys()], anotado(v), pagos(v).length, v.sesion().porAclarar ?? []], [[id], 3840.1, 1, []])
+  }
+})
+
+test('el segundo intento sale rechazado y luego el banco aprueba el primero: tampoco se pierde', async () => {
+  const { v, p } = await contestaTarde()
+  globalThis.RECHAZA = true
+  p.cobrar()
+  p.pasan(5000)
+  assert.deepEqual([enTerminal(v).vuelta.fallo, v.cobroPorSaberse(v.sesion(), 5)], ['rechazada', undefined])
+  p.salir()
+  assert.equal(enTerminal(v), undefined)
+  globalThis.RECHAZA = false
+  corre(60_000)
+  assert.deepEqual([anotado(v), v.porAclararDelTurno(v.sesion()).map((x) => x.monto), delBanco()], [0, [3840.1], 3840.1])
+})
+
+test('contesta tarde, ese turno ya cerró y la abierta es otra caja: sale en el de esa caja, y en ninguno más', async () => {
+  const { v, p } = await contestaTarde()
+  p.con('efectivo')
+  p.tocaEn('No pasó')
+  p.recibe(9000)
+  p.cobrar()
+  p.pasan(9000)
+  p.salir()
+  const [una, ...mas] = Object.keys(v.sesion().otras)
+  soloLaMia(v)
+  const suya = v.sesion().aqui
+  v.usarCaja(una)
+  v.abrirTurno(2000, 'Beto Prueba')
+  const otra = v.sesion().turno.folio
+  v.usarCaja(suya)
+  assert.equal(cierra(v), true)
+  corre(60_000)
+  assert.deepEqual([v.sesion().porAclarar.map((x) => x.turno), v.porAclararDelTurno(v.sesion())], [[otra], []])
+  v.usarCaja(mas[0])
+  v.abrirTurno(2000, 'Carla Prueba')
+  assert.deepEqual(v.porAclararDelTurno(v.sesion()), [])
+})
+
+test('contesta tarde y ese turno ya cerró: sale en el corte que esté abierto, o en el siguiente', async () => {
+  for (const abre of [true, false]) {
+    Object.assign(globalThis, { DICHO: [], BANCO: new Map() })
+    const { v, p } = await contestaTarde()
+    p.con('efectivo')
+    p.tocaEn('No pasó')
+    p.recibe(9000)
+    p.cobrar()
+    p.pasan(9000)
+    p.salir()
+    assert.equal(cierra(v), true)
+    soloLaMia(v)
+    if (abre) v.abrirTurno(2000, 'Beto Prueba')
+    corre(60_000)
+    if (!abre) v.abrirTurno(2000, 'Beto Prueba')
+    assert.deepEqual(v.porAclararDelTurno(v.sesion()).map((x) => [x.monto, x.turno]), [[3840.1, v.sesion().turno.folio]], String(abre))
   }
 })
 

@@ -86,8 +86,8 @@ export const CAJAS_AL_EMPEZAR: readonly CajaAlEmpezar[] = ['abierta', 'cerrada',
 /** Cómo se parte una cuenta por omisión: en partes iguales o cada quien lo suyo. */
 export type ModoDividir = 'iguales' | 'platillos'
 export const MODOS_DIVIDIR: readonly ModoDividir[] = ['iguales', 'platillos']
-export type SimTerminal = 'aprueba' | 'rechaza' | 'sinRespuesta'
-export const SIM_TERMINAL: readonly SimTerminal[] = ['aprueba', 'rechaza', 'sinRespuesta']
+export type SimTerminal = 'aprueba' | 'rechaza' | 'sinRespuesta' | 'tarde'
+export const SIM_TERMINAL: readonly SimTerminal[] = ['aprueba', 'rechaza', 'sinRespuesta', 'tarde']
 
 export const ANIMACIONES = ['gota', 'estirar', 'cobro', 'construccion', 'graficas', 'morph', 'indicador'] as const
 export type Animacion = (typeof ANIMACIONES)[number]

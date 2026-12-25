@@ -30,7 +30,7 @@ export function NoSeSabe({ abierta, mesa, monto, puede, alCerrar, alNoPaso, alDe
     >
       <p className="text-[0.9375rem] text-pretty">
         {puede
-          ? 'Búscalo en la terminal. Si pasó, reintenta el cobro: es el mismo, no se cobra dos veces, y así se anota. Si no pasó, se suelta y se cobra otra vez.'
+          ? 'Búscalo en la terminal. Si pasó, reintenta el cobro: es el mismo, no se cobra dos veces, y así se anota. Si no pasó, se suelta y se cobra otra vez; queda escrito en el corte que lo dijiste tú.'
           : `El cobro queda pendiente en ${laMesa(mesa)}. La caja lo ve ahí y lo termina.`}
       </p>
     </Hoja>

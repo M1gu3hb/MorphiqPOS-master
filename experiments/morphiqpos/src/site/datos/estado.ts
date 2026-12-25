@@ -53,7 +53,13 @@ export type CobroAbierto = { folio: string; propina: Propina; partes: number; mo
 /** Un cobro con tarjeta que ya salió a la terminal: lo que se tomó de la cuenta, y en qué va. `duda`: un intento se quedó sin respuesta, así que pudo cobrarse. */
 export type EnTerminal = Readonly<{ toma: Toma; vuelta: Vuelta<Cobro, FalloTerminal>; duda?: boolean }>
 /** Un cobro con tarjeta que el banco aprobó cuando su cuenta ya no estaba: no es de ninguna venta, y alguien tiene que ver de quién era. */
-export type PorAclarar = Readonly<{ mesa: number; lugar?: string; monto: number; hora: string; /** El turno en que se cobró. */ turno?: string }>
+export type PorAclarar = Readonly<{ mesa: number; lugar?: string; monto: number; hora: string; /** El turno en cuyo corte sale; sin él, en el del siguiente. */ turno?: string; /** Alguien había dicho que no pasó, y el banco contestó después. */ dijo?: Readonly<{ quien: string; hora: string }> }>
+/** La terminal no contestó y una persona dijo que ese cobro no pasó. `id`: el del cobro, por si el banco contesta tarde que sí. */
+export type NoPaso = Readonly<{ id: string; mesa: number; lugar?: string; monto: number; quien: string; hora: string; turno?: string }>
+/** Lo que ya se pagó en línea al reservar, puesto en la cuenta de su mesa. `folio`: el de la reserva. `monto`: en centavos enteros. No es dinero de ninguna caja. */
+export type Anticipo = Readonly<{ folio: string; monto: number; cliente?: string; hora: string }>
+/** El anticipo de una cuenta que ya se cerró: cuánto pagó de ella, en centavos. Lo que sobra (`monto - usado`) no se regresa solo: lo resuelve gerencia. */
+export type AnticipoCerrado = Anticipo & Readonly<{ mesa: number; lugar?: string; usado: number; /** El folio del ticket que cerró la cuenta. */ ticket?: string; /** Se fueron sin pedir nada y nadie más se ha ido de esa mesa: «Deshacer» lo regresa. */ suelto?: boolean; /** El turno en que se cerró. */ turno?: string }>
 /** Lo que se canceló después de mandado o de cobrado: es lo que la dueña revisa. */
 export type Cancelacion = { id: string; hora: string; clase: 'platillo' | 'ticket'; mesa: number; detalle: string; monto: number; motivo: string; quien: string; autorizo: string }
 /** Una cortesía o un descuento ya aplicado, para el reporte. */
@@ -102,6 +108,10 @@ export type Sesion = EnCaja & {
   /** El cobro con tarjeta de cada mesa, desde que sale a la terminal hasta que se anota. Va con su mesa, y sigue aunque se salgan de Cobrar (site/en-terminal.ts). */
   enTerminal?: Readonly<Record<number, EnTerminal>>
   porAclarar?: readonly PorAclarar[]
+  noPasaron?: readonly NoPaso[]
+  /** El anticipo de cada cuenta abierta, por su mesa: va con ella si la mudan. */
+  anticipos?: Readonly<Record<number, Anticipo>>
+  anticiposCerrados?: readonly AnticipoCerrado[]
   cancelaciones: readonly Cancelacion[]
   rebajas: readonly Rebaja[]
   clientes: readonly Cliente[]
@@ -217,6 +227,7 @@ export function conMapa(s: Sesion, antes: Mapa, mapa: Mapa): Sesion {
     ...(s.ivas && { ivas: rellavar(s.ivas, a) }),
     ...(s.cobros && { cobros: rellavar(s.cobros, a) }),
     ...(s.enTerminal && { enTerminal: rellavar(s.enTerminal, a) }),
+    ...(s.anticipos && { anticipos: rellavar(s.anticipos, a) }),
     ...(s.cobrando && { cobrando: { ...s.cobrando, mesa: a(s.cobrando.mesa) ?? s.cobrando.mesa } }),
     clienteDe: rellavar(s.clienteDe, a),
     cocina,
@@ -305,8 +316,8 @@ export function cobroPorSaberse(s: Sesion, n: number): EnTerminal | undefined {
   const suyo = s.enTerminal?.[n]
   return suyo && porSaberse(suyo) ? suyo : undefined
 }
-/** Su cuenta sigue abierta: pidió algo (aunque un descuento la deje en cero), ya pagó una parte, o tiene una tarjeta en la terminal. */
-export const cuentaAbierta = (s: Sesion, n: number) => brutoDe(s, n) > 0 || lineasDe(s, n).length > 0 || !!cobroAbierto(s, n) || !!cobroPorSaberse(s, n)
+/** Su cuenta sigue abierta: pidió algo (aunque un descuento la deje en cero), ya pagó una parte o dejó anticipo, o tiene una tarjeta en la terminal. */
+export const cuentaAbierta = (s: Sesion, n: number) => brutoDe(s, n) > 0 || lineasDe(s, n).length > 0 || !!cobroAbierto(s, n) || !!cobroPorSaberse(s, n) || !!s.anticipos?.[n]
 /** Ya hay dinero de por medio: pagaron una parte, tienen una tarjeta en la terminal o se les está cobrando ahora mismo. */
 export const hayDinero = (s: Sesion, n: number) => !!cobroAbierto(s, n) || !!cobroPorSaberse(s, n) || s.cobrando?.mesa === n
 /** Las mesas con un cobro así, hecho en el turno que esta caja tiene abierto. */
@@ -320,8 +331,12 @@ export function partesPagadas(s: Sesion, n: number): readonly Pago[] {
   const folio = cobroAbierto(s, n)?.folio
   return folio === undefined ? [] : s.pagos.filter((p) => p.folio === folio && !p.cancelado)
 }
-/** Lo que la mesa todavía debe: su cuenta menos lo que ya se pagó de ella. La propina va aparte. */
-export const consumoDe = (s: Sesion, n: number) => Math.max(0, centavos(cuentaDe(s, n) - partesPagadas(s, n).reduce((t, p) => t + p.total, 0)))
+/** De la cuenta, lo que las cajas no han cobrado. */
+const sinPagar = (s: Sesion, n: number) => Math.max(0, centavos(cuentaDe(s, n) - partesPagadas(s, n).reduce((t, p) => t + p.total, 0)))
+/** Cuánto de la cuenta paga su anticipo: lo que no cobraron las cajas, hasta donde alcance. La propina no: ésa la cobra la caja, porque es del equipo. */
+export const anticipoUsado = (s: Sesion, n: number) => Math.min((s.anticipos?.[n]?.monto ?? 0) / 100, sinPagar(s, n))
+/** Lo que la mesa todavía debe: su cuenta menos lo que ya se pagó de ella y su anticipo. La propina va aparte. */
+export const consumoDe = (s: Sesion, n: number) => centavos(sinPagar(s, n) - anticipoUsado(s, n))
 
 /** El id que llevará la siguiente ronda de una mesa: lo por enviar ya es esa pieza en pantalla, antes de mandarla. */
 export function rondaAbierta(s: Sesion, n: number) {
@@ -381,8 +396,17 @@ export const pagosDelTurno = (s: Sesion) => {
   const folio = (s.turno ?? s.turnoPrevio)?.folio
   return folio === undefined ? [] : s.pagos.filter((p) => p.turno === folio)
 }
+/** Los anticipos de las cuentas que se cerraron en ese turno, en pesos: cuánto pagaron y a quién le sobra. No entraron a la caja. */
+export function anticiposDelTurno(s: Sesion) {
+  const folio = (s.turno ?? s.turnoPrevio)?.folio
+  const suyos = (s.anticiposCerrados ?? []).filter((a) => a.turno === undefined || a.turno === folio)
+  const sobran = suyos.filter((a) => a.monto > a.usado).map((a) => ({ quien: a.cliente ?? a.lugar ?? `Mesa ${a.mesa}`, monto: (a.monto - a.usado) / 100 }))
+  return { usado: suyos.reduce((t, a) => t + a.usado, 0) / 100, sobran }
+}
 /** Lo que el banco aprobó en ese turno y no se pudo anotar. No va en la venta. */
-export const porAclararDelTurno = (s: Sesion) => (s.porAclarar ?? []).filter((x) => x.turno === (s.turno ?? s.turnoPrevio)?.folio)
+export const porAclararDelTurno = (s: Sesion) => (s.porAclarar ?? []).filter((x) => x.turno === undefined || x.turno === (s.turno ?? s.turnoPrevio)?.folio)
+/** Los cobros con tarjeta de ese turno que la terminal dejó sin contestar y alguien dijo que no pasaron. */
+export const noPasaronDelTurno = (s: Sesion) => (s.noPasaron ?? []).filter((x) => x.turno === (s.turno ?? s.turnoPrevio)?.folio)
 
 /**
  * Lo cobrado en el turno con un método, sobre las cifras del día de ejemplo: lo cobrado aquí suma; un ticket del

@@ -746,6 +746,7 @@ const TERMINALES: { value: SimTerminal; label: string; nota: string }[] = [
   { value: 'aprueba', label: 'Aprueba', nota: 'Pide la tarjeta, consulta al banco y aprueba.' },
   { value: 'rechaza', label: 'Rechaza', nota: 'El banco no autoriza y no se cobra nada.' },
   { value: 'sinRespuesta', label: 'No contesta', nota: 'La terminal no responde: a los tres segundos lo dice y deja reintentar.' },
+  { value: 'tarde', label: 'Contesta tarde', nota: 'No responde, y veinte segundos después el banco dice que sí cobró.' },
 ]
 
 function IdaYVuelta() {

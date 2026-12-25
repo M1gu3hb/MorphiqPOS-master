@@ -2,6 +2,38 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Anticipo de una reserva en Cobrar
+
+Lo que alguien paga en línea al reservar baja lo que se le cobra en su mesa, una sola vez.
+
+**Qué hace**
+- `ponerAnticipo(mesa, { monto, folio, cliente })` (`site/sesion.ts`): lo llama Reservas después de sentar a la gente. `monto` en centavos enteros. Devuelve `false`, sin cambiar nada, si ese folio ya se usó, la mesa no tiene gente o ya trae otro anticipo, o el monto no es válido.
+- Va con la cuenta: si la mudan, si unen mesas, si le cambian el número o si dividen la cuenta.
+- Cobrar lo dice junto al consumo, en «Ver la cuenta», en el recibo y en el ticket (Total, Anticipo, Por pagar). Mesas lo dice en la ficha, y el portal del cliente lo cuenta como pagado.
+- Si cubre la cuenta: «Ya está pagada», sin forma de pago, y el botón dice «Cerrar la cuenta».
+- Corte lo dice en su propio renglón, en pantalla y en su papel, porque no entró a la caja.
+- Lo que sobra no se regresa solo: queda dicho en el recibo y en el corte, y guardado para gerencia (`anticiposCerrados`).
+- No es dinero de la caja: no entra en efectivo, tarjeta ni en lo que debe haber en el cajón.
+- Cancelar una parte no lo pierde. Cancelar el ticket ya cerrado lo deja entero, por resolver.
+- Si se van sin pedir nada, la mesa se libera y el anticipo queda por resolver. Con algo pedido, la mesa no se libera: se cobra.
+
+**«No pasó», con nombre, y el banco que contesta tarde**
+- Decir «No pasó» deja escrito quién, a qué hora, de qué mesa y cuánto. Sale en Corte y en su papel, junto a lo que quedó por aclarar.
+- Al banco nunca se le deja de oír. Si contesta tarde que sí y nadie había dicho nada, el cobro se anota solo, una vez.
+- Si alguien ya había dicho que no, ese dinero queda por aclarar con ese nombre y esa hora: no se le abona a la cuenta ni entra en la venta ni en el cajón. Si ese turno ya cerró, sale en el corte de una caja abierta o en el siguiente.
+- La terminal de muestra tiene una respuesta más: «Contesta tarde».
+
+**Dónde**: `site/datos/estado.ts`, `site/datos/memoria.ts`, `site/cobro.ts`, `site/sesion.ts`, `site/en-terminal.ts`, `site/ventas.ts`, `ui/papeles.ts`, `routes/cobrar.tsx`, `routes/mesas.tsx`, `portal/entrada.ts`. Lo de la terminal: `site/en-terminal.ts`, `site/terminal.ts`, `site/prefs.ts`, `site/panel/secciones.tsx`, `ui/cobro/por-aclarar.tsx` (nuevo), `ui/cobro/no-se-sabe.tsx`. Corte: `routes/corte.tsx`.
+
+**Pruebas**: `pruebas/anticipo.test.mjs` (24, nueva), una más en `pruebas/portal-cuenta.test.mjs` y ocho más en `pruebas/cobro-sin-saberse.test.mjs`. Pasada completa: 980 de 980.
+
+**Falta**
+- El anticipo en Ventas y al devolver una venta: va encima de «Ventas y Corte».
+- Dónde resuelve gerencia lo que sobró: hoy sólo queda guardado y dicho.
+- Con el motor encendido, el folio de una sola vez lo tiene que cuidar el servidor.
+- «Por aclarar» no tiene cómo marcarse aclarado.
+- Con el motor encendido, la respuesta tardía del banco la tiene que recibir el servidor: aquí se pierde si se cierra la página.
+
 ## 25 de diciembre de 2026 · Motor de Orden, apagado: medidas, peso, para llevar y el precio con algo ya pagado
 
 Todo apagado: la pantalla publicada no lo llama. Migración 552.
