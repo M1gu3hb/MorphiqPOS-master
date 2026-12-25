@@ -2,6 +2,17 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Motor: vender gasta del almacén (P18 y P20), apagado
+
+Mandar un platillo a cocina ya saca del almacén lo que lleva su receta. **La pantalla publicada todavía no lo llama.**
+
+- **Sale al mandarse, no al cobrarse.** Lo que está en la lumbre ya no está en el estante.
+- **Si se cancela antes de que la cocina empiece, vuelve justo lo que salió**, aunque la receta haya cambiado entre tanto. Ya empezado, no vuelve.
+- **Nunca detiene una venta.** Si falta, queda en negativo y se arregla al contar.
+- **Lo que en el motor viejo se vende por kilo o por copa** ya enseña su costo, su margen y para cuántos alcanza, sin escribirle una receta.
+- **Migración 535:** cada renglón de la cuenta guarda lo que gastó.
+- **Falta:** que el precio siga a la carta hasta mandarse, y descontar por kilo al vender. Esperan a los añadidos de Orden.
+
 ## 24 de diciembre de 2026 · P30, Abre tu restaurante
 
 Pantalla para un negocio que empieza de cero, en `/morphiqpos/arranque`. Al centro está el restaurante en miniatura, vacío; lo que se contesta cae en su lugar.

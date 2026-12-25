@@ -48,6 +48,31 @@ const CANALES: Readonly<Record<Cuando, readonly string[] | null>> = {
   llevar: ['llevar', 'plataforma', 'anticipado'],
 };
 
+/** Con receta escrita, manda la receta. */
+const SIN_RECETA = sql.raw(`not exists (select 1 from recetas r where r.producto_id = p.id and r.activa)
+  and not exists (select 1 from receta_preparaciones r where r.producto_id = p.id)`);
+
+/**
+ * Lo que el motor viejo vende por peso o por copa y descuenta un solo insumo. No tiene receta escrita: se lee como una de un
+ * renglón, y no se guarda nada. Por peso es la de un kilo o un litro. Si sus unidades no se entienden, no sale: no se sabe.
+ */
+const porInsumoBase = (organizacionId: string) => sql`
+  select x.producto_id, x.insumo_id, x.cantidad
+    from (select p.id as producto_id, i.id as insumo_id, case
+            when p.tipo_venta = 'variable_medida' and i.unidad_base =
+                 case when p.unidad_variable in ('kg', 'g') then 'g' when p.unidad_variable in ('l', 'ml') then 'ml' end then 1000
+            when p.tipo_venta = 'porcion_contenedor' and i.unidad_base = 'ml' then p.ml_por_porcion end as cantidad
+            from productos p
+            join insumos i on i.id = p.insumo_base_id and i.organizacion_id = p.organizacion_id
+           where p.organizacion_id = ${organizacionId} and p.estrategia_consumo = 'insumo_base' and ${SIN_RECETA}) x
+   where x.cantidad > 0`;
+
+/** El de una pieza, un kilo, un litro o una copa: de lo mismo que es la receta. */
+const PRECIO = sql<bigint>`(case p.tipo_venta
+  when 'variable_medida' then p.precio_por_unidad_variable_centavos * case when p.unidad_variable in ('g', 'ml') then 1000 else 1 end
+  when 'porcion_contenedor' then p.precio_por_porcion_centavos
+  else p.precio_venta_centavos end)::bigint`;
+
 /** Las recetas de los platillos, por platillo. Con `productoId`, sólo la suya. */
 export async function leerRecetas(
   tx: Transaccion,
@@ -74,6 +99,12 @@ export async function leerRecetas(
           from receta_preparaciones r
          where r.organizacion_id = ${organizacionId}
            and (${productoIds as string[] | null}::uuid[] is null or r.producto_id = any(${productoIds as string[] | null}::uuid[]))
+        union all
+        select b.producto_id, 0, null, b.insumo_id, jsonb_build_object(
+                 'id', b.insumo_id, 'de', 'insumo', 'cosaId', b.insumo_id, 'cantidad', trim_scale(b.cantidad)::text,
+                 'escrita', trim_scale(b.cantidad)::text, 'mermaPb', 0, 'cuando', 'siempre')
+          from (${porInsumoBase(organizacionId)}) b
+         where ${productoIds as string[] | null}::uuid[] is null or b.producto_id = any(${productoIds as string[] | null}::uuid[])
       ) x
      group by x.producto_id
   `.execute(tx);
@@ -119,7 +150,7 @@ export async function leerPlatillo(
   { apartar }: { readonly apartar: boolean },
 ): Promise<PlatilloConReceta | undefined> {
   const { rows } = await sql<PlatilloConReceta>`
-    select p.id, p.nombre, p.precio_venta_centavos as "precioCentavos", p.categoria_id as "categoriaId",
+    select p.id, p.nombre, ${PRECIO} as "precioCentavos", p.categoria_id as "categoriaId",
            trim_scale(p.receta_rinde)::text as rinde, p.receta_version as version, p.activo
       from productos p
      where p.organizacion_id = ${organizacionId} and p.id = ${productoId}
@@ -134,8 +165,8 @@ export async function platillosDe(
   organizacionId: string,
 ): Promise<readonly { readonly id: string; readonly nombre: string; readonly precioCentavos: bigint; readonly categoriaId: string | null }[]> {
   return tx
-    .selectFrom('productos')
-    .select(['id', 'nombre', 'precio_venta_centavos as precioCentavos', 'categoria_id as categoriaId'])
+    .selectFrom('productos as p')
+    .select(['id', 'nombre', PRECIO.as('precioCentavos'), 'categoria_id as categoriaId'])
     .where('organizacion_id', '=', organizacionId)
     .where('activo', '=', true)
     .orderBy('nombre')
@@ -303,8 +334,7 @@ export async function porEscribir(
          where l.producto_id = p.id and l.anulada_en is null and l.created_at >= ${desde}
       ) v on v.piezas > 0
      where p.organizacion_id = ${organizacionId} and p.activo
-       and not exists (select 1 from recetas r where r.producto_id = p.id and r.activa)
-       and not exists (select 1 from receta_preparaciones r where r.producto_id = p.id)
+       and ${SIN_RECETA} and p.id not in (select b.producto_id from (${porInsumoBase(organizacionId)}) b)
      order by v.piezas desc, p.nombre, p.id
   `.execute(tx);
   return rows;

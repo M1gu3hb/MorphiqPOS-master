@@ -94,6 +94,32 @@ const enTexto = (suma: Suma): ReadonlyMap<string, Cantidad> =>
 export const gastaDe = (l: Libro, platillo: string, canal: Canal = 'aqui'): ReadonlyMap<string, Cantidad> =>
   enTexto(junta(l, l.recetas[platillo] ?? [], UNO, canal, new Map(), 0));
 
+/** Cómo se pidió. */
+export interface ComoSePide {
+  readonly canal: Canal;
+  /** De su medida: 10000 es la receta completa. */
+  readonly recetaPb: number;
+  /** Gramos o mililitros. Nulo: por pieza. Por peso, la receta es de un kilo o un litro. */
+  readonly peso: number | null;
+  /** Lo que sus opciones ponen o, negativo, quitan. No cambia con la medida ni con el peso. */
+  readonly opciones: readonly { readonly insumoId: string; readonly cantidad: Cantidad }[];
+}
+const EN_UN_KILO = 1000;
+
+/** Lo que gasta una pieza tal como se pidió. Quitarle algo no devuelve más de lo que llevaba. */
+export function gastaUno(
+  l: Libro,
+  platillo: string,
+  { canal, recetaPb, peso, opciones }: ComoSePide,
+): ReadonlyMap<string, Cantidad> {
+  const parte: Fraccion = [BigInt(recetaPb) * BigInt(peso ?? EN_UN_KILO), BigInt(PUNTOS_BASE_100 * EN_UN_KILO)];
+  const suma = junta(l, l.recetas[platillo] ?? [], parte, canal, new Map(), 0);
+  for (const { insumoId, cantidad } of opciones) {
+    suma.set(insumoId, mas(suma.get(insumoId) ?? [0n, 1n], [aDiezmilesimas(cantidad), 1n]));
+  }
+  return new Map([...enTexto(suma)].filter(([, sale]) => aDiezmilesimas(sale) > 0n));
+}
+
 const deTanda = (l: Libro, id: string): Suma =>
   junta(l, l.preparaciones.find((p) => p.id === id)?.renglones ?? [], UNO, 'aqui', new Map(), 0);
 export const gastaPreparacion = (l: Libro, id: string): ReadonlyMap<string, Cantidad> => enTexto(deTanda(l, id));

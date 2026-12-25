@@ -9,6 +9,7 @@ import { definirComando } from '../definicion.ts';
 import { id, motivoEntrada, piezasEntrada } from '../entradas.ts';
 import { elNegocioNo } from '../fallos.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
+import { regresarLoCancelado } from '../inventario/vender.ts';
 import { apartarCuenta, quien, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
 import { comoQuedo, recalcularCuenta } from '../venta/recalcular.ts';
@@ -62,6 +63,10 @@ export const cancelarRenglon = definirComando({
     const platillos = (await repoCocina.platillosDeLaCuenta(tx, organizacionId, cuentaId)).filter(
       (platillo) => platillo.renglonId === canceladoId,
     );
+    // Lo que no pasa por cocina tampoco se empezó.
+    if (platillos.every(({ estado }) => estado === 'pendiente')) {
+      await regresarLoCancelado(ctx, cuenta, { id: canceladoId, cantidad: anulada.cantidad });
+    }
     for (const platillo of platillos) {
       const estado = estadoAlCancelar(platillo.estado, true);
       if (estado === platillo.estado) continue;

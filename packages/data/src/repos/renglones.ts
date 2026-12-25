@@ -290,12 +290,12 @@ export async function apartarPiezas(
       orden_id, organizacion_id, producto_id, producto_nombre, sku, codigo_barras, cantidad, unidad,
       precio_unitario_centavos, costo_unitario_centavos, descuento_centavos, subtotal_centavos,
       total_centavos, tipo_venta, notas, orden_visual, created_at, updated_at, estado_preparacion,
-      area_preparacion_snapshot, marcha_estado, tiempo_servicio, opciones, mesa_origen_numero)
+      area_preparacion_snapshot, marcha_estado, tiempo_servicio, opciones, mesa_origen_numero, gasto)
     select orden_id, organizacion_id, producto_id, producto_nombre, sku, codigo_barras,
            ${seVan.cantidad}::numeric, unidad, precio_unitario_centavos, costo_unitario_centavos,
            ${seVan.descuentoCentavos}, ${seVan.subtotalCentavos}, ${seVan.totalCentavos}, tipo_venta,
            notas, orden_visual, created_at, ${ahora}, estado_preparacion, area_preparacion_snapshot,
-           marcha_estado, tiempo_servicio, opciones, mesa_origen_numero
+           marcha_estado, tiempo_servicio, opciones, mesa_origen_numero, gasto
       from orden_lineas where id = ${renglonId} and organizacion_id = ${organizacionId}
     returning id
   `.execute(tx);

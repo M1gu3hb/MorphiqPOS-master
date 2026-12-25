@@ -1469,6 +1469,8 @@ export interface OrdenLineas {
   cortesia_motivo: string | null;
   cortesia_autoriza_id: string | null;
   cortesia_en: Date | null;
+  gasto: unknown;
+  gasto_regresado: Generated<boolean>;
 }
 
 export interface Ordenes {

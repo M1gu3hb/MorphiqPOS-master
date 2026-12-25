@@ -26,6 +26,7 @@ export const NECESARIAS = [
   { version: 521, tabla: 'productos', columna: 'receta_rinde' },
   { version: 522, tabla: 'pagos_de_papeles', columna: 'movimiento_caja_id' },
   { version: 523, tabla: 'modificador_opciones', columna: 'agotada_hasta' },
+  { version: 535, tabla: 'orden_lineas', columna: 'gasto' },
 ] as const;
 
 /** Los números de las que esta base no tiene, en orden. */

@@ -7,6 +7,7 @@ import { ponerAlDia } from '../cocina/al-dia.ts';
 import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
+import { descontarLoMandado } from '../inventario/vender.ts';
 import { apartarCuenta, type Contexto, type CuentaConSusMesas } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
 import { cuentaEnPantalla } from '../venta/ver-cuenta.ts';
@@ -79,6 +80,7 @@ export async function mandarLoNuevo(ctx: Contexto, { cuenta, mesas }: CuentaConS
       },
       ahora,
     );
+    await descontarLoMandado(ctx, cuenta, salen);
     if (aCocina.length > 0) {
       ronda = await repoCocina.siguienteRonda(tx, organizacionId, cuenta.id);
       await crearComandas(ctx, cuenta, ronda, aCocina);

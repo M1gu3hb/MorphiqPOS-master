@@ -38,7 +38,8 @@ export interface MovimientoDeStock {
 export interface DondeSeMueve {
   readonly organizacionId: string;
   readonly almacenId: string;
-  readonly empleadoId: string;
+  /** Nulo: lo pidió la mesa desde su teléfono. */
+  readonly empleadoId: string | null;
   readonly ahora: Date;
 }
 

@@ -18,6 +18,7 @@ export * as repoCuentaEnPantalla from './repos/cuenta-en-pantalla.ts';
 export * as repoCuentas from './repos/cuentas.ts';
 export * as repoDevoluciones from './repos/devoluciones.ts';
 export * as repoExistencias from './repos/existencias.ts';
+export * as repoGastoVendido from './repos/gasto-vendido.ts';
 export * as repoGastosFijos from './repos/gastos-fijos.ts';
 export * as repoIdentidad from './repos/identidad.ts';
 export * as repoInsumos from './repos/insumos.ts';

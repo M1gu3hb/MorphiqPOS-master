@@ -14,6 +14,7 @@ import {
   enPalabras,
   entender,
   gastaDe,
+  gastaUno,
   losQueUsan,
   margenPb,
   nivelDe,
@@ -49,6 +50,39 @@ const libro = (
   recetas: Libro['recetas'] = {},
   preparaciones: Libro['preparaciones'] = [],
 ): Libro => ({ insumos, recetas, preparaciones });
+
+describe('lo que gasta una pieza como se pidió', () => {
+  const l = libro(
+    ['carne', 'queso', 'caja', 'chile'].map((id) => insumo(id)),
+    { taco: [r('carne', '120', { mermaPb: 2_000 }), r('queso', '30'), r('caja', '1', { cuando: 'llevar' })], salsa: [r('x', '100', { de: 'preparacion' })] },
+    [{ id: 'x', nombre: 'x', unidad: 'g', rinde: '300', renglones: [r('chile', '100')] }],
+  );
+  const pide = { canal: 'aqui', recetaPb: 10_000, peso: null, opciones: [] } as const;
+  const gasta = (platillo: string, como: object = {}) => Object.fromEntries(gastaUno(l, platillo, { ...pide, ...como }));
+
+  it('la receta completa, con lo que se pierde al limpiar', () => {
+    expect(gasta('taco')).toEqual({ carne: '150', queso: '30' });
+    expect(gasta('taco', { canal: 'llevar' })).toEqual({ carne: '150', queso: '30', caja: '1' });
+  });
+  it('su medida y su peso, con un solo redondeo', () => {
+    expect(gasta('taco', { recetaPb: 15_000 })).toEqual({ carne: '225', queso: '45' });
+    expect(gasta('taco', { peso: 250 })).toEqual({ carne: '37.5', queso: '7.5' });
+    expect(gasta('salsa')).toEqual({ chile: '33.3333' });
+    expect(gasta('salsa', { recetaPb: 30_000 })).toEqual({ chile: '100' });
+  });
+  it('una opción pone o quita, y no devuelve más de lo que llevaba', () => {
+    const con = (insumoId: string, cantidad: string) => gasta('taco', { opciones: [{ insumoId, cantidad }] });
+    expect(con('queso', '50')).toEqual({ carne: '150', queso: '80' });
+    expect(con('queso', '-10')).toEqual({ carne: '150', queso: '20' });
+    expect(con('queso', '-30')).toEqual({ carne: '150' });
+    expect(con('queso', '-90')).toEqual({ carne: '150' });
+    expect(con('chile', '5')).toEqual({ carne: '150', queso: '30', chile: '5' });
+  });
+  it('sin receta, sólo lo que pongan sus opciones', () => {
+    expect(gasta('agua')).toEqual({});
+    expect(gasta('agua', { opciones: [{ insumoId: 'chile', cantidad: '2' }] })).toEqual({ chile: '2' });
+  });
+});
 
 describe('cantidades', () => {
   it.each([
