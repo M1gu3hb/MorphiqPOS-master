@@ -129,3 +129,8 @@ test('la comanda se dice con la alergia primero y sin lo cancelado', () => {
   assert.equal(dice, 'Mesa siete. Alergia a la nuez. Arrachera, medio, sin cebolla. Dos de tacos de lechón. Pesca del día, picante suave.')
   assert.equal(m.comoSeDice('Privado', []), 'Privado.')
 })
+
+test('la voz encendida sigue encendida al recargar, aunque nadie haya cambiado las estaciones', () => {
+  assert.deepEqual(m.leerCocina({ lee: true, avisa: true }), { ...F(), lee: true, avisa: true })
+  assert.deepEqual(m.leerCocina({ lee: 'sí', avisa: 1 }), F())
+})

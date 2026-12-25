@@ -105,7 +105,7 @@ export function leerCocina(v: unknown): Cocina {
   const g = (typeof v === 'object' && v ? v : {}) as Partial<Record<keyof Cocina, unknown>>
   const guardadas = unas(g.estaciones).slice(0, TOPE)
   const F = DE_FABRICA
-  if (!guardadas.length) return F
+  if (!guardadas.length) return { ...F, lee: g.lee === true, avisa: g.avisa === true }
   const manda = guardadas.findIndex((e) => e.general)
   const estaciones = guardadas.map((e, i): Estacion => ({ id: e.id, nombre: e.nombre, color: e.color, ...(i === Math.max(0, manda) && { general: true }) }))
   const general = estaciones[Math.max(0, manda)]!.id

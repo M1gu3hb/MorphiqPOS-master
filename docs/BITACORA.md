@@ -2,6 +2,10 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · La voz de Cocina se queda encendida
+
+Si nadie había cambiado las estaciones, encender la voz o los avisos de Cocina se perdía al recargar. Ya se queda como se dejó, en cada aparato. Prueba nueva en `estaciones`.
+
 ## 25 de diciembre de 2026 · Motor de personas, aparatos, datos, avisos y registros, apagado
 
 Todo apagado: la pantalla publicada no lo llama. Migraciones 553 y 554. Lo de «el viejo» está leído en su código. Donde la pantalla ya existe, manda su regla.
