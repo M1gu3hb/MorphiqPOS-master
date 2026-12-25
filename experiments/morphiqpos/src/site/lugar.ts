@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 
 import { rutaAnterior } from './router'
+import type { RutaId } from './routes'
 
 // A QUÉ PARTE DE UNA PANTALLA IR. El buscador de la configuración deja pedido el lugar y la pantalla lo toma al abrirse, una
 // sola vez. Cada pantalla dice en su tabla qué lugares tiene; el que no es suyo o ya no está abre su entrada de siempre.
@@ -13,15 +14,18 @@ export type LugarDeCatalogo = 'compra' | 'merma' | 'cancelar' | 'rebaja' | 'avis
 export type LugarDeApariencia = 'paleta' | 'tarjetas' | 'fondo' | 'numeros' | 'movimiento'
 export type LugarDeAvisos = 'mesa-llama' | 'platillo-listo' | 'insumo-acaba' | 'corte-falta' | 'como-suena'
 export type LugarDeDatos = 'exportar' | 'respaldo' | 'importar' | 'ceros'
-export type Lugar = LugarDeCajas | LugarDelMapa | LugarDeVentas | LugarDeCocina | LugarDeDatos | LugarDeAvisos | LugarDeCatalogo | LugarDeApariencia
+export type LugarDePersonas = 'persona-nueva' | 'puesto' | 'pin'
+export type Lugar = LugarDeCajas | LugarDelMapa | LugarDeVentas | LugarDeCocina | LugarDePersonas | LugarDeDatos | LugarDeAvisos | LugarDeCatalogo | LugarDeApariencia
 
+/** Quien pide un lugar: el buscador, y Personas, que lleva a la regla de cada puesto. */
+const DESDE: readonly (RutaId | null | undefined)[] = ['configuracion', 'personas']
 let pedido: Lugar | null = null
 export const pedirLugar = (l: Lugar | null) => {
   pedido = l
 }
 /** El lugar pedido, si es de esta pantalla. Si a medio camino se fueron a otra, ya no cuenta. */
 export function tomarLugar<L extends Lugar>(suyos: Readonly<Record<L, unknown>>): L | null {
-  const l = rutaAnterior() === 'configuracion' ? pedido : null
+  const l = DESDE.includes(rutaAnterior()) ? pedido : null
   pedido = null
   return l !== null && l in suyos ? (l as L) : null
 }

@@ -81,7 +81,11 @@ export type Platillo = {
   agotado?: boolean
   /** Dado de baja: ya no sale en la carta, pero las cuentas que lo traen lo siguen nombrando. */
   baja?: boolean
+  /** Dónde no se ve. Sin esto, se ve en todos lados. */
+  oculto?: readonly DondeSeVe[]
 }
+/** Tomar orden, el menú que la mesa abre con el QR y el de para llevar. */
+export type DondeSeVe = 'orden' | 'mesa' | 'llevar'
 
 /** La carta con la que abre el ejemplo. La que se usa en el turno es la viva (más abajo): precios, agotados, altas y bajas. */
 export const CARTA_INICIAL: readonly Platillo[] = [
@@ -126,6 +130,25 @@ export const ponerCarta = (c: readonly Platillo[]) => {
   carta = c
 }
 
+/** Las que se quitaron de la carta. Ya no se ofrecen, pero lo que las trae pedidas las sigue diciendo y cobrando. */
+const RETIRADAS = new Map<GrupoId, Grupo['opciones']>()
+/** Las opciones de los platillos también son de la carta: se cambian una vez y valen para todos los que las usan. */
+export const ponerOpciones = (id: GrupoId, g: Grupo) => {
+  const sigue = (o: { id: string }) => g.opciones.some((x) => x.id === o.id)
+  const antes = GRUPOS[id].opciones
+  RETIRADAS.set(id, [...(RETIRADAS.get(id) ?? []).filter((o) => !antes.some((x) => x.id === o.id)), ...antes].filter((o) => !sigue(o)))
+  GRUPOS[id] = g
+}
+/** Las de un grupo y, de las que se quitaron, las que ya estaban pedidas. Sin decir cuáles, todas. */
+export const opcionesConRetiradas = (id: GrupoId, pedidas?: readonly string[]): Grupo['opciones'] => [...GRUPOS[id].opciones, ...(RETIRADAS.get(id) ?? []).filter((o) => !pedidas || pedidas.includes(o.id))]
+/** Los grupos del platillo y los que se le quitaron cuando ya estaban pedidos. */
+export const gruposCon = (p: Platillo, pedidas: Opciones) => [...new Set([...(p.grupos ?? []), ...Object.keys(pedidas).filter((g): g is GrupoId => g in GRUPOS && Boolean(pedidas[g as GrupoId]?.length))])]
+/** Lo elegido, grupo por grupo. */
+const elegidasDe = (p: Platillo, opciones: Opciones) =>
+  gruposCon(p, opciones).flatMap((g) =>
+    (opciones[g] ?? []).flatMap((id) => opcionesConRetiradas(g, [id]).filter((o) => o.id === id).map((o) => ({ g, o }))),
+  )
+
 export const platillo = (id: string) => carta.find((p) => p.id === id) ?? CARTA_INICIAL.find((p) => p.id === id)!
 
 export const MARCAS: Record<Marca, string> = { popular: 'Popular', picante: 'Picante', vegetariano: 'Vegetariano', nuevo: 'Nuevo' }
@@ -148,17 +171,22 @@ export type Linea = {
   despues?: boolean
   /** Cortesía de la casa: se sirve y no se cobra. Quién la autorizó queda anotado. */
   cortesia?: { motivo: string; autorizo: string }
+  /** Lo que costaba una pieza con sus extras al mandarse a cocina o al cobrarse la primera parte, en centavos. Desde ahí ya no cambia con la carta. */
+  unitario?: number
+  /** Lo que se leía de sus opciones al mandarse a cocina: la cuenta dice lo mismo que leyó cocina. */
+  dice?: string
 }
 
 /** Lo que cuesta una pieza con sus extras. */
-export function precioDe(p: Platillo, opciones: Opciones) {
-  let extra = 0
-  for (const g of p.grupos ?? []) for (const o of GRUPOS[g].opciones) if (o.precio && opciones[g]?.includes(o.id)) extra += o.precio
-  return p.precio + extra
-}
+export const precioDe = (p: Platillo, opciones: Opciones) => elegidasDe(p, opciones).reduce((s, { o }) => s + (o.precio ?? 0), p.precio)
 
-/** Lo que vale la línea en la carta, se cobre o no. */
-export const valorDe = (l: Linea) => precioDe(platillo(l.platillo), l.opciones) * l.cantidad
+/**
+ * Lo que cuesta una pieza de la línea, en centavos: lo que costaba al fijarse su precio o, si todavía no se fija, lo que dice la
+ * carta ahora. Todo lo que cobra, divide, descuenta o cancela pregunta aquí, nunca a la carta.
+ */
+export const unitarioDe = (l: Pick<Linea, 'platillo' | 'opciones' | 'unitario'>) => l.unitario ?? Math.round(precioDe(platillo(l.platillo), l.opciones) * 100)
+/** Lo que vale la línea, se cobre o no. */
+export const valorDe = (l: Pick<Linea, 'platillo' | 'opciones' | 'unitario' | 'cantidad'>) => (unitarioDe(l) * l.cantidad) / 100
 /** Lo que la línea suma a la cuenta: una cortesía vale lo suyo y suma cero. */
 export const importeDe = (l: Linea) => (l.cortesia ? 0 : valorDe(l))
 export const totalDe = (lineas: readonly Linea[]) => lineas.reduce((s, l) => s + importeDe(l), 0)
@@ -172,19 +200,14 @@ export function opcionesDe(p: Platillo): Opciones {
 }
 
 /** «Medio · con queso asado · sin cebolla»: lo que cocina tiene que leer. Lo que es por defecto no se dice. */
-export function resumenDe(l: Pick<Linea, 'platillo' | 'opciones' | 'nota'>) {
-  const p = platillo(l.platillo)
+export function resumenDe(l: Pick<Linea, 'platillo' | 'opciones' | 'nota' | 'dice'>) {
+  if (l.dice !== undefined) return l.dice
   const partes: string[] = []
-  for (const g of p.grupos ?? []) {
-    const grupo = GRUPOS[g]
-    for (const id of l.opciones[g] ?? []) {
-      const o = grupo.opciones.find((x) => x.id === id)
-      if (!o) continue
-      if (g === 'sin') partes.push(`sin ${o.nombre.toLowerCase()}`)
-      else if (g === 'extras') partes.push(`con ${o.nombre.toLowerCase()}`)
-      else if (g === 'picante') id !== grupo.defecto && partes.push(`picante ${o.nombre.toLowerCase()}`)
-      else partes.push(o.nombre.toLowerCase())
-    }
+  for (const { g, o } of elegidasDe(platillo(l.platillo), l.opciones)) {
+    if (g === 'sin') partes.push(`sin ${o.nombre.toLowerCase()}`)
+    else if (g === 'extras') partes.push(`con ${o.nombre.toLowerCase()}`)
+    else if (g === 'picante') o.id !== GRUPOS[g].defecto && partes.push(`picante ${o.nombre.toLowerCase()}`)
+    else partes.push(o.nombre.toLowerCase())
   }
   if (l.nota) partes.push(`«${l.nota}»`)
   const texto = partes.join(' · ')
@@ -194,7 +217,10 @@ export function resumenDe(l: Pick<Linea, 'platillo' | 'opciones' | 'nota'>) {
 /** La mesa del ejemplo: seis personas que ya llevan un rato. */
 export const MESA_EJEMPLO = 5
 
-const linea = (id: string, plat: string, cantidad: number, opciones: Opciones = {}, nota?: string): Linea => ({ id, platillo: plat, cantidad, opciones: { ...opcionesDe(platillo(plat)), ...opciones }, nota, enviada: true })
+const linea = (id: string, plat: string, cantidad: number, suyas: Opciones = {}, nota?: string): Linea => {
+  const opciones = { ...opcionesDe(platillo(plat)), ...suyas }
+  return { id, platillo: plat, cantidad, opciones, nota, enviada: true, unitario: unitarioDe({ platillo: plat, opciones }) }
+}
 
 export const COMANDA_EJEMPLO: readonly Linea[] = [
   linea('e1', 'esquites', 2),

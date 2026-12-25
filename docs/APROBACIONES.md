@@ -23,12 +23,12 @@ Pantalla nueva o cambio de distribución: primero la imagen, y se construye con 
 | P07 · Cocina, su configuración | [la que vio](pantallas/P07-cocina/aprobada.jpg), [momentos](pantallas/P07-cocina/momentos-aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | P29 · Cocina por estación | [la que vio](pantallas/P29-cocina-estaciones/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, como opción apagada: Miguel pidió mantener las tarjetas (23-12-2026, decisión 31) |
 | P23 · Para llevar | [la que vio](pantallas/P23-para-llevar/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
-| P17 · Editar la carta | [la que vio](pantallas/P17-carta/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
-| P18 · Receta y costo | [la que vio](pantallas/P18-receta/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
-| P19 · Almacén: qué hay | [la que vio](pantallas/P19-que-hay/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
-| P20 · Almacén: contar | [la que vio](pantallas/P20-contar/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
-| P21 · Almacén: comprar | [la que vio](pantallas/P21-comprar/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
-| P22 · Almacén: por pagar | [la que vio](pantallas/P22-por-pagar/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
+| P17 · Editar la carta | [la que vio](pantallas/P17-carta/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
+| P18 · Receta y costo | [la que vio](pantallas/P18-receta/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
+| P19 · Almacén: qué hay | [la que vio](pantallas/P19-que-hay/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
+| P20 · Almacén: contar | [la que vio](pantallas/P20-contar/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
+| P21 · Almacén: comprar | [la que vio](pantallas/P21-comprar/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
+| P22 · Almacén: por pagar | [la que vio](pantallas/P22-por-pagar/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | P08 · Portal QR, su configuración | [la que vio](pantallas/P08-portal-qr/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | P27 · La mesa pide desde su teléfono | [la que vio](pantallas/P27-pide-la-mesa/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
 | P28 · Códigos de las mesas | [la que vio](pantallas/P28-codigos/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
@@ -36,7 +36,7 @@ Pantalla nueva o cambio de distribución: primero la imagen, y se construye con 
 | P30 · Abre tu restaurante | [la que vio](pantallas/P30-arranque/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
 | P09 · Catálogo e insumos | [la que vio](pantallas/P09-catalogo/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | P11 · Avisos y sonido | [la que vio](pantallas/P11-avisos/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
-| P10 · Personas y permisos | [la que vio](pantallas/P10-personas/aprobada.jpg), [momentos](pantallas/P10-personas/momentos.jpg) | 24-12-2026 | «Va» (24-12-2026) | En construcción |
+| P10 · Personas y permisos | [la que vio](pantallas/P10-personas/aprobada.jpg), [momentos](pantallas/P10-personas/momentos.jpg) | 24-12-2026 | «Va» (24-12-2026) | Sí, con su versión ligera |
 | P12 · Datos | [la que vio](pantallas/P12-datos/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | Día · Cajas abiertas e insumos que se acaban | [en computadora](pantallas/P26-en-el-punto-de-venta/dia.jpg), [momentos](pantallas/P26-en-el-punto-de-venta/dia-momentos.jpg) | 24-12-2026 | «Si esta bien va» (24-12-2026) | Sí, con su versión ligera |
 | Orden · Medidas, peso y opciones que se piden | [en computadora](pantallas/P26-en-el-punto-de-venta/orden.jpg), [momentos](pantallas/P26-en-el-punto-de-venta/orden-momentos.jpg) | 24-12-2026 | «siii, bien, me gusta, va» (24-12-2026) | En construcción |
@@ -46,3 +46,4 @@ Pantalla nueva o cambio de distribución: primero la imagen, y se construye con 
 | P25 · Corte completo | [la que vio](pantallas/P25-corte-completo/aprobada.jpg), [momentos](pantallas/P25-corte-completo/momentos.jpg) | 24-12-2026 | «me encantaron cómo se ven las pantallas de ventas y del corte». Con un cambio: billetes y monedas sólo salen al desplegarlos, con cuántos hay y cuánto suman (24-12-2026) | En construcción |
 | Reservas en línea · La página del cliente, su configuración y la lista en Mesas | [en el teléfono](pantallas/reservas-en-linea/telefono.jpg), [en computadora](pantallas/reservas-en-linea/computadora.jpg) | 24-12-2026 | «VAAAA me gustan» (24-12-2026) | En construcción |
 | Cada sonido · Qué suena en cada momento | [la que vio](pantallas/cada-sonido/aprobada.jpg), [momentos](pantallas/cada-sonido/momentos.jpg) | 24-12-2026 | «VAAAA me gustan» (24-12-2026) | En construcción |
+| Cliente frecuente · Las reglas y el editor de la tarjeta, del lado del punto de venta | [la que vio](pantallas/cliente-frecuente/punto-de-venta.jpg), [momentos](pantallas/cliente-frecuente/momentos.jpg) | 25-12-2026 | «Va» y «el diseño del punto de venta está perfecto» (25-12-2026). Lo que ve el cliente no: se rediseña, con más tarjetas y varias para la wallet | En construcción |

@@ -1,8 +1,8 @@
 import { Cancel01Icon, GiftIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useState } from 'react'
 
-import { platillo as platilloDe, resumenDe, valorDe, type Linea } from '~/data/menu'
-import { mxn, mxn0 } from '~/data/restaurante'
+import { platillo as platilloDe, resumenDe, unitarioDe, valorDe, type Linea } from '~/data/menu'
+import { enDinero, mxn } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { useMotivos } from '~/site/catalogo'
 import { usePersona } from '~/site/persona'
@@ -61,7 +61,7 @@ function PorEnviar({ l, mesa, abierta, alCerrar }: { l: Linea; mesa: number; abi
       abierta={abierta}
       alCerrar={alCerrar}
       titulo={p.nombre}
-      nota={`Por enviar · ${l.cantidad} × ${mxn0(e.importe)}`}
+      nota={`Por enviar · ${l.cantidad} × ${enDinero(e.opciones === l.opciones ? unitarioDe(l) / 100 : e.importe)}`}
       pie={
         <>
           <p className="a-etiqueta mr-auto min-w-0 text-pretty">Cocina la recibe como quede aquí.</p>
@@ -93,7 +93,7 @@ function Enviada({ l, mesa, hecha, abierta, alCerrar }: { l: Linea; mesa: number
   const [motivo, setMotivo] = useState<string | null>(null)
   const motivos = useMotivos(que)
   const detalle = resumenDe(l)
-  const unidad = valorDe(l) / l.cantidad
+  const unidad = unitarioDe(l) / 100
   const baja = que === 'cancelar' ? unidad * Math.min(cuantas, l.cantidad) : valorDe(l)
   const esGerencia = persona?.rol === 'duena'
   /** «Cajas»: lo ya enviado sólo lo cancela gerencia, y no es quien está. */
@@ -131,7 +131,7 @@ function Enviada({ l, mesa, hecha, abierta, alCerrar }: { l: Linea; mesa: number
       abierta={abierta}
       alCerrar={alCerrar}
       titulo={p.nombre}
-      nota={[`${l.cantidad} × ${mxn0(unidad)}`, detalle, hecha ? 'ya está en la bolsa' : 'ya salió a cocina'].filter(Boolean).join(' · ')}
+      nota={[`${l.cantidad} × ${enDinero(unidad)}`, detalle, hecha ? 'ya está en la bolsa' : 'ya salió a cocina'].filter(Boolean).join(' · ')}
       pie={
         l.cortesia ? (
           <>

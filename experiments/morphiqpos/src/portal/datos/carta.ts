@@ -9,7 +9,7 @@ const aCentavos = (pesos: number) => Math.round(pesos * 100)
 const grupoDe = (id: keyof typeof GRUPOS): Grupo => ({ ...GRUPOS[id], id, opciones: GRUPOS[id].opciones.map((o) => (o.precio ? { ...o, precio: aCentavos(o.precio) } : { id: o.id, nombre: o.nombre })) })
 
 export const cartaDelMenu = (platillos: readonly DelMenu[] = cartaViva()): readonly Platillo[] =>
-  platillos.filter((p) => !p.baja).map(({ baja: _, grupos, ...p }) => ({ ...p, precio: aCentavos(p.precio), foto: fotoDe(p.id), ...(grupos && { grupos: grupos.map(grupoDe) }) }))
+  platillos.filter((p) => !p.baja && !p.oculto?.includes('mesa')).map(({ baja: _, oculto: __, grupos, ...p }) => ({ ...p, precio: aCentavos(p.precio), foto: fotoDe(p.id), ...(grupos && { grupos: grupos.map(grupoDe) }) }))
 
 /** Lo que se suma con un solo toque. */
 export const opcionesDe = (p: Platillo): Opciones => opcionesLimpias(p, {})

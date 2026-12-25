@@ -31,9 +31,9 @@ before(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'buscador-'))
   const contents = `export * from '~/site/buscar-ajustes'; export { SECCIONES } from '~/site/configuracion'; export { RUTAS } from '~/site/routes'; export { ponerRuta } from '~/site/router'
     export { pedirLugar } from '~/site/lugar'; export { PAPEL_TIENE } from '~/data/papel'; export { SECCIONES as DEL_PANEL } from '~/site/panel/secciones'; export { cajasVivas } from '~/site/reglas-caja'
-    export { LUGARES as DE_CAJAS } from '~/routes/piezas/cajas-estado'; export { LUGARES as DEL_MAPA } from '~/routes/piezas/salon-estado'; export { LUGARES as DE_COCINA } from '~/routes/piezas/estaciones-inicio'; export { LUGARES as DE_VENTAS } from '~/routes/piezas/ventas-estado'; export { LUGARES as DE_DATOS } from '~/routes/piezas/datos-estado'; export { LUGARES as DE_AVISOS } from '~/routes/piezas/avisos-estado'; export { LUGARES as DE_CATALOGO } from '~/routes/piezas/catalogo-estado'; export { LUGARES as DE_APARIENCIA } from '~/routes/piezas/apariencia-lugares'
-    import { createElement } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import Cajas from '~/routes/cajas'; import Mapa from '~/routes/salon'; import Estaciones from '~/routes/estaciones'; import Ventas from '~/routes/ventas-y-cobro'; import Datos from '~/routes/datos'; import Avisos from '~/routes/avisos'; import Catalogo from '~/routes/catalogo'; import Apariencia from '~/routes/apariencia'
-    export const PANTALLAS = { cajas: () => renderToStaticMarkup(createElement(Cajas)), 'mapa-de-mesas': () => renderToStaticMarkup(createElement(Mapa)), estaciones: () => renderToStaticMarkup(createElement(Estaciones)), 'ventas-y-cobro': () => renderToStaticMarkup(createElement(Ventas)), datos: () => renderToStaticMarkup(createElement(Datos)), avisos: () => renderToStaticMarkup(createElement(Avisos)), catalogo: () => renderToStaticMarkup(createElement(Catalogo)), apariencia: () => renderToStaticMarkup(createElement(Apariencia)) }`
+    export { LUGARES as DE_CAJAS } from '~/routes/piezas/cajas-estado'; export { LUGARES as DEL_MAPA } from '~/routes/piezas/salon-estado'; export { LUGARES as DE_COCINA } from '~/routes/piezas/estaciones-inicio'; export { LUGARES as DE_VENTAS } from '~/routes/piezas/ventas-estado'; export { LUGARES as DE_PERSONAS } from '~/routes/piezas/personas-estado'; export { LUGARES as DE_DATOS } from '~/routes/piezas/datos-estado'; export { LUGARES as DE_AVISOS } from '~/routes/piezas/avisos-estado'; export { LUGARES as DE_CATALOGO } from '~/routes/piezas/catalogo-estado'; export { LUGARES as DE_APARIENCIA } from '~/routes/piezas/apariencia-lugares'
+    import { createElement } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import Cajas from '~/routes/cajas'; import Mapa from '~/routes/salon'; import Estaciones from '~/routes/estaciones'; import Ventas from '~/routes/ventas-y-cobro'; import Personas from '~/routes/personas'; import Datos from '~/routes/datos'; import Avisos from '~/routes/avisos'; import Catalogo from '~/routes/catalogo'; import Apariencia from '~/routes/apariencia'
+    export const PANTALLAS = { cajas: () => renderToStaticMarkup(createElement(Cajas)), 'mapa-de-mesas': () => renderToStaticMarkup(createElement(Mapa)), estaciones: () => renderToStaticMarkup(createElement(Estaciones)), 'ventas-y-cobro': () => renderToStaticMarkup(createElement(Ventas)), personas: () => renderToStaticMarkup(createElement(Personas)), datos: () => renderToStaticMarkup(createElement(Datos)), avisos: () => renderToStaticMarkup(createElement(Avisos)), catalogo: () => renderToStaticMarkup(createElement(Catalogo)), apariencia: () => renderToStaticMarkup(createElement(Apariencia)) }`
   await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: path.join(dir, 'm.mjs'), alias: { '~': SRC }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, plugins: [enTexto], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as traer } from 'node:module'; const require = traer(import.meta.url);" } })
 })
 after(() => rm(dir, { recursive: true, force: true }))
@@ -93,7 +93,7 @@ function llega(lugar, pantalla, de = 'configuracion') {
   return m.PANTALLAS[pantalla]()
 }
 const pantallaDe = (a) => m.SECCIONES.find((s) => s.id === a.seccion).pantalla
-const lugaresDe = (pantalla) => ({ cajas: m.DE_CAJAS, 'mapa-de-mesas': m.DEL_MAPA, estaciones: m.DE_COCINA, 'ventas-y-cobro': m.DE_VENTAS, datos: m.DE_DATOS, avisos: m.DE_AVISOS, catalogo: m.DE_CATALOGO, apariencia: m.DE_APARIENCIA })[pantalla]
+const lugaresDe = (pantalla) => ({ cajas: m.DE_CAJAS, 'mapa-de-mesas': m.DEL_MAPA, estaciones: m.DE_COCINA, 'ventas-y-cobro': m.DE_VENTAS, personas: m.DE_PERSONAS, datos: m.DE_DATOS, avisos: m.DE_AVISOS, catalogo: m.DE_CATALOGO, apariencia: m.DE_APARIENCIA })[pantalla]
 const focoDe = (pantalla, lugar) => (pantalla === 'mapa-de-mesas' ? m.DEL_MAPA[lugar] : lugaresDe(pantalla)[lugar].foco)
 const titulo = (html) => halla(html, 'h1').texto
 
@@ -105,6 +105,7 @@ const HAY = {
   compra: 'Añadir lo que compras', merma: 'Añadir motivo', cancelar: 'Añadir motivo', rebaja: 'Añadir motivo', aviso: '2 días', agotado: 'Lo que se acaba sale de la carta',
   'mesa-llama': /^Una mesa llama/, 'platillo-listo': /^Platillo listo/, 'insumo-acaba': /^Se acaba/, 'corte-falta': /^Falta dinero/, 'como-suena': 'Seda',
   exportar: /^La carta/, respaldo: /^Todo/, importar: '', ceros: 'Escribe el nombre del negocio para dejar en ceros',
+  'persona-nueva': '¿Cómo se llama?', puesto: /^Maydana Herrera/, pin: /^Maydana Herrera/,
   propina: '10 %', ofrecidas: 'Propina de 10 por ciento', elige: 'Quién elige la propina', descuento: 'Hasta cuánto descuenta el mesero sin PIN', cobran: 'Sí, en su nombre', formas: 'Efectivo', dividir: 'Cómo empieza al dividir la cuenta', iva: 'Tus cuentas llevan IVA',
   paleta: 'Cada pantalla con el suyo', tarjetas: 'Vidrio', fondo: 'Malla', numeros: 'Delgada', movimiento: 'Normal',
 }
@@ -197,6 +198,9 @@ test('se encuentran con las palabras de la gente', () => {
     importar: ['importar', 'subir menú'],
     respaldo: ['copia seguridad'],
     ceros: ['borrar ventas prueba', 'reiniciar'],
+    'persona-nueva': ['añadir persona', 'nuevo mesero', 'contratar', 'empleado nuevo'],
+    'persona-pin': ['pin', 'olvidó su pin', 'cambiar pin', 'contraseña'],
+    'persona-puesto': ['permisos', 'puesto', 'gerente', 'dar de baja'],
     'corte-sale': ['papel del corte', 'corte en pdf', 'imprimir corte'],
     mesas: ['mesa nueva', 'agregar mesa', 'quitar mesas', 'mover mesa', 'número de mesa'],
     pisos: ['piso', 'pisos', 'segundo piso', 'planta alta', 'nuevo piso'],

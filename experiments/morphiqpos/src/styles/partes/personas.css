@@ -1,0 +1,471 @@
+/* PERSONAS (P10): la forma de Cajas (cajas.css) con el equipo a la izquierda, la credencial colgando y, junto, lo de cada quien.
+   `--cabe`, `--baja`, `--corre` y `--libre`: de qué tan cerca y en dónde se ve la credencial viva (maqueta/credencial-viva.ts). */
+.ps {
+  --cj-fila: 52px;
+  grid-template-columns: 350px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.ps-hueco {
+  grid-area: 2 / 1;
+  align-self: start;
+  z-index: 3;
+  max-height: 100%;
+  padding-bottom: 24px;
+}
+.ps-lista {
+  max-height: calc(100dvh - 230px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ps-lista > ul > li > .cj-fila {
+  grid-column: 1 / -1;
+  padding-right: 14px;
+}
+.ps-lista .cj-fila > span {
+  font-size: 0.9375rem;
+}
+/* Lo que llama la atención se lee más que lo de siempre. */
+.ps-lista .cj-fila > span[data-algo] {
+  font-weight: 500;
+  color: var(--a-tinta);
+}
+/* Una sola marca, que se desliza a quien se está viendo. Detrás de los renglones. */
+.ps-marca {
+  position: absolute;
+  inset: 8px 8px auto;
+  height: var(--cj-fila);
+  border-radius: 18px;
+  background: linear-gradient(var(--a-filo), transparent 55%), var(--a-cristal-fuerte);
+  box-shadow: inset 0 0 0 1px var(--a-filo), inset 0 1.5px 0 var(--a-brillo), 0 1px 2px rgb(var(--a-sombra) / 0.1), 0 10px 18px -12px rgb(var(--a-sombra) / 0.4);
+  transform: translateY(calc(var(--va) * 100%));
+  transition: transform var(--a-resorte-firme-ms) var(--a-resorte-firme);
+}
+[data-movimiento='calma'] .ps-marca {
+  transition: none;
+}
+.ps-gafete {
+  display: block;
+  width: 22px;
+  height: 30px;
+  border-radius: 5px;
+  background: linear-gradient(rgb(255 255 255 / 0.38), rgb(255 255 255 / 0) 40%), linear-gradient(var(--suyo) 0 48%, #fff 48%);
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.5), 0 1px 2px rgb(var(--a-sombra) / 0.35), 0 4px 8px -3px rgb(var(--a-sombra) / 0.35);
+}
+.ps-mas {
+  position: relative;
+  width: 100%;
+  min-height: var(--cj-fila);
+  gap: 14px;
+  padding: 0 14px 0 16px;
+  border-radius: 18px;
+  outline-offset: -2px;
+}
+.ps-bajas {
+  margin: 6px 8px 0;
+  border-top: 1px solid var(--a-raya);
+  font-size: 0.9375rem;
+  color: var(--a-tinta-suave);
+}
+.ps-bajas > button {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 8px;
+  border-radius: 14px;
+  outline-offset: -2px;
+  text-align: left;
+}
+.ps-bajas > button > span {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.cj-lista .ps-bajas li {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 48px;
+  padding: 0 8px;
+}
+.ps-bajas .ac-enlace {
+  color: var(--a-tinta);
+}
+
+@keyframes ps-llega-de-lado {
+  from {
+    opacity: 0;
+    transform: translate3d(32px, 0, 0);
+  }
+}
+
+/* ── La persona ── */
+.ps-persona {
+  grid-area: 1 / 2 / -1 / 2;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 392px;
+  align-items: center;
+  min-width: 0;
+}
+.ps-regreso {
+  display: none;
+}
+.ps-cuelga {
+  --cabe: 5;
+  --baja: 6px;
+  --corre: 6px;
+  /* Sigue por detrás de la lista y de los datos: al mecerse no se corta. Quieta, cabe entera entre los dos. */
+  --libre: 382px;
+  --suyos: 392px;
+  container-type: size;
+  position: absolute;
+  inset: -31px calc(var(--suyos) - 160px) -14px -180px;
+  pointer-events: none;
+}
+.ps-cuelga > canvas {
+  mask-image: linear-gradient(to left, transparent, #000 56px);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.2s linear;
+}
+.ps-cuelga canvas[data-lista] {
+  opacity: 1;
+}
+.ps-datos {
+  grid-column: 2;
+  min-width: 0;
+  z-index: 2;
+}
+.ps .ps-dice {
+  position: relative;
+  padding-bottom: 58px;
+}
+.ps .ac-antes {
+  display: block;
+}
+.ps .ac-palabra {
+  --cabe: 47rem;
+  --talla: 7.4rem;
+}
+.ps-abre {
+  margin-top: 8px;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+/* La sombra de la credencial le cae encima. */
+[data-theme='light'] .ps-abre {
+  color: #000;
+}
+.ps .ac-pie {
+  margin-top: 14px;
+}
+.ps .ac-pie:empty {
+  display: none;
+}
+.ps .ac-pie .a-selector {
+  min-width: 13.5rem;
+}
+.ps .ps-nota {
+  position: absolute;
+  bottom: 16px;
+  margin: 0;
+}
+.ps .ps-reglas {
+  padding: 6px 12px 6px 20px;
+}
+.ps .ps-reglas > .ps-renglones {
+  position: relative;
+  display: block;
+}
+.ps-renglon {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.ps-renglon,
+.ps-regla {
+  min-height: 54px;
+}
+.ps-renglones > * + * {
+  border-top: 1px solid var(--a-raya);
+}
+/* Al cambiar de alto, lo que flota (la sombra, el filo) no se corta. */
+.ps-responde,
+.ps-lo-suyo {
+  position: relative;
+  overflow-clip-margin: 56px;
+}
+.ps-nombre,
+input.ps-digitos {
+  height: 44px;
+  border-radius: 14px;
+  outline-offset: 0;
+}
+.ps-nombre {
+  width: 15.5rem;
+  min-width: 0;
+  padding: 0 14px;
+  text-align: right;
+}
+.ps-digitos {
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.16em;
+}
+input.ps-digitos {
+  width: 5.6rem;
+  text-align: center;
+}
+.ps-pin > :first-child {
+  flex: 1;
+}
+.ps-hace {
+  display: flex;
+  gap: 18px;
+  padding-right: 6px;
+}
+.ps-regla {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 17px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  outline-offset: -2px;
+}
+.ps-regla > * {
+  transition: transform 160ms var(--ease-out);
+}
+/* Se hunde al tocarla y la flecha dice hacia dónde va. */
+.ps-regla:active > * {
+  transform: translateY(1px);
+}
+.ps-regla:active > svg {
+  transform: translate(3px, 1px);
+}
+.ps-regla > :nth-child(2),
+.ps-regla > svg {
+  color: var(--a-tinta-suave);
+}
+/* Alguien nuevo. */
+.ps-como {
+  display: block;
+  width: 100%;
+  height: 76px;
+  margin-top: 12px;
+  padding: 0 22px;
+  border-radius: 24px;
+  font-size: 2.125rem;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  outline-offset: 2px;
+}
+.ps-botones {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin-top: 26px;
+}
+.ps-botones > .a-boton {
+  min-width: 10rem;
+}
+.ps-carga {
+  display: grid;
+  gap: 12px;
+}
+.ps-carga > span {
+  height: 52px;
+  border-radius: 18px;
+}
+.ps-nota-lista {
+  display: none;
+}
+/* La imagen que deja lo que se fue (piezas/personas-relevo.tsx) no vuelve a entrar. */
+[data-imagen],
+[data-imagen] * {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-movimiento='calma']) .ps-renglones > [data-tiembla] > :last-child {
+    animation: cj-tiembla 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+  }
+  html:not([data-movimiento='calma']) .ps-renglones > [data-tiembla='1'] > :last-child {
+    animation-name: cj-tiembla-otra;
+  }
+}
+
+/* La versión ligera: el mismo dibujo, de frente, con su cinta. */
+.ps-frente {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.ps[data-ligera] .ps-cuelga {
+  --alto: min(66cqh, 580px, 132cqw);
+  inset-inline: 0 var(--suyos);
+}
+.ps-frente > canvas {
+  width: auto;
+  height: var(--alto);
+  border-radius: 7.7% / 5.2%;
+  box-shadow: 0 2px 5px rgb(var(--a-sombra) / 0.2), 0 26px 50px -18px rgb(var(--a-sombra) / 0.5);
+}
+.ps-frente > i {
+  position: absolute;
+  top: 0;
+  bottom: calc(50% + var(--alto) / 2 - 34px);
+  width: 40px;
+  background: linear-gradient(90deg, rgb(23 19 31 / 0.2), rgb(255 255 255 / 0.3) 32%, rgb(23 19 31 / 0) 62%, rgb(23 19 31 / 0.24)), var(--suyo);
+}
+.ps-frente > i::after {
+  content: '';
+  position: absolute;
+  inset: auto -7px -10px;
+  z-index: 1;
+  height: 40px;
+  border-radius: 10px;
+  background: linear-gradient(#f7f8fa, #d5d9e0 42%, #a9afba);
+  box-shadow: inset 0 1px 0 #fff, 0 3px 7px rgb(var(--a-sombra) / 0.3);
+}
+.ps-frente > canvas + i,
+.ps-frente > i {
+  z-index: 1;
+}
+
+/* La terminal del mostrador y la tablet acostada: lo mismo, más apretado. */
+@media (min-width: 1024px) and (orientation: landscape) and (max-width: 1279px), (min-width: 1024px) and (max-height: 800px) {
+  .ps {
+    --cj-fila: 48px;
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+  .ps-lista {
+    max-height: calc(100dvh - 176px);
+  }
+  .ps-persona {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+  .ps-cuelga {
+    --suyos: 360px;
+  }
+  .ps .ac-palabra {
+    --cabe: 43rem;
+    --talla: 6rem;
+  }
+  .ps-renglon,
+  .ps-regla {
+    min-height: 50px;
+  }
+  .ps-nombre {
+    width: 13.5rem;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1120px) and (orientation: landscape) {
+  .ps {
+    grid-template-columns: 262px minmax(0, 1fr);
+  }
+  .ps-persona {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+  .ps-cuelga {
+    --suyos: 340px;
+  }
+}
+/* La tablet de pie: la lista a un lado; la credencial arriba y lo suyo debajo. */
+@media (min-width: 700px) and (max-width: 1023px), (min-width: 700px) and (orientation: portrait) {
+  .ps {
+    grid-template-columns: 290px minmax(0, 1fr);
+    height: auto;
+    gap: 0 26px;
+  }
+  .ps-persona {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  .ps-cuelga,
+  .ps[data-ligera] .ps-cuelga {
+    --baja: 0px;
+    --corre: 0px;
+    --libre: 72px;
+    position: relative;
+    inset: auto;
+    height: 540px;
+    margin-top: -31px;
+  }
+  .ps-datos {
+    grid-column: 1;
+  }
+}
+/* El teléfono: primero el equipo; al tocar a alguien, su credencial. */
+@media (max-width: 699px) {
+  .ps {
+    --cj-fila: 60px;
+    display: block;
+    height: auto;
+    min-height: 0;
+    margin-bottom: 0;
+  }
+  .ps:not([data-viendo]) .ps-persona,
+  .ps[data-viendo] :is(.ps-cabeza, .ps-hueco, .ps-nota-lista) {
+    display: none;
+  }
+  .ps-lista {
+    max-height: none;
+  }
+  .ps-nota-lista {
+    display: block;
+    min-height: 40px;
+  }
+  .ps .ps-nota-lista .ps-nota {
+    position: static;
+  }
+  .ps-persona {
+    display: block;
+  }
+  /* Llega de donde se tocó; la lista vuelve del otro lado. */
+  @media (prefers-reduced-motion: no-preference) {
+    html:not([data-movimiento='calma']) .ps[data-viendo] .ps-persona {
+      animation: ps-llega-de-lado var(--a-resorte-firme-ms) var(--a-resorte-firme) backwards;
+    }
+  }
+  .ps-regreso {
+    display: inline-flex;
+    position: relative;
+    z-index: 3;
+    margin-top: 12px;
+  }
+  .ps-cuelga,
+  .ps[data-ligera] .ps-cuelga {
+    --cabe: 5.2;
+    --baja: 26px;
+    --corre: 0px;
+    --libre: 72px;
+    position: relative;
+    inset: auto;
+    height: 420px;
+    margin: -96px -20px -42px;
+  }
+  /* La cinta sale por debajo de la barra de arriba, y la sombra se va antes de la respuesta. */
+  .ps-cuelga > canvas,
+  .ps-frente {
+    mask-image: linear-gradient(transparent 44px, #000 84px, #000 calc(100% - 64px), transparent calc(100% - 8px));
+  }
+  .ps .ps-dice {
+    padding-bottom: 52px;
+    text-align: left;
+  }
+  .ps .ac-palabra {
+    --cabe: 38rem;
+    --talla: 4.9rem;
+  }
+  .ps .ac-pie {
+    justify-content: flex-start;
+  }
+  .ps-nombre {
+    width: 13rem;
+  }
+}

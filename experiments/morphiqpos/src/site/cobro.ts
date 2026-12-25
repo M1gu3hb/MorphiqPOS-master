@@ -1,4 +1,5 @@
 import type { Metodo } from '~/data/caja'
+import { unitarioDe } from '~/data/menu'
 import { consumoPorPersona, repartirSegun } from '~/ui/cuenta/repartir'
 
 import { lugarDe } from './nombres'
@@ -72,12 +73,15 @@ export function cobroDe(s: Sesion, n: number, elegido: Ajuste) {
   }
 }
 
-/** Registra lo que se cobra ahora y devuelve su folio. La cuenta queda abierta con ese folio hasta `cobrarMesa`. */
-export function cobrarParte(n: number, c: CobroDeMesa, metodo: Metodo, cliente?: string, turno?: string) {
+/** La cuenta con el precio de cada línea puesto: lo que todavía seguía a la carta se queda en lo que dice ahora. */
+const conPrecios = (s: Sesion, n: number): Sesion => ({ ...s, comandas: { ...s.comandas, [n]: lineasDe(s, n).map((l) => ({ ...l, unitario: unitarioDe(l) })) } })
+
+/** Registra lo que se cobra ahora y devuelve su folio. La cuenta queda abierta con ese folio hasta `cobrarMesa`. `lineas`: las que se cobraron, con su precio. */
+export function cobrarParte(n: number, c: CobroDeMesa, metodo: Metodo, cliente?: string, turno?: string, lineas = lineasDe(sesion(), n)) {
   // Ya estaba todo pagado: se cierra sin anotar un cobro de cero.
   if (c.folio && c.aPagar === 0) return c.folio
   const folio = c.folio ?? folioNuevo(sesion())
-  registrarPago({ folio, mesa: n, ...lugarDe(n), metodo, total: c.suConsumo, propina: centavos(c.aPagar - c.suConsumo), cliente, turno }, { ...c.ajuste, pagaron: [...(cobroAbierto(sesion(), n)?.pagaron ?? []), c.sigue] })
+  registrarPago({ folio, mesa: n, ...lugarDe(n), metodo, total: c.suConsumo, propina: centavos(c.aPagar - c.suConsumo), cliente, turno }, { ...c.ajuste, pagaron: [...(cobroAbierto(sesion(), n)?.pagaron ?? []), c.sigue] }, new Map(lineas.map((l) => [l.id, unitarioDe(l)])))
   return folio
 }
 
@@ -88,7 +92,7 @@ export function cobrarParte(n: number, c: CobroDeMesa, metodo: Metodo, cliente?:
 export type Toma = Readonly<{ s: Sesion; mesa: number; cobro: CobroDeMesa; metodo: Metodo; cliente?: string }>
 export function tomarCobro(s: Sesion, mesa: number, cobro: CobroDeMesa, metodo: Metodo, cliente?: string): Toma {
   empezarCobro(mesa)
-  return { s, mesa, cobro, metodo, cliente }
+  return { s: conPrecios(s, mesa), mesa, cobro, metodo, cliente }
 }
 
 /**
@@ -97,7 +101,7 @@ export function tomarCobro(s: Sesion, mesa: number, cobro: CobroDeMesa, metodo: 
  * cuenta, no a su número.
  */
 export function terminarCobro({ s, mesa, cobro, metodo, cliente }: Toma, n = sesion().cobrando?.mesa ?? mesa) {
-  const folio = cobrarParte(n, cobro, metodo, cliente, s.turno?.folio)
+  const folio = cobrarParte(n, cobro, metodo, cliente, s.turno?.folio, lineasDe(s, mesa))
   const { falta, deMas } = cobroDe(sesion(), n, cobro.ajuste)
   const habia = new Map(lineasDe(s, mesa).map((l) => [l.id, l.cantidad]))
   // Lo que entró y no cuesta tampoco se pierde: todavía hay que mandarlo a cocina.

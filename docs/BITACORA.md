@@ -2,6 +2,45 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 24 de diciembre de 2026 · Carta, recetas y Almacén (P17 a P22)
+
+**La carta**, en Negocio. A la izquierda, la lista con el precio a un toque; a la derecha, la tarjeta tal como sale en Tomar orden.
+
+- **Se corrige donde se lee:** nombre, lo que lleva, precio, foto, sección, estación, extras y dónde se ve (Tomar orden, el menú de la mesa, Para llevar).
+- **Varios precios juntos,** en % o en pesos. Se ve antes y después; nada cambia hasta el botón.
+- **La receta va al reverso:** se escribe «80 g cebolla» y Enter. Dice cuánto cuesta, cuánto deja, para cuántos hay y qué se acaba primero.
+
+**Lo ya pedido conserva su precio.** El de cada línea se fija al mandarla a cocina o al cobrar la primera parte, lo que pase primero. Un extra que se quita de la carta sigue con su nombre y su precio en lo ya pedido, y cocina lo sigue leyendo.
+
+**Almacén**, pantalla nueva de la dueña, con cuatro pestañas:
+
+- **Qué hay:** los insumos en su repisa, que se vacían conforme se vende. «Falta comprar» trae la nota de cada proveedor ya hecha.
+- **Contar:** uno a la vez. Lo que debía haber se dice después, con su dinero. El primer conteo de un insumo dice lo que había: ni falta ni sobra. Aquí también se anota lo que se tiró.
+- **Comprar:** una nota sube lo que hay, pone al día los costos y anota el pago. Aquí van renta, luz, agua y gas.
+- **Por pagar:** un calendario con lo que vence. Se paga completo o en parte, y un pago equivocado se deshace desde su nota mientras su turno siga abierto.
+- **«De la caja» saca el efectivo del turno** y sale en Corte; nunca más de lo que debe haber.
+
+**El almacén cuadra:** lo que se manda a cocina baja su receta y al cancelar regresa exactamente eso, aunque la receta haya cambiado. Lo contado manda: deshacer una compra de antes de contar no mueve lo contado.
+
+Nada aparece ni se va de golpe: lo que se abre o se quita hace su lugar y lo devuelve.
+
+- Pruebas: tipos 0, armado 0 y 193 de 193 sueltas, ya encima de `dinero`. La completa la corre principal al unir.
+- **Falta:** guardarlo en el servidor; por ahora vive en memoria. En un teléfono de 320, los días del calendario miden 38 de ancho; la lista de abajo hace lo mismo.
+
+## Personas y permisos (P10)
+
+En **Configuración → Personas y permisos** se ve quién entra, en dónde está y qué puede hacer. Cada persona es una credencial que cuelga de su cinta; el color es su puesto y abajo se encienden las pantallas que abre.
+
+- **Añadir** es escribir el nombre: el puesto sale en Mesas y el PIN lo pone el sistema, libre y que no se adivine.
+- **El PIN** se cambia con un toque. La credencial se voltea diez segundos para poder decírselo y se tapa sola. Lo ve sólo la dueña o administración, con el suyo; administración no ve ni cambia el de la dueña.
+- **Hasta dónde llega** (descuenta, cobra, saca efectivo, cancela lo enviado) se lee de Ventas y de Cajas, y al tocarlo lleva a su ajuste.
+- **Dar de baja** no borra nada y se deshace. Con su caja abierta, primero su corte. Quien vuelve, vuelve con otro PIN.
+- Nadie se cambia de puesto ni se da de baja a sí mismo, y la última dueña no se puede quitar: siempre queda alguien con todo.
+- Todo cambio se ve seguido: lo viejo se va mientras llega lo nuevo.
+
+- Pruebas: 20 nuevas, tipos en 0. Vista de día en computadora y teléfono; las láminas llevan también la de noche.
+- **Falta:** conectarla al servidor. Se guarda en este aparato; las reglas para el servidor están en `firmas\P10.ts`.
+
 ## 24 de diciembre de 2026 · P14, Apariencia
 
 En **Configuración → Apariencia** se elige una vez cómo se ven las pantallas, para todos los aparatos del negocio. Al centro, una terminal y un teléfono enseñan el cambio en ese momento.

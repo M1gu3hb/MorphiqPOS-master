@@ -1,7 +1,7 @@
 import { Add01Icon } from '@hugeicons/core-free-icons'
 
 import { cuentaDe, horaDe, totalPedido, type Pedido } from '~/data/llevar'
-import { mxn0 } from '~/data/restaurante'
+import { enDinero } from '~/data/restaurante'
 
 import { Ico } from '../base'
 import { Bolsa } from './bolsa'
@@ -14,13 +14,13 @@ export function BolsasPorCobrar({ pedidos, valor, alElegir, alPoner }: { pedidos
       <ul className="b-cobrar-fila a-desliza">
         {pedidos.map((p) => (
           <li key={p.id}>
-            <button type="button" className="b-cobrar-toque" aria-pressed={cuentaDe(p) === valor} aria-label={`${p.nombre}, ${mxn0(totalPedido(p))}, para las ${horaDe(p.para)}`} onClick={() => alElegir(p)}>
+            <button type="button" className="b-cobrar-toque" aria-pressed={cuentaDe(p) === valor} aria-label={`${p.nombre}, ${enDinero(totalPedido(p))}, para las ${horaDe(p.para)}`} onClick={() => alElegir(p)}>
               <Bolsa pedido={p} ancho={66}>
                 <span aria-hidden className="b-et b-et-chica" data-largo={p.nombre.length > 12 ? 'algo' : undefined}>
                   <span className="b-et-nombre">{p.nombre}</span>
                 </span>
               </Bolsa>
-              <span className="text-[0.8125rem] font-medium tabular-nums">{mxn0(totalPedido(p))}</span>
+              <span className="text-[0.8125rem] font-medium tabular-nums">{enDinero(totalPedido(p))}</span>
             </button>
           </li>
         ))}

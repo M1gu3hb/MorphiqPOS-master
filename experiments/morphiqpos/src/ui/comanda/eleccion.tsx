@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 
-import { GRUPOS, opcionesDe, precioDe, type GrupoId, type Opciones, type Platillo } from '~/data/menu'
-import { mxn0 } from '~/data/restaurante'
+import { gruposCon, GRUPOS, opcionesConRetiradas, opcionesDe, precioDe, type GrupoId, type Opciones, type Platillo } from '~/data/menu'
+import { enDinero } from '~/data/restaurante'
 
 import { cx, teclasRadio } from '../base'
 
@@ -26,9 +26,11 @@ export type Eleccion = ReturnType<typeof useEleccion>
 /** Los grupos de opciones y la nota para cocina. */
 export function Grupos({ p, e }: { p: Platillo; e: Eleccion }) {
   const idNota = useId()
+  // Lo que ya estaba pedido y se quitó de la carta se sigue viendo aquí: si no, no habría cómo quitárselo a la línea.
+  const [pedidas] = useState(e.opciones)
   return (
     <div className="grid gap-5">
-      {p.grupos?.map((g) => {
+      {gruposCon(p, pedidas).map((g) => {
         const grupo = GRUPOS[g]
         return (
           <fieldset key={g}>
@@ -38,7 +40,7 @@ export function Grupos({ p, e }: { p: Platillo; e: Eleccion }) {
             </legend>
             {/* «Elige uno» es un grupo de radios (flechas para cambiar); «Los que quieras», botones que se alternan. */}
             <div role={grupo.modo === 'una' ? 'radiogroup' : undefined} aria-label={grupo.modo === 'una' ? grupo.nombre : undefined} className="mt-2.5 flex flex-wrap gap-2">
-              {grupo.opciones.map((o, j) => {
+              {opcionesConRetiradas(g, pedidas[g] ?? []).map((o, j) => {
                 const puesta = e.opciones[g]?.includes(o.id) ?? false
                 const una = grupo.modo === 'una'
                 const alguna = (e.opciones[g]?.length ?? 0) > 0
@@ -46,7 +48,7 @@ export function Grupos({ p, e }: { p: Platillo; e: Eleccion }) {
                 return (
                   <button key={o.id} type="button" {...marca} onClick={() => e.alternar(g, o.id)} className={cx('a-pestana', !puesta && 'a-hundido')}>
                     {o.nombre}
-                    {o.precio && <span className={cx('font-normal tabular-nums', puesta ? 'opacity-80' : 'text-suave')}>+{mxn0(o.precio)}</span>}
+                    {o.precio && <span className={cx('font-normal tabular-nums', puesta ? 'opacity-80' : 'text-suave')}>+{enDinero(o.precio)}</span>}
                   </button>
                 )
               })}

@@ -1,5 +1,5 @@
 import { faseDeComanda } from '~/data/cocina'
-import { platillo, valorDe } from '~/data/menu'
+import { opcionesConRetiradas, platillo, unitarioDe } from '~/data/menu'
 import { agregar, editarLinea, enviarACocina, lineasDe, llegoComanda, marcarDespues, sacarComanda, servirComanda, sesion, tomarComanda } from '~/site/sesion'
 
 import { cartaDelMenu, opcionesLimpias } from '../datos/carta'
@@ -44,7 +44,7 @@ export function reparte(n: number, s: Mesada) {
   const demas: DelMesero[] = []
   for (const l of lineasDe(sesion(), n)) {
     let resta = l.cantidad
-    const precio = Math.round((valorDe(l) / l.cantidad) * 100)
+    const precio = unitarioDe(l)
     for (const x of s.de.get(l.id) ?? []) {
       const cantidad = Math.min(resta, x.cantidad)
       // Lo de la alergia es de una persona: a los demás teléfonos no se les enseña.
@@ -106,7 +106,10 @@ export function mete(n: number, e: Estado, r: Ronda, s: Mesada, directo: boolean
     }
     const nota = notaDe(l)
     const antes = lineasDe(sesion(), n)
-    agregar(n, p.id, opcionesLimpias(p, l.opciones), l.cantidad, nota || undefined)
+    // Lo que ya había salido vuelve con lo que costaba; lo que apenas llega va a la carta de ahora.
+    // Un extra que se quitó de la carta mientras lo pedían se queda: lo leen el mesero y cocina, y se cobra.
+    const ofrecia = { ...p, grupos: p.grupos?.map((g) => ({ ...g, opciones: opcionesConRetiradas(g.id) })) }
+    agregar(n, p.id, opcionesLimpias(ofrecia, l.opciones), l.cantidad, nota || undefined, r.fase === 'enviando' ? undefined : l.precio)
     const suya = lineasDe(sesion(), n).find((x) => !antes.includes(x))!
     // Se juntó con uno igual que el mesero estaba anotando: que lo vea él.
     if (!s.de.has(suya.id) && antes.some((x) => x.id === suya.id)) sola = false

@@ -1806,6 +1806,7 @@ html:has(.a-dialogo[open]) {
 @import './partes/foto-mancha.css';
 @import './partes/fotos.css';
 @import './partes/llevar.css';
+@import './partes/almacen.css';
 @import './partes/cifras.css';
 @import './partes/panel.css';
 @import './partes/gota.css';
@@ -1836,6 +1837,7 @@ html:has(.a-dialogo[open]) {
 @import './partes/cajas-tallas.css';
 @import './partes/ventas.css';
 @import './partes/estaciones.css';
+@import './partes/personas.css';
 @import './partes/datos.css';
 @import './partes/avisos.css';
 @import './partes/catalogo.css';

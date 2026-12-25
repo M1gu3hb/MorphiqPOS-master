@@ -2,7 +2,7 @@ import { noPuedeSalir, paraManana } from '~/data/caja'
 import { pendiente, piezasDeLineas, type Comanda, type FalloEnvio } from '~/data/cocina'
 import { esDeLlevar } from '~/data/llevar'
 import { conCuenta, mismoMapa, salonDe, seOcultaria, type Mapa, type No } from '~/data/mapa'
-import { platillo, valorDe, type Linea, type Opciones } from '~/data/menu'
+import { platillo, resumenDe, unitarioDe, valorDe, type Linea, type Opciones } from '~/data/menu'
 import { enServicio, horaDelTurno, type EstadoMesa } from '~/data/restaurante'
 import { topeDe } from '~/data/ventas'
 import { subyacente, type Mesa } from '~/data/salon'
@@ -213,23 +213,29 @@ export function quitarFuera(n: number) {
 let serie = 0
 const mismas = (a: Opciones, b: Opciones) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort())
 
-/** Agrega a la comanda. Si ya hay una línea igual sin enviar, le suma; si no, abre una nueva. */
-export function agregar(n: number, platillo: string, opciones: Opciones, cantidad = 1, nota?: string) {
+/**
+ * Agrega a la comanda. Si ya hay una línea igual sin enviar y al mismo precio, le suma; si no, abre una nueva. `unitario`: lo
+ * que costaba en centavos, sólo si ya había salido a cocina y se está volviendo a poner.
+ */
+export function agregar(n: number, platillo: string, opciones: Opciones, cantidad = 1, nota?: string, unitario?: number) {
   const lineas = lineasDe(estado, n)
-  const igual = lineas.find((l) => !l.enviada && l.platillo === platillo && (l.nota ?? '') === (nota ?? '') && mismas(l.opciones, opciones))
-  const siguientes = igual ? lineas.map((l) => (l === igual ? { ...l, cantidad: l.cantidad + cantidad } : l)) : [...lineas, { id: `n${++serie}`, platillo, cantidad, opciones, nota, enviada: false }]
+  const cuesta = unitario ?? unitarioDe({ platillo, opciones })
+  const igual = lineas.find((l) => !l.enviada && l.platillo === platillo && (l.nota ?? '') === (nota ?? '') && (l.unitario === unitario || l.unitario === cuesta) && mismas(l.opciones, opciones))
+  const siguientes = igual ? lineas.map((l) => (l === igual ? { ...l, cantidad: l.cantidad + cantidad } : l)) : [...lineas, { id: `n${++serie}`, platillo, cantidad, opciones, nota, enviada: false, unitario }]
   poner({ ...estado, comandas: { ...estado.comandas, [n]: siguientes } })
 }
 
-/** Cambia la cantidad de una línea sin enviar; en cero, la quita. */
+/** Cambia la cantidad de una línea sin enviar; en cero, la quita. Si su precio ya se fijó y la carta cambió, las que se suman van aparte, a lo de ahora. */
 export function cambiarCantidad(n: number, id: string, cantidad: number) {
+  const suya = lineasDe(estado, n).find((l) => l.id === id)
+  if (suya?.unitario !== undefined && cantidad > suya.cantidad && suya.unitario !== unitarioDe({ ...suya, unitario: undefined })) return agregar(n, suya.platillo, suya.opciones, cantidad - suya.cantidad, suya.nota)
   const siguientes = lineasDe(estado, n).flatMap((l) => (l.id !== id ? [l] : cantidad <= 0 ? [] : [{ ...l, cantidad }]))
   poner({ ...estado, comandas: { ...estado.comandas, [n]: siguientes } })
 }
 
 /** Cambia cómo va una línea que todavía no sale: sus opciones y su nota. */
 export function editarLinea(n: number, id: string, opciones: Opciones, nota?: string) {
-  poner({ ...estado, comandas: { ...estado.comandas, [n]: lineasDe(estado, n).map((l) => (l.id === id && !l.enviada ? { ...l, opciones, nota } : l)) } })
+  poner({ ...estado, comandas: { ...estado.comandas, [n]: lineasDe(estado, n).map((l) => (l.id === id && !l.enviada ? { ...l, opciones, nota, unitario: mismas(l.opciones, opciones) ? l.unitario : undefined } : l)) } })
 }
 
 /** «Va después»: la línea se queda aquí cuando sale lo demás. */
@@ -245,14 +251,14 @@ export function marcarDespues(n: number, id: string, despues: boolean) {
 /** Con comida pedida, la mesa que no pedía pasa a «esperando». La que ya come sigue comiendo: su ronda se ve en su marca. */
 const alPedir = (m: Mesa, consumo = m.consumo): Mesa => (subyacente(m) === 'sentada' ? avanzar({ ...m, consumo }, 'esperando', { espera: 0 }) : { ...m, consumo })
 
-/** Manda a cocina lo nuevo, como una ronda. Devuelve la ronda que salió (todavía en camino), o `null` si no había nada. */
+/** Manda a cocina lo nuevo, como una ronda, y ahí su precio queda fijo. Devuelve la ronda que salió (todavía en camino), o `null` si no había nada. */
 export function enviarACocina(n: number): { id: string; piezas: number } | null {
   const lineas = lineasDe(estado, n)
   const nuevas = porSalir(lineas)
   const piezas = nuevas.reduce((s, l) => s + l.cantidad, 0)
   if (!piezas) return null
   const id = rondaAbierta(estado, n)
-  const comandas = { ...estado.comandas, [n]: lineas.map((l) => (nuevas.includes(l) ? { ...l, enviada: true, despues: undefined, ronda: id } : l)) }
+  const comandas = { ...estado.comandas, [n]: lineas.map((l) => (nuevas.includes(l) ? { ...l, enviada: true, despues: undefined, ronda: id, unitario: unitarioDe(l), dice: resumenDe(l) } : l)) }
   const comanda: Comanda = {
     id,
     mesa: n,
@@ -359,10 +365,13 @@ export function servirComanda(id: string) {
 /**
  * Registra un pago: una cuenta completa o una de sus partes, que comparten folio. `queda`: todavía faltan partes, y así se
  * está dividiendo. Desde ahí la cuenta sigue abierta con ese folio, aunque la mesa se mude o cambie de número. Es del turno en
- * que se cobró (`turno`), aunque este aparato ya esté en otra caja; sin decirlo, del de ahora.
+ * que se cobró (`turno`), aunque este aparato ya esté en otra caja; sin decirlo, del de ahora. `precios`: a cómo se cobró cada
+ * línea, en centavos. La que todavía seguía a la carta se queda así: a los que faltan se les cobra lo mismo.
  */
-export function registrarPago(pago: Omit<Pago, 'hora'>, queda?: Omit<CobroAbierto, 'folio'>) {
-  const sig = { ...estado, pagos: [...estado.pagos, { ...pago, hora: horaDelTurno(), turno: pago.turno ?? estado.turno?.folio }] }
+export function registrarPago(pago: Omit<Pago, 'hora'>, queda?: Omit<CobroAbierto, 'folio'>, precios?: ReadonlyMap<string, number>) {
+  const lineas = lineasDe(estado, pago.mesa)
+  const fijas = precios && lineas.some((l) => l.unitario === undefined) ? { comandas: { ...estado.comandas, [pago.mesa]: lineas.map((l) => (l.unitario === undefined ? { ...l, unitario: precios.get(l.id) } : l)) } } : {}
+  const sig = { ...estado, ...fijas, pagos: [...estado.pagos, { ...pago, hora: horaDelTurno(), turno: pago.turno ?? estado.turno?.folio }] }
   poner(queda ? conConsumo({ ...sig, cobros: { ...estado.cobros, [pago.mesa]: { ...queda, folio: pago.folio } } }, pago.mesa) : sig)
 }
 
@@ -533,7 +542,7 @@ export function cancelarLinea(n: number, id: string, cantidad: number, datos: { 
           }),
         },
   )
-  const una: Cancelacion = { ...nota(), clase: 'platillo', mesa: n, detalle: `${k} × ${platillo(l.platillo).nombre}`, monto: centavos((valorDe(l) / l.cantidad) * k), ...datos }
+  const una: Cancelacion = { ...nota(), clase: 'platillo', mesa: n, detalle: `${k} × ${platillo(l.platillo).nombre}`, monto: (unitarioDe(l) * k) / 100, ...datos }
   poner(conConsumo({ ...estado, comandas, cocina, cancelaciones: [...estado.cancelaciones, una] }, n))
 }
 

@@ -94,12 +94,12 @@ async function da(t: Entorno, antes: Codigos, { van, acaban }: Paso, alJuntar: A
   return { ...c, de, viejas }
 }
 
-/** Lo que cambió de la carta en este turno. */
+/** Lo que cambió de la carta en este turno. Lo que se apagó en «Menú de la mesa» se va de los teléfonos igual que lo que se dio de baja. */
 const cambiosDeCarta = (): Codigos['carta'] =>
   Object.fromEntries(
     cartaViva().flatMap((p) => {
       const era = CARTA_INICIAL.find((x) => x.id === p.id)
-      const c = era && { ...(p.precio !== era.precio && { precio: Math.round(p.precio * 100) }), ...(!!p.agotado !== !!era.agotado && { agotado: !!p.agotado }), ...(p.baja && { baja: true }) }
+      const c = era && { ...(p.precio !== era.precio && { precio: Math.round(p.precio * 100) }), ...(!!p.agotado !== !!era.agotado && { agotado: !!p.agotado }), ...((p.baja || p.oculto?.includes('mesa')) && { baja: true }) }
       return c && Object.keys(c).length ? [[p.id, c]] : []
     }),
   )

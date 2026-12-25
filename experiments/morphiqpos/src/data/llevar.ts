@@ -1,10 +1,10 @@
-import { opcionesDe, platillo, resumenDe, type Categoria, type Linea, type Opciones } from './menu'
+import { opcionesDe, platillo, resumenDe, unitarioDe, valorDe, type Categoria, type Linea, type Opciones } from './menu'
 import { AHORA } from './restaurante'
 
 // PARA LLEVAR. Un pedido es una bolsa con su etiqueta: a nombre de quién, para qué hora, qué lleva y si ya se pagó.
 // Lo que está listo lo dice cocina (la misma comanda de siempre): aquí sólo se lee.
 
-export type LineaLlevar = { /** Su línea en la cuenta, si ya se abrió. */ id?: string; platillo: string; cantidad: number; /** Lo que lee cocina: término, sin qué, y la nota. */ detalle?: string; nota?: string; /** Cocina la terminó: ya está en la bolsa. */ lista: boolean; /** Se eligió y nadie la ha mandado a cocina. */ sinMandar?: boolean; opciones?: Opciones }
+export type LineaLlevar = { /** Su línea en la cuenta, si ya se abrió. */ id?: string; platillo: string; cantidad: number; /** Lo que lee cocina: término, sin qué, y la nota. */ detalle?: string; nota?: string; /** Cocina la terminó: ya está en la bolsa. */ lista: boolean; /** Se eligió y nadie la ha mandado a cocina. */ sinMandar?: boolean; opciones?: Opciones; /** Lo que costaba una pieza al mandarse a cocina, en centavos. */ unitario?: number }
 export type Pedido = {
   id: string
   /** El número del día: 1, 2, 3… Es lo que se grita si no hay nombre. */
@@ -45,14 +45,12 @@ export const horaDe = (m: number) => {
   return `${String(Math.floor(d / 60)).padStart(2, '0')}:${String(d % 60).padStart(2, '0')}`
 }
 
-const L = (id: string, cantidad: number, lista = false, nota?: string, opciones?: Opciones): LineaLlevar => ({
-  platillo: id,
-  cantidad,
-  lista,
-  opciones,
-  nota,
-  detalle: resumenDe({ platillo: id, opciones: { ...opcionesDe(platillo(id)), ...opciones }, nota }) || undefined,
-})
+/** Con lo que trae de siempre el platillo, más lo que se eligió. */
+const completas = (l: Pick<LineaLlevar, 'platillo' | 'opciones'>): Opciones => ({ ...opcionesDe(platillo(l.platillo)), ...l.opciones })
+const L = (id: string, cantidad: number, lista = false, nota?: string, suyas?: Opciones): LineaLlevar => {
+  const opciones = completas({ platillo: id, opciones: suyas })
+  return { platillo: id, cantidad, lista, opciones: suyas, nota, detalle: resumenDe({ platillo: id, opciones, nota }) || undefined, unitario: unitarioDe({ platillo: id, opciones }) }
+}
 const A = MINUTO_AHORA
 
 const PEDIDOS_EJEMPLO: readonly Pedido[] = [
@@ -74,9 +72,10 @@ export const bolsaDe = (mesa: number) => mesa - CUENTA
 export const idDeLinea = (p: Pick<Pedido, 'id'>, i: number) => `${p.id}-${i}`
 /** Las líneas de su cuenta, ya mandadas a cocina: las mismas que se leen en Orden y en Cobrar. */
 export const lineasDeCuenta = (p: Pedido): Linea[] =>
-  p.lineas.map((l, i) => ({ id: idDeLinea(p, i), platillo: l.platillo, cantidad: l.cantidad, opciones: { ...opcionesDe(platillo(l.platillo)), ...l.opciones }, nota: l.nota, enviada: true, ronda: `r${cuentaDe(p)}.1` }))
+  p.lineas.map((l, i) => ({ id: idDeLinea(p, i), platillo: l.platillo, cantidad: l.cantidad, opciones: completas(l), nota: l.nota, enviada: true, unitario: l.unitario, ronda: `r${cuentaDe(p)}.1` }))
 
-export const totalPedido = (p: Pedido) => p.total ?? p.lineas.reduce((t, l) => t + platillo(l.platillo).precio * l.cantidad, 0)
+const sumaDe = (lineas: readonly LineaLlevar[]) => lineas.reduce((t, l) => t + valorDe({ ...l, opciones: completas(l) }), 0)
+export const totalPedido = (p: Pedido) => p.total ?? sumaDe(p.lineas)
 /** Lo que se le regresa si se cancela ya pagada. */
 export const seDevuelve = (p: Pedido) => totalPedido(p) + (p.propina ?? 0)
 export const faltanDe = (p: Pedido) => p.lineas.filter((l) => !l.lista).reduce((n, l) => n + l.cantidad, 0)
@@ -86,7 +85,7 @@ export const comoSeLlama = (p: Pick<Pedido, 'nombre' | 'numero'>) => p.nombre ||
 
 /** Todavía no se elige nada, o quedó algo sin mandar a cocina. */
 export const sinMandar = (p: Pedido) => !p.pagado && (p.lineas.length === 0 || p.lineas.some((l) => l.sinMandar))
-export const valorHecho = (p: Pedido) => p.lineas.filter((l) => l.lista).reduce((t, l) => t + platillo(l.platillo).precio * l.cantidad, 0)
+export const valorHecho = (p: Pedido) => sumaDe(p.lineas.filter((l) => l.lista))
 export const estaLista = (p: Pedido) => p.lineas.length > 0 && faltanDe(p) === 0
 
 /** Cómo va contra su hora. Lista ya no corre: la bolsa está cerrada y sólo espera. */

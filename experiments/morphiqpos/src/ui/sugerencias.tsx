@@ -2,7 +2,7 @@ import { Add01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 
 import type { Categoria } from '~/data/menu'
-import { mxn0 } from '~/data/restaurante'
+import { enDinero } from '~/data/restaurante'
 
 import { avisar } from './aviso'
 import { cx, Ico } from './base'
@@ -39,7 +39,7 @@ export function Sugerencias({
   const toca = (o: Sugerencia) => {
     if (agregadas.has(o.id)) return quita(o.id)
     setAgregadas((s) => new Set(s).add(o.id))
-    avisar({ titulo: 'Agregado a la comanda', detalle: `${o.nombre} · ${mxn0(o.precio)}`, tono: 'bien', icono: Tick02Icon, accion: { texto: 'Deshacer', alHacer: () => quita(o.id) } })
+    avisar({ titulo: 'Agregado a la comanda', detalle: `${o.nombre} · ${enDinero(o.precio)}`, tono: 'bien', icono: Tick02Icon, accion: { texto: 'Deshacer', alHacer: () => quita(o.id) } })
   }
 
   return (
@@ -69,7 +69,7 @@ export function Sugerencias({
                   data-forzar={o.id === primera ? forzar : undefined}
                   disabled={deshabilitado || o.agotado}
                   aria-pressed={puesta}
-                  aria-label={`${o.nombre}, ${mxn0(o.precio)}${o.agotado ? ', agotado' : puesta ? ', agregado' : ''}`}
+                  aria-label={`${o.nombre}, ${enDinero(o.precio)}${o.agotado ? ', agotado' : puesta ? ', agregado' : ''}`}
                   onClick={() => toca(o)}
                 >
                   <span aria-hidden className="s-ficha-signo">
@@ -79,7 +79,7 @@ export function Sugerencias({
                     {o.nombre}
                   </span>
                   <span aria-hidden className={cx('s-ficha-precio', o.agotado && 'font-medium')}>
-                    {o.agotado ? 'Agotado' : `+\u2060${mxn0(o.precio)}`}
+                    {o.agotado ? 'Agotado' : `+\u2060${enDinero(o.precio)}`}
                   </span>
                 </button>
               </li>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import type { FotosDeLaCarta } from '~/data/negocio'
-import { fotoDe } from '~/portal/datos/fotos'
+import { fotoDe, useFotos } from '~/site/fotos-carta'
 import { useNegocio } from '~/site/negocio-vivo'
 
 import { vars } from './base'
@@ -18,17 +18,21 @@ const enCss = (u: string) => `url(${JSON.stringify(u)})`
 export type ModoFoto = Exclude<FotosDeLaCarta, 'sin'>
 /** Cómo va la foto de un platillo, o `undefined` si el negocio no las usa o el platillo no tiene. */
 export const modoFoto = (id: string, fotos: FotosDeLaCarta): ModoFoto | undefined => (fotos !== 'sin' && fotoDe(id) ? fotos : undefined)
-export const useModoFoto = (id: string) => modoFoto(id, useNegocio().fotos)
+export function useModoFoto(id: string) {
+  useFotos()
+  return modoFoto(id, useNegocio().fotos)
+}
 
 /** Con foto, el platillo que no tiene va entre otros que sí: de noche su texto lleva la misma sombra (partes/fotos.css). */
 export const llevaSombra = (fotos: FotosDeLaCarta) => fotos === 'foto'
 export const SombraSinFoto = () => (llevaSombra(useNegocio().fotos) ? <span aria-hidden className="a-foto-sombra" /> : null)
 
 export function PlatilloFoto({ id, modo, tallas }: { id: string; modo: ModoFoto; /** Cuánto mide en pantalla, para pedir el tamaño justo. */ tallas: string }) {
-  const [estado, setEstado] = useState<'llega' | 'lista' | 'falla'>(() => (vistas.has(id) ? 'lista' : 'llega'))
   const f = fotoDe(id)
+  const cual = f?.chica ?? ''
+  const [estado, setEstado] = useState<'llega' | 'lista' | 'falla'>(() => (vistas.has(cual) ? 'lista' : 'llega'))
   if (!f) return null
-  const ya = vistas.has(id)
+  const ya = vistas.has(cual)
   return (
     <span aria-hidden className="a-foto" style={vars({ '--mancha-dia': enCss(f.dia), '--mancha-noche': enCss(f.noche) })}>
       {modo === 'foto' && estado !== 'falla' && (
@@ -43,7 +47,7 @@ export function PlatilloFoto({ id, modo, tallas }: { id: string; modo: ModoFoto;
           decoding={ya ? 'sync' : 'async'}
           data-lista={estado === 'lista' ? '' : undefined}
           onLoad={() => {
-            vistas.add(id)
+            vistas.add(cual)
             setEstado('lista')
           }}
           onError={() => setEstado('falla')}

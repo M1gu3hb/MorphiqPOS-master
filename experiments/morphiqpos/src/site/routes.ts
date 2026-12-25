@@ -1,4 +1,4 @@
-import { ArchiveIcon, CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, PaintBucketIcon, QrCodeIcon, Notification01Icon, ReceiptDollarIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon, WeightScale01Icon } from '@hugeicons/core-free-icons'
+import { ArchiveIcon, CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, IdentityCardIcon, Invoice01Icon, NoteEditIcon, PaintBucketIcon, PackageIcon, QrCodeIcon, Notification01Icon, ReceiptDollarIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon, WeightScale01Icon } from '@hugeicons/core-free-icons'
 import type { ComponentType } from 'react'
 
 import type { Rol } from '~/data/personal'
@@ -127,6 +127,16 @@ export const RUTAS = {
     grupo: 'admin',
     roles: ['duena'],
     carga: () => import('~/routes/negocio'),
+  },
+  almacen: {
+    titulo: 'Almacén',
+    corto: 'Almacén',
+    resumen: 'Lo que hay, lo que falta comprar y lo que se debe.',
+    paleta: 'lima',
+    icono: PackageIcon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => import('~/routes/almacen'),
   },
   // La configuración del negocio se abre desde el engrane, no desde la barra.
   configuracion: {
@@ -267,6 +277,17 @@ export const RUTAS = {
     roles: ['duena'],
     carga: () => import('~/routes/datos'),
   },
+  // Quién entra, en qué puesto y con qué PIN. Se entra desde Configuración.
+  personas: {
+    titulo: 'Personas y permisos',
+    corto: 'Personas',
+    resumen: 'El equipo, su puesto, su PIN y qué abre cada quien.',
+    paleta: 'electrico',
+    icono: IdentityCardIcon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => import('~/routes/personas'),
+  },
   componentes: {
     // («Piezas» se confundía con las «18 piezas» de la comanda, y «Componentes» no es palabra de restaurante.)
     titulo: 'Vitrina',
@@ -285,7 +306,7 @@ export type RutaId = keyof typeof RUTAS
 export const esRuta = (k: string): k is RutaId => k in RUTAS
 
 /** El orden de la navegación: el del turno (servicio, caja, administración), no el de la lista. */
-export const ORDEN_RUTAS: readonly RutaId[] = ['mesas', 'orden', 'cocina', 'para-llevar', 'cobrar', 'corte', 'dashboard', 'negocio', '', 'componentes']
+export const ORDEN_RUTAS: readonly RutaId[] = ['mesas', 'orden', 'cocina', 'para-llevar', 'cobrar', 'corte', 'dashboard', 'negocio', 'almacen', '', 'componentes']
 
 /** A dónde llega cada rol al entrar. Con el motor, por ahora, a las mesas: «El día» y «Cobrar» todavía son de ejemplo. */
 export const CASA: Record<Rol, RutaId> = MOTOR ? { duena: 'mesas', caja: 'mesas', mesero: 'mesas', cocina: 'cocina' } : { duena: 'dashboard', caja: 'cobrar', mesero: 'mesas', cocina: 'cocina' }

@@ -60,7 +60,7 @@ function conSuCuenta(s: Sesion, p: Pedido): Pedido {
   const suyas = s.comandas[n] ?? []
   const enCurso = s.cocina.filter((c) => c.mesa === n && enCocina(c)).flatMap((c) => c.piezas)
   const cobrando = cobroPorSaberse(s, n)
-  return { total: pagado ? conIva(totalPedido(p), ivaDe(s, n)) : consumoDe(s, n), parte: (!pagado && cobroAbierto(s, n) !== undefined) || undefined, tarjeta: cobrando && (cobrando.vuelta.fase === 'fallo' ? 'sinSaberse' : 'enCamino'), ...p, ...pago, pagado, lineas: suyas.map((l) => ({ id: l.id, sinMandar: (!l.enviada && !pagado) || undefined, platillo: l.platillo, cantidad: l.cantidad, detalle: resumenDe(l) || undefined, lista: !!l.enviada && !enCurso.some((x) => x.id === `${l.ronda}-${l.id}` && !x.hecha) })) }
+  return { total: pagado ? conIva(totalPedido(p), ivaDe(s, n)) : consumoDe(s, n), parte: (!pagado && cobroAbierto(s, n) !== undefined) || undefined, tarjeta: cobrando && (cobrando.vuelta.fase === 'fallo' ? 'sinSaberse' : 'enCamino'), ...p, ...pago, pagado, lineas: suyas.map((l) => ({ id: l.id, sinMandar: (!l.enviada && !pagado) || undefined, platillo: l.platillo, cantidad: l.cantidad, opciones: l.opciones, unitario: l.unitario, detalle: resumenDe(l) || undefined, lista: !!l.enviada && !enCurso.some((x) => x.id === `${l.ronda}-${l.id}` && !x.hecha) })) }
 }
 
 export const pedidosConSuCuenta = (s: Sesion): readonly Pedido[] => pedidos.map((p) => conSuCuenta(s, p))

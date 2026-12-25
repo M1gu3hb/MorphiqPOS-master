@@ -1,6 +1,6 @@
 import type { FotosDeLaCarta } from '~/data/negocio'
 import type { Platillo } from '~/data/menu'
-import { mxn0 } from '~/data/restaurante'
+import { enDinero } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { fotoDe } from '~/portal/datos/fotos'
 import { cambiarNegocio, useNegocio } from '~/site/negocio-vivo'
@@ -40,7 +40,7 @@ export function FotosDeCarta({ carta }: { carta: readonly Platillo[] }) {
         muestra={(v) => (
           <span className="a-muestra-foto" data-categoria={muestra.categoria}>
             {v !== 'sin' && <PlatilloFoto id={muestra.id} modo={v} tallas="7rem" />}
-            {mxn0(muestra.precio)}
+            {enDinero(muestra.precio)}
           </span>
         )}
       />

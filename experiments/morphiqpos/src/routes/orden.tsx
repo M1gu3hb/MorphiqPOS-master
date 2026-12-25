@@ -7,7 +7,7 @@ import { faseDeComanda, type Comanda as ComandaCocina } from '~/data/cocina'
 import { desgloseDe, nombreDelIva } from '~/data/iva'
 import { esDeLlevar, horaDe } from '~/data/llevar'
 import { CATEGORIAS, importeDe, MARCAS, opcionesDe, piezasDe, platillo as platilloDe, resumenDe, totalDe, type Categoria, type Linea, type Opciones, type Platillo } from '~/data/menu'
-import { enServicio, esperaCobro, MESEROS, mxn, mxn0 } from '~/data/restaurante'
+import { enDinero, enServicio, esperaCobro, MESEROS, mxn } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { estadoVisual, type Mesa } from '~/data/salon'
 import { enCarta, useCarta } from '~/site/carta'
@@ -180,7 +180,7 @@ function Ficha({
         </h3>
         <p className="a-etiqueta mt-1 text-pretty">{p.nota}</p>
         <div className="mt-auto flex items-end justify-between gap-2 pt-4">
-          <p data-precio className="text-[1.25rem] leading-none font-light tracking-[-0.02em] tabular-nums">{mxn0(p.precio)}</p>
+          <p data-precio className="text-[1.25rem] leading-none font-light tracking-[-0.02em] tabular-nums">{enDinero(p.precio)}</p>
           {/* Encima del toque de la ficha, pero sin tapar: sólo los controles de verdad reciben el dedo; tocar la seña «+» (o el hueco entre botones) es tocar la ficha. */}
           <div className="pointer-events-none relative z-10 flex items-center gap-1.5">
             {p.grupos && !p.agotado && <PersonalizarAqui p={p} alAgregar={alAgregarCon} />}
@@ -224,7 +224,7 @@ function PieEleccion({ p, e, alAgregar, alCerrar }: { p: Platillo; e: Eleccion; 
           alCerrar()
         }}
       >
-        Agregar <span className="tabular-nums">{mxn0(e.importe)}</span>
+        Agregar <span className="tabular-nums">{enDinero(e.importe)}</span>
       </Boton>
     </>
   )
@@ -361,7 +361,7 @@ function LineaComanda({ l, mesa, marca, hecha }: { l: Linea; mesa: number; marca
           </Estado>
         )}
       </span>
-      <span className={cx('text-[0.875rem] tabular-nums', l.enviada ? 'text-suave' : 'pt-1.5 font-medium')}>{l.cortesia ? 'Cortesía' : mxn0(importeDe(l))}</span>
+      <span className={cx('text-[0.875rem] tabular-nums', l.enviada ? 'text-suave' : 'pt-1.5 font-medium')}>{l.cortesia ? 'Cortesía' : enDinero(importeDe(l))}</span>
     </li>
   )
 }
@@ -573,7 +573,7 @@ function Comanda({ mesa, cifras, enMenu, espera, alEnviar }: { mesa: Mesa; cifra
             dice: (
               <>
                 {soloDespues ? 'Enviar lo que iba después' : 'Enviar a cocina'}
-                {cifras.porEnviar > 0 && <span className="font-normal tabular-nums opacity-80"> · {mxn0(Math.max(0, cifras.totalNuevas - esperan))}</span>}
+                {cifras.porEnviar > 0 && <span className="font-normal tabular-nums opacity-80"> · {enDinero(Math.max(0, cifras.totalNuevas - esperan))}</span>}
               </>
             ),
           }
@@ -675,7 +675,7 @@ function Comanda({ mesa, cifras, enMenu, espera, alEnviar }: { mesa: Mesa; cifra
                   previo > 0 && (
                     <li data-e="previo" className="flex items-baseline justify-between gap-3 py-3 text-[0.875rem] text-suave">
                       <span>Rondas anteriores</span>
-                      <span className="tabular-nums">{mxn0(previo)}</span>
+                      <span className="tabular-nums">{enDinero(previo)}</span>
                     </li>
                   )
                 }
@@ -855,7 +855,7 @@ function ComandaPildora({ mesa, cifras, llega, alEnviar, vuelve, alAbrir }: { me
             {dice}
           </span>
           {/* Con cocina a la vista el importe cede su lugar en el teléfono: lo que urge es saber en qué va. */}
-          <span className={cx('font-normal tabular-nums opacity-80', cocina && 'max-sm:hidden')}>· {mxn0(porEnviar > 0 ? Math.max(0, cifras.totalNuevas - esperanDe(nuevas)) : cifras.total)}</span>
+          <span className={cx('font-normal tabular-nums opacity-80', cocina && 'max-sm:hidden')}>· {enDinero(porEnviar > 0 ? Math.max(0, cifras.totalNuevas - esperanDe(nuevas)) : cifras.total)}</span>
           <span className="sr-only">{porEnviar > 0 ? `, ${piezas(porEnviar)} por enviar` : cocina ? `, ${mesaEnFrase(mesa.n)}` : ''}</span>
         </DesplegableBoton>
         <DesplegableCaja sobre="edge" side="top" className="a-comanda-menu a-velo-denso" style={vars({ '--a-ancho': '26rem' })}>
@@ -894,7 +894,7 @@ function ConMesa() {
   const cifras = useConLaGota(ahora, `${mesa.n}|${ahora.piezas}|${ahora.porEnviar}|${total}|${ahora.totalNuevas}`)
   const [categoria, setCategoria] = useState<Categoria>('entradas')
   // La carta es viva: cocina agota y repone, la dueña cambia precios (site/carta.ts).
-  const carta = enCarta(useCarta())
+  const carta = enCarta(useCarta(), llevar ? 'llevar' : 'orden')
   // Buscar en toda la carta: la tira de categorías se vuelve el campo (`null`: cerrada).
   const [busca, setBusca] = useState<string | null>(null)
   const texto = sinAcentos(busca?.trim() ?? '')

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { importeDe, platillo, precioDe, type Linea } from '~/data/menu'
+import { importeDe, platillo, unitarioDe, type Linea } from '~/data/menu'
 import { mxn } from '~/data/restaurante'
 
 import { cx, teclasRadio } from '../base'
@@ -21,7 +21,7 @@ export function unidadesDe(lineas: readonly Linea[]): Unidad[] {
   return lineas.flatMap((l) => {
     if (!importeDe(l)) return []
     const p = platillo(l.platillo)
-    return Array.from({ length: l.cantidad }, (_, k) => ({ clave: `${l.id}#${k}`, nombre: p.nombre, importe: precioDe(p, l.opciones) }))
+    return Array.from({ length: l.cantidad }, (_, k) => ({ clave: `${l.id}#${k}`, nombre: p.nombre, importe: unitarioDe(l) / 100 }))
   })
 }
 

@@ -2,7 +2,7 @@ import { Add01Icon, ArrowRight01Icon, Cancel01Icon, Search01Icon, Tick02Icon } f
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 
 import { comoSeLlama, cuantoFalta, cuentaDe, estaLista, faltanDe, horaDe, laQueUrge, MINUTO_AHORA, piezasDe, prisaDe, seDevuelve, totalPedido, type Pedido } from '~/data/llevar'
-import { mxn0 } from '~/data/restaurante'
+import { enDinero } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { noAlcanzaParaCancelar, porCancelar, useSesion } from '~/site/datos/estado'
 import { enLinea } from '~/site/idavuelta'
@@ -222,7 +222,7 @@ export default function ParaLlevar() {
     // Mientras se autorizaba, el efectivo pudo salir del cajón, o la bolsa se pudo cobrar: entonces no se cancela, y ya lo dice la hoja.
     if (p.pagado ? !hacer() : !nadaPagado(p.id)) return momento('error', { desde: boton })
     momento('cancelado', { desde: boton })
-    avisar({ titulo: p.pagado ? `Se devolvieron ${mxn0(total)}` : `Bolsa ${p.numero} cancelada`, detalle: `${comoSeLlama(p)} · ${motivo} · autorizó ${g.corto}`, tono: 'alerta', icono: Cancel01Icon })
+    avisar({ titulo: p.pagado ? `Se devolvieron ${enDinero(total)}` : `Bolsa ${p.numero} cancelada`, detalle: `${comoSeLlama(p)} · ${motivo} · autorizó ${g.corto}`, tono: 'alerta', icono: Cancel01Icon })
     if (p.pagado) return setVista(VER)
     sale(p, 'quitada', hacer)
   }

@@ -29,7 +29,14 @@ type Como = {
   intenta?: (pin: string) => Promise<Contesta>
 }
 type Pedido = Asunto & Como & { resolver: (p: Firma | null) => void }
-const DE_QUIEN = { gerencia: 'gerencia', administracion: 'administración' } as const
+type Dice = Readonly<{ titulo: string; pide: string; no: string; teclado: string; prueba: string }>
+const deOtro = (de: string): Dice => ({ titulo: `Lo autoriza ${de}`, pide: `Escribe el PIN de ${de}`, no: `Ese PIN no es de ${de}`, teclado: `Teclado del PIN de ${de}`, prueba: `el PIN de prueba de ${de}` })
+const DE_QUIEN = {
+  gerencia: deOtro('gerencia'),
+  administracion: deOtro('administración'),
+  /** El de quien está haciendo el cambio: confirma que de verdad es esa persona. */
+  tuyo: { titulo: 'Confirma que eres tú', pide: 'Escribe tu PIN', no: 'Ese PIN no es el tuyo', teclado: 'Teclado de tu PIN', prueba: 'tu PIN de prueba' },
+} as const
 
 let pedido: Pedido | null = null
 const oyentes = new Set<() => void>()
@@ -57,15 +64,15 @@ export function pedirAutorizacion({ siempre, ...p }: Asunto & Como & { siempre?:
 export const quienFirma = () => personaActual()?.corto ?? 'Caja'
 
 /** El PIN de prueba que se enseña: el de gerencia, como esté ahora (la dueña lo puede cambiar en «Negocio»). */
-const dePrueba = () => equipo().find((p) => p.rol === 'duena')
+const dePrueba = (de: Pedido['de']) => (de === 'tuyo' && equipo().find((p) => p.id === personaActual()?.id)) || equipo().find((p) => p.rol === 'duena')
 const TONOS = [0, 2, 4, 7]
 const TIEMBLA = 440
 /** Si la respuesta tarda más que esto, se dice que se está comprobando. */
 const YA_TARDA = 500
 
 export function Autorizacion() {
-  const DE_PRUEBA = dePrueba()
   const p = useSyncExternalStore(suscribir, () => pedido)
+  const DE_PRUEBA = dePrueba(p?.de)
   // Lo último que se pidió se queda escrito mientras la hoja se va.
   const [visto, setVisto] = useState(p)
   if (p && p !== visto) setVisto(p)
@@ -201,7 +208,7 @@ export function Autorizacion() {
   const de = DE_QUIEN[visto?.de ?? 'gerencia']
   const no = estado === 'tiembla' || porque !== null
   return (
-    <Hoja abierta={!!p} alCerrar={() => cerrar(null)} titulo={`Lo autoriza ${de}`} nota={visto ? <LoQueSeAutoriza de={visto} /> : undefined} className="a-autoriza">
+    <Hoja abierta={!!p} alCerrar={() => cerrar(null)} titulo={de.titulo} nota={visto ? <LoQueSeAutoriza de={visto} /> : undefined} className="a-autoriza">
       <div data-estado={estado} className="a-autoriza-cuerpo grid justify-items-center">
         <div className="relative grid w-full justify-items-center">
           <div ref={cuentas} className="a-cuentas" role="img" aria-label={`${pin.length} de ${LARGO_PIN} dígitos escritos`}>
@@ -224,16 +231,16 @@ export function Autorizacion() {
         {/* La región es fija (así se lee lo que cambia); lo que se anima al cambiar es el texto de adentro. */}
         <p role="status" className={cx('a-etiqueta mt-2 min-h-[1.25rem] text-center', no && 'text-[var(--a-mal-texto)]')}>
           <span key={no ? 'no' : estado === 'si' ? 'si' : tarda ? 'espera' : 'pide'} className="a-cambia block">
-            {no ? (porque ?? `Ese PIN no es de ${de}`) : estado === 'si' ? <span className="sr-only">Autorizó {quien?.corto}</span> : tarda ? 'Comprobando' : `Escribe el PIN de ${de}`}
+            {no ? (porque ?? de.no) : estado === 'si' ? <span className="sr-only">Autorizó {quien?.corto}</span> : tarda ? 'Comprobando' : de.pide}
             {estado === 'si' && <span aria-hidden>{'\u00a0'}</span>}
           </span>
         </p>
         <div className="a-autoriza-placa a-hundido mt-4 w-full max-w-[19rem] rounded-tarjeta p-3">
-          <Teclado entero callado etiqueta={`Teclado del PIN de ${de}`} className="a-teclado-pin" deshabilitado={estado === 'si'} alPulsar={pulsar} />
+          <Teclado entero callado etiqueta={de.teclado} className="a-teclado-pin" deshabilitado={estado === 'si'} alPulsar={pulsar} />
         </div>
         {/* Con el motor no hay PIN de prueba que enseñar. */}
         {DE_PRUEBA && (
-          <button type="button" className="a-pista mt-4" onClick={() => teclear(DE_PRUEBA.pin)} aria-label={`Usar el PIN de prueba de ${de}, ${DE_PRUEBA.pin.split('').join(' ')}`}>
+          <button type="button" className="a-pista mt-4" onClick={() => teclear(DE_PRUEBA.pin)} aria-label={`Usar ${de.prueba}, ${DE_PRUEBA.pin.split('').join(' ')}`}>
             <span className="a-pista-inicial" aria-hidden>
               <Ico icon={SquareLock02Icon} size={15} />
             </span>

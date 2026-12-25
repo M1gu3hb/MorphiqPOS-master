@@ -3,7 +3,7 @@ import { useState, type MouseEvent } from 'react'
 
 import { comoSeLlama, cuantoFalta, estaLista, horaDe, prisaDe, seDevuelve, seOlvido, sinMandar, totalPedido, valorHecho, type LineaLlevar, type Pedido } from '~/data/llevar'
 import { platillo } from '~/data/menu'
-import { enDinero, mxn0 } from '~/data/restaurante'
+import { enDinero } from '~/data/restaurante'
 import { centavos } from '~/site/sesion'
 import { Ico } from '~/ui/base'
 import { diceFaltaDevolver } from '~/ui/caja'
@@ -162,7 +162,7 @@ export function FichaDeBolsa({ p, fallo, cobra, ...a }: { p: Pedido; /** Se quis
             {p.devuelto ? 'Devuelto' : p.porDevolver ? 'Falta devolver' : p.pagado ? 'Pagado' : p.tarjeta ? (p.tarjeta === 'enCamino' ? 'Su tarjeta va en camino' : 'No se sabe si pasó su tarjeta') : p.parte ? 'Falta por cobrar' : 'Paga al recoger'}
             {p.pagado && <span className="font-normal text-suave"> {p.devuelto ? POR_DONDE[p.pagado] : p.porDevolver ? diceFaltaDevolver(p.porDevolver, p.porDevolver.length > 1) : `con ${p.pagado.toLowerCase()}`}</span>}
           </span>
-          <span className="b-total">{p.porDevolver ? enDinero(centavos(seDevuelve(p))) : mxn0(totalPedido(p))}</span>
+          <span className="b-total">{enDinero(p.porDevolver ? centavos(seDevuelve(p)) : totalPedido(p))}</span>
         </div>
         {fallo && (
           <p role="alert" className="b-fallo">
@@ -181,7 +181,7 @@ const PORQUES = ['No vino por él', 'Ya no lo quiso', 'Nos equivocamos'] as cons
 /** Se cancela entera: qué pasa con el dinero y con lo que ya se cocinó, antes de hacerlo. */
 export function CancelarBolsa({ p, no, alDejar, alCancelar }: { p: Pedido; /** Por qué no se puede devolver. */ no?: string; alDejar: () => void; alCancelar: (motivo: string, boton: HTMLElement) => void }) {
   const [motivo, setMotivo] = useState<(typeof PORQUES)[number] | null>(seOlvido(p) ? PORQUES[0] : null)
-  const total = mxn0(p.pagado ? seDevuelve(p) : totalPedido(p))
+  const total = enDinero(p.pagado ? seDevuelve(p) : totalPedido(p))
   const hecho = valorHecho(p)
   return (
     <Tarjeta i={1} className="b-ficha b-cancela">
@@ -200,7 +200,7 @@ export function CancelarBolsa({ p, no, alDejar, alCancelar }: { p: Pedido; /** P
             <dt>
               Ya cocinado<span className="font-normal text-suave"> se pierde</span>
             </dt>
-            <dd className="text-mal">{mxn0(hecho)}</dd>
+            <dd className="text-mal">{enDinero(hecho)}</dd>
           </div>
         )}
       </dl>
