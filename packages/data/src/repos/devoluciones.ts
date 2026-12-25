@@ -2,9 +2,10 @@ import type { FormaCobrada } from '@morphiqpos/contracts';
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
+import { saleEn } from './cajas.ts';
 import { apuntado, yaEntregadaEnLaDevolucion } from './propinas.ts';
 
-/** Un ticket que se devolvió: de qué caja era el cobro y de cuál salió el dinero. */
+/** Un ticket que se devolvió: de qué caja era el cobro y en el corte de cuál sale. */
 export interface TicketDevuelto {
   readonly cuentaId: string;
   readonly serie: string;
@@ -17,8 +18,10 @@ export interface TicketDevuelto {
   readonly propinaYaEntregadaCentavos: bigint;
   readonly metodos: readonly FormaCobrada[];
   readonly cobradoEnId: string | null;
-  /** Nulo si lo devolvió el motor viejo sin decir de cuál. */
+  /** Nulo si todavía no sale en ninguno, o si lo devolvió el motor viejo sin decir de cuál. */
   readonly devueltoEnId: string | null;
+  /** No había ninguna abierta: se regresó por la terminal o el banco. */
+  readonly sinCaja: boolean;
 }
 
 /** Los que se cobraron o se devolvieron en una caja. El más reciente primero. */
@@ -29,13 +32,14 @@ export async function ticketsDevueltos(
   formas: readonly FormaCobrada[],
 ): Promise<readonly TicketDevuelto[]> {
   const deEstaCaja = sql`d.organizacion_id = ${organizacionId} and d.metodo = any(${formas}::text[])
-         and (d.sesion_caja_id = ${cajaId}
+         and (${saleEn(cajaId)}
               or d.orden_id in (select orden_id from pagos
                                  where organizacion_id = ${organizacionId}
                                    and sesion_caja_id = ${cajaId}))`;
   const { rows } = await sql<TicketDevuelto>`
     with suyas as (
       select d.*, coalesce(p.sesion_caja_id, o.sesion_caja_id) as cobrado_en,
+             case when ${saleEn(cajaId)} then ${cajaId}::uuid else coalesce(d.sesion_caja_id, d.corte_id) end as devuelto_en,
              o.serie, o.folio, m.numero as mesa,
              -- La que liquidó el motor viejo no se deshace: vale lo anotado al devolver.
              case when o.propina_liquidacion_id is null then ${yaEntregadaEnLaDevolucion}
@@ -53,10 +57,10 @@ export async function ticketsDevueltos(
            sum(propina_centavos)::bigint as "propinaCentavos",
            sum(ya_entregada)::bigint as "propinaYaEntregadaCentavos",
            array_agg(distinct metodo) as metodos,
-           cobrado_en as "cobradoEnId", sesion_caja_id as "devueltoEnId"
+           cobrado_en as "cobradoEnId", devuelto_en as "devueltoEnId", sesion_caja_id is null as "sinCaja"
       from suyas
-     where ${cajaId} in (cobrado_en, sesion_caja_id)
-     group by orden_id, serie, folio, mesa, created_at, cobrado_en, sesion_caja_id
+     where ${cajaId} in (cobrado_en, devuelto_en)
+     group by orden_id, serie, folio, mesa, created_at, cobrado_en, devuelto_en, sesion_caja_id
      order by created_at desc, orden_id, cobrado_en
   `.execute(tx);
   return rows;
@@ -143,8 +147,47 @@ export async function anotarDevolucion(
     .execute();
 }
 
+/**
+ * Lo que se regresó sin ninguna caja abierta y todavía no sale en un corte sale en éste, y en ninguno más. Dice
+ * cuánto fue.
+ */
+export async function anotarCorte(
+  tx: Transaccion,
+  { organizacionId, sucursalId }: { readonly organizacionId: string; readonly sucursalId: string },
+  cajaId: string,
+): Promise<bigint> {
+  const hechas = await tx
+    .updateTable('devoluciones')
+    .set({ corte_id: cajaId })
+    .where('organizacion_id', '=', organizacionId)
+    .where('sucursal_id', '=', sucursalId)
+    .where('sesion_caja_id', 'is', null)
+    .where('corte_id', 'is', null)
+    .where('operacion_id', 'is not', null)
+    .returning('monto_centavos')
+    .execute();
+  return hechas.reduce((suma, una) => suma + una.monto_centavos, 0n);
+}
+
+/** Las aparta: si un corte las está firmando, se espera a que termine. */
+export async function apartarDevoluciones(
+  tx: Transaccion,
+  organizacionId: string,
+  operacionId: string,
+): Promise<void> {
+  await tx
+    .selectFrom('devoluciones')
+    .select('id')
+    .where('organizacion_id', '=', organizacionId)
+    .where('operacion_id', '=', operacionId)
+    .orderBy('id')
+    .forUpdate()
+    .execute();
+}
+
 export interface DevolucionHecha {
   readonly id: string;
+  readonly cuando: Date;
   readonly cajaId: string | null;
   readonly cajaCortada: boolean;
   readonly porTerminal: boolean;
@@ -160,12 +203,12 @@ export async function devolucionesDeLaOperacion(
   operacionId: string,
 ): Promise<readonly DevolucionHecha[]> {
   const { rows } = await sql<DevolucionHecha>`
-    select d.id, d.sesion_caja_id as "cajaId", c.cerrada_en is not null as "cajaCortada",
+    select d.id, d.created_at as cuando, d.sesion_caja_id as "cajaId", c.cerrada_en is not null as "cajaCortada",
            d.metodo in ('tarjeta', 'transferencia') as "porTerminal", d.terminal_en as "terminalEn",
            exists (select 1 from devoluciones r
                     where r.orden_id = d.orden_id and r.operacion_id is distinct from d.operacion_id
                       and r.created_at >= d.created_at) as "hayOtraDespues"
-      from devoluciones d left join sesiones_caja c on c.id = d.sesion_caja_id
+      from devoluciones d left join sesiones_caja c on c.id = coalesce(d.sesion_caja_id, d.corte_id)
      where d.organizacion_id = ${organizacionId} and d.operacion_id = ${operacionId}
      order by d.id
   `.execute(tx);

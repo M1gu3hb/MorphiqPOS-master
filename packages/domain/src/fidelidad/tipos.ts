@@ -23,10 +23,11 @@ export interface CuentaPagada {
 
 /**
  * `visita` y `puntos` van con una cuenta; `mano`, con un motivo; `gana` un premio; `llena` la tarjeta y empieza otra;
- * `canje`; `regresa` por una cuenta cancelada o devuelta; `deshace`, alguien se equivocó; `caduca`.
+ * `canje`; `regresa` por una cuenta cancelada o devuelta, y `parte` si sólo se devolvió algo (o se deshizo eso);
+ * `deshace`, alguien se equivocó; `caduca`.
  */
 export type Que =
-  | 'visita' | 'puntos' | 'mano' | 'gana' | 'llena' | 'canje' | 'regresa' | 'deshace' | 'caduca';
+  | 'visita' | 'puntos' | 'mano' | 'gana' | 'llena' | 'canje' | 'regresa' | 'deshace' | 'caduca' | 'parte';
 export type Regla =
   | { readonly minimo: number }
   | { readonly porCada: number; readonly da: number };
@@ -48,10 +49,12 @@ export interface Movimiento {
   readonly cuentaId: string | null;
   /** De esa cuenta, lo que contó. */
   readonly consumo: number | null;
+  /** De esa cuenta, todo lo que tenía cobrado al sumarla, cuente o no. Nulo en las de antes de guardarlo. */
+  readonly cobrado: number | null;
   readonly regla: Regla | null;
   readonly premio: Premio | null;
 }
 
 /** Lo que se va a escribir. El id, quién y cuándo los pone quien guarda. */
 export type PorEscribir = Pick<Movimiento, 'que' | 'de' | 'cuanto'> &
-  Partial<Pick<Movimiento, 'sobre' | 'cuentaId' | 'consumo' | 'regla' | 'premio'>>;
+  Partial<Pick<Movimiento, 'sobre' | 'cuentaId' | 'consumo' | 'cobrado' | 'regla' | 'premio'>>;

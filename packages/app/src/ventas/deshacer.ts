@@ -8,7 +8,6 @@ import {
   repoPropinas,
   type repoOperaciones,
 } from '@morphiqpos/data';
-import { diaDeTrabajo } from '@morphiqpos/domain/tiempo';
 
 import { anotar } from '../inventario/operacion.ts';
 import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
@@ -32,7 +31,8 @@ export async function deshacerDevolucion(
   const antes = await repoDevoluciones.devolucionesDeLaOperacion(tx, organizacionId, operacionId);
   const cajas = antes.flatMap((una) => una.cajaId ?? []);
   await repoCajas.apartarCajas(tx, organizacionId, [...new Set(cajas)], 'mover');
-  // Ya apartada su caja: si alguien la cerró mientras tanto, aquí se ve.
+  await repoDevoluciones.apartarDevoluciones(tx, organizacionId, operacionId);
+  // Ya apartadas: si alguien cerró el corte donde salen mientras tanto, aquí se ve.
   const hechas = await repoDevoluciones.devolucionesDeLaOperacion(tx, organizacionId, operacionId);
   if (hechas.some((una) => una.hayOtraDespues)) {
     throw noSePuede('Después se le devolvió algo más. Deshaz primero lo último.');
@@ -43,11 +43,6 @@ export async function deshacerDevolucion(
     terminalHecha: hechas.some((una) => una.terminalEn !== null),
   });
   if ('no' in como) throw noSePuede(como.no);
-  // La que salió sin ninguna caja no está en un corte que la detenga: la detiene su día.
-  const sinCaja = hechas.some((una) => una.cajaId === null && una.porTerminal);
-  if (sinCaja && diaDeTrabajo(llegoEn, ajustes) !== ajustes.hoy) {
-    throw noSePuede('Es de otro día, y ya se contó. Cóbrala otra vez.');
-  }
 
   if (!(await repoAnticipos.volverAUsar(tx, { organizacionId, cuentaId, operacionId }))) {
     throw noSePuede('Gerencia ya resolvió lo de su anticipo. Cóbrala otra vez.');
@@ -62,7 +57,7 @@ export async function deshacerDevolucion(
   const sigueCobrada = cuenta.totalCentavos === 0n || queda > 0n;
   const cambio = sigueCobrada ? { estado: 'pagada' } : {};
   await repoCuentas.escribirCuenta(tx, organizacionId, cuentaId, cambio, ahora);
-  await alDiaConSuTarjeta(ctx, cuentaId, queda, ajustes.hoy);
+  await alDiaConSuTarjeta(ctx, cuentaId, { queda, deshace: hechas[0]?.cuando ?? null }, ajustes.hoy);
   ctx.auditar({ entidadId: operacionId, payload: { tipo: 'devolucion', contraria, cuentaId } });
   return { operacionId: contraria, deshacer: { no: 'Ya quedó deshecho.' }, dineroEn: null, seQuedaron: [] };
 }

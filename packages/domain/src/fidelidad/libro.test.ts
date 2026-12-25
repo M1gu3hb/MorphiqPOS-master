@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  alReves, alSumar, foto, loQueCuenta, loQueFalta, loQueSuma, masMeses, yaSeCanjeo,
+  alDevolver, alReves, alSumar, foto, loQueCuenta, loQueFalta, loQueLeQueda, loQueSuma, masMeses, yaSeCanjeo,
 } from './libro.ts';
 import { aQuienSeOlvida, loQueCambia } from './reglas-nuevas.ts';
 import type { CuentaPagada, Movimiento, PorEscribir, Programa } from './tipos.ts';
-import { avanceDe } from './vista.ts';
+import { avanceDe, historia } from './vista.ts';
 
 const DIA = 86_400_000;
 const HOY = Date.UTC(2026, 5, 10, 18);
@@ -31,7 +31,7 @@ function tarjeta(programa = PROGRAMA) {
   const escribir = (nuevos: readonly PorEscribir[], suGrupo?: string) => {
     const primero = `m${movimientos.length + 1}`;
     const listos = nuevos.map((uno, i): Movimiento => ({
-      sobre: null, cuentaId: null, consumo: null, regla: null, premio: null, ...uno,
+      sobre: null, cuentaId: null, consumo: null, cobrado: null, regla: null, premio: null, ...uno,
       id: `m${movimientos.length + 1 + i}`, cuando: ahora, dia: '2026-06-10', grupo: suGrupo ?? primero,
     }));
     movimientos = [...movimientos, ...listos];
@@ -63,6 +63,68 @@ function tarjeta(programa = PROGRAMA) {
   };
 }
 const veces = (cuantas: number, hacer: () => unknown) => Array.from({ length: cuantas }, hacer);
+
+describe('lo que queda de lo que sumó una cuenta al devolver', () => {
+  const REGLA = { porCada: 10_000, da: 10 };
+  const sumo = (mas: Partial<Movimiento> = {}): Movimiento => ({
+    id: 'm1', cuando: HOY, dia: '2026-06-10', que: 'puntos', de: 'puntos', cuanto: 50, grupo: 'm1', sobre: null, cuentaId: 'c1',
+    consumo: 50_000, cobrado: 50_000, regla: REGLA, premio: null, ...mas,
+  });
+
+  it('los puntos que daría lo que queda, igual que en la pantalla', () => {
+    const queda = (centavos: number) => loQueLeQueda(sumo(), centavos);
+    expect([50_000, 49_999, 40_001, 40_000, 30_001, 1, 0, -5].map(queda)).toEqual([50, 40, 40, 40, 30, 0, 0, 0]);
+    // Deshacer una devolución de antes de sumarla no da de más.
+    expect(queda(60_000)).toBe(50);
+  });
+
+  it('lo que el negocio dejó fuera también se reparte parejo', () => {
+    // De 100, contaron 50: de los 60 que quedan cuentan 30.
+    const uno = sumo({ cobrado: 100_000 });
+    expect([60_000, 59_999, 80_000].map((centavos) => loQueLeQueda(uno, centavos))).toEqual([30, 20, 40]);
+    expect(loQueLeQueda(sumo({ consumo: 0, cobrado: 0 }), 1)).toBe(50);
+  });
+
+  it('la visita se queda mientras lo que quede llegue al mínimo; sin mínimo, mientras quede algo', () => {
+    const visita = sumo({ que: 'visita', de: 'visitas', cuanto: 1, regla: { minimo: 20_000 } });
+    expect([50_000, 20_000, 19_999, 0].map((centavos) => loQueLeQueda(visita, centavos))).toEqual([1, 1, 0, 0]);
+    expect([1, 0].map((centavos) => loQueLeQueda({ ...visita, regla: { minimo: 0 } }, centavos))).toEqual([1, 0]);
+  });
+
+  it('dice qué escribir: nada si ya está al día, y nada de lo que quitó el personal o ya venció', () => {
+    const parte = sumo({ id: 'm2', grupo: 'm2', que: 'parte', cuanto: -10, sobre: 'm1', consumo: null, cobrado: null, regla: null });
+    const de = (movimientos: readonly Movimiento[], queda: number, deshace: number | null = null) =>
+      alDevolver(movimientos, 'c1', { queda, deshace });
+    expect(de([sumo()], 40_000)).toEqual({ que: 'parte', sobre: sumo(), cuanto: -10 });
+    expect(de([sumo(), parte], 40_000)).toBeNull();
+    expect(de([sumo(), parte], 50_000)).toEqual({ que: 'parte', sobre: sumo(), cuanto: 10 });
+    expect(de([sumo(), parte], 0)).toEqual({ que: 'regresa', sobre: sumo(), cuanto: -40 });
+    // Queda algo cobrado, pero ya no alcanza para nada: se quita entero, con lo que hubiera ganado.
+    expect(de([sumo(), parte], 9_999)).toEqual({ que: 'regresa', sobre: sumo(), cuanto: -40 });
+    const [contrario] = alReves([sumo(), parte], 'm1', 'regresa');
+    // Con una parte ya perdida, se quita sólo lo que le quedaba.
+    expect(contrario).toMatchObject({ que: 'regresa', cuanto: -40, sobre: 'm1' });
+    const anulado = (que: 'regresa' | 'deshace') => [sumo(), sumo({ id: 'm3', grupo: 'm3', que, cuanto: -50, sobre: 'm1' })];
+    expect(de(anulado('regresa'), 40_000, HOY)).toEqual({ que: 'vuelve', sobre: sumo(), cuanto: -10 });
+    expect(de(anulado('regresa'), 0, HOY)).toBeNull();
+    expect(de(anulado('regresa'), 9_999, HOY)).toBeNull();
+    expect(de(anulado('deshace'), 40_000, HOY)).toBeNull();
+    // La que se deshace no es la que lo quitó: se había cancelado y se cobró otra vez.
+    expect(de(anulado('regresa'), 40_000, HOY + 1)).toBeNull();
+    expect(de(anulado('regresa'), 40_000)).toBeNull();
+    const vencio = sumo({ id: 'm4', grupo: 'm4', que: 'caduca', cuanto: -50, cuentaId: null });
+    expect(de([sumo(), vencio], 40_000)).toBeNull();
+    expect(de([], 0)).toBeNull();
+    expect(alDevolver([sumo()], 'otra', { queda: 0, deshace: null })).toBeNull();
+  });
+
+  it('el cliente ve los puntos que se le fueron; si alguien deshizo la suma, ni eso', () => {
+    const parte = sumo({ id: 'm2', grupo: 'm2', que: 'parte', cuanto: -10, sobre: 'm1' });
+    expect(historia([sumo(), parte], 9).map(({ que, cuanto }) => [que, cuanto])).toEqual([['regreso', -10], ['sumo', 50]]);
+    const deshizo = sumo({ id: 'm3', grupo: 'm3', que: 'deshace', cuanto: -40, sobre: 'm1' });
+    expect(historia([sumo(), parte, deshizo], 9)).toEqual([]);
+  });
+});
 
 describe('lo que cuenta de una cuenta', () => {
   it('lo que el negocio dejó fuera no cuenta, y la rebaja se reparte parejo', () => {

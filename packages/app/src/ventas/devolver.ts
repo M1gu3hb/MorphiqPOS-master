@@ -217,7 +217,7 @@ export const devolverVenta = definirComando({
     }
     const estado = completa ? 'reembolsada' : cuenta.estado;
     await repoCuentas.escribirCuenta(tx, organizacionId, cuentaId, { estado }, ahora);
-    await alDiaConSuTarjeta(ctx, cuentaId, queda, ajustes.hoy);
+    await alDiaConSuTarjeta(ctx, cuentaId, { queda, deshace: null }, ajustes.hoy);
     ctx.auditar({
       entidadId: cuentaId,
       payload: { operacionId: hecha.operacionId, motivo, cajaId: caja?.id ?? null, ...detalle },

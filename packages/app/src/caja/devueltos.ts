@@ -52,6 +52,7 @@ export async function leerDevueltos(
         propinaYaEntregadaCentavos: aNumero(ticket.propinaYaEntregadaCentavos),
         metodos: ticket.metodos,
         cobradoEn: turnoDe(ticket.cobradoEnId),
+        sinCaja: ticket.sinCaja,
       })),
     deLoCobrado: (cuentaId) =>
       tickets

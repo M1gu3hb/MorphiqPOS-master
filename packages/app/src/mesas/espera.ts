@@ -61,7 +61,8 @@ export const anotarEnEspera = definirComando({
       empleadoId: ambito.empleoId,
       ahora,
     });
-    ctx.auditar({ entidadId: nuevo, payload: { nombre, personas } });
+    // Cuántos son, sin el nombre: ése se queda en la lista.
+    ctx.auditar({ entidadId: nuevo, payload: { entrada: null, personas } });
     return { id: nuevo };
   },
 });
@@ -104,7 +105,6 @@ export const sentarDeEspera = definirComando({
     ctx.auditar({
       entidadId: grupoId,
       payload: {
-        nombre: grupo.nombre,
         personas: grupo.personas,
         cuentaId: abierta.cuentaId,
         mesas: abierta.mesas,
@@ -134,7 +134,7 @@ export const quitarDeEspera = definirComando({
     if (!yaEstaba) await repoEspera.cambiarEspera(tx, ambito.organizacionId, grupoId, regresar);
     ctx.auditar({
       entidadId: grupoId,
-      payload: { nombre: grupo.nombre, personas: grupo.personas, regresar, yaEstaba },
+      payload: { personas: grupo.personas, regresar, yaEstaba },
     });
     return { id: grupoId };
   },

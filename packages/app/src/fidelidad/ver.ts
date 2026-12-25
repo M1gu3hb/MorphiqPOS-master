@@ -113,7 +113,8 @@ export const verRegistro = definirComando({
     return {
       renglones: renglones.map(({ orden: _, ...uno }) => ({
         ...uno,
-        que: uno.que as RenglonDelRegistro['que'],
+        // Lo de una parte devuelta se dice igual que lo de una cuenta devuelta: con cuánto.
+        que: (uno.que === 'parte' ? 'regresa' : uno.que) as RenglonDelRegistro['que'],
         de: uno.de as RenglonDelRegistro['de'],
         como: uno.como as RenglonDelRegistro['como'],
         cuando: uno.cuando.toISOString(),

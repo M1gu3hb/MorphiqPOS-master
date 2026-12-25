@@ -108,7 +108,7 @@ export async function leerHistoria(
         select count(*) filter (where d.metodo in ('tarjeta', 'transferencia'))::int as cuantas,
                coalesce(bool_and(d.terminal_en is not null) filter (where d.metodo in ('tarjeta', 'transferencia')), false) as hecha,
                coalesce(bool_or(c.cerrada_en is not null), false) as cortada
-          from devoluciones d left join sesiones_caja c on c.id = d.sesion_caja_id
+          from devoluciones d left join sesiones_caja c on c.id = coalesce(d.sesion_caja_id, d.corte_id)
          where d.operacion_id = s.operacion_id
       ) t on true
      order by s.cuando, s.que = 'deshecho', s.orden

@@ -54,6 +54,11 @@ export interface TicketDevuelto {
   readonly metodos: readonly FormaCobrada[];
   /** Nulo si no se sabe: lo cobró el motor viejo sin decir en cuál. */
   readonly cobradoEn: TurnoDeCaja | null;
+  /**
+   * Se regresó por la terminal o el banco sin ninguna caja abierta. Sale una sola vez, en el primer corte que se
+   * cierra después en la sucursal (mientras, se ve en las cajas abiertas), y no toca su efectivo.
+   */
+  readonly sinCaja: boolean;
 }
 
 /** Una cuenta que se cobró en esta caja, entera o en partes. */
@@ -74,7 +79,7 @@ export interface CuentaCobrada {
     readonly hora: string;
     readonly montoCentavos: number;
     readonly propinaCentavos: number;
-    /** Nulo si lo devolvió el motor viejo sin decir en cuál. */
+    /** Nulo si todavía no sale en ningún corte, o si lo devolvió el motor viejo sin decir en cuál. */
     readonly en: TurnoDeCaja | null;
   }[];
 }

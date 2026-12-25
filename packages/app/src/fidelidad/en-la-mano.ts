@@ -57,6 +57,7 @@ export const comoMovimiento = (uno: repoFidelidad.MovimientoGuardado): Movimient
   sobre: uno.sobre,
   cuentaId: uno.cuentaId,
   consumo: uno.consumo === null ? null : Number(uno.consumo),
+  cobrado: uno.cobrado === null ? null : Number(uno.cobrado),
   regla: uno.regla as Movimiento['regla'],
   premio: uno.premio as Movimiento['premio'],
 });
@@ -119,7 +120,7 @@ export async function escribir(
       ahora,
     },
     conId.map((uno) => ({
-      sobre: null, cuentaId: null, consumo: null, regla: null, premio: null, ...uno, grupo: primero.id,
+      sobre: null, cuentaId: null, consumo: null, cobrado: null, regla: null, premio: null, ...uno, grupo: primero.id,
     })),
   );
   return conId.map((uno) => uno.id);
@@ -128,15 +129,15 @@ export async function escribir(
 /** Cómo quedó después de escribirle. */
 export async function comoQueda(
   { tx, ambito, ahora }: QuienMueve,
-  { programa, tarjeta }: Pick<EnLaMano, 'programa' | 'tarjeta'>,
+  { programa, donde }: Pick<EnLaMano, 'programa' | 'donde'>,
 ): Promise<Foto> {
-  return foto(programa, await movimientosDe(tx, ambito.organizacionId, tarjeta.id), ahora.getTime());
+  return foto(programa, await movimientosDe(tx, ambito.organizacionId, donde.tarjetaId), ahora.getTime());
 }
 
 /** Suma `base` con lo que eso provoca: lo que ya había vencido, los premios que gana y empezar otra tarjeta. */
 export async function subir(
   ctx: QuienMueve,
-  mano: EnLaMano,
+  mano: Pick<EnLaMano, 'programa' | 'movimientos' | 'donde'>,
   base: PorEscribir,
   fue: ComoFue,
 ): Promise<MovimientoDeTarjeta> {

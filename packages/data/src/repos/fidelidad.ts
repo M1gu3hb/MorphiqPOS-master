@@ -334,6 +334,7 @@ export interface MovimientoGuardado {
   readonly sobre: string | null;
   readonly cuentaId: string | null;
   readonly consumo: bigint | null;
+  readonly cobrado: bigint | null;
   readonly regla: unknown;
   readonly premio: unknown;
   readonly empleadoId: string | null;
@@ -350,8 +351,8 @@ export async function leerMovimientos(
     .selectFrom('fidelidad_movimientos')
     .select([
       'id', 'tarjeta_id as tarjetaId', 'created_at as cuando', 'dia', 'que', 'de', 'cuanto', 'grupo_id as grupo',
-      'sobre_id as sobre', 'cuenta_id as cuentaId', 'consumo_centavos as consumo', 'regla', 'premio',
-      'empleado_id as empleadoId',
+      'sobre_id as sobre', 'cuenta_id as cuentaId', 'consumo_centavos as consumo', 'cobrado_centavos as cobrado',
+      'regla', 'premio', 'empleado_id as empleadoId',
     ])
     .where('organizacion_id', '=', organizacionId)
     .where('tarjeta_id', 'in', [...tarjetaIds])
@@ -392,8 +393,27 @@ export async function dondeEsta(
   return fila ?? null;
 }
 
-export interface MovimientoNuevo extends Omit<MovimientoGuardado, 'tarjetaId' | 'cuando' | 'dia' | 'consumo' | 'empleadoId'> {
+/** A qué tarjeta sumó esa cuenta la última vez, aunque ya se le haya quitado. */
+export async function dondeSumo(
+  tx: Transaccion,
+  organizacionId: string,
+  cuentaId: string,
+): Promise<{ readonly tarjetaId: string; readonly sucursalId: string } | null> {
+  const fila = await tx
+    .selectFrom('fidelidad_movimientos')
+    .select(['tarjeta_id as tarjetaId', 'sucursal_id as sucursalId'])
+    .where('organizacion_id', '=', organizacionId)
+    .where('cuenta_id', '=', cuentaId)
+    .where('que', 'in', ['visita', 'puntos'])
+    .orderBy('orden', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  return fila ?? null;
+}
+
+export interface MovimientoNuevo extends Omit<MovimientoGuardado, 'tarjetaId' | 'cuando' | 'dia' | 'consumo' | 'cobrado' | 'empleadoId'> {
   readonly consumo: number | null;
+  readonly cobrado: number | null;
 }
 
 export interface DondeSeAnota {
@@ -430,6 +450,7 @@ export async function escribirMovimientos(
         sobre_id: uno.sobre,
         cuenta_id: uno.cuentaId,
         consumo_centavos: uno.consumo === null ? null : BigInt(uno.consumo),
+        cobrado_centavos: uno.cobrado === null ? null : BigInt(uno.cobrado),
         regla: enJson(uno.regla),
         premio: enJson(uno.premio),
         motivo: donde.motivo,
@@ -511,7 +532,9 @@ export async function cuentasPagadas(
       left join fidelidad_usados u on u.cosa_id = o.id
       cross join lateral (
         -- Lo que sigue cobrado: sin propina y sin lo que se devolvió.
-        select coalesce(sum(g.monto_centavos), 0)::bigint as consumo from pagos g
+        select coalesce(sum(g.monto_centavos - coalesce((
+                 select sum(d.monto_centavos - d.propina_centavos) from devoluciones d where d.de_pago_id = g.id), 0)), 0)::bigint as consumo
+          from pagos g
          where g.orden_id = o.id and g.estado = 'confirmado'
            and not exists (select 1 from devoluciones d where d.pago_id = g.id)) p
       cross join lateral (

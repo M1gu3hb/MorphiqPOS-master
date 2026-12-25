@@ -170,6 +170,49 @@ export function alSumar(
   };
 }
 
+/** Lo que le queda a ese movimiento después de lo que se devolvió de su cuenta. */
+const loSuyo = (movimientos: readonly Movimiento[], uno: Movimiento): number =>
+  movimientos.reduce((va, { que, sobre, cuanto }) => (que === 'parte' && sobre === uno.id ? va + cuanto : va), uno.cuanto);
+
+/**
+ * De lo que sumó una cuenta, cuánto vale cuando le quedan `queda` centavos cobrados: lo que sumaría por lo que queda,
+ * con la regla de ese día, igual que si la tarjeta se pasara después de devolver. Lo que el negocio dejó fuera se
+ * reparte parejo.
+ */
+export function loQueLeQueda({ cuanto, consumo, cobrado, regla }: Movimiento, queda: number): number {
+  if (queda <= 0) return 0;
+  const cuenta = consumo ?? 0;
+  const todo = cobrado ?? cuenta;
+  if (regla === null || todo === 0 || queda >= todo) return cuanto;
+  return Math.min(cuanto, porRegla(regla, Number((BigInt(queda) * BigInt(cuenta)) / BigInt(todo))));
+}
+
+/**
+ * Qué se escribe en la tarjeta cuando cambia lo que queda cobrado de una cuenta. `regresa` si con lo que queda ya no
+ * suma nada; `parte` si le toca más o menos de lo que tiene. `vuelve`: se deshizo la devolución que le quitó todo
+ * (`deshace`, cuándo fue), y se suma otra vez menos `cuanto`. Lo que quitó una persona o el cobro cancelado de antes
+ * no vuelve, y lo que ya venció no se mueve.
+ */
+export function alDevolver(
+  movimientos: readonly Movimiento[],
+  cuentaId: string,
+  { queda, deshace }: { readonly queda: number; readonly deshace: number | null },
+): { readonly que: 'regresa' | 'parte' | 'vuelve'; readonly sobre: Movimiento; readonly cuanto: number } | null {
+  const lugar = movimientos.findLastIndex((uno) => esDeCuenta(uno) && uno.cuentaId === cuentaId);
+  const sobre = movimientos[lugar];
+  if (sobre === undefined) return null;
+  const vale = loQueLeQueda(sobre, queda);
+  const vencio = movimientos.findLastIndex(({ que }) => que === 'caduca') > lugar;
+  const loQuito = movimientos.find((uno) => (uno.que === 'regresa' || uno.que === 'deshace') && uno.sobre === sobre.id);
+  if (loQuito !== undefined) {
+    const vuelve = vale > 0 && !vencio && loQuito.que === 'regresa' && loQuito.cuando === deshace;
+    return vuelve ? { que: 'vuelve', sobre, cuanto: vale - sobre.cuanto } : null;
+  }
+  const cuanto = vale - loSuyo(movimientos, sobre);
+  if (vale === 0) return { que: 'regresa', sobre, cuanto };
+  return cuanto === 0 || vencio ? null : { que: 'parte', sobre, cuanto };
+}
+
 /**
  * Lo contrario de un grupo. Lo ya canjeado no se quita: la visita que lo dio se queda debiendo. De lo que ya había
  * vencido no se baja nada: su saldo se fue ese día.
@@ -188,7 +231,8 @@ export function alReves(
       (uno.que === 'gana' && usados.has(uno.id)) ||
       (uno.que === 'llena' && uno.sobre !== null && usados.has(uno.sobre));
     if (uno.grupo !== grupo || seQueda) return [];
-    const cuanto = uno.cuanto === 0 || lugar < vencidos ? 0 : -uno.cuanto;
+    const suyo = loSuyo(movimientos, uno);
+    const cuanto = suyo === 0 || lugar < vencidos ? 0 : -suyo;
     return [{ que, de: uno.de, cuanto, sobre: uno.id, cuentaId: uno.cuentaId }];
   });
 }

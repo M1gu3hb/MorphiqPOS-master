@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
 import { ANTICIPO_POR_USAR } from './anticipos.ts';
-import { sinCobrar, yaCobrada } from './cajas.ts';
+import { saleEn, sinCobrar, yaCobrada } from './cajas.ts';
 
 /** Lo que se lee sólo al hacer un corte: qué sigue abierto y qué bajó, uno por uno. */
 
@@ -189,7 +189,7 @@ export async function descuentosDe(
          and o.estado in ('pagada', 'reembolsada')
          and not (o.estado = 'reembolsada' and exists (
            select 1 from devoluciones d
-            where d.orden_id = o.id and d.sesion_caja_id = ${cajaId} and ${yaCobrada}))),
+            where d.orden_id = o.id and ${saleEn(cajaId)} and ${yaCobrada}))),
     cortesias as (
       select l.* from orden_lineas l join cuentas o on o.id = l.orden_id
        where l.cortesia_motivo is not null and l.anulada_en is null),

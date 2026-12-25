@@ -82,6 +82,7 @@ export interface SumaLeida {
   readonly propinaDevueltaCentavos: number;
   readonly porCobrarCentavos: number;
   readonly porEstado: Readonly<Partial<Record<EstadoDeVenta, number>>>;
+  readonly regresadoEseDia: { readonly consumoCentavos: number; readonly propinaCentavos: number } | null;
 }
 
 export interface VentasLeidas {
@@ -148,22 +149,24 @@ function enQueCoincide(organizacionId: string, pedazo: PedazoBuscado): RawBuilde
 const enEseLugar = ({ que, numero }: LugarBuscado): RawBuilder<number | null> =>
   sql`case when ${numero}::int = ${sql.raw(que === 'mesa' ? 'any(v.mesas)' : 'v.pedido')} then ${peso('mesa')} end`;
 
+const enElDia = ({ zona, horaCambio }: QueVentas, fecha: string, momento: RawBuilder<unknown>) => {
+  const inicia = (dia: RawBuilder<unknown>) => sql`((${dia} + ${horaCambio}::time) at time zone ${zona})`;
+  return sql`(${momento} >= ${inicia(sql`${fecha}::date`)} and ${momento} < ${inicia(sql`(${fecha}::date + 1)`)})`;
+};
+const suyas = ({ organizacionId, deEmpleadoId }: QueVentas) =>
+  deEmpleadoId === null
+    ? sql`true`
+    : sql`(o.empleado_atiende_id = ${deEmpleadoId} or o.empleado_cobra_id = ${deEmpleadoId}
+           or o.id in (select q.orden_id from pagos q where q.organizacion_id = ${organizacionId}
+                        and (q.empleado_cobra_id = ${deEmpleadoId} or q.empleado_atiende_id = ${deEmpleadoId})))`;
+
 /** Las que podrían salir: de quién, de cuándo y de qué caja. Lo que se busca se ve después, sobre éstas. */
 function candidatas(que: QueVentas) {
-  const { organizacionId, deEmpleadoId, dia, zona, horaCambio, cajaId, cuentaId } = que;
-  const inicia = (fecha: RawBuilder<unknown>) => sql`((${fecha} + ${horaCambio}::time) at time zone ${zona})`;
+  const { organizacionId, dia, cajaId, cuentaId } = que;
   const enEseDia =
     dia === null
       ? sql`true`
-      : sql`(o.cerrada_en >= ${inicia(sql`${dia.fecha}::date`)}
-             and o.cerrada_en < ${inicia(sql`(${dia.fecha}::date + 1)`)}
-             or o.cerrada_en is null and ${dia.esHoy}::boolean)`;
-  const suya =
-    deEmpleadoId === null
-      ? sql`true`
-      : sql`(o.empleado_atiende_id = ${deEmpleadoId} or o.empleado_cobra_id = ${deEmpleadoId}
-             or o.id in (select q.orden_id from pagos q where q.organizacion_id = ${organizacionId}
-                          and (q.empleado_cobra_id = ${deEmpleadoId} or q.empleado_atiende_id = ${deEmpleadoId})))`;
+      : sql`(${enElDia(que, dia.fecha, sql`o.cerrada_en`)} or o.cerrada_en is null and ${dia.esHoy}::boolean)`;
   const deEsaCaja =
     cajaId === null
       ? sql`true`
@@ -179,8 +182,23 @@ function candidatas(que: QueVentas) {
                         'pagada', 'parcialmente_reembolsada', 'reembolsada', 'cancelada')
        and exists (select 1 from orden_lineas l where l.orden_id = o.id
                     and (l.anulada_en is null or o.estado = 'cancelada'))
-       and ${enEseDia} and ${suya} and ${deEsaCaja}
+       and ${enEseDia} and ${suyas(que)} and ${deEsaCaja}
        and ${cuentaId === undefined ? sql`true` : sql`o.id = ${cuentaId}`}`;
+}
+
+/** Lo que se regresó ese día, de ventas de cualquiera: es lo que restan el corte y el reporte. Sólo del día entero. */
+function regresadoEseDia(que: QueVentas) {
+  const { dia, busca } = que;
+  const esElDiaEntero =
+    que.estado === null && que.cajaId === null && que.cuentaId === undefined && busca.lugar === null && busca.pedazos.length === 0;
+  if (dia === null || !esElDiaEntero) return sql`null`;
+  return sql`(
+    select json_build_object('consumoCentavos', coalesce(sum(d.monto_centavos - d.propina_centavos), 0)::bigint,
+                             'propinaCentavos', coalesce(sum(d.propina_centavos), 0)::bigint)
+      from devoluciones d join ordenes o on o.id = d.orden_id and ${yaCobrada}
+     where o.organizacion_id = ${que.organizacionId} and o.sucursal_id = ${que.sucursalId}
+       and o.estado in ('pagada', 'parcialmente_reembolsada', 'reembolsada')
+       and ${enElDia(que, dia.fecha, sql`d.created_at`)} and ${suyas(que)})`;
 }
 
 /** Lo que entró y lo que se regresó se suma de un jalón para todas: de una en una, un año entero tarda segundos. */
@@ -269,6 +287,7 @@ export async function leerVentas(tx: Transaccion, que: QueVentas): Promise<Venta
          'devueltoCentavos', coalesce(sum(p.devuelto), 0)::bigint,
          'propinaDevueltaCentavos', coalesce(sum(p.propina_devuelta), 0)::bigint,
          'porCobrarCentavos', coalesce(sum(p.falta), 0)::bigint,
+         'regresadoEseDia', ${regresadoEseDia(que)},
          'porEstado', (select coalesce(json_object_agg(e.estado, e.cuantas), '{}')
                          from (select h.estado, count(*) as cuantas from halladas h group by h.estado) e))
          from pedidas p) as suma,

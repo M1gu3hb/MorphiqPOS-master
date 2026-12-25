@@ -64,16 +64,20 @@ function elegir({ mesas, cuentas }: Apartado, pedidas: readonly string[]) {
   return { principal, nuevas, queda };
 }
 
-/** Dos cuentas juntas ya no se separan: sin un sí expreso no pasa nada. Lo invitado también cuenta. */
+/** Dos cuentas juntas ya no se separan: sin un sí expreso no pasa nada. Lo invitado y lo que dejó de anticipo también cuentan. */
 async function exigirUnSi({ tx, ambito }: Contexto, principal: Mesa, nuevas: readonly Mesa[]): Promise<void> {
   if (principal.cuentaId === null) return;
   for (const { id: suma, cuentaId } of nuevas) {
     if (cuentaId === null) continue;
     const renglones = await repoRenglones.leerRenglones(tx, ambito.organizacionId, cuentaId);
-    if (renglones.every((renglon) => renglon.anulada)) continue;
+    const pidio = renglones.some((renglon) => !renglon.anulada);
+    const anticipos = pidio ? [] : await repoAnticipos.leerAnticipos(tx, ambito.organizacionId, cuentaId);
+    if (!pidio && anticipos.every((anticipo) => anticipo.usadoCentavos !== null)) continue;
     throw new ErrorDominio(
       CODIGOS_ERROR.UNION_DE_MESAS_INVALIDA,
-      'Las dos ya tienen cuenta. Confirma si se juntan.',
+      pidio
+        ? 'Las dos ya tienen cuenta. Confirma si se juntan.'
+        : 'Una dejó anticipo. Confirma si se juntan: pasa a la cuenta que queda.',
       { queda: principal.id, suma },
     );
   }
@@ -90,7 +94,7 @@ export const unirMesas = definirComando({
   roles: DEL_PISO,
   modulo: 'mesas',
   sucursal: { 'mesas[]': 'mesas' },
-  /** `juntarCuentas`: las dos ya pidieron y alguien dijo que sí. `aunqueReservada`: alguien la reservó en línea y se decidió unirla. */
+  /** `juntarCuentas`: las dos ya pidieron, o una dejó anticipo, y alguien dijo que sí. `aunqueReservada`: alguien la reservó en línea y se decidió unirla. */
   entrada: z.object({
     mesas: z.array(id).min(2).max(12),
     juntarCuentas: z.boolean().default(false),

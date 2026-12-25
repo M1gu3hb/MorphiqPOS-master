@@ -46,6 +46,7 @@ const NINGUNA: repoListaDeVentas.VentasLeidas = {
     propinaDevueltaCentavos: 0,
     porCobrarCentavos: 0,
     porEstado: {},
+    regresadoEseDia: null,
   },
 };
 

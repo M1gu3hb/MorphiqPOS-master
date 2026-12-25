@@ -4,7 +4,7 @@ import {
   type CajaCerrada,
   type CajaEnPantalla,
 } from '@morphiqpos/contracts';
-import { repoCajas, repoCuentas, repoPropinas, repoReservasPagos } from '@morphiqpos/data';
+import { repoCajas, repoCuentas, repoDevoluciones, repoPropinas, repoReservasPagos } from '@morphiqpos/data';
 import {
   autorizaEnLaCaja,
   cerrarCaja as conConteo,
@@ -113,6 +113,7 @@ export const cerrarCaja = definirComando({
     }));
     await repoCajas.guardarPiezas(tx, organizacionId, suya.id, piezas, empleoId, ahora);
     await repoReservasPagos.anotarCorte(tx, organizacionId, seQueda.map(({ pagoId }) => pagoId), suya.id);
+    const devueltoSinCaja = await repoDevoluciones.anotarCorte(tx, { organizacionId, sucursalId }, suya.id);
     ctx.auditar({
       entidadId: suya.id,
       payload: {
@@ -127,6 +128,7 @@ export const cerrarCaja = definirComando({
         mesasSinCobrar: sinCobrar.mesas,
         paraLlevarSinCobrar: sinCobrar.paraLlevar,
         anticiposQueSeQuedanCentavos: seQueda.reduce((suma, { centavos }) => suma + centavos, 0),
+        devueltoSinCajaCentavos: String(devueltoSinCaja),
       },
     });
     const cerrada = exigirCaja(await repoCajas.leerCaja(tx, organizacionId, suya.id));

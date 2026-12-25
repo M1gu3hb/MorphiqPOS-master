@@ -681,6 +681,7 @@ export interface Devoluciones {
   en_parte: Generated<boolean>;
   terminal_en: Date | null;
   terminal_por: string | null;
+  corte_id: string | null;
 }
 
 export interface DevolucionesLineas {
@@ -877,6 +878,7 @@ export interface FidelidadMovimientos {
   autoriza_id: string | null;
   dia: string;
   created_at: Generated<Date>;
+  cobrado_centavos: bigint | null;
 }
 
 export interface FidelidadPases {

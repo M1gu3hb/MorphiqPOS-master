@@ -2,6 +2,38 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Lo devuelto, la tarjeta de cliente y tres reglas chicas
+
+Todo apagado: la pantalla publicada no lo llama. Migración 557. Aquí van sólo las reglas que quedan.
+
+**Vender, cortar y reportar dicen lo mismo**
+- Un día vendió lo que se cobró ese día menos lo que se regresó ese día, aunque lo regresado sea de una venta de antes.
+- `ventas` trae aparte lo regresado ese día (`regresadoEseDia`). Lo cobrado menos eso es la venta del corte y del reporte. Lo que cada venta de la lista tiene devuelto sigue diciéndose igual.
+- Buscando, con filtro o de todos los días no se dice: ahí no hay un día completo que cuadrar.
+
+**Lo que se regresa sin ninguna caja abierta**
+- Sólo puede ser por la terminal o el banco. Sale una vez, en el primer corte que se cierra después en esa sucursal, sin importar de cuál caja, marcado (`sinCaja`) y sin tocar el efectivo. Es la regla de lo que se queda de quien no llegó a su reserva.
+- Mientras nadie corta, se ve en las cajas abiertas. Se puede deshacer, también otro día, y entonces no sale en ninguno.
+- Ya firmado ese corte, no se deshace: se cobra otra vez. Reabrir la caja no lo suelta.
+- Esto cambia la regla del lote-1, que sólo dejaba deshacerla el mismo día.
+
+**La tarjeta de cliente frecuente, al devolver**
+- La visita se quita si lo que queda cobrado ya no llega al mínimo; sin mínimo, si se devolvió todo.
+- Quedan los puntos que daría lo que queda cobrado, con la regla de ese día. Las secciones que el negocio dejó fuera se reparten parejo.
+- Deshacer la devolución regresa lo mismo que quitó, una sola vez, a la misma tarjeta, con la regla y el día en que se sumó.
+- No regresa lo que quitó una persona, ni lo de un cobro cancelado que ya se volvió a cobrar. Lo que ya venció no se mueve.
+- La tarjeta nunca detiene una devolución, ni apagada ni borrada.
+- El cliente y gerencia lo ven como puntos que se regresaron, con cuántos.
+
+**Unir mesas**
+- Si la mesa que se junta dejó anticipo, se pregunta antes aunque no haya pedido. Con el sí, el anticipo pasa a la cuenta que queda. Es la misma pregunta que cuando las dos ya pidieron.
+
+**Dar de baja**
+- A gerencia, administración u otra dueña, con el PIN de quien lo hace, igual que cambiarles el puesto. A los demás, sin PIN.
+
+**La lista de espera en los registros**
+- Dice que se anotó, se sentó o se quitó a un grupo y cuántos son. El nombre no se guarda en el registro ni sale en el archivo.
+
 ## 25 de diciembre de 2026 · La voz de Cocina se queda encendida
 
 Si nadie había cambiado las estaciones, encender la voz o los avisos de Cocina se perdía al recargar. Ya se queda como se dejó, en cada aparato. Prueba nueva en `estaciones`.

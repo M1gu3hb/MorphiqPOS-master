@@ -370,7 +370,8 @@ describe('unir dos que eran el mismo', () => {
         },
         { ...tapado, seQueda: { id: b, nombre: 'Tomate' }, seVa: { id: c, nombre: 'Tomate rojo' }, conteos: [] },
       ]);
-      expect(JSON.stringify(visto)).not.toMatch(/777|Dueña/);
+      // El número como dato: la hora o un id también pueden traer un 777.
+      expect(JSON.stringify(visto)).not.toMatch(/[":]777[",}]|Dueña/);
     }
     for (const aparato of ['piso', 'alla', null] as const) {
       expect((await s.como('Dueña', { aparato }).hace(verUnidos, {})).uniones).toMatchObject([

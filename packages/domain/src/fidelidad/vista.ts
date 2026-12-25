@@ -28,15 +28,17 @@ export function avanceDe(
 }
 
 const COMO_SE_DICE: Readonly<Partial<Record<Que, RenglonDeTarjeta['que']>>> = {
-  visita: 'sumo', puntos: 'sumo', mano: 'sumo', gana: 'gano', canje: 'canjeo', regresa: 'regreso', caduca: 'caduco',
+  visita: 'sumo', puntos: 'sumo', mano: 'sumo', gana: 'gano', canje: 'canjeo', regresa: 'regreso', parte: 'regreso', caduca: 'caduco',
 };
 
 /** Su historia, de lo último a lo primero. Lo que se deshizo no sale: para el cliente nunca pasó. */
 export function historia(movimientos: readonly Movimiento[], cuantos: number): readonly RenglonDeTarjeta[] {
-  const deshechos = new Set(movimientos.flatMap(({ que, id, sobre }) => (que === 'deshace' ? [id, sobre] : [])));
+  const deshechos = new Set<string | null>(movimientos.flatMap(({ que, id, sobre }) => (que === 'deshace' ? [id, sobre] : [])));
   return movimientos
     .flatMap((uno): RenglonDeTarjeta[] => {
       const que = COMO_SE_DICE[uno.que];
+      // Lo que perdió una suma que alguien deshizo tampoco pasó.
+      if (uno.que === 'parte' && deshechos.has(uno.sobre)) return [];
       if (que === undefined || deshechos.has(uno.id) || (que === 'regreso' && uno.cuanto === 0)) return [];
       return [{
         id: uno.id,

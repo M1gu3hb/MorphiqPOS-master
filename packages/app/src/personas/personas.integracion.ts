@@ -76,7 +76,8 @@ async function loGuardado(): Promise<string> {
       union all select c.respuesta::text from comandos_ejecutados c where c.organizacion_id = ${s.negocio.organizacionId}
     ) lo
   `.execute(obtenerDb());
-  return rows[0]?.todo ?? '';
+  // Sin los ids: cuatro cifras seguidas salen solas en alguno.
+  return (rows[0]?.todo ?? '').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '');
 }
 
 describe('ver al equipo', () => {
@@ -100,7 +101,8 @@ describe('ver al equipo', () => {
     });
     expect(suya(lista, 'Dueña')).toMatchObject({ esYo: true, seCambia: true, ultima: expect.any(String) });
     expect(suya(lista, 'Mesera')).toMatchObject({ esYo: false, seCambia: true, ultima: null });
-    expect(JSON.stringify(lista)).not.toMatch(/7318|4071|5182|6293|argon|v1\./);
+    // Sin los ids: cuatro cifras seguidas salen solas en alguno.
+    expect(JSON.stringify(lista).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '')).not.toMatch(/7318|4071|5182|6293|argon|v1\./);
 
     for (const quien of ['Gerente', 'Cajero', 'Mesera'] as const) {
       const otro = await entra(PINES[quien]);
@@ -215,12 +217,12 @@ describe('administración', () => {
     for (const valores of [{ presentacion_dueno_empleo: id }, { plataforma: { empleos: [id] } }]) {
       await poner(valores);
       expect(suya(await duena.lista(), 'General').seCambia).toBe(false);
-      for (const [accion, pin] of [['dar-pin', conMiPin], ['ver-pin', conMiPin], ['baja-de-persona', {}]] as const) {
+      for (const [accion, pin] of [['dar-pin', conMiPin], ['ver-pin', conMiPin], ['baja-de-persona', conMiPin]] as const) {
         expect(await duena.pide(accion, { persona: id, ...pin }), accion).toMatchObject(no('PUESTO_NO_OTORGABLE'));
       }
     }
     await poner({ plataforma: 'x', presentacion_dueno_empleo: 7 });
-    expect(await duena.pide('baja-de-persona', { persona: id })).toMatchObject({ ok: true });
+    expect(await duena.pide('baja-de-persona', { persona: id, ...conMiPin })).toMatchObject({ ok: true });
   });
 });
 
@@ -384,11 +386,27 @@ describe('irse y regresar', () => {
     expect(await duena.pide('baja-de-persona', { persona: s.empleo('Dueña') })).toMatchObject(no('PUESTO_NO_OTORGABLE'));
   });
 
+  it('a quien manda, con el PIN de quien lo da de baja; a los demás, sin él', async () => {
+    const duena = await laDuena();
+    const { id } = await duena.hace<PinDado>('anadir-persona', { nombre: 'Socia', puesto: 'dueno', ...conMiPin });
+    const administra = await duena.hace<PinDado>('anadir-persona', { nombre: 'Ana', puesto: 'administrador', ...conMiPin });
+    for (const persona of [s.empleo('Gerente'), administra.id, id]) {
+      expect(await duena.pide('baja-de-persona', { persona })).toMatchObject(no('PIN_DE_GERENCIA_REQUERIDO'));
+      // El de otra persona no vale por el suyo.
+      expect(await duena.pide('baja-de-persona', { persona, pinDeGerencia: PINES.Gerente })).toMatchObject({ ok: false });
+      expect((await duena.lista()).yaNoEstan.map((una) => una.id)).not.toContain(persona);
+      expect(await duena.hace('baja-de-persona', { persona, ...conMiPin })).toEqual({ mesas: 0 });
+      // Lo que llevó PIN no se deshace de un toque.
+      expect((await duena.lista()).seDeshace).toBeNull();
+    }
+    expect(await duena.hace('baja-de-persona', { persona: s.empleo('Cajero') })).toEqual({ mesas: 0 });
+  });
+
   it('regresa con su puesto y otro PIN; quien mandaba, con el PIN de quien lo regresa', async () => {
     const duena = await laDuena();
     const persona = s.empleo('Gerente');
     expect(await duena.pide('regresar-persona', { persona, ...conMiPin })).toMatchObject(no('ACCESO_NO_ENCONTRADO'));
-    await duena.hace('baja-de-persona', { persona });
+    await duena.hace('baja-de-persona', { persona, ...conMiPin });
     expect(await duena.pide('regresar-persona', { persona })).toMatchObject(no('PIN_DE_GERENCIA_REQUERIDO'));
     const { pin } = await duena.hace<PinDado>('regresar-persona', { persona, ...conMiPin });
     expect([await abre(PINES.Gerente), await abre(pin ?? '')]).toEqual([false, true]);
@@ -408,8 +426,8 @@ describe('irse y regresar', () => {
     const { id, pin } = await duena.hace<PinDado>('anadir-persona', { nombre: 'Socia', puesto: 'dueno', ...conMiPin });
     const socia = await entra(pin ?? '');
     const salidas = await Promise.all([
-      duena.pide('baja-de-persona', { persona: id }),
-      socia.pide('baja-de-persona', { persona: s.empleo('Dueña') }),
+      duena.pide('baja-de-persona', { persona: id, ...conMiPin }),
+      socia.pide('baja-de-persona', { persona: s.empleo('Dueña'), pinDeGerencia: pin }),
     ]);
     expect(salidas.filter(({ ok }) => ok)).toHaveLength(1);
     expect(salidas.find(({ ok }) => !ok)).toMatchObject({ error: { codigo: 'SIN_PERMISO' } });
@@ -423,7 +441,7 @@ describe('irse y regresar', () => {
       'poner-puesto': { puesto: 'cocina', ...conMiPin },
       'dar-pin': conMiPin,
       'ver-pin': conMiPin,
-      'baja-de-persona': {},
+      'baja-de-persona': conMiPin,
       'regresar-persona': conMiPin,
     };
     for (const [accion, lleva] of Object.entries(pide)) {

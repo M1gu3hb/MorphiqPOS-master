@@ -76,7 +76,8 @@ export const reservarMesa = definirComando({
       empleadoId: ambito.empleoId,
       ahora,
     });
-    ctx.auditar({ entidadId: mesaId, payload: { reservaId, mesa: mesa.numero, dia: hoy, hora, personas } });
+    // El nombre se queda en la reserva.
+    ctx.auditar({ entidadId: mesaId, payload: { entrada: null, reservaId, mesa: mesa.numero, dia: hoy, hora, personas } });
     return { reservaId };
   },
 });

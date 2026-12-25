@@ -75,6 +75,14 @@ describe('cómo se cuenta cada acción', () => {
     expect(JSON.stringify(FRASES['reservas.cancelar']?.(una(p)))).not.toContain('NO-SALE');
   });
 
+  it('la lista de espera dice cuántos son, y nunca quién', () => {
+    const p = { nombre: 'NO-SALE', personas: 4, mesas: [3], esperaronMinutos: 12 };
+    expect(FRASES['espera.anotar']?.(una(p))).toMatchObject({ dice: 'anotó a un grupo en la lista de espera', detalle: '4 personas' });
+    expect(FRASES['espera.sentar']?.(una(p))).toMatchObject({ dice: 'sentó a un grupo en la mesa 3', detalle: '4 personas · Esperaron 12 min' });
+    expect(FRASES['espera.quitar']?.(una(p))).toMatchObject({ dice: 'quitó a un grupo de la lista de espera', detalle: '4 personas' });
+    expect(FRASES['espera.quitar']?.(una({ ...p, regresar: true }))).toMatchObject({ dice: 'regresó a un grupo a la lista de espera' });
+  });
+
   it('sacar datos dice cuántos, y avisa si se llevaron a los clientes', () => {
     const sacar = FRASES['datos.sacar'];
     expect(sacar?.(una({ cuantos: { carta: 40 } }))).toMatchObject({ detalle: '40 de la carta', ojo: null });

@@ -57,10 +57,11 @@ export const FRASES_DE_VENTA: Frases = {
     que: 'mesas_separadas',
     dice: `sacó ${lasMesas(numeros(p, 'mesas'))} del grupo de la ${String(numero(p, 'principal') ?? '')}`.trim(),
   }),
+  // Cuántos son, nunca quién.
   'espera.anotar': ({ p }) => ({
     familia: 'venta',
     que: 'espera',
-    dice: `anotó a ${texto(p, 'nombre') ?? 'un grupo'} en la lista de espera`,
+    dice: 'anotó a un grupo en la lista de espera',
     detalle: cuantasPersonas(p),
   }),
   'espera.sentar': (una) => {
@@ -69,7 +70,7 @@ export const FRASES_DE_VENTA: Frases = {
     return {
       familia: 'venta',
       que: 'mesa_abierta',
-      dice: `sentó a ${texto(una.p, 'nombre') ?? 'un grupo'} en ${lasMesas(numeros(una.p, 'mesas'))}`,
+      dice: `sentó a un grupo en ${lasMesas(numeros(una.p, 'mesas'))}`,
       detalle: junto(cuantasPersonas(una.p), minutos !== null && `Esperaron ${String(minutos)} min`),
       hilos: [hilo],
     };
@@ -81,8 +82,8 @@ export const FRASES_DE_VENTA: Frases = {
           familia: 'venta',
           que: 'espera',
           dice: esCierto(p, 'regresar')
-            ? `regresó a ${texto(p, 'nombre') ?? 'un grupo'} a la lista de espera`
-            : `quitó a ${texto(p, 'nombre') ?? 'un grupo'} de la lista de espera`,
+            ? 'regresó a un grupo a la lista de espera'
+            : 'quitó a un grupo de la lista de espera',
           detalle: cuantasPersonas(p),
         },
   'mesa.pasar': (una) => {

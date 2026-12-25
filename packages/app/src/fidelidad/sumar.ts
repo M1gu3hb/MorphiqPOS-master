@@ -83,7 +83,7 @@ export async function sumarCuenta(
   // Pasó donde se cobró, aunque la sume alguien desde otra sucursal.
   const aqui = { ...mano, donde: { ...donde, sucursalId: cuenta.sucursalId } };
   const base = { que: programa.como === 'puntos' ? 'puntos' : 'visita', de: programa.como } as const;
-  const hecho = await subir(ctx, aqui, { ...base, cuanto, cuentaId, consumo, regla }, fue);
+  const hecho = await subir(ctx, aqui, { ...base, cuanto, cuentaId, consumo, cobrado: aNumero(cuenta.consumo), regla }, fue);
   await repoFidelidad.usar(ctx.tx, organizacionId, cuentaId, hecho.movimiento);
   return hecho;
 }

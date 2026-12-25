@@ -152,7 +152,7 @@ it('si ya se había resuelto lo que sobraba y luego se cancela el ticket, sólo 
   await cajero().hace(abrirCaja, { fondoCentavos: FONDO });
   const ana = await sentada(ANA, 1);
   const beto = await sentada(BETO, 2);
-  await mesera().hace(unirMesas, { mesas: [s.mesa(1), s.mesa(2)] });
+  await mesera().hace(unirMesas, { mesas: [s.mesa(1), s.mesa(2)], juntarCuentas: true });
   const { cuentaId } = ana;
   await pedir(cuentaId, 'Sopa');
   await cajero().hace(cobrar, { cuentaId, totalCentavos: 0, pagos: [] });
@@ -173,7 +173,13 @@ describe('sigue a la cuenta', () => {
     await mesera().hace(cambiarDeMesa, { cuentaId: ana.cuentaId, mesaId: s.mesa(3) });
     expect(await ver(ana.cuentaId)).toMatchObject({ faltaCentavos: ARRACHERA - ANTICIPO });
     const beto = await sentada(BETO, 2);
-    const { cuentaId } = await mesera().hace(unirMesas, { mesas: [s.mesa(3), s.mesa(2)] });
+    // Beto no ha pedido, pero ya puso su dinero: se pregunta antes, y mientras no se mueve nada.
+    const mesas = [s.mesa(3), s.mesa(2)];
+    expect(await mesera().intenta(unirMesas, { mesas })).toMatchObject({
+      error: { datos: { regla: 'UNION_DE_MESAS_INVALIDA', queda: s.mesa(3), suma: s.mesa(2) } },
+    });
+    expect((await ver(beto.cuentaId)).anticipo).toMatchObject({ centavos: ANTICIPO });
+    const { cuentaId } = await mesera().hace(unirMesas, { mesas, juntarCuentas: true });
     expect(cuentaId).toBe(ana.cuentaId);
     expect(await ver(ana.cuentaId)).toMatchObject({ faltaCentavos: 0, anticipo: { centavos: 2 * ANTICIPO, usadoCentavos: ARRACHERA, sobraCentavos: 2 * ANTICIPO - ARRACHERA } });
     expect((await ver(beto.cuentaId)).anticipo).toBeNull();
@@ -199,7 +205,7 @@ describe('sigue a la cuenta', () => {
     const { cuentaId } = ana;
     await pedir(cuentaId, 'Arrachera');
     await pedir(cuentaId, 'Arrachera');
-    await mesera().hace(unirMesas, { mesas: [s.mesa(1), s.mesa(2)] });
+    await mesera().hace(unirMesas, { mesas: [s.mesa(1), s.mesa(2)], juntarCuentas: true });
     for (const { reservaId } of [ana, beto]) expect(await mesera().intenta(levantar, { id: reservaId })).toMatchObject(porque('mesas-juntas'));
     expect(await ver(cuentaId)).toMatchObject({ anticipo: { centavos: 2 * ANTICIPO } });
     await mesera().hace(separarMesas, { mesaId: s.mesa(2) });

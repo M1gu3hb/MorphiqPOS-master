@@ -45,6 +45,12 @@ export interface LoQueSumanLasVentas {
   readonly propinaCentavos: number;
   readonly devueltoCentavos: number;
   readonly propinaDevueltaCentavos: number;
+  /**
+   * Lo que se regresó ese día, de ventas de cualquier día. Lo cobrado menos esto es la venta que dicen el corte y el
+   * reporte; `devueltoCentavos` es de las ventas de la lista, aunque se haya devuelto después. Nulo si no se ve un
+   * día entero: buscando, con filtro o de todos los días.
+   */
+  readonly regresadoEseDia: { readonly consumoCentavos: number; readonly propinaCentavos: number } | null;
   /** Lo que les falta a las abiertas. */
   readonly porCobrarCentavos: number;
   /** Cuántas hay de cada una, sin contar el `estado` que se haya pedido: son los números de las pestañas. */

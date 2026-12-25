@@ -1,19 +1,23 @@
 import { randomUUID } from 'node:crypto';
 
 import type { VentaEntera } from '@morphiqpos/contracts';
-import { cerrarDb, obtenerDb } from '@morphiqpos/data';
+import { cerrarDb, conTransaccion, obtenerDb, repoDevoluciones } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { abrirCaja } from '../caja/abrir.ts';
 import { cerrarCaja } from '../caja/cerrar.ts';
+import { verDia } from '../caja/dia.ts';
 import { entregarPropinas } from '../caja/propinas.ts';
 import { fijarReglas } from '../caja/reglas.ts';
+import { deshacerDeTarjeta } from '../fidelidad/deshacer.ts';
+import { DE_FABRICA } from '../fidelidad/programa.ts';
 import { sumar } from '../fidelidad/sumar.ts';
+import { verRegistro } from '../fidelidad/ver.ts';
 import { deshacerOperacion } from '../inventario/deshacer.ts';
 import { cancelarRenglon } from '../orden/cancelar.ts';
 import { atender, regla } from '../pruebas/atender.ts';
 import { cajaConCorte, debeHaber } from '../pruebas/caja.ts';
-import { encender, ponerTarjeta } from '../pruebas/fidelidad.ts';
+import { encender, noPorque, ponerTarjeta } from '../pruebas/fidelidad.ts';
 import { servicioDePrueba, type OtrasSenas, type Quien, type Servicio } from '../pruebas/servicio.ts';
 import { cancelarCobro } from '../venta/cancelar-cobro.ts';
 import { cobrar } from '../venta/cobrar.ts';
@@ -418,17 +422,6 @@ describe('por dónde regresa', () => {
     expect((await ver(conTarjeta.cuenta.id)).cuenta.estado).toBe('pagada');
   });
 
-  it('la que salió sin caja se deshace el mismo día; al otro ya no, porque ese día ya se contó', async () => {
-    const venta = await vendida([{ metodo: 'tarjeta', montoCentavos: CONSUMO }]);
-    await cortar();
-    const { operacionId } = await devolver(venta, { todo: true });
-    const luego = { ...GERENCIA, ahora: new Date(Date.now() + 5 * 24 * 3_600_000) };
-    expect(await cajero(luego).intenta(deshacerOperacion, { operacionId })).toMatchObject({ ok: false });
-    expect((await ver(venta.cuenta.id)).cuenta.estado).toBe('reembolsada');
-    await deshacer(operacionId);
-    expect((await ver(venta.cuenta.id)).cuenta.estado).toBe('pagada');
-  });
-
   it('por el pago que se diga', async () => {
     const antes = await vendida(MIXTO);
     const tarjeta = antes.regresaPor.find((pago) => pago.metodo === 'tarjeta');
@@ -595,21 +588,199 @@ describe('deshacer una devolución', () => {
 });
 
 describe('la tarjeta de cliente frecuente que la sumó', () => {
-  it('devuelta completa pierde lo que sumó; en parte, por ahora no cambia', async () => {
-    const { id: tarjeta } = await ponerTarjeta(s);
+  const PUNTOS = { como: 'puntos', puntos: { porCada: 1_200, da: 1, premios: DE_FABRICA.puntos.premios } } as const;
+  let tarjeta: string;
+  beforeEach(async () => {
+    ({ id: tarjeta } = await ponerTarjeta(s));
+  });
+  const sumarla = (cuentaId: string, aCual = tarjeta) => cajero().intenta(sumar, { tarjeta: aCual, cuentaId });
+  const todos = () =>
+    obtenerDb().selectFrom('fidelidad_movimientos').selectAll().where('tarjeta_id', '=', tarjeta).orderBy('orden').execute();
+  const saldo = async () => suma((await todos()).map(({ cuanto }) => cuanto));
+
+  it('la visita sólo se quita si se devolvió todo; al deshacerlo regresa, una sola vez', async () => {
     await encender(s);
     const antes = await vendida();
-    await cajero().hace(sumar, { tarjeta, cuentaId: antes.cuenta.id });
-    const saldo = async () => {
-      const movimientos = await obtenerDb()
-        .selectFrom('fidelidad_movimientos').select('cuanto').where('tarjeta_id', '=', tarjeta).execute();
-      return suma(movimientos.map(({ cuanto }) => Number(cuanto)));
-    };
-    expect(await saldo()).toBe(1);
+    await sumarla(antes.cuenta.id);
     const { venta } = await devolver(antes, { renglones: [unas(antes, 'Agua')] });
     expect(await saldo()).toBe(1);
-    await devolver(venta, { todo: true });
+    const { operacionId } = await devolver(venta, { todo: true });
     expect(await saldo()).toBe(0);
+    await deshacer(operacionId);
+    expect(await cajero().intenta(deshacerOperacion, { operacionId })).toMatchObject({ ok: false });
+    expect((await todos()).map(({ que, cuanto }) => [que, cuanto])).toEqual([['visita', 1], ['regresa', -1], ['visita', 1]]);
+    // Sigue siendo de la misma tarjeta: en otra ya no suma.
+    const otra = await ponerTarjeta(s);
+    expect(await sumarla(antes.cuenta.id, otra.id)).toMatchObject(noPorque('cuenta-usada'));
+  });
+
+  it('vuelve con el día en que se sumó, aunque se deshaga otro día', async () => {
+    await encender(s);
+    const antes = await vendida();
+    await sumarla(antes.cuenta.id);
+    const { operacionId } = await devolver(antes, { todo: true });
+    await cajero({ ...GERENCIA, ahora: new Date(Date.now() + 2 * 24 * 3_600_000) }).hace(deshacerOperacion, { operacionId });
+    const [sumo, , vuelve] = await todos();
+    expect(vuelve).toMatchObject({ que: 'visita', dia: sumo?.dia });
+  });
+
+  it('quedan los puntos que daría lo que queda cobrado; deshacer regresa los mismos', async () => {
+    await encender(s, PUNTOS);
+    const antes = await vendida();
+    await sumarla(antes.cuenta.id);
+    const puntosDe = (centavos: number) => Math.floor(centavos / 1_200);
+    const TODOS = puntosDe(CONSUMO);
+    expect(await saldo()).toBe(TODOS);
+    const una = await devolver(antes, { renglones: [unas(antes, 'Agua')] });
+    expect(await saldo()).toBe(puntosDe(CONSUMO - AGUA));
+    const dos = await devolver(una.venta, { renglones: [unas(antes, 'Agua')] });
+    expect(await saldo()).toBe(puntosDe(TACOS));
+    const propina = await devolver(dos.venta, { propinaCentavos: 1_000 });
+    expect(await saldo()).toBe(puntosDe(TACOS));
+    const todo = await devolver(propina.venta, { todo: true });
+    expect(await saldo()).toBe(0);
+
+    await deshacer(todo.operacionId);
+    expect(await saldo()).toBe(puntosDe(TACOS));
+    await deshacer(propina.operacionId);
+    await deshacer(dos.operacionId);
+    expect(await saldo()).toBe(puntosDe(CONSUMO - AGUA));
+    await deshacer(una.operacionId);
+    expect(await saldo()).toBe(TODOS);
+    // Y al cancelar el cobro ya con una parte devuelta, no queda debiendo ni le sobra.
+    await devolver(await ver(antes.cuenta.id), { renglones: [unas(antes, 'Agua')] });
+    await cajero(GERENCIA).hace(cancelarCobro, { cuentaId: antes.cuenta.id, motivo: 'Se cobró mal' });
+    expect(await saldo()).toBe(0);
+  });
+
+  it.each([
+    ['los puntos', { ...PUNTOS, puntos: { ...PUNTOS.puntos, porCada: 20_000, da: 10 } }, 10, 1],
+    ['la visita', { visitas: { cuantas: 3, minimo: 20_000, premios: [{ id: 'uno', nombre: 'Café', en: 1, costo: 1_000 }, { id: 'tres', nombre: 'Postre', en: 3, costo: 2_000 }] } }, 1, 2],
+  ])('si lo que queda ya no alcanza se quitan %s, con el premio que dio; al deshacerlo vuelve una sola vez', async (_, cambios, valia, contrarios) => {
+    await encender(s, cambios);
+    const antes = await vendida();
+    await sumarla(antes.cuenta.id);
+    expect(await saldo()).toBe(valia);
+    const { operacionId } = await devolver(antes, { renglones: [unas(antes, 'Tacos')] });
+    expect(await saldo()).toBe(0);
+    expect((await todos()).filter(({ que }) => que === 'regresa')).toHaveLength(contrarios);
+    await deshacer(operacionId);
+    expect(await saldo()).toBe(valia);
+    expect((await sumarla(antes.cuenta.id)).ok).toBe(false);
+  });
+
+  it('la que se suma ya con una parte devuelta suma lo que queda, y deshacer esa devolución no le da más', async () => {
+    await encender(s, PUNTOS);
+    const antes = await vendida();
+    const { operacionId } = await devolver(antes, { renglones: [unas(antes, 'Agua')] });
+    await sumarla(antes.cuenta.id);
+    expect(await saldo()).toBe(Math.floor((CONSUMO - AGUA) / 1_200));
+    await deshacer(operacionId);
+    expect(await saldo()).toBe(Math.floor((CONSUMO - AGUA) / 1_200));
+  });
+
+  it('lo que quitó el personal no regresa solo, y lo que se perdió por una parte no se quita dos veces', async () => {
+    await encender(s, PUNTOS);
+    const antes = await vendida();
+    await sumarla(antes.cuenta.id);
+    const { operacionId } = await devolver(antes, { renglones: [unas(antes, 'Tacos')] });
+    const [primero] = await todos();
+    await s.como('Gerente').hace(deshacerDeTarjeta, { movimiento: primero?.id ?? '' });
+    expect(await saldo()).toBe(0);
+    await deshacer(operacionId);
+    expect(await saldo()).toBe(0);
+  });
+
+  it('con las tarjetas apagadas también se pone al día, y gerencia lo ve como algo que se regresó', async () => {
+    await encender(s, PUNTOS);
+    const antes = await vendida();
+    await sumarla(antes.cuenta.id);
+    await encender(s, { ...PUNTOS, encendido: false });
+    const { operacionId, venta } = await devolver(antes, { renglones: [unas(antes, 'Agua')] });
+    const { renglones } = await s.como('Gerente').hace(verRegistro, { desde: null });
+    expect(renglones[0]).toMatchObject({ que: 'regresa', cuanto: Math.floor((CONSUMO - AGUA) / 1_200) - Math.floor(CONSUMO / 1_200), cuentaId: antes.cuenta.id });
+    const todo = await devolver(venta, { todo: true });
+    await deshacer(todo.operacionId);
+    await deshacer(operacionId);
+    expect(await saldo()).toBe(Math.floor(CONSUMO / 1_200));
+  });
+});
+
+describe('lo que se regresa sin ninguna caja abierta', () => {
+  const CON_TARJETA: Pago[] = [{ metodo: 'tarjeta', montoCentavos: CONSUMO, propinaCentavos: PROPINA }];
+  beforeEach(async () => {
+    await obtenerDb().updateTable('sucursales').set({ cajas_simultaneas: 2 }).where('id', '=', s.negocio.sucursalId).execute();
+  });
+  const abre = async (aparato: 'caja' | 'barra' = 'caja') =>
+    (await cajero({ aparato }).hace(abrirCaja, { fondoCentavos: FONDO })).cajaId;
+  const cierra = (cajaId: string) =>
+    s.como('Gerente').hace(cerrarCaja, { cajaId, contadoCentavos: FONDO, fondoDeMananaCentavos: FONDO });
+  const loSuyo = async (cajaId: string) => {
+    const { corte, devueltos } = await cajaConCorte(s, cajaId);
+    return { venta: corte.ventaCentavos, propina: corte.propinaCentavos, cajon: corte.esperadoCentavos, devueltos };
+  };
+  const NADA_SALIO = { venta: 0, propina: 0, cajon: FONDO, devueltos: [] };
+  const sinCaja = async (pide: (venta: VentaEntera) => Pide = () => ({ todo: true })) => {
+    const antes = await vendida(CON_TARJETA);
+    const { id: dondeSeCobro } = await cajaConCorte(s);
+    await cortar();
+    return { ...(await devolver(antes, pide(antes))), venta: antes, dondeSeCobro };
+  };
+
+  it('sale una vez, en el primer corte que se cierra después, marcado y sin tocar el efectivo', async () => {
+    const { venta, operacionId, dondeSeCobro } = await sinCaja();
+    const yaFirmado = { venta: CONSUMO, propina: PROPINA, cajon: FONDO, devueltos: [] };
+    expect(await loSuyo(dondeSeCobro)).toEqual(yaFirmado);
+    const [una, otra] = [await abre(), await abre('barra')];
+    const salio = {
+      venta: -CONSUMO,
+      propina: -PROPINA,
+      cajon: FONDO,
+      devueltos: [{ cuentaId: venta.cuenta.id, sinCaja: true, montoCentavos: CONSUMO, propinaCentavos: PROPINA, metodos: ['tarjeta'] }],
+    };
+    // Mientras, se ve en las dos.
+    expect(await loSuyo(una)).toMatchObject(salio);
+    expect(await loSuyo(otra)).toMatchObject(salio);
+    await cierra(otra);
+    expect(await loSuyo(otra)).toMatchObject(salio);
+    expect(await loSuyo(una)).toEqual(NADA_SALIO);
+    await cierra(una);
+    expect(await loSuyo(await abre())).toEqual(NADA_SALIO);
+    expect([await loSuyo(una), await loSuyo(otra), await loSuyo(dondeSeCobro)]).toMatchObject([NADA_SALIO, salio, yaFirmado]);
+    // Los cortes de ese día, juntos, dicen lo que quedó vendido.
+    expect(await s.como('Gerente').hace(verDia, {})).toMatchObject({ ventaCentavos: 0, propinaCentavos: 0 });
+    expect(await cajero().intenta(deshacerOperacion, { operacionId })).toMatchObject({ ok: false });
+    expect((await ver(venta.cuenta.id)).historia.at(-1)?.deshacer).toHaveProperty('no');
+  });
+
+  it('deshecho antes de ese corte, aunque sea otro día, no sale en ninguno', async () => {
+    const { venta, operacionId } = await sinCaja((antes) => ({ renglones: [unas(antes, 'Agua')] }));
+    const caja = await abre();
+    expect((await loSuyo(caja)).devueltos).toHaveLength(1);
+    await cajero({ ...GERENCIA, ahora: new Date(Date.now() + 2 * 24 * 3_600_000) }).hace(deshacerOperacion, { operacionId });
+    expect(await loSuyo(caja)).toEqual(NADA_SALIO);
+    expect((await ver(venta.cuenta.id)).cuenta.estado).toBe('pagada');
+  });
+
+  it('el corte y quien lo deshace, a la vez: sale o se deshace, nunca las dos', async () => {
+    const { venta, operacionId } = await sinCaja();
+    const caja = await abre();
+    const [, deshecho] = await Promise.all([cierra(caja), cajero().intenta(deshacerOperacion, { operacionId })]);
+    const { estado } = (await ver(venta.cuenta.id)).cuenta;
+    expect([estado, (await loSuyo(caja)).venta]).toEqual(deshecho.ok ? ['pagada', 0] : ['reembolsada', -CONSUMO]);
+  });
+
+  it('si el corte va primero, quien lo deshace espera a que se firme y ya no puede', async () => {
+    const { venta, operacionId, dondeSeCobro } = await sinCaja();
+    const { organizacionId, sucursalId } = s.negocio;
+    const deshace = await conTransaccion(async (tx) => {
+      await repoDevoluciones.anotarCorte(tx, { organizacionId, sucursalId }, dondeSeCobro);
+      const pedido = cajero().intenta(deshacerOperacion, { operacionId });
+      await new Promise((sigue) => setTimeout(sigue, 400));
+      return { pedido };
+    });
+    expect(await deshace.pedido).toMatchObject({ ok: false });
+    expect((await ver(venta.cuenta.id)).cuenta.estado).toBe('reembolsada');
   });
 });
 

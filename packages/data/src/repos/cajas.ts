@@ -731,6 +731,17 @@ export async function cobrosDe(
  */
 export const yaCobrada = sql<boolean>`coalesce(o.cerrada_en <= d.created_at, o.estado in ('pagada', 'reembolsada'))`;
 
+/**
+ * En qué corte sale una devolución (`d`): en el de la caja de donde salió. La que se regresó por la terminal o el
+ * banco sin ninguna abierta sale una vez, en el primero que se cierra después en su sucursal; mientras, se ve en las
+ * que siguen abiertas. De las del motor viejo no se sabe de cuál fue.
+ */
+export const saleEn = (cajaId: string) => sql<boolean>`(
+  d.sesion_caja_id = ${cajaId} or d.corte_id = ${cajaId}
+  or (d.sesion_caja_id is null and d.corte_id is null and d.operacion_id is not null
+      and exists (select 1 from sesiones_caja a
+                   where a.id = ${cajaId} and a.sucursal_id = d.sucursal_id and a.cerrada_en is null)))`;
+
 /** Lo que se devolvió desde una caja, aunque se hubiera cobrado en otra. */
 export async function devolucionesDe(
   tx: Transaccion,
@@ -747,7 +758,7 @@ export async function devolucionesDe(
       left join empleos e on e.id = coalesce(p.empleado_cobra_id, o.empleado_cobra_id)
       left join personas n on n.id = e.persona_id
       ${DUENO}
-     where d.organizacion_id = ${organizacionId} and d.sesion_caja_id = ${cajaId}
+     where d.organizacion_id = ${organizacionId} and ${saleEn(cajaId)}
        and d.metodo = any(${FORMAS}::text[])
   `.execute(tx);
   return rows;

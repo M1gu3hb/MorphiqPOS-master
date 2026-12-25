@@ -31,15 +31,18 @@ export async function sacarDelEquipo(ctx: Contexto, persona: Empleado, nuncaEmpe
   return repoPersonas.soltarSusMesas(tx, organizacionId, persona.id);
 }
 
+/** A quien manda, con su PIN: igual que cambiarle el puesto. */
 export const bajaDePersona = definirComando({
   nombre: 'persona.dar_de_baja',
   entidad: 'empleo',
   escribe: true,
   roles: DE_LA_DIRECCION,
+  pideGerencia: 'el_suyo',
   entrada: z.object({ persona: id }),
   ejecutar: async (ctx: Contexto, { persona }): Promise<{ readonly mesas: number }> => {
     const suya = laPersona(await apartarEquipo(ctx), persona);
     await exigirQuePueda(ctx, suya, 'No te puedes dar de baja.');
+    if (pideSuPin(suya.rol)) exigirSuPin(ctx);
     const mesas = await sacarDelEquipo(ctx, suya);
     ctx.auditar({ entidadId: suya.id, payload: { nombre: suya.nombre, puesto: suya.rol, mesas } });
     return { mesas: mesas.length };

@@ -80,7 +80,8 @@ export const abrirParaLlevar = definirComando({
       iva: ajustes.impuesto,
       ahora,
     });
-    ctx.auditar({ entidadId: cuentaId, payload: { numero, conTelefono: telefono !== null } });
+    // Cuál es, sin de quién: el nombre se queda en su cuenta.
+    ctx.auditar({ entidadId: cuentaId, payload: { entrada: { prometida }, numero, conTelefono: telefono !== null } });
     return cuentaEnPantalla(ctx, cuentaId, ajustes);
   },
 });
@@ -108,7 +109,7 @@ export const cambiarParaLlevar = definirComando({
       ...(prometida !== undefined && { prometida_para: await instanteDe(ctx, ajustes, prometida) }),
     };
     await repoCuentas.escribirCuenta(tx, ambito.organizacionId, cuentaId, cambio, ahora);
-    ctx.auditar({ entidadId: cuentaId, payload: { cambia: Object.keys(cambio) } });
+    ctx.auditar({ entidadId: cuentaId, payload: { entrada: { cuentaId, prometida }, cambia: Object.keys(cambio) } });
     return cuentaEnPantalla(ctx, cuentaId, ajustes);
   },
 });

@@ -1,5 +1,5 @@
 import type { HechoDelDia } from '@morphiqpos/contracts';
-import { cerrarDb } from '@morphiqpos/data';
+import { cerrarDb, obtenerDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { abrirCaja } from '../caja/abrir.ts';
@@ -23,12 +23,14 @@ import { anotarConteo, explicarDiferencia } from '../inventario/contar.ts';
 import { deshacerOperacion } from '../inventario/deshacer.ts';
 import { registrarConsumo, registrarMerma } from '../inventario/mermar.ts';
 import { unirInsumos } from '../inventario/unir.ts';
+import { anotarEnEspera, quitarDeEspera, sentarDeEspera } from '../mesas/espera.ts';
 import { cambiarDeMesa, pasarMesa } from '../mesas/mover.ts';
 import { cancelarReserva, moverReserva, regresarAServicio, reservarMesa, sacarDeServicio } from '../mesas/reservas.ts';
 import { liberarMesa } from '../mesas/soltar.ts';
 import { separarMesas, unirMesas } from '../mesas/unir.ts';
 import { abrirMesa } from '../mesas/abrir.ts';
 import { cancelarRenglon } from '../orden/cancelar.ts';
+import { abrirParaLlevar, cambiarParaLlevar } from '../para-llevar/tomar.ts';
 import { cambiarCodigo, verCodigos } from '../portal/codigos.ts';
 import { insumo, receta } from '../pruebas/almacen.ts';
 import { atender, laCocina } from '../pruebas/atender.ts';
@@ -43,6 +45,7 @@ import { ponerCortesia } from '../venta/cortesia.ts';
 import { corregirPago } from '../ventas/corregir.ts';
 import { devolverVenta } from '../ventas/devolver.ts';
 import { verVenta } from '../ventas/ver-venta.ts';
+import { exportarRegistros } from './exportar.ts';
 import { verRegistros } from './ver-registros.ts';
 
 /** Cada frase contra lo que de verdad anota su comando: si uno cambia la forma de su rastro, aquí se nota. */
@@ -338,6 +341,37 @@ describe('las mesas', () => {
     expect(suyos[0]?.hilos[0]?.nombre).toBe('Mesa 2');
   });
 
+  it('la lista de espera dice cuántos son, sin su nombre: ni en pantalla, ni en el archivo, ni en lo que se guarda', async () => {
+    const mesera = s.como('Mesera');
+    const { id } = await mesera.hace(anotarEnEspera, { nombre: 'Rosaura', personas: 4 });
+    await mesera.hace(quitarDeEspera, { id });
+    await mesera.hace(quitarDeEspera, { id, regresar: true });
+    await mesera.hace(sentarDeEspera, { id, mesaId: s.mesa(1) });
+    expect(await enOrden()).toEqual([
+      'anotó a un grupo en la lista de espera | 4 personas',
+      'quitó a un grupo de la lista de espera | 4 personas',
+      'regresó a un grupo a la lista de espera | 4 personas',
+      expect.stringMatching(/^sentó a un grupo en la mesa 1 \| 4 personas/),
+    ]);
+    const vistos = await gerente().hace(verRegistros, {});
+    if ('igual' in vistos) throw new Error('Contestó que sigue igual.');
+    const archivo = await s.como('Dueña').hace(exportarRegistros, { dia: vistos.dia ?? '' });
+    expect(archivo.hechos.length).toBeGreaterThan(3);
+    const guardado = await obtenerDb().selectFrom('auditoria').select('payload').where('entidad_id', '=', id).execute();
+    expect(guardado).toHaveLength(4);
+    expect(JSON.stringify([await hechos(), archivo, guardado])).not.toContain('Rosaura');
+  });
+
+  it('una mesa reservada y un pedido para llevar tampoco guardan de quién son', async () => {
+    await gerente().hace(reservarMesa, { mesaId: s.mesa(1), nombre: 'Rosaura', personas: 4, hora: '23:30' });
+    const caja = s.como('Cajero', { aparato: 'caja' });
+    const { id: cuentaId } = await caja.hace(abrirParaLlevar, { nombre: 'Rosaura', telefono: '5512345678' });
+    await caja.hace(cambiarParaLlevar, { cuentaId, nombre: 'Rosaura M.' });
+    const guardado = await obtenerDb().selectFrom('auditoria').select('payload').where('organizacion_id', '=', s.negocio.organizacionId).execute();
+    expect(guardado.length).toBeGreaterThanOrEqual(3);
+    expect(JSON.stringify([await hechos(), guardado])).not.toMatch(/Rosaura|5512345678/);
+  });
+
   it('reservar, sacar de servicio y cambiar un código', async () => {
     const { reservaId } = await gerente().hace(reservarMesa, { mesaId: s.mesa(1), nombre: 'Ana', personas: 4, hora: '23:30' });
     await gerente().hace(moverReserva, { mesaId: s.mesa(1), reservaId, haciaId: s.mesa(2) });
@@ -381,6 +415,7 @@ describe('las personas', () => {
     expect(suyos[0]?.dice).toMatch(/^entró en /);
     expect(suyos[1]).toMatchObject({ quien: { nombre: 'Mesera' }, familia: 'persona' });
     expect(suyos[2]).toMatchObject({ quien: null, dice: 'Varios PIN equivocados seguidos', ojo: 'Varios PIN equivocados seguidos' });
-    expect(JSON.stringify(suyos)).not.toMatch(/9999|6293/);
+    // Sin los ids: cuatro cifras seguidas salen solas en alguno.
+    expect(JSON.stringify(suyos).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '')).not.toMatch(/9999|6293/);
   });
 });

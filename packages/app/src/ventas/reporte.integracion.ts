@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { abrirCaja } from '../caja/abrir.ts';
+import { cerrarCaja } from '../caja/cerrar.ts';
 import { verPorAtender } from '../inventario/por-atender.ts';
 import { masDias } from '../inventario/ritmo.ts';
 import { abrirMesa } from '../mesas/abrir.ts';
@@ -12,6 +13,8 @@ import { enviarACocina } from '../orden/enviar.ts';
 import { guardarRenglones } from '../orden/guardar.ts';
 import { insumo, receta } from '../pruebas/almacen.ts';
 import { atender } from '../pruebas/atender.ts';
+import { cajaConCorte } from '../pruebas/caja.ts';
+import { comoDueno } from '../pruebas/dueno.ts';
 import { servicioDePrueba, type Servicio } from '../pruebas/servicio.ts';
 import { cancelarCobro } from '../venta/cancelar-cobro.ts';
 import { cobrar } from '../venta/cobrar.ts';
@@ -20,6 +23,7 @@ import { descontar } from '../venta/descuento.ts';
 import { devolverVenta } from './devolver.ts';
 import { verReporte } from './reporte.ts';
 import { verVenta } from './ver-venta.ts';
+import { verVentas } from './ver-ventas.ts';
 
 afterAll(cerrarDb);
 
@@ -222,7 +226,7 @@ describe('el reporte de un periodo', () => {
     const pide = { cuentaId: id, version, todo: false, renglones: [{ renglonId, cantidad: 1, seGuarda: false }] };
     await cajero('Gerente').hace(devolverVenta, { ...pide, propinaCentavos: 0, por: [], cajaId: null, motivo: 'Salió mal' });
     const alMediodia = sql<Date>`(${ayer}::date + time '16:00') at time zone 'America/Mexico_City'`;
-    await obtenerDb().updateTable('devoluciones').set({ created_at: alMediodia }).where('orden_id', '=', id).execute();
+    await comoDueno((tx) => tx.updateTable('devoluciones').set({ created_at: alMediodia }).where('orden_id', '=', id).execute());
     const antes = await reporte(ayer, ayer);
     await cajero('Gerente').hace(cancelarCobro, { cuentaId: id, motivo: 'Ya no quiso' });
     expect((await reporte(ayer, ayer)).platillos).toEqual(antes.platillos);
@@ -244,6 +248,39 @@ describe('el reporte de un periodo', () => {
     const pide = { cuentaId: id, version, todo: false, renglones: [{ renglonId, cantidad: 2, seGuarda: false }] };
     await cajero('Gerente').hace(devolverVenta, { ...pide, propinaCentavos: 0, por: [], cajaId: null, motivo: 'Salió mal' });
     expect((await reporte()).platillos).toMatchObject([{ nombre: 'Tacos', ventaCentavos: TACOS }]);
+  });
+
+  it('Ventas, el corte y el reporte dicen lo mismo, aunque se devuelva otro día', async () => {
+    const elCorte = async (cajaId?: string) => {
+      const { id, corte } = await cajaConCorte(s, cajaId);
+      return { id, dice: [corte.ventaCentavos, corte.propinaCentavos] };
+    };
+    const enVentas = async (dia: string) => {
+      const vistas = await s.como('Gerente').hace(verVentas, { dia });
+      if ('igual' in vistas) throw new Error('Contestó que sigue igual.');
+      const { cobradoCentavos, propinaCentavos, regresadoEseDia } = vistas.suman;
+      if (regresadoEseDia === null) throw new Error('De un día, dice lo que se regresó.');
+      return [cobradoCentavos - regresadoEseDia.consumoCentavos, propinaCentavos - regresadoEseDia.propinaCentavos];
+    };
+    const enElReporte = async (dia: string) => suma(delDia(await reporte(dia, dia)));
+    const ayer = masDias(hoy, -1);
+    const { id } = await atender(s, 1, [['Agua', 2], ['Tacos']]);
+    await cobrarla(id, { metodo: 'efectivo', montoCentavos: TACOS + 2 * AGUA, propinaCentavos: 3_000 });
+    await cerradaEl(id, ayer, '15:00');
+    const { id: laDeAyer } = await elCorte();
+    await s.como('Gerente').hace(cerrarCaja, { cajaId: laDeAyer, contadoCentavos: 500_000, fondoDeMananaCentavos: 0, motivo: 'Es una prueba' });
+    await cajero().hace(abrirCaja, { fondoCentavos: 500_000 });
+    const { version, cuenta } = await s.como('Gerente').hace(verVenta, { cuentaId: id });
+    const renglonId = cuenta.renglones.find(({ nombre }) => nombre === 'Tacos')?.id ?? '';
+    const pide = { cuentaId: id, version, todo: false, renglones: [{ renglonId, cantidad: 1, seGuarda: false }] };
+    await cajero('Gerente').hace(devolverVenta, { ...pide, propinaCentavos: 1_000, por: [], cajaId: null, motivo: 'Salió mal' });
+
+    expect((await elCorte(laDeAyer)).dice).toEqual([TACOS + 2 * AGUA, 3_000]);
+    expect(await enVentas(ayer)).toEqual([TACOS + 2 * AGUA, 3_000]);
+    expect(await enElReporte(ayer)).toBe(TACOS + 2 * AGUA);
+    expect((await elCorte()).dice).toEqual([-TACOS, -1_000]);
+    expect(await enVentas(hoy)).toEqual([-TACOS, -1_000]);
+    expect(await enElReporte(hoy)).toBe(-TACOS);
   });
 
   it('lo que no se cobró va aparte, por motivo', async () => {

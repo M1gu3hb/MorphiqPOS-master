@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { VentaEnLista, VentasEnPantalla } from '@morphiqpos/contracts';
 import { cerrarDb, obtenerDb } from '@morphiqpos/data';
+import { diaAnterior } from '@morphiqpos/domain/tiempo';
 import { sql } from 'kysely';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -204,6 +205,21 @@ describe('lo que se devolvió', () => {
       devueltoCentavos: CONSUMO,
       propinaDevueltaCentavos: 5_000,
     });
+  });
+
+  it('lo que se regresó ese día va aparte, de quien pregunta; buscando o filtrando no se dice', async () => {
+    const { uno } = await unDia();
+    await s.como('Gerente', { aparato: 'caja' }).hace(cancelarCobro, { cuentaId: uno.id, motivo: 'Se cobró mal' });
+    const todo = { consumoCentavos: CONSUMO, propinaCentavos: 5_000 };
+    const nada = { consumoCentavos: 0, propinaCentavos: 0 };
+    const { dia, suman } = await ver();
+    expect(suman.regresadoEseDia).toEqual(todo);
+    expect((await ver({}, 'Mesera')).suman.regresadoEseDia).toEqual(todo);
+    expect((await ver({}, 'Otro mesero')).suman.regresadoEseDia).toEqual(nada);
+    expect((await ver({ dia: diaAnterior(dia ?? '') })).suman.regresadoEseDia).toEqual(nada);
+    for (const pide of [{ busca: 'tacos' }, { busca: 'hoy tacos' }, { estado: 'devuelta' }] as const) {
+      expect((await ver(pide)).suman.regresadoEseDia).toBeNull();
+    }
   });
 
   it('un abono que se quitó y se volvió a cobrar no es una devolución, ni cuenta su forma de pago', async () => {
