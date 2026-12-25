@@ -14,9 +14,11 @@ import {
 } from '@morphiqpos/domain/venta';
 import { z } from 'zod';
 
+import { alRegresar, sinLoQueNoSeAnota } from '../caja/billetes.ts';
 import { corteDe } from '../caja/corte.ts';
 import { exigirQueSeaDeAqui, separarPorCaja, type PagosPorCaja } from '../caja/de-su-caja.ts';
 import { apartarCaja, comoCajaDelTurno, exigirCaja } from '../caja/elegir.ts';
+import { billetesEntrada } from '../caja/entradas.ts';
 import { definirComando } from '../definicion.ts';
 import { aNumero, centavosEntrada, id } from '../entradas.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
@@ -53,6 +55,8 @@ const entrada = z
     /** De cuál sale el efectivo. Nula: la de este aparato. */
     cajaId: id.nullable(),
     motivo: z.string().trim().min(4).max(200),
+    /** Con cuáles se regresó el efectivo, si el negocio los anota. */
+    billetes: billetesEntrada,
   })
   .refine(({ todo, renglones, propinaCentavos }) => !todo || (renglones.length === 0 && propinaCentavos === 0), {
     message: 'Si se devuelve todo, no se dice qué.',
@@ -166,6 +170,7 @@ export const devolverVenta = definirComando({
         (await corteDe(ctx, exigirCaja(caja))).esperadoCentavos,
       );
     }
+    const billetes = alRegresar(ajustes, pedido.billetes, salen);
 
     const queda = suma(vigentes.map((pago) => pago.montoCentavos)) - toca.consumoCentavos;
     const completa = queda === 0n;
@@ -204,6 +209,7 @@ export const devolverVenta = definirComando({
           empleadoId: empleoId,
           autorizaId,
           enParte: !completa || toca.consumoCentavos === 0n,
+          billetes,
           ahora,
         },
         salen.map((sale) => conLoQueTenia(sale, vigentes, entregadas)),
@@ -220,7 +226,13 @@ export const devolverVenta = definirComando({
     await alDiaConSuTarjeta(ctx, cuentaId, { queda, deshace: null }, ajustes.hoy);
     ctx.auditar({
       entidadId: cuentaId,
-      payload: { operacionId: hecha.operacionId, motivo, cajaId: caja?.id ?? null, ...detalle },
+      payload: {
+        operacionId: hecha.operacionId,
+        motivo,
+        cajaId: caja?.id ?? null,
+        ...detalle,
+        ...sinLoQueNoSeAnota(ajustes, pedido),
+      },
     });
     return {
       ...hecha,

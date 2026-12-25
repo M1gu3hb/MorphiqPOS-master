@@ -2,6 +2,36 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Billetes al cobrar
+
+Apagado de fábrica: mientras el negocio no lo encienda, cobrar es igual que siempre, no se pide ni se guarda nada. Migración 556. Aquí van sólo las reglas que quedan.
+
+**Se enciende por negocio**, en «Ventas y cobro»: `anotarBilletes`. Lo cambia la dirección, sin PIN: no mueve dinero.
+
+**Encendido, siempre se puede no decir**
+- Al cobrar en efectivo se puede anotar con qué billetes pagaron y qué se dio de cambio. Sin anotar se cobra igual, y esa venta cuenta como «sin anotar».
+- Si se anota, lo que dieron suma lo recibido y lo que se dio suma el cambio. Si no, no se cobra y se dice cuál de los dos no suma. Los centavos que nadie puede dar no cuentan: de $3.67 se dan $3.50.
+- Lo mismo al abrir la caja con su fondo, al sacar o meter dinero, y al devolver una venta, cancelar un cobro o quitar un pago.
+- Con el ajuste apagado, lo que mande un aparato que no se ha enterado no se revisa, no se guarda y no queda en el registro.
+
+**En el corte**
+- `corte.billetes` dice de cada denominación cuántas debería haber y cuántas se contaron. Sale sólo de lo anotado.
+- **No cambia lo que debe haber.** El efectivo esperado es el de siempre; esto dice en qué piezas. Lo anotado, lo que quedó sin anotar y los centavos sueltos suman justo ese esperado.
+- Dice cuánto quedó sin anotar y de qué: fondo, propina que se guardó en el cajón, cobros, movimientos y devoluciones.
+- Una denominación puede ir en negativo: se dieron de cambio las que ya estaban y nadie anotó.
+- Lo contado sale nulo si no se sabe: se contó de un jalón, o las monedas juntas. No se inventa.
+- Si nadie anotó nada, no hay nada que decir: va nulo.
+- A quien cuenta a ciegas no le llega hasta que dice cuánto contó, igual que lo demás del corte.
+
+**Lo que cambia después**
+- Deshacer un movimiento o una devolución deja los billetes como estaban.
+- Si se corrige un pago (otra forma de pago u otra propina), lo que se anotó ya no vale y cuenta como sin anotar.
+- Si el ajuste se apaga a medio turno, lo ya anotado se queda.
+
+**Se guarda** en una columna nueva, `billetes`, en `pagos`, `movimientos_caja`, `devoluciones` y `sesiones_caja`. El motor anterior no la lee, y el respaldo de dejar en ceros se la lleva.
+
+**De paso:** Cocina ya dice «1 comanda en curso».
+
 ## 25 de diciembre de 2026 · Mesas, Orden y Cocina ya trabajan juntas con el motor
 
 Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.

@@ -8,9 +8,11 @@ import {
 } from '@morphiqpos/domain/caja';
 import { z } from 'zod';
 
+import { alRegresar, sinLoQueNoSeAnota } from '../caja/billetes.ts';
 import { corteDe } from '../caja/corte.ts';
 import { exigirQueSeaDeAqui, separarPorCaja } from '../caja/de-su-caja.ts';
 import { apartarCaja, comoCajaDelTurno, exigirCaja } from '../caja/elegir.ts';
+import { billetesEntrada } from '../caja/entradas.ts';
 import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
@@ -43,6 +45,8 @@ export const devolverPago = definirComando({
     pagoId: id,
     motivo: z.string().trim().min(4).max(200).optional(),
     cajaId: id.optional(),
+    /** Con cuáles se regresó el efectivo, si el negocio los anota. */
+    billetes: billetesEntrada,
   }),
   ejecutar: async (ctx: Contexto, entrada): Promise<CuentaEnPantalla> => {
     const { tx, ambito, ahora } = ctx;
@@ -77,10 +81,11 @@ export const devolverPago = definirComando({
       (await corteDe(ctx, caja)).esperadoCentavos,
     );
 
+    const billetes = alRegresar(ajustes, entrada.billetes, [pago]);
     await ctx.paso('devolver_pago', () =>
       repoCobros.devolverPagos(
         tx,
-        { ...donde, cuentaId, cajaId: caja.id, motivo, empleadoId: empleoId, autorizaId, ahora },
+        { ...donde, cuentaId, cajaId: caja.id, motivo, empleadoId: empleoId, autorizaId, billetes, ahora },
         [{ ...pago, propinaEntregadaCentavos }],
       ),
     );
@@ -95,6 +100,7 @@ export const devolverPago = definirComando({
         montoCentavos: String(pago.montoCentavos),
         propinaCentavos: String(pago.propinaCentavos),
         propinaYaEntregadaCentavos: String(propinaEntregadaCentavos),
+        ...sinLoQueNoSeAnota(ajustes, entrada),
       },
     });
     return cuentaEnPantalla(ctx, cuentaId, ajustes);

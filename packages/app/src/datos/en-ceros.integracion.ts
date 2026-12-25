@@ -20,6 +20,7 @@ import { comoDueno } from '../pruebas/dueno.ts';
 import { encender, ponerTarjeta } from '../pruebas/fidelidad.ts';
 import type { OtrasSenas, Quien } from '../pruebas/servicio.ts';
 import { verSalon } from '../salon/ver-salon.ts';
+import { fijarAjustesDeVenta } from '../venta/ajustes-de-venta.ts';
 import { cobrar } from '../venta/cobrar.ts';
 import { devolverVenta } from '../ventas/devolver.ts';
 import { verVentas } from '../ventas/ver-ventas.ts';
@@ -66,7 +67,11 @@ const folios = async () => {
 async function diaDePruebas() {
   const jitomate = await insumo(s, 'Jitomate', { hay: '5000', costoCentavos: 10_000 });
   const cajaId = await abrir();
-  const vendida = await vender(1, { propinaCentavos: 2_000 });
+  await s.como('Dueña').hace(fijarAjustesDeVenta, { anotarBilletes: true });
+  // Con cuáles pagó también va en el respaldo.
+  const dieron = { 20_000: 1, 2_000: 1, 1_000: 1, 200: 2, 50: 1 };
+  const entran = Object.entries(dieron).map(([una, piezas]) => ({ denominacionCentavos: Number(una), piezas }));
+  const vendida = await vender(1, { propinaCentavos: 2_000, recibidoCentavos: 23_450, billetes: { entran, salen: [] } });
   await s.como('Gerente', { autoriza: 'Gerente', aparato: 'caja' }).hace(moverCaja, { tipo: 'gasto', montoCentavos: 5_000, motivo: 'Hielo' });
   const compra = await s.como('Gerente').hace(registrarCompra, {
     proveedor: { nuevo: 'La Huerta' },

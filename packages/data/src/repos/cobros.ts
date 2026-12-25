@@ -2,6 +2,7 @@ import type { FormaCobrada } from '@morphiqpos/contracts';
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
+import { enSuColumna, type BilletesAnotados } from './billetes.ts';
 import { leQueda, regresadoEnParte } from './propinas.ts';
 
 /** Los pagos de una cuenta y lo que se devolvió de ellos. Se escriben con la cuenta y la caja apartadas. */
@@ -13,6 +14,8 @@ export interface PagoNuevo {
   readonly recibidoCentavos: bigint | null;
   readonly cambioCentavos: bigint;
   readonly referencia: string | null;
+  /** Con cuáles pagó y cuáles se le dieron, si se dijo. */
+  readonly billetes?: BilletesAnotados | null;
 }
 
 export async function guardarPagos(
@@ -49,6 +52,7 @@ export async function guardarPagos(
         recibido_centavos: pago.recibidoCentavos,
         cambio_centavos: pago.cambioCentavos,
         referencia: pago.referencia,
+        billetes: enSuColumna(pago.billetes),
         created_at: donde.ahora,
       })),
     )
@@ -110,11 +114,14 @@ export async function devolverPagos(
     readonly motivo: string;
     readonly empleadoId: string;
     readonly autorizaId: string;
+    /** En cuáles se regresó el efectivo, todo junto. */
+    readonly billetes: BilletesAnotados | null;
     readonly ahora: Date;
   },
   pagos: readonly (PagoCobrado & { readonly propinaEntregadaCentavos: bigint })[],
 ): Promise<void> {
   if (pagos.length === 0) return;
+  const elPrimero = pagos.find((pago) => pago.metodo === 'efectivo');
   await tx
     .insertInto('devoluciones')
     .values(
@@ -134,6 +141,7 @@ export async function devolverPagos(
         autoriza_id: datos.autorizaId,
         // La comida ya se hizo: nada vuelve al almacén.
         regresa_al_inventario: false,
+        billetes: pago === elPrimero ? enSuColumna(datos.billetes) : null,
         created_at: datos.ahora,
       })),
     )

@@ -52,6 +52,7 @@ const DE_FABRICA = {
   cobran: 'piso',
   dividir: true,
   alDividir: 'iguales',
+  anotarBilletes: false,
   propina: { activa: true, sugeridas: [10, 15, 20], puesta: 10, elige: 'cliente' },
   cuentasAbiertas: 0,
   descuentos: {

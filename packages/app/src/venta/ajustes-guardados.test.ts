@@ -10,6 +10,7 @@ describe('los ajustes de venta en el documento del negocio', () => {
       cobran: 'piso',
       dividir: true,
       alDividir: 'iguales',
+      anotarBilletes: false,
       propina: { activa: true, sugeridas: [10, 15, 20], puesta: 10, elige: 'cliente' },
       descuentosActivos: true,
       siemprePin: false,
@@ -27,6 +28,8 @@ describe('los ajustes de venta en el documento del negocio', () => {
       { propina: { sugeridas: [5, 12, 18] } },
       { propina: { activa: true, sugeridas: [100] } },
       { alDividir: 'platillos' },
+      { anotarBilletes: true },
+      { anotarBilletes: false },
       { alDividir: 'iguales' },
       { propina: { puesta: 15 } },
       { propina: { puesta: null } },
@@ -113,6 +116,7 @@ describe('los ajustes de venta en el documento del negocio', () => {
       propinas_activas: 'sí',
       propina_porcentajes_sugeridos: 15,
       dividir_empieza_con: 'mitades',
+      anotar_billetes_al_cobrar: 'sí',
       descuentos_permitidos: false,
     });
     expect(leidos).toEqual({

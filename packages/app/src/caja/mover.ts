@@ -1,6 +1,7 @@
 import { CODIGOS_ERROR, ErrorDominio, type CajaEnPantalla } from '@morphiqpos/contracts';
 import { repoCajas, repoPropinas } from '@morphiqpos/data';
 import {
+  billetesDe,
   deshacerMovimiento as contrario,
   exigirCajaAbierta,
   permisoParaDeshacer,
@@ -8,6 +9,7 @@ import {
   prepararEntregaDePropina,
   prepararMovimiento,
   sacadoSinPin,
+  type Billetes,
   type MovimientoDeCaja,
   type ReglasDeSalida,
 } from '@morphiqpos/domain/caja';
@@ -20,8 +22,10 @@ import { exigirPermiso } from '../identidad/gerencia.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
 import { DE_LA_CAJA } from '../mesas/roles.ts';
+import { siSeAnota, sinLoQueNoSeAnota } from './billetes.ts';
 import { cajaEnPantalla, comoMovimiento, corteDe } from './corte.ts';
 import { apartarCaja, comoCajaDelTurno, exigirCaja } from './elegir.ts';
+import { billetesEntrada } from './entradas.ts';
 
 /** La caja abierta donde se va a mover dinero, de uno en uno: nadie más saca mientras se hace la cuenta. */
 export async function cajaPorMover(ctx: Contexto, ajustes: Ajustes, cajaId: string | undefined) {
@@ -35,7 +39,11 @@ async function anotar(
   caja: repoCajas.CajaGuardada,
   ajustes: Ajustes,
   movimiento: MovimientoDeCaja,
-  deshaceId: string | null,
+  { deshaceId = null, billetes = null, ...rastro }: {
+    readonly deshaceId?: string | null;
+    readonly billetes?: Billetes | null;
+    readonly entrada?: unknown;
+  },
 ): Promise<CajaEnPantalla> {
   const { tx, ambito, autoriza, ahora } = ctx;
   const movimientoId = await repoCajas.anotarMovimiento(tx, {
@@ -45,6 +53,7 @@ async function anotar(
     empleadoId: ambito.empleoId,
     autorizaId: autoriza?.empleoId ?? null,
     deshaceId,
+    billetes,
     ahora,
   });
   if (deshaceId !== null) {
@@ -64,6 +73,7 @@ async function anotar(
       montoCentavos: String(movimiento.montoCentavos),
       motivo: movimiento.motivo,
       deshaceId,
+      ...rastro,
     },
   });
   return cajaEnPantalla(ctx, caja, ajustes);
@@ -94,8 +104,11 @@ export const moverCaja = definirComando({
     montoCentavos: z.number().int().min(-TOPE_CENTAVOS).max(TOPE_CENTAVOS),
     /** La entrega de propina lleva el suyo. */
     motivo: z.string().trim().max(200).default(''),
+    /** Con cuáles, si el negocio los anota: lo que entra menos lo que sale es ese dinero. */
+    billetes: billetesEntrada,
   }),
-  ejecutar: async (ctx: Contexto, { cajaId, tipo, montoCentavos, motivo }) => {
+  ejecutar: async (ctx: Contexto, entrada) => {
+    const { cajaId, tipo, montoCentavos, motivo } = entrada;
     const { tx, ambito, ahora } = ctx;
     const { organizacionId, rol } = ambito;
     const ajustes = await leerAjustes(tx, organizacionId, ahora);
@@ -116,7 +129,10 @@ export const moverCaja = definirComando({
             esperadoCentavos,
           )
         : prepararMovimiento({ tipo, montoCentavos, motivo }, esperadoCentavos);
-    return anotar(ctx, caja, ajustes, movimiento, null);
+    return anotar(ctx, caja, ajustes, movimiento, {
+      billetes: billetesDe(siSeAnota(ajustes, entrada.billetes), movimiento.montoCentavos),
+      ...sinLoQueNoSeAnota(ajustes, entrada),
+    });
   },
 });
 
@@ -160,6 +176,6 @@ export const deshacerMovimiento = definirComando({
     // Primero si se puede: nadie va por un PIN para enterarse de que ya se había deshecho.
     const movimiento = contrario(comoMovimiento(suyo), suyo.deshecho, esperadoCentavos);
     exigirPermiso(ctx, permisoParaDeshacer(rol, suyo.tipo));
-    return anotar(ctx, caja, ajustes, movimiento, suyo.id);
+    return anotar(ctx, caja, ajustes, movimiento, { deshaceId: suyo.id });
   },
 });

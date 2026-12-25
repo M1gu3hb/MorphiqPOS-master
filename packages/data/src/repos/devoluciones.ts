@@ -2,6 +2,7 @@ import type { FormaCobrada } from '@morphiqpos/contracts';
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
+import { enSuColumna, type BilletesAnotados } from './billetes.ts';
 import { saleEn } from './cajas.ts';
 import { apuntado, yaEntregadaEnLaDevolucion } from './propinas.ts';
 
@@ -95,6 +96,8 @@ export async function anotarDevolucion(
     readonly autorizaId: string;
     /** La cuenta sigue cobrada: no se canceló. */
     readonly enParte: boolean;
+    /** En cuáles se regresó el efectivo, todo junto. */
+    readonly billetes: BilletesAnotados | null;
     readonly ahora: Date;
   },
   pagos: readonly PagoRegresado[],
@@ -104,6 +107,7 @@ export async function anotarDevolucion(
     readonly importeCentavos: bigint;
   }[],
 ): Promise<void> {
+  const elPrimero = pagos.find((pago) => pago.metodo === 'efectivo');
   const hechas = await tx
     .insertInto('devoluciones')
     .values(
@@ -125,6 +129,7 @@ export async function anotarDevolucion(
         autoriza_id: datos.autorizaId,
         // Qué se guarda queda en la operación: vender todavía no descuenta existencia, así que nada vuelve.
         regresa_al_inventario: false,
+        billetes: pago === elPrimero ? enSuColumna(datos.billetes) : null,
         created_at: datos.ahora,
       })),
     )

@@ -3,6 +3,7 @@ import { sql, type RawBuilder } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
 import { lugarDelAparato } from './aparatos.ts';
+import { enSuColumna, type BilletesAnotados } from './billetes.ts';
 import { deCocina, deCocinaEnLaDevolucion } from './propinas.ts';
 import {
   apartarCajasDelNegocio,
@@ -315,6 +316,8 @@ export async function abrir(
     readonly delEquipoCentavos: bigint;
     /** El día de trabajo: sólo cabe una por aparato en cada uno. */
     readonly dia: string;
+    /** En qué piezas se contó el fondo. */
+    readonly billetes: BilletesAnotados | null;
     readonly ahora: Date;
   },
 ): Promise<string> {
@@ -332,6 +335,7 @@ export async function abrir(
       fondo_del_equipo_centavos: datos.delEquipoCentavos,
       abierta_en: datos.ahora,
       dia_de_trabajo: datos.dia,
+      billetes: enSuColumna(datos.billetes),
     })
     .returning('id')
     .executeTakeFirstOrThrow();
@@ -589,7 +593,7 @@ export interface MovimientoGuardado {
  * El motor viejo anotaba cada cobro también como movimiento (`venta`, `propina`, `devolucion`). Esos
  * gemelos no se leen: lo cobrado sale de los pagos.
  */
-const DEL_CAJON: readonly TipoDeMovimientoDeCaja[] = [
+export const DEL_CAJON: readonly TipoDeMovimientoDeCaja[] = [
   'retiro',
   'gasto',
   'propina_entregada',
@@ -640,6 +644,8 @@ export async function anotarMovimiento(
     readonly ahora: Date;
     /** De qué es. Sin decirlo, se anotó a mano. */
     readonly referencia?: { readonly tipo: 'gasto' | 'pago_proveedor'; readonly id: string };
+    /** En qué piezas, si se dijo. */
+    readonly billetes?: BilletesAnotados | null;
   },
 ): Promise<string> {
   const { id } = await tx
@@ -655,6 +661,7 @@ export async function anotarMovimiento(
       empleado_id: datos.empleadoId,
       autoriza_id: datos.autorizaId,
       deshace_id: datos.deshaceId,
+      billetes: enSuColumna(datos.billetes),
       created_at: datos.ahora,
     })
     .returning('id')

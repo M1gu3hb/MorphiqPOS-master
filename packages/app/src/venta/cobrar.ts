@@ -1,6 +1,6 @@
 import { CODIGOS_ERROR, ErrorDominio, type CobroHecho, type FormaDePago } from '@morphiqpos/contracts';
 import { repoCobros, repoCocina, repoCuentas, repoRenglones } from '@morphiqpos/data';
-import { exigirCajaDeHoy } from '@morphiqpos/domain/caja';
+import { billetesDelPago, exigirCajaDeHoy } from '@morphiqpos/domain/caja';
 import { cuentaPorCobrar, estadoAlCobrar } from '@morphiqpos/domain/cocina';
 import {
   exigirCuentaCubierta,
@@ -11,7 +11,9 @@ import {
 import { z } from 'zod';
 
 import type { Ajustes } from '../ajustes.ts';
+import { siSeAnota, sinLoQueNoSeAnota } from '../caja/billetes.ts';
 import { apartarCaja, comoCajaDelTurno, exigirCaja } from '../caja/elegir.ts';
+import { billetesEntrada } from '../caja/entradas.ts';
 import { ponerAlDia } from '../cocina/al-dia.ts';
 import { definirComando } from '../definicion.ts';
 import { aNumero, centavosEntrada, id } from '../entradas.ts';
@@ -66,6 +68,8 @@ const pago = z.strictObject({
   propinaCentavos: centavosEntrada.optional(),
   /** El billete que dieron, en efectivo. */
   recibidoCentavos: centavosEntrada.optional(),
+  /** Cuáles dieron (`entran`) y cuáles se dieron de cambio (`salen`), si el negocio los anota. */
+  billetes: billetesEntrada,
   referencia: z.string().trim().min(1).max(80).optional(),
 });
 
@@ -94,7 +98,7 @@ export const cobrar = definirComando({
   yaPaso: ({ cuentaId, pagos }) => {
     const porFuera = pagos.filter((uno) => uno.metodo !== 'efectivo');
     if (porFuera.length === 0) return null;
-    const cobradoSinAplicar = porFuera.map(({ recibidoCentavos: _billete, ...uno }) => uno);
+    const cobradoSinAplicar = porFuera.map(({ recibidoCentavos: _billete, billetes: _cuales, ...uno }) => uno);
     return {
       entidadId: cuentaId,
       payload: { cobradoSinAplicar },
@@ -135,7 +139,10 @@ export const cobrar = definirComando({
         ? cuenta.totalCentavos - sumaDe(vigentes) - anticipo.usadoCentavos
         : parte.totalCentavos - sumaDe(vigentes.filter((uno) => uno.parte === parte.indice));
     exigirTotalVigente(falta, entrada.totalCentavos);
-    const pagos = (abono ? repartirAbono : repartirPagos)(entrada.pagos, falta);
+    const pagos = (abono ? repartirAbono : repartirPagos)(entrada.pagos, falta).map((uno, i) => ({
+      ...uno,
+      billetes: billetesDelPago(siSeAnota(ajustes, entrada.pagos[i]?.billetes), uno),
+    }));
     const terminada = !abono && partes.every((una) => una === parte || una.pagadaEn !== null);
     if (terminada) {
       const deAhora = pagos.reduce((suma, uno) => suma + uno.montoCentavos, 0n);
@@ -209,6 +216,7 @@ export const cobrar = definirComando({
           propinaCentavos: String(propinaCentavos),
         })),
         terminada,
+        ...sinLoQueNoSeAnota(ajustes, entrada),
       },
     });
     return {

@@ -22,6 +22,7 @@ async function enPantalla({ tx, ambito, ahora }: Contexto): Promise<AjustesDeVen
     cobran: venta.cobran,
     dividir: venta.dividir,
     alDividir: venta.alDividir,
+    anotarBilletes: venta.anotarBilletes,
     propina: venta.propina,
     cuentasAbiertas: await repoCajas.contarSinCobrar(tx, organizacionId),
     descuentos: {
@@ -79,6 +80,7 @@ export const fijarAjustesDeVenta = definirComando({
       cobran: z.enum(['piso', 'caja']),
       dividir: z.boolean(),
       alDividir: z.enum(['iguales', 'platillos']),
+      anotarBilletes: z.boolean(),
       propina: z
         .strictObject({
           activa: z.boolean(),

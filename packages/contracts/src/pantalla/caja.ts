@@ -84,6 +84,37 @@ export interface CuentaCobrada {
   }[];
 }
 
+/** De mayor a menor: lo que se puede anotar con `AjustesDeVenta.anotarBilletes`. */
+export const DENOMINACIONES_CENTAVOS: readonly number[] = [
+  100_000, 50_000, 20_000, 10_000, 5_000, 2_000, 1_000, 500, 200, 100, 50,
+];
+
+/**
+ * Cuántos billetes y monedas debería haber de cada uno, de lo que se anotó. Es sólo para comparar: lo que debe haber
+ * en dinero es `CorteEnPantalla.esperadoCentavos`, y ésta es su suma: `anotadoCentavos`, cada `sinAnotar` y
+ * `sueltosCentavos`.
+ */
+export interface BilletesDelCorte {
+  /** De mayor a menor. Sólo las que se anotaron o se contaron. */
+  readonly piezas: readonly {
+    readonly denominacionCentavos: number;
+    /** Va en negativo si se dieron de cambio las que ya estaban y nadie anotó. */
+    readonly deberiaHaber: number;
+    /** Nulo mientras no se cierra, o si no se sabe: se contó de un jalón, o las monedas juntas. */
+    readonly contadas: number | null;
+  }[];
+  readonly cobrosAnotados: number;
+  readonly anotadoCentavos: number;
+  /** Lo que entró o salió sin decir en qué piezas. En negativo, salió más de lo que entró. */
+  readonly sinAnotar: readonly {
+    readonly concepto: 'fondo' | 'propina_guardada' | 'cobros' | 'movimientos' | 'devoluciones';
+    readonly cuantos: number;
+    readonly centavos: number;
+  }[];
+  /** De lo anotado, los centavos que no se pueden dar: de $3.67 se dan $3.50. */
+  readonly sueltosCentavos: number;
+}
+
 export interface CorteEnPantalla {
   /** El `anticipo` sólo sale si hubo: cuenta como venta y no suma en lo que debe haber. */
   readonly formasDePago: readonly {
@@ -132,6 +163,8 @@ export interface CorteEnPantalla {
   /** De dónde sale lo que debería haber: `fondo`, `propina_guardada`, `ventas`, `propinas`, `devoluciones` y cada movimiento. */
   readonly cajon: readonly { readonly concepto: string; readonly montoCentavos: number }[];
   readonly esperadoCentavos: number;
+  /** Nulo si nadie anotó nada, que es siempre con el ajuste apagado. */
+  readonly billetes: BilletesDelCorte | null;
 }
 
 export interface CierreEnPantalla {

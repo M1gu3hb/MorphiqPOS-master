@@ -95,8 +95,21 @@ function revisarConteo({ contadoCentavos, piezas, sueltoCentavos }: ConteoDelCaj
   if (contado < 0n) throw importeInvalido('Lo contado no puede ser negativo.');
   if (piezas === undefined) return contado;
 
-  let suma: bigint = centavos(sueltoCentavos ?? 0n);
-  if (suma < 0n) throw importeInvalido('Lo contado no puede ser negativo.');
+  const suelto = centavos(sueltoCentavos ?? 0n);
+  if (suelto < 0n) throw importeInvalido('Lo contado no puede ser negativo.');
+  const suma = suelto + loQueValen(piezas);
+  if (suma !== contado) {
+    throw importeInvalido('Los billetes y las monedas no suman lo contado.', {
+      contadoCentavos: String(contado),
+      sumaCentavos: String(suma),
+    });
+  }
+  return contado;
+}
+
+/** Lo que valen juntas: enteras y cada denominación una sola vez. */
+export function loQueValen(piezas: readonly PiezasContadas[]): bigint {
+  let suma = 0n;
   const vistas = new Set<bigint>();
   for (const { denominacionCentavos, piezas: cuantas } of piezas) {
     const denominacion = centavos(denominacionCentavos);
@@ -107,13 +120,7 @@ function revisarConteo({ contadoCentavos, piezas, sueltoCentavos }: ConteoDelCaj
     vistas.add(denominacion);
     suma += denominacion * BigInt(cuantas);
   }
-  if (suma !== contado) {
-    throw importeInvalido('Los billetes y las monedas no suman lo contado.', {
-      contadoCentavos: String(contado),
-      sumaCentavos: String(suma),
-    });
-  }
-  return contado;
+  return suma;
 }
 
 function importeInvalido(mensaje: string, detalles: Readonly<Record<string, string>> = {}): ErrorDominio {

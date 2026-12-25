@@ -59,6 +59,7 @@ const BOTONES = 4
 const TEXTO: Record<Urgencia, string> = { bien: 'En tiempo', alerta: 'Apurar', mal: 'Atrasada' }
 const COLOR: Record<Urgencia, string> = { bien: 'text-bien', alerta: 'text-alerta', mal: 'text-mal' }
 const piezasDe = (n: number) => (n === 1 ? '1 pieza' : `${n} piezas`)
+const comandasDe = (n: number) => (n === 1 ? 'comanda' : 'comandas')
 
 const deQuien = (c: Comanda) => {
   const nombre = (c.bolsa ?? pedidoDe(c.mesa))?.nombre
@@ -309,9 +310,9 @@ export default function Cocina() {
           <p className="a-etiqueta">Cocina</p>
           <h1 className="sr-only">Comandas en curso</h1>
           <div className="mt-1 flex items-end gap-3 sm:gap-4">
-            <Cifra valor={enCurso.length} lectura={`${enCurso.length} comandas en curso`} ya className="-my-[0.07em] text-[3rem] sm:text-[clamp(4rem,8vw,6.5rem)]" />
+            <Cifra valor={enCurso.length} lectura={`${enCurso.length} ${comandasDe(enCurso.length)} en curso`} ya className="-my-[0.07em] text-[3rem] sm:text-[clamp(4rem,8vw,6.5rem)]" />
             <p className="pb-[0.5em] text-[0.9375rem] leading-tight text-suave sm:pb-[0.7em] sm:text-[1.0625rem]">
-              comandas
+              {comandasDe(enCurso.length)}
               <br className="max-sm:hidden" /> en curso
             </p>
           </div>

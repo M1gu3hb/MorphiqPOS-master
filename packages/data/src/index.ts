@@ -30,6 +30,7 @@ export * as repoDatos from './repos/datos.ts';
 export * as repoDescuentoQuitado from './repos/descuento-quitado.ts';
 export * as repoEstaciones from './repos/estaciones.ts';
 export * as repoDevoluciones from './repos/devoluciones.ts';
+export * as repoEfectivo from './repos/efectivo.ts';
 export * as repoExistencias from './repos/existencias.ts';
 export * as repoGastoVendido from './repos/gasto-vendido.ts';
 export * as repoFidelidad from './repos/fidelidad.ts';

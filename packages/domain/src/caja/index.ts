@@ -7,6 +7,13 @@ export {
   type PlatilloCancelado,
   type ResumenDeCancelaciones,
 } from './cancelaciones.ts';
+export {
+  billetesDe,
+  billetesDelCorte,
+  billetesDelPago,
+  type Billetes,
+  type LoQueSeMovio,
+} from './billetes.ts';
 export { cancelarCobro, type CobroPorCancelar } from './cancelar-cobro.ts';
 export {
   cerrarCaja,

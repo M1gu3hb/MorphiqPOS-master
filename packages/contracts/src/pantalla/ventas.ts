@@ -34,6 +34,11 @@ export interface AjustesDeVenta {
   /** Si una cuenta se puede dividir entre personas. */
   readonly dividir: boolean;
   readonly alDividir: AlDividir;
+  /**
+   * Si al cobrar en efectivo se puede decir con qué billetes pagaron y qué se dio de cambio. Apagado de fábrica. Lo
+   * mismo al abrir la caja, al sacar o meter dinero y al devolver. Nunca hace falta para cobrar.
+   */
+  readonly anotarBilletes: boolean;
   readonly propina: {
     readonly activa: boolean;
     /** Los porcentajes que se ofrecen, de menor a mayor: `[10, 15, 20]`. */

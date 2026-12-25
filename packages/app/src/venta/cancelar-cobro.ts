@@ -3,9 +3,11 @@ import { repoAnticipos, repoCajas, repoCobros, repoCuentas, repoPropinas } from 
 import { cancelarCobro as loQueSeDevuelve, exigirCajaDeHoy, permisoEnLaCaja } from '@morphiqpos/domain/caja';
 import { z } from 'zod';
 
+import { alRegresar, sinLoQueNoSeAnota } from '../caja/billetes.ts';
 import { corteDe } from '../caja/corte.ts';
 import { exigirQueSeaDeAqui, separarPorCaja } from '../caja/de-su-caja.ts';
 import { apartarCaja, comoCajaDelTurno, exigirCaja } from '../caja/elegir.ts';
+import { billetesEntrada } from '../caja/entradas.ts';
 import { definirComando } from '../definicion.ts';
 import { aNumero, id } from '../entradas.ts';
 import { regresarLoDeLaCuenta } from '../fidelidad/deshacer.ts';
@@ -40,8 +42,11 @@ export const cancelarCobro = definirComando({
     cuentaId: id,
     motivo: z.string().trim().min(4).max(200),
     cajaId: id.optional(),
+    /** Con cuáles se regresó el efectivo, si el negocio los anota. */
+    billetes: billetesEntrada,
   }),
-  ejecutar: async (ctx: Contexto, { cuentaId, motivo, cajaId }): Promise<CobroCancelado> => {
+  ejecutar: async (ctx: Contexto, entrada): Promise<CobroCancelado> => {
+    const { cuentaId, motivo, cajaId } = entrada;
     const { tx, ambito, ahora } = ctx;
     const { organizacionId, empleoId, rol } = ambito;
     const autorizaId = exigirPermiso(ctx, permisoEnLaCaja(rol, 'cancelar_un_cobro'));
@@ -92,6 +97,7 @@ export const cancelarCobro = definirComando({
     );
     if (estado !== undefined) {
       const caja = exigirCaja(apartada);
+      const billetes = alRegresar(ajustes, entrada.billetes, pagos);
       await ctx.paso('devolver_pagos', () =>
         repoCobros.devolverPagos(
           tx,
@@ -103,6 +109,7 @@ export const cancelarCobro = definirComando({
             motivo,
             empleadoId: empleoId,
             autorizaId,
+            billetes,
             ahora,
           },
           pagos,
@@ -141,6 +148,7 @@ export const cancelarCobro = definirComando({
           montoCentavos: una.montoCentavos,
           propinaCentavos: una.propinaCentavos,
         })),
+        ...sinLoQueNoSeAnota(ajustes, entrada),
       },
     });
     return {

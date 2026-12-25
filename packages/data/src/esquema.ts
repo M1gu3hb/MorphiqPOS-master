@@ -682,6 +682,7 @@ export interface Devoluciones {
   terminal_en: Date | null;
   terminal_por: string | null;
   corte_id: string | null;
+  billetes: unknown;
 }
 
 export interface DevolucionesLineas {
@@ -1380,6 +1381,7 @@ export interface MovimientosCaja {
   categoria: string | null;
   deshace_id: string | null;
   autoriza_id: string | null;
+  billetes: unknown;
 }
 
 export interface MovimientosCuenta {
@@ -1727,6 +1729,7 @@ export interface Pagos {
   empleado_cobra_id: string | null;
   empleado_atiende_id: string | null;
   propina_cocina_pct: number | null;
+  billetes: unknown;
 }
 
 export interface PagosAProveedor {
@@ -2580,6 +2583,7 @@ export interface SesionesCaja {
   fondo_del_equipo_centavos: bigint | null;
   del_equipo_centavos: bigint | null;
   falta_para_el_fondo_centavos: bigint | null;
+  billetes: unknown;
 }
 
 export interface SesionesPaquete {

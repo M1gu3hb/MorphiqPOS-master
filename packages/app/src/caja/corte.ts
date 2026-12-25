@@ -16,6 +16,7 @@ import type { Ajustes } from '../ajustes.ts';
 import { aNumero } from '../entradas.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { ivaDeLaVenta } from '../venta/iva.ts';
+import { billetesEnPantalla } from './billetes.ts';
 import { leerDevueltos } from './devueltos.ts';
 import { esperaSuCorte } from './elegir.ts';
 import { cobradoPorPersona, propinaDeCadaQuien } from './por-persona.ts';
@@ -101,6 +102,7 @@ export async function cajaEnPantalla(
           iva: ivaDeLaVenta(datos.cobros, datos.devoluciones),
           personas: cobradoPorPersona(datos.cobros, datos.devoluciones),
           propinas: propinaDeCadaQuien(datos.cobros, datos.devoluciones),
+          billetes: await billetesEnPantalla(ctx, caja),
         },
     conteo:
       caja.conteo === null
@@ -142,7 +144,7 @@ export async function cajaEnPantalla(
   };
 }
 
-export function comoSeVe(corte: Corte): Omit<CorteEnPantalla, 'iva' | 'personas' | 'propinas'> {
+export function comoSeVe(corte: Corte): Omit<CorteEnPantalla, 'iva' | 'personas' | 'propinas' | 'billetes'> {
   return {
     formasDePago: corte.formasDePago.map((forma) => ({
       metodo: forma.metodo,

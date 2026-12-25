@@ -1,6 +1,6 @@
 import { CODIGOS_ERROR, ErrorDominio, type CajaAbierta } from '@morphiqpos/contracts';
 import { repoCajas } from '@morphiqpos/data';
-import { abrirCaja as conFondo, permisoEnLaCaja } from '@morphiqpos/domain/caja';
+import { abrirCaja as conFondo, billetesDe, permisoEnLaCaja } from '@morphiqpos/domain/caja';
 import { SERIE_DE_CORTES } from '@morphiqpos/domain/venta';
 import { z } from 'zod';
 
@@ -11,7 +11,9 @@ import { exigirPermiso } from '../identidad/gerencia.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
+import { siSeAnota, sinLoQueNoSeAnota } from './billetes.ts';
 import { esperaSuCorte } from './elegir.ts';
+import { fondoEnPiezasEntrada } from './entradas.ts';
 
 const YA_NO_CABE =
   'La sucursal ya tiene abiertas todas las cajas que puede tener. Cierra una primero.';
@@ -56,10 +58,13 @@ export const abrirCaja = definirComando({
   entrada: z.object({
     /** Lo que se contó en el cajón. Sin decirlo, abre con lo fijo. */
     fondoCentavos: centavosEntrada.optional(),
+    /** Billete por billete, si así se contó y el negocio los anota. */
+    piezas: fondoEnPiezasEntrada,
     /** Cuál, de las que están libres. Sin decirlo, la que le toca a este aparato o, si no tiene, la primera. */
     lugar: z.number().int().min(1).optional(),
   }),
-  ejecutar: async (ctx: Contexto, { fondoCentavos, lugar }): Promise<CajaAbierta> => {
+  ejecutar: async (ctx: Contexto, entrada): Promise<CajaAbierta> => {
+    const { fondoCentavos, lugar } = entrada;
     const { tx, ambito, ahora } = ctx;
     const { organizacionId, terminalId, empleoId } = ambito;
     exigirPermiso(ctx, permisoEnLaCaja(ambito.rol, 'abrir'));
@@ -94,6 +99,8 @@ export const abrirCaja = definirComando({
         libres.length === 0 ? YA_NO_CABE : 'Esa caja no está libre: elige otra.',
       );
     }
+    const piezas = siSeAnota(ajustes, entrada.piezas);
+    const billetes = billetesDe(piezas && { entran: piezas, salen: [] }, apertura.fondoCentavos);
     const cajaId = await siCabeOtraCaja(ctx, terminalId, () =>
       repoCajas.abrir(tx, {
         organizacionId,
@@ -107,6 +114,7 @@ export const abrirCaja = definirComando({
           (apertura.esperadoCentavos ?? apertura.fondoCentavos) + apertura.delEquipoCentavos,
         delEquipoCentavos: apertura.delEquipoCentavos,
         dia: ajustes.hoy,
+        billetes,
         ahora,
       }),
     );
@@ -119,7 +127,7 @@ export const abrirCaja = definirComando({
       diferenciaCentavos: aNumero(apertura.diferenciaCentavos),
       fondoFijoCentavos: fijo === null ? null : aNumero(fijo),
     };
-    ctx.auditar({ entidadId: cajaId, payload: { ...abierta, lugar: suya.lugar } });
+    ctx.auditar({ entidadId: cajaId, payload: { ...abierta, lugar: suya.lugar, ...sinLoQueNoSeAnota(ajustes, entrada) } });
     return abierta;
   },
 });
