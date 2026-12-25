@@ -42,6 +42,21 @@ export function permisoParaDevolverPago(rol: string, pago: PagoPorDevolver): Per
   return seDevuelveDeUnToque(pago) ? 'libre' : permisoEnLaCaja(rol, 'cancelar_un_cobro');
 }
 
+/** Quien cobró se da cuenta en seguida de que se equivocó de botón. */
+const MINUTOS_PARA_CORREGIR = 10;
+
+/**
+ * Corregir cómo se anotó un pago ya cobrado. Cambia lo que el corte espera: quien lo cobró lo arregla solo un rato;
+ * después, o si fue otro, con gerencia.
+ */
+export function permisoParaCorregirPago(
+  rol: string,
+  { esSuyo, hace }: { readonly esSuyo: boolean; readonly hace: number },
+): Permiso {
+  const permiso = conPinDeGerencia(rol);
+  return permiso === 'con_pin' && esSuyo && hace <= MINUTOS_PARA_CORREGIR * 60_000 ? 'libre' : permiso;
+}
+
 /** Quién le paga a proveedores con dinero de la caja. `ambos`: la caja y el almacén. */
 export const QUIENES_PAGAN = ['ambos', 'caja', 'almacen', 'gerencia'] as const;
 export type QuienPaga = (typeof QUIENES_PAGAN)[number];

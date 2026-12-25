@@ -5,6 +5,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { guardarMapa } from '../mapa/guardar.ts';
 import { verMapa } from '../mapa/ver.ts';
 import { abrirMesa } from '../mesas/abrir.ts';
+import { anotarEnEspera, sentarDeEspera } from '../mesas/espera.ts';
 import { cambiarDeMesa } from '../mesas/mover.ts';
 import { moverReserva, reservarMesa, sacarDeServicio } from '../mesas/reservas.ts';
 import { unirMesas } from '../mesas/unir.ts';
@@ -62,6 +63,14 @@ describe('la reserva en línea estorba', () => {
     // Llegan los que reservaron: su mesa tiene gente, y se les pone otra.
     r.pasan(60);
     expect(await mesera().intenta(sentar, { id: ana.id })).toMatchObject({ ok: false, error: { datos: { regla: 'MESA_YA_ABIERTA' } } });
+  });
+
+  it('a quien esperaba en la puerta: no se les da, y si se decide sí', async () => {
+    r.pasan(7 * 60);
+    const { id } = await mesera().hace(anotarEnEspera, { nombre: 'Familia de prueba', personas: 2 });
+    const sentarlos = (mas: object = {}) => mesera().intenta(sentarDeEspera, { id, mesaId: s.mesa(1), ...mas });
+    expect(await sentarlos()).toMatchObject(enLinea());
+    expect(await sentarlos({ aunqueReservada: true })).toMatchObject({ ok: true });
   });
 
   it('a mediodía la mesa se usa como siempre', async () => {

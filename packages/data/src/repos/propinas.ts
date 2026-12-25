@@ -40,8 +40,31 @@ export async function apartarPropinas(
   `.execute(tx);
 }
 
-/** Lo que de un pago `p` es de cocina: hacia abajo. Lo demás es de quien atendía, y siempre suman la propina. */
-export const deCocina = sql<bigint>`(p.propina_centavos * coalesce(p.propina_cocina_pct, 0) / 100)`;
+/** Lo que de una propina del pago `p` es de cocina: hacia abajo. Lo demás es de quien atendía, y siempre suman. */
+const parteDeCocina = (propina: RawBuilder<unknown>) => sql<bigint>`(${propina} * coalesce(p.propina_cocina_pct, 0) / 100)`;
+export const deCocina = parteDeCocina(sql`p.propina_centavos`);
+
+/** La propina que le quedaba al pago `p` antes de la devolución `d`. */
+const quedabaAntes = sql`(p.propina_centavos - coalesce((
+  select sum(r.propina_centavos) from devoluciones r
+   where r.de_pago_id = p.id and (r.created_at, r.id) < (d.created_at, d.id)), 0)::bigint)`;
+/** De la propina que se regresó en `d`, lo que era de cocina: lo que le tocaba antes menos lo que le toca después. */
+export const deCocinaEnLaDevolucion = sql<bigint>`(${parteDeCocina(quedabaAntes)}
+  - ${parteDeCocina(sql`(${quedabaAntes} - d.propina_centavos)`)})`;
+/** De la propina que se regresó en `d`, la que el equipo ya tenía: primero salió la que no. `a` es lo apuntado de `p`. */
+export const yaEntregadaEnLaDevolucion = sql<bigint>`(greatest(0, coalesce(a.monto, 0) - ${quedabaAntes} + d.propina_centavos)
+  - greatest(0, coalesce(a.monto, 0) - ${quedabaAntes}))`;
+
+/** Lo que se regresó de cada pago sin acabárselo. `cuales` los escoge, como `q`. */
+export const regresadoEnParte = (cuales: RawBuilder<unknown>) => sql`(
+  select d.de_pago_id as pago_id, sum(d.monto_centavos - d.propina_centavos)::bigint as monto,
+         sum(d.propina_centavos)::bigint as propina
+    from devoluciones d join pagos q on q.id = d.de_pago_id
+   where ${cuales} group by d.de_pago_id)`;
+/** La propina que le queda al pago `p`, con lo regresado como `r`. */
+export const leQueda = sql`(p.propina_centavos - coalesce(r.propina, 0))`;
+/** De ésa, la de cocina: su parte, o lo que ya se le dio si es más. Con lo apuntado como `a`. */
+export const deCocinaDeLoQueQueda = sql`least(${leQueda}, greatest(${parteDeCocina(leQueda)}, coalesce(a.a_cocina, 0)))`;
 
 /**
  * Lo que ya se entregó de cada pago, y cuánto de eso se le dio a cocina. `cuales` los escoge, como `q`. Lo que se
@@ -58,15 +81,16 @@ export const apuntado = (cuales: RawBuilder<unknown>) => sql`(
 /** Las propinas que se le deben al equipo, enteras o en parte: cobradas, sin liquidar y sin devolver. */
 export const pendientes = ({ organizacionId, sucursalId }: Donde) => sql`
   select p.id, p.created_at, p.orden_id, p.metodo, p.empleado_atiende_id as atiende,
-         p.propina_centavos as propina, ${deCocina} as de_cocina,
-         p.propina_centavos - coalesce(a.monto, 0) as falta, coalesce(a.a_cocina, 0) as a_cocina
+         ${leQueda} as propina, ${deCocinaDeLoQueQueda} as de_cocina,
+         greatest(0, ${leQueda} - coalesce(a.monto, 0)) as falta, coalesce(a.a_cocina, 0) as a_cocina
     from pagos p
     join ordenes o on o.id = p.orden_id
     left join ${apuntado(sql`
       q.organizacion_id = ${organizacionId} and q.propina_centavos > 0 and q.propina_entregada_en is null
     `)} a on a.pago_id = p.id
+    left join ${regresadoEnParte(sql`q.organizacion_id = ${organizacionId}`)} r on r.pago_id = p.id
    where p.organizacion_id = ${organizacionId} and o.sucursal_id = ${sucursalId}
-     and p.estado = 'confirmado' and p.propina_centavos > 0 and p.propina_entregada_en is null
+     and p.estado = 'confirmado' and ${leQueda} > 0 and p.propina_entregada_en is null
      and o.propina_liquidacion_id is null
      and not exists (select 1 from devoluciones d where d.pago_id = p.id)`;
 
@@ -115,7 +139,7 @@ export async function propinaDe(
  * De cada propina pendiente `v`, lo que le falta a quien atendía. Lo que salió sin decir a quién cubre primero lo
  * suyo y después lo de cocina.
  */
-export const faltaSuya = sql<bigint>`greatest(0, v.falta - v.de_cocina + v.a_cocina)`;
+export const faltaSuya = sql<bigint>`least(v.falta, greatest(0, v.falta - v.de_cocina + v.a_cocina))`;
 
 interface Entrega {
   readonly montoCentavos: bigint;
@@ -168,6 +192,23 @@ export async function volverADeber(
   `.execute(tx);
 }
 
+/** Se deshizo una devolución: la propina que volvió se debe otra vez, aunque ya se hubiera entregado lo que quedaba. */
+export async function deberLaQueVolvio(
+  tx: Transaccion,
+  organizacionId: string,
+  cuentaId: string,
+): Promise<void> {
+  const suyos = sql`q.organizacion_id = ${organizacionId} and q.orden_id = ${cuentaId}`;
+  await sql`
+    update pagos g set propina_entregada_en = null
+      from pagos p
+      left join ${apuntado(suyos)} a on a.pago_id = p.id
+      left join ${regresadoEnParte(suyos)} r on r.pago_id = p.id
+     where g.id = p.id and p.organizacion_id = ${organizacionId} and p.orden_id = ${cuentaId}
+       and p.propina_entregada_en is not null and coalesce(a.monto, 0) < ${leQueda}
+  `.execute(tx);
+}
+
 export async function apuntarLasDelViejo(tx: Transaccion, donde: Donde, ahora: Date): Promise<void> {
   const { centavos, hasta } = await delViejo(tx, donde);
   if (centavos <= 0n) return;
@@ -184,7 +225,7 @@ export async function apuntarEntrega(
   await apuntar(tx, donde, { ...entrega, hasta: null });
 }
 
-/** Cuánta propina de cada pago de una cuenta ya se le entregó al equipo. Con las propinas apartadas. */
+/** De la propina que le queda a cada pago de una cuenta, cuánta ya se le entregó al equipo. Con las propinas apartadas. */
 export async function yaEntregadas(
   tx: Transaccion,
   donde: Donde,
@@ -192,16 +233,28 @@ export async function yaEntregadas(
   ahora: Date,
 ): Promise<ReadonlyMap<string, bigint>> {
   await apuntarLasDelViejo(tx, donde, ahora);
+  return entregadasDe(tx, donde.organizacionId, cuentaId);
+}
+
+/** Lo mismo, sólo leyendo: lo que el viejo entregó sin decir de qué cuenta no se ve hasta que se apunta. */
+export async function entregadasDe(
+  tx: Transaccion,
+  organizacionId: string,
+  cuentaId: string,
+): Promise<ReadonlyMap<string, bigint>> {
   const { rows } = await sql<{ pagoId: string; centavos: bigint }>`
     select p.id as "pagoId",
-           (case when o.propina_liquidacion_id is null then coalesce(a.monto, 0)
-                 else p.propina_centavos end)::bigint as centavos
+           (case when o.propina_liquidacion_id is null then least(coalesce(a.monto, 0), ${leQueda})
+                 else ${leQueda} end)::bigint as centavos
       from pagos p
       join ordenes o on o.id = p.orden_id
       left join ${apuntado(sql`
-        q.organizacion_id = ${donde.organizacionId} and q.orden_id = ${cuentaId}
+        q.organizacion_id = ${organizacionId} and q.orden_id = ${cuentaId}
       `)} a on a.pago_id = p.id
-     where p.organizacion_id = ${donde.organizacionId} and p.orden_id = ${cuentaId}
+      left join ${regresadoEnParte(sql`
+        q.organizacion_id = ${organizacionId} and q.orden_id = ${cuentaId}
+      `)} r on r.pago_id = p.id
+     where p.organizacion_id = ${organizacionId} and p.orden_id = ${cuentaId}
   `.execute(tx);
   return new Map(rows.map(({ pagoId, centavos }) => [pagoId, centavos]));
 }

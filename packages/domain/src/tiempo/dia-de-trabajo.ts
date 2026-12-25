@@ -60,7 +60,8 @@ export function diaDeTrabajo(instante: Date, opciones: OpcionesDelDia = {}): str
   return hora < horaCambioDeDia(opciones.horaCambio) ? diaAnterior(dia) : dia;
 }
 
-function diaAnterior(dia: string): string {
+/** El día de antes en el calendario, `AAAA-MM-DD`. */
+export function diaAnterior(dia: string): string {
   const fecha = new Date(`${dia}T12:00:00Z`);
   fecha.setUTCDate(fecha.getUTCDate() - 1);
   return fecha.toISOString().slice(0, 10);

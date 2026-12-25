@@ -2,6 +2,115 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Motor de ventas, lista de espera y cocina con estaciones, apagado
+
+Todo apagado. Migraciones 515 a 518, 550 y 551. Las reglas son las de la pantalla publicada.
+
+### Ventas
+
+**La lista y la búsqueda (`ventas`)**
+- El viejo: trae las últimas 200 y busca ahí adentro, por folio o cajero.
+- Le falla: la de hace un mes «no existe»; por mesa, platillo o monto no se encuentra.
+- Aquí: busca el servidor en todo el historial, con lo que la gente recuerda. De dos mesas unidas dice las dos, primero la de la cuenta, también ya cobrada.
+
+**La venta entera (`venta`)**
+- El viejo: el ticket por un lado, las devoluciones por otro, y las correcciones en ninguno.
+- Le falla: no se sabe por qué un ticket dice una cosa y el corte otra.
+- Aquí: una sola lectura con el ticket, cuánto le queda por devolver, por dónde, de cuál caja y todo lo que le ha pasado con quién y quién autorizó.
+
+**Devolver (`devolver-venta`)**
+- El viejo: cancelar el cobro es todo o nada; hay una devolución por renglón que no dice de cuál pago sale.
+- Le falla: por un refresco mal cobrado se cancela la cuenta y se cobra otra vez, y de lo devuelto por renglón no se sabe qué queda de cada pago. Una venta con algo así no se
+  devuelve desde aquí: se dice y se termina allá.
+- Aquí: por platillo y por pieza, con su descuento y su IVA repartidos al centavo; sale por donde entró; la propina aparte. El corte ya firmado no se mueve. Lo de tarjeta se regresa aunque no haya caja abierta; el
+  efectivo sale de una caja de hoy que lo tenga. Si la pagó en parte su anticipo, eso sale al último y lo resuelve gerencia.
+
+**Deshacer una devolución (`deshacer-operacion`)**
+- El viejo: no se puede.
+- Le falla: hay que cobrar otra vez, con otro folio.
+- Aquí: dos minutos sin PIN para quien la hizo; después con gerencia, mientras nadie haya firmado un corte con ella ni la haya hecho en la terminal. Lo que se regresó sin caja abierta, sólo el mismo día. Lo que se hizo y quién lo
+  deshizo se quedan escritos.
+
+**La terminal (`terminal-regresada`)**
+- El viejo: da por hecho que la tarjeta se regresó.
+- Le falla: nadie sabe si de verdad se hizo.
+- Aquí: queda «falta» hasta que la caja dice que ya, con quién y cuándo. Si se marcó por error, se quita la marca. El sistema no mueve dinero de tarjetas.
+
+**Corregir el pago (`corregir-pago`)**
+- El viejo: no se puede; se cancela y se cobra de nuevo.
+- Le falla: el corte sale con ventas de más.
+- Aquí: se cambia en su sitio mientras su caja siga abierta, y queda escrito cómo estaba. El total no se toca.
+
+#### Cómo quedó guardado
+- `devoluciones.pago_id` sigue diciendo «este pago se devolvió entero». Lo que se regresa en parte lleva `de_pago_id`: así todo lo que ya lee devoluciones no cambia.
+- `en_parte`: la venta siguió cobrada, y el corte no la cuenta como cancelada.
+- La propina regresada primero es la que no se le había entregado al equipo; si ya la tenían, la pone el negocio. La de cocina baja en la misma proporción.
+- Al deshacer se borran las filas de `devoluciones` y sus renglones. En `operaciones` y en la auditoría queda todo; de ahí no se borra nada.
+- Devolver no regresa nada al inventario: la pantalla no lo pregunta. Queda escrito qué se podía guardar.
+- Las visitas o puntos de una venta devuelta completa se quitan de su tarjeta, igual que al cancelar el cobro. Lo parcial está por decidirse, en una sola función: `ventas/su-tarjeta.ts`.
+- `mandar-ticket` no se hizo: la pantalla ya manda el ticket escrito.
+
+### Mesas y negocio
+
+**Lista de espera**
+- El viejo: pide teléfono y calcula cuánto falta. Tiene tres pasos: registrar, avisar y sentar.
+- Le falla: pide un dato personal que la pantalla nueva no usa, y al que se marcó como ido por error hay que anotarlo otra vez, al final.
+- Aquí: nombre y cuántos son. Al sentarlos se abre la mesa a su nombre en el mismo paso, o no pasa nada. Si la mesa la reservaron en línea, se dice antes. Quitar y sentar se deshacen y conservan su hora. Se vacía sola al cambiar el día.
+
+**Unir mesas y sacar una (`unir-mesas`, `sacar-del-grupo`)**
+- El viejo: junta dos cuentas sin preguntar, une mesas vacías y separar deshace todo el grupo.
+- Le falla: dos cuentas quedan en una por un toque de más, y para quitar una mesa hay que separar y volver a unir las demás.
+- Aquí, igual que en la pantalla: dos vacías no se unen, primero se abre una. Si las dos ya pidieron, contesta cuál queda y cuál se suma, y espera a que alguien diga que sí. Sacar una deja
+  libre sólo ésa.
+
+**Reporte entre dos fechas (`reporte`)**
+- El viejo: el tablero suma ventas y gastos de hoy, la semana, el mes o el año.
+- Le falla: no deja escoger dos fechas, y no reparte la misma venta por platillo, mesero y forma de pago.
+- Aquí: días, platillos, meseros y formas de pago salen de las mismas ventas y suman lo mismo. Lo devuelto se resta el día en que se devolvió, igual que en el corte. Lo que no se cobró va
+  aparte, con su motivo.
+
+**Por atender**
+- El viejo: avisa cuando un insumo baja de su mínimo.
+- Le falla: el mínimo lo puso alguien una vez y no sabe si hoy se vende más.
+- Aquí: avisa de lo que no llega a mañana, según lo que se ha gastado cada día.
+
+### Cocina
+
+**La pantalla de cocina (`cocina`)**
+- El viejo: lee toda la cocina cada pocos segundos, cambie algo o no; lo cancelado sólo desaparece.
+- Le falla: se sigue preparando lo que ya se canceló, y nadie sabe quién lo quitó.
+- Aquí: con su `huella`, si nada cambió contesta casi nada. Lo cancelado se queda tachado, con quién lo quitó, hasta que la cocina diga «enterado».
+
+**Mover platillos (`mover-platillos`)**
+- El viejo: uno por uno, y si dos tocan el mismo gana el último.
+- Le falla: el mismo platillo sale en dos rondas en dos pantallas y hay que tocarlo dos veces.
+- Aquí: varias cuentas en un toque; cada cuenta, todo o nada, y dice cuál no se pudo. Sin red guarda la hora en que de verdad pasó.
+
+**Las estaciones (`ajustes-de-cocina`, `fijar-cocina`)**
+- El viejo: se llenan en un formulario, y a cuál va cada parte de la carta se elige en otra pantalla.
+- Le falla: al quitar una, lo suyo se queda sin estación y no sale en ninguna pantalla.
+- Aquí: quitarla pasa sus partes de la carta a la general en la misma operación, y deshacerlo la regresa igual. Viaja sólo lo que se tocó: dos personas no se pisan. También guarda si se ve por estación.
+
+**El teléfono de una estación (`conectar-telefono`, y tres rutas sin PIN)**
+- El viejo: no lo tiene; para otra pantalla hay que entrar con el PIN de alguien.
+- Le falla: hay que darle un puesto y un PIN a un teléfono que sólo mira la barra.
+- Aquí: un código de un solo uso que vence en cinco minutos. Ese teléfono sólo ve su estación, no sirve ni cobra, y se apaga solo al acabar el día o cuando alguien lo desconecta.
+
+**Regresar un renglón cancelado (`regresar-renglon`, `regresar-descuento`)**
+- El viejo: no se puede; se vuelve a pedir.
+- Le falla: sale otra comanda, la cocina lo prepara dos veces y el descuento autorizado se pierde.
+- Aquí: diez minutos para arrepentirse. Vuelve a cobrarse, regresa a la cocina en donde iba y recupera el descuento que su cancelación se llevó.
+
+### Lo que arregló su revisión
+- El teléfono de una estación ya no recibe precios, tampoco los de las opciones, y mirar tiene su tope.
+- En el Reporte, los platillos de un día pasado ya no cambian cuando hoy se cancela el resto de esa cuenta.
+- Con el IVA aparte, un platillo devuelto queda en cero, no en negativo.
+
+### Falta
+- Que Ventas diga aparte lo devuelto ese día, como Corte y Reporte.
+- Que lo regresado sin caja abierta salga en el siguiente corte de esa sucursal, marcado y sin tocar el efectivo.
+- Preguntar antes de unir la mesa de quien dejó anticipo.
+
 ## 25 de diciembre de 2026 · Una hora adelantada ya no borra sesiones de clientes
 
 Al pedir un código se quitan los teléfonos vencidos. Lo vencido se medía sólo con la hora del servidor; ahora también tiene que estar vencido según la base, que es la misma para todos.

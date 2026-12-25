@@ -54,6 +54,12 @@ export function permisoParaCambiar(rol: string, cambio: CambioALaOrden, platillo
   return atiendeElPiso(rol) ? 'libre' : 'no';
 }
 
+const PARA_DESHACER = 10 * 60_000;
+
+/** Deshacer es para lo que se acaba de tocar por error. Más tarde, la cocina ya siguió con otra cosa. */
+export const seAlcanzaADeshacer = (en: Date, ahora: Date): boolean =>
+  ahora.getTime() - en.getTime() <= PARA_DESHACER;
+
 const yaNo = (mensaje: string): ErrorDominio => new ErrorDominio(CODIGOS_ERROR.ORDEN_NO_EDITABLE, mensaje);
 
 /**

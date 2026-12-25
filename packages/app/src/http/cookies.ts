@@ -5,6 +5,8 @@ export const COOKIE_SESION = 'morphiqpos_sesion';
 export const COOKIE_APARATO = 'morphiqpos_aparato';
 /** El lugar de un comensal en su mesa. No es una sesión: con ella no se entra al punto de venta. */
 export const COOKIE_LUGAR = 'morphiqpos_lugar';
+/** El teléfono que hace de pantalla de una estación de cocina. Tampoco es una sesión. */
+export const COOKIE_ESTACION = 'morphiqpos_estacion';
 
 export function leerCookie(cabecera: string | null, nombre: string): string | undefined {
   for (const parte of (cabecera ?? '').split(';')) {

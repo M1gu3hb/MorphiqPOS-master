@@ -2,6 +2,7 @@ import type { FormaCobrada } from '@morphiqpos/contracts';
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
+import { leQueda, regresadoEnParte } from './propinas.ts';
 
 /** Los pagos de una cuenta y lo que se devolvió de ellos. Se escriben con la cuenta y la caja apartadas. */
 
@@ -64,33 +65,35 @@ export interface PagoCobrado {
   readonly parte: number | null;
   /** La caja donde entró. */
   readonly cajaId: string | null;
+  /** Nulo si no se sabe quién. */
+  readonly cobraId: string | null;
+  readonly cobradoEn: Date;
+  /** El billete que dieron, en efectivo. */
+  readonly recibidoCentavos: bigint | null;
+  /** Ya se regresó algo de él. */
+  readonly enParte: boolean;
 }
 
-/** Lo que se cobró de una cuenta y sigue sin devolverse. */
+/** Lo que se cobró de una cuenta y sigue sin devolverse. De uno que se regresó en parte, lo que le queda. */
 export async function pagosVigentes(
   tx: Transaccion,
   organizacionId: string,
   cuentaId: string,
 ): Promise<readonly PagoCobrado[]> {
-  return tx
-    .selectFrom('pagos as p')
-    .select([
-      'p.id',
-      'p.metodo',
-      'p.monto_centavos as montoCentavos',
-      'p.propina_centavos as propinaCentavos',
-      'p.parte',
-      'p.sesion_caja_id as cajaId',
-    ])
-    .where('p.organizacion_id', '=', organizacionId)
-    .where('p.orden_id', '=', cuentaId)
-    .where('p.estado', '=', 'confirmado')
-    .where(({ not, exists, selectFrom }) =>
-      not(exists(selectFrom('devoluciones as d').select('d.id').whereRef('d.pago_id', '=', 'p.id'))),
-    )
-    .orderBy('p.created_at')
-    .orderBy('p.id')
-    .execute();
+  const { rows } = await sql<PagoCobrado>`
+    select p.id, p.metodo, p.monto_centavos - coalesce(r.monto, 0) as "montoCentavos",
+           ${leQueda} as "propinaCentavos", p.parte, p.sesion_caja_id as "cajaId",
+           coalesce(p.empleado_cobra_id, o.empleado_cobra_id) as "cobraId", p.created_at as "cobradoEn",
+           p.recibido_centavos as "recibidoCentavos",
+           r.pago_id is not null as "enParte"
+      from pagos p join ordenes o on o.id = p.orden_id
+      left join ${regresadoEnParte(sql`q.organizacion_id = ${organizacionId} and q.orden_id = ${cuentaId}`)} r
+        on r.pago_id = p.id
+     where p.organizacion_id = ${organizacionId} and p.orden_id = ${cuentaId} and p.estado = 'confirmado'
+       and not exists (select 1 from devoluciones d where d.pago_id = p.id)
+     order by p.created_at, p.id
+  `.execute(tx);
+  return rows;
 }
 
 /**
@@ -134,6 +137,35 @@ export async function devolverPagos(
         created_at: datos.ahora,
       })),
     )
+    .execute();
+}
+
+/**
+ * Corrige cómo se anotó un pago; su importe no cambia. La propina que creció se debe otra vez, aunque la de antes ya
+ * se hubiera entregado. Con la cuenta, sus propinas y su caja apartadas.
+ */
+export async function corregirPago(
+  tx: Transaccion,
+  organizacionId: string,
+  pagoId: string,
+  queda: Pick<PagoNuevo, 'metodo' | 'propinaCentavos' | 'recibidoCentavos' | 'cambioCentavos'> & {
+    readonly seDebeOtraVez: boolean;
+    /** Otra forma de pago: el número de la de antes ya no es suyo. */
+    readonly otraForma: boolean;
+  },
+): Promise<void> {
+  await tx
+    .updateTable('pagos')
+    .set({
+      metodo: queda.metodo,
+      propina_centavos: queda.propinaCentavos,
+      recibido_centavos: queda.recibidoCentavos,
+      cambio_centavos: queda.cambioCentavos,
+      ...(queda.otraForma ? { referencia: null } : {}),
+      ...(queda.seDebeOtraVez ? { propina_entregada_en: null } : {}),
+    })
+    .where('organizacion_id', '=', organizacionId)
+    .where('id', '=', pagoId)
     .execute();
 }
 

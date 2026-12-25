@@ -201,4 +201,6 @@ export interface CambioEnLaCuenta {
    * `cuenta.descuento.topado`.
    */
   readonly descuentoTopadoCentavos: number | null;
+  /** Al cancelar: el renglón que quedó cancelado. Con él se deshace (`regresar-renglon`). */
+  readonly canceladoId?: string;
 }

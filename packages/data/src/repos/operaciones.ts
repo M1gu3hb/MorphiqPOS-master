@@ -17,7 +17,9 @@ export type TipoDeOperacion =
   | 'entrada'
   | 'union'
   | 'costo'
-  | 'precios';
+  | 'precios'
+  | 'devolucion'
+  | 'correccion';
 
 export interface OperacionNueva {
   readonly organizacionId: string;
@@ -33,6 +35,8 @@ export interface OperacionNueva {
   /** Lo que hace falta para deshacer lo que no es un movimiento. */
   readonly detalle?: Readonly<Record<string, unknown>>;
   readonly deshaceId?: string;
+  /** De cuál venta es. */
+  readonly cuentaId?: string;
 }
 
 export interface Operacion {
@@ -45,6 +49,8 @@ export interface Operacion {
   readonly llegoEn: Date;
   readonly motivo: string | null;
   readonly detalle: unknown;
+  /** De cuál venta es, si es de una. */
+  readonly cuentaId: string | null;
   /** Es la que deshace a otra. */
   readonly deshaceId: string | null;
   readonly deshecha: boolean;
@@ -65,6 +71,7 @@ export async function anotarOperacion(tx: Transaccion, nueva: OperacionNueva): P
       nota: nueva.nota ?? null,
       detalle: JSON.stringify(nueva.detalle ?? {}),
       deshace_id: nueva.deshaceId ?? null,
+      orden_id: nueva.cuentaId ?? null,
     })
     .returning('id')
     .executeTakeFirstOrThrow();
@@ -86,7 +93,7 @@ export async function apartarOperacion(
   const { rows } = await sql<Operacion>`
     select o.id, o.sucursal_id as "sucursalId", o.tipo, o.empleado_id as "empleadoId",
            o.hecha_en as "hechaEn", o.created_at as "llegoEn", o.motivo, o.detalle,
-           o.deshace_id as "deshaceId",
+           o.orden_id as "cuentaId", o.deshace_id as "deshaceId",
            exists (select 1 from operaciones d where d.deshace_id = o.id) as deshecha
       from operaciones o
      where o.organizacion_id = ${organizacionId} and o.id = ${operacionId}

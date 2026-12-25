@@ -1,11 +1,14 @@
 import { cerrarDb, conTransaccion, obtenerDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { atender } from '../pruebas/atender.ts';
 import { servicioDePrueba, type Servicio } from '../pruebas/servicio.ts';
 import { verSalon } from '../salon/ver-salon.ts';
+import { ponerCortesia } from '../venta/cortesia.ts';
 import { abrirMesa } from './abrir.ts';
 import { verEquipo } from './equipo.ts';
 import { cambiarDeMesa, pasarMesa } from './mover.ts';
+import { sacarDelGrupo } from './sacar-del-grupo.ts';
 import { liberarMesa, mesaPorLimpiar } from './soltar.ts';
 import { separarMesas, unirMesas } from './unir.ts';
 
@@ -151,21 +154,79 @@ describe('unir y separar', () => {
     expect([luego[2]?.unidaA, luego[3]?.unidaA]).toEqual([null, null]);
   });
 
-  it('unidas vacías, se abren juntas; al liberarlas se separan', async () => {
+  it('una sale de un grupo de tres y las demás siguen con la cuenta; y puede volver', async () => {
     const mesera = s.como('Mesera');
+    const { cuentaId } = await abrir(1, 5);
     await mesera.hace(unirMesas, { mesas: [s.mesa(1), s.mesa(2)] });
-    const { mesaId } = await abrir(2, 6);
-    expect(mesaId).toBe(s.mesa(1));
+    await mesera.hace(unirMesas, { mesas: [s.mesa(1), s.mesa(3)] });
+    await mesera.hace(sacarDelGrupo, { mesaId: s.mesa(2) });
+    let mesas = await salon();
+    expect(mesas[1]).toMatchObject({ cuentaId, personas: 5 });
+    expect([mesas[2]?.estado, mesas[2]?.unidaA, mesas[2]?.atiende]).toEqual(['libre', null, null]);
+    expect(mesas[3]).toMatchObject({ estado: 'esperando_orden', unidaA: s.mesa(1) });
+
+    // Libre de verdad: se abre, se cierra y vuelve al mismo grupo.
+    await abrir(2);
+    await mesera.hace(liberarMesa, { mesaId: s.mesa(2) });
+    await mesera.hace(unirMesas, { mesas: [s.mesa(1), s.mesa(2)] });
+    await mesera.hace(separarMesas, { mesaId: s.mesa(1) });
+    mesas = await salon();
+    expect([mesas[1]?.cuentaId, mesas[2]?.unidaA, mesas[3]?.unidaA]).toEqual([cuentaId, null, null]);
+  });
+
+  it('al salir la última, se acaba el grupo; la que lleva la cuenta no sale', async () => {
+    const mesera = s.como('Mesera');
+    const sacar = (numero: number) => mesera.intenta(sacarDelGrupo, { mesaId: s.mesa(numero) });
+    await abrir(1);
+    await mesera.hace(unirMesas, { mesas: [s.mesa(1), s.mesa(2)] });
+    expect(await sacar(1)).toMatchObject(regla('UNION_DE_MESAS_INVALIDA'));
+    expect(await sacar(2)).toMatchObject({ ok: true });
+    expect(await sacar(2)).toMatchObject(regla('UNION_DE_MESAS_INVALIDA'));
+    const abiertas = await obtenerDb()
+      .selectFrom('uniones_mesa')
+      .select('id')
+      .where('organizacion_id', '=', s.negocio.organizacionId)
+      .where('cerrada_en', 'is', null)
+      .execute();
+    expect(abiertas).toEqual([]);
+    await mesera.hace(unirMesas, { mesas: [s.mesa(1), s.mesa(3)] });
+    expect(await mesera.intenta(sacarDelGrupo, { mesaId: s.ajena.mesaId })).toMatchObject(regla('MESA_NO_ENCONTRADA'));
+  });
+
+  it('dos libres no se unen: primero se abre una; al liberarla se separan', async () => {
+    const mesera = s.como('Mesera');
+    const juntas = { mesas: [s.mesa(1), s.mesa(2)] };
+    expect(await mesera.intenta(unirMesas, juntas)).toMatchObject(regla('UNION_DE_MESAS_INVALIDA'));
+    await abrir(1, 6);
+    await mesera.hace(unirMesas, juntas);
     const mesas = await salon();
     expect([mesas[1]?.estado, mesas[2]?.estado]).toEqual(['esperando_orden', 'esperando_orden']);
     await mesera.hace(liberarMesa, { mesaId: s.mesa(2) });
     const luego = await salon();
     expect([luego[1]?.estado, luego[2]?.estado, luego[2]?.unidaA]).toEqual(['libre', 'libre', null]);
-    await mesera.hace(unirMesas, { mesas: [s.mesa(2), s.mesa(3)] });
+  });
+
+  it('dos que ya pidieron no se juntan sin que alguien diga que sí', async () => {
+    const mesera = s.como('Mesera');
+    const una = await atender(s, 1, [['Sopa']]);
+    const otra = await atender(s, 2, [['Agua']]);
+    // Lo invitado también es una cuenta.
+    await s.como('Gerente').hace(ponerCortesia, {
+      cuentaId: otra.id, lineaId: otra.renglones[0]?.id ?? '', cortesia: { motivo: 'Cumpleaños' },
+    });
+    const mesas = [s.mesa(1), s.mesa(2)];
+    expect(await mesera.intenta(unirMesas, { mesas })).toMatchObject({
+      error: { datos: { regla: 'UNION_DE_MESAS_INVALIDA', queda: s.mesa(1), suma: s.mesa(2) } },
+    });
+    expect((await cuentas()).map((c) => c.estado)).toEqual(['confirmada', 'confirmada']);
+    expect(await mesera.hace(unirMesas, { mesas, juntarCuentas: true })).toMatchObject({ cuentaId: una.id });
+    expect((await cuentas()).map((c) => c.estado)).toEqual(['confirmada', 'absorbida']);
   });
 
   it('no une dos grupos, ni una por limpiar, ni una de otra sucursal', async () => {
     const mesera = s.como('Mesera');
+    await abrir(1);
+    await abrir(3);
     await mesera.hace(unirMesas, { mesas: [s.mesa(1), s.mesa(2)] });
     await mesera.hace(unirMesas, { mesas: [s.mesa(3), s.mesa(4)] });
     const unir = (...mesas: string[]) => mesera.intenta(unirMesas, { mesas });

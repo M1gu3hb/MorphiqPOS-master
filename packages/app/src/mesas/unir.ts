@@ -1,5 +1,5 @@
 import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts';
-import { repoAnticipos, repoCocina, repoCuentas, repoSala } from '@morphiqpos/data';
+import { repoAnticipos, repoCocina, repoCuentas, repoRenglones, repoSala } from '@morphiqpos/data';
 import { cuentaAbierta } from '@morphiqpos/domain/cocina';
 import { exigirMesaDisponible } from '@morphiqpos/domain/sala';
 import { z } from 'zod';
@@ -25,7 +25,7 @@ type Mesa = repoSala.MesaApartada;
 
 export interface MesasUnidas {
   readonly mesaId: string;
-  readonly cuentaId: string | null;
+  readonly cuentaId: string;
   /** Una traía un descuento que no vale para lo que quedó junto: hay que avisarlo. */
   readonly descuentoQuitado: string | null;
 }
@@ -59,12 +59,29 @@ function elegir({ mesas, cuentas }: Apartado, pedidas: readonly string[]) {
   const nuevas = primeras.filter((mesa) => mesa.id !== principal.id);
   const conCuenta = [principal, ...nuevas].filter((mesa) => mesa.cuentaId !== null);
   const suya = conCuenta.find(consume) ?? conCuenta[0];
-  return { principal, nuevas, queda: cuentas.find((cuenta) => cuenta.id === suya?.cuentaId) };
+  const queda = cuentas.find((cuenta) => cuenta.id === suya?.cuentaId);
+  if (queda === undefined) throw invalida('Están libres. Abre una primero.');
+  return { principal, nuevas, queda };
+}
+
+/** Dos cuentas juntas ya no se separan: sin un sí expreso no pasa nada. Lo invitado también cuenta. */
+async function exigirUnSi({ tx, ambito }: Contexto, principal: Mesa, nuevas: readonly Mesa[]): Promise<void> {
+  if (principal.cuentaId === null) return;
+  for (const { id: suma, cuentaId } of nuevas) {
+    if (cuentaId === null) continue;
+    const renglones = await repoRenglones.leerRenglones(tx, ambito.organizacionId, cuentaId);
+    if (renglones.every((renglon) => renglon.anulada)) continue;
+    throw new ErrorDominio(
+      CODIGOS_ERROR.UNION_DE_MESAS_INVALIDA,
+      'Las dos ya tienen cuenta. Confirma si se juntan.',
+      { queda: principal.id, suma },
+    );
+  }
 }
 
 /**
- * Junta mesas en una sola cuenta, que se ve en la principal. Se pueden unir vacías, una con gente o varias
- * con gente. No exige que estén pegadas: eso lo sabe quien está en el salón.
+ * Junta mesas en una sola cuenta, que se ve en la principal. Una por lo menos ya está abierta; si varias traen algo
+ * pedido, `juntarCuentas` dice que sí se juntan. No exige que estén pegadas: eso lo sabe quien está en el salón.
  */
 export const unirMesas = definirComando({
   nombre: 'mesa.unir',
@@ -73,7 +90,12 @@ export const unirMesas = definirComando({
   roles: DEL_PISO,
   modulo: 'mesas',
   sucursal: { 'mesas[]': 'mesas' },
-  entrada: z.object({ mesas: z.array(id).min(2).max(12), aunqueReservada: z.literal(true).optional() }),
+  /** `juntarCuentas`: las dos ya pidieron y alguien dijo que sí. `aunqueReservada`: alguien la reservó en línea y se decidió unirla. */
+  entrada: z.object({
+    mesas: z.array(id).min(2).max(12),
+    juntarCuentas: z.boolean().default(false),
+    aunqueReservada: z.literal(true).optional(),
+  }),
   ejecutar: async (ctx: Contexto, entrada): Promise<MesasUnidas> => {
     const { tx } = ctx;
     const { organizacionId } = ctx.ambito;
@@ -86,21 +108,22 @@ export const unirMesas = definirComando({
       exigirMesaDisponible(comoDeSala(mesa), 0, apartado.ajustes.hoy);
       enLinea?.(mesa.id, { personas: personasDe(apartado) });
     }
-    if (apartado.cuentas.some((cuenta) => !cuentaAbierta(cuenta.estado))) {
+    // A una que ya se empezó a cobrar se le suman mesas vacías. Juntarle otra cuenta cambiaría lo que le falta.
+    const enCobro = apartado.cuentas.some((cuenta) => !cuentaAbierta(cuenta.estado));
+    if (enCobro && nuevas.some((mesa) => mesa.cuentaId !== null)) {
       throw new ErrorDominio(
         CODIGOS_ERROR.ORDEN_NO_EDITABLE,
         'Una de esas cuentas ya se está cobrando: termina de cobrarla.',
       );
     }
+    if (!entrada.juntarCuentas) await exigirUnSi(ctx, principal, nuevas);
 
     const unionId =
       (await repoSala.unionAbierta(tx, organizacionId, principal.id)) ??
-      (await repoSala.abrirUnion(tx, principal, queda?.id ?? null, quien(ctx)));
-    if (queda !== undefined) {
-      await repoSala.ponerCuentaALaUnion(tx, organizacionId, unionId, queda.id);
-    }
+      (await repoSala.abrirUnion(tx, principal, queda.id, quien(ctx)));
+    await repoSala.ponerCuentaALaUnion(tx, organizacionId, unionId, queda.id);
 
-    const base = apartado.mesas.find((mesa) => mesa.cuentaId === queda?.id && queda !== undefined);
+    const base = apartado.mesas.find((mesa) => mesa.cuentaId === queda.id);
     const lugar = {
       ocupadaDesde: base?.ocupadaDesde ?? null,
       atiendeId: base?.atiendeId ?? null,
@@ -109,7 +132,7 @@ export const unirMesas = definirComando({
     await ctx.paso('juntar_mesas', async () => {
       // Primero se sueltan las otras: una cuenta no puede estar en dos mesas ni un instante.
       for (const mesa of nuevas) {
-        const absorbida = mesa.cuentaId === queda?.id ? null : mesa.cuentaId;
+        const absorbida = mesa.cuentaId === queda.id ? null : mesa.cuentaId;
         await repoSala.sumarALaUnion(tx, unionId, mesa.id, absorbida);
         await repoSala.escribirMesa(
           tx,
@@ -125,7 +148,7 @@ export const unirMesas = definirComando({
           mesa,
           {
             ...lugar,
-            cuentaId: manda ? (queda?.id ?? null) : null,
+            cuentaId: manda ? queda.id : null,
             personas: manda ? personasDe(apartado) : 0,
           },
           quien(ctx),
@@ -133,12 +156,16 @@ export const unirMesas = definirComando({
       }
     });
 
-    const descuentoQuitado =
-      queda === undefined ? null : await juntarCuentas(ctx, apartado, { principal, unionId, queda, nuevas });
+    const descuentoQuitado = enCobro
+      ? null
+      : await juntarCuentas(ctx, apartado, { principal, unionId, queda, nuevas });
+    if (enCobro) {
+      await repoCuentas.escribirCuenta(tx, organizacionId, queda.id, { union_id: unionId }, ctx.ahora);
+    }
     await seguirLaCuenta(ctx, apartado.ajustes, {
       cuentas: apartado.cuentas.map((cuenta) => cuenta.id),
       mesas: apartado.mesas.map((mesa) => mesa.id),
-      hacia: { cuentaId: queda?.id ?? null, mesaId: principal.id, sucursalId: principal.sucursalId },
+      hacia: { cuentaId: queda.id, mesaId: principal.id, sucursalId: principal.sucursalId },
       dice: 'juntas',
     });
     ctx.auditar({
@@ -146,36 +173,33 @@ export const unirMesas = definirComando({
       payload: {
         principal: principal.numero,
         mesas: nuevas.map((mesa) => mesa.numero),
-        cuentaId: queda?.id ?? null,
+        cuentaId: queda.id,
         descuentoQuitado,
         iva: ivaDistinto(apartado, queda),
       },
     });
-    if (queda !== undefined) {
-      const dejaLaSuya = principal.cuentaId !== null && principal.cuentaId !== queda.id;
-      await repoSala.anotarMovimiento(
-        tx,
-        {
-          sucursalId: principal.sucursalId,
-          tipo: 'union',
-          cuentaId: queda.id,
-          mesaDestinoId: principal.id,
-          lineas: [...(dejaLaSuya ? [principal] : []), ...nuevas].map((mesa) => ({
-            mesa: mesa.numero,
-            orden_absorbida_id: mesa.cuentaId === queda.id ? null : mesa.cuentaId,
-            personas: mesa.personas,
-          })),
-        },
-        quien(ctx),
-      );
-    }
-    return { mesaId: principal.id, cuentaId: queda?.id ?? null, descuentoQuitado };
+    const dejaLaSuya = principal.cuentaId !== null && principal.cuentaId !== queda.id;
+    await repoSala.anotarMovimiento(
+      tx,
+      {
+        sucursalId: principal.sucursalId,
+        tipo: 'union',
+        cuentaId: queda.id,
+        mesaDestinoId: principal.id,
+        lineas: [...(dejaLaSuya ? [principal] : []), ...nuevas].map((mesa) => ({
+          mesa: mesa.numero,
+          orden_absorbida_id: mesa.cuentaId === queda.id ? null : mesa.cuentaId,
+          personas: mesa.personas,
+        })),
+      },
+      quien(ctx),
+    );
+    return { mesaId: principal.id, cuentaId: queda.id, descuentoQuitado };
   },
 });
 
 /** Con qué IVA se quedó y cuál traían las otras, si no era el mismo. Manda el de la cuenta que se queda. */
-function ivaDistinto({ cuentas, ajustes }: Apartado, queda: repoCuentas.CuentaApartada | undefined) {
-  if (queda === undefined) return null;
+function ivaDistinto({ cuentas, ajustes }: Apartado, queda: repoCuentas.CuentaApartada) {
   const suyo = ({ iva }: repoCuentas.CuentaApartada) => {
     const { tasaPuntosBase, incluidoEnPrecio } = iva ?? ajustes.impuestoSinAnotar;
     return { puntosBase: tasaPuntosBase, incluido: incluidoEnPrecio };

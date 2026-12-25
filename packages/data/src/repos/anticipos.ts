@@ -110,6 +110,52 @@ export async function nadaUsado(tx: Transaccion, organizacionId: string, cuentaI
     .execute();
 }
 
+interface DeEsePago {
+  readonly organizacionId: string;
+  readonly cuentaId: string;
+  readonly centavos: bigint;
+}
+/** Una cuenta con varios anticipos los guarda en pagos distintos, cada uno con el folio de su reserva. */
+const elDeEsePago = ({ organizacionId, cuentaId }: DeEsePago, pagoId: string) => sql`
+  a.organizacion_id = ${organizacionId} and a.orden_id = ${cuentaId}
+    and exists (select 1 from pagos p join reservas_linea r on r.folio = p.referencia
+                 where p.id = ${pagoId} and p.orden_id = a.orden_id and p.metodo = 'anticipo' and r.id = a.reserva_id)`;
+
+/** Se devolvió algo de lo que pagó: vuelve a sobrar, y lo resuelve gerencia. Lo que ya había resuelto no cuenta otra vez. */
+export async function dejarDeUsar(
+  tx: Transaccion,
+  { pagoId, ahora, ...de }: DeEsePago & { readonly pagoId: string; readonly ahora: Date },
+): Promise<boolean> {
+  const { numAffectedRows = 0n } = await sql`
+    update reservas_anticipos a
+       set centavos = case when a.resuelto_en is null then a.centavos else a.usado_centavos end,
+           usado_centavos = a.usado_centavos - ${de.centavos}::int, cerrado_en = ${ahora},
+           resuelto_en = null, resolvio_id = null, nota = null
+     where ${elDeEsePago(de, pagoId)} and a.usado_centavos >= ${de.centavos}::int
+  `.execute(tx);
+  return numAffectedRows === 1n;
+}
+
+/** Se deshizo esa devolución. Falso: gerencia ya resolvió qué se hacía con eso, o ya está en otra cuenta. */
+export async function volverAUsar(
+  tx: Transaccion,
+  { operacionId, ...de }: Omit<DeEsePago, 'centavos'> & { readonly operacionId: string },
+): Promise<boolean> {
+  const { rows } = await sql<{ readonly pagoId: string; readonly centavos: bigint }>`
+    select coalesce(d.pago_id, d.de_pago_id) as "pagoId", d.monto_centavos as centavos from devoluciones d
+     where d.organizacion_id = ${de.organizacionId} and d.operacion_id = ${operacionId} and d.metodo = 'anticipo'
+  `.execute(tx);
+  for (const { pagoId, centavos } of rows) {
+    const { numAffectedRows = 0n } = await sql`
+      update reservas_anticipos a set usado_centavos = a.usado_centavos + ${centavos}::int
+       where ${elDeEsePago({ ...de, centavos }, pagoId)} and a.resuelto_en is null
+         and a.usado_centavos + ${centavos}::int <= a.centavos
+    `.execute(tx);
+    if (numAffectedRows !== 1n) return false;
+  }
+  return true;
+}
+
 export interface AnticipoPorResolver {
   readonly reservaId: string;
   readonly folio: string;

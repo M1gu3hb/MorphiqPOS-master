@@ -2,6 +2,7 @@ import type { CartaEnPantalla } from '@morphiqpos/contracts';
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
+import { LA_QUE_PREPARA } from './estaciones.ts';
 
 /** La carta: lo que se puede pedir, con sus opciones y la estación que lo prepara. */
 
@@ -157,7 +158,7 @@ export interface EstacionDeCocina {
   readonly color: string;
 }
 
-/** Dónde se prepara cada producto: en su estación, en la de su categoría o, si no tienen, en la general. */
+/** Dónde se prepara cada producto. */
 export async function estacionesDe(
   tx: Transaccion,
   organizacionId: string,
@@ -168,13 +169,7 @@ export async function estacionesDe(
     select p.id as "productoId", e.id, e.nombre, e.color
       from productos p
       left join categorias k on k.id = p.categoria_id and k.organizacion_id = p.organizacion_id
-      join lateral (
-        select * from estaciones_preparacion e
-         where e.organizacion_id = p.organizacion_id and e.activa
-           and (e.id in (p.estacion_preparacion_id, k.estacion_preparacion_id) or e.es_general)
-         order by (e.id = p.estacion_preparacion_id) desc nulls last,
-                  (e.id = k.estacion_preparacion_id) desc nulls last limit 1
-      ) e on true
+      join lateral ${LA_QUE_PREPARA} e on true
      where p.organizacion_id = ${organizacionId} and p.id = any(${productoIds}::uuid[])
   `.execute(tx);
   return new Map(rows.map(({ productoId, ...estacion }) => [productoId, estacion]));

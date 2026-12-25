@@ -6,12 +6,11 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { abrirCaja } from '../caja/abrir.ts';
 import { cerrarCaja } from '../caja/cerrar.ts';
 import { moverPlatillos } from '../cocina/mover.ts';
-import { verCocina } from '../cocina/ver.ts';
 import { abrirMesa } from '../mesas/abrir.ts';
 import { enviarACocina } from '../orden/enviar.ts';
 import { guardarRenglones } from '../orden/guardar.ts';
 import { insumo, receta } from '../pruebas/almacen.ts';
-import { atender } from '../pruebas/atender.ts';
+import { atender, laCocina } from '../pruebas/atender.ts';
 import { portalDePrueba, type Comensal, type PortalDePrueba } from '../pruebas/comensal.ts';
 import { cobrar } from '../venta/cobrar.ts';
 import { pedirCuenta } from '../venta/pedir-cuenta.ts';
@@ -261,7 +260,7 @@ describe('pedir con la mesa abierta', () => {
     expect((await enLaBase(cuentaId)).every(({ enviado, portalId }) => !enviado && portalId !== null)).toBe(
       true,
     );
-    expect((await s.como('Cocinero').hace(verCocina, {})).comandas).toEqual([]);
+    expect((await laCocina(s.como('Cocinero'))).comandas).toEqual([]);
   });
 
   it('dos «Pedir» a la vez hacen un pedido', async () => {
@@ -359,7 +358,7 @@ describe('pedir con la mesa abierta', () => {
     );
     const cocina = s.como('Cocinero');
     const lista = (platillo = '') =>
-      cocina.hace(moverPlatillos, { cuentaId, platillos: [platillo], hacia: 'listo' });
+      cocina.hace(moverPlatillos, { platillos: [{ cuentaId, ids: [platillo] }], hacia: 'listo' });
     await lista(sopa);
     expect(await fase()).toEqual([['encurso', 1]]);
     await lista(tacos);

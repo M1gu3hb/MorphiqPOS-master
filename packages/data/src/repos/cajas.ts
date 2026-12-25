@@ -2,7 +2,7 @@ import type { FormaCobrada, TipoDeMovimientoDeCaja } from '@morphiqpos/contracts
 import { sql, type RawBuilder } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
-import { deCocina } from './propinas.ts';
+import { deCocina, deCocinaEnLaDevolucion } from './propinas.ts';
 import {
   apartarCajasDelNegocio,
   type CajaDelNegocio,
@@ -691,8 +691,9 @@ const yaPagado = (pagosAntes: RawBuilder<unknown>, devueltosAntes: RawBuilder<un
          - coalesce((select sum(r.monto_centavos - r.propina_centavos) from devoluciones r
                       where r.organizacion_id = o.organizacion_id and r.orden_id = o.id and ${devueltosAntes}), 0)
            )::bigint as "yaPagadoCentavos"`;
-/** De quién es la propina del pago `p`. Va con las uniones `DUENO`. */
-const DE_QUIEN = sql`ea.id as "atiendeId", na.nombre as atiende, coalesce(${deCocina}, 0) as "deCocinaCentavos"`;
+/** De quién es la propina del pago `p`, y cuánta es de cocina. Va con las uniones `DUENO`. */
+const deQuien = (cocina: RawBuilder<bigint>) =>
+  sql`ea.id as "atiendeId", na.nombre as atiende, coalesce(${cocina}, 0) as "deCocinaCentavos"`;
 const DUENO = sql`left join empleos ea on ea.id = p.empleado_atiende_id
       left join personas na on na.id = ea.persona_id`;
 
@@ -709,7 +710,7 @@ export async function cobrosDe(
     select p.orden_id as "ordenId", p.metodo, p.monto_centavos as "montoCentavos",
            p.propina_centavos as "propinaCentavos", ${IVA_DE_LA_CUENTA},
            ${yaPagado(sql`(q.created_at, q.id) < (p.created_at, p.id)`, sql`r.created_at < p.created_at`)},
-           e.id as "cobraId", n.nombre as cobra, ${DE_QUIEN}
+           e.id as "cobraId", n.nombre as cobra, ${deQuien(deCocina)}
       from pagos p join ordenes o on o.id = p.orden_id
       left join empleos e on e.id = coalesce(p.empleado_cobra_id, o.empleado_cobra_id)
       left join personas n on n.id = e.persona_id
@@ -733,12 +734,12 @@ export async function devolucionesDe(
   cajaId: string,
 ): Promise<readonly (PagoDeCaja & { readonly cancelada: boolean })[]> {
   const { rows } = await sql<PagoDeCaja & { readonly cancelada: boolean }>`
-    select ${yaCobrada} as cancelada, d.orden_id as "ordenId", d.metodo, d.monto_centavos - d.propina_centavos as "montoCentavos",
+    select ${yaCobrada} and not d.en_parte as cancelada, d.orden_id as "ordenId", d.metodo, d.monto_centavos - d.propina_centavos as "montoCentavos",
            d.propina_centavos as "propinaCentavos", ${IVA_DE_LA_CUENTA},
            ${yaPagado(sql`q.created_at <= d.created_at`, sql`(r.created_at, r.id) < (d.created_at, d.id)`)},
-           e.id as "cobraId", n.nombre as cobra, ${DE_QUIEN}
+           e.id as "cobraId", n.nombre as cobra, ${deQuien(deCocinaEnLaDevolucion)}
       from devoluciones d join ordenes o on o.id = d.orden_id
-      left join pagos p on p.id = d.pago_id
+      left join pagos p on p.id = coalesce(d.pago_id, d.de_pago_id)
       left join empleos e on e.id = coalesce(p.empleado_cobra_id, o.empleado_cobra_id)
       left join personas n on n.id = e.persona_id
       ${DUENO}
@@ -776,9 +777,12 @@ export async function cuentasCobradasEn(
       left join lateral (
         select max(q.created_at) as hora, sum(q.monto_centavos)::bigint as monto,
                sum(q.propina_centavos)::bigint as propina, array_agg(distinct q.metodo) as metodos,
-               bool_and(exists (select 1 from devoluciones d where d.pago_id = q.id))
+               -- De una que se devolvió puede quedar la propina: el pago no se regresó entero, pero ya no hay venta.
+               bool_and(exists (select 1 from devoluciones d
+                                 where d.pago_id = q.id or (d.de_pago_id = q.id and not d.en_parte)))
                  and bool_or(exists (select 1 from devoluciones d
-                                      where d.pago_id = q.id and ${yaCobrada})) as cancelada
+                                      where (d.pago_id = q.id or d.de_pago_id = q.id) and not d.en_parte
+                                        and ${yaCobrada})) as cancelada
           from pagos q
          where q.organizacion_id = o.organizacion_id and q.orden_id = o.id
            and q.sesion_caja_id = ${cajaId} and q.estado = 'confirmado'
@@ -852,7 +856,7 @@ export async function canceladosDesde(
            coalesce((select v.empleado_id from movimientos_cuenta v
                       where v.organizacion_id = l.organizacion_id and v.tipo = 'anulacion_linea'
                         and v.lineas @> jsonb_build_array(jsonb_build_object('renglon_id', l.id))
-                      limit 1),
+                      order by v.created_at desc limit 1),
                     l.empleado_anula_id, o.empleado_atiende_id, o.id) as "canceloId",
            o.sesion_caja_id as "cajaId", l.total_centavos as "importeCentavos",
            l.cantidad::text,

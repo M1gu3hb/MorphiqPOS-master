@@ -22,6 +22,10 @@ const LECTURAS_DE_UN_CODIGO = { intentos: 120, ventanaSegundos: MINUTO };
 const SENTADOS_CON_UN_CODIGO = { intentos: 60, ventanaSegundos: RATO };
 const SENTADOS_DE_LA_RED = { intentos: 300, ventanaSegundos: RATO };
 
+/** La dirección y la llave no se guardan: sólo su seña, con la pimienta del servidor. */
+export const claveDeLimite = (pimienta: string, organizacionId: string, de: string) =>
+  createHmac('sha256', pimienta).update(`limite-del-portal:${organizacionId}:${de}`).digest('hex');
+
 export interface DeDonde {
   readonly organizacionId: string;
   readonly red: string;
@@ -36,7 +40,7 @@ const tope = (
   de: string,
 ): repoLimite.Tope => ({
   ...cuanto,
-  clave: createHmac('sha256', pimienta).update(`limite-del-portal:${organizacionId}:${de}`).digest('hex'),
+  clave: claveDeLimite(pimienta, organizacionId, de),
 });
 
 export const topesSinLugar = (donde: DeDonde): Topes => [

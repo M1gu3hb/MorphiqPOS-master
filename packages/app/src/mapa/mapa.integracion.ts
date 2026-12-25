@@ -261,8 +261,7 @@ describe('quitar una mesa', () => {
     expect(conCuenta).toMatchObject({
       error: { mensaje: 'La mesa 1 tiene la cuenta abierta. Se quita cuando la cobres.' },
     });
-    await s.como('Gerente').hace(unirMesas, { mesas: [s.mesa(2), s.mesa(3)] });
-    expect(await quitar(2)).toMatchObject(regla('MESA_NO_DISPONIBLE'));
+    await s.como('Gerente').hace(unirMesas, { mesas: [s.mesa(1), s.mesa(3)] });
     expect(await quitar(3)).toMatchObject(regla('MESA_NO_DISPONIBLE'));
     await db()
       .updateTable('mesas')

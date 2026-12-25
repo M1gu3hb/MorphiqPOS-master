@@ -67,15 +67,34 @@ export interface CuentaConSusMesas {
 
 /** Aparta una cuenta y las mesas donde está. */
 export async function apartarCuenta(ctx: EnServicio, cuentaId: string): Promise<CuentaConSusMesas> {
+  const [apartada] = await apartarVariasCuentas(ctx, [cuentaId]);
+  if (apartada === undefined) throw cuentaNoEncontrada();
+  return apartada;
+}
+
+/** Aparta varias cuentas y las mesas donde están, siempre en el mismo orden. En orden de id. */
+export async function apartarVariasCuentas(
+  ctx: EnServicio,
+  cuentaIds: readonly string[],
+): Promise<readonly CuentaConSusMesas[]> {
   const { tx, ahora } = ctx;
   const { organizacionId } = ctx.ambito;
-  const [cuenta] = await repoCuentas.apartarCuentas(tx, organizacionId, [cuentaId]);
-  if (cuenta === undefined) throw cuentaNoEncontrada();
+  const cuentas = await repoCuentas.apartarCuentas(tx, organizacionId, cuentaIds);
+  if (cuentas.length < new Set(cuentaIds).size) throw cuentaNoEncontrada();
   const ajustes = await leerAjustes(tx, organizacionId, ahora);
   // Con la cuenta apartada, nadie más mueve sus mesas.
-  const ids = await repoSala.mesasDeLaCuenta(tx, organizacionId, cuentaId);
+  const suyas = new Map<string, readonly string[]>();
+  for (const { id } of cuentas) {
+    suyas.set(id, await repoSala.mesasDeLaCuenta(tx, organizacionId, id));
+  }
+  const ids = [...suyas.values()].flat();
   if (ids.length > 0) await repoSala.bloquearMesas(tx, organizacionId, ids);
-  return { cuenta, ajustes, mesas: await repoSala.leerMesas(tx, organizacionId, ids, ajustes.hoy) };
+  const mesas = await repoSala.leerMesas(tx, organizacionId, ids, ajustes.hoy);
+  return cuentas.map((cuenta) => ({
+    cuenta,
+    ajustes,
+    mesas: mesas.filter(({ id }) => suyas.get(cuenta.id)?.includes(id)),
+  }));
 }
 
 /** La mesa como la entienden las reglas de la sala. */

@@ -5,11 +5,10 @@ import { abrirCaja } from '../caja/abrir.ts';
 import { moverCaja } from '../caja/mover.ts';
 import { verCaja } from '../caja/ver.ts';
 import { moverPlatillos } from '../cocina/mover.ts';
-import { verCocina } from '../cocina/ver.ts';
 import { unirMesas } from '../mesas/unir.ts';
 import { cancelarRenglon } from '../orden/cancelar.ts';
 import { guardarRenglones } from '../orden/guardar.ts';
-import { atender, regla } from '../pruebas/atender.ts';
+import { atender, laCocina, regla } from '../pruebas/atender.ts';
 import { servicioDePrueba, type Servicio } from '../pruebas/servicio.ts';
 import { verSalon } from '../salon/ver-salon.ts';
 import { cancelarCobro } from './cancelar-cobro.ts';
@@ -266,9 +265,9 @@ describe('cobrar', () => {
   it('lo listo queda servido; lo que sigue en el fuego la cocina lo termina', async () => {
     await abrir();
     const { id: cuentaId } = await atender(s, 1, [['Sopa'], ['Tacos']]);
-    const cocina = async () => (await s.como('Cocinero').hace(verCocina, {})).comandas;
+    const cocina = async () => (await laCocina(s.como('Cocinero'))).comandas;
     const sopa = (await cocina()).flatMap((c) => c.platillos).find((p) => p.nombre === 'Sopa');
-    await s.como('Cocinero').hace(moverPlatillos, { cuentaId, platillos: [sopa?.id ?? ''], hacia: 'listo' });
+    await s.como('Cocinero').hace(moverPlatillos, { platillos: [{ cuentaId, ids: [sopa?.id ?? ''] }], hacia: 'listo' });
     await cajero().hace(cobrar, {
       cuentaId,
       totalCentavos: 26_834,
@@ -282,8 +281,8 @@ describe('cobrar', () => {
     const tacos = despues.flatMap((c) => c.platillos).find((p) => p.nombre === 'Tacos');
     const movido = await s
       .como('Cocinero')
-      .hace(moverPlatillos, { cuentaId, platillos: [tacos?.id ?? ''], hacia: 'listo' });
-    expect(movido.platillos[0]?.estado).toBe('entregado');
+      .hace(moverPlatillos, { platillos: [{ cuentaId, ids: [tacos?.id ?? ''] }], hacia: 'listo' });
+    expect(movido.movidos[0]?.estado).toBe('entregado');
     expect((await mesa(1))?.estado).toBe('limpieza');
   });
 

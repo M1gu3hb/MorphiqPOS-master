@@ -23,7 +23,12 @@ export const NECESARIAS = [
   { version: 512, tabla: 'ordenes', columna: 'descuento_tope_bp' },
   { version: 513, tabla: 'orden_lineas', columna: 'portal_renglon_id' },
   { version: 514, tabla: 'mesas', columna: 'qr_anterior' },
+  { version: 515, tabla: 'ordenes', columna: 'descuento_quitado' },
+  { version: 516, tabla: 'productos', columna: 'estacion_preparacion_id' },
+  { version: 517, tabla: 'comanda_items', columna: 'cancelacion_vista_en' },
+  { version: 518, tabla: 'telefonos_de_cocina', columna: 'codigo_huella' },
   { version: 519, tabla: 'sesiones', columna: null },
+  // Un índice también tiene columnas.
   { version: 520, tabla: 'movimientos_stock', columna: 'operacion_id' },
   { version: 521, tabla: 'productos', columna: 'receta_rinde' },
   { version: 522, tabla: 'pagos_de_papeles', columna: 'movimiento_caja_id' },
@@ -35,6 +40,8 @@ export const NECESARIAS = [
   { version: 534, tabla: 'reservas_anticipos', columna: 'usado_centavos' },
   { version: 535, tabla: 'orden_lineas', columna: 'gasto' },
   { version: 536, tabla: 'fidelidad_programas', columna: 'guarda_desde' },
+  { version: 550, tabla: 'ordenes_por_dia_de_cobro', columna: 'cerrada_en' },
+  { version: 551, tabla: 'devoluciones', columna: 'de_pago_id' },
   { version: 552, tabla: 'orden_lineas', columna: 'medida_id' },
   { version: 555, tabla: 'portal_lugares', columna: 'salio_en' },
 ] as const;

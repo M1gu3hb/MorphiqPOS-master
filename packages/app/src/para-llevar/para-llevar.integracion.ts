@@ -8,11 +8,10 @@ import { cerrarCaja } from '../caja/cerrar.ts';
 import { guardarPlatillo } from '../carta/platillos.ts';
 import { verFichaDePlatillo } from '../carta/ver.ts';
 import { moverPlatillos } from '../cocina/mover.ts';
-import { verCocina } from '../cocina/ver.ts';
 import { cancelarRenglon } from '../orden/cancelar.ts';
 import { enviarACocina } from '../orden/enviar.ts';
 import { guardarRenglones } from '../orden/guardar.ts';
-import { atender, regla } from '../pruebas/atender.ts';
+import { atender, laCocina, regla } from '../pruebas/atender.ts';
 import { mientrasGuarda } from '../pruebas/cruce.ts';
 import { servicioDePrueba, type OtrasSenas, type Servicio } from '../pruebas/servicio.ts';
 import { cancelarCobro } from '../venta/cancelar-cobro.ts';
@@ -57,11 +56,12 @@ const cobra = (cuentaId: string, totalCentavos: number) =>
   });
 const entrega = (cuentaId: string) => cajero().intenta(entregarParaLlevar, { cuentaId });
 const comandas = async (cuentaId: string) =>
-  (await s.como('Cocinero').hace(verCocina, {})).comandas.filter((una) => una.cuentaId === cuentaId);
+  (await laCocina(s.como('Cocinero'))).comandas.filter((una) => una.cuentaId === cuentaId);
 const cocina = async (cuentaId: string, hacia: 'listo' | 'entregado') =>
   s.como('Cocinero').intenta(moverPlatillos, {
-    cuentaId,
-    platillos: (await comandas(cuentaId)).flatMap((una) => una.platillos.map(({ id }) => id)),
+    platillos: [
+      { cuentaId, ids: (await comandas(cuentaId)).flatMap((una) => una.platillos.map(({ id }) => id)) },
+    ],
     hacia,
   });
 const noSePuede = regla('TRANSICION_INVALIDA');
@@ -359,8 +359,7 @@ describe('pagar al recoger', () => {
     await cobra(cuentaId, totalCentavos);
     const [primero] = (await comandas(cuentaId)).flatMap((una) => una.platillos);
     await s.como('Cocinero').hace(moverPlatillos, {
-      cuentaId,
-      platillos: [primero?.id ?? ''],
+      platillos: [{ cuentaId, ids: [primero?.id ?? ''] }],
       hacia: 'listo',
     });
     expect(await entrega(cuentaId)).toMatchObject({ datos: { entregados: 1 } });

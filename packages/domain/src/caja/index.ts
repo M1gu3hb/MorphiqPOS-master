@@ -33,6 +33,7 @@ export { exigirCajaAbierta, exigirCajaDeHoy, type CajaDelTurno } from './estado.
 export {
   TIPOS_DE_MOVIMIENTO,
   deshacerMovimiento,
+  exigirEfectivo,
   prepararEntregaDePropina,
   prepararMovimiento,
   sumarMovimientos,
@@ -54,6 +55,7 @@ export {
   autorizaEnLaCaja,
   cuentaACiegas,
   permisoEnLaCaja,
+  permisoParaCorregirPago,
   permisoParaDevolverPago,
   permisoParaDeshacer,
   permisoParaMover,

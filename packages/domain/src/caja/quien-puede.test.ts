@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   autorizaEnLaCaja,
   permisoEnLaCaja,
+  permisoParaCorregirPago,
   permisoParaDevolverPago,
   permisoParaDeshacer,
   permisoParaMover,
@@ -34,6 +35,23 @@ describe('permisoParaDevolverPago', () => {
       expect(permisoParaDevolverPago(rol, efectivo)).toBe('no');
       expect(permisoParaDevolverPago(rol, { ...efectivo, metodo: 'tarjeta' })).toBe('no');
     }
+  });
+});
+
+describe('permisoParaCorregirPago', () => {
+  const MINUTO = 60_000;
+  const recien = { esSuyo: true, hace: 10 * MINUTO };
+
+  it('quien lo cobró, diez minutos sin PIN; después o si fue otro, con el de gerencia', () => {
+    for (const rol of ['mesero', 'cajero']) {
+      expect(permisoParaCorregirPago(rol, recien)).toBe('libre');
+      expect(permisoParaCorregirPago(rol, { ...recien, hace: 10 * MINUTO + 1 })).toBe('con_pin');
+      expect(permisoParaCorregirPago(rol, { ...recien, esSuyo: false })).toBe('con_pin');
+    }
+    for (const rol of GERENCIA) {
+      expect(permisoParaCorregirPago(rol, { esSuyo: false, hace: 600 * MINUTO })).toBe('libre');
+    }
+    for (const rol of SIN_CAJA) expect(permisoParaCorregirPago(rol, recien)).toBe('no');
   });
 });
 

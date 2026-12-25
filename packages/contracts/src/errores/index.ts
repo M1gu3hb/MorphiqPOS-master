@@ -116,6 +116,8 @@ export const CODIGOS_ERROR = {
   MESA_NO_LIBERABLE: 'MESA_NO_LIBERABLE',
   /** La mesa no tiene gente, pero no se puede apartar: está reservada, fuera de servicio, o no caben. */
   MESA_NO_DISPONIBLE: 'MESA_NO_DISPONIBLE',
+  /** Ese grupo ya no está en la lista de espera: se sentó, se fue o es de otro día. */
+  GRUPO_YA_NO_ESPERA: 'GRUPO_YA_NO_ESPERA',
   /** DP-9.6 · Las mesas de la unión no quedaron pegadas, son de otra zona, o son medio salón. */
   UNION_DE_MESAS_INVALIDA: 'UNION_DE_MESAS_INVALIDA',
   /** DP-9.6 · Liberar la principal de una unión pide decidir: ¿separar o dejarlas unidas? */
@@ -148,6 +150,8 @@ export const CODIGOS_ERROR = {
    * ese 23505 llegue al cocinero como una frase.
    */
   ESTACION_YA_EXISTE: 'ESTACION_YA_EXISTE',
+  /** Un cambio a la cocina que no se puede: quitar la general, una estación de más, minutos al revés. */
+  CAMBIO_DE_COCINA_INVALIDO: 'CAMBIO_DE_COCINA_INVALIDO',
 
   // --- restaurante: compras, gastos y propinas (F1-02 E4-5 y E6-7) ---
   PROVEEDOR_NO_ENCONTRADO: 'PROVEEDOR_NO_ENCONTRADO',

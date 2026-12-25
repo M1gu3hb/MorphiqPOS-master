@@ -1,4 +1,4 @@
-import { CODIGOS_ERROR, ErrorDominio, type Deshecho, type SeQuedo } from '@morphiqpos/contracts';
+import { CODIGOS_ERROR, ErrorDominio, ROLES, type Deshecho, type SeQuedo } from '@morphiqpos/contracts';
 import { repoExistencias, repoInsumos, repoOperaciones } from '@morphiqpos/data';
 import { esDeGerencia } from '@morphiqpos/domain';
 import { z } from 'zod';
@@ -11,6 +11,8 @@ import { id } from '../entradas.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
+import { DEL_PISO } from '../mesas/roles.ts';
+import { deshacerDevolucion } from '../ventas/deshacer.ts';
 import { anotar, deshaceSolo } from './operacion.ts';
 import { DE_LO_QUE_SE_DESHACE } from './roles.ts';
 import { separar } from './unir.ts';
@@ -46,7 +48,8 @@ export const deshacerOperacion = definirComando({
   nombre: 'inventario.deshacer',
   entidad: 'operacion',
   escribe: true,
-  roles: DE_LO_QUE_SE_DESHACE,
+  // Todos: qué puesto deshace qué depende de lo que fue.
+  roles: ROLES,
   pideGerencia: true,
   sucursal: { cajaId: 'sesiones_caja' },
   entrada: z.object({
@@ -60,11 +63,15 @@ export const deshacerOperacion = definirComando({
     if (operacion === undefined || operacion.sucursalId !== sucursalDe(ambito)) {
       throw noSePuede('Eso no se hizo en esta sucursal.');
     }
+    const deSuPuesto = operacion.tipo === 'devolucion' ? DEL_PISO : DE_LO_QUE_SE_DESHACE;
+    if (!deSuPuesto.some((rol) => rol === ambito.rol)) exigirPermiso(ctx, 'no');
     if (operacion.deshaceId !== null) throw noSePuede('Eso ya es lo que se deshizo. Vuelve a hacerlo.');
     if (operacion.deshecha) throw noSePuede('Eso ya se deshizo.');
-    await repoInsumos.apartarUniones(tx, ambito.organizacionId, operacion.tipo === 'union' ? 'unir' : 'mover');
-    const esSuya = operacion.empleadoId === ambito.empleoId && deshaceSolo(operacion.llegoEn, ahora);
+    const esSuya = operacion.empleadoId === ambito.empleoId && deshaceSolo(operacion.tipo, operacion.llegoEn, ahora);
     exigirPermiso(ctx, esSuya || esDeGerencia(ambito.rol) ? 'libre' : 'con_pin');
+    if (operacion.tipo === 'correccion') throw noSePuede('Corrígelo otra vez desde la venta.');
+    if (operacion.tipo === 'devolucion') return deshacerDevolucion(ctx, operacion);
+    await repoInsumos.apartarUniones(tx, ambito.organizacionId, operacion.tipo === 'union' ? 'unir' : 'mover');
     const esDeDinero = DE_DINERO.has(operacion.tipo);
     if (esDeDinero) await soltarPapel(ctx, operacion);
 

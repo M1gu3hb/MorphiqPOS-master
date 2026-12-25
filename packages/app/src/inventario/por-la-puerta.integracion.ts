@@ -116,7 +116,9 @@ it('sin sesión, nadie; y a un mesero no le toca ninguna', async () => {
   const mesera = await entra('Mesera');
   for (const accion of [...LEEN, ...ESCRIBEN]) {
     expect([accion, (await nadie.pedir(accion, {}, crypto.randomUUID())).estado]).toEqual([accion, 401]);
-    expect([accion, (await mesera.pedir(accion, {}, crypto.randomUUID())).estado]).toEqual([accion, 403]);
+    // Deshacer lo piden todos: a quién le toca depende de lo que fue, y se ve abajo con una merma.
+    const espera = accion === 'deshacer-operacion' ? 400 : 403;
+    expect([accion, (await mesera.pedir(accion, {}, crypto.randomUUID())).estado]).toEqual([accion, espera]);
   }
 });
 
@@ -221,7 +223,10 @@ it('un día de almacén completo, ruta por ruta, y todo cuadra', async () => {
   const sale = { que: { tipo: 'insumo', id: carne }, cantidad: '100', nota: null, hechoEn: ahora() };
   const merma = await pide(cocina, 'registrar-merma', { ...sale, motivoId });
   await pide(gerente, 'registrar-consumo', { ...sale, para: 'personal' });
-  await pide(cocina, 'deshacer-operacion', { operacionId: merma.operacionId });
+  const deshacer = { operacionId: merma.operacionId };
+  const mesera = await entra('Mesera');
+  expect((await mesera.pedir('deshacer-operacion', deshacer, crypto.randomUUID())).estado).toBe(403);
+  await pide(cocina, 'deshacer-operacion', deshacer);
   await pide(almacen, 'registrar-entrada', {
     insumoId: repetida,
     cantidad: '300',

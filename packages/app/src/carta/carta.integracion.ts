@@ -3,13 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { cerrarDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { verCocina } from '../cocina/ver.ts';
 import { abrirMesa } from '../mesas/abrir.ts';
 import { cancelarRenglon } from '../orden/cancelar.ts';
 import { guardarRenglones } from '../orden/guardar.ts';
 import { verCarta } from '../orden/ver-carta.ts';
 import { insumo, receta } from '../pruebas/almacen.ts';
-import { atender, regla } from '../pruebas/atender.ts';
+import { atender, laCocina, regla } from '../pruebas/atender.ts';
 import { servicioDePrueba, type Servicio } from '../pruebas/servicio.ts';
 import { agotar } from './agotar.ts';
 import { fijarFotosDeLaCarta } from './fotos.ts';
@@ -202,7 +201,7 @@ describe('la ficha', () => {
     const [brasa, barra] = [await estacion('Brasa'), await estacion('Barra')];
     expect(await guardar('Tacos', { estacionId: barra })).toMatchObject({ datos: { estacionId: barra } });
     await atender(s, 1, [['Tacos'], ['Sopa']]);
-    const { comandas } = await s.como('Cocinero').hace(verCocina, {});
+    const { comandas } = await laCocina(s.como('Cocinero'));
     expect(comandas.map((una) => una.estacion.nombre).sort()).toEqual(['Barra', 'Línea']);
     expect(await guardar('Tacos', { estacionId: brasa })).toMatchObject({ datos: { estacionId: null } });
     await guardar('Tacos', { estacionId: barra });

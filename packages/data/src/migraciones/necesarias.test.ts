@@ -14,8 +14,8 @@ it('cada migración de este repo tiene su seña, y la seña sale de ella', { tim
       expect(sql).toContain(`grant select, insert, update, delete on table public.${tabla} to morphiqpos_app;`);
       continue;
     }
-    const deLaTabla = sql.split(/(?=alter table |create table )/).filter((trozo) =>
-      new RegExp(`^(alter|create) table public\\.${tabla}\\b`).test(trozo),
+    const deLaTabla = sql.split(/(?=alter table |create table |create index )/).filter((trozo) =>
+      new RegExp(`^((alter|create) table public\\.|create index )${tabla}\\b`).test(trozo),
     );
     expect(deLaTabla.some((trozo) => new RegExp(`\\b${columna}\\b`).test(trozo)), String(version)).toBe(true);
   }

@@ -44,7 +44,7 @@ function parteACobrar(
 }
 
 /** Que el negocio deje cobrar así: a ese puesto, con eso y con propina. */
-function exigirComoSeCobra(
+export function exigirComoSeCobra(
   { venta }: Ajustes,
   rol: string,
   pagos: readonly { readonly metodo: FormaDePago; readonly propinaCentavos?: number | undefined }[],

@@ -1,83 +1,49 @@
-import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts';
-import { repoCocina, type repoCuentas } from '@morphiqpos/data';
-import {
-  avanzarPlatillo,
-  cuentaAbierta,
-  cuentaPorCobrar,
-  estadoAlTerminar,
-  regresarPlatillo,
-  type EstadoDePlatillo,
-} from '@morphiqpos/domain/cocina';
+import { type PlatillosDeVarias } from '@morphiqpos/contracts';
+import { repoCocina } from '@morphiqpos/data';
 import { z } from 'zod';
 
-import { definirComando } from '../definicion.ts';
+import { definirComando, type ContextoComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
-import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
+import type { Contexto } from '../mesas/apartar.ts';
 import { DE_LA_COCINA } from '../mesas/roles.ts';
-import { exigirQueSePuedaEntregar } from '../para-llevar/reglas.ts';
-import { ponerAlDia } from './al-dia.ts';
+import { moverVarias, regresarVarias, type Hecho } from './mover-varias.ts';
 
-export interface PlatillosMovidos {
-  readonly cuentaId: string;
-  readonly platillos: readonly { readonly id: string; readonly estado: EstadoDePlatillo }[];
-}
+export const idsDePlatillos = z.array(id).min(1).max(200);
+/** Cuándo se tocó de verdad, si no había red. */
+export const hechoEnEntrada = z.iso.datetime().nullish();
+const MUCHAS_CUENTAS = 60;
 
-/** Lee los platillos pedidos, les aplica una regla y guarda los que cambian. */
-async function mover(
-  ctx: Contexto,
-  entrada: { readonly cuentaId: string; readonly platillos: readonly string[] },
-  regla: (desde: EstadoDePlatillo, cuenta: repoCuentas.CuentaApartada) => EstadoDePlatillo,
-): Promise<PlatillosMovidos> {
-  const { tx, ambito, ahora } = ctx;
-  const { organizacionId } = ambito;
-  const { cuentaId } = entrada;
-  const { cuenta, mesas } = await apartarCuenta(ctx, cuentaId);
-  const todos = await repoCocina.platillosDeLaCuenta(tx, organizacionId, cuentaId);
-  const movidos = [...new Set(entrada.platillos)].map((platilloId) => {
-    const platillo = todos.find((uno) => uno.id === platilloId);
-    if (platillo === undefined) {
-      throw new ErrorDominio(
-        CODIGOS_ERROR.COMANDA_NO_ENCONTRADA,
-        'Ese platillo ya no está en la comanda.',
-      );
-    }
-    return { id: platillo.id, desde: platillo.estado, estado: regla(platillo.estado, cuenta) };
+/** Lo que cambió, cuenta por cuenta. De una sola, el rastro queda en ella. */
+function anotar<TX>({ auditar }: ContextoComando<TX>, { cambios, ...hecho }: Hecho): PlatillosDeVarias {
+  const [primera] = cambios;
+  auditar({
+    entidadId: cambios.length === 1 && primera !== undefined ? primera.cuentaId : null,
+    payload: { cambios },
   });
-  const cambian = movidos.filter((uno) => uno.estado !== uno.desde);
-  for (const estado of new Set(cambian.map((uno) => uno.estado))) {
-    const ids = cambian.filter((uno) => uno.estado === estado).map((uno) => uno.id);
-    await repoCocina.escribirPlatillos(tx, organizacionId, ids, estado, ahora);
-  }
-  if (cambian.length > 0) await ponerAlDia(ctx, cuentaId, mesas);
-  ctx.auditar({ entidadId: cuentaId, payload: { cambian } });
-  return { cuentaId, platillos: movidos.map(({ id: suyo, estado }) => ({ id: suyo, estado })) };
+  return hecho;
 }
 
-const platillos = z.array(id).min(1).max(200);
-
-/** Adelanta platillos: se empiezan, salen o se sirven. Un toque repetido no los regresa. */
+/**
+ * Adelanta platillos: se empiezan, salen o se sirven. Un toque repetido no los regresa. Pueden ser de varias mesas; en cada
+ * una, todos o ninguno, y la que no se puede no detiene a las demás. Si no se pudo en ninguna, es un rechazo.
+ */
 export const moverPlatillos = definirComando({
   nombre: 'cocina.mover',
   entidad: 'orden',
   escribe: true,
   roles: DE_LA_COCINA,
   modulo: 'cocina',
-  sucursal: { cuentaId: 'ordenes', 'platillos[]': 'comanda_items' },
+  sucursal: { 'platillos[].cuentaId': 'ordenes', 'platillos[].ids[]': 'comanda_items' },
   entrada: z.object({
-    cuentaId: id,
-    platillos,
+    platillos: z
+      .array(z.object({ cuentaId: id, ids: idsDePlatillos }))
+      .min(1)
+      .max(MUCHAS_CUENTAS),
     hacia: z.enum(['en_preparacion', 'listo', 'entregado']),
+    hechoEn: hechoEnEntrada,
   }),
-  ejecutar: async (ctx: Contexto, entrada) =>
-    mover(ctx, entrada, (desde, cuenta) => {
-      const estado = avanzarPlatillo(desde, entrada.hacia);
-      if (estado === 'entregado') exigirQueSePuedaEntregar(cuenta);
-      if (estado !== 'listo' || desde === 'listo') return estado;
-      return estadoAlTerminar({
-        cobrada: !cuentaPorCobrar(cuenta.estado),
-        paraLlevar: cuenta.mesaId === null,
-      });
-    }),
+  ejecutar: async (ctx: Contexto, { platillos, hacia, hechoEn }) =>
+    anotar(ctx, await moverVarias(ctx, platillos, hacia, hechoEn)),
 });
 
 /** Regresa platillos a la cocina: salieron por error o la mesa los devolvió. */
@@ -88,7 +54,30 @@ export const regresarPlatillos = definirComando({
   roles: DE_LA_COCINA,
   modulo: 'cocina',
   sucursal: { cuentaId: 'ordenes', 'platillos[]': 'comanda_items' },
-  entrada: z.object({ cuentaId: id, platillos }),
-  ejecutar: async (ctx: Contexto, entrada) =>
-    mover(ctx, entrada, (desde, cuenta) => regresarPlatillo(desde, cuentaAbierta(cuenta.estado))),
+  entrada: z.object({ cuentaId: id, platillos: idsDePlatillos }),
+  ejecutar: async (ctx: Contexto, { cuentaId, platillos }) =>
+    anotar(ctx, await regresarVarias(ctx, [{ cuentaId, ids: platillos }])),
+});
+
+/** «Enterado»: la cocina ya sabe que se cancelaron y se quitan de su pantalla. Repetirlo no hace nada. */
+export const verCancelacion = definirComando({
+  nombre: 'cocina.enterado',
+  entidad: 'comanda',
+  escribe: true,
+  roles: DE_LA_COCINA,
+  modulo: 'cocina',
+  sucursal: { 'platillos[]': 'comanda_items' },
+  entrada: z.object({ platillos: idsDePlatillos }),
+  ejecutar: async (ctx: Contexto, { platillos }): Promise<{ readonly vistos: readonly string[] }> => {
+    const { organizacionId, empleoId } = ctx.ambito;
+    const vistos = await repoCocina.marcarCancelacionVista(
+      ctx.tx,
+      organizacionId,
+      [...new Set(platillos)],
+      empleoId,
+      ctx.ahora,
+    );
+    ctx.auditar({ entidadId: null, payload: { vistos } });
+    return { vistos };
+  },
 });

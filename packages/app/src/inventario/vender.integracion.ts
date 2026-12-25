@@ -5,7 +5,6 @@ import { abrirCaja } from '../caja/abrir.ts';
 import { archivarPlatillo, guardarPlatillo, volverPlatillo } from '../carta/platillos.ts';
 import { verFichaDePlatillo } from '../carta/ver.ts';
 import { moverPlatillos } from '../cocina/mover.ts';
-import { verCocina } from '../cocina/ver.ts';
 import { abrirMesa } from '../mesas/abrir.ts';
 import { unirMesas } from '../mesas/unir.ts';
 import { cancelarRenglon } from '../orden/cancelar.ts';
@@ -13,6 +12,7 @@ import { enviarACocina } from '../orden/enviar.ts';
 import { guardarRenglones } from '../orden/guardar.ts';
 import { abrirParaLlevar } from '../para-llevar/tomar.ts';
 import { insumo, llamado, noCuadra, receta } from '../pruebas/almacen.ts';
+import { laCocina } from '../pruebas/atender.ts';
 import { servicioDePrueba, type Servicio } from '../pruebas/servicio.ts';
 import { guardarReceta } from '../recetas/guardar.ts';
 import { verReceta } from '../recetas/ver.ts';
@@ -55,9 +55,8 @@ const cancelar = (lineaId: string, piezas?: number, senas = {}) =>
     cuentaId, lineaId, motivo: 'Se arrepintió', ...(piezas === undefined ? {} : { piezas }),
   });
 const empezar = async () => {
-  const { comandas } = await s.como('Cocinero').hace(verCocina, {});
-  const platillos = comandas.flatMap((una) => una.platillos.map(({ id }) => id));
-  await s.como('Cocinero').hace(moverPlatillos, { cuentaId, platillos, hacia: 'en_preparacion' });
+  const ids = (await laCocina(s.como('Cocinero'))).comandas.flatMap((una) => una.platillos.map(({ id }) => id));
+  await s.como('Cocinero').hace(moverPlatillos, { platillos: [{ cuentaId, ids }], hacia: 'en_preparacion' });
 };
 type Lleva = readonly [insumoId: string, cantidad: string, cuando?: 'llevar'];
 const otraReceta = async (nombre: string, lleva: readonly Lleva[]) => {
@@ -333,7 +332,7 @@ describe('cancelar', () => {
     const lineaId = await pedir('Tacos', 2, {}, otra);
     await enviar({}, otra);
     expect(await hay()).toBe('900');
-    await mesera().hace(unirMesas, { mesas: [s.mesa(1), s.mesa(2)] });
+    await mesera().hace(unirMesas, { mesas: [s.mesa(1), s.mesa(2)], juntarCuentas: true });
     await cancelar(lineaId);
     expect(await hay()).toBe('1000');
   });

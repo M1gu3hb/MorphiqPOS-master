@@ -331,6 +331,8 @@ export interface ComandaItems {
   iniciado_en: Date | null;
   listo_en: Date | null;
   minutos_estimados: number | null;
+  cancelacion_vista_en: Date | null;
+  cancelacion_vista_por: string | null;
   para_llevar: Generated<boolean>;
 }
 
@@ -674,6 +676,11 @@ export interface Devoluciones {
   propina_entregada_centavos: Generated<bigint>;
   pago_id: string | null;
   autoriza_id: string | null;
+  de_pago_id: string | null;
+  operacion_id: string | null;
+  en_parte: Generated<boolean>;
+  terminal_en: Date | null;
+  terminal_por: string | null;
 }
 
 export interface DevolucionesLineas {
@@ -1496,6 +1503,22 @@ export interface Operaciones {
   nota: string | null;
   detalle: Generated<unknown>;
   deshace_id: string | null;
+  orden_id: string | null;
+}
+
+export interface Operaciones {
+  id: Generated<string>;
+  organizacion_id: string;
+  sucursal_id: string;
+  tipo: string;
+  empleado_id: string;
+  autoriza_id: string | null;
+  hecha_en: Date;
+  created_at: Generated<Date>;
+  motivo: string | null;
+  nota: string | null;
+  detalle: Generated<unknown>;
+  deshace_id: string | null;
 }
 
 export interface OperacionesComision {
@@ -1657,6 +1680,7 @@ export interface Ordenes {
   prometida_para: Date | null;
   descuento_tope_bp: number | null;
   descuento_tope_centavos: bigint | null;
+  descuento_quitado: unknown;
 }
 
 export interface OrganizacionModulos {
@@ -2599,6 +2623,29 @@ export interface Sucursales {
   cajas_simultaneas: Generated<number>;
 }
 
+export interface TelefonosDeCocina {
+  id: Generated<string>;
+  organizacion_id: string;
+  sucursal_id: string;
+  estacion_id: string;
+  codigo_huella: string;
+  codigo_vence_en: Date;
+  llave_huella: string | null;
+  aparato: string | null;
+  conectado_en: Date | null;
+  dia: string | null;
+  visto_en: Date | null;
+  desconectado_en: Date | null;
+  empleado_conecto_id: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface TelefonosDeCocinaIntentos {
+  telefono_id: string;
+  intento: string;
+  created_at: Generated<Date>;
+}
+
 export interface TelefonoAparatos {
   id: Generated<string>;
   organizacion_id: string;
@@ -2951,6 +2998,8 @@ export interface Esquema {
   sesiones_paquete: SesionesPaquete;
   solicitudes_qr: SolicitudesQr;
   sucursales: Sucursales;
+  telefonos_de_cocina: TelefonosDeCocina;
+  telefonos_de_cocina_intentos: TelefonosDeCocinaIntentos;
   telefono_aparatos: TelefonoAparatos;
   telefono_codigos: TelefonoCodigos;
   terminales: Terminales;

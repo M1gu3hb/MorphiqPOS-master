@@ -4,6 +4,7 @@ export {
   HORA_CAMBIO_DE_DIA_POR_OMISION,
   avisoDeCajaPendiente,
   cajaPendienteDeCorte,
+  diaAnterior,
   diaDeTrabajo,
   diaEnPalabras,
   esHoraCambioDeDia,

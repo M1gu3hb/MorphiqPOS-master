@@ -19,7 +19,7 @@ export interface PagosPorCaja<P> {
 export async function separarPorCaja<P extends repoCobros.PagoCobrado>(
   { tx, ambito, ahora }: Contexto,
   ajustes: Ajustes,
-  cajaId: string,
+  cajaId: string | null,
   pagos: readonly P[],
 ): Promise<PagosPorCaja<P>> {
   const otras = new Map<string, repoCajas.CajaGuardada>();

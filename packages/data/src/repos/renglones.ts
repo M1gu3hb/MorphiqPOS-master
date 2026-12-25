@@ -43,6 +43,7 @@ export interface Renglon {
   readonly orden: number;
   readonly cortesia: { readonly motivo: string; readonly autorizoId: string } | null;
   readonly anulada: boolean;
+  readonly anuladaEn: Date | null;
   /** Si ya se mandó. Lo que no pasa por cocina no tiene comanda: al mandarlo queda servido. */
   readonly enviado: boolean;
   /** De qué renglón del portal salió, o nulo si lo tomó el mesero. */
@@ -85,7 +86,8 @@ export async function leerRenglones(
            l.precio_por_unidad_centavos * case when ${PESADA_VIEJA} and l.unidad_variable in ('g', 'ml') then 1000 else 1 end
              as "precioPorUnidadCentavos", l.para_llevar as "paraLlevar", l.area_preparacion_snapshot as area,
            l.estado_preparacion as "estadoPreparacion", l.marcha_estado as marcha,
-           l.orden_visual as orden, l.anulada_en is not null as anulada, l.portal_renglon_id as "portalId",
+           l.orden_visual as orden, l.anulada_en is not null as anulada,
+           l.anulada_en as "anuladaEn", l.portal_renglon_id as "portalId",
            l.tipo_linea = 'canje_lealtad' as "esPremio",
            case when l.cortesia_motivo is null then null
                 else json_build_object('motivo', l.cortesia_motivo,
@@ -329,6 +331,21 @@ export async function anularRenglon(
       empleado_anula_id: datos.autorizaId,
       updated_at: datos.ahora,
     })
+    .where('organizacion_id', '=', organizacionId)
+    .where('id', '=', renglonId)
+    .execute();
+}
+
+/** Lo cancelado se vuelve a cobrar. */
+export async function regresarRenglon(
+  tx: Transaccion,
+  organizacionId: string,
+  renglonId: string,
+  ahora: Date,
+): Promise<void> {
+  await tx
+    .updateTable('orden_lineas')
+    .set({ anulada_en: null, motivo_anulacion: null, empleado_anula_id: null, updated_at: ahora })
     .where('organizacion_id', '=', organizacionId)
     .where('id', '=', renglonId)
     .execute();

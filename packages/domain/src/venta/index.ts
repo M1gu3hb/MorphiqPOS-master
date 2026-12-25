@@ -47,6 +47,16 @@ export {
   type PagoValidado,
 } from './pagos.ts';
 export {
+  loQueQueda,
+  loQueVale,
+  porDondeRegresa,
+  propinaYaEntregadaDe,
+  type LoQueSeRegresa,
+  type PagoPorRegresar,
+  type ParteDeRenglon,
+  type RenglonVendido,
+} from './devolver.ts';
+export {
   MOTIVOS_ANULACION,
   elConsumoSePerdio,
   etiquetaDelMotivoDeAnulacion,
@@ -63,6 +73,7 @@ export {
 export {
   SERIE_DE_CORTES,
   SERIE_DE_CUENTAS,
+  SERIE_DE_DEVOLUCIONES,
   entenderElFolio,
   folioVisible,
   prefijoDeFolio,
@@ -80,6 +91,7 @@ export {
   type Papel,
   type RenglonDelPapel,
 } from './campos-del-papel.ts';
+export { entenderBusqueda, loQueLleva, type Busqueda, type Pedazo } from './buscar.ts';
 export { MARCA_PARA_LLEVAR, esParaLlevar, notaParaLlevar } from './para-llevar-en-la-cuenta.ts';
 export {
   DIGITOS_MAXIMOS_DEL_TELEFONO,

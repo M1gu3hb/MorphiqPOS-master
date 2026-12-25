@@ -2,13 +2,12 @@ import type { MesaDelSalon } from '@morphiqpos/contracts';
 import { cerrarDb, conTransaccion, obtenerDb, repoRenglones } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { verCocina } from '../cocina/ver.ts';
 import { abrirMesa } from '../mesas/abrir.ts';
 import { unirMesas } from '../mesas/unir.ts';
 import { cancelarRenglon } from '../orden/cancelar.ts';
 import { enviarACocina } from '../orden/enviar.ts';
 import { guardarRenglones } from '../orden/guardar.ts';
-import { regla } from '../pruebas/atender.ts';
+import { laCocina, regla } from '../pruebas/atender.ts';
 import { portalDePrueba, type PortalDePrueba } from '../pruebas/comensal.ts';
 import { verSalon } from '../salon/ver-salon.ts';
 import { verCuenta } from '../venta/ver-cuenta.ts';
@@ -151,7 +150,7 @@ describe('mandar lo que pidieron', () => {
     expect(await llamada(1)).toBeNull();
     // Lo que el mesero tenía a medias sigue siendo suyo.
     expect(await enviados(cuentaId)).toEqual(['Sopa', 'Tacos']);
-    const { comandas } = await s.como('Cocinero').hace(verCocina, {});
+    const { comandas } = await laCocina(s.como('Cocinero'));
     expect(comandas).toHaveLength(2);
   });
 
@@ -202,7 +201,7 @@ describe('mandar lo que pidieron', () => {
     const { error } = perdio as unknown as { error: { mensaje: string; datos: { cuando: string } } };
     expect(error.mensaje).toMatch(/^Ya lo mandó (Mesera|Gerente)\.$/);
     expect(Date.now() - new Date(error.datos.cuando).getTime()).toBeLessThan(60_000);
-    expect((await s.como('Cocinero').hace(verCocina, {})).comandas).toHaveLength(1);
+    expect((await laCocina(s.como('Cocinero'))).comandas).toHaveLength(1);
     expect(await enviados(cuentaId)).toEqual(['Sopa']);
   });
 

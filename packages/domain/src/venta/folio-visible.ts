@@ -7,6 +7,8 @@
 /** Las series de la base (`folios.serie`). */
 export const SERIE_DE_CUENTAS = 'A';
 export const SERIE_DE_CORTES = 'CC';
+/** El papel de una devolución. */
+export const SERIE_DE_DEVOLUCIONES = 'D';
 
 /** El corte se lee con cuatro cifras; la cuenta, sin ceros. */
 const CIFRAS_DEL_CORTE = 4;

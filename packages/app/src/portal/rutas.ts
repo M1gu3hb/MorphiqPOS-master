@@ -1,12 +1,9 @@
 import type { MesaDelComensal, NoDelPortal, SiCambio } from '@morphiqpos/contracts';
-import { conTransaccion, obtenerDb, repoIdentidad, repoLimite, repoPortal } from '@morphiqpos/data';
-import type { ZodType } from 'zod';
+import { conTransaccion, obtenerDb, repoLimite, repoPortal } from '@morphiqpos/data';
 
-import { esCruce, SE_CRUZO } from '../cruces.ts';
-import { ErrorDeEntorno, type Entorno } from '../entorno.ts';
-import { fallo } from '../errores.ts';
 import { direccionDe, redDe } from '../http/cabeceras.ts';
 import type { Llamada, Ruta, Salida } from '../http/puerta.ts';
+import { bien, elNegocio, leer, siSeCruza, siSePasa } from '../http/sin-sesion.ts';
 import { verCarta } from './carta.ts';
 import { correr, type Telefono } from './correr.ts';
 import { codigoEntrada, consultaEntrada, FORMA_DEL_CODIGO, gestoEntrada } from './entrada.ts';
@@ -27,48 +24,6 @@ import { sentarse } from './sentarse.ts';
  * Las cuatro cosas que se pueden pedir sin PIN. Aquí no hay sesión: el negocio sale de la configuración del servidor, la mesa
  * del código impreso y la persona de la cookie de su lugar. Lo demás que mande el teléfono no se lee.
  */
-
-async function elNegocio({ organizacion }: Entorno): Promise<string> {
-  const organizacionId = await repoIdentidad.negocioPorSlug(obtenerDb(), organizacion);
-  if (organizacionId === null) {
-    throw new ErrorDeEntorno('ORGANIZACION no es un restaurante activo de esta base.');
-  }
-  return organizacionId;
-}
-
-const bien = (datos: unknown, correlationId: string, cookies: readonly string[] = []): Salida => ({
-  resultado: { ok: true, datos, correlationId, reintento: false },
-  cookies,
-});
-
-/** Lo que mandó, si está bien escrito. */
-function leer<T>(esquema: ZodType<T>, entrada: unknown): T | null {
-  const leido = esquema.safeParse(entrada);
-  return leido.success ? leido.data : null;
-}
-
-/** Cuenta el intento. Si se pasó, contesta cuánto esperar. */
-async function siSePasa(
-  topes: readonly repoLimite.Tope[],
-  correlationId: string,
-): Promise<Salida | null> {
-  const rebasado = await repoLimite.contarIntento(topes);
-  if (rebasado === null) return null;
-  const { esperaSegundos } = rebasado;
-  const error = { ...fallo('DEMASIADOS_INTENTOS'), datos: { esperaSegundos } };
-  return { resultado: { ok: false, error, correlationId } };
-}
-
-/** Si tres veces se cruzó con otro, no se hizo nada: que lo vuelva a mandar con la misma clave. */
-async function siSeCruza(correlationId: string, hacer: () => Promise<Salida>): Promise<Salida> {
-  try {
-    return await hacer();
-  } catch (error) {
-    if (!esCruce(error)) throw error;
-    const cruce = { codigo: 'CONFLICTO_ESTADO', mensaje: SE_CRUZO } as const;
-    return { resultado: { ok: false, error: cruce, correlationId } };
-  }
-}
 
 const soloSiCambio = <T extends { readonly version: number }>(
   datos: T,

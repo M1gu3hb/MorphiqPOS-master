@@ -1,4 +1,9 @@
-import type { AjustesDelPortal, AspectoDelPortal, ReglasDeCaja } from '@morphiqpos/contracts';
+import type {
+  AjustesDelPortal,
+  AspectoDelPortal,
+  MinutosDeCocina,
+  ReglasDeCaja,
+} from '@morphiqpos/contracts';
 import { repoCuentas, type Transaccion } from '@morphiqpos/data';
 import {
   CLAVE_HORA_CAMBIO_DE_DIA,
@@ -10,6 +15,7 @@ import { prefijoDeFolio, type ReglaImpuesto } from '@morphiqpos/domain/venta';
 import { z } from 'zod';
 
 import { reglasEn } from './caja/reglas-guardadas.ts';
+import { minutosDeCocina, seVePorEstacion } from './cocina/ajustes-guardados.ts';
 import { TOPE_CENTAVOS } from './entradas.ts';
 import { loQueSePuede, portalGuardado } from './portal/ajustes-guardados.ts';
 import { ventaEn, type VentaGuardada } from './venta/ajustes-guardados.ts';
@@ -28,6 +34,10 @@ export interface Ajustes {
   readonly portal: AjustesDelPortal;
   /** Cómo se ve ahí. */
   readonly aspecto: AspectoDelPortal;
+  /** Desde cuándo hay que apurarse en la cocina, y desde cuándo va tarde. */
+  readonly minutosDeCocina: MinutosDeCocina;
+  /** Si al elegir una estación se ve en papeles. */
+  readonly cocinaPorEstacion: boolean;
   /** Las letras de adelante de un folio, o nulo. */
   readonly prefijo: string | null;
   /** Lo que decidió sobre el dinero de sus cajas. */
@@ -88,6 +98,8 @@ export async function leerAjustes(
     venta,
     portal: loQueSePuede(puede, venta.propina),
     aspecto,
+    minutosDeCocina: minutosDeCocina(valores),
+    cocinaPorEstacion: seVePorEstacion(valores),
     fondoFijo: fondoFijo === null ? null : BigInt(fondoFijo),
     impuesto: guardado ?? SIN_IVA,
     impuestoSinAnotar: guardado ?? DEL_VIEJO,

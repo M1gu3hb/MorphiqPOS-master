@@ -2,11 +2,11 @@ import { cerrarDb, obtenerDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { moverPlatillos, regresarPlatillos } from '../cocina/mover.ts';
-import { verCocina } from '../cocina/ver.ts';
 import { abrirMesa } from '../mesas/abrir.ts';
 import { cambiarDeMesa } from '../mesas/mover.ts';
 import { liberarMesa } from '../mesas/soltar.ts';
 import { unirMesas } from '../mesas/unir.ts';
+import { laCocina } from '../pruebas/atender.ts';
 import { servicioDePrueba, type Servicio } from '../pruebas/servicio.ts';
 import { verSalon } from '../salon/ver-salon.ts';
 import { llevarCuenta, pedirCuenta } from '../venta/pedir-cuenta.ts';
@@ -37,7 +37,7 @@ const de = (nombre: string, cantidad = 1, extra: object = {}) => ({
 const pedir = async (...agregar: ReturnType<typeof de>[]) =>
   (await s.como('Mesera').hace(guardarRenglones, { cuentaId, agregar })).cuenta;
 const enviar = () => s.como('Mesera').hace(enviarACocina, { cuentaId });
-const cocina = async () => (await s.como('Cocinero').hace(verCocina, {})).comandas;
+const cocina = async () => (await laCocina(s.como('Cocinero'))).comandas;
 const mesa = async (numero = 1) =>
   (await s.como('Mesera').hace(verSalon, {})).mesas.find((una) => una.numero === numero);
 const ids = (comandas: Awaited<ReturnType<typeof cocina>>) =>
@@ -217,8 +217,8 @@ describe('mandar a cocina', () => {
 });
 
 describe('la cocina', () => {
-  const mover = (platillos: string[], hacia: 'en_preparacion' | 'listo' | 'entregado') =>
-    s.como('Cocinero').hace(moverPlatillos, { cuentaId, platillos, hacia });
+  const mover = (suyos: string[], hacia: 'en_preparacion' | 'listo' | 'entregado') =>
+    s.como('Cocinero').hace(moverPlatillos, { platillos: [{ cuentaId, ids: suyos }], hacia });
 
   it('la mesa sigue a sus platillos: se prepara, sale, se sirve, y otra ronda no la regresa', async () => {
     await pedir(de('Sopa'), de('Tacos'));
@@ -228,11 +228,14 @@ describe('la cocina', () => {
     expect((await mesa())?.estado).toBe('en_preparacion');
     await mover([uno, dos], 'listo');
     expect((await mesa())?.estado).toBe('en_espera_entrega');
-    expect((await cocina()).every((c) => c.salio !== null && c.empezo !== null)).toBe(true);
+    const salieron = await cocina();
+    expect(salieron.every((c) => c.salio !== null)).toBe(true);
+    // El segundo salió de un toque: nadie dijo cuándo lo empezaba.
+    expect(salieron.map((c) => c.empezo !== null)).toEqual([true, false]);
     await mover([uno, dos], 'entregado');
     expect((await mesa())?.estado).toBe('ocupada');
     // Un toque atrasado no lo regresa al fuego.
-    expect(await mover([uno], 'listo')).toMatchObject({ platillos: [{ estado: 'entregado' }] });
+    expect(await mover([uno], 'listo')).toMatchObject({ movidos: [{ estado: 'entregado' }] });
     await pedir(de('Agua'));
     await enviar();
     expect((await mesa())?.estado).toBe('ocupada');
@@ -250,7 +253,7 @@ describe('la cocina', () => {
     const [uno = ''] = ids(await cocina());
     const otra = await s.como('Mesera').hace(abrirMesa, { mesaId: s.mesa(2), personas: 1 });
     const intenta = (cuenta: string, hacia: string) =>
-      s.como('Cocinero').intenta(moverPlatillos, { cuentaId: cuenta, platillos: [uno], hacia });
+      s.como('Cocinero').intenta(moverPlatillos, { platillos: [{ cuentaId: cuenta, ids: [uno] }], hacia });
     expect(await intenta(cuentaId, 'entregado')).toMatchObject(regla('TRANSICION_INVALIDA'));
     expect(await intenta(otra.cuentaId, 'listo')).toMatchObject(regla('COMANDA_NO_ENCONTRADA'));
   });
@@ -268,9 +271,9 @@ describe('la cocina', () => {
     await pedir(de('Sopa'));
     await enviar();
     await s.como('Mesera').hace(cambiarDeMesa, { cuentaId, mesaId: s.mesa(4) });
-    const [suya] = (await s.como('Mesera').hace(verCocina, {})).comandas;
+    const [suya] = (await laCocina(s.como('Mesera'))).comandas;
     expect(suya).toMatchObject({ mesa: 4, esMia: true, atiende: 'Mesera' });
-    const [ajena] = (await s.como('Otro mesero').hace(verCocina, {})).comandas;
+    const [ajena] = (await laCocina(s.como('Otro mesero'))).comandas;
     expect(ajena?.esMia).toBe(false);
   });
 });
@@ -332,7 +335,7 @@ describe('cancelar un platillo', () => {
     expect(await liberar()).toMatchObject(regla('MESA_NO_LIBERABLE'));
     await cancelar('Gerente', {}, { lineaId: renglones[0]?.id });
     expect((await mesa())?.estado).toBe('ocupada');
-    expect(await cocina()).toEqual([]);
+    expect(await cocina()).toMatchObject([{ estado: 'cancelado' }]);
     expect(await liberar()).toMatchObject({ ok: true });
     expect((await mesa())?.estado).toBe('limpieza');
   });
@@ -378,7 +381,7 @@ describe('pedir la cuenta', () => {
     await s.como('Mesera').hace(guardarRenglones, { cuentaId: otra.cuentaId, agregar: [de('Tacos')] });
     await s.como('Mesera').hace(enviarACocina, { cuentaId: otra.cuentaId });
     await s.como('Mesera').hace(pedirCuenta, { cuentaId: otra.cuentaId });
-    await s.como('Mesera').hace(unirMesas, { mesas: [s.mesa(1), s.mesa(2)] });
+    await s.como('Mesera').hace(unirMesas, { mesas: [s.mesa(1), s.mesa(2)], juntarCuentas: true });
     const cuenta = await s.como('Mesera').hace(verCuenta, { cuentaId });
     expect(cuenta).toMatchObject({ mesas: [1, 2], personas: 5, totalCentavos: 9633 + 17201 });
     expect((await cocina()).map((c) => [c.mesa, c.cuentaId])).toEqual([

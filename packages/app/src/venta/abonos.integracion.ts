@@ -5,7 +5,10 @@ import { abrirCaja } from '../caja/abrir.ts';
 import { cerrarCaja } from '../caja/cerrar.ts';
 import { moverCaja } from '../caja/mover.ts';
 import { verCaja } from '../caja/ver.ts';
+import { abrirMesa } from '../mesas/abrir.ts';
+import { unirMesas } from '../mesas/unir.ts';
 import { cancelarRenglon } from '../orden/cancelar.ts';
+import { verSalon } from '../salon/ver-salon.ts';
 import { enviarACocina } from '../orden/enviar.ts';
 import { guardarRenglones } from '../orden/guardar.ts';
 import { abrirParaLlevar, descartarParaLlevar } from '../para-llevar/tomar.ts';
@@ -71,6 +74,31 @@ const anotados = async () =>
     .filter((uno) => uno['resultado'] !== 'ok');
 
 describe('abonar', () => {
+  it('a media cuenta se le puede sumar una mesa vacía, no otra cuenta', async () => {
+    await abona(SOPA, 'efectivo', 5_000);
+    const mesera = s.como('Mesera');
+    const antes = await ver();
+    await mesera.hace(unirMesas, { mesas: [s.mesa(2), s.mesa(1)] });
+    const { totalCentavos, faltaCentavos, estado } = await ver();
+    expect({ totalCentavos, faltaCentavos, estado }).toEqual({
+      totalCentavos: antes.totalCentavos,
+      faltaCentavos: SOPA - 5_000,
+      estado: antes.estado,
+    });
+    const salon = async () => (await mesera.hace(verSalon, {})).mesas;
+    expect((await salon()).find((mesa) => mesa.numero === 2)?.unidaA).toBe(s.mesa(1));
+
+    await mesera.hace(abrirMesa, { mesaId: s.mesa(3), personas: 1 });
+    const no = regla('ORDEN_NO_EDITABLE');
+    expect(await mesera.intenta(unirMesas, { mesas: [s.mesa(1), s.mesa(3)] })).toMatchObject(no);
+    expect(await mesera.intenta(unirMesas, { mesas: [s.mesa(3), s.mesa(1)] })).toMatchObject(no);
+
+    // Al terminar de pagar quedan libres las dos.
+    expect(await cobra(SOPA - 5_000, [pago('efectivo', SOPA - 5_000)])).toMatchObject({ ok: true });
+    const luego = (await salon()).filter((mesa) => mesa.numero < 3);
+    expect(luego.map((mesa) => [mesa.cuentaId, mesa.unidaA])).toEqual([[null, null], [null, null]]);
+  });
+
   it('se guarda en ese momento, la cuenta sigue abierta con lo que falta, y el último la cierra', async () => {
     expect(await ver()).toMatchObject({ faltaCentavos: SOPA, pagos: [] });
     expect(await abona(SOPA, 'tarjeta', 5_000, { propinaCentavos: 500, referencia: '1234' })).toMatchObject({

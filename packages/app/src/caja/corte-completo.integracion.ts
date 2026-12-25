@@ -3,14 +3,13 @@ import { cerrarDb, obtenerDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { moverPlatillos } from '../cocina/mover.ts';
-import { verCocina } from '../cocina/ver.ts';
 import { abrirMesa } from '../mesas/abrir.ts';
 import { unirMesas } from '../mesas/unir.ts';
 import { cancelarRenglon } from '../orden/cancelar.ts';
 import { guardarRenglones } from '../orden/guardar.ts';
 import { abrirParaLlevar } from '../para-llevar/tomar.ts';
 import { entregarParaLlevar } from '../para-llevar/entregar.ts';
-import { atender, regla } from '../pruebas/atender.ts';
+import { atender, laCocina, regla } from '../pruebas/atender.ts';
 import { debeHaber } from '../pruebas/caja.ts';
 import { servicioDePrueba, type OtrasSenas, type Servicio } from '../pruebas/servicio.ts';
 import { cancelarCobro } from '../venta/cancelar-cobro.ts';
@@ -141,10 +140,11 @@ describe('lo que sigue abierto', () => {
       { que: 'para_llevar', cuentaId: id, falta: 'entregar', faltaCentavos: 0, detiene: false },
     ]);
     const cocinero = s.como('Cocinero');
-    const { comandas } = await cocinero.hace(verCocina, {});
+    const { comandas } = await laCocina(cocinero);
     await cocinero.hace(moverPlatillos, {
-      cuentaId: id,
-      platillos: comandas.flatMap((una) => una.platillos.map((platillo) => platillo.id)),
+      platillos: [
+        { cuentaId: id, ids: comandas.flatMap((una) => una.platillos.map((platillo) => platillo.id)) },
+      ],
       hacia: 'listo',
     });
     expect(await pendientes()).toHaveLength(1);

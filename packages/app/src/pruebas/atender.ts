@@ -1,5 +1,6 @@
-import type { CuentaEnPantalla } from '@morphiqpos/contracts';
+import type { CocinaPorEstacion, CuentaEnPantalla } from '@morphiqpos/contracts';
 
+import { verCocina } from '../cocina/ver.ts';
 import { abrirMesa } from '../mesas/abrir.ts';
 import { enviarACocina } from '../orden/enviar.ts';
 import { guardarRenglones } from '../orden/guardar.ts';
@@ -21,6 +22,13 @@ export async function atender(
     })),
   });
   return (await mesera.hace(enviarACocina, { cuentaId })).cuenta;
+}
+
+/** La pantalla de cocina completa, como la ve alguien. */
+export async function laCocina(quien: ReturnType<Servicio['como']>, estacionId?: string): Promise<CocinaPorEstacion> {
+  const cocina = await quien.hace(verCocina, estacionId === undefined ? {} : { estacionId });
+  if ('igual' in cocina) throw new Error('No se mandó ninguna huella y contestó que sigue igual.');
+  return cocina;
 }
 
 /** La respuesta de una regla que no se cumplió. */

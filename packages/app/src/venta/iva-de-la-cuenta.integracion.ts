@@ -239,7 +239,10 @@ describe('dos cuentas con IVA distinto que se unen', () => {
   beforeEach(() => elNegocioCambiaA(DENTRO_16));
 
   const juntar = async (primera: number, segunda: number) => {
-    const { cuentaId } = await s.como('Mesera').hace(unirMesas, { mesas: [s.mesa(primera), s.mesa(segunda)] });
+    const { cuentaId } = await s.como('Mesera').hace(unirMesas, {
+      mesas: [s.mesa(primera), s.mesa(segunda)],
+      juntarCuentas: true,
+    });
     const { payload } = await obtenerDb()
       .selectFrom('auditoria')
       .select('payload')

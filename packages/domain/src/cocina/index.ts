@@ -4,6 +4,7 @@ export {
   cuentaPorCobrar,
   permisoParaCambiar,
   porMandar,
+  seAlcanzaADeshacer,
   type CambioALaOrden,
   type PlatilloEnLaOrden,
 } from './cambios.ts';

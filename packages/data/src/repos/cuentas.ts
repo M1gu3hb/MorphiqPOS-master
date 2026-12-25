@@ -2,6 +2,7 @@ import { sql, type Updateable } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
 import type { Esquema } from '../esquema.ts';
+import { comoSeQuito, type DescuentoQuitado } from './descuento-quitado.ts';
 
 /** La cuenta de una mesa (`ordenes`) y sus partes, para cambiarla. Sus renglones, en `renglones.ts`. */
 
@@ -49,6 +50,8 @@ export interface CuentaApartada {
   readonly descuentoCentavos: bigint;
   readonly totalCentavos: bigint;
   readonly descuento: DescuentoPuesto | null;
+  /** El que se le quitó solo, si no se ha puesto otro. */
+  readonly descuentoQuitado: DescuentoQuitado | null;
   /** Con el que se abrió. Nulo si no lo trae: vale el del negocio. */
   readonly iva: IvaDeCuenta | null;
 }
@@ -116,6 +119,7 @@ export async function apartarCuentas(
                 : { topeBp: o.descuento_tope_bp, topeCentavos: o.descuento_tope_centavos },
             ...(cuanto.get(o.id) ?? { baseCentavos: 0n, montoCentavos: 0n }),
           },
+    descuentoQuitado: comoSeQuito(o.descuento_quitado),
   }));
 }
 

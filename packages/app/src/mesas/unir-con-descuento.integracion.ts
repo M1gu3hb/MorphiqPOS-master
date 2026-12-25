@@ -39,7 +39,7 @@ const vaciada = async (mesa: number) => {
   return id;
 };
 const unir = (...mesas: number[]) =>
-  s.como('Mesera').hace(unirMesas, { mesas: mesas.map((mesa) => s.mesa(mesa)) });
+  s.como('Mesera').hace(unirMesas, { mesas: mesas.map((mesa) => s.mesa(mesa)), juntarCuentas: true });
 const cuenta = (cuentaId: string) => s.como('Mesera').hace(verCuenta, { cuentaId });
 const estadoDe = async (cuentaId: string) =>
   (
@@ -70,8 +70,8 @@ describe('una sin consumo con otra que tiene consumo y descuento', () => {
   });
 
   it('en un grupo que ya existía: la mesa principal no cambia, pero la cuenta sí', async () => {
-    await unir(1, 3);
     const vacia = await sentar(1);
+    await unir(1, 3);
     const conDescuento = await descontada(2);
     expect(await unir(2, 1)).toEqual({
       mesaId: s.mesa(1),

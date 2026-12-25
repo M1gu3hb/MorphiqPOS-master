@@ -22,7 +22,7 @@ const abrir = async (mesa: number) =>
 const mover = (cuentaId: string, a: number) =>
   mesera().hace(cambiarDeMesa, { cuentaId, mesaId: s.mesa(a) });
 const unir = (...mesas: number[]) =>
-  mesera().hace(unirMesas, { mesas: mesas.map((numero) => s.mesa(numero)) });
+  mesera().hace(unirMesas, { mesas: mesas.map((numero) => s.mesa(numero)), juntarCuentas: true });
 const suma = (platillo: string, mas = {}) => ({
   que: 'sumar',
   platillo: s.platillo(platillo),
@@ -231,20 +231,25 @@ describe('unir y separar', () => {
     expect(await (await s.sentado(2)).mira()).toMatchObject({ lineas: [], gente: [{ numero: 1 }] });
   });
 
-  it('dos sin abrir con gente en las dos: una sola espera, y se abre completa', async () => {
+  it('dos sin abrir con gente en las dos: primero se abre una, y entra lo de las dos', async () => {
     const [uno, otro] = [await s.sentado(1), await s.sentado(2)];
     await uno.hace(suma('Sopa'));
     await uno.hace(PEDIR);
     await otro.hace(suma('Tacos'));
+    expect(await mesera().intenta(unirMesas, { mesas: [s.mesa(1), s.mesa(2)] })).toMatchObject({
+      ok: false,
+      error: { datos: { regla: 'UNION_DE_MESAS_INVALIDA' } },
+    });
+    const cuentaId = await abrir(2);
     await unir(1, 2);
     const mesa = await otro.mira();
-    expect(mesa).toMatchObject({ mesa: { abierta: false }, dice: { que: 'juntas' } });
+    expect(mesa).toMatchObject({ mesa: { abierta: true }, dice: { que: 'juntas' } });
     expect(mesa.gente).toHaveLength(2);
     // Los dos códigos llevan a la misma mesa.
     expect((await uno.lee(2)).mesa.yo).toBe((await uno.mira()).yo);
     expect((await otro.lee(1)).mesa.yo).toBe(mesa.yo);
     await otro.hace(PEDIR);
-    expect(await enLaComanda(await abrir(2))).toEqual([
+    expect(await enLaComanda(cuentaId)).toEqual([
       ['Sopa', 1, null, false],
       ['Tacos', 1, null, false],
     ]);

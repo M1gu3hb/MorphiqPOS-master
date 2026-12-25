@@ -8,15 +8,20 @@ import { sucursalDe } from '../mesas/donde.ts';
 
 /** Quien la hizo la deshace sola en este rato. Después, o si fue otro, pone su PIN gerencia. */
 const MINUTOS_SIN_PIN = 30;
+/** Lo que ya autorizó gerencia se arrepiente en seguida o vuelve a pedirle permiso. */
+const MINUTOS_DE: Partial<Record<repoOperaciones.TipoDeOperacion, number>> = { devolucion: 2 };
+const sinPinHasta = (tipo: repoOperaciones.TipoDeOperacion, llegoEn: Date) =>
+  masTiempo(llegoEn, MINUTOS_DE[tipo] ?? MINUTOS_SIN_PIN);
 /** Lo que se anotó sin señal hace más que esto ya no se puede comparar con lo que había. */
 const DIAS_DE_ATRASO = 7;
 
 const masTiempo = (desde: Date, minutos: number) => new Date(desde.getTime() + minutos * 60_000);
 
-export const seDeshace = (llegoEn: Date): ComoSeDeshace => ({
-  sinPinHasta: masTiempo(llegoEn, MINUTOS_SIN_PIN).toISOString(),
+export const seDeshace = (tipo: repoOperaciones.TipoDeOperacion, llegoEn: Date): ComoSeDeshace => ({
+  sinPinHasta: sinPinHasta(tipo, llegoEn).toISOString(),
 });
-export const deshaceSolo = (llegoEn: Date, ahora: Date) => ahora <= masTiempo(llegoEn, MINUTOS_SIN_PIN);
+export const deshaceSolo = (tipo: repoOperaciones.TipoDeOperacion, llegoEn: Date, ahora: Date) =>
+  ahora <= sinPinHasta(tipo, llegoEn);
 
 /** El instante en que pasó. El reloj de un teléfono puede ir adelantado: nada pasa después de ahora. */
 export function cuandoPaso({ ahora }: Pick<Contexto, 'ahora'>, hechoEn: string | null | undefined): Date {
@@ -34,7 +39,7 @@ export function cuandoPaso({ ahora }: Pick<Contexto, 'ahora'>, hechoEn: string |
 
 type LoDemas = Pick<
   repoOperaciones.OperacionNueva,
-  'motivo' | 'nota' | 'detalle' | 'deshaceId'
+  'motivo' | 'nota' | 'detalle' | 'deshaceId' | 'cuentaId'
 > & { readonly hechaEn?: Date };
 
 /** La anota y devuelve su id y hasta cuándo se deshace. */
@@ -53,5 +58,5 @@ export async function anotar(
     ahora,
     ...demas,
   });
-  return { operacionId, deshacer: seDeshace(ahora) };
+  return { operacionId, deshacer: seDeshace(tipo, ahora) };
 }

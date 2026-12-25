@@ -207,6 +207,15 @@ export async function sumarALaUnion(
     .execute();
 }
 
+/** Una mesa deja el grupo y las demás siguen. Que estuvo queda en los movimientos de la cuenta. */
+export async function sacarDeLaUnion(tx: Transaccion, unionId: string, mesaId: string): Promise<void> {
+  await tx
+    .deleteFrom('union_mesa_miembros')
+    .where('union_id', '=', unionId)
+    .where('mesa_id', '=', mesaId)
+    .execute();
+}
+
 export async function ponerCuentaALaUnion(
   tx: Transaccion,
   organizacionId: string,

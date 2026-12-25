@@ -6,11 +6,10 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { archivarPlatillo, guardarPlatillo } from '../carta/platillos.ts';
 import { abrirCaja } from '../caja/abrir.ts';
 import { verFichaDePlatillo } from '../carta/ver.ts';
-import { verCocina } from '../cocina/ver.ts';
 import { abrirMesa } from '../mesas/abrir.ts';
 import { abrirParaLlevar } from '../para-llevar/tomar.ts';
 import { insumo, receta } from '../pruebas/almacen.ts';
-import { regla } from '../pruebas/atender.ts';
+import { laCocina, regla } from '../pruebas/atender.ts';
 import { servicioDePrueba, type Servicio } from '../pruebas/servicio.ts';
 import { guardarReceta } from '../recetas/guardar.ts';
 import { verCuenta } from '../venta/ver-cuenta.ts';
@@ -61,7 +60,7 @@ const carne = (peso?: number, mas: object = {}) => ({
 });
 const enCocina = async () => {
   await s.como('Mesera').hace(enviarACocina, { cuentaId });
-  return (await s.como('Cocinero').hace(verCocina, {})).comandas.flatMap((una) => una.platillos);
+  return (await laCocina(s.como('Cocinero'))).comandas.flatMap((una) => una.platillos);
 };
 const costos = async () =>
   (
@@ -209,7 +208,7 @@ describe('en cocina', () => {
       { cantidad: 2, importeCentavos: 17_814, ...igual },
       { cantidad: 1, ...igual, cancelado: { motivo: 'Ya no lo quiso' } },
     ]);
-    const platillos = (await s.como('Cocinero').hace(verCocina, {})).comandas.flatMap((una) => una.platillos);
+    const platillos = (await laCocina(s.como('Cocinero'))).comandas.flatMap((una) => una.platillos);
     expect(platillos).toHaveLength(2);
     for (const uno of platillos) expect(uno).toMatchObject(igual);
   });

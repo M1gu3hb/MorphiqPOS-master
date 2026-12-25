@@ -1,9 +1,7 @@
-import type { CocinaEnPantalla } from '@morphiqpos/contracts';
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
-import { prometidaDe } from './para-llevar.ts';
-import { medidaDe, pesoDe, type Renglon } from './renglones.ts';
+import type { Renglon } from './renglones.ts';
 
 /** Las comandas y sus platillos. Se escriben con su cuenta ya apartada. */
 
@@ -118,13 +116,19 @@ export async function crearComanda(tx: Transaccion, nueva: ComandaNueva): Promis
   return id;
 }
 
-/** Pone unos platillos en un estado, con su hora. Al regresar uno, deja de estar listo. */
+/**
+ * Pone unos platillos en un estado, con su hora. Al regresar uno, deja de estar listo. El que sale sin que nadie dijera
+ * que lo empezaba no tiene hora de inicio: no se inventa.
+ *
+ * `hechoEn`: cuándo fue de verdad, si se avisó después. Nunca antes de que llegara.
+ */
 export async function escribirPlatillos(
   tx: Transaccion,
   organizacionId: string,
   ids: readonly string[],
   estado: EstadoGuardado,
   ahora: Date,
+  hechoEn: Date = ahora,
 ): Promise<void> {
   if (ids.length === 0) return;
   const terminado = estado === 'listo' || estado === 'entregado';
@@ -133,18 +137,32 @@ export async function escribirPlatillos(
     .set({
       estado,
       updated_at: ahora,
-      ...(estado === 'cancelado'
-        ? {}
-        : { iniciado_en: sql<Date>`coalesce(iniciado_en, ${ahora})` }),
       ...(terminado
-        ? { listo_en: sql<Date>`coalesce(listo_en, greatest(iniciado_en, ${ahora}))` }
+        ? { listo_en: sql<Date>`coalesce(listo_en, greatest(created_at, iniciado_en, ${hechoEn}))` }
         : estado === 'en_preparacion'
-          ? { listo_en: null }
+          ? { iniciado_en: sql<Date>`coalesce(iniciado_en, greatest(created_at, ${hechoEn}))`, listo_en: null }
           : {}),
     })
     .where('organizacion_id', '=', organizacionId)
     .where('id', 'in', [...ids])
     .execute();
+}
+
+/** Lo cancelado de un renglón regresa a donde iba: sus horas dicen si estaba listo, en el fuego o sin empezar. */
+export async function regresarCancelados(
+  tx: Transaccion,
+  organizacionId: string,
+  renglonId: string,
+  ahora: Date,
+): Promise<void> {
+  await sql`
+    update comanda_items
+       set estado = case when listo_en is not null then 'listo'
+                         when iniciado_en is not null then 'en_preparacion'
+                         else 'pendiente' end,
+           cancelacion_vista_en = null, cancelacion_vista_por = null, updated_at = ${ahora}
+     where organizacion_id = ${organizacionId} and orden_linea_id = ${renglonId} and estado = 'cancelado'
+  `.execute(tx);
 }
 
 /** Cómo va una comanda según sus platillos; sus horas salen de ellos. */
@@ -220,50 +238,58 @@ export async function cambiarDeResponsable(
     .execute();
 }
 
-/** Lo que la cocina de una sucursal tiene en curso, y lo servido desde `desde`. */
-export async function cocinaEnCurso(
+/** «Enterado»: la cocina ya sabe que se cancelaron. El que ya se había visto se queda con quien lo vio primero. */
+export async function marcarCancelacionVista(
   tx: Transaccion,
   organizacionId: string,
-  sucursalId: string,
-  empleadoId: string,
-  desde: Date,
-  zona: string,
-): Promise<CocinaEnPantalla> {
-  const { rows } = await sql<CocinaEnPantalla>`
-    select coalesce(json_agg(json_build_object(
-             'id', c.id, 'cuentaId', c.orden_id, 'mesa', m.numero, 'ronda', c.ronda,
-             'paraLlevar', case when o.canal = 'llevar' and c.mesa_id is null and o.numero_pedido is not null
-               then json_build_object('numero', o.numero_pedido, 'nombre', o.nombre_pedido,
-                                      'prometida', ${prometidaDe(zona)}) end,
-             'estacion', json_build_object('id', c.estacion_preparacion_id,
-                                           'nombre', coalesce(c.estacion_nombre, 'Cocina'),
-                                           'color', coalesce(c.estacion_color, '#4A5568')),
-             'atiende', p.nombre, 'esMia', coalesce(o.empleado_atiende_id = ${empleadoId}, false),
-             'estado', case c.estado when 'nuevo' then 'pendiente' else c.estado end,
-             'cobrada', o.estado in ('pagada', 'reembolsada'),
-             'entro', to_char(c.created_at at time zone 'UTC', ${UTC}),
-             'empezo', to_char(c.iniciada_en at time zone 'UTC', ${UTC}),
-             'salio', to_char(c.lista_en at time zone 'UTC', ${UTC}),
-             'servida', to_char(c.entregada_en at time zone 'UTC', ${UTC}),
-             'platillos', (select json_agg(json_build_object(
-                                    'id', i.id, 'renglonId', i.orden_linea_id, 'nombre', i.producto_nombre,
-                                    'cantidad', i.cantidad, 'opciones', coalesce(l.opciones, '[]'::jsonb),
-                                    'medida', ${medidaDe('i', 'l.medida_id')}, 'peso', ${pesoDe('i')},
-                                    'paraLlevar', i.para_llevar,
-                                    'nota', i.notas, 'estado', i.estado) order by i.orden_visual, i.id)
-                             from comanda_items i left join orden_lineas l on l.id = i.orden_linea_id
-                            where i.comanda_id = c.id)
-           ) order by c.created_at, c.id), '[]') as comandas
-      from comandas c
-      join ordenes o on o.id = c.orden_id and o.organizacion_id = c.organizacion_id
-      left join mesas m on m.id = c.mesa_id
-      left join empleos e on e.id = o.empleado_atiende_id
-      left join personas p on p.id = e.persona_id
-     where c.organizacion_id = ${organizacionId} and c.sucursal_id = ${sucursalId}
-       and (c.estado in ('nuevo', 'en_preparacion', 'listo')
-            or (c.estado = 'entregado' and c.entregada_en >= ${desde}))
-  `.execute(tx);
-  return rows[0] ?? { comandas: [] };
+  ids: readonly string[],
+  /** Nulo: el teléfono de una estación, que no es de nadie. */
+  empleadoId: string | null,
+  ahora: Date,
+): Promise<readonly string[]> {
+  const filas = await tx
+    .updateTable('comanda_items')
+    .set({ cancelacion_vista_en: ahora, cancelacion_vista_por: empleadoId })
+    .where('organizacion_id', '=', organizacionId)
+    .where('id', 'in', [...ids])
+    .where('estado', '=', 'cancelado')
+    .where('cancelacion_vista_en', 'is', null)
+    .returning('id')
+    .execute();
+  return filas.map(({ id }) => id);
 }
 
-const UTC = sql.raw(`'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`);
+export interface PlatilloDeEstacion extends PlatilloEnCocina {
+  readonly cuentaId: string;
+}
+
+/** De unos platillos, los que prepara una estación de una sucursal. Lo que no dice de qué estación es, es de la general. */
+export async function losDeLaEstacion(
+  tx: Transaccion,
+  donde: { readonly organizacionId: string; readonly sucursalId: string; readonly estacion: { readonly id: string; readonly general: boolean } },
+  ids: readonly string[],
+): Promise<readonly PlatilloDeEstacion[]> {
+  const { id: estacionId, general } = donde.estacion;
+  const filas = await tx
+    .selectFrom('comanda_items as i')
+    .innerJoin('comandas as c', 'c.id', 'i.comanda_id')
+    .select([
+      'i.id',
+      'i.comanda_id as comandaId',
+      'i.orden_linea_id as renglonId',
+      'i.estado',
+      'c.orden_id as cuentaId',
+    ])
+    .where('c.organizacion_id', '=', donde.organizacionId)
+    .where('c.sucursal_id', '=', donde.sucursalId)
+    .where('i.id', 'in', [...ids])
+    .where((eb) =>
+      eb.or([
+        eb('c.estacion_preparacion_id', '=', estacionId),
+        ...(general ? [eb('c.estacion_preparacion_id', 'is', null)] : []),
+      ]),
+    )
+    .orderBy('i.id')
+    .execute();
+  return filas.map((fila) => ({ ...fila, estado: fila.estado as EstadoGuardado }));
+}

@@ -146,7 +146,7 @@ export async function detalleDeCancelados(
         select mc.empleado_id from movimientos_cuenta mc
          where mc.organizacion_id = l.organizacion_id and mc.tipo = 'anulacion_linea'
            and mc.lineas @> jsonb_build_array(jsonb_build_object('renglon_id', l.id))
-         limit 1) v on true
+         order by mc.created_at desc limit 1) v on true
       left join empleos ec on ec.id = v.empleado_id
       left join personas nc on nc.id = ec.persona_id
       left join empleos ea on ea.id = l.empleado_anula_id

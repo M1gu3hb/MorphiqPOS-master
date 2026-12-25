@@ -95,6 +95,6 @@ export const cancelarRenglon = definirComando({
         ...comoQuedo(recalculada),
       },
     });
-    return cambioEnLaCuenta(ctx, cuentaId, ajustes, recalculada);
+    return { ...(await cambioEnLaCuenta(ctx, cuentaId, ajustes, recalculada)), canceladoId };
   },
 });

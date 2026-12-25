@@ -2,7 +2,16 @@ import type { FormaDePago, ParaQuienEsLaPropina } from '@morphiqpos/contracts';
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
-import { apuntado, deCocina, delViejo, faltaSuya, pendientes, type Donde } from './propinas.ts';
+import {
+  apuntado,
+  deCocinaDeLoQueQueda,
+  delViejo,
+  faltaSuya,
+  leQueda,
+  pendientes,
+  regresadoEnParte,
+  type Donde,
+} from './propinas.ts';
 
 /** A quién le toca cada propina, cuánto se le ha dado y qué cuentas no tienen a quién dársela. */
 
@@ -38,10 +47,11 @@ const entregadasDesde = ({ organizacionId }: Donde, cajaId: string) => {
      where m.organizacion_id = ${organizacionId} and m.sesion_caja_id = ${cajaId}
        and not exists (select 1 from movimientos_caja d where d.deshace_id = m.id)`;
   return sql`
-    select p.id, p.orden_id, p.created_at, p.metodo, p.empleado_atiende_id, p.propina_centavos, ${deCocina},
+    select p.id, p.orden_id, p.created_at, p.metodo, p.empleado_atiende_id, ${leQueda}, ${deCocinaDeLoQueQueda},
            a.a_cocina, 0
       from pagos p join ${apuntado(sql`q.id in (${suyas})`)} a on a.pago_id = p.id
-     where p.organizacion_id = ${organizacionId} and p.propina_entregada_en is not null
+      left join ${regresadoEnParte(sql`q.id in (${suyas})`)} r on r.pago_id = p.id
+     where p.organizacion_id = ${organizacionId} and p.propina_entregada_en is not null and ${leQueda} > 0
        and not exists (select 1 from devoluciones d where d.pago_id = p.id)`;
 };
 

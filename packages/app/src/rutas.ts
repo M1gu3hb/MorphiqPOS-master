@@ -23,6 +23,14 @@ import { ordenarCarta } from './carta/ordenar.ts';
 import { archivarPlatillo, crearPlatillo, guardarPlatillo, volverPlatillo } from './carta/platillos.ts';
 import { cambiarPrecios } from './carta/precios.ts';
 import { verCartaParaEditar, verFichaDePlatillo } from './carta/ver.ts';
+import { conectarTelefono, desconectarTelefono, verTelefonos } from './cocina/conectar-telefono.ts';
+import { fijarCocina, verAjustesDeCocina } from './cocina/configurar.ts';
+import { moverPlatillos, regresarPlatillos, verCancelacion } from './cocina/mover.ts';
+import {
+  rutaCocinaDelTelefono,
+  rutaEntrarComoCocina,
+  rutaTocarDelTelefono,
+} from './cocina/telefono.ts';
 import { canjear } from './fidelidad/canjear.ts';
 import { guardarCara, verCara } from './fidelidad/cara.ts';
 import { borrarTarjeta, ponerDelEquipo } from './fidelidad/de-quien-es.ts';
@@ -32,7 +40,6 @@ import { rutaHacerPase } from './fidelidad/pase.ts';
 import { guardarPrograma, verEnServicio, verPrograma } from './fidelidad/programa.ts';
 import { sumar, sumarAMano, verCuentasPorSumar } from './fidelidad/sumar.ts';
 import { buscarTarjeta, verComoVa, verRegistro, verTarjeta } from './fidelidad/ver.ts';
-import { moverPlatillos, regresarPlatillos } from './cocina/mover.ts';
 import { verCocina } from './cocina/ver.ts';
 import type { Ruta } from './http/puerta.ts';
 import { rutaDeComando } from './http/ruta.ts';
@@ -56,12 +63,14 @@ import { deshacerOperacion } from './inventario/deshacer.ts';
 import { archivarInsumo, guardarInsumo } from './inventario/insumos.ts';
 import { registrarConsumo, registrarEntrada, registrarMerma, verMotivos } from './inventario/mermar.ts';
 import { verMovimientos } from './inventario/movimientos.ts';
+import { verPorAtender } from './inventario/por-atender.ts';
 import { unirInsumos, verUnidos } from './inventario/unir.ts';
 import { verInventario } from './inventario/ver.ts';
 import { guardarMapa } from './mapa/guardar.ts';
 import { verMapa } from './mapa/ver.ts';
 import { abrirMesa } from './mesas/abrir.ts';
 import { verEquipo } from './mesas/equipo.ts';
+import { anotarEnEspera, quitarDeEspera, sentarDeEspera, verEspera } from './mesas/espera.ts';
 import { cambiarDeMesa, pasarMesa } from './mesas/mover.ts';
 import {
   cancelarReserva,
@@ -70,11 +79,13 @@ import {
   reservarMesa,
   sacarDeServicio,
 } from './mesas/reservas.ts';
+import { sacarDelGrupo } from './mesas/sacar-del-grupo.ts';
 import { liberarMesa, mesaPorLimpiar } from './mesas/soltar.ts';
 import { separarMesas, unirMesas } from './mesas/unir.ts';
 import { cancelarRenglon } from './orden/cancelar.ts';
 import { enviarACocina } from './orden/enviar.ts';
 import { guardarRenglones } from './orden/guardar.ts';
+import { regresarRenglon } from './orden/regresar.ts';
 import { verCarta } from './orden/ver-carta.ts';
 import { entregarParaLlevar } from './para-llevar/entregar.ts';
 import { abrirParaLlevar, cambiarParaLlevar, descartarParaLlevar } from './para-llevar/tomar.ts';
@@ -103,6 +114,12 @@ import { guardarPreparacion, guardarReceta } from './recetas/guardar.ts';
 import { recetasPorEscribir, verPreparaciones, verReceta } from './recetas/ver.ts';
 import { RUTAS_DE_RESERVAS } from './reservas/rutas.ts';
 import { verSalon } from './salon/ver-salon.ts';
+import { corregirPago } from './ventas/corregir.ts';
+import { devolverVenta } from './ventas/devolver.ts';
+import { verReporte } from './ventas/reporte.ts';
+import { terminalRegresada } from './ventas/terminal.ts';
+import { verVenta } from './ventas/ver-venta.ts';
+import { verVentas } from './ventas/ver-ventas.ts';
 import { fijarAjustesDeVenta, verAjustesDeVenta } from './venta/ajustes-de-venta.ts';
 import { cancelarCobro } from './venta/cancelar-cobro.ts';
 import { cobrar } from './venta/cobrar.ts';
@@ -111,6 +128,7 @@ import { descontar } from './venta/descuento.ts';
 import { devolverPago } from './venta/devolver-pago.ts';
 import { dividirCuenta } from './venta/dividir.ts';
 import { llevarCuenta, pedirCuenta } from './venta/pedir-cuenta.ts';
+import { regresarDescuento } from './venta/regresar-descuento.ts';
 import { verCuenta } from './venta/ver-cuenta.ts';
 
 /** Todo lo que se le puede pedir al motor por HTTP. Lo que no está aquí contesta 404. */
@@ -131,6 +149,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'mesa-por-limpiar': rutaDeComando(mesaPorLimpiar),
   'unir-mesas': rutaDeComando(unirMesas),
   'separar-mesas': rutaDeComando(separarMesas),
+  'sacar-del-grupo': rutaDeComando(sacarDelGrupo),
   'cambiar-mesa': rutaDeComando(cambiarDeMesa),
   'pasar-mesa': rutaDeComando(pasarMesa),
   'reservar-mesa': rutaDeComando(reservarMesa),
@@ -138,12 +157,17 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'cancelar-reserva': rutaDeComando(cancelarReserva),
   'mesa-fuera': rutaDeComando(sacarDeServicio),
   'mesa-en-servicio': rutaDeComando(regresarAServicio),
+  'lista-de-espera': rutaDeComando(verEspera),
+  'anotar-en-espera': rutaDeComando(anotarEnEspera),
+  'sentar-de-espera': rutaDeComando(sentarDeEspera),
+  'quitar-de-espera': rutaDeComando(quitarDeEspera),
 
   carta: rutaDeComando(verCarta),
   cuenta: rutaDeComando(verCuenta),
   'guardar-renglones': rutaDeComando(guardarRenglones),
   'enviar-cocina': rutaDeComando(enviarACocina),
   'cancelar-renglon': rutaDeComando(cancelarRenglon),
+  'regresar-renglon': rutaDeComando(regresarRenglon),
   'pedir-cuenta': rutaDeComando(pedirCuenta),
   'llevar-cuenta': rutaDeComando(llevarCuenta),
 
@@ -154,12 +178,21 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'entregar-para-llevar': rutaDeComando(entregarParaLlevar),
 
   descuento: rutaDeComando(descontar),
+  'regresar-descuento': rutaDeComando(regresarDescuento),
   cortesia: rutaDeComando(ponerCortesia),
   'dividir-cuenta': rutaDeComando(dividirCuenta),
   cobrar: rutaDeComando(cobrar),
   'cancelar-cobro': rutaDeComando(cancelarCobro),
   'devolver-pago': rutaDeComando(devolverPago),
 
+  ventas: rutaDeComando(verVentas),
+  venta: rutaDeComando(verVenta),
+  'devolver-venta': rutaDeComando(devolverVenta),
+  'terminal-regresada': rutaDeComando(terminalRegresada),
+  'corregir-pago': rutaDeComando(corregirPago),
+
+  reporte: rutaDeComando(verReporte),
+  'por-atender': rutaDeComando(verPorAtender),
   'ajustes-de-venta': rutaDeComando(verAjustesDeVenta),
   'fijar-ajustes-de-venta': rutaDeComando(fijarAjustesDeVenta),
 
@@ -187,9 +220,16 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'fijar-fondo': rutaDeComando(fijarFondo),
   'fijar-reglas-de-caja': rutaDeComando(fijarReglas),
 
+
   cocina: rutaDeComando(verCocina),
+  'ajustes-de-cocina': rutaDeComando(verAjustesDeCocina),
+  'fijar-cocina': rutaDeComando(fijarCocina),
+  'telefonos-de-cocina': rutaDeComando(verTelefonos),
+  'conectar-telefono': rutaDeComando(conectarTelefono),
+  'desconectar-telefono': rutaDeComando(desconectarTelefono),
   'mover-platillos': rutaDeComando(moverPlatillos),
   'regresar-platillos': rutaDeComando(regresarPlatillos),
+  'cancelacion-vista': rutaDeComando(verCancelacion),
 
   'mandar-lo-que-pidieron': rutaDeComando(mandarLoQuePidieron),
   'atender-mesa': rutaDeComando(atenderMesa),
@@ -209,6 +249,10 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'mesa-del-comensal': rutaMesaDelComensal,
   'carta-del-comensal': rutaCartaDelComensal,
   'gesto-del-comensal': rutaGestoDelComensal,
+  // Sin PIN: el teléfono de una estación de cocina.
+  'entrar-como-cocina': rutaEntrarComoCocina,
+  'cocina-del-telefono': rutaCocinaDelTelefono,
+  'tocar-en-cocina': rutaTocarDelTelefono,
 
   inventario: rutaDeComando(verInventario),
   'movimientos-de-insumo': rutaDeComando(verMovimientos),

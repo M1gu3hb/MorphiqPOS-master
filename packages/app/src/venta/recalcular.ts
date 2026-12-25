@@ -1,5 +1,11 @@
 import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts';
-import { repoCobros, repoCuentas, repoRenglones, type Transaccion } from '@morphiqpos/data';
+import {
+  repoCobros,
+  repoCuentas,
+  repoDescuentoQuitado,
+  repoRenglones,
+  type Transaccion,
+} from '@morphiqpos/data';
 import { aplicarPorcentaje, centavos, porCantidad, repartirPorPesos } from '@morphiqpos/domain/dinero';
 import {
   calcularTotales,
@@ -101,6 +107,7 @@ export async function recalcularCuenta(
       iva_bp: impuesto.tasaPuntosBase,
       iva_incluido: impuesto.incluidoEnPrecio,
       ...columnasDelDescuento(descuento),
+      ...porSiSeDeshace(quitado === null ? null : cuenta.descuento, descuento ?? nuevo, ahora),
     },
     ahora,
   );
@@ -303,6 +310,15 @@ const PEOR_MARGEN = -1_000_000;
 
 function margen(utilidad: bigint, venta: bigint): number {
   return venta === 0n ? 0 : Math.max(PEOR_MARGEN, Number((utilidad * CIEN) / venta));
+}
+
+/**
+ * El que se quita solo se guarda, por si se deshace lo que bajó la cuenta. En cuanto alguien pone otro, o quita el que
+ * había, ya no hay a cuál volver. Si no pasó nada de eso, se queda como estaba.
+ */
+function porSiSeDeshace(quitado: Descuento | null, puesto: Descuento | null | undefined, ahora: Date) {
+  if (quitado !== null) return { descuento_quitado: repoDescuentoQuitado.porGuardar(quitado, ahora) };
+  return puesto === undefined ? {} : { descuento_quitado: null };
 }
 
 function columnasDelDescuento(descuento: Descuento | null) {
