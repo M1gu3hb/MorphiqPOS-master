@@ -101,6 +101,10 @@ export const AJUSTES: readonly Ajuste[] = [
   { id: 'aviso-listo', nombre: 'A quién le avisa un platillo listo', seccion: 'avisos', palabras: 'cocina mesero comanda servir notificación', lugar: 'platillo-listo' },
   { id: 'aviso-insumo', nombre: 'A quién le avisa lo que se acaba', seccion: 'avisos', palabras: 'insumo inventario gerencia notificación', lugar: 'insumo-acaba' },
   { id: 'aviso-corte', nombre: 'A quién le avisa un corte con faltante', seccion: 'avisos', palabras: 'falta dinero caja dueña notificación', lugar: 'corte-falta' },
+  { id: 'exportar', nombre: 'Descargar la carta, los clientes o las ventas', seccion: 'datos', palabras: 'exportar excel sacar bajar csv', lugar: 'exportar' },
+  { id: 'importar', nombre: 'Traer la carta de Excel', seccion: 'datos', palabras: 'importar subir menú platillos precios archivo csv', lugar: 'importar' },
+  { id: 'respaldo', nombre: 'Respaldo', seccion: 'datos', palabras: 'copia seguridad guardar todo', lugar: 'respaldo' },
+  { id: 'ceros', nombre: 'Dejar en ceros', seccion: 'datos', palabras: 'borrar ventas reiniciar limpiar pruebas empezar folios', lugar: 'ceros' },
 ]
 
 /** Sin acentos ni mayúsculas, en palabras. */

@@ -1,0 +1,265 @@
+/* DATOS (P12): la forma de Ventas (ventas.css) con la caja de archivo en la mesa. Aquí, sólo lo que se suma. */
+.dt {
+  --cj-fila: 52px;
+}
+.dt .ac-palabra {
+  --talla: 6.8rem;
+}
+.dt .dt-fila {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-inline: 16px;
+}
+.dt-pie,
+.dt-ceros {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+}
+.dt-botones {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.dt-archivo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+}
+.dt-archivo input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.dt-archivo:has(:focus-visible) {
+  outline: 2px solid var(--a-foco, currentColor);
+  outline-offset: 3px;
+}
+.dt-ceros {
+  grid-template-columns: auto auto;
+  align-items: end;
+}
+.dt-nombre {
+  display: grid;
+  gap: 6px;
+  font-size: 0.9375rem;
+}
+.dt-nombre input {
+  width: 15rem;
+  height: 52px;
+  padding-inline: 16px;
+  border-radius: 16px;
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+.dt-caja {
+  padding: 8px;
+}
+.dt .dt-caja > * {
+  display: grid;
+}
+.dt-caja .dt-pegar {
+  gap: 10px;
+  padding: 10px 12px 12px;
+}
+.dt-pegar table {
+  width: 100%;
+  font-size: 0.9375rem;
+  text-align: left;
+}
+.dt-pegar th {
+  font-weight: 500;
+}
+.dt-pegar :is(th, td) {
+  padding: 5px 4px;
+}
+.dt-pegar td {
+  color: var(--a-tinta-suave);
+}
+.dt-pegar tr + tr {
+  border-top: 1px solid rgb(var(--a-sombra) / 0.1);
+}
+.dt-pegar :is(th, td):last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dt-pegar textarea {
+  width: 100%;
+  min-height: 60px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  font-size: 1rem;
+  resize: none;
+}
+.dt-pegar textarea::placeholder {
+  color: var(--a-tinta-suave);
+  opacity: 1;
+}
+.dt-pegar .a-boton {
+  justify-self: end;
+}
+.dt-caja .dt-renglones {
+  max-height: 268px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 18px;
+}
+.dt-renglones li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 12px;
+}
+.dt-renglones li + li {
+  border-top: 1px solid rgb(var(--a-sombra) / 0.08);
+}
+.dt-renglones strong {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dt-renglones span {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.dt-renglones del {
+  margin-right: 6px;
+  color: var(--a-tinta-suave);
+}
+.dt-caja .dt-dos {
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 8px;
+}
+.dt-dos section {
+  padding: 10px 12px 12px;
+}
+.dt-dos h2 {
+  margin-bottom: 6px;
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+.dt-dos dl > div {
+  display: flex;
+  justify-content: space-between;
+  padding-block: 5px;
+  font-size: 0.9375rem;
+}
+.dt-dos dt {
+  color: var(--a-tinta-suave);
+}
+.dt-dos dd {
+  font-variant-numeric: tabular-nums;
+}
+/* ── La caja de la versión ligera ── */
+.dt-frente {
+  position: relative;
+  width: min(100% - 40px, 560px);
+  aspect-ratio: 560 / 500;
+}
+.dt-frente > * {
+  position: absolute;
+}
+/* Se pintan de una vez: no esperan a que llegue el 3D, y miden lo suyo. */
+.dt .dt-frente canvas {
+  inset: auto auto 12% 7%;
+  width: 86%;
+  height: auto;
+  opacity: 1;
+  transform: translateY(calc((var(--de) - 1 - var(--i)) * -17%)) scale(calc(1 - (var(--de) - 1 - var(--i)) * 0.018));
+  filter: drop-shadow(0 -2px 3px rgb(var(--a-sombra) / 0.16));
+}
+.dt .dt-frente canvas[data-donde='sube'] {
+  transform: translateY(calc((var(--de) - 1 - var(--i)) * -10% - 46%));
+}
+.dt .dt-frente canvas[data-donde='fuera'] {
+  z-index: 3;
+  bottom: -7%;
+  left: calc(3% + (var(--i) - 4) * 9%);
+  width: 62%;
+  transform: none;
+}
+.dt-frente > span {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  height: 50%;
+  border-radius: 10px;
+  background: linear-gradient(#e3c398, #d3ac78);
+  box-shadow: 0 22px 30px -14px rgb(var(--a-sombra) / 0.42), inset 0 2px 0 rgb(255 255 255 / 0.4);
+}
+.dt-frente > span::before {
+  position: absolute;
+  top: 24%;
+  left: 38%;
+  width: 24%;
+  height: 13%;
+  border-radius: 99px;
+  background: #7d5a36;
+  content: '';
+}
+.dt:has(.dt-frente) .ac-mostrador {
+  display: grid;
+  place-items: center;
+}
+@media (min-width: 1024px) and (orientation: landscape) {
+  .dt .dt-frente {
+    justify-self: end;
+    width: min(46%, 580px);
+    margin-right: 7%;
+  }
+}
+@media (min-width: 1024px) and (max-height: 800px) {
+  .dt {
+    --cj-fila: 46px;
+  }
+  .dt .ac-palabra {
+    --talla: 5.4rem;
+  }
+}
+/* Tablet de pie: el nombre y el botón comparten su media pantalla, sin pisar la tarjeta de al lado. */
+@media (min-width: 700px) and (max-width: 1023px), (min-width: 700px) and (orientation: portrait) {
+  .dt-ceros {
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: 100%;
+  }
+  .dt .dt-ceros > .a-boton:first-of-type {
+    min-width: 0;
+  }
+  .dt-nombre input {
+    width: 100%;
+  }
+}
+@media (max-width: 699px) {
+  .dt .ac-palabra {
+    --talla: 4.4rem;
+  }
+  .dt .dt-frente {
+    width: min(100% - 90px, 270px);
+  }
+  /* Todas las opciones caben en su renglón, también en el más angosto. */
+  .dt .ac-pie .a-segmentado button {
+    padding-inline: clamp(5px, 10vw - 27.5px, 18px);
+  }
+  .dt-ceros {
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: 100%;
+  }
+  .dt-nombre input {
+    width: 100%;
+  }
+  .dt-dos section {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 359px) {
+  .dt .ac-pie .a-segmentado button {
+    min-width: 44px;
+    font-size: 0.875rem;
+  }
+}

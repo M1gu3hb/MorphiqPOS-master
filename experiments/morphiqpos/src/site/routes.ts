@@ -1,4 +1,4 @@
-import { CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, QrCodeIcon, Notification01Icon, ReceiptDollarIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon, WeightScale01Icon } from '@hugeicons/core-free-icons'
+import { ArchiveIcon, CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, QrCodeIcon, Notification01Icon, ReceiptDollarIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon, WeightScale01Icon } from '@hugeicons/core-free-icons'
 import type { ComponentType } from 'react'
 
 import type { Rol } from '~/data/personal'
@@ -245,6 +245,17 @@ export const RUTAS = {
     grupo: 'admin',
     roles: ['duena'],
     carga: () => import('~/routes/avisos'),
+  },
+  // Sacar, traer la carta y dejar en ceros. Se entra desde Configuración.
+  datos: {
+    titulo: 'Datos',
+    corto: 'Datos',
+    resumen: 'Llévate lo tuyo, trae tu carta y empieza en ceros.',
+    paleta: 'electrico',
+    icono: ArchiveIcon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => import('~/routes/datos'),
   },
   componentes: {
     // («Piezas» se confundía con las «18 piezas» de la comanda, y «Componentes» no es palabra de restaurante.)

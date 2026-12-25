@@ -1,4 +1,4 @@
-import { CashierIcon, IdentityCardIcon, Invoice03Icon, KitchenUtensilsIcon, PaintBucketIcon, QrCodeIcon, ReceiptDollarIcon, Store01Icon, Table01Icon, VolumeHighIcon, WeightScale01Icon } from '@hugeicons/core-free-icons'
+import { ArchiveIcon, CashierIcon, IdentityCardIcon, Invoice03Icon, KitchenUtensilsIcon, PaintBucketIcon, QrCodeIcon, ReceiptDollarIcon, Store01Icon, Table01Icon, VolumeHighIcon, WeightScale01Icon } from '@hugeicons/core-free-icons'
 
 import type { Rol } from '~/data/personal'
 
@@ -37,6 +37,7 @@ export const SECCIONES: readonly Seccion[] = [
   { id: 'insumos', nombre: 'Catálogo e insumos', icono: WeightScale01Icon, pantalla: 'catalogo', abrir: () => navegar('catalogo') },
   { id: 'apariencia', nombre: 'Apariencia', icono: PaintBucketIcon, soloPortada: true, abrir: () => abrirPanel('apariencia') },
   { id: 'avisos', nombre: 'Avisos y sonido', icono: VolumeHighIcon, pantalla: 'avisos', abrir: () => navegar('avisos') },
+  { id: 'datos', nombre: 'Datos', icono: ArchiveIcon, soloPortada: true, pantalla: 'datos', abrir: () => navegar('datos') },
 ]
 
 /** La portada, con todas las secciones y la maqueta del negocio (P01). */

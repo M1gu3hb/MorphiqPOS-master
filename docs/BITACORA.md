@@ -2,6 +2,18 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 24 de diciembre de 2026 · Datos
+
+En **Configuración → Datos** la dueña saca su información, trae su carta de Excel y deja todo en ceros después de practicar. Las carpetas de una caja de archivo suben, entran o se van según lo que se elige.
+
+- **Sacar:** la carta, los clientes o las ventas, cada una lista para Excel; o todo, en un respaldo. Un nombre que empieza con «=» no se ejecuta como fórmula.
+- **Traer:** se elige el archivo o se pega lo copiado de Excel. Antes de entrar dice qué es nuevo, qué cambia de precio, qué queda igual y qué no entra y por qué. Lo que no viene en el archivo no se toca, y se deshace.
+- **En ceros:** enseña qué se va y qué se queda. Pide escribir el nombre del negocio y después el PIN de administración.
+- Se encuentra desde el buscador de Configuración, con cuatro ajustes. En la versión ligera va la misma caja, de frente.
+
+- Pruebas: 649 de 649 de pantalla (9 nuevas), tipos en 0. Vista en computadora, tablet y teléfono, de día y de noche.
+- **Falta:** es de ejemplo. «En ceros» sólo se cuenta, no borra nada; tampoco se guarda todavía el respaldo de antes; las ventas salen por día. Lo de verdad lo hace el servidor, y ahí se decide desde cuándo ya no se ofrece.
+
 ## 24 de diciembre de 2026 · Motor: almacén, recetas, compras y gastos (P18 a P22), apagado
 
 El motor ya sabe llevar el inventario, contar, anotar lo que se echó a perder, costear recetas, recibir notas, anotar gastos y pagar a proveedores. **La pantalla publicada todavía no lo llama.**

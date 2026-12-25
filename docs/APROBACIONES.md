@@ -36,7 +36,7 @@ Pantalla nueva o cambio de distribución: primero la imagen, y se construye con 
 | P30 · Abre tu restaurante | [la que vio](pantallas/P30-arranque/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
 | P09 · Catálogo e insumos | [la que vio](pantallas/P09-catalogo/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | P11 · Avisos y sonido | [la que vio](pantallas/P11-avisos/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
-| P12 · Datos | [la que vio](pantallas/P12-datos/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
+| P12 · Datos | [la que vio](pantallas/P12-datos/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | Día · Cajas abiertas e insumos que se acaban | [en computadora](pantallas/P26-en-el-punto-de-venta/dia.jpg), [momentos](pantallas/P26-en-el-punto-de-venta/dia-momentos.jpg) | 24-12-2026 | «Si esta bien va» (24-12-2026) | Sí, con su versión ligera |
 | Orden · Medidas, peso y opciones que se piden | [en computadora](pantallas/P26-en-el-punto-de-venta/orden.jpg), [momentos](pantallas/P26-en-el-punto-de-venta/orden-momentos.jpg) | 24-12-2026 | «siii, bien, me gusta, va» (24-12-2026) | En construcción |
 | Mesas · Juntar arrastrando y lista de espera | [en computadora](pantallas/P26-en-el-punto-de-venta/mesas.jpg), [momentos](pantallas/P26-en-el-punto-de-venta/mesas-momentos.jpg) | 24-12-2026 | «siii, bien, me gusta, va» (24-12-2026) | En construcción |
