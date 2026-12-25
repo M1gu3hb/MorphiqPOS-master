@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { alcanzaPara, costoDe, insumoDe, margenPb } from '~/data/almacen'
 import { usanGrupo } from '~/data/carta-editar'
 import { conPlatilloEn, vaA } from '~/data/estaciones'
-import { CATEGORIAS, GRUPOS, MARCAS, type DondeSeVe, type GrupoId, type Platillo } from '~/data/menu'
+import { CATEGORIAS, GRUPOS, kilos, MARCAS, porCuanto, type DondeSeVe, type GrupoId, type Platillo } from '~/data/menu'
 import { mxn } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { useAlmacen } from '~/site/almacen'
@@ -85,6 +85,7 @@ function LaTarjeta({ p, d }: { p: Platillo; d: Deshacer }) {
           <div className="mt-auto flex items-end justify-between gap-2 pt-4">
             <p data-precio className="text-[1.25rem] leading-none font-light tracking-[-0.02em] tabular-nums">
               <NumeroEnSuLugar valor={p.precio} etiqueta="Precio" antes="$" decimales={2} alGuardar={(precio) => cambiarPrecio(p, precio, d)} />
+              {p.peso && <span className="text-[0.8125rem] font-normal tracking-normal text-suave">{porCuanto(p)}</span>}
             </p>
             {p.agotado && <span className="text-[0.875rem] font-semibold">Agotado</span>}
           </div>
@@ -149,7 +150,7 @@ export function FichaViva({ p, d, alVoltear, alCerrar }: { p: Platillo; d: Desha
         <span className="min-w-0">
           <span className="block text-[0.9375rem] font-medium">Receta y costo</span>
           <span className="a-etiqueta block text-pretty tabular-nums">
-            {!c.conReceta ? 'Todavía no tiene receta' : [c.costo === null ? 'Falta el costo de un insumo' : `Cuesta ${mxn(c.costo)} y deja ${c.margen} %`, c.alcanza && (c.alcanza.platillos === 0 ? `no hay ${c.primero?.toLowerCase()}` : `hay para ${c.alcanza.platillos}`)].filter(Boolean).join(' · ')}
+            {!c.conReceta ? 'Todavía no tiene receta' : [c.costo === null ? 'Falta el costo de un insumo' : `Cuesta ${mxn(c.costo)} y deja ${c.margen} %`, c.alcanza && (c.alcanza.platillos === 0 ? `no hay ${c.primero?.toLowerCase()}` : `hay para ${c.alcanza.platillos}${kilos(p)}`)].filter(Boolean).join(' · ')}
           </span>
         </span>
         <Ico icon={ArrowRight01Icon} size={18} className="shrink-0" />

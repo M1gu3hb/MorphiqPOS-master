@@ -2,6 +2,21 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Orden: medida, peso, para llevar y lo que falta elegir
+
+En **Orden**, «Personalizar» hace más. La pantalla no cambia de lugar nada.
+
+- **Lo obligatorio se pide:** si un platillo necesita guarnición, el botón dice «Elige guarnición» y lleva ahí. También se puede decir cuántas como máximo.
+- **Medida:** cada una con su precio. **Peso:** 500 g, 1 kg o lo que marcó la báscula, cobrado al centavo.
+- **Para llevar, por platillo:** sale primero en la comanda y en Cocina.
+- La comanda dice cuántos platillos faltan por servir.
+- El teléfono del cliente tampoco deja pedir algo sin lo obligatorio.
+- **Al mudar una cuenta de mesa**, Reportes muda con ella su descuento y su cortesía; antes se quedaban con el número viejo.
+- Pruebas: un archivo nuevo, `orden-opciones`: lo obligatorio, medidas y pesos al centavo, el precio que queda fijo al mandar, y lo que gasta el almacén. En `mesas-grupos`, una más: al mudar una cuenta.
+- El ticket, «Cada quien lo suyo», Reportes y lo que autoriza gerencia dicen la medida y el peso, igual que Ventas.
+- El peso se puede teclear completo, tecla por tecla, y se redondea igual que en el motor. Pruebas: `peso-tecleado`.
+- **Falta:** que el portal ofrezca las medidas (hoy toma la de fábrica) y que Carta las edite.
+
 ## 25 de diciembre de 2026 · Mesas: unir arrastrando y lista de espera
 
 En **Mesas**, el mapa se ve igual y hace más.

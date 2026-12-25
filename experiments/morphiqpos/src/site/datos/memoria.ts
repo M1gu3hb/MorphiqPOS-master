@@ -2,7 +2,7 @@ import { noPuedeSalir, paraManana, PROPINAS_PAGADAS, type Metodo } from '~/data/
 import { pendiente, piezasDeLineas, type Comanda, type FalloEnvio } from '~/data/cocina'
 import { esDeLlevar } from '~/data/llevar'
 import { conCuenta, mismoMapa, salonDe, seOcultaria, type Mapa, type No } from '~/data/mapa'
-import { importeDe, platillo, resumenDe, unitarioDe, valorDe, type Linea, type Opciones } from '~/data/menu'
+import { importeDe, nombreDe, platillo, resumenDe, unitarioDe, valorDe, type Como, type Linea, type Opciones } from '~/data/menu'
 import { deCorto } from '~/data/personal'
 import { enServicio, horaDelTurno, MESEROS, type EstadoMesa } from '~/data/restaurante'
 import { topeDe } from '~/data/ventas'
@@ -390,22 +390,24 @@ export function quitarFuera(n: number) {
 }
 
 let serie = 0
+/** Misma medida e igual de para llevar. Lo pesado nunca es lo mismo: cada pesada es su línea. */
+const mismoComo = (a: Como, b: Como) => a.peso === undefined && b.peso === undefined && a.medida === b.medida && !a.llevar === !b.llevar
 const mismas = (a: Opciones, b: Opciones) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort())
 
 /**
- * Agrega a la comanda. Si ya hay una línea igual sin enviar y al mismo precio, le suma; si no, abre una nueva. `unitario`: lo
+ * Agrega a la comanda. Si ya hay una línea igual sin enviar y al mismo precio, le suma; si no, abre una nueva. Cada pesada es su línea. `unitario`: lo
  * que costaba en centavos, sólo si ya había salido a cocina y se está volviendo a poner.
  */
-export const agregar = (n: number, platillo: string, opciones: Opciones, cantidad = 1, nota?: string, unitario?: number) => suma(n, platillo, opciones, cantidad, nota, unitario)
+export const agregar = (n: number, platillo: string, opciones: Opciones, cantidad = 1, nota?: string, unitario?: number, como: Como = {}) => suma(n, platillo, opciones, cantidad, nota, unitario, como)
 
 /** Lo que pidió la mesa desde sus teléfonos: sólo se suma a uno de esos renglones (`con`), nunca a lo que anota el mesero. */
-export const agregarAparte = (n: number, platillo: string, opciones: Opciones, cantidad: number, nota: string | undefined, con: readonly string[], unitario?: number) => suma(n, platillo, opciones, cantidad, nota, unitario, con)
+export const agregarAparte = (n: number, platillo: string, opciones: Opciones, cantidad: number, nota: string | undefined, con: readonly string[], unitario?: number, como: Como = {}) => suma(n, platillo, opciones, cantidad, nota, unitario, como, con)
 
-function suma(n: number, platillo: string, opciones: Opciones, cantidad: number, nota?: string, unitario?: number, con?: readonly string[]) {
+function suma(n: number, platillo: string, opciones: Opciones, cantidad: number, nota?: string, unitario?: number, como: Como = {}, con?: readonly string[]) {
   const lineas = lineasDe(estado, n)
-  const cuesta = unitario ?? unitarioDe({ platillo, opciones })
-  const igual = lineas.find((l) => (con ? con.includes(l.id) : !l.aparte) && !l.enviada && l.platillo === platillo && (l.nota ?? '') === (nota ?? '') && (l.unitario === unitario || l.unitario === cuesta) && mismas(l.opciones, opciones))
-  const siguientes = igual ? lineas.map((l) => (l === igual ? { ...l, cantidad: l.cantidad + cantidad } : l)) : [...lineas, { id: `n${++serie}`, platillo, cantidad, opciones, nota, enviada: false, unitario, ...(con && { aparte: true as const }) }]
+  const cuesta = unitario ?? unitarioDe({ platillo, opciones, ...como })
+  const igual = lineas.find((l) => (con ? con.includes(l.id) : !l.aparte) && !l.enviada && l.platillo === platillo && (l.nota ?? '') === (nota ?? '') && (l.unitario === unitario || l.unitario === cuesta) && mismas(l.opciones, opciones) && mismoComo(l, como))
+  const siguientes = igual ? lineas.map((l) => (l === igual ? { ...l, cantidad: l.cantidad + cantidad } : l)) : [...lineas, { id: `n${++serie}`, platillo, cantidad, opciones, nota, ...como, enviada: false, unitario, ...(con && { aparte: true as const }) }]
   // La que llamó estando libre ya no lo está: si siguiera libre, la siguiente que la abriera borraría su cuenta.
   const libre = estado.mesas.some((m) => m.n === n && m.estado === 'llamando' && m.antes === 'libre')
   poner({ ...estado, comandas: { ...estado.comandas, [n]: siguientes }, ...(libre && { mesas: conMesa(n, { antes: 'sentada' }) }) })
@@ -414,14 +416,18 @@ function suma(n: number, platillo: string, opciones: Opciones, cantidad: number,
 /** Cambia la cantidad de una línea sin enviar; en cero, la quita. Si su precio ya se fijó y la carta cambió, las que se suman van aparte, a lo de ahora. */
 export function cambiarCantidad(n: number, id: string, cantidad: number) {
   const suya = lineasDe(estado, n).find((l) => l.id === id)
-  if (suya?.unitario !== undefined && cantidad > suya.cantidad && suya.unitario !== unitarioDe({ ...suya, unitario: undefined })) return agregar(n, suya.platillo, suya.opciones, cantidad - suya.cantidad, suya.nota)
+  if (suya?.unitario !== undefined && cantidad > suya.cantidad && suya.unitario !== unitarioDe({ ...suya, unitario: undefined })) return agregar(n, suya.platillo, suya.opciones, cantidad - suya.cantidad, suya.nota, undefined, { medida: suya.medida, peso: suya.peso, llevar: suya.llevar })
   const siguientes = lineasDe(estado, n).flatMap((l) => (l.id !== id ? [l] : cantidad <= 0 ? [] : [{ ...l, cantidad }]))
   poner({ ...estado, comandas: { ...estado.comandas, [n]: siguientes } })
 }
 
-/** Cambia cómo va una línea que todavía no sale: sus opciones y su nota. */
-export function editarLinea(n: number, id: string, opciones: Opciones, nota?: string) {
-  poner({ ...estado, comandas: { ...estado.comandas, [n]: lineasDe(estado, n).map((l) => (l.id === id && !l.enviada ? { ...l, opciones, nota, unitario: mismas(l.opciones, opciones) ? l.unitario : undefined } : l)) } })
+/** Cambia cómo va una línea que todavía no sale: sus opciones, su nota, su medida o peso, y si es para llevar. Sin `como`, eso último se queda igual. */
+export function editarLinea(n: number, id: string, opciones: Opciones, nota?: string, como?: Como) {
+  const cambia = (l: Linea): Linea => {
+    const { medida, peso, llevar } = como ?? l
+    return { ...l, opciones, nota, medida, peso, llevar, unitario: mismas(l.opciones, opciones) && l.medida === medida && l.peso === peso ? l.unitario : undefined }
+  }
+  poner({ ...estado, comandas: { ...estado.comandas, [n]: lineasDe(estado, n).map((l) => (l.id === id && !l.enviada ? cambia(l) : l)) } })
 }
 
 /** «Va después»: la línea se queda aquí cuando sale lo demás. */
@@ -576,7 +582,7 @@ export function cuentaCobrada(n: number, s: Sesion = estado): CuentaCobrada {
     ...(anticipo > 0 && { anticipo }),
     renglones: [
       ...(previo > 0 ? [{ id: 'previo', platillo: '', nombre: 'Rondas anteriores', cant: 1, total: previo }] : []),
-      ...lineasDe(s, n).map((l) => ({ id: l.id, platillo: l.platillo, nombre: platillo(l.platillo).nombre, cant: l.cantidad, total: importeDe(l) })),
+      ...lineasDe(s, n).map((l) => ({ id: l.id, platillo: l.platillo, nombre: nombreDe(l), cant: l.cantidad, total: importeDe(l) })),
     ],
     ...(d && monto > 0 && { descuento: { nombre: d.tipo === 'pct' ? `${d.valor} % · ${d.motivo}` : d.motivo, monto } }),
     ...(ivaDe(s, n).puntosBase > 0 && { iva: ivaDe(s, n) }),
@@ -809,7 +815,7 @@ export function ponerCortesia(n: number, id: string, c: { motivo: string; autori
   if (!l || bolsaPagada(estado, n)) return
   const comandas = { ...estado.comandas, [n]: lineasDe(estado, n).map((x) => (x.id === id ? { ...x, cortesia: c ?? undefined } : x)) }
   const rebajas = estado.rebajas.filter((r) => r.id !== `c-${n}-${id}`)
-  if (c) rebajas.push({ ...nota(), id: `c-${n}-${id}`, clase: 'cortesia', mesa: n, detalle: `${l.cantidad} × ${platillo(l.platillo).nombre}`, monto: valorDe(l), motivo: c.motivo, quien, autorizo: c.autorizo })
+  if (c) rebajas.push({ ...nota(), id: `c-${n}-${id}`, clase: 'cortesia', mesa: n, detalle: `${l.cantidad} × ${nombreDe(l)}`, monto: valorDe(l), motivo: c.motivo, quien, autorizo: c.autorizo })
   poner(conConsumo({ ...estado, comandas, rebajas }, n))
 }
 
@@ -834,7 +840,7 @@ export function cancelarLinea(n: number, id: string, cantidad: number, datos: { 
           }),
         },
   )
-  const una: Cancelacion = { ...nota(), clase: 'platillo', mesa: n, detalle: `${k} × ${platillo(l.platillo).nombre}`, monto: (unitarioDe(l) * k) / 100, ...datos }
+  const una: Cancelacion = { ...nota(), clase: 'platillo', mesa: n, detalle: `${k} × ${nombreDe(l)}`, monto: (unitarioDe(l) * k) / 100, ...datos }
   poner(conConsumo({ ...estado, comandas, cocina, cancelaciones: [...estado.cancelaciones, una] }, n))
 }
 
@@ -888,6 +894,7 @@ export function moverCuenta(de: number, a: number) {
     comandas: { ...lleva(estado.comandas), [de]: [] },
     previo: { ...lleva(estado.previo), [de]: 0 },
     descuentos: lleva(estado.descuentos),
+    rebajas: conSuCuenta(estado.rebajas, [de], a),
     ivas: { ...sin(estado.ivas ?? {}, [de]), [a]: ivaDe(estado, de) },
     clienteDe: lleva(estado.clienteDe),
     ...(estado.cobros && { cobros: lleva(estado.cobros) }),

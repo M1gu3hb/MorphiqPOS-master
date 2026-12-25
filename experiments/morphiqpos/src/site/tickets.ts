@@ -5,7 +5,7 @@ import { consumoPorForma, devueltoEn, type Regresado } from '~/data/cierre'
 import { consumoDeVenta, estadoDe, leerEjemplo, minutoDe, propinaDeVenta, type Venta } from '~/data/tickets'
 import { AYER, HOY } from '~/data/tickets-ejemplo'
 import { cuentaDe as cuentaDeBolsa, esDeLlevar, lineasDeCuenta } from '~/data/llevar'
-import { platillo, valorDe } from '~/data/menu'
+import { nombreDe, valorDe } from '~/data/menu'
 import { enServicio } from '~/data/restaurante'
 
 import { MOTOR } from './datos/encendido'
@@ -59,7 +59,7 @@ function abiertas(s: Sesion): Venta[] {
   const bolsas = pedidosConSuCuenta(s).flatMap((p): Venta[] => {
     if (p.pagado || !p.lineas.length) return []
     const n = cuentaDeBolsa(p)
-    const suya = s.mesas.some((m) => m.n === n) ? cuentaCobrada(n) : { renglones: lineasDeCuenta(p).map((l) => ({ id: l.id, platillo: l.platillo, nombre: platillo(l.platillo).nombre, cant: l.cantidad, total: valorDe(l) })) }
+    const suya = s.mesas.some((m) => m.n === n) ? cuentaCobrada(n) : { renglones: lineasDeCuenta(p).map((l) => ({ id: l.id, platillo: l.platillo, nombre: nombreDe(l), cant: l.cantidad, total: valorDe(l) })) }
     return [{ ...suya, ...una(n), lugar: `Bolsa ${p.numero}`, cliente: p.nombre || undefined }]
   })
   return [...mesas, ...bolsas]

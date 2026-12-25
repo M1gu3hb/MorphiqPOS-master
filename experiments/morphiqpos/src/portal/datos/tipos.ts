@@ -9,10 +9,10 @@ import type { Guardado } from '../estilos'
 
 // ─── La carta ───────────────────────────────────────────────────────────────
 
-export type Grupo = { id: GrupoId; nombre: string; /** `una`: se elige exactamente una. */ modo: 'una' | 'varias'; opciones: readonly { id: string; nombre: string; precio?: number }[]; defecto?: string }
+export type Grupo = { id: GrupoId; nombre: string; /** `una`: se elige exactamente una. */ modo: 'una' | 'varias'; minimo?: number; maximo?: number; opciones: readonly { id: string; nombre: string; precio?: number }[]; defecto?: string }
 /** La foto de un platillo: dos tamaños y su mancha, la misma foto muy desenfocada, que se ve mientras llega. */
 export type FotoPlatillo = { chica: string; grande: string; dia: string; noche: string; credito?: { autor: string; licencia: string; fuente: string } }
-export type Platillo = { id: string; nombre: string; categoria: Categoria; precio: number; nota: string; marcas?: readonly Marca[]; grupos?: readonly Grupo[]; agotado?: boolean; foto?: FotoPlatillo }
+export type Platillo = { id: string; nombre: string; categoria: Categoria; precio: number; nota: string; marcas?: readonly Marca[]; grupos?: readonly Grupo[]; /** Se cobra por lo que pesa: `precio` es el del kilo (o litro). Se ve, pero lo pide el mesero. */ peso?: 'g' | 'ml'; agotado?: boolean; foto?: FotoPlatillo }
 
 // ─── La mesa ────────────────────────────────────────────────────────────────
 

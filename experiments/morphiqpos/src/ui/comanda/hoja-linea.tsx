@@ -1,7 +1,7 @@
 import { Cancel01Icon, GiftIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useState } from 'react'
 
-import { platillo as platilloDe, resumenDe, unitarioDe, valorDe, type Linea } from '~/data/menu'
+import { nombreDe, platillo as platilloDe, resumenDe, unitarioDe, valorDe, type Linea } from '~/data/menu'
 import { enDinero, mxn } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { useMotivos } from '~/site/catalogo'
@@ -17,7 +17,7 @@ import { conElDescuento } from '../cuenta/descuento-avisa'
 import { Contador, FilaInterruptor } from '../entradas'
 import { Hoja } from '../hoja'
 import { Motivos } from '../motivos'
-import { Grupos, useEleccion } from './eleccion'
+import { BotonElegido, Grupos, useEleccion } from './eleccion'
 
 // UNA LÍNEA DE LA COMANDA, ABIERTA. Lo que se puede hacer con ella depende de dónde va:
 //  · Por enviar: se edita (opciones y nota para cocina) y se puede dejar para después («va después»: se queda aquí
@@ -25,7 +25,7 @@ import { Grupos, useEleccion } from './eleccion'
 //  · En cocina o servida: ya no se edita. Se cancela (con su porqué; cocina la ve tachada) o se vuelve cortesía (no se
 //    cobra). Las dos cosas bajan la cuenta, así que las autoriza gerencia con su PIN y quedan en el reporte.
 
-const pideCortesia = (mesa: number, l: Linea, motivo: string) => pedirAutorizacion({ que: `Cortesía: ${l.cantidad} × ${platilloDe(l.platillo).nombre}, ${mesaEnFrase(mesa)}`, cifra: -valorDe(l), motivo })
+const pideCortesia = (mesa: number, l: Linea, motivo: string) => pedirAutorizacion({ que: `Cortesía: ${l.cantidad} × ${nombreDe(l)}, ${mesaEnFrase(mesa)}`, cifra: -valorDe(l), motivo })
 
 /** «Deshacer» de haberla quitado: vuelve a bajar la cuenta, así que gerencia la vuelve a autorizar. */
 export async function reponerCortesia(mesa: number, l: Linea, { motivo }: NonNullable<Linea['cortesia']>) {
@@ -52,7 +52,7 @@ function PorEnviar({ l, mesa, abierta, alCerrar }: { l: Linea; mesa: number; abi
   const e = useEleccion(p, l)
   const [despues, setDespues] = useState(!!l.despues)
   const guardar = () => {
-    editarLinea(mesa, l.id, e.opciones, e.nota.trim() || undefined)
+    editarLinea(mesa, l.id, e.opciones, e.nota.trim() || undefined, e.como)
     marcarDespues(mesa, l.id, despues)
     alCerrar()
   }
@@ -61,11 +61,13 @@ function PorEnviar({ l, mesa, abierta, alCerrar }: { l: Linea; mesa: number; abi
       abierta={abierta}
       alCerrar={alCerrar}
       titulo={p.nombre}
-      nota={`Por enviar · ${l.cantidad} × ${enDinero(e.opciones === l.opciones ? unitarioDe(l) / 100 : e.importe)}`}
+      nota={`Por enviar · ${l.cantidad} × ${enDinero(e.opciones === l.opciones && e.como.medida === l.medida && e.como.peso === l.peso ? unitarioDe(l) / 100 : e.importe)}`}
       pie={
         <>
           <p className="a-etiqueta mr-auto min-w-0 text-pretty">Cocina la recibe como quede aquí.</p>
-          <Boton onClick={guardar}>Guardar</Boton>
+          <BotonElegido e={e} onClick={guardar}>
+            Guardar
+          </BotonElegido>
         </>
       }
     >
@@ -102,7 +104,7 @@ function Enviada({ l, mesa, hecha, abierta, alCerrar }: { l: Linea; mesa: number
   const cancelar = async (boton: HTMLElement) => {
     if (!motivo) return
     const k = Math.min(cuantas, l.cantidad)
-    const g = await pedirAutorizacion({ que: `Cancelar ${k} × ${p.nombre} de ${laMesa(mesa)}`, cifra: -baja, motivo })
+    const g = await pedirAutorizacion({ que: `Cancelar ${k} × ${nombreDe(l)} de ${laMesa(mesa)}`, cifra: -baja, motivo })
     if (!g) return
     cancelarLinea(mesa, l.id, k, { motivo, quien: quienFirma(), autorizo: g.corto })
     momento('cancelado', { desde: boton })

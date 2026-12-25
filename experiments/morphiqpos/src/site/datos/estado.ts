@@ -362,6 +362,8 @@ export function rondaAbierta(s: Sesion, n: number) {
 }
 /** Las rondas de una mesa que el mesero todavía sigue (de la más vieja a la más nueva). */
 export const rondasDe = (s: Sesion, n: number) => s.cocina.filter((c) => c.mesa === n && pendiente(c))
+/** Piezas que cocina ya tiene (o van en camino) y no han llegado a la mesa. Lo cancelado ya no se cuenta en su pieza. */
+export const faltanPorServir = (s: Sesion, n: number) => rondasDe(s, n).reduce((t, c) => t + c.piezas.reduce((k, p) => k + p.cantidad, 0), 0)
 
 /**
  * Lo que sale en el siguiente envío: lo nuevo que no «va después». Si sólo queda lo que va después, eso es lo que

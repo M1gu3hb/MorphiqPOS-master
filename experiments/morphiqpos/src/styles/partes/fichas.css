@@ -80,3 +80,62 @@
 [data-movimiento='calma'] .a-platillo :is(h3, .a-etiqueta, [data-precio]) {
   transition-duration: 120ms;
 }
+
+/* Con opciones y ya pedida, en una ficha angosta: el contador usa el renglón entero. Su precio sigue en la comanda. */
+@container ficha (max-width: 18rem) {
+  .a-platillo[data-tiene] [data-unidad] {
+    display: none;
+  }
+}
+@container ficha (max-width: 15.5rem) {
+  .a-platillo[data-tiene] [data-precio]:has(+ div [data-personaliza]) {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .a-platillo[data-tiene] [data-precio] + div {
+    margin-left: auto;
+  }
+}
+
+/* Opciones con tope (ui/comanda/eleccion): ya van las que se pueden, y las demás esperan a que se quite una. */
+.a-pestana[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* «Elige guarnición» (ui/comanda/eleccion.tsx): mientras falta algo el botón no lleva flecha; al completarse se abre. */
+.a-elegido {
+  transition:
+    transform 160ms var(--ease-out),
+    box-shadow 200ms var(--ease-out),
+    background-color 200ms var(--ease-out),
+    color 200ms var(--ease-out);
+}
+.a-elegido .a-boton-icono {
+  transition:
+    transform 300ms var(--ease-out),
+    width 260ms var(--ease-out),
+    margin 260ms var(--ease-out),
+    opacity 200ms var(--ease-out);
+}
+.a-elegido[data-falta] .a-boton-icono {
+  width: 0;
+  margin-inline: -0.5rem 1rem;
+  opacity: 0;
+}
+[data-movimiento='calma'] :is(.a-elegido, .a-elegido .a-boton-icono) {
+  transition: none;
+}
+/* El pie de «Personalizar»: el botón toma lo que deja la cantidad, así no brinca al crecer la cifra. En lo angosto baja entero. */
+.a-personalizar .a-elegido {
+  flex: 1 0 100%;
+}
+@media (width >= 390px) {
+  .a-personalizar .a-elegido {
+    flex-basis: 0;
+    padding-left: 0.5rem;
+  }
+  .a-personalizar .a-elegido[data-falta] .a-boton-icono {
+    margin-right: 0.125rem;
+  }
+}

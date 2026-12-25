@@ -2,7 +2,7 @@ import { Alert02Icon, DragDropVerticalIcon } from '@hugeicons/core-free-icons'
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 
 import { alcanzaPara, costoDe, margenPb, type Almacen } from '~/data/almacen'
-import { CATEGORIAS, type Categoria, type Platillo } from '~/data/menu'
+import { CATEGORIAS, kilos, porCuanto, type Categoria, type Platillo } from '~/data/menu'
 import { enDinero } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { useAlmacen } from '~/site/almacen'
@@ -112,7 +112,7 @@ function Seccion({ c, suyos, elegido, alElegir, lote, d }: { c: { id: Categoria;
                   <span className={cx('block text-[0.9375rem] leading-snug font-medium sm:truncate', p.agotado && 'text-suave')}>{p.nombre}</span>
                   <span className="a-etiqueta block tabular-nums sm:truncate">
                     {!a.recetas[p.id] ? 'Sin receta' : margen === null ? 'Falta un costo' : <span className={cx(margen < DEJA_POCO && 'text-alerta')}>Deja {margen} %</span>}
-                    {alcanza && !lote && ` · ${alcanza.platillos === 0 ? 'no alcanza' : `hay para ${alcanza.platillos}`}`}
+                    {alcanza && !lote && ` · ${alcanza.platillos === 0 ? 'no alcanza' : `hay para ${alcanza.platillos}${kilos(p)}`}`}
                   </span>
                 </span>
               </button>
@@ -138,14 +138,10 @@ function Seccion({ c, suyos, elegido, alElegir, lote, d }: { c: { id: Categoria;
 }
 
 const PrecioEnFila = ({ p, d }: { p: Platillo; d: Deshacer }) => (
-  <NumeroEnSuLugar
-    valor={p.precio}
-    etiqueta={`Precio de ${p.nombre}`}
-    antes="$"
-    decimales={2}
-    alGuardar={(precio) => cambiarPrecio(p, precio, d)}
-    className="shrink-0 text-[1.125rem] font-light tracking-[-0.02em] tabular-nums"
-  />
+  <span className="shrink-0 text-[1.125rem] font-light tracking-[-0.02em] tabular-nums">
+    <NumeroEnSuLugar valor={p.precio} etiqueta={`Precio de ${p.nombre}`} antes="$" decimales={2} alGuardar={(precio) => cambiarPrecio(p, precio, d)} />
+    {p.peso && <span className="text-[0.8125rem] font-normal tracking-normal text-suave">{porCuanto(p)}</span>}
+  </span>
 )
 
 export function ListaCarta({ carta, elegido, alElegir, lote, d }: { carta: readonly Platillo[]; elegido: string | null; alElegir: (id: string) => void; lote: EnLote | null; d: Deshacer }) {

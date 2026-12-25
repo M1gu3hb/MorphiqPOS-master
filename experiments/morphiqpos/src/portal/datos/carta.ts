@@ -9,7 +9,7 @@ const aCentavos = (pesos: number) => Math.round(pesos * 100)
 const grupoDe = (id: keyof typeof GRUPOS): Grupo => ({ ...GRUPOS[id], id, opciones: GRUPOS[id].opciones.map((o) => (o.precio ? { ...o, precio: aCentavos(o.precio) } : { id: o.id, nombre: o.nombre })) })
 
 export const cartaDelMenu = (platillos: readonly DelMenu[] = cartaViva()): readonly Platillo[] =>
-  platillos.filter((p) => !p.baja && !p.oculto?.includes('mesa')).map(({ baja: _, oculto: __, grupos, ...p }) => ({ ...p, precio: aCentavos(p.precio), foto: fotoDe(p.id), ...(grupos && { grupos: grupos.map(grupoDe) }) }))
+  platillos.filter((p) => !p.baja && !p.oculto?.includes('mesa')).map(({ baja: _, medidas: __, oculto: ___, grupos, peso, ...p }) => ({ ...p, precio: aCentavos(p.precio), ...(peso && { peso: peso.unidad, nota: `${p.nota}. Precio por ${peso.unidad === 'g' ? 'kilo' : 'litro'}` }), foto: fotoDe(p.id), ...(grupos && { grupos: grupos.map(grupoDe) }) }))
 
 /** Lo que se suma con un solo toque. */
 export const opcionesDe = (p: Platillo): Opciones => opcionesLimpias(p, {})
@@ -19,11 +19,14 @@ export function opcionesLimpias(p: Platillo, o: Opciones): Opciones {
   const limpias: Opciones = {}
   for (const g of p.grupos ?? []) {
     const hay = [...new Set(o[g.id] ?? [])].filter((id) => g.opciones.some((x) => x.id === id))
-    if (g.modo === 'varias') hay.length && (limpias[g.id] = hay)
+    if (g.modo === 'varias') hay.length && (limpias[g.id] = hay.slice(0, g.maximo))
     else limpias[g.id] = [hay[0] ?? g.defecto ?? g.opciones[0].id]
   }
   return limpias
 }
+
+/** Los grupos obligatorios a los que les falta algo por elegir. */
+export const faltaElegir = (p: Platillo, o: Opciones) => (p.grupos ?? []).filter((g) => (o[g.id]?.length ?? 0) < (g.minimo ?? 0)).map((g) => g.id)
 
 /** Una pieza con sus extras. */
 export const precioDe = (p: Platillo, o: Opciones) => (p.grupos ?? []).reduce((s, g) => s + g.opciones.reduce((x, op) => x + (op.precio && o[g.id]?.includes(op.id) ? op.precio : 0), 0), p.precio)

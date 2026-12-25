@@ -191,6 +191,11 @@
   background: color-mix(in srgb, var(--p-luz) 88%, transparent);
   box-shadow: inset 0 0 0 2px var(--a-tinta);
 }
+/* Ya van las que se pueden elegir: las demás esperan a que se quite una. */
+.p-extras button[aria-disabled='true'] {
+  background: none;
+  color: var(--a-tinta-suave);
+}
 .p-campo {
   display: block;
   margin-top: 24px;

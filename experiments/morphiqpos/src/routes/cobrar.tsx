@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent,
 import { billetesPara, METODOS, type Metodo } from '~/data/caja'
 import { desgloseDe, nombreDelIva, type Desglose } from '~/data/iva'
 import { comoSeLlama, cuentaDe, esDeLlevar, estaLista, faltanDe, horaDe } from '~/data/llevar'
-import { CATEGORIAS, importeDe, piezasDe, platillo as platilloDe, resumenDe, type Linea } from '~/data/menu'
+import { CATEGORIAS, importeDe, nombreDe, piezasDe, platillo as platilloDe, resumenDe, type Linea } from '~/data/menu'
 import { mesaDelPapel } from '~/data/papel'
 import { enServicio, esperaCobro, fechaDePapel, MESEROS, mxn, mxn0, NEGOCIO } from '~/data/restaurante'
 import { estadoVisual } from '~/data/salon'
@@ -861,7 +861,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
       fecha: fechaDePapel(),
       lineas: [
         ...(previo > 0 ? [{ cant: 1, nombre: 'Rondas anteriores', total: previo }] : []),
-        ...lineas.map((l) => ({ cant: l.cantidad, nombre: l.cortesia ? `${platilloDe(l.platillo).nombre} (cortesía)` : platilloDe(l.platillo).nombre, total: importeDe(l) })),
+        ...lineas.map((l) => ({ cant: l.cantidad, nombre: l.cortesia ? `${nombreDe(l)} (cortesía)` : nombreDe(l), total: importeDe(l) })),
       ],
       descuento: descuento && montoDescuento > 0 ? { nombre: `${nombreDescuento(descuento)} · ${descuento.motivo}`, monto: montoDescuento } : undefined,
       cliente: cliente?.nombre,

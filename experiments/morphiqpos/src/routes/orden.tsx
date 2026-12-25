@@ -6,7 +6,7 @@ import { GlassLayer } from '@/components/liquid-glass/glass-layer'
 import { faseDeComanda, type Comanda as ComandaCocina } from '~/data/cocina'
 import { desgloseDe, nombreDelIva } from '~/data/iva'
 import { esDeLlevar, horaDe } from '~/data/llevar'
-import { CATEGORIAS, importeDe, MARCAS, opcionesDe, piezasDe, platillo as platilloDe, resumenDe, totalDe, type Categoria, type Linea, type Opciones, type Platillo } from '~/data/menu'
+import { CATEGORIAS, importeDe, MARCAS, opcionesDe, pideElegir, piezasDe, platillo as platilloDe, porCuanto, resumenDe, seElige, totalDe, type Categoria, type Como, type Linea, type Opciones, type Platillo } from '~/data/menu'
 import { enDinero, enServicio, esperaCobro, MESEROS, mxn } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { estadoVisual, type Mesa } from '~/data/salon'
@@ -20,11 +20,11 @@ import { navegar } from '~/site/router'
 import { seMueve, useEfectivo, usePrefs } from '~/site/prefs'
 import { puede } from '~/site/routes'
 import { LaMesa, mesaEnFrase } from '~/site/nombres'
-import { agregar, cambiarCantidad, cuentaDe, elegirMesa, enviarACocina, hayDinero, ivaDe, lineasDe, nombreDeMesa, pedirCuenta, porSalir, regresarLinea, reintentarEnvio, restaurarMesa, rondaAbierta, rondasDe, sesion, useSesion } from '~/site/sesion'
+import { agregar, cambiarCantidad, cuentaDe, elegirMesa, enviarACocina, faltanPorServir, hayDinero, ivaDe, lineasDe, nombreDeMesa, pedirCuenta, porSalir, regresarLinea, reintentarEnvio, restaurarMesa, rondaAbierta, rondasDe, sesion, useSesion } from '~/site/sesion'
 import { avisar } from '~/ui/aviso'
 import { cx, Ico, useMedia, vars } from '~/ui/base'
 import { Cifra } from '~/ui/cifra'
-import { Grupos, useEleccion, type Eleccion } from '~/ui/comanda/eleccion'
+import { BotonElegido, Grupos, useEleccion, type Eleccion } from '~/ui/comanda/eleccion'
 import { HojaLinea } from '~/ui/comanda/hoja-linea'
 import { Boton, BotonEnlace, BotonLiquido } from '~/ui/controles'
 import { conElDescuento } from '~/ui/cuenta/descuento-avisa'
@@ -160,7 +160,11 @@ function Ficha({
   // De dónde sale la gota: la seña «+» o la tecla «+» del contador.
   const origen = () => origenDe(ficha.current)
   // Al bajar a cero el contador se desmonta: el foco pasa al toque de la ficha en vez de caer en <body>.
+  // Lo que no se puede pedir sin decir algo (el peso, la guarnición) abre «Personalizar» en vez de agregarse.
+  const pide = pideElegir(p)
+  const abrir = () => ficha.current?.querySelector<HTMLElement>('[data-personaliza]')?.click()
   const cambiar = (n: number) => {
+    if (pide && n > cantidad) return abrir()
     if (n <= 0 && ficha.current?.contains(document.activeElement)) ficha.current.querySelector<HTMLElement>('.a-platillo-toque')?.focus({ preventScroll: true })
     alCambiar(n, origen())
   }
@@ -176,18 +180,21 @@ function Ficha({
         )}
         <h3 className="text-[0.9375rem] leading-snug font-medium text-pretty">
           {/* Agotado: el botón sigue ahí (`aria-disabled`, con foco) y dice por qué; tocarlo no agrega nada. */}
-          <button type="button" aria-disabled={p.agotado || undefined} onClick={() => !p.agotado && alAgregar(origen())} data-sonido="ninguno" className="a-platillo-toque cursor-pointer rounded-ficha text-left after:absolute after:inset-0 after:rounded-[inherit] aria-disabled:cursor-not-allowed">
-            <span className="sr-only">Agregar </span>
+          <button type="button" aria-disabled={p.agotado || undefined} onClick={() => !p.agotado && (pide ? abrir() : alAgregar(origen()))} data-sonido="ninguno" className="a-platillo-toque cursor-pointer rounded-ficha text-left after:absolute after:inset-0 after:rounded-[inherit] aria-disabled:cursor-not-allowed">
+            <span className="sr-only">{pide ? 'Elegir ' : 'Agregar '}</span>
             {p.nombre}
             {p.agotado && <span className="sr-only">. Agotado: no se puede pedir hasta que cocina lo reponga</span>}
           </button>
         </h3>
         <p className="a-etiqueta mt-1 text-pretty">{p.nota}</p>
         <div className="mt-auto flex items-end justify-between gap-2 pt-4">
-          <p data-precio className="text-[1.25rem] leading-none font-light tracking-[-0.02em] tabular-nums">{enDinero(p.precio)}</p>
+          <p data-precio className="text-[1.25rem] leading-none font-light tracking-[-0.02em] tabular-nums">
+            {enDinero(p.precio)}
+            {p.peso && <span data-unidad className="text-[0.8125rem] font-normal tracking-normal text-suave">{porCuanto(p)}</span>}
+          </p>
           {/* Encima del toque de la ficha, pero sin tapar: sólo los controles de verdad reciben el dedo; tocar la seña «+» (o el hueco entre botones) es tocar la ficha. */}
           <div className="pointer-events-none relative z-10 flex items-center gap-1.5">
-            {p.grupos && !p.agotado && <PersonalizarAqui p={p} alAgregar={alAgregarCon} />}
+            {seElige(p) && !p.agotado && <PersonalizarAqui p={p} alAgregar={alAgregarCon} />}
             {cantidad > 0 ? (
               <Contador etiqueta={p.nombre} valor={cantidad} alCambiar={cambiar} quita sonido="ninguno" className="pointer-events-auto" />
             ) : (
@@ -214,22 +221,23 @@ function Ficha({
 
 // ─── Personalizar ───────────────────────────────────────────────────────────
 
-type AlAgregarOpciones = (p: Platillo, opciones: Opciones, cantidad: number, nota?: string) => void
+type AlAgregarOpciones = (p: Platillo, opciones: Opciones, cantidad: number, nota?: string, como?: Como) => void
 
 /** Cantidad y «Agregar · $»: el pie del desplegable. */
 function PieEleccion({ p, e, alAgregar, alCerrar }: { p: Platillo; e: Eleccion; alAgregar: AlAgregarOpciones; alCerrar: () => void }) {
   return (
     <>
       <Contador talla="grande" etiqueta="Cantidad" valor={e.cantidad} min={1} max={20} alCambiar={e.setCantidad} className="mr-auto" />
-      <Boton
+      <BotonElegido
+        e={e}
         icono={ArrowRight01Icon}
         onClick={() => {
-          alAgregar(p, e.opciones, e.cantidad, e.nota.trim() || undefined)
+          alAgregar(p, e.opciones, e.cantidad, e.nota.trim() || undefined, e.como)
           alCerrar()
         }}
       >
         Agregar <span className="tabular-nums">{enDinero(e.importe)}</span>
-      </Boton>
+      </BotonElegido>
     </>
   )
 }
@@ -250,7 +258,7 @@ function PersonalizarAqui({ p, alAgregar }: { p: Platillo; alAgregar: AlAgregarO
         setAbierto(a)
       }}
     >
-      <DesplegableBoton redondo talla="chico" className="pointer-events-auto" aria-label={`Personalizar ${p.nombre}`}>
+      <DesplegableBoton redondo talla="chico" className="pointer-events-auto" data-personaliza="" aria-label={`Personalizar ${p.nombre}`}>
         <Ico icon={SlidersHorizontalIcon} size={17} />
       </DesplegableBoton>
       <DesplegableCaja sobre="edge" align="end" className="a-personalizar" style={vars({ '--a-ancho': '23rem' })}>
@@ -273,7 +281,7 @@ function CajaEleccion({ p, alAgregar, alCerrar }: { p: Platillo; alAgregar: AlAg
       <div className="a-desplegable-cuerpo a-desliza px-1">
         <Grupos p={p} e={e} />
       </div>
-      <div className="flex items-center gap-3 border-t border-raya px-1 pt-4">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-3 border-t border-raya pt-4">
         <PieEleccion p={p} e={e} alAgregar={alAgregar} alCerrar={alCerrar} />
       </div>
     </>
@@ -530,6 +538,7 @@ function Comanda({ mesa, cifras, enMenu, espera, alEnviar }: { mesa: Mesa; cifra
   // Las rondas que siguen con cocina (van en camino, se cocinan o esperan en el pase), de la más vieja a la más nueva.
   const rondas = rondasDe(s, mesa.n)
   const vivas = new Set(rondas.map((c) => c.id))
+  const faltan = faltanPorServir(s, mesa.n)
   const servidas = lineas.filter((l) => l.enviada && !(l.ronda && vivas.has(l.ronda)))
   const abierta = rondaAbierta(s, mesa.n)
   const total = cuentaDe(s, mesa.n)
@@ -648,12 +657,13 @@ function Comanda({ mesa, cifras, enMenu, espera, alEnviar }: { mesa: Mesa; cifra
           </h2>
         )}
         {lineas.length > 0 && (
-          <p className="text-[0.9375rem] text-suave">
+          <p className={cx('text-[0.9375rem] text-suave', faltan > 0 && 'text-right leading-tight')}>
             {enMenu && <span>{nombreDeMesa(mesa.n)} · </span>}
             <span key={cifras.piezas} className="a-brinca inline-block font-medium text-tinta tabular-nums">
               {cifras.piezas}
             </span>{' '}
             {cifras.piezas === 1 ? 'pieza' : 'piezas'}
+            {faltan > 0 && <span className="block text-[0.8125rem]"> <span key={faltan} className="a-cambia">{`${faltan === 1 ? 'Falta' : 'Faltan'} ${faltan} por servir`}</span></span>}
           </p>
         )}
       </div>
@@ -955,8 +965,8 @@ function ConMesa() {
   const vigentes = useRef(lineas)
   vigentes.current = lineas
   // Desde el desplegable: la gota sale de la ficha cuando lo que se abrió ya se cerró.
-  const agregarPersonalizado: AlAgregarOpciones = (p, opciones, cantidad, nota) => agregarConGota(p, opciones, origenDe(document.querySelector(`[data-ficha="${p.id}"]`)), cantidad, nota, 320)
-  const agregarConGota = (p: Platillo, opciones: Opciones, origen: Element | null, cantidad = 1, nota?: string, espera = 0) => {
+  const agregarPersonalizado: AlAgregarOpciones = (p, opciones, cantidad, nota, como) => agregarConGota(p, opciones, origenDe(document.querySelector(`[data-ficha="${p.id}"]`)), cantidad, nota, 320, como)
+  const agregarConGota = (p: Platillo, opciones: Opciones, origen: Element | null, cantidad = 1, nota?: string, espera = 0, como?: Como) => {
     if (!ancho) setLlega(true)
     soltarGota({
       origen,
@@ -964,7 +974,7 @@ function ConMesa() {
       espera,
       destino: () => destinoDe(vigentes.current, p.id),
       alAgregar: () => {
-        agregar(mesa.n, p.id, opciones, cantidad, nota)
+        agregar(mesa.n, p.id, opciones, cantidad, nota, undefined, como)
         setLlega(false)
       },
       // Suena y se enciende donde la gota toca la comanda (el canto del vidrio, no el texto de la lista).

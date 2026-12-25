@@ -595,3 +595,22 @@ test('juntar una cuenta toda invitada con descuento no deja ese descuento en Rep
   v.unirMesas(b, a, { juntarCuentas: true })
   assert.equal(v.sesion().rebajas.filter((r) => r.clase === 'descuento').length, 1)
 })
+
+test('al mudar una cuenta, su descuento y sus cortesías se mudan en el reporte, y regresan al deshacer', async () => {
+  const v = await ventana()
+  const [a, b] = libres(v)
+  v.abrirMesa(a, 2, 0)
+  v.agregar(a, 'flan', {}, 2); v.agregar(a, 'cafe', {})
+  v.ponerCortesia(a, v.lineasDe(v.sesion(), a)[0].id, { motivo: 'Cumpleaños', autorizo: 'Ana' }, 'Ana')
+  v.ponerDescuento(a, DIEZ, 'Ana')
+  const como = v.sesion().rebajas
+  assert.equal(v.moverCuenta(a, b), true)
+  assert.deepEqual(v.sesion().rebajas.map((r) => r.mesa), [b, b])
+  v.moverCuenta(b, a)
+  assert.deepEqual(v.sesion().rebajas, como)
+  v.moverCuenta(a, libres(v)[0])
+  const queda = v.sesion().mesa
+  v.ponerCortesia(queda, v.lineasDe(v.sesion(), queda).find((l) => l.cortesia).id, null)
+  v.ponerDescuento(queda, null)
+  assert.deepEqual(v.sesion().rebajas, [])
+})

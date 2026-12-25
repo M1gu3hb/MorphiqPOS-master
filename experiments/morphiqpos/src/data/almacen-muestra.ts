@@ -31,7 +31,7 @@ const COMPRAS: readonly (readonly [proveedor: string, lugar: LugarId, filas: rea
     ['camaron', 'Camarón', 'g', 'Caja', 2000, 530, 'charola', '#e58f73'],
     ['pulpo', 'Pulpo', 'g', 'Bolsa', 2000, 620, 'charola', '#8c5568'],
     ['atun', 'Atún', 'g', 'Lomo', 1000, 390, 'charola', '#a8344a'],
-    ['pescado', 'Pescado del día', 'g', 'Pieza', 3000, 690, 'charola', '#c9d0d3'],
+    ['pescado', 'Pescado del día', 'g', 'Pieza', 3000, 480, 'charola', '#c9d0d3'],
   ]],
   ['huerta', 'refri', [
     ['aguacate', 'Aguacate', 'g', 'Huacal', 5000, 360, 'huacal', '#4b6b2f'],
@@ -104,7 +104,8 @@ const RECETAS: Readonly<Record<string, string>> = {
   aguachile: '160 camaron -10%, 80 pepino -10%, 40 cebolla -10%, 90 limon, 5 chiles' + LLEVA,
   pulpo: '220 pulpo -30%, 120 papa, 30 mayonesa' + LLEVA,
   tostada: '90 atun, 20 mayonesa, 1 tortilla-maiz, 40 aguacate -25%' + LLEVA,
-  pescado: '350 pescado -8%, 60 @adobo, 30 limon, 4 tortilla-maiz' + LLEVA,
+  // Se vende por peso: ésta es la receta de un kilo.
+  pescado: '1000 pescado -8%, 170 @adobo, 90 limon, 8 tortilla-maiz' + LLEVA,
   'taco-ribeye': '130 ribeye, 60 oaxaca, 3 tortilla-maiz, 40 jitomate' + LLEVA,
   'taco-lechon': '150 lechon -10%, 60 @frijoles, 30 cebolla -10%, 3 tortilla-maiz' + LLEVA,
   'taco-hongos': '160 hongos -5%, 60 pina -40%, 6 cilantro, 30 @adobo, 3 tortilla-maiz' + LLEVA,
@@ -114,6 +115,8 @@ const RECETAS: Readonly<Record<string, string>> = {
   nieve: '140 nieve',
   jamaica: '14 jamaica, 4 hierbabuena',
   mezcal: '45 mezcal, 30 naranja, 2 salgusano',
+  'mezcal/doble': '90 mezcal, 30 naranja, 2 salgusano',
+  'mezcal/botella': '750 mezcal, 200 naranja, 15 salgusano',
   cerveza: '1 cerveza',
   margarita: '60 tequila, 40 tamarindo, 30 limon, 1 salgusano',
   cafe: '14 cafe',
@@ -134,7 +137,7 @@ const PREPARACIONES: Almacen['preparaciones'] = [
 ]
 
 /** Cuántos salen en un día parejo, y cuánto pesa cada día de la semana, de domingo a sábado. */
-const VENDIDOS: Readonly<Record<string, number>> = { esquites: 9, guacamole: 8, queso: 5, sopa: 6, tuetano: 6, ribeye: 5, arrachera: 8, pollo: 4, aguachile: 7, pulpo: 4, tostada: 6, pescado: 3, 'taco-ribeye': 10, 'taco-lechon': 6, 'taco-hongos': 5, 'taco-camaron': 7, flan: 7, churros: 6, nieve: 4, jamaica: 14, mezcal: 8, cerveza: 22, margarita: 9, cafe: 12 }
+const VENDIDOS: Readonly<Record<string, number>> = { esquites: 9, guacamole: 8, queso: 5, sopa: 6, tuetano: 6, ribeye: 5, arrachera: 8, pollo: 4, aguachile: 7, pulpo: 4, tostada: 6, pescado: 1, 'taco-ribeye': 10, 'taco-lechon': 6, 'taco-hongos': 5, 'taco-camaron': 7, flan: 7, churros: 6, nieve: 4, jamaica: 14, mezcal: 8, cerveza: 22, margarita: 9, cafe: 12 }
 const PESA = [1.2, 0.7, 0.8, 0.9, 1, 1.3, 1.4]
 const DIAS_DE_ANTES = 16
 

@@ -1,6 +1,6 @@
 import type { Categoria, Opciones } from '~/data/menu'
 
-import { opcionesLimpias, precioDe } from './carta'
+import { faltaElegir, opcionesLimpias, precioDe } from './carta'
 import { cuentaDe } from './cuenta'
 import { inicialDe, TOPE } from './esquema'
 import type { Ajustes, Aviso, Dice, Estado, Gesto, LineaGuardada, No, PersonaGuardada, Platillo, Ronda } from './tipos'
@@ -66,6 +66,8 @@ function sumar(e: Estado, quien: string, g: Extract<Gesto, { que: 'sumar' }>, c:
   if (!p) return 'no-existe'
   if (p.agotado) return 'agotado'
   const opciones = opcionesLimpias(p, g.opciones)
+  // Lo que se cobra por peso lo pide el mesero, que es quien lo pesa; y lo obligatorio va siempre elegido.
+  if (p.peso || faltaElegir(p, opciones).length) return 'no-existe'
   const juntando = e.lineas.filter((l) => !l.ronda)
   const igual = juntando.find((l) => l.de === quien && l.platillo === p.id && (l.nota ?? '') === (g.nota ?? '') && iguales(l.opciones, opciones))
   if (igual ? igual.cantidad + g.cantidad > TOPE.cantidad : juntando.length >= TOPE.renglones || e.lineas.length >= TOPE.renglones * 4) return 'lleno'

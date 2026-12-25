@@ -1,11 +1,11 @@
 import { Add01Icon, Cancel01Icon, MinusSignIcon } from '@hugeicons/core-free-icons'
 import { useRef, useState } from 'react'
 
-import { MARCAS, type Opciones } from '~/data/menu'
+import { alternada, cuantasSeEligen, diceQueFalta, MARCAS, type Opciones } from '~/data/menu'
 import { useJalar } from '~/ui/jalar'
 
 import { Boton, flechas, Ico } from './base'
-import { opcionesDe, precioDe } from './datos/carta'
+import { faltaElegir, opcionesDe, precioDe } from './datos/carta'
 import { pesos } from './datos/cuenta'
 import { TOPE } from './datos/esquema'
 import type { Foto, Grupo, Platillo } from './datos/tipos'
@@ -21,7 +21,7 @@ export type Elegido = { opciones: Opciones; cantidad: number; nota: string }
 /** Lo mismo en los cuatro diseños: una se elige; varias se prenden y se apagan. */
 function UnGrupo({ g, elegidas, precios, alTocar }: { g: Grupo; elegidas: readonly string[]; precios: boolean; alTocar: (id: string) => void }) {
   const una = g.modo === 'una'
-  const nombre = g.id === 'sin' ? 'Toca lo que no quieras' : g.nombre
+  const nombre = g.id === 'sin' ? 'Toca lo que no quieras' : g.minimo || g.maximo ? `${g.nombre} · ${cuantasSeEligen(g.id).toLowerCase()}` : g.nombre
   return (
     <fieldset className="p-grupo" data-g={g.id}>
       <legend>{nombre}</legend>
@@ -29,7 +29,7 @@ function UnGrupo({ g, elegidas, precios, alTocar }: { g: Grupo; elegidas: readon
         {g.opciones.map((x) => {
           const si = elegidas.includes(x.id)
           return (
-            <button key={x.id} type="button" role={una ? 'radio' : 'checkbox'} aria-checked={si} aria-label={g.id === 'sin' ? `Sin ${x.nombre.toLowerCase()}` : undefined} tabIndex={una && !si ? -1 : undefined} onKeyDown={una ? flechas : undefined} onClick={() => alTocar(x.id)}>
+            <button key={x.id} type="button" role={una ? 'radio' : 'checkbox'} aria-checked={si} aria-disabled={(!una && !si && elegidas.length >= (g.maximo ?? Infinity)) || undefined} aria-label={g.id === 'sin' ? `Sin ${x.nombre.toLowerCase()}` : undefined} tabIndex={una && !si ? -1 : undefined} onKeyDown={una ? flechas : undefined} onClick={() => alTocar(x.id)}>
               <span>{x.nombre}</span>
               {x.precio && precios ? <small>+{pesos(x.precio)}</small> : null}
             </button>
@@ -48,12 +48,14 @@ export function HojaPlatillo({ p, foto, estilo, dicho, alCerrar, alAlergia, alSu
   const [n, setN] = useState(1)
   const [nota, setNota] = useState('')
   const [alergia, setAlergia] = useState(foto.miAlergia)
-  const pide = foto.puede.pide && !p.agotado
+  const pide = foto.puede.pide && !p.agotado && !p.peso
   const marcas = [...(p.marcas ?? [])].filter((m) => (m === 'popular' ? estilo.ve.masPedido : estilo.ve.marcas)).map((m) => MARCAS[m])
   const toca = (g: Grupo, id: string) => {
     momento('opcion')
-    setO((x) => ({ ...x, [g.id]: g.modo === 'una' ? [id] : x[g.id]?.includes(id) ? x[g.id]!.filter((y) => y !== id) : [...(x[g.id] ?? []), id] }))
+    setO((x) => ({ ...x, ...alternada(g.id, x, id) }))
   }
+  const falta = faltaElegir(p, o)[0]
+  const irAhi = () => hoja.current?.querySelector<HTMLElement>(`[data-g="${falta}"] button`)?.focus()
   const cuantos = (x: number) => {
     momento('cantidad')
     setN(Math.min(TOPE.cantidad, Math.max(1, x)))
@@ -70,6 +72,7 @@ export function HojaPlatillo({ p, foto, estilo, dicho, alCerrar, alAlergia, alSu
           {estilo.ve.fotos && p.foto && <FotoDe foto={p.foto} tallas="(max-width: 560px) 100vw, 33rem" className="p-hoja-foto" luego={false} />}
           <h2 id="p-hoja-titulo">{p.nombre}</h2>
           {p.nota && <p className="p-hoja-nota">{p.nota}</p>}
+          {p.peso && !p.agotado && foto.puede.pide && <p className="p-hoja-nota">Se cobra lo que pesa: pídeselo a tu mesero.</p>}
           {(marcas.length > 0 || p.agotado) && <p className="p-marcas">{p.agotado ? 'Se acabó por hoy' : marcas.join(' · ')}</p>}
           {!pide && estilo.ve.precios && <p className="p-hoja-precio">{pesos(p.precio)}</p>}
           {pide && (
@@ -113,9 +116,10 @@ export function HojaPlatillo({ p, foto, estilo, dicho, alCerrar, alAlergia, alSu
                 <Ico icon={Add01Icon} size={18} stroke={1.8} />
               </button>
             </div>
-            <Boton ancho onClick={(e) => alSumar({ opciones: o, cantidad: n, nota }, e.currentTarget)}>
-              Sumar<span className="p-largo">a la mesa</span>
-              {estilo.ve.precios && <span className="p-num">{pesos(precioDe(p, o) * n)}</span>}
+            <Boton ancho onClick={(e) => (falta ? irAhi() : alSumar({ opciones: o, cantidad: n, nota }, e.currentTarget))}>
+              {falta ? diceQueFalta(falta) : 'Sumar'}
+              {!falta && <span className="p-largo">a la mesa</span>}
+              {!falta && estilo.ve.precios && <span className="p-num">{pesos(precioDe(p, o) * n)}</span>}
             </Boton>
           </footer>
         )}

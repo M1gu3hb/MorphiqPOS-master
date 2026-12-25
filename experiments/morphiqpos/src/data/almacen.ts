@@ -175,14 +175,14 @@ export function vender(a: Almacen, platillos: readonly { platillo: string; veces
   return movimientos.length ? anotar(a, { id: siguiente(a, 'venta'), tipo: 'venta', ...f, movimientos }) : a
 }
 
-/** Un renglón de cocina que cambió: el platillo con sus extras, y cuántos van o vuelven. */
-export type Cambio = { readonly pieza: string; readonly platillos: readonly string[]; readonly veces: number }
+/** Un renglón de cocina que cambió: el platillo con sus extras, y cuántos van o vuelven. `porcion`: cuántos kilos o litros pesó una pieza de lo que se vende por peso. */
+export type Cambio = { readonly pieza: string; readonly platillos: readonly string[]; readonly veces: number; readonly porcion?: Cantidad }
 /**
  * Lo que sale a cocina por primera vez gasta su receta de ahora, y queda escrito cuánto gastó cada pieza. Lo que ya había
  * salido y vuelve a salir gasta lo mismo que la primera vez.
  */
 export function mandar(a: Almacen, van: readonly Cambio[], f: Firma, canal: 'aqui' | 'llevar' = 'aqui'): Almacen {
-  const nuevos = van.filter((x) => !salioDe(a, x.pieza)).map((x) => ({ ...x, gasta: x.platillos.flatMap((p) => [...gastaDe(a, p, canal)]) }))
+  const nuevos = van.filter((x) => !salioDe(a, x.pieza)).map((x) => ({ ...x, gasta: gastaPieza(a, x, canal) }))
   const con = moverPiezas(a, van, 'venta', f)
   if (!nuevos.length) return con
   // Sin receta también se escribe: si después se le pone una, cancelarlo no regresa lo que nunca salió.
@@ -190,6 +190,18 @@ export function mandar(a: Almacen, van: readonly Cambio[], f: Firma, canal: 'aqu
 }
 /** Lo que se canceló sin cocinarse: vuelve lo que salió, diga lo que diga la receta ahora. */
 export const regresar = (a: Almacen, vuelven: readonly Cambio[], f: Firma): Almacen => moverPiezas(a, vuelven.map((x) => ({ ...x, veces: -x.veces })), 'cancelacion', f)
+
+/** Una medida gasta su propia receta («mezcal/doble») y, si no se le ha escrito, la del platillo. */
+const recetaPara = (a: Almacen, id: string) => (a.recetas[id]?.length ? id : id.split('/')[0]!)
+/** Lo que se lleva una pieza. La receta de lo que se vende por peso es la de un kilo o un litro: se gasta en proporción, pero la caja es una. */
+function gastaPieza(a: Almacen, { platillos, porcion }: Cambio, canal: 'aqui' | 'llevar'): Gasto {
+  return platillos.flatMap((p, k): Gasto => {
+    const id = recetaPara(a, p)
+    if (k > 0 || porcion === undefined) return [...gastaDe(a, id, canal)]
+    const parte = (empaque: boolean) => [...gastaDe({ ...a, recetas: { [id]: (a.recetas[id] ?? []).filter((r) => (r.cuando === 'llevar') === empaque) } }, id, canal)]
+    return [...parte(false).map(([insumo, c]) => [insumo, veces(c, porcion)] as const), ...parte(true)]
+  })
+}
 
 const salioDe = (a: Almacen, pieza: string) => a.operaciones.find((o) => o.piezas && pieza in o.piezas)
 /** Mueve otra vez lo de piezas que ya habían salido, junto a la operación con la que salieron. */
@@ -205,10 +217,10 @@ function moverPiezas(a: Almacen, piezas: readonly Cambio[], tipo: TipoDeOperacio
   }, a)
 }
 
-type Pieza = { readonly id: string; readonly platillo: string; readonly cantidad: number; readonly hecha: boolean; readonly opciones?: Readonly<Record<string, readonly string[] | undefined>> }
+type Pieza = { readonly id: string; readonly platillo: string; readonly cantidad: number; readonly hecha: boolean; readonly opciones?: Readonly<Record<string, readonly string[] | undefined>>; readonly medida?: string; readonly porcion?: Cantidad }
 /** `gastadas`: las que ya se cobraron del almacén. Son más que `cantidad` cuando se canceló algo ya cocinado. */
 export type Vistas = ReadonlyMap<string, { readonly cantidad: number; readonly gastadas: number; readonly hecha: boolean }>
-/** La receta de una opción con costo («extras/queso»): va junto a las de los platillos, con su grupo por delante. */
+/** La receta de una opción con costo («extras/queso») o de una medida («mezcal/doble»): va junto a las de los platillos. */
 export const recetaDeOpcion = (grupo: string, opcion: string) => `${grupo}/${opcion}`
 const esOpcion = (id: string) => id.includes('/')
 
@@ -227,7 +239,7 @@ export function gastoDeCocina(vistas: Vistas, piezas: readonly Pieza[]) {
     nuevas.set(p.id, { cantidad: p.cantidad, gastadas: antes.gastadas + mueve, hecha: p.hecha })
     if (mueve === 0) continue
     const con = Object.entries(p.opciones ?? {}).flatMap(([g, o]) => (g === 'extras' ? (o ?? []).map((x) => recetaDeOpcion(g, x)) : []))
-    ;(mueve > 0 ? van : vuelven).push({ pieza: p.id, platillos: [p.platillo, ...con], veces: Math.abs(mueve) })
+    ;(mueve > 0 ? van : vuelven).push({ pieza: p.id, platillos: [p.medida ? recetaDeOpcion(p.platillo, p.medida) : p.platillo, ...con], veces: Math.abs(mueve), ...(p.porcion && { porcion: p.porcion }) })
   }
   return { van, vuelven, vistas: nuevas }
 }

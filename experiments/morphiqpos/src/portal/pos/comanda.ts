@@ -1,5 +1,5 @@
 import { faseDeComanda } from '~/data/cocina'
-import { cartaViva, opcionesConRetiradas, platillo, resumenDe, unitarioDe, type Linea } from '~/data/menu'
+import { cartaViva, nombreDe, opcionesConRetiradas, platillo, resumenDe, unitarioDe, type Linea } from '~/data/menu'
 import { agregarAparte, cambiarCantidad, editarLinea, enviarACocina, hayDinero, lineasDe, llegoComanda, marcarDespues, sacarComanda, servirComanda, sesion, tomarComanda } from '~/site/sesion'
 
 import { cartaDelMenu, opcionesLimpias } from '../datos/carta'
@@ -72,7 +72,7 @@ export function reparte(n: number, s: Mesada, tiene?: ReadonlyMap<string, number
       if (cantidad) quedan.set(x.linea, { cantidad, opciones: l.opciones, precio, ...(nota !== undefined && { nota }) })
       resta -= cantidad
     }
-    if (resta > 0) demas.push({ nombre: platillo(l.platillo).nombre, cantidad: resta, importe: precio * resta })
+    if (resta > 0) demas.push({ nombre: nombreDe(l), cantidad: resta, importe: precio * resta })
   }
   return { quedan, demas }
 }

@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from 'react'
 
-import { comprar, contar, deshacer, gastar, gastoDeCocina, mandar, meter, moverVencimiento, noSeDeshace, pagar, regresar, sacar, type Almacen, type Cantidad, type Firma, type InsumoDelAlmacen, type Nota, type Operacion, type Pago, type Preparacion, type Proveedor, type Que, type Renglon, type Vistas } from '~/data/almacen'
+import { comprar, contar, deshacer, gastar, gastoDeCocina, mandar, meter, moverVencimiento, noSeDeshace, pagar, regresar, sacar, veces, type Almacen, type Cantidad, type Firma, type InsumoDelAlmacen, type Nota, type Operacion, type Pago, type Preparacion, type Proveedor, type Que, type Renglon, type Vistas } from '~/data/almacen'
 import { almacenDeMuestra } from '~/data/almacen-muestra'
 import { noPuedeSalir } from '~/data/caja'
 import { esDeLlevar } from '~/data/llevar'
-import type { Opciones } from '~/data/menu'
+import type { Linea } from '~/data/menu'
 
 import { MOTOR } from './datos/encendido'
 import { cajaDe, cifrasDelTurno, type Sesion } from './datos/estado'
@@ -155,14 +155,16 @@ const aplicar = (f: (a: Almacen) => Almacen) => {
   if (almacen) poner(f(almacen))
   else porAplicar = [...porAplicar, f]
 }
-const opcionesDe = new Map<string, Opciones>()
+const comoIba = new Map<string, Linea>()
 const piezasDe = (cocina: Sesion['cocina']) =>
   cocina.flatMap((c) =>
     c.piezas.map((p) => {
       const linea = sesion().comandas[c.mesa]?.find((l) => `${c.id}-${l.id}` === p.id)
-      // La línea se va al cancelarla: sus extras se recuerdan para poder regresarlos.
-      if (linea) opcionesDe.set(p.id, linea.opciones)
-      return { ...p, opciones: opcionesDe.get(p.id), canal: esDeLlevar(c.mesa) ? ('llevar' as const) : ('aqui' as const) }
+      // La línea se va al cancelarla: cómo iba se recuerda para poder regresarlo.
+      if (linea) comoIba.set(p.id, linea)
+      const l = comoIba.get(p.id)
+      const porcion = l?.peso === undefined ? undefined : veces(String(l.peso), '0.001')
+      return { ...p, opciones: l?.opciones, medida: l?.medida, porcion, canal: esDeLlevar(c.mesa) || l?.llevar ? ('llevar' as const) : ('aqui' as const) }
     }),
   )
 

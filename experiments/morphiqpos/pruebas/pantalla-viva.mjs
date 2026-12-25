@@ -13,6 +13,8 @@ const GANCHOS = `import R from ${REACT}; export * from ${REACT}; export default 
   const cambio = (k, de) => !k.de || !de || de.some((x, i) => !Object.is(x, k.de[i]))
   const efecto = (f, de) => { const k = celda(() => ({})); if (cambio(k, de)) yo.luego.push(() => { k.suelta?.(); k.suelta = f() }); k.de = de }
   const mudar = (k, v) => { if (!Object.is(k.v, v)) { k.v = v; cambios++ } }
+  export const useId = () => (yo ? celda(() => ({ id: 'id' + yo.i })).id : R.useId())
+  export const useContext = (c) => (yo ? c._currentValue : R.useContext(c))
   export const useRef = (v) => (yo ? celda(() => ({ current: v })) : R.useRef(v))
   export const useState = (v) => { if (!yo) return R.useState(v); const k = celda(() => ({ v: typeof v === 'function' ? v() : v })); k.pon ??= (n) => mudar(k, typeof n === 'function' ? n(k.v) : n); return [k.v, k.pon] }
   export const useMemo = (f, de) => { if (!yo) return R.useMemo(f, de); const k = celda(() => ({})); if (cambio(k, de)) k.v = f(); k.de = de; return k.v }

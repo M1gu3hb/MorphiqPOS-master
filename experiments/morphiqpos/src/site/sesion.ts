@@ -72,6 +72,7 @@ export {
   sacadoSinPin,
   ultimoCorte,
   soltarCobro,
+  faltanPorServir,
   sesion,
   ticketsDe,
   delSalon,

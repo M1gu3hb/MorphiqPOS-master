@@ -13,12 +13,15 @@ export const CATEGORIAS: readonly { id: Categoria; nombre: string }[] = [
 
 // ─── Modificadores ──────────────────────────────────────────────────────────
 
-export type GrupoId = 'termino' | 'picante' | 'extras' | 'sin'
+export type GrupoId = 'termino' | 'picante' | 'guarnicion' | 'extras' | 'sin'
 
 export type Grupo = {
   nombre: string
-  /** `una`: se elige exactamente una (trae una por defecto). `varias`: las que se quieran. */
+  /** `una`: se elige exactamente una (trae una por defecto). `varias`: las que se quieran, o entre `minimo` y `maximo`. */
   modo: 'una' | 'varias'
+  /** Con mínimo y sin nada de fábrica, el platillo no se agrega hasta elegir. */
+  minimo?: number
+  maximo?: number
   opciones: readonly { id: string; nombre: string; precio?: number }[]
   defecto?: string
 }
@@ -43,6 +46,18 @@ export const GRUPOS: Record<GrupoId, Grupo> = {
       { id: 'suave', nombre: 'Suave' },
       { id: 'medio', nombre: 'Medio' },
       { id: 'bravo', nombre: 'Bravo' },
+    ],
+  },
+  guarnicion: {
+    nombre: 'Guarnición',
+    modo: 'varias',
+    minimo: 1,
+    maximo: 2,
+    opciones: [
+      { id: 'papas', nombre: 'Papas cambray' },
+      { id: 'nopales', nombre: 'Nopales' },
+      { id: 'arroz', nombre: 'Arroz blanco' },
+      { id: 'elote', nombre: 'Elote tatemado', precio: 25 },
     ],
   },
   extras: {
@@ -70,6 +85,13 @@ export const GRUPOS: Record<GrupoId, Grupo> = {
 
 export type Marca = 'popular' | 'picante' | 'vegetariano' | 'nuevo'
 
+/** Chico, grande, copa, botella. La primera es la de fábrica y no lleva precio: vale lo que vale el platillo, para que nunca digan cosas distintas. */
+export type Medida = { id: string; nombre: string; precio?: number }
+/** Se cobra lo que pesa: el precio es por kilo o por litro. `sugeridas` son los botones. */
+export type PorPeso = { unidad: 'g' | 'ml'; minimo: number; sugeridas: readonly number[] }
+/** Cómo va una línea, además de sus opciones. `peso`: gramos o mililitros enteros. */
+export type Como = { medida?: string; peso?: number; llevar?: true }
+
 export type Platillo = {
   id: string
   nombre: string
@@ -78,6 +100,8 @@ export type Platillo = {
   nota: string
   marcas?: readonly Marca[]
   grupos?: readonly GrupoId[]
+  medidas?: readonly Medida[]
+  peso?: PorPeso
   agotado?: boolean
   /** Dado de baja: ya no sale en la carta, pero las cuentas que lo traen lo siguen nombrando. */
   baja?: boolean
@@ -99,12 +123,12 @@ export const CARTA_INICIAL: readonly Platillo[] = [
   { id: 'ribeye', nombre: 'Rib eye a la leña, 400 g', categoria: 'brasa', precio: 620, nota: 'Sal de gusano, cebollitas y chiles toreados', grupos: ['termino', 'extras'] },
   { id: 'arrachera', nombre: 'Arrachera marinada', categoria: 'brasa', precio: 385, nota: 'Nopal asado, frijoles de olla y guacamole', grupos: ['termino', 'extras', 'sin'] },
   { id: 'costilla', nombre: 'Costilla cargada', categoria: 'brasa', precio: 440, nota: 'Doce horas de humo, mole de olla reducido', agotado: true },
-  { id: 'pollo', nombre: 'Medio pollo al carbón', categoria: 'brasa', precio: 268, nota: 'Adobo de chile guajillo y cítricos', marcas: ['picante'], grupos: ['picante', 'extras'] },
+  { id: 'pollo', nombre: 'Medio pollo al carbón', categoria: 'brasa', precio: 268, nota: 'Adobo de chile guajillo y cítricos', marcas: ['picante'], grupos: ['guarnicion', 'picante', 'extras'] },
 
   { id: 'aguachile', nombre: 'Aguachile negro de camarón', categoria: 'mar', precio: 268, nota: 'Recado negro, pepino y cebolla morada', marcas: ['picante', 'popular'], grupos: ['picante', 'sin'] },
   { id: 'pulpo', nombre: 'Pulpo zarandeado', categoria: 'mar', precio: 395, nota: 'A la leña, con papa cambray y alioli de chintextle', grupos: ['extras'] },
   { id: 'tostada', nombre: 'Tostada de atún', categoria: 'mar', precio: 158, nota: 'Mayonesa de chipotle, poro frito y aguacate', grupos: ['sin'] },
-  { id: 'pescado', nombre: 'Pesca del día a la talla', categoria: 'mar', precio: 420, nota: 'Mitad adobo rojo, mitad perejil', grupos: ['picante'] },
+  { id: 'pescado', nombre: 'Pesca del día a la talla', categoria: 'mar', precio: 420, nota: 'Mitad adobo rojo, mitad perejil', grupos: ['picante'], peso: { unidad: 'g', minimo: 300, sugeridas: [500, 750, 1000, 1500] } },
 
   { id: 'taco-ribeye', nombre: 'Tacos de rib eye a la brasa', categoria: 'tacos', precio: 225, nota: 'Tres piezas, costra de queso y salsa tatemada', marcas: ['popular'], grupos: ['extras', 'sin'] },
   { id: 'taco-lechon', nombre: 'Tacos de lechón', categoria: 'tacos', precio: 198, nota: 'Tres piezas, xnipec y frijol colado', marcas: ['picante'], grupos: ['picante', 'sin'] },
@@ -116,7 +140,7 @@ export const CARTA_INICIAL: readonly Platillo[] = [
   { id: 'nieve', nombre: 'Nieve de mamey', categoria: 'postres', precio: 88, nota: 'Con crumble de pinole', marcas: ['vegetariano'] },
 
   { id: 'jamaica', nombre: 'Agua de jamaica con hierbabuena', categoria: 'bebidas', precio: 58, nota: 'Medio litro, poca azúcar' },
-  { id: 'mezcal', nombre: 'Mezcal espadín', categoria: 'bebidas', precio: 145, nota: 'Caballito de 45 ml, naranja y sal de gusano' },
+  { id: 'mezcal', nombre: 'Mezcal espadín', categoria: 'bebidas', precio: 145, nota: 'Caballito de 45 ml, naranja y sal de gusano', medidas: [{ id: 'caballito', nombre: 'Caballito' }, { id: 'doble', nombre: 'Doble', precio: 260 }, { id: 'botella', nombre: 'Botella', precio: 1850 }] },
   { id: 'cerveza', nombre: 'Cerveza artesanal', categoria: 'bebidas', precio: 95, nota: 'Lager, IPA o stout de la semana' },
   { id: 'margarita', nombre: 'Margarita de tamarindo', categoria: 'bebidas', precio: 168, nota: 'Tequila blanco, escarchada con chile', marcas: ['picante', 'nuevo'] },
   { id: 'cafe', nombre: 'Café de olla', categoria: 'bebidas', precio: 48, nota: 'Piloncillo y canela' },
@@ -163,6 +187,10 @@ export type Linea = {
   cantidad: number
   opciones: Opciones
   nota?: string
+  medida?: Como['medida']
+  peso?: Como['peso']
+  /** Para llevar: cocina lo empaca, aunque los demás coman aquí. */
+  llevar?: Como['llevar']
   /** Ya salió a cocina: no se edita. */
   enviada: boolean
   /** La ronda (la comanda de cocina) con la que salió: de ahí se sabe si llegó, si la tomaron y si está lista. */
@@ -179,16 +207,71 @@ export type Linea = {
   dice?: string
 }
 
-/** Lo que cuesta una pieza con sus extras. */
-export const precioDe = (p: Platillo, opciones: Opciones) => elegidasDe(p, opciones).reduce((s, { o }) => s + (o.precio ?? 0), p.precio)
+/** Cuántas se eligen de un grupo: al menos, y a lo más. */
+export const limitesDe = (g: GrupoId) => (GRUPOS[g].modo === 'una' ? { minimo: 1, maximo: 1 } : { minimo: GRUPOS[g].minimo ?? 0, maximo: GRUPOS[g].maximo ?? Infinity })
 
+/** «Elige uno», «Elige de 1 a 2», «Hasta 3», «Los que quieras». */
+export function cuantasSeEligen(g: GrupoId) {
+  const { minimo, maximo } = limitesDe(g)
+  if (minimo === maximo) return minimo === 1 ? 'Elige uno' : `Elige ${minimo}`
+  if (minimo > 0) return maximo === Infinity ? `Elige ${minimo} o más` : `Elige de ${minimo} a ${maximo}`
+  return maximo === Infinity ? 'Los que quieras' : `Hasta ${maximo}`
+}
+
+/** Pone o quita una opción. En «elige uno», cambia; si ya van las que se pueden, la nueva no entra. */
+export function alternada(g: GrupoId, opciones: Opciones, id: string): Opciones {
+  const tiene = opciones[g] ?? []
+  const { maximo } = limitesDe(g)
+  if (maximo === 1) return { ...opciones, [g]: [id] }
+  if (tiene.includes(id)) return { ...opciones, [g]: tiene.filter((x) => x !== id) }
+  return tiene.length < maximo ? { ...opciones, [g]: [...tiene, id] } : opciones
+}
+
+/** Lo que todavía hay que decir para poder pedirlo: los grupos obligatorios sin su mínimo, y el peso. */
+export const faltaElegir = (p: Platillo, opciones: Opciones, como: Como = {}): (GrupoId | 'peso')[] => [
+  ...(p.peso && !(como.peso !== undefined && como.peso >= p.peso.minimo) ? (['peso'] as const) : []),
+  ...(p.grupos ?? []).filter((g) => (opciones[g]?.length ?? 0) < limitesDe(g).minimo),
+]
+/** Lo que dice el botón mientras falta algo: «Elige el peso», «Elige guarnición». */
+export const diceQueFalta = (falta: GrupoId | 'peso') => (falta === 'peso' ? 'Elige el peso' : `Elige ${GRUPOS[falta].nombre.toLowerCase()}`)
+/** No se agrega de un toque: antes hay que elegir algo que no trae de fábrica. */
+export const pideElegir = (p: Platillo) => faltaElegir(p, opcionesDe(p)).length > 0
+/** Tiene algo que elegir, aunque de fábrica ya esté resuelto. */
+export const seElige = (p: Platillo) => !!(p.grupos?.length || p.medidas?.length || p.peso)
+
+const medidaDe = (p: Platillo, como: Como) => p.medidas?.find((m) => m.id === como.medida)
+/** Lo que va después del precio de lo que se vende por peso. */
+export const porCuanto = (p: Platillo) => (p.peso ? (p.peso.unidad === 'g' ? ' / kg' : ' / l') : '')
+/** «Hay para 3 kg»: lo que se vende por peso no se cuenta en platillos. */
+export const kilos = (p: Platillo) => porCuanto(p).replace(' /', '')
+/** «750 g», «1.5 kg». */
+export const pesoEnTexto = (cuanto: number, unidad: PorPeso['unidad'] = 'g') => (cuanto < 1000 ? `${cuanto} ${unidad}` : `${cuanto / 1000} ${unidad === 'g' ? 'kg' : 'l'}`)
+
+/** Su medida, si no es la de siempre, o su peso. */
+function cuantoDe(p: Platillo, como: Como): string[] {
+  const medida = medidaDe(p, como)
+  return [...(medida && medida !== p.medidas![0] ? [medida.nombre.toLowerCase()] : []), ...(p.peso && como.peso !== undefined ? [pesoEnTexto(como.peso, p.peso.unidad)] : [])]
+}
+/** «Mezcal espadín, doble»: como se dice en el ticket. */
+export const nombreDe = (l: Pick<Linea, 'platillo' | keyof Como>) => [platillo(l.platillo).nombre, ...cuantoDe(platillo(l.platillo), l)].join(', ')
+
+/** Lo que cuesta una pieza con su medida o su peso, y sus extras. Al centavo. */
+export function precioDe(p: Platillo, opciones: Opciones, como: Como = {}) {
+  const base = medidaDe(p, como)?.precio ?? p.precio
+  // En centavos enteros antes de pesar: así el medio centavo sube siempre, igual que en el motor.
+  const suya = p.peso && como.peso !== undefined ? Math.round((Math.round(base * 100) * como.peso) / 1000) / 100 : base
+  return elegidasDe(p, opciones).reduce((s, { o }) => s + (o.precio ?? 0), suya)
+}
+
+/** Lo que dice cuánto cuesta una línea. */
+type Cobrable = Pick<Linea, 'platillo' | 'opciones' | 'unitario' | keyof Como>
 /**
  * Lo que cuesta una pieza de la línea, en centavos: lo que costaba al fijarse su precio o, si todavía no se fija, lo que dice la
  * carta ahora. Todo lo que cobra, divide, descuenta o cancela pregunta aquí, nunca a la carta.
  */
-export const unitarioDe = (l: Pick<Linea, 'platillo' | 'opciones' | 'unitario'>) => l.unitario ?? Math.round(precioDe(platillo(l.platillo), l.opciones) * 100)
+export const unitarioDe = (l: Cobrable) => l.unitario ?? Math.round(precioDe(platillo(l.platillo), l.opciones, l) * 100)
 /** Lo que vale la línea, se cobre o no. */
-export const valorDe = (l: Pick<Linea, 'platillo' | 'opciones' | 'unitario' | 'cantidad'>) => (unitarioDe(l) * l.cantidad) / 100
+export const valorDe = (l: Cobrable & Pick<Linea, 'cantidad'>) => (unitarioDe(l) * l.cantidad) / 100
 /** Lo que la línea suma a la cuenta: una cortesía vale lo suyo y suma cero. */
 export const importeDe = (l: Linea) => (l.cortesia ? 0 : valorDe(l))
 export const totalDe = (lineas: readonly Linea[]) => lineas.reduce((s, l) => s + importeDe(l), 0)
@@ -202,10 +285,11 @@ export function opcionesDe(p: Platillo): Opciones {
 }
 
 /** «Medio · con queso asado · sin cebolla»: lo que cocina tiene que leer. Lo que es por defecto no se dice. */
-export function resumenDe(l: Pick<Linea, 'platillo' | 'opciones' | 'nota' | 'dice'>) {
+export function resumenDe(l: Pick<Linea, 'platillo' | 'opciones' | 'nota' | 'dice' | keyof Como>) {
   if (l.dice !== undefined) return l.dice
-  const partes: string[] = []
-  for (const { g, o } of elegidasDe(platillo(l.platillo), l.opciones)) {
+  const p = platillo(l.platillo)
+  const partes: string[] = [...(l.llevar ? ['para llevar'] : []), ...cuantoDe(p, l)]
+  for (const { g, o } of elegidasDe(p, l.opciones)) {
     if (g === 'sin') partes.push(`sin ${o.nombre.toLowerCase()}`)
     else if (g === 'extras') partes.push(`con ${o.nombre.toLowerCase()}`)
     else if (g === 'picante') o.id !== GRUPOS[g].defecto && partes.push(`picante ${o.nombre.toLowerCase()}`)
