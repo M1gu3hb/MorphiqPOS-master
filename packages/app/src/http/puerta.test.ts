@@ -10,6 +10,8 @@ const entorno: Entorno = {
   organizacion: 'prueba',
   origenes: ['https://pos.example'],
   cookiesSeguras: false,
+  secretoDeClientes: null,
+  origenDeClientes: null,
 };
 
 const bien = (datos: unknown): Resultado<unknown> => ({

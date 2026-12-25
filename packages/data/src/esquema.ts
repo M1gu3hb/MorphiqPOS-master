@@ -721,6 +721,14 @@ export interface Empleos {
   ve_todas_las_estaciones: Generated<boolean>;
 }
 
+export interface EnlacesPublicos {
+  enlace: string;
+  organizacion_id: string;
+  sucursal_id: string;
+  empleado_id: string;
+  elegido_en: Generated<Date>;
+}
+
 export interface Equivalencias {
   id: Generated<string>;
   organizacion_id: string;
@@ -802,6 +810,76 @@ export interface ExpedientesBelleza {
   abierto_en: Generated<Date>;
   abierto_por: string | null;
   updated_at: Generated<Date>;
+}
+
+export interface FidelidadCaras {
+  organizacion_id: string;
+  cara: unknown;
+  version: Generated<number>;
+  empleado_id: string;
+  updated_at: Generated<Date>;
+}
+
+export interface FidelidadLecturas {
+  id: Generated<string>;
+  organizacion_id: string;
+  tarjeta_id: string;
+  empleado_id: string;
+  paso: bigint | null;
+  vence_en: Date;
+  canje_id: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface FidelidadMovimientos {
+  id: Generated<string>;
+  orden: Generated<bigint>;
+  organizacion_id: string;
+  sucursal_id: string;
+  tarjeta_id: string;
+  que: string;
+  de: string;
+  cuanto: number;
+  grupo_id: string;
+  sobre_id: string | null;
+  cuenta_id: string | null;
+  consumo_centavos: bigint | null;
+  regla: unknown;
+  premio: unknown;
+  motivo: string | null;
+  como: string | null;
+  empleado_id: string | null;
+  autoriza_id: string | null;
+  dia: string;
+  created_at: Generated<Date>;
+}
+
+export interface FidelidadProgramas {
+  organizacion_id: string;
+  programa: unknown;
+  caduca_desde: Date | null;
+  version: Generated<number>;
+  empleado_id: string;
+  updated_at: Generated<Date>;
+}
+
+export interface FidelidadTarjetas {
+  id: Generated<string>;
+  organizacion_id: string;
+  llave: string | null;
+  nombre: string | null;
+  telefono: string | null;
+  empleado_id: string | null;
+  paso: bigint | null;
+  created_at: Generated<Date>;
+  borrada_en: Date | null;
+  aviso: string | null;
+}
+
+export interface FidelidadUsados {
+  cosa_id: string;
+  organizacion_id: string;
+  movimiento_id: string;
 }
 
 export interface Folios {
@@ -2320,6 +2398,31 @@ export interface Sucursales {
   cajas_simultaneas: Generated<number>;
 }
 
+export interface TelefonoAparatos {
+  id: Generated<string>;
+  organizacion_id: string;
+  llave_huella: string;
+  telefono: string | null;
+  vence_en: Date;
+  olvidado_en: Date | null;
+  created_at: Generated<Date>;
+}
+
+export interface TelefonoCodigos {
+  id: Generated<string>;
+  organizacion_id: string;
+  telefono_huella: string;
+  telefono: string | null;
+  codigo_huella: string;
+  intentos: Generated<number>;
+  intento_huella: string;
+  termina: string;
+  vence_en: Date;
+  usado_en: Date | null;
+  muerto_en: Date | null;
+  created_at: Generated<Date>;
+}
+
 export interface Terminales {
   id: Generated<string>;
   organizacion_id: string;
@@ -2528,6 +2631,7 @@ export interface Esquema {
   documentos_credito: DocumentosCredito;
   documentos_por_pagar: DocumentosPorPagar;
   empleos: Empleos;
+  enlaces_publicos: EnlacesPublicos;
   equivalencias: Equivalencias;
   esquema_propina_puntos: EsquemaPropinaPuntos;
   esquemas_propina: EsquemasPropina;
@@ -2535,6 +2639,12 @@ export interface Esquema {
   eventos_mesa: EventosMesa;
   existencias: Existencias;
   expedientes_belleza: ExpedientesBelleza;
+  fidelidad_caras: FidelidadCaras;
+  fidelidad_lecturas: FidelidadLecturas;
+  fidelidad_movimientos: FidelidadMovimientos;
+  fidelidad_programas: FidelidadProgramas;
+  fidelidad_tarjetas: FidelidadTarjetas;
+  fidelidad_usados: FidelidadUsados;
   folios: Folios;
   formulas_aplicadas: FormulasAplicadas;
   fotos_expediente: FotosExpediente;
@@ -2625,6 +2735,8 @@ export interface Esquema {
   sesiones_paquete: SesionesPaquete;
   solicitudes_qr: SolicitudesQr;
   sucursales: Sucursales;
+  telefono_aparatos: TelefonoAparatos;
+  telefono_codigos: TelefonoCodigos;
   terminales: Terminales;
   toma_conteos: TomaConteos;
   tomas_inventario: TomasInventario;

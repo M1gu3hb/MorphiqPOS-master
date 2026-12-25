@@ -74,6 +74,8 @@ export interface DefinicionComando<TX, E extends ZodType, S> {
   readonly modulo?: Modulo;
   /** `true`: acepta el PIN de gerencia. No va en `entrada`: la ruta lo comprueba aparte y no lo pasa. */
   readonly pideGerencia?: true;
+  /** Cuántas veces puede pedirla una persona en ese tiempo, salga bien o mal. Lo cuenta la ruta. */
+  readonly tope?: { readonly intentos: number; readonly ventanaSegundos: number };
   /** Qué campos son ids de algo de una sucursal (ver `sucursal/frontera.ts`). */
   readonly sucursal?: FronteraDelComando;
   readonly entrada: E;

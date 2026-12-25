@@ -40,4 +40,22 @@ describe('la configuración del servidor', () => {
     );
     expect(() => leerEntorno({ ...bueno, PIN_PEPPER: bueno.SESSION_SECRET })).toThrow('PIN_PEPPER');
   });
+
+  it('lo de los clientes está apagado mientras no tenga su secreto, y no puede ser uno de los otros', () => {
+    const con = (secreto?: string) => leerEntorno({ ...bueno, CLIENTES_SECRET: secreto }).secretoDeClientes;
+    expect([con(), con('')]).toEqual([null, null]);
+    expect(con('c'.repeat(32))).toBe('c'.repeat(32));
+    for (const malo of ['corto', bueno.SESSION_SECRET, bueno.PIN_PEPPER]) {
+      expect(() => con(malo)).toThrow('CLIENTES_SECRET');
+    }
+  });
+
+  it('las páginas de los clientes van en otra dirección que el punto de venta, y con su secreto', () => {
+    const con = (mas: object) => leerEntorno({ ...bueno, CLIENTES_SECRET: 'c'.repeat(32), ...mas }).origenDeClientes;
+    expect([con({}), con({ CLIENTES_URL: '' })]).toEqual([null, null]);
+    expect(con({ CLIENTES_URL: 'https://clientes.example/t' })).toBe('https://clientes.example');
+    const alterna = { APP_URL_ALTERNAS: 'https://b.example', CLIENTES_URL: 'https://b.example/t' };
+    for (const mala of [{ CLIENTES_URL: 'https://pos.example/t' }, alterna]) expect(() => con(mala)).toThrow('CLIENTES_URL');
+    expect(() => con({ CLIENTES_URL: 'https://clientes.example', CLIENTES_SECRET: '' })).toThrow('CLIENTES_SECRET');
+  });
 });

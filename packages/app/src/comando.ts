@@ -2,10 +2,11 @@ import { esErrorDominio, type Ambito, type ErrorComando, type Resultado } from '
 import type { ZodType } from 'zod';
 
 import { auditar } from './auditoria.ts';
+import { esCruce, repitiendoSiSeCruza } from './cruces.ts';
 import type { Autoriza, ContextoComando, DefinicionComando, YaPaso } from './definicion.ts';
 import { fallo, validar } from './errores.ts';
 import { Cruce, PasoInexistente, Rechazo, Reintento, SinRastro, type Rastro } from './fallos.ts';
-import { claseDelFallo, codigoDe, correlationIdDe, registrar } from './observabilidad.ts';
+import { claseDelFallo, correlationIdDe, registrar } from './observabilidad.ts';
 import type { RepositorioComandos } from './repositorio.ts';
 import { huella } from './saneado.ts';
 import { dentroDeLaSucursal, fronteraDelAmbito } from './sucursal/frontera.ts';
@@ -41,31 +42,12 @@ export interface PeticionComando {
 const CLAVE_MINIMA = 8;
 const CLAVE_MAXIMA = 200;
 
-/**
- * Postgres abortó una de dos transacciones que se cruzaron (interbloqueo, serialización, espera de
- * candado). La que pierde no dejó nada, así que repetirla es seguro. Otro error no mejora repitiéndose.
- */
-const CRUCES: ReadonlySet<string | null> = new Set(['40P01', '40001', '55P03']);
-const INTENTOS = 3;
 const SE_CRUZO = 'Alguien más estaba cambiando lo mismo. Vuelve a intentarlo.';
 
 export function crearComando<TX>(deps: Dependencias<TX>) {
   const ahora = deps.ahora ?? (() => new Date());
   const nuevoId = deps.nuevoId ?? (() => crypto.randomUUID());
-  const esperar = deps.esperar ?? ((ms) => new Promise<void>((listo) => setTimeout(listo, ms)));
   const { repositorio, conTransaccion } = deps;
-
-  async function repitiendoSiSeCruza<T>(fn: () => Promise<T>): Promise<T> {
-    for (let intento = 1; ; intento += 1) {
-      try {
-        return await fn();
-      } catch (error) {
-        if (intento >= INTENTOS || !CRUCES.has(codigoDe(error))) throw error;
-        // Desigual a propósito: si las dos repiten a la vez, se vuelven a cruzar.
-        await esperar(15 * intento + Math.floor(Math.random() * 25));
-      }
-    }
-  }
 
   return async function ejecutarComando<E extends ZodType, S>(
     definicion: DefinicionComando<TX, E, S>,
@@ -255,7 +237,7 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
     }
 
     try {
-      const datos = await repitiendoSiSeCruza(() => conTransaccion(enLaTransaccion));
+      const datos = await repitiendoSiSeCruza(() => conTransaccion(enLaTransaccion), deps.esperar);
       return { ok: true, datos, correlationId, reintento: false };
     } catch (error) {
       if (error instanceof Reintento) return contestarReintento(error);
@@ -265,7 +247,7 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
         const regla = { codigo: 'REGLA_DE_NEGOCIO', mensaje: error.message, datos } as const;
         return rechazar(regla, null, error.codigo);
       }
-      if (CRUCES.has(codigoDe(error))) {
+      if (esCruce(error)) {
         anotarFallo('alerta', error);
         const mensaje = error instanceof Cruce ? error.message : SE_CRUZO;
         return rechazar({ codigo: 'CONFLICTO_ESTADO', mensaje }, 'conflicto');

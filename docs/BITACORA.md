@@ -2,6 +2,27 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Motor: tarjeta de cliente frecuente y teléfono comprobado, apagado
+
+El servidor ya sabe llevar la tarjeta: visitas o puntos, premios, canjes y su registro. **Nace apagada, no hay ninguna página abierta y no se manda ningún mensaje.**
+
+- **El saldo es la suma de lo que pasó.** Nada se corrige encima: deshacer escribe lo contrario.
+- **Una cuenta suma una vez y en una sola tarjeta.** Un premio se da una vez. También si dos lo intentan al mismo tiempo.
+- **Cancelar un cobro quita lo que sumó.**
+- **Nadie se suma a sí mismo,** y sumar a mano tiene tope, motivo y nombre.
+- **El teléfono se comprueba con un código por mensaje:** diez minutos, cinco intentos, tres por hora. Del código sólo se guarda su huella.
+- **La página del cliente entra por otra puerta,** con su propia lista: desde ahí no se llega a nada del punto de venta.
+- **Migraciones 530 y 531.** Sólo agregan.
+
+**Antes de encenderlo:** faltan los arreglos que pidió la revisión de dinero y seguridad. Mientras, sigue apagado y sin página abierta.
+
+## 25 de diciembre de 2026 · Motor de Orden: lo pedido con abono conserva su precio
+
+**Un platillo al que le ponen medidas después de pedido**
+- El viejo: no tiene medidas. Con la cuenta a medio pagar, para cambiar algo se quita y se vuelve a pedir, al precio de ese momento.
+- Le falla: a quien ya dejó un abono le cambia el precio sin que haya pedido otra cosa.
+- Aquí: lo que ya se pidió se queda como estaba, a su precio. Sólo cambia si alguien le pide una medida.
+
 ## 25 de diciembre de 2026 · Anticipo de una reserva en Cobrar
 
 Lo que alguien paga en línea al reservar baja lo que se le cobra en su mesa, una sola vez.

@@ -23,6 +23,15 @@ import { ordenarCarta } from './carta/ordenar.ts';
 import { archivarPlatillo, crearPlatillo, guardarPlatillo, volverPlatillo } from './carta/platillos.ts';
 import { cambiarPrecios } from './carta/precios.ts';
 import { verCartaParaEditar, verFichaDePlatillo } from './carta/ver.ts';
+import { canjear } from './fidelidad/canjear.ts';
+import { guardarCara, verCara } from './fidelidad/cara.ts';
+import { borrarTarjeta, ponerDelEquipo } from './fidelidad/de-quien-es.ts';
+import { deshacerDeTarjeta } from './fidelidad/deshacer.ts';
+import { rutaLeerTarjeta } from './fidelidad/leer.ts';
+import { rutaHacerPase } from './fidelidad/pase.ts';
+import { guardarPrograma, verEnServicio, verPrograma } from './fidelidad/programa.ts';
+import { sumar, sumarAMano, verCuentasPorSumar } from './fidelidad/sumar.ts';
+import { buscarTarjeta, verComoVa, verRegistro, verTarjeta } from './fidelidad/ver.ts';
 import { moverPlatillos, regresarPlatillos } from './cocina/mover.ts';
 import { verCocina } from './cocina/ver.ts';
 import type { Ruta } from './http/puerta.ts';
@@ -69,6 +78,7 @@ import { verCarta } from './orden/ver-carta.ts';
 import { entregarParaLlevar } from './para-llevar/entregar.ts';
 import { abrirParaLlevar, cambiarParaLlevar, descartarParaLlevar } from './para-llevar/tomar.ts';
 import { verParaLlevar } from './para-llevar/ver.ts';
+import { ponerEnlace, verEnlace } from './publico/enlace.ts';
 import { ponerCosto } from './recetas/costo.ts';
 import { guardarPreparacion, guardarReceta } from './recetas/guardar.ts';
 import { recetasPorEscribir, verPreparaciones, verReceta } from './recetas/ver.ts';
@@ -211,4 +221,25 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'guardar-grupo': rutaDeComando(guardarGrupo),
   'fijar-fotos-de-la-carta': rutaDeComando(fijarFotosDeLaCarta),
   agotar: rutaDeComando(agotar),
+
+  'programa-de-tarjeta': rutaDeComando(verPrograma),
+  'guardar-programa-de-tarjeta': rutaDeComando(guardarPrograma),
+  'tarjeta-en-servicio': rutaDeComando(verEnServicio),
+  'leer-tarjeta': rutaLeerTarjeta,
+  'buscar-tarjeta': rutaDeComando(buscarTarjeta),
+  tarjeta: rutaDeComando(verTarjeta),
+  'cuentas-por-sumar': rutaDeComando(verCuentasPorSumar),
+  'sumar-a-tarjeta': rutaDeComando(sumar),
+  'sumar-a-mano': rutaDeComando(sumarAMano),
+  'canjear-premio': rutaDeComando(canjear),
+  'deshacer-de-tarjeta': rutaDeComando(deshacerDeTarjeta),
+  'registro-de-tarjetas': rutaDeComando(verRegistro),
+  'como-va-la-tarjeta': rutaDeComando(verComoVa),
+  'borrar-tarjeta': rutaDeComando(borrarTarjeta),
+  'tarjeta-del-equipo': rutaDeComando(ponerDelEquipo),
+  'cara-de-tarjeta': rutaDeComando(verCara),
+  'guardar-cara-de-tarjeta': rutaDeComando(guardarCara),
+  'pase-del-ticket': rutaHacerPase,
+  'enlace-publico': rutaDeComando(verEnlace),
+  'poner-enlace-publico': rutaDeComando(ponerEnlace),
 };

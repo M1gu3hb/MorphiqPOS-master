@@ -338,6 +338,14 @@ describe('unir dos que eran el mismo', () => {
     expect(await unidos()).toEqual({ uniones: [] });
   });
 
+  it('unidos, separados y vueltos a unir: sale una sola vez, con la unión que vale', async () => {
+    const [seQueda, seVa] = [await insumo(s, 'Jitomate'), await insumo(s, 'Tomate')];
+    const primera = await gerente().hace(unirInsumos, { seQueda, seVa });
+    await gerente().hace(deshacerOperacion, { operacionId: primera.operacionId });
+    const { operacionId } = await gerente().hace(unirInsumos, { seQueda, seVa });
+    expect((await s.como('Dueña').hace(verUnidos, {})).uniones).toMatchObject([{ operacionId }]);
+  });
+
   it('de otra sucursal sólo se dice en cuál y cuándo; quien ve todo el negocio lo ve completo', async () => {
     const [a, b, c] = [await insumo(s, 'Jitomate'), await insumo(s, 'Tomate'), await insumo(s, 'Tomate rojo')];
     const alla = s.como('Dueña', { aparato: 'alla' });
@@ -430,6 +438,39 @@ describe('unir dos que eran el mismo', () => {
       error: { mensaje: 'Tacos: su receta lleva los dos. Quítale uno y vuelve a unirlos.' },
     });
   });
+});
+
+it('una entrada deshecha no cuenta: la que sigue es la inicial; y la de después ya no', async () => {
+  const queso = await insumo(s, 'Queso');
+  const entra = (cantidad: string) =>
+    gerente().hace(registrarEntrada, {
+      insumoId: queso, cantidad, costoCentavos: null, nota: null, hechoEn: new Date().toISOString(),
+    });
+  const { operacionId } = await entra('9000');
+  await gerente().hace(deshacerOperacion, { operacionId });
+  await entra('900');
+  await entra('50');
+  const tipos = await obtenerDb()
+    .selectFrom('movimientos_stock')
+    .select('tipo')
+    .where('insumo_id', '=', queso)
+    .where('cantidad', 'in', ['900', '50'])
+    .orderBy('cantidad', 'desc')
+    .execute();
+  expect(tipos.map(({ tipo }) => tipo)).toEqual(['inventario_inicial', 'ajuste']);
+});
+
+it('una cuenta que no cabe se dice, no truena', async () => {
+  const presentaciones = [{ nombre: 'Costal', trae: '99999999' }];
+  const maiz = await insumo(s, 'Maíz', { presentaciones });
+  const [costal] = (await ver()).insumos.find((uno) => uno.id === maiz)?.presentaciones ?? [];
+  const contado = await gerente().intenta(anotarConteo, {
+    insumoId: maiz,
+    partes: [{ presentacionId: costal?.id, cuantas: '2' }],
+    hechoEn: new Date().toISOString(),
+  });
+  expect(contado).toMatchObject(regla('INVENTARIO_INVALIDO'));
+  expect(contado).toMatchObject({ error: { mensaje: 'Esa cantidad es demasiado grande. Revísala.' } });
 });
 
 it('la historia va de lo nuevo a lo viejo, con lo que quedó, y lo deshecho no desaparece', async () => {

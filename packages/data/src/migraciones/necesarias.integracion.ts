@@ -54,10 +54,12 @@ it('con todas aplicadas no falta ninguna; sin alguna, dice cuáles', async () =>
       ['productos', 'receta_rinde'],
       ['pagos_de_papeles', 'movimiento_caja_id'],
       ['modificador_opciones', 'agotada_hasta'],
+      ['fidelidad_lecturas', 'canje_id'],
+      ['fidelidad_tarjetas', 'aviso'],
       ['orden_lineas', 'gasto'],
       ['orden_lineas', 'medida_id'],
     ]),
-  ).toEqual([505, 506, 507, 508, 509, 510, 511, 512, 520, 521, 522, 523, 535, 552]);
+  ).toEqual([505, 506, 507, 508, 509, 510, 511, 512, 520, 521, 522, 523, 530, 531, 535, 552]);
 });
 
 it('el rol de la app también se entera, aunque no pueda leer el registro de migraciones', async ({ skip }) => {

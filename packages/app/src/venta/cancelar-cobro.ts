@@ -8,6 +8,7 @@ import { exigirQueSeaDeAqui, separarPorCaja } from '../caja/de-su-caja.ts';
 import { apartarCaja, comoCajaDelTurno, exigirCaja } from '../caja/elegir.ts';
 import { definirComando } from '../definicion.ts';
 import { aNumero, id } from '../entradas.ts';
+import { regresarLoDeLaCuenta } from '../fidelidad/deshacer.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
 import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
@@ -113,6 +114,7 @@ export const cancelarCobro = definirComando({
         if (cuenta.estado === 'parcialmente_pagada') {
           await repoCuentas.guardarPartes(tx, organizacionId, cuentaId, []);
         }
+        await regresarLoDeLaCuenta(ctx, cuentaId, ajustes.hoy);
       } else if (cuenta.estado === 'parcialmente_pagada') {
         await volverADeber(ctx, cuenta, vigentes, pagos);
       }

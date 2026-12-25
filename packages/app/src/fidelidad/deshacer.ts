@@ -1,0 +1,76 @@
+import type { MovimientoDeTarjeta } from '@morphiqpos/contracts';
+import { repoCuentas, repoFidelidad } from '@morphiqpos/data';
+import { anulados, permisoParaDeshacer, suma, yaSeCanjeo } from '@morphiqpos/domain/fidelidad';
+import { z } from 'zod';
+
+import { leerAjustes } from '../ajustes.ts';
+import { definirComando } from '../definicion.ts';
+import { id } from '../entradas.ts';
+import { Rechazo } from '../fallos.ts';
+import { exigirPermiso } from '../identidad/gerencia.ts';
+import type { Contexto } from '../mesas/apartar.ts';
+import { DEL_PISO } from '../mesas/roles.ts';
+import { fronteraDelAmbito } from '../sucursal/frontera.ts';
+import { comoMovimiento, movimientosDe, revertir } from './en-la-mano.ts';
+import { noSuma } from './no-suma.ts';
+
+const SE_DESHACE: readonly string[] = ['visita', 'puntos', 'mano', 'canje'];
+
+/** Deshace algo de una tarjeta, también apagada o borrada: corregir no depende de eso. */
+export const deshacerDeTarjeta = definirComando({
+  nombre: 'fidelidad.deshacer',
+  entidad: 'tarjeta_de_cliente',
+  escribe: true,
+  roles: DEL_PISO,
+  pideGerencia: true,
+  entrada: z.object({ movimiento: id }),
+  ejecutar: async (ctx: Contexto, { movimiento }): Promise<MovimientoDeTarjeta> => {
+    const { tx, ambito, ahora } = ctx;
+    const { organizacionId, empleoId, rol } = ambito;
+    const donde = await repoFidelidad.dondeEsta(tx, organizacionId, movimiento);
+    const frontera = fronteraDelAmbito(ambito, true);
+    if (donde === null || (frontera !== null && frontera.sucursalId !== donde.sucursalId)) {
+      throw new Rechazo('NO_ENCONTRADO', null);
+    }
+    const { tarjetaId, cuentaId, sucursalId } = donde;
+    if (cuentaId !== null) await repoCuentas.apartarCuentas(tx, organizacionId, [cuentaId]);
+    await repoFidelidad.apartarAunqueNoEste(tx, organizacionId, tarjetaId);
+    const guardados = await repoFidelidad.leerMovimientos(tx, organizacionId, [tarjetaId]);
+    const movimientos = guardados.map(comoMovimiento);
+    const uno = guardados.find((este) => este.id === movimiento);
+    if (uno === undefined || !SE_DESHACE.includes(uno.que)) throw new Rechazo('NO_ENCONTRADO', null);
+    if (anulados(movimientos).has(uno.id)) throw noSuma('ya-deshecho');
+    if (yaSeCanjeo(movimientos, uno.grupo)) throw noSuma('premio-usado');
+
+    const permiso = permisoParaDeshacer(rol, {
+      esCanje: uno.que === 'canje',
+      esSuyo: uno.empleadoId === empleoId,
+      hace: ahora.getTime() - uno.cuando.getTime(),
+    });
+    const responde = exigirPermiso(ctx, permiso);
+    const { hoy } = await leerAjustes(tx, organizacionId, ahora);
+    const autorizaId = permiso === 'libre' ? null : responde;
+    const hecho = await revertir(ctx, { tarjetaId, sucursalId, hoy }, movimientos, uno.grupo, 'deshace', autorizaId);
+    const de = comoMovimiento(uno).de;
+    const antes = suma(movimientos, de);
+    const saldo = suma(await movimientosDe(tx, organizacionId, tarjetaId), de);
+    ctx.auditar({ entidadId: tarjetaId, payload: { deshace: uno.id, movimiento: hecho, saldo } });
+    return { movimiento: hecho, cuanto: saldo - antes, saldo, gano: [] };
+  },
+});
+
+/**
+ * Se canceló el cobro de una cuenta: lo que sumó se regresa, en la misma transacción y con la cuenta ya apartada. No
+ * la detiene nunca: apagada, borrada o sin nada que regresar, no hace nada.
+ */
+export async function regresarLoDeLaCuenta(ctx: Contexto, cuentaId: string, hoy: string): Promise<void> {
+  const { tx, ambito } = ctx;
+  const { organizacionId } = ambito;
+  const sumo = await repoFidelidad.quienUso(tx, organizacionId, cuentaId);
+  const donde = sumo === null ? null : await repoFidelidad.dondeEsta(tx, organizacionId, sumo);
+  if (sumo === null || donde === null) return;
+  const { tarjetaId, sucursalId } = donde;
+  await repoFidelidad.apartarAunqueNoEste(tx, organizacionId, tarjetaId);
+  const movimientos = await movimientosDe(tx, organizacionId, tarjetaId);
+  await revertir(ctx, { tarjetaId, sucursalId, hoy }, movimientos, sumo, 'regresa');
+}

@@ -1,0 +1,48 @@
+import type { AvanceDeTarjeta, PremioALaVista, RenglonDeTarjeta } from '@morphiqpos/contracts';
+
+import type { Foto } from './libro.ts';
+import type { Movimiento, Premio, Programa, Que } from './tipos.ts';
+
+/** Lo que se enseña de una tarjeta: sin lo que cuesta cada premio, sin quién atendió y sin motivos. */
+
+export const aLaVista = ({ id, nombre, en }: Premio): PremioALaVista => ({ id, nombre, en });
+
+export function avanceDe(
+  p: Pick<Programa, 'como' | 'visitas' | 'puntos'>,
+  { saldo, ganados, deEstaVuelta }: Pick<Foto, 'saldo' | 'ganados' | 'deEstaVuelta'>,
+): AvanceDeTarjeta {
+  const { premios } = p[p.como];
+  const sigue = premios.find(({ id, en }) => en > saldo && !(p.como === 'visitas' && deEstaVuelta.includes(id)));
+  return {
+    como: p.como,
+    saldo,
+    cuantas: p.visitas.cuantas,
+    premios: premios.map(aLaVista),
+    ganados: ganados.map(({ id, premio }) => ({ id, premio: aLaVista(premio) })),
+    sigue: sigue === undefined ? null : { premio: aLaVista(sigue), falta: sigue.en - saldo },
+  };
+}
+
+const COMO_SE_DICE: Readonly<Partial<Record<Que, RenglonDeTarjeta['que']>>> = {
+  visita: 'sumo', puntos: 'sumo', mano: 'sumo', gana: 'gano', canje: 'canjeo', regresa: 'regreso', caduca: 'caduco',
+};
+
+/** Su historia, de lo último a lo primero. Lo que se deshizo no sale: para el cliente nunca pasó. */
+export function historia(movimientos: readonly Movimiento[], cuantos: number): readonly RenglonDeTarjeta[] {
+  const deshechos = new Set(movimientos.flatMap(({ que, id, sobre }) => (que === 'deshace' ? [id, sobre] : [])));
+  return movimientos
+    .flatMap((uno): RenglonDeTarjeta[] => {
+      const que = COMO_SE_DICE[uno.que];
+      if (que === undefined || deshechos.has(uno.id) || (que === 'regreso' && uno.cuanto === 0)) return [];
+      return [{
+        id: uno.id,
+        cuando: new Date(uno.cuando).toISOString(),
+        que: que === 'regreso' && uno.cuanto > 0 ? 'sumo' : que,
+        cuanto: uno.cuanto,
+        de: uno.de,
+        premio: uno.premio?.nombre ?? null,
+      }];
+    })
+    .slice(-cuantos)
+    .reverse();
+}

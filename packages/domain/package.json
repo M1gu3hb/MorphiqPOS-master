@@ -10,7 +10,9 @@
     "./carta": "./src/carta/index.ts",
     "./cocina": "./src/cocina/index.ts",
     "./dinero": "./src/dinero/index.ts",
+    "./fidelidad": "./src/fidelidad/index.ts",
     "./inventario": "./src/inventario/index.ts",
+    "./publico": "./src/publico/index.ts",
     "./sala": "./src/sala/index.ts",
     "./tiempo": "./src/tiempo/index.ts",
     "./venta": "./src/venta/index.ts"

@@ -26,6 +26,8 @@ export const NECESARIAS = [
   { version: 521, tabla: 'productos', columna: 'receta_rinde' },
   { version: 522, tabla: 'pagos_de_papeles', columna: 'movimiento_caja_id' },
   { version: 523, tabla: 'modificador_opciones', columna: 'agotada_hasta' },
+  { version: 530, tabla: 'fidelidad_lecturas', columna: 'canje_id' },
+  { version: 531, tabla: 'fidelidad_tarjetas', columna: 'aviso' },
   { version: 535, tabla: 'orden_lineas', columna: 'gasto' },
   { version: 552, tabla: 'orden_lineas', columna: 'medida_id' },
 ] as const;

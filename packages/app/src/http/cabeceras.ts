@@ -21,6 +21,20 @@ export function direccionDe(cabeceras: Cabeceras): string {
   return lista.at(-1) ?? 'sin-direccion';
 }
 
+/** Para contar por red: con IPv6 cada quien tiene un bloque entero (/64) y puede cambiar de dirección en cada petición. */
+export function redDe(direccion: string): string {
+  const [, v4] = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(direccion) ?? [];
+  if (v4 !== undefined) return v4;
+  if (!direccion.includes(':')) return direccion;
+  const [inicio = '', fin] = direccion.toLowerCase().split('::');
+  const grupos = (parte: string | undefined) => (parte === undefined || parte === '' ? [] : parte.split(':'));
+  const antes = grupos(inicio);
+  const despues = grupos(fin);
+  const ceros = Array.from({ length: Math.max(0, 8 - antes.length - despues.length) }, () => '0');
+  const bloque = [...antes, ...(fin === undefined ? [] : ceros), ...despues].slice(0, 4);
+  return `${bloque.map((grupo) => grupo.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
+
 /**
  * ¿La manda nuestra propia página? Otro sitio no puede poner `x-morphiqpos-request` sin que el navegador
  * pida permiso antes, y no se lo damos. El origen, cuando viene, además tiene que ser uno de los nuestros.

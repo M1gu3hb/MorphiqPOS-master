@@ -11,6 +11,10 @@ export interface Entorno {
   /** Las direcciones propias desde las que se acepta escribir. */
   readonly origenes: readonly string[];
   readonly cookiesSeguras: boolean;
+  /** De aquí salen las llaves de lo que usan los clientes, como el código de su tarjeta. Nulo: apagado. */
+  readonly secretoDeClientes: string | null;
+  /** La dirección de las páginas de los clientes, que no es la del punto de venta. Nulo: ninguna está abierta. */
+  readonly origenDeClientes: string | null;
 }
 
 /** Lo que falta o está mal. Su mensaje nombra variables, nunca valores: se puede anotar. */
@@ -30,6 +34,8 @@ const secreto = z
 
 const direccion = z.url({ protocol: /^https?$/ }).transform((valor) => new URL(valor).origin);
 
+const vacia = (valor: unknown) => (valor === '' ? undefined : valor);
+
 const esquema = z
   .object({
     DATABASE_URL: z.string().min(1),
@@ -43,8 +49,14 @@ const esquema = z
       .pipe(z.array(direccion)),
     ORGANIZACION: z.string().regex(/^[a-z0-9-]{2,60}$/),
     NODE_ENV: z.string().default('development'),
+    CLIENTES_SECRET: z.preprocess(vacia, secreto.optional()),
+    CLIENTES_URL: z.preprocess(vacia, direccion.optional()),
   })
-  .refine((e) => e.PIN_PEPPER !== e.SESSION_SECRET, { path: ['PIN_PEPPER'] });
+  .refine((e) => e.PIN_PEPPER !== e.SESSION_SECRET, { path: ['PIN_PEPPER'] })
+  .refine((e) => ![e.PIN_PEPPER, e.SESSION_SECRET].includes(e.CLIENTES_SECRET ?? ''), { path: ['CLIENTES_SECRET'] })
+  // En la misma dirección, un descuido de la página pública trabajaría con la sesión de quien atiende.
+  .refine((e) => ![e.APP_URL, ...e.APP_URL_ALTERNAS].includes(e.CLIENTES_URL ?? ''), { path: ['CLIENTES_URL'] })
+  .refine((e) => e.CLIENTES_URL === undefined || e.CLIENTES_SECRET !== undefined, { path: ['CLIENTES_SECRET'] });
 
 export function leerEntorno(variables: Readonly<Record<string, string | undefined>>): Entorno {
   const leido = esquema.safeParse(variables);
@@ -60,5 +72,7 @@ export function leerEntorno(variables: Readonly<Record<string, string | undefine
     origenes: [data.APP_URL, ...data.APP_URL_ALTERNAS],
     // Sin https el navegador tira las cookies `Secure`: en la red local nadie podría entrar.
     cookiesSeguras: data.NODE_ENV === 'production' && data.APP_URL.startsWith('https:'),
+    secretoDeClientes: data.CLIENTES_SECRET ?? null,
+    origenDeClientes: data.CLIENTES_URL ?? null,
   };
 }

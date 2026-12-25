@@ -95,8 +95,11 @@ export const guardarRenglones = definirComando({
     ]);
 
     const hoyVale = (renglon: repoRenglones.Renglon, pide: Pide) => {
-      const hoy = platillo(renglon.productoId ?? '').vale(pide);
-      return cuenta.estado === 'parcialmente_pagada' ? conLoPactado(renglon, hoy) : hoy;
+      const { vale } = platillo(renglon.productoId ?? '');
+      if (cuenta.estado !== 'parcialmente_pagada') return vale(pide);
+      // Si al platillo le pusieron medidas después, éste se queda como se pidió, a su precio.
+      const sinMedida = renglon.medida === null && pide.medidaId === null;
+      return conLoPactado(renglon, vale({ ...pide, sinMedida }));
     };
 
     if (agregar.length > 0) await apartarParaPedir(ctx, ajustes, cuenta.sucursalId);

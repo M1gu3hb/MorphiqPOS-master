@@ -254,6 +254,14 @@ export const CODIGOS_ERROR = {
   /** DP-14 · ronda 2 · Esa terminal no es de esta sucursal (o no existe). */
   TERMINAL_NO_ENCONTRADA: 'TERMINAL_NO_ENCONTRADA',
 
+  // --- la tarjeta de cliente frecuente ---
+  /** No se pudo sumar, canjear o leer. Cuál de todas, en `datos.porque`. */
+  FIDELIDAD: 'FIDELIDAD',
+
+  // --- las páginas de los clientes ---
+  /** Esa dirección ya es, o fue, de otra sucursal o de otro negocio. */
+  ENLACE_OCUPADO: 'ENLACE_OCUPADO',
+
   // --- lo que pide un porqué ---
   /** Falta decir por qué: cancelar, dar una cortesía, mover el cajón, sacar una mesa de servicio. */
   MOTIVO_OBLIGATORIO: 'MOTIVO_OBLIGATORIO',

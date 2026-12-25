@@ -1,0 +1,79 @@
+import type { MovimientoDeTarjeta } from '@morphiqpos/contracts';
+import { repoFidelidad } from '@morphiqpos/data';
+import { anulados, permisoParaCanjear, type PorEscribir } from '@morphiqpos/domain/fidelidad';
+import { z } from 'zod';
+
+import { definirComando } from '../definicion.ts';
+import { id } from '../entradas.ts';
+import { exigirPermiso } from '../identidad/gerencia.ts';
+import type { Contexto } from '../mesas/apartar.ts';
+import { sucursalDe } from '../mesas/donde.ts';
+import { DEL_PISO } from '../mesas/roles.ts';
+import { comoQueda, escribir, tomarTarjeta, type EnLaMano } from './en-la-mano.ts';
+import { noSuma } from './no-suma.ts';
+
+interface LoQueVio {
+  readonly saldo: number;
+  readonly en: number;
+}
+
+/** El que ya se ganó, por su movimiento; o, con puntos, el de la lista. Si algo ya no es como se vio, se detiene. */
+function loQueCanjea({ programa, movimientos, foto }: EnLaMano, premioId: string, vio: LoQueVio): PorEscribir {
+  const canje = { que: 'canje', de: programa.como } as const;
+  const ganado = foto.ganados.find((uno) => uno.id === premioId);
+  if (ganado !== undefined) return { ...canje, cuanto: 0, sobre: ganado.id, premio: ganado.premio };
+  const nulos = anulados(movimientos);
+  const ya = movimientos.find((uno) => uno.que === 'canje' && uno.sobre === premioId && !nulos.has(uno.id));
+  if (ya !== undefined) throw noSuma('ya-canjeado', new Date(ya.cuando).toISOString());
+
+  const premio = programa.como === 'puntos' && programa.puntos.premios.find((uno) => uno.id === premioId);
+  if (!premio) throw noSuma('sin-premio');
+  if (premio.en !== vio.en) throw noSuma('otro-precio', premio.en);
+  if (foto.saldo !== vio.saldo) throw noSuma('cambio', foto.saldo);
+  if (foto.saldo < premio.en) throw noSuma('no-alcanza', premio.en - foto.saldo);
+  return { ...canje, cuanto: -premio.en, premio };
+}
+
+/**
+ * Da un premio. Quien atiende lo hace con el código del cliente, leído por ella misma y sin gastar: un código, un
+ * canje. Sin eso, o ya con muchos en el día, lo autoriza gerencia.
+ */
+export const canjear = definirComando({
+  nombre: 'fidelidad.canjear',
+  entidad: 'tarjeta_de_cliente',
+  escribe: true,
+  roles: DEL_PISO,
+  pideGerencia: true,
+  entrada: z.object({
+    tarjeta: id,
+    premio: z.string().min(1).max(40),
+    lectura: id.optional(),
+    /** El saldo y el precio que tenía la pantalla. */
+    vio: z.strictObject({ saldo: z.number().int(), en: z.number().int() }),
+  }),
+  ejecutar: async (ctx: Contexto, { tarjeta, premio, lectura, vio }): Promise<MovimientoDeTarjeta> => {
+    const { tx, ambito, ahora } = ctx;
+    const { organizacionId, empleoId, rol } = ambito;
+    const mano = await tomarTarjeta(ctx, tarjeta, sucursalDe(ambito));
+    const canje = loQueCanjea(mano, premio, vio);
+
+    const suya = { tarjetaId: tarjeta, empleadoId: empleoId, ahora };
+    const leida = lectura === undefined ? null : await repoFidelidad.lecturaVigente(tx, suya, { id: lectura });
+    const conCodigo = leida !== null && !leida.fijo;
+    const permiso = permisoParaCanjear(rol, {
+      canjea: mano.programa.canjea,
+      conCodigo,
+      canjesDeHoy: mano.deHoy.filter(({ que }) => que === 'canje').length,
+    });
+    const responde = exigirPermiso(ctx, permiso);
+    const [movimiento = ''] = await escribir(ctx, mano.donde, [canje], {
+      como: conCodigo ? 'codigo' : 'telefono',
+      autorizaId: permiso === 'libre' ? null : responde,
+    });
+    if (canje.sobre != null) await repoFidelidad.usar(tx, organizacionId, canje.sobre, movimiento);
+    if (conCodigo) await repoFidelidad.gastarLectura(tx, leida.id, movimiento);
+    const { saldo } = await comoQueda(ctx, mano);
+    ctx.auditar({ entidadId: tarjeta, payload: { movimiento, cuanto: canje.cuanto, saldo } });
+    return { movimiento, cuanto: canje.cuanto, saldo, gano: [] };
+  },
+});

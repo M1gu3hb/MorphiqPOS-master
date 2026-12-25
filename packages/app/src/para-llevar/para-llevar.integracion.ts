@@ -1,8 +1,12 @@
+import { randomUUID } from 'node:crypto';
+
 import { cerrarDb, obtenerDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { abrirCaja } from '../caja/abrir.ts';
 import { cerrarCaja } from '../caja/cerrar.ts';
+import { guardarPlatillo } from '../carta/platillos.ts';
+import { verFichaDePlatillo } from '../carta/ver.ts';
 import { moverPlatillos } from '../cocina/mover.ts';
 import { verCocina } from '../cocina/ver.ts';
 import { cancelarRenglon } from '../orden/cancelar.ts';
@@ -304,6 +308,25 @@ describe('con algo ya pagado', () => {
     expect(await cambia('Término · Bien cocido')).toEqual([38_500, 38_500]);
     // El queso se quitó y vuelve: es un extra nuevo.
     expect(await cambia('Término · Medio', 'Extras · Queso')).toEqual([43_500, 43_500]);
+  });
+
+  it('si al platillo le ponen medidas después, lo pedido se queda sin medida y a su precio', async () => {
+    const { cuentaId, totalCentavos, cambia } = await pide('Término · Medio', 'Extras · Queso');
+    await dejaCien(cuentaId, totalCentavos);
+    const [chica, grande] = [randomUUID(), randomUUID()];
+    const { version } = await s.como('Gerente').hace(verFichaDePlatillo, { id: s.platillo('Arrachera') });
+    const medidas = [
+      { id: chica, nombre: 'Chica', precioCentavos: 60_000, recetaPb: 5_000 },
+      { id: grande, nombre: 'Grande', precioCentavos: 90_000, recetaPb: 10_000 },
+    ];
+    await s.como('Gerente').hace(guardarPlatillo, { id: s.platillo('Arrachera'), version, cambio: { medidas } });
+    expect(await cambia('Término · Medio', 'Extras · Queso')).toEqual([42_050, 42_050]);
+    const cuenta = await cajero().hace(verCuenta, { cuentaId });
+    expect(cuenta.renglones).toMatchObject([{ medida: null }]);
+    // Si pide una medida, ésa sí va al precio de hoy; el queso que ya traía, no.
+    const lineaId = cuenta.renglones[0]?.id ?? '';
+    const otra = await cajero().hace(guardarRenglones, { cuentaId, cambiar: [{ lineaId, medidaId: chica }] });
+    expect(otra.cuenta.renglones).toMatchObject([{ precioCentavos: 63_550, medida: { nombre: 'Chica' } }]);
   });
 
   it('sin nada pagado sigue a la carta', async () => {

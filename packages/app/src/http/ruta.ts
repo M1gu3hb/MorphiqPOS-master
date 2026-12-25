@@ -1,8 +1,11 @@
+import { createHmac } from 'node:crypto';
+
 import type { ErrorComando } from '@morphiqpos/contracts';
-import type { Transaccion } from '@morphiqpos/data';
+import { repoLimite, type Transaccion } from '@morphiqpos/data';
 import type { ZodType } from 'zod';
 
 import type { Autoriza, DefinicionComando } from '../definicion.ts';
+import { fallo } from '../errores.ts';
 import { Rechazo } from '../fallos.ts';
 import { quienAutoriza, separarElPin } from '../identidad/gerencia.ts';
 import { comando } from '../produccion.ts';
@@ -44,6 +47,16 @@ export function rutaDeComando<E extends ZodType, S>(
       return { resultado: { ok: false, error: sinSesion(sesion.motivo), correlationId } };
     }
     const { ambito } = sesion;
+    if (definicion.tope !== undefined) {
+      const { nombre, tope } = definicion;
+      const de = `tope:${ambito.organizacionId}:${ambito.empleoId}:${nombre}`;
+      const clave = createHmac('sha256', entorno.pimienta).update(de).digest('hex');
+      const rebasado = await repoLimite.contarIntento([{ ...tope, clave }]);
+      if (rebasado !== null) {
+        const datos = { esperaSegundos: rebasado.esperaSegundos };
+        return { resultado: { ok: false, error: { ...fallo('DEMASIADOS_INTENTOS'), datos }, correlationId } };
+      }
+    }
     const clave = cabeceras.get('idempotency-key');
     const correr = async (datos: unknown, autoriza: Autoriza | null) => ({
       resultado: await comando(definicion, {

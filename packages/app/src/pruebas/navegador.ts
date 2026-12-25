@@ -8,6 +8,8 @@ export const entornoDe = (slug: string): Entorno => ({
   organizacion: slug,
   origenes: ['http://localhost'],
   cookiesSeguras: false,
+  secretoDeClientes: 'c'.repeat(32),
+  origenDeClientes: null,
 });
 
 /** Un navegador contra la puerta de verdad: guarda las cookies que le mandan. */

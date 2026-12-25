@@ -12,6 +12,8 @@ const noVale = (mensaje: string) => new ErrorDominio(CODIGOS_ERROR.OPCION_NO_VAL
 export interface QuePide {
   /** Sin decirla, la de siempre. */
   readonly medidaId: string | null;
+  /** Se pidió cuando el platillo no tenía medidas: sigue siendo la receta completa. */
+  readonly sinMedida?: boolean;
   /** Gramos o mililitros. */
   readonly peso: number | null;
   readonly cantidad: number;
@@ -27,7 +29,7 @@ export interface Cotizado extends Pick<repoRenglones.ComoVa, 'medida' | 'peso'> 
 
 /** Lo que vale hoy lo que se pide: la medida o lo que pesó, y luego sus opciones. Lanza si falta algo o ya no está. */
 export function cotizar(platillo: repoCarta.PlatilloDeCarta, pide: QuePide): Cotizado {
-  const medida = medidaDe(platillo, pide.medidaId);
+  const medida = pide.sinMedida ? null : medidaDe(platillo, pide.medidaId);
   const peso = pesoDe(platillo, pide);
   const base = medida === null ? platillo.precioCentavos : BigInt(medida.precioCentavos);
   const elegidas = elegirOpciones(platillo, pide.opciones);
