@@ -112,4 +112,12 @@ export interface ComprasYGastos {
 export interface Deshecho extends OperacionHecha {
   /** La caja donde entró el dinero, si la que lo pagó ya se había cortado. Nulo: volvió a la suya, o no salió de ninguna. */
   readonly dineroEn: string | null;
+  /** Lo que no regresó: el platillo o el insumo al que alguien le cambió el precio después, o que con sus opciones de ahora costaría cero. */
+  readonly seQuedaron: readonly SeQuedo[];
+}
+
+export interface SeQuedo {
+  readonly id: string;
+  readonly nombre: string;
+  readonly porque: 'cambio' | 'sin-precio';
 }

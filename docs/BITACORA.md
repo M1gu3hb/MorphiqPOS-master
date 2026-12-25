@@ -2,6 +2,33 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Motor: la carta (P17), apagado
+
+El motor ya sabe editar la carta: platillos, precios, medidas, opciones, su orden y lo que se acabó. **La pantalla publicada todavía no lo llama.**
+
+**Lo que cambió respecto del viejo**
+
+| Tema | En el viejo | Aquí |
+|---|---|---|
+| Platillo nuevo | Un formulario largo | Nombre y precio. Estación, opciones y dónde se ve salen de lo que comparten los de su parte de la carta |
+| Guardar | Todo el formulario; el último gana | Sólo lo que cambió. Si alguien lo cambió antes, avisa y no se le encima |
+| Precios | Uno por uno, sin regreso | Varios a la vez, en % o en pesos, cerrando en $1, $5 o $10, con vista previa y deshacer |
+| Opciones | Un grupo cambia en todos los platillos que lo usan | Igual, o sólo en uno. Y cada opción dice qué gasta del inventario |
+| Se acabó | Sólo el platillo; lo marcan cocina y gerencia | También una opción. Si era la última de un grupo obligatorio, el platillo se detiene y dice cuál. También lo marcan caja y piso |
+| Tamaños | Presentaciones de tienda, con código de barras | Medidas con su precio y su parte de la receta |
+
+- **Se queda la regla del viejo:** ninguna opción deja un platillo sin precio. Se revisa al cambiar opciones, precios, medidas o el peso mínimo.
+- **También se queda:** si dos acomodan la carta a la vez, el segundo se entera.
+- **Cambiar un precio no toca lo ya pedido.** Las cuentas abiertas conservan el suyo.
+- **Dos personas suben lo mismo:** la segunda se entera y no sube dos veces. Se acepta justo lo que se vio.
+- **Deshacer un cambio de precios** respeta el que alguien cambió después, y dice cuáles se quedaron.
+- **Archivar no borra:** la cuenta que trae el platillo lo sigue cobrando.
+- **Se prepara en:** un platillo puede ir a otra estación que su parte de la carta, y Cocina ya lo respeta.
+- **Migración 523.** Sólo agrega. **11 acciones nuevas.**
+
+- Pruebas: 970 sin base y 611 con base, todas juntas; tipos en 0. Las 11 acciones por HTTP con el motor empaquetado.
+- **Falta:** decidir dónde se guardan las fotos, vender por medida y por peso en Orden, crear y ordenar las partes de la carta, y conectar la pantalla.
+
 ## 24 de diciembre de 2026 · Carta, recetas y Almacén (P17 a P22)
 
 **La carta**, en Negocio. A la izquierda, la lista con el precio a un toque; a la derecha, la tarjeta tal como sale en Tomar orden.

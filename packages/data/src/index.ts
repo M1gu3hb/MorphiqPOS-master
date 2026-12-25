@@ -7,6 +7,8 @@ export * as repoAjustes from './repos/ajustes.ts';
 export * as repoCajas from './repos/cajas.ts';
 export * as repoCajasDelNegocio from './repos/cajas-del-negocio.ts';
 export * as repoCarta from './repos/carta.ts';
+export * as repoGrupos from './repos/grupos.ts';
+export * as repoPlatillos from './repos/platillos.ts';
 export * as repoCobros from './repos/cobros.ts';
 export * as repoCocina from './repos/cocina.ts';
 export * as repoComandos from './repos/comandos.ts';

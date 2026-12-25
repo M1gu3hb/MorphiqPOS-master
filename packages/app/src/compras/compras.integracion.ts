@@ -308,7 +308,7 @@ describe('deshacer una compra', () => {
   it('regresa la existencia, el costo, el dinero y lo que se debía', async () => {
     const { cajaId } = await abrir();
     const { operacionId } = await llena(cajaId);
-    expect(await como().hace(deshacerOperacion, { operacionId })).toMatchObject({ dineroEn: null });
+    expect(await como().hace(deshacerOperacion, { operacionId })).toMatchObject({ dineroEn: null, seQuedaron: [] });
     expect(llamado((await inventario()).insumos, 'Jitomate')).toMatchObject({ existencia: '5000', costo: 20_000 });
     expect(await enLaCaja(cajaId)).toBe(100_000);
     expect(await noCuadra(s)).toEqual([]);
@@ -318,6 +318,18 @@ describe('deshacer una compra', () => {
       papeles: [{ deshecho: true, debeCentavos: 0 }],
     });
     expect(await como().intenta(deshacerOperacion, { operacionId })).toMatchObject({ ok: false });
+  });
+
+  it('dice de qué insumo no regresó el costo, porque otra compra ya lo cambió', async () => {
+    const { cajaId } = await abrir();
+    const { operacionId } = await llena(cajaId);
+    const { id } = llamado((await inventario()).insumos, 'Jitomate');
+    await compra({ proveedor: { nuevo: 'El Campo' }, renglones: [renglon(id, '1000', 9_000)], pagos: [transferencia(9_000)] });
+    const { costo } = llamado((await inventario()).insumos, 'Jitomate');
+    expect(await como().hace(deshacerOperacion, { operacionId })).toMatchObject({
+      seQuedaron: [{ id, nombre: 'Jitomate', porque: 'cambio' }],
+    });
+    expect(llamado((await inventario()).insumos, 'Jitomate')).toMatchObject({ existencia: '6000', costo });
   });
 
   it('si su caja ya se cortó, el dinero entra a la que está abierta y se dice cuál', async () => {

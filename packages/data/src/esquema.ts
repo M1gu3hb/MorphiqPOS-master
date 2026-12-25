@@ -1224,6 +1224,7 @@ export interface ModificadorOpciones {
   insumo_sustituto_id: string | null;
   factor_cantidad: Generated<string>;
   delta_precio_centavos: Generated<bigint>;
+  agotada_hasta: Date | null;
 }
 
 export interface Modificadores {
@@ -1237,6 +1238,7 @@ export interface Modificadores {
   updated_at: Generated<Date>;
   minimo_elecciones: number | null;
   maximo_elecciones: number | null;
+  version: Generated<number>;
 }
 
 export interface MotivosMerma {
@@ -1365,6 +1367,13 @@ export interface Obras {
   limite_centavos: bigint | null;
   abierta_en: Generated<Date>;
   cerrada_en: Date | null;
+}
+
+export interface OpcionGasta {
+  opcion_id: string;
+  insumo_id: string;
+  organizacion_id: string;
+  cantidad: string;
 }
 
 export interface Operaciones {
@@ -1752,6 +1761,17 @@ export interface PlantillasGasto {
   updated_at: Generated<Date>;
 }
 
+export interface PreciosCambiados {
+  id: Generated<string>;
+  organizacion_id: string;
+  producto_id: string;
+  medida_id: string | null;
+  operacion_id: string | null;
+  antes_centavos: bigint;
+  ahora_centavos: bigint;
+  created_at: Generated<Date>;
+}
+
 export interface PreparacionRenglones {
   id: Generated<string>;
   organizacion_id: string;
@@ -1797,6 +1817,18 @@ export interface ProductoAtributos {
   valor_texto: string | null;
   valor_normalizado: bigint | null;
   valor_original: string;
+  created_at: Generated<Date>;
+}
+
+export interface ProductoMedidas {
+  id: Generated<string>;
+  organizacion_id: string;
+  producto_id: string;
+  nombre: string;
+  precio_centavos: bigint;
+  receta_pb: Generated<number>;
+  orden: Generated<number>;
+  activa: Generated<boolean>;
   created_at: Generated<Date>;
 }
 
@@ -1902,6 +1934,8 @@ export interface Productos {
   receta_rinde: Generated<string>;
   receta_version: Generated<number>;
   version: Generated<number>;
+  estacion_preparacion_id: string | null;
+  marcas: Generated<string[]>;
 }
 
 export interface Profesionales {
@@ -2532,6 +2566,7 @@ export interface Esquema {
   no_shows: NoShows;
   notas_mostrador: NotasMostrador;
   obras: Obras;
+  opcion_gasta: OpcionGasta;
   operaciones: Operaciones;
   operaciones_comision: OperacionesComision;
   orden_linea_modificadores: OrdenLineaModificadores;
@@ -2552,10 +2587,12 @@ export interface Esquema {
   pisos: Pisos;
   plantillas_compra: PlantillasCompra;
   plantillas_gasto: PlantillasGasto;
+  precios_cambiados: PreciosCambiados;
   preparacion_renglones: PreparacionRenglones;
   preparaciones: Preparaciones;
   presencias_turno: PresenciasTurno;
   producto_atributos: ProductoAtributos;
+  producto_medidas: ProductoMedidas;
   producto_modificadores: ProductoModificadores;
   producto_presentaciones: ProductoPresentaciones;
   productos: Productos;

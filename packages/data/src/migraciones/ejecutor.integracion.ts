@@ -34,10 +34,15 @@ it('el rastro del dinero se escribe una vez: la app no lo cambia ni lo borra', a
     `select tabla, array_agg(que order by que) filter (
               where has_table_privilege('morphiqpos_app', 'public.' || tabla, que)) as puede
        from unnest(array['conteos_de_insumo', 'cortes_corregidos', 'operaciones', 'pagos_de_papeles',
-                         'propinas_entregadas']) tabla,
+                         'precios_cambiados', 'propinas_entregadas']) tabla,
             unnest(array['select', 'insert', 'update', 'delete', 'truncate']) que
       group by tabla order by tabla`,
   );
-  expect(rows).toHaveLength(5);
+  expect(rows).toHaveLength(6);
   expect(rows.filter((una) => una.puede.join() !== 'insert,select')).toEqual([]);
+  // Una medida que ya no se vende se apaga: hay cuentas que la nombran.
+  const { rows: medidas } = await cliente.query<{ borra: boolean }>(
+    `select has_table_privilege('morphiqpos_app', 'public.producto_medidas', 'delete, truncate') as borra`,
+  );
+  expect(medidas).toEqual([{ borra: false }]);
 });

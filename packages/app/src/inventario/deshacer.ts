@@ -1,8 +1,9 @@
-import { CODIGOS_ERROR, ErrorDominio, type Deshecho } from '@morphiqpos/contracts';
+import { CODIGOS_ERROR, ErrorDominio, type Deshecho, type SeQuedo } from '@morphiqpos/contracts';
 import { repoExistencias, repoInsumos, repoOperaciones } from '@morphiqpos/data';
 import { esDeGerencia } from '@morphiqpos/domain';
 import { z } from 'zod';
 
+import { regresarPrecios } from '../carta/precios.ts';
 import { regresarEfectivo } from '../compras/dinero.ts';
 import { soltarPapel } from '../compras/soltar.ts';
 import { definirComando } from '../definicion.ts';
@@ -14,17 +15,21 @@ import { anotar, deshaceSolo } from './operacion.ts';
 import { DE_LO_QUE_SE_DESHACE } from './roles.ts';
 import { separar } from './unir.ts';
 
-/** Lo que además hay que regresar, según lo que fue. Lo que movió existencia se regresa siempre. */
+/** Lo que además hay que regresar, según lo que fue; contesta lo que se quedó. Lo que movió existencia se regresa siempre. */
 const ADEMAS: Partial<
   Record<
     repoOperaciones.TipoDeOperacion,
-    (ctx: Contexto, operacion: repoOperaciones.Operacion) => Promise<unknown>
+    (ctx: Contexto, operacion: repoOperaciones.Operacion) => Promise<readonly SeQuedo[]>
   >
 > = {
   compra: regresarCostos,
   costo: regresarElCosto,
   entrada: regresarCostos,
-  union: separar,
+  precios: regresarPrecios,
+  union: async (ctx, operacion) => {
+    await separar(ctx, operacion);
+    return [];
+  },
 };
 
 /** Las que mueven dinero. Su nota y su caja van antes que los insumos. */
@@ -69,9 +74,9 @@ export const deshacerOperacion = definirComando({
     const dineroEn = esDeDinero ? await regresarEfectivo(ctx, operacion, contraria, cajaId) : null;
     await exigirSeparados(ctx, operacion);
     await regresarExistencia(ctx, operacion, contraria);
-    await ADEMAS[operacion.tipo]?.(ctx, operacion);
-    ctx.auditar({ entidadId: operacion.id, payload: { tipo: operacion.tipo, contraria, dineroEn } });
-    return { operacionId: contraria, deshacer: { no: 'Ya quedó deshecho.' }, dineroEn };
+    const seQuedaron = (await ADEMAS[operacion.tipo]?.(ctx, operacion)) ?? [];
+    ctx.auditar({ entidadId: operacion.id, payload: { tipo: operacion.tipo, contraria, dineroEn, seQuedaron } });
+    return { operacionId: contraria, deshacer: { no: 'Ya quedó deshecho.' }, dineroEn, seQuedaron };
   },
 });
 
@@ -140,23 +145,27 @@ const loSuyo = conCostos.partial().extend({ seQueda: id.optional(), seVa: id.opt
 export async function regresarCostos(
   { tx, ambito }: Contexto,
   { detalle }: repoOperaciones.Operacion,
-): Promise<readonly string[]> {
+): Promise<readonly SeQuedo[]> {
   const costos = conCostos.parse(detalle).costos.filter((uno) => uno.antes !== uno.despues);
   const insumos = await repoInsumos.apartarInsumos(
     tx,
     ambito.organizacionId,
     costos.map((uno) => uno.insumoId),
   );
-  const seQuedan: string[] = [];
+  const seQuedaron: SeQuedo[] = [];
   for (const { insumoId, antes, despues } of costos) {
-    if (insumos.find((uno) => uno.id === insumoId)?.costo === despues) {
-      await repoInsumos.ponerCosto(tx, ambito.organizacionId, insumoId, antes);
-    } else seQuedan.push(insumoId);
+    const suyo = insumos.find((uno) => uno.id === insumoId);
+    if (suyo?.costo === despues) await repoInsumos.ponerCosto(tx, ambito.organizacionId, insumoId, antes);
+    else seQuedaron.push({ id: insumoId, nombre: suyo?.nombre ?? 'Ese insumo', porque: 'cambio' });
   }
-  return seQuedan;
+  return seQuedaron;
 }
 
-async function regresarElCosto(ctx: Contexto, operacion: repoOperaciones.Operacion): Promise<void> {
-  if ((await regresarCostos(ctx, operacion)).length === 0) return;
+async function regresarElCosto(
+  ctx: Contexto,
+  operacion: repoOperaciones.Operacion,
+): Promise<readonly SeQuedo[]> {
+  const seQuedaron = await regresarCostos(ctx, operacion);
+  if (seQuedaron.length === 0) return seQuedaron;
   throw noSePuede('Ese costo ya cambió después. Ponlo otra vez a mano.');
 }

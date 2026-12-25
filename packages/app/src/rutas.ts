@@ -16,6 +16,13 @@ import { darPropina, entregarPropinas, verPropinas } from './caja/propinas.ts';
 import { fijarReglas } from './caja/reglas.ts';
 import { devolverCaja, traerCaja } from './caja/traer.ts';
 import { verCaja } from './caja/ver.ts';
+import { agotar } from './carta/agotar.ts';
+import { fijarFotosDeLaCarta } from './carta/fotos.ts';
+import { guardarGrupo } from './carta/grupos.ts';
+import { ordenarCarta } from './carta/ordenar.ts';
+import { archivarPlatillo, crearPlatillo, guardarPlatillo, volverPlatillo } from './carta/platillos.ts';
+import { cambiarPrecios } from './carta/precios.ts';
+import { verCartaParaEditar, verFichaDePlatillo } from './carta/ver.ts';
 import { moverPlatillos, regresarPlatillos } from './cocina/mover.ts';
 import { verCocina } from './cocina/ver.ts';
 import type { Ruta } from './http/puerta.ts';
@@ -192,4 +199,16 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'guardar-receta': rutaDeComando(guardarReceta),
   preparaciones: rutaDeComando(verPreparaciones),
   'guardar-preparacion': rutaDeComando(guardarPreparacion),
+
+  'carta-para-editar': rutaDeComando(verCartaParaEditar),
+  'ficha-de-platillo': rutaDeComando(verFichaDePlatillo),
+  'crear-platillo': rutaDeComando(crearPlatillo),
+  'guardar-platillo': rutaDeComando(guardarPlatillo),
+  'archivar-platillo': rutaDeComando(archivarPlatillo),
+  'volver-platillo': rutaDeComando(volverPlatillo),
+  'ordenar-carta': rutaDeComando(ordenarCarta),
+  'cambiar-precios': rutaDeComando(cambiarPrecios),
+  'guardar-grupo': rutaDeComando(guardarGrupo),
+  'fijar-fotos-de-la-carta': rutaDeComando(fijarFotosDeLaCarta),
+  agotar: rutaDeComando(agotar),
 };

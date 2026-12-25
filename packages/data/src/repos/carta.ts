@@ -37,19 +37,31 @@ const PRECIO_DE_OPCION = sql.raw(
   'case when o.delta_precio_centavos <> 0 then o.delta_precio_centavos else o.precio_extra_centavos end',
 );
 
-const GRUPOS = sql`
+/** Con las que se agotaron hoy no se puede contar: ni se piden ni completan un grupo. */
+const gruposDe = (ahora: Date) => sql`
   (select coalesce(json_agg(json_build_object(
             'id', g.id, 'nombre', g.nombre, 'tipo', g.tipo, 'obligatorio', g.obligatorio,
             'minimo', g.minimo_elecciones, 'maximo', g.maximo_elecciones,
             'opciones', (select coalesce(json_agg(json_build_object(
                                   'id', o.id, 'nombre', o.nombre,
                                   'precioCentavos', ${PRECIO_DE_OPCION}) order by o.orden, o.nombre), '[]')
-                           from modificador_opciones o where o.modificador_id = g.id and o.activa)
+                           from modificador_opciones o
+                          where o.modificador_id = g.id and o.activa
+                            and coalesce(o.agotada_hasta <= ${ahora}, true))
           ) order by pm.orden, g.nombre), '[]')
      from producto_modificadores pm
      join modificadores g on g.id = pm.modificador_id and g.activo
                          and g.organizacion_id = pm.organizacion_id
     where pm.producto_id = p.id and pm.organizacion_id = p.organizacion_id)`;
+
+/** Lo marcaron, o a un grupo obligatorio ya no le quedan opciones para elegir. */
+export const seAgoto = (ahora: Date) => sql<boolean>`(
+  coalesce(p.agotado_hasta > ${ahora}, false) or exists (
+    select 1 from producto_modificadores pm
+      join modificadores g on g.id = pm.modificador_id and g.activo
+     where pm.producto_id = p.id and greatest(coalesce(g.minimo_elecciones, 0), g.obligatorio::int) > (
+           select count(*) from modificador_opciones o
+            where o.modificador_id = g.id and o.activa and coalesce(o.agotada_hasta <= ${ahora}, true))))`;
 
 /** Los platillos pedidos que siguen en la carta. */
 export async function leerPlatillos(
@@ -62,8 +74,8 @@ export async function leerPlatillos(
   const { rows } = await sql<PlatilloDeCarta>`
     select p.id, p.nombre, p.precio_venta_centavos as "precioCentavos",
            p.costo_unitario_centavos as "costoCentavos", p.tipo_venta as "tipoVenta",
-           p.area_preparacion as area, coalesce(p.agotado_hasta > ${ahora}, false) as agotado,
-           ${GRUPOS} as grupos
+           p.area_preparacion as area, ${seAgoto(ahora)} as agotado,
+           ${gruposDe(ahora)} as grupos
       from productos p
      where p.organizacion_id = ${organizacionId} and p.id = any(${ids}::uuid[])
        and p.activo and p.visible_en_pos and p.destino = 'venta'
@@ -85,8 +97,8 @@ export async function leerCarta(
         select k.id, k.nombre, k.orden, json_agg(json_build_object(
                  'id', p.id, 'nombre', p.nombre, 'descripcion', p.descripcion,
                  'precioCentavos', p.precio_venta_centavos,
-                 'agotado', coalesce(p.agotado_hasta > ${ahora}, false),
-                 'grupos', ${GRUPOS}
+                 'agotado', ${seAgoto(ahora)},
+                 'grupos', ${gruposDe(ahora)}
                ) order by p.orden_en_categoria nulls last, p.nombre) as platillos
           from categorias k
           join productos p on p.categoria_id = k.id and p.organizacion_id = k.organizacion_id
@@ -104,7 +116,7 @@ export interface EstacionDeCocina {
   readonly color: string;
 }
 
-/** Dónde se prepara cada producto: en la estación de su categoría o, si no tiene, en la general. */
+/** Dónde se prepara cada producto: en su estación, en la de su categoría o, si no tienen, en la general. */
 export async function estacionesDe(
   tx: Transaccion,
   organizacionId: string,
@@ -118,8 +130,9 @@ export async function estacionesDe(
       join lateral (
         select * from estaciones_preparacion e
          where e.organizacion_id = p.organizacion_id and e.activa
-           and (e.id = k.estacion_preparacion_id or e.es_general)
-         order by (e.id = k.estacion_preparacion_id) desc nulls last limit 1
+           and (e.id in (p.estacion_preparacion_id, k.estacion_preparacion_id) or e.es_general)
+         order by (e.id = p.estacion_preparacion_id) desc nulls last,
+                  (e.id = k.estacion_preparacion_id) desc nulls last limit 1
       ) e on true
      where p.organizacion_id = ${organizacionId} and p.id = any(${productoIds}::uuid[])
   `.execute(tx);

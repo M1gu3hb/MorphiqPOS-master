@@ -350,7 +350,7 @@ export async function tieneHistoria(tx: Transaccion, organizacionId: string, ins
   return rows[0]?.si ?? false;
 }
 
-/** Los nombres de lo que lleva a todos esos insumos a la vez: platillos y preparaciones. */
+/** Los nombres de lo que lleva a todos esos insumos a la vez: platillos, preparaciones y opciones. */
 export async function loQueLleva(
   tx: Transaccion,
   organizacionId: string,
@@ -364,13 +364,19 @@ export async function loQueLleva(
     select p.nombre from preparacion_renglones r join preparaciones p on p.id = r.preparacion_id and p.activa
      where r.organizacion_id = ${organizacionId} and r.insumo_id = any(${insumoIds as string[]}::uuid[])
      group by p.id, p.nombre having count(distinct r.insumo_id) = ${insumoIds.length}
+    union all
+    select g.nombre || ' · ' || o.nombre from opcion_gasta s
+      join modificador_opciones o on o.id = s.opcion_id and o.activa
+      join modificadores g on g.id = o.modificador_id and g.activo
+     where s.organizacion_id = ${organizacionId} and s.insumo_id = any(${insumoIds as string[]}::uuid[])
+     group by o.id, o.nombre, g.nombre having count(distinct s.insumo_id) = ${insumoIds.length}
      order by nombre
   `.execute(tx);
   return rows.map((una) => una.nombre);
 }
 
 /**
- * Cambia un insumo por otro en las recetas. Devuelve los renglones que cambió. Las que ya llevan el otro se quedan
+ * Cambia un insumo por otro en las recetas y en lo que gastan las opciones. Devuelve los renglones que cambió. Las que ya llevan el otro se quedan
  * como están: sólo pasa en lo archivado, que nadie vende.
  */
 export async function cambiarEnRecetas(
@@ -393,8 +399,14 @@ export async function cambiarEnRecetas(
                           where o.preparacion_id = r.preparacion_id and o.insumo_id = ${por})
          and (${solo}::uuid[] is null or id = any(${solo}::uuid[]))
       returning id
+    ), g as (
+      update opcion_gasta s set insumo_id = ${por}
+       where organizacion_id = ${organizacionId} and insumo_id = ${de}
+         and not exists (select 1 from opcion_gasta o where o.opcion_id = s.opcion_id and o.insumo_id = ${por})
+         and (${solo}::uuid[] is null or opcion_id = any(${solo}::uuid[]))
+      returning opcion_id
     )
-    select id from r union all select id from p
+    select id from r union all select id from p union all select opcion_id from g
   `.execute(tx);
   return rows.map((una) => una.id);
 }

@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./caja": "./src/caja/index.ts",
+    "./carta": "./src/carta/index.ts",
     "./cocina": "./src/cocina/index.ts",
     "./dinero": "./src/dinero/index.ts",
     "./inventario": "./src/inventario/index.ts",
