@@ -30,6 +30,8 @@ export interface MesaDeSala {
   readonly reserva: Reserva | null;
   /** Por qué está fuera de servicio, o `null` si no lo está. */
   readonly fuera: string | null;
+  /** Cómo se llama su sección, si está cerrada: no se da para nada nuevo. */
+  readonly cerrada?: string | null;
 }
 
 /**
@@ -47,10 +49,13 @@ export function comoEstaLaMesa(mesa: MesaDeSala, hoy: string): string {
  * Exige una mesa que se pueda apartar para `personas`: libre, en servicio, sin otra reserva y donde
  * quepan. Sirve para reservar, para recibir una reserva que cambia de mesa y para deshacer una
  * cancelación. Se revisa con la mesa apartada: entre verla libre y guardarla, otro aparato pudo ganar.
+ *
+ * Una sección cerrada no cambia lo que sus mesas ya tienen: sólo que no se dan otra vez.
  */
 export function exigirMesaDisponible(mesa: MesaDeSala, personas: number, hoy: string): void {
   const como = comoEstaLaMesa(mesa, hoy);
   if (como !== 'libre') throw noDisponible(POR_QUE_NO[como] ?? 'Esa mesa ya no está libre.', como);
+  if (mesa.cerrada != null) throw noDisponible(`«${mesa.cerrada}» está cerrada.`, 'cerrada');
   if (personas > mesa.capacidad) {
     throw noDisponible(`En esa mesa caben ${String(mesa.capacidad)}.`, como);
   }

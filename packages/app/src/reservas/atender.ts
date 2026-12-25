@@ -158,7 +158,7 @@ export const sentar = definirComando({
     exigir(dia === mano.casa.negocio.hoy, 'otro-dia');
     const mesaId = enCual ?? suya;
     if (mesaId === null) throw noReserva('sin-mesa');
-    const abrir = () => (mesaId === suya ? abrirPara(ctx, { mesaId, personas, nombre }) : abrirEnOtra(ctx, mano, mesaId));
+    const abrir = () => (mesaId === suya ? abrirPara(ctx, { mesaId, personas, nombre, yaEraSuya: true }) : abrirEnOtra(ctx, mano, mesaId));
     const abierta = ya === true ? await laQueYaTienen(ctx, mesaId) : await abrir();
     const { cuentaId } = abierta;
     const { neto: anticipoCentavos } = cuentaDe(pide, pagos);

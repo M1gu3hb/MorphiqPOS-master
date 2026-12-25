@@ -13,6 +13,7 @@ import { DEL_PISO } from '../mesas/roles.ts';
 import { loQueNadieHaVisto } from '../portal/mandar.ts';
 import { comoQuedo, recalcularCuenta } from '../venta/recalcular.ts';
 import { cambioEnLaCuenta } from '../venta/ver-cuenta.ts';
+import { exigirQueHaya } from './agotado.ts';
 import { seguirLaCarta } from './seguir-la-carta.ts';
 
 export interface EnviadoACocina {
@@ -71,11 +72,15 @@ export const enviarACocina = definirComando({
   },
 });
 
-/** Manda lo que no se ha mandado y pase por `cuales`, con la cuenta ya apartada y abierta. */
+/**
+ * Manda lo que no se ha mandado y pase por `cuales`, con la cuenta ya apartada y abierta. Con algo agotado no manda nada, salvo que
+ * ya esté pagado.
+ */
 export async function mandarLoNuevo(
   ctx: EnServicio,
   { cuenta, mesas }: CuentaConSusMesas,
   cuales: (renglon: repoRenglones.Renglon) => boolean = () => true,
+  yaPagaron = false,
 ) {
   const { tx, ambito, ahora } = ctx;
   const { organizacionId } = ambito;
@@ -89,6 +94,7 @@ export async function mandarLoNuevo(
   let ronda: number | null = null;
 
   if (salen.length > 0) {
+    if (!yaPagaron) await exigirQueHaya(ctx, salen);
     const aCocina = salen.filter((renglon) => areasDe(renglon.area).length > 0);
     await repoRenglones.marcarEnviados(
       tx,

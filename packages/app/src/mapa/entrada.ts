@@ -29,6 +29,7 @@ const mesa = z
     capacidad: personasEntrada,
     forma: z.enum(['redonda', 'cuadrada', 'rectangular']),
     acomodo: acomodoEntrada,
+    deFijoId: id.nullable().optional(),
   })
   .refine((una) => cuantasSillas(una.acomodo) === una.capacidad, 'Las sillas no suman su capacidad.');
 

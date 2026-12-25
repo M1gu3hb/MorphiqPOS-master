@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { definirComando } from '../definicion.ts';
 import { id, motivoEntrada, personasEntrada } from '../entradas.ts';
 import { hoyEnLinea } from '../reservas/estorba.ts';
+import { exigirQueAbra } from '../reservas/horario.ts';
 import {
   apartarMesas,
   comoDeSala,
@@ -56,8 +57,10 @@ export const reservarMesa = definirComando({
     hora: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     nombre: z.string().trim().min(1).max(80),
     personas: personasEntrada,
+    /** A esa hora está cerrado, y quien reserva dijo que así va. */
+    fueraDeHorario: z.literal(true).optional(),
   }),
-  ejecutar: async (ctx: Contexto, { mesaId, hora, nombre, personas }) => {
+  ejecutar: async (ctx: Contexto, { mesaId, hora, nombre, personas, fueraDeHorario }) => {
     const { tx, ambito, ahora } = ctx;
     const enLinea = await hoyEnLinea(ctx, mesaId);
     const apartado = await apartarMesas(ctx, [mesaId]);
@@ -65,6 +68,9 @@ export const reservarMesa = definirComando({
     const mesa = mesaDe(apartado, mesaId);
     exigirMesaDisponible(comoDeSala(mesa), personas, hoy);
     enLinea(mesaId, loQueDura(mesa, { personas, hora }));
+    if (fueraDeHorario !== true) {
+      await exigirQueAbra(tx, { organizacionId: ambito.organizacionId, sucursalId: mesa.sucursalId }, apartado.ajustes, hora);
+    }
     const reservaId = await repoReservas.crear(tx, {
       organizacionId: ambito.organizacionId,
       sucursalId: mesa.sucursalId,
@@ -77,7 +83,7 @@ export const reservarMesa = definirComando({
       ahora,
     });
     // El nombre se queda en la reserva.
-    ctx.auditar({ entidadId: mesaId, payload: { entrada: null, reservaId, mesa: mesa.numero, dia: hoy, hora, personas } });
+    ctx.auditar({ entidadId: mesaId, payload: { entrada: null, reservaId, mesa: mesa.numero, dia: hoy, hora, personas, fueraDeHorario } });
     return { reservaId };
   },
 });

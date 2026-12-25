@@ -58,9 +58,9 @@ export async function soltar(
     // Un doble toque: ya está como se pide.
     if (grupo.every((mesa) => mesa.estado === hacia)) return auditar([], null);
     if (hacia === 'limpieza') {
-      // Ensuciarla no quita su reserva: la espera limpia.
+      // Ensuciarla no quita su reserva: la espera limpia. Tampoco es darla, aunque su sección esté cerrada.
       for (const mesa of grupo) {
-        exigirMesaDisponible({ ...comoDeSala(mesa), reserva: null }, 0, ajustes.hoy);
+        exigirMesaDisponible({ ...comoDeSala(mesa), reserva: null, cerrada: null }, 0, ajustes.hoy);
       }
     }
     await vaciarMesas(ctx, grupo, hacia);

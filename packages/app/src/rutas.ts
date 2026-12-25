@@ -75,6 +75,8 @@ import { verMovimientos } from './inventario/movimientos.ts';
 import { verPorAtender } from './inventario/por-atender.ts';
 import { unirInsumos, verUnidos } from './inventario/unir.ts';
 import { verInventario } from './inventario/ver.ts';
+import { cerrarSeccion } from './mapa/cerrar-seccion.ts';
+import { marcarDeSiempre, volverAlDeSiempre } from './mapa/de-siempre.ts';
 import { guardarMapa } from './mapa/guardar.ts';
 import { verMapa } from './mapa/ver.ts';
 import { abrirMesa } from './mesas/abrir.ts';
@@ -91,6 +93,8 @@ import {
 import { sacarDelGrupo } from './mesas/sacar-del-grupo.ts';
 import { liberarMesa, mesaPorLimpiar } from './mesas/soltar.ts';
 import { separarMesas, unirMesas } from './mesas/unir.ts';
+import { guardarNegocio, verNegocio } from './negocio/datos.ts';
+import { guardarHorario } from './negocio/horario.ts';
 import { cancelarRenglon } from './orden/cancelar.ts';
 import { enviarACocina } from './orden/enviar.ts';
 import { guardarRenglones } from './orden/guardar.ts';
@@ -159,6 +163,12 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   mesas: rutaDeComando(verSalon),
   mapa: rutaDeComando(verMapa),
   'guardar-mapa': rutaDeComando(guardarMapa),
+  'cerrar-seccion': rutaDeComando(cerrarSeccion),
+  'marcar-mapa-de-siempre': rutaDeComando(marcarDeSiempre),
+  'volver-al-mapa-de-siempre': rutaDeComando(volverAlDeSiempre),
+  negocio: rutaDeComando(verNegocio),
+  'guardar-negocio': rutaDeComando(guardarNegocio),
+  'guardar-horario': rutaDeComando(guardarHorario),
   equipo: rutaDeComando(verEquipo),
   'abrir-mesa': rutaDeComando(abrirMesa),
   'liberar-mesa': rutaDeComando(liberarMesa),

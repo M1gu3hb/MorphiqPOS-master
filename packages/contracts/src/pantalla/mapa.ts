@@ -11,6 +11,8 @@ export interface MapaDeMesas extends Salon {
   readonly version: string;
   /** El que le toca a la próxima mesa. Los números no se repiten en todo el negocio. */
   readonly siguienteNumero: number;
+  /** Cuándo se marcó el mapa de siempre (ISO). Nulo: ninguno, y no hay a cuál volver. */
+  readonly deSiempre?: string | null;
 }
 
 export interface ZonaPorGuardar {
@@ -24,6 +26,8 @@ export interface ZonaPorGuardar {
 export interface MesaPorGuardar
   extends Pick<MesaDelSalon, 'id' | 'numero' | 'nombre' | 'zonaId' | 'capacidad' | 'forma'> {
   readonly acomodo: AcomodoDeMesa;
+  /** Quién la atiende de fijo: el `id` de `equipo`. Nulo la deja sin nadie. Sin decirlo, sigue quien estaba. */
+  readonly deFijoId?: string | null;
 }
 
 /**
@@ -46,7 +50,24 @@ export interface CambiosDelMapa {
   };
 }
 
+/** También lo que contesta `volver-al-mapa-de-siempre`. */
 export interface MapaGuardado {
   readonly version: string;
   readonly siguienteNumero: number;
+}
+
+/** Lo que contesta `cerrar-seccion`. */
+export interface SeccionCerrada {
+  readonly cerrada: boolean;
+  /** Las mesas que siguen en uso, o que alguien espera hoy. Vacío al abrirla. */
+  readonly quedan: readonly MesaQueQueda[];
+}
+
+export interface MesaQueQueda {
+  readonly mesaId: string;
+  readonly numero: number;
+  readonly nombre: string | null;
+  readonly porque: 'gente' | 'reserva';
+  /** La de la reserva más próxima. */
+  readonly hora: string | null;
 }

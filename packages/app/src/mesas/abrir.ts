@@ -9,6 +9,7 @@ import { seguirLaCuenta } from '../portal/seguir.ts';
 import { hoyEnLinea, type EnLinea } from '../reservas/estorba.ts';
 import { apartarMesas, comoDeSala, grupoDe, principalDe, quien, type Apartado, type Contexto } from './apartar.ts';
 import { exigirQueAtienda } from './atiende.ts';
+import { aNombreDeQuien } from './de-fijo.ts';
 import { DEL_PISO } from './roles.ts';
 
 export interface MesaAbierta {
@@ -23,7 +24,9 @@ interface QuienSeSienta {
   readonly nombre?: string | null;
   /** Sin decirlo, no se revisa si alguien la reservó en línea. */
   readonly enLinea?: EnLinea | undefined;
-  /** A nombre de quién queda. Sin decirlo, de quien la abre. */
+  /** Ya era suya desde antes: se les da aunque hayan cerrado su sección. */
+  readonly yaEraSuya?: boolean;
+  /** A nombre de quién queda. Sin decirlo, lo dice `aNombreDeQuien`. */
   readonly atiendeId?: string | undefined;
 }
 
@@ -34,11 +37,11 @@ interface QuienSeSienta {
 export const abrirPara = async (ctx: Contexto, quienes: QuienSeSienta) =>
   abrirApartada(ctx, await apartarMesas(ctx, [quienes.mesaId]), quienes);
 
-/** Con la mesa ya apartada. También dice cuáles eran y qué reserva traía. */
+/** Con la mesa ya apartada. También dice cuáles eran, qué reserva traía y a nombre de quién quedó, si no es de quien la abrió. */
 export async function abrirApartada(
   ctx: Contexto,
   { mesas, ajustes }: Apartado,
-  { mesaId, personas, nombre, enLinea, atiendeId = ctx.ambito.empleoId }: QuienSeSienta,
+  { mesaId, personas, nombre, enLinea, yaEraSuya = false, atiendeId: pedido }: QuienSeSienta,
 ) {
   const { tx, ambito, ahora } = ctx;
   const principal = principalDe(mesas, mesaId);
@@ -49,15 +52,18 @@ export async function abrirApartada(
       { cuentaId: principal.cuentaId },
     );
   }
-  if (atiendeId !== ambito.empleoId) await exigirQueAtienda(ctx, atiendeId, principal.sucursalId);
+  if (pedido !== undefined) await exigirQueAtienda(ctx, pedido, principal.sucursalId);
   const grupo = grupoDe(mesas, principal);
+  const deLaCasa = nombre === undefined ? grupo.flatMap((mesa) => mesa.reserva ?? []) : [];
+  const laEsperaban = yaEraSuya || deLaCasa.length > 0;
   for (const mesa of grupo) {
-    // La reserva no estorba: es a quien se está sentando.
-    exigirMesaDisponible({ ...comoDeSala(mesa), reserva: null }, 0, ajustes.hoy);
+    // La reserva no estorba: es a quien se está sentando. Y a quien la esperaba no le cierra su sección.
+    const suya = { ...comoDeSala(mesa), reserva: null, ...(laEsperaban && { cerrada: null }) };
+    exigirMesaDisponible(suya, 0, ajustes.hoy);
     enLinea?.(mesa.id, { personas });
   }
 
-  const deLaCasa = nombre === undefined ? grupo.flatMap((mesa) => mesa.reserva ?? []) : [];
+  const atiendeId = pedido ?? (await aNombreDeQuien(ctx, principal, grupo));
   const unionId = await repoSala.unionAbierta(tx, ambito.organizacionId, principal.id);
   const cuentaId = await repoCuentas.crearCuenta(tx, {
     organizacionId: ambito.organizacionId,
@@ -105,6 +111,7 @@ export async function abrirApartada(
     mesaId: principal.id,
     mesas: grupo.map((mesa) => mesa.numero),
     reserva: deLaCasa[0]?.id ?? null,
+    ...(atiendeId !== ambito.empleoId && { atiendeId }),
   };
 }
 
@@ -137,11 +144,10 @@ export const abrirMesa = definirComando({
     { mesaId, personas, meseroId, aunqueReservada },
   ): Promise<MesaAbierta> => {
     const enLinea = aunqueReservada === true ? undefined : await hoyEnLinea(ctx, mesaId);
-    const quienes = { mesaId, personas, enLinea, atiendeId: meseroId };
-    const { mesas, reserva, ...abierta } = await abrirPara(ctx, quienes);
+    const { mesas, reserva, atiendeId, ...abierta } = await abrirPara(ctx, { mesaId, personas, enLinea, atiendeId: meseroId });
     ctx.auditar({
       entidadId: abierta.mesaId,
-      payload: { cuentaId: abierta.cuentaId, mesas, reserva, aunqueReservada, meseroId },
+      payload: { cuentaId: abierta.cuentaId, mesas, reserva, aunqueReservada, meseroId, atiendeId },
     });
     return abierta;
   },

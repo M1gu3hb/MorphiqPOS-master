@@ -2,6 +2,18 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Motor: lo que faltaba para Mesas, Orden y Cocina
+
+Todo apagado: la pantalla publicada no lo llama.
+
+- **Quién atiende cada mesa de fijo** se guarda con el mapa. Si la abre la caja o la gerencia, queda a su nombre; si la abre alguien del piso, es suya.
+- **Una sección se cierra completa** y se abre igual. Cerrada no recibe gente nueva; quien ya estaba, sigue. Puede el gerente de turno; el mapa sigue siendo de la dirección.
+- **El mapa de siempre:** el negocio marca uno y vuelve a él sin perder ninguna cuenta.
+- **El horario del negocio es uno solo,** el mismo de las reservas en línea. Fuera de él, quien reserva a mano lo confirma.
+- **Una comanda con algo agotado no sale:** se dice qué se acabó y no se manda nada. En para llevar, si ya entró dinero, la venta se guarda.
+- **Los datos del negocio** (nombre, dirección, teléfono, mensaje y tamaño del ticket) ya tienen dónde guardarse. El logo espera a decidir dónde van las imágenes.
+- Migraciones 558 (secciones cerradas) y 559 (mapa de siempre); sólo agregan.
+
 ## 25 de diciembre de 2026 · Billetes al cobrar
 
 Apagado de fábrica: mientras el negocio no lo encienda, cobrar es igual que siempre, no se pide ni se guarda nada. Migración 556. Aquí van sólo las reglas que quedan.

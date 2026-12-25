@@ -19,7 +19,7 @@ import { noReserva } from './no-se-puede.ts';
 
 const COMUN = { entidad: 'reservas_ajustes', escribe: true, modulo: 'mesas' } as const;
 
-const casaDe = ({ tx, ambito, ahora }: Contexto): Promise<Casa> =>
+export const casaDe = ({ tx, ambito, ahora }: Contexto): Promise<Casa> =>
   leerCasa(tx, { organizacionId: ambito.organizacionId, sucursalId: sucursalDe(ambito) }, ahora);
 
 export const verAjustesDeReservas = definirComando({
@@ -36,7 +36,8 @@ export const verAjustesDeReservas = definirComando({
   },
 });
 
-async function guardar({ tx, ambito, ahora }: Contexto, { donde }: Casa, ajustes: Casa['ajustes'], version: number): Promise<number> {
+/** Sobre la versión que se vio. */
+export async function guardar({ tx, ambito, ahora }: Contexto, { donde }: Casa, ajustes: Casa['ajustes'], version: number): Promise<number> {
   const queda = await repoReservasEnLinea.guardarAjustes(tx, donde, { ajustes, version, empleadoId: ambito.empleoId, ahora });
   if (queda !== null) return queda;
   throw new Rechazo('CONFLICTO_ESTADO', 'conflicto', {

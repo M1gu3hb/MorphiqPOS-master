@@ -29,6 +29,10 @@ export interface MesaApartada {
   /** La de ese día de trabajo. */
   readonly reserva: ReservaDeMesa | null;
   readonly fuera: { readonly id: string; readonly motivo: string } | null;
+  /** A quien se la pusieron de fijo, sin ver si todavía atiende aquí. */
+  readonly deFijoId: string | null;
+  /** Cómo se llama su sección, si está cerrada. */
+  readonly cerrada: string | null;
 }
 
 /**
@@ -56,7 +60,10 @@ export async function leerMesas(
               from reservas_mesa r
              where r.mesa_id = m.id and r.estado = 'apartada' and r.dia = ${dia}::date) as reserva,
            (select json_build_object('id', f.id, 'motivo', f.motivo)
-              from mesas_fuera_de_servicio f where f.mesa_id = m.id and f.hasta is null) as fuera
+              from mesas_fuera_de_servicio f where f.mesa_id = m.id and f.hasta is null) as fuera,
+           m.empleado_asignado_id as "deFijoId",
+           (select z.nombre from secciones_cerradas c join zonas z on z.id = c.zona_id
+             where c.zona_id = m.zona_id and c.sucursal_id = m.sucursal_id and c.hasta is null) as cerrada
       from mesas m
      where m.organizacion_id = ${organizacionId} and m.activa
        and coalesce(m.unida_a_mesa_id, m.id) in (select id from principales)

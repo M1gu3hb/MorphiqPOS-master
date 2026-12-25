@@ -127,7 +127,9 @@ export const cobrar = definirComando({
 
     // Quien paga antes de llevárselo: o queda pagado y sale a cocina, o ninguna de las dos.
     const esperaACocina = cuenta.paraLlevar && abono;
-    if (cuenta.paraLlevar && !abono) await mandarLoNuevo(ctx, apartadaLaCuenta);
+    // Con dinero que ya entró no se le regresa por algo que se acabó: la venta se guarda, y lo que falte se arregla después.
+    const yaPagaron = cuenta.estado === 'parcialmente_pagada' || entrada.pagos.some(({ metodo }) => metodo !== 'efectivo');
+    if (cuenta.paraLlevar && !abono) await mandarLoNuevo(ctx, apartadaLaCuenta, undefined, yaPagaron);
     const renglones = await repoRenglones.leerRenglones(tx, organizacionId, cuentaId);
     exigirCuentaCobrable(renglones, esperaACocina);
     const partes = await repoCuentas.leerPartes(tx, organizacionId, cuentaId);

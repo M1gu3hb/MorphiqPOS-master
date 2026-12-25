@@ -41,7 +41,13 @@ const tramosDelDia = z
   .readonly();
 
 /** En un renglón y sin lo que no se ve: con una marca de dirección el texto se lee al revés. */
-const texto = (largo: number) => z.string().trim().max(largo).regex(/^[^\p{C}\p{Zl}\p{Zp}<>]*$/u);
+export const texto = (largo: number) => z.string().trim().max(largo).regex(/^[^\p{C}\p{Zl}\p{Zp}<>]*$/u);
+
+/** El horario del negocio, que también se cambia aparte. */
+export const horarioEntrada = {
+  semana: z.array(tramosDelDia).length(7).readonly(),
+  cerrados: z.array(diaEntrada).max(200).refine(sinRepetir).readonly(),
+};
 
 export const ajustesEntrada = z.strictObject({
   siempre: trato,
@@ -52,8 +58,7 @@ export const ajustesEntrada = z.strictObject({
   zonasFuera: idsEntrada(400).readonly(),
   enLinea: entero(0, 2_000),
   maxPersonas: entero(1, TOPES_RESERVA.personas),
-  semana: z.array(tramosDelDia).length(7).readonly(),
-  cerrados: z.array(diaEntrada).max(200).refine(sinRepetir).readonly(),
+  ...horarioEntrada,
   cada: z.literal([15, 30, 60]),
   dura: z.strictObject({ chica: alCuarto(30, 480), grande: alCuarto(30, 480), grandeDesde: entero(2, TOPES_RESERVA.personas) }),
   antes: z.strictObject({ minimo: entero(0, 7 * UN_DIA), maximoDias: entero(1, 180) }),

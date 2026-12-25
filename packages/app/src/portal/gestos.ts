@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import {
+  CODIGOS_ERROR,
   esErrorDominio,
   TOPES_DEL_PORTAL,
   type NoDelPortal,
@@ -55,6 +56,8 @@ export async function hacerGesto(
 function porQueNo(error: unknown, { organizacionId, correlationId }: Telefono, { que }: Gesto): NoDelPortal {
   if (error instanceof NoSePudo) return error.no;
   if (!esErrorDominio(error)) throw error;
+  // Se acabó justo mientras lo pedían.
+  if (error.codigo === CODIGOS_ERROR.PRODUCTO_AGOTADO) return 'agotado';
   // La caja cerrada, un platillo sin estación: a la mesa no se le explica, pero aquí se tiene que poder saber.
   registrar({
     nivel: 'alerta',

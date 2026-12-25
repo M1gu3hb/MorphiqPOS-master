@@ -48,6 +48,8 @@ export const NECESARIAS = [
   { version: 555, tabla: 'portal_lugares', columna: 'salio_en' },
   { version: 556, tabla: 'sesiones_caja', columna: 'billetes' },
   { version: 557, tabla: 'devoluciones', columna: 'corte_id' },
+  { version: 558, tabla: 'secciones_cerradas', columna: 'zona_id' },
+  { version: 559, tabla: 'mapas_de_siempre', columna: 'mapa' },
 ] as const;
 
 /** Los números de las que esta base no tiene, en orden. */

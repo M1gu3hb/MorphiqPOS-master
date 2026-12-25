@@ -8,6 +8,7 @@ import { definirComando, type ContextoComando } from '../definicion.ts';
 import { comoSalon } from '../mapa/acomodo.ts';
 import { sucursalDe } from '../mesas/donde.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
+import { abreHoy } from '../reservas/horario.ts';
 
 /** Las mesas de la sucursal donde está quien pregunta. Sólo lee. */
 export const verSalon = definirComando({
@@ -20,18 +21,20 @@ export const verSalon = definirComando({
   ejecutar: async ({ tx, ambito, ahora }: ContextoComando<Transaccion>): Promise<Salon> => {
     const sucursalId = sucursalDe(ambito);
     const { organizacionId } = ambito;
-    const { hoy, portal } = await leerAjustes(tx, organizacionId, ahora);
+    const ajustes = await leerAjustes(tx, organizacionId, ahora);
+    const { hoy, portal } = ajustes;
+    const abre = await abreHoy(tx, { organizacionId, sucursalId }, ajustes);
     // Con lo que todavía no tiene mesas: así el plano se dibuja igual que en el editor.
     const salon = comoSalon(
-      await repoSalon.leerSalon(tx, organizacionId, sucursalId, hoy, { conVacias: true, ahora }),
+      await repoSalon.leerSalon(tx, organizacionId, sucursalId, hoy, { conVacias: true, ahora, atienden: DEL_PISO }),
     );
-    if (!portal.encendido) return salon;
+    if (!portal.encendido) return { ...salon, abre };
     const llaman = await repoPortalEnPiso.leerLlamadas(
       tx,
       { organizacionId, sucursalId },
       valeDesde(ahora),
       ahora,
     );
-    return { ...salon, mesas: salon.mesas.map((mesa) => ({ ...mesa, llamada: llaman.get(mesa.id) ?? null })) };
+    return { ...salon, abre, mesas: salon.mesas.map((mesa) => ({ ...mesa, llamada: llaman.get(mesa.id) ?? null })) };
   },
 });

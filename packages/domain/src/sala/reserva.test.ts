@@ -54,6 +54,21 @@ describe('reservar', () => {
   });
 });
 
+describe('en una sección cerrada', () => {
+  const CERRADA = { ...LIBRE, cerrada: 'Terraza' };
+  it('la libre no se da, y se dice cuál sección es', () => {
+    expect(() => exigirMesaDisponible(CERRADA, 2, HOY)).toThrow('«Terraza» está cerrada.');
+    expect(() => moverReserva(RESERVADA, CERRADA, HOY)).toThrow(falla('MESA_NO_DISPONIBLE'));
+    expect(() => exigirMesaDisponible({ ...LIBRE, cerrada: null }, 2, HOY)).not.toThrow();
+  });
+
+  it('su reserva sale a otra, y la mesa se puede sacar de servicio', () => {
+    expect(moverReserva({ ...RESERVADA, cerrada: 'Terraza' }, LIBRE, HOY)).toEqual(RESERVA);
+    expect(sacarDeServicio(CERRADA, 'Mesa coja', HOY)).toBe('Mesa coja');
+    expect(comoEstaLaMesa(CERRADA, HOY)).toBe('libre');
+  });
+});
+
 describe('la reserva cambia de mesa', () => {
   it('se lleva su hora, su nombre y su gente', () => {
     expect(moverReserva(RESERVADA, { ...LIBRE, capacidad: 6 }, HOY)).toEqual(RESERVA);

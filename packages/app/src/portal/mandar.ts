@@ -1,5 +1,5 @@
 import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts';
-import { repoCarta, repoPortalEnPiso, repoRenglones } from '@morphiqpos/data';
+import { repoPortalEnPiso, repoRenglones } from '@morphiqpos/data';
 import { permisoParaCambiar } from '@morphiqpos/domain/cocina';
 import { z } from 'zod';
 
@@ -122,9 +122,8 @@ async function losQueSeVieron(
   cuentaId: string,
   vistos: readonly Visto[],
 ): Promise<ReadonlySet<string | null>> {
-  const { tx, ambito, ahora } = ctx;
-  const { organizacionId } = ambito;
-  const vivos = (await repoRenglones.leerRenglones(tx, organizacionId, cuentaId)).filter(
+  const { tx, ambito } = ctx;
+  const vivos = (await repoRenglones.leerRenglones(tx, ambito.organizacionId, cuentaId)).filter(
     ({ anulada }) => !anulada,
   );
   const suyos = vistos.map(({ renglonId, cantidad }) => {
@@ -135,20 +134,6 @@ async function losQueSeVieron(
   const [mandado] = suyos.filter(({ renglon }) => renglon.enviado);
   if (mandado !== undefined) throw await yaSalio(ctx, mandado.renglon.id);
   if (suyos.some(({ renglon, cantidad }) => Number(renglon.cantidad) !== cantidad)) throw yaNoEsEso();
-
-  const platillos = await repoCarta.leerPlatillos(
-    tx,
-    organizacionId,
-    suyos.flatMap(({ renglon }) => renglon.productoId ?? []),
-    ahora,
-  );
-  const agotados = platillos.filter(({ agotado }) => agotado).map(({ nombre }) => nombre);
-  if (agotados.length > 0) {
-    throw new ErrorDominio(
-      CODIGOS_ERROR.PRODUCTO_AGOTADO,
-      `Se agotó: ${agotados.join(', ')}. Quítalo o cámbialo antes de mandar.`,
-    );
-  }
   return new Set(suyos.map(({ renglon }) => renglon.portalId));
 }
 

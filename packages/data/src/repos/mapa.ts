@@ -129,8 +129,10 @@ export async function ponerZonas(
   const filas = await tx
     .insertInto('zonas')
     .values(
-      zonas.map(({ pisoId, ...zona }) => ({
-        ...zona,
+      zonas.map(({ id, nombre, orden, pisoId }) => ({
+        id,
+        nombre,
+        orden,
         organizacion_id: organizacionId,
         sucursal_id: sucursalId,
         piso_id: pisoId,
@@ -185,7 +187,7 @@ export async function ponerMesas(
         posicion_x: x,
         posicion_y: y,
         orden: mesa.numero,
-        acomodo: JSON.stringify(acomodo),
+        acomodo: acomodo === null ? null : JSON.stringify(acomodo),
       })),
     )
     .onConflict((ya) =>
@@ -209,6 +211,20 @@ export async function ponerMesas(
     .returning('id')
     .execute();
   return filas.length;
+}
+
+/** Quién atiende de fijo cada una de esas mesas de esta sucursal. Nulo: nadie. */
+export async function ponerDeFijo(
+  tx: Transaccion,
+  { organizacionId, sucursalId }: DondeEsta,
+  mesas: readonly { readonly mesaId: string; readonly empleadoId: string | null }[],
+): Promise<void> {
+  if (mesas.length === 0) return;
+  await sql`
+    update mesas m set empleado_asignado_id = d."empleadoId"
+      from json_to_recordset(${JSON.stringify(mesas)}::json) d ("mesaId" uuid, "empleadoId" uuid)
+     where m.id = d."mesaId" and m.organizacion_id = ${organizacionId} and m.sucursal_id = ${sucursalId}
+  `.execute(tx);
 }
 
 /** Da de baja mesas de esta sucursal. No se borran: sus cuentas las siguen nombrando. */

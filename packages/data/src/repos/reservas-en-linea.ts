@@ -92,7 +92,7 @@ export async function ponerEstado(
 /** Las que apuntó el equipo no dicen cuánto duran, y de una mesa con gente se sabe desde cuándo. */
 export interface EstorbaEnLaCasa {
   readonly mesaId: string;
-  readonly que: 'reserva' | 'gente' | 'fuera';
+  readonly que: 'reserva' | 'gente' | 'fuera' | 'cerrada';
   readonly dia: string | null;
   readonly hora: string | null;
   readonly desde: Date | null;
@@ -106,7 +106,7 @@ export async function estorbosDeLaCasa(
 ): Promise<readonly EstorbaEnLaCasa[]> {
   const { rows } = await sql<EstorbaEnLaCasa>`
     with las_mias as (
-      select id, capacidad, estado, ocupada_desde, personas_actuales from mesas
+      select id, capacidad, estado, ocupada_desde, personas_actuales, zona_id from mesas
        where organizacion_id = ${organizacionId} and sucursal_id = ${sucursalId} and activa
     )
     select m.id as "mesaId", 'reserva' as que, to_char(r.dia, 'YYYY-MM-DD') as dia, r.hora, null::timestamptz as desde,
@@ -118,6 +118,9 @@ export async function estorbosDeLaCasa(
     union all
     select m.id, 'fuera', null, null, null, 0
       from las_mias m join mesas_fuera_de_servicio f on f.mesa_id = m.id and f.hasta is null
+    union all
+    select m.id, 'cerrada', null, null, null, 0
+      from las_mias m join secciones_cerradas c on c.zona_id = m.zona_id and c.sucursal_id = ${sucursalId} and c.hasta is null
   `.execute(tx);
   return rows;
 }
@@ -637,10 +640,13 @@ export async function ocuparMesa(
 ): Promise<boolean> {
   const cuantos = (hasta - min) / 15;
   const { rows } = await sql<{ n: number }>`
-    with puestos as (
+    with suya as (
+      -- Si en este instante la están quitando del mapa, se espera a ver en qué queda.
+      select id from mesas where id = ${mesaId} and organizacion_id = ${organizacionId} and activa for share
+    ), puestos as (
       insert into reservas_ocupa (mesa_id, dia, cuarto, organizacion_id, reserva_id)
-      select ${mesaId}, ${dia}::date + c / ${CUARTOS_DE_UN_DIA}::int, c % ${CUARTOS_DE_UN_DIA}::int, ${organizacionId}, ${reservaId}
-        from generate_series(${min / 15}::int, ${hasta / 15 - 1}::int) c
+      select suya.id, ${dia}::date + c / ${CUARTOS_DE_UN_DIA}::int, c % ${CUARTOS_DE_UN_DIA}::int, ${organizacionId}, ${reservaId}
+        from suya, generate_series(${min / 15}::int, ${hasta / 15 - 1}::int) c
       on conflict do nothing returning 1
     ) select count(*)::int as n from puestos
   `.execute(tx);

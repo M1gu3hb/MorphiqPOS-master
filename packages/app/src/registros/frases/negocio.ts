@@ -208,16 +208,32 @@ const QUE_SE_MOVIO = [
 const elAparato = (id: string | null, nombre: string) =>
   id === null ? [] : [{ tipo: 'aparato' as const, id, nombre }];
 
+/** Qué le pasó al mapa, por sus mesas. Nulo si no cambió nada. */
+const queLePasoAlMapa = (p: unknown, dice: string) => {
+  const partes = QUE_SE_MOVIO.flatMap(([cuales, verbo]) => {
+    const mesas = numeros(p, `mesas.${cuales}`);
+    return mesas.length === 0 ? [] : [`${verbo} ${mesas.length > 4 ? `${String(mesas.length)} mesas` : lasMesas(mesas)}`];
+  });
+  const otras = QUE_SE_MOVIO.reduce((suma, [cuales]) => suma + cuantas(p, `secciones.${cuales}`) + cuantas(p, `pisos.${cuales}`), 0);
+  if (partes.length === 0 && otras === 0) return null;
+  return { ...ajuste('mapa', dice), detalle: junto(...partes, otras > 0 && 'También secciones o pisos') };
+};
+
 export const FRASES_DEL_NEGOCIO: Frases = {
-  'mapa.guardar': ({ p }) => {
-    const partes = QUE_SE_MOVIO.flatMap(([cuales, verbo]) => {
-      const mesas = numeros(p, `mesas.${cuales}`);
-      return mesas.length === 0 ? [] : [`${verbo} ${mesas.length > 4 ? `${String(mesas.length)} mesas` : lasMesas(mesas)}`];
-    });
-    const otras = QUE_SE_MOVIO.reduce((suma, [cuales]) => suma + cuantas(p, `secciones.${cuales}`) + cuantas(p, `pisos.${cuales}`), 0);
-    if (partes.length === 0 && otras === 0) return null;
-    return { ...ajuste('mapa', 'cambió el mapa de mesas'), detalle: junto(...partes, otras > 0 && 'También secciones o pisos') };
+  'mapa.guardar': ({ p }) => queLePasoAlMapa(p, 'cambió el mapa de mesas'),
+  'mapa.volver_al_de_siempre': ({ p }) => queLePasoAlMapa(p, 'regresó al mapa de siempre'),
+  'mapa.marcar_de_siempre': () => ajuste('mapa', 'dejó este mapa como el de siempre'),
+  'mapa.cerrar_seccion': ({ p }) => {
+    if (esCierto(p, 'yaEstaba')) return null;
+    const cual = texto(p, 'seccion') ?? 'una sección';
+    const quedan = numeros(p, 'quedan');
+    return {
+      ...ajuste('seccion', `${esCierto(p, 'cerrada') ? 'cerró' : 'abrió'} ${cual}`),
+      detalle: quedan.length === 0 ? null : `Se quedaron ${lasMesas(quedan)}`,
+    };
   },
+  'negocio.guardar': () => ajuste('negocio', 'cambió los datos del negocio'),
+  'negocio.guardar_horario': () => ajuste('horario', 'cambió el horario del negocio'),
   'mesa.sacar_de_servicio': ({ p }) =>
     esCierto(p, 'yaEstaba')
       ? null

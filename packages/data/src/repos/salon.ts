@@ -6,7 +6,7 @@ import type { Esquema } from '../esquema.ts';
 /** El salón como está en la base. El acomodo va sin revisar. */
 export interface SalonGuardado extends Omit<Salon, 'mesas' | 'zonas' | 'pisos'> {
   readonly pisos: readonly PisoDelSalon[];
-  readonly zonas: readonly Required<ZonaDelSalon>[];
+  readonly zonas: readonly (Required<Omit<ZonaDelSalon, 'cerrada'>> & Pick<ZonaDelSalon, 'cerrada'>)[];
   readonly mesas: readonly (Omit<MesaDelSalon, 'acomodo'> & { readonly acomodo: unknown })[];
 }
 
@@ -27,11 +27,14 @@ export async function leerSalon(
     conVacias = false,
     /** Con ella salen también las reservas en línea que siguen en pie a esa hora. */
     ahora,
-  }: { readonly conVacias?: boolean; readonly ahora?: Date } = {},
+    /** Los puestos que atienden mesas: con ellos sale quién la atiende de fijo, mientras trabaje aquí. */
+    atienden = [],
+  }: { readonly conVacias?: boolean; readonly ahora?: Date; readonly atienden?: readonly string[] } = {},
 ): Promise<SalonGuardado> {
   const { rows } = await sql<SalonGuardado>`
     with de_aqui as (
       select m.*, z.id as zona_visible, p.nombre as atiende, o.total_centavos as consumo,
+             f.id as fijo_id, suya.nombre as fijo,
              o.estado = 'cuenta_solicitada' and o.precuentas_impresas > 0 as con_la_cuenta
         from mesas m
         left join zonas z
@@ -39,6 +42,10 @@ export async function leerSalon(
         left join empleos e
           on e.id = m.empleado_atiende_id and e.organizacion_id = m.organizacion_id
         left join personas p on p.id = e.persona_id
+        left join empleos f
+          on f.id = m.empleado_asignado_id and f.organizacion_id = m.organizacion_id and f.activo
+         and coalesce(f.sucursal_id, m.sucursal_id) = m.sucursal_id and f.rol = any(${[...atienden]}::text[])
+        left join personas suya on suya.id = f.persona_id
         left join ordenes o on o.id = m.orden_activa_id and o.organizacion_id = m.organizacion_id
        where m.organizacion_id = ${organizacionId} and m.sucursal_id = ${sucursalId} and m.activa
     ), sus_pisos as (
@@ -62,7 +69,10 @@ export async function leerSalon(
          from sus_pisos
         where ${conVacias}::boolean or id in (select piso_id from sus_zonas)) as pisos,
       (select coalesce(json_agg(json_build_object('id', id, 'nombre', nombre, 'orden', orden,
-                                                  'pisoId', piso_id)
+                                                  'pisoId', piso_id, 'cerrada', exists (
+                                                    select 1 from secciones_cerradas c
+                                                     where c.zona_id = sus_zonas.id and c.hasta is null
+                                                       and c.sucursal_id = ${sucursalId}))
                                 order by orden, nombre, id), '[]')
          from sus_zonas) as zonas,
       (select coalesce(json_agg(json_build_object(
@@ -73,6 +83,8 @@ export async function leerSalon(
                 'ocupadaDesde', to_char(ocupada_desde at time zone 'UTC',
                                         'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
                 'atiende', atiende, 'unidaA', unida_a_mesa_id,
+                'deFijo', case when fijo_id is not null
+                               then json_build_object('id', fijo_id, 'nombre', fijo) end,
                 'cuentaId', orden_activa_id, 'consumoCentavos', coalesce(consumo, 0),
                 'cuentaEnMesa', coalesce(con_la_cuenta, false),
                 'reserva', (select json_build_object('id', r.id, 'hora', r.hora, 'nombre', r.nombre,

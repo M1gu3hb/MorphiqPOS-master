@@ -445,6 +445,35 @@ export async function finDelDia(
   return rows[0].fin;
 }
 
+/**
+ * Cuáles de esos platillos y opciones ya se acabaron. Los aparta mientras tanto: si alguien los está agotando, se espera a ver
+ * cómo quedan, y quien llegue después espera a que esto termine.
+ */
+export async function losAgotados(
+  tx: Transaccion,
+  organizacionId: string,
+  { platillos, opciones }: { readonly platillos: readonly string[]; readonly opciones: readonly string[] },
+  ahora: Date,
+): Promise<ReadonlySet<string>> {
+  interface Fila {
+    readonly id: string;
+    readonly agotado: boolean;
+  }
+  const productos = await sql<Fila>`
+    select p.id, coalesce(p.agotado_hasta > ${ahora}, false) as agotado
+      from productos p
+     where p.organizacion_id = ${organizacionId} and p.id = any(${[...platillos]}::uuid[])
+     order by p.id for share
+  `.execute(tx);
+  const elegidas = await sql<Fila>`
+    select o.id, coalesce(o.agotada_hasta > ${ahora}, false) as agotado
+      from modificador_opciones o join modificadores g on g.id = o.modificador_id
+     where g.organizacion_id = ${organizacionId} and o.id = any(${[...opciones]}::uuid[])
+     order by o.id for share of o
+  `.execute(tx);
+  return new Set([...productos.rows, ...elegidas.rows].filter(({ agotado }) => agotado).map(({ id }) => id));
+}
+
 /** Marca un platillo, o una opción, como agotado hasta ese momento. Nulo: ya hay. Falso: ya no existe. */
 export async function agotar(
   tx: Transaccion,

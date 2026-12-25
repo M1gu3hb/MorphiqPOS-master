@@ -1,5 +1,6 @@
 import type { Rol } from '../comandos/ambito.ts';
 import type { LlamadaDeMesa } from './portal-en-piso.ts';
+import type { TramoAbierto } from './reservas-en-linea.ts';
 
 /** Lo que el motor le contesta a la pantalla al entrar y al pedir las mesas. */
 
@@ -50,6 +51,8 @@ export interface ZonaDelSalon {
   readonly orden?: number;
   /** En qué piso está. Nulo si el mapa no tiene pisos. */
   readonly pisoId?: string | null;
+  /** No recibe gente nueva: ni sentarla, ni reservarle, ni pasarla ahí. Lo que ya está, sigue. */
+  readonly cerrada?: boolean;
 }
 
 /** Cómo se dibuja una mesa. En los puntos del plano: 100 de ancho, y una redonda de cuatro mide 11. */
@@ -88,6 +91,8 @@ export interface MesaDelSalon {
   readonly ocupadaDesde: string | null;
   /** Quien la atiende, si alguien la tomó. */
   readonly atiende: string | null;
+  /** Quien la atiende de fijo. Si la abre la caja o la gerencia, queda a su nombre. */
+  readonly deFijo?: { readonly id: string; readonly nombre: string } | null;
   /** La mesa principal del grupo, si está unida a otra. */
   readonly unidaA: string | null;
   /** Con ella se pide todo lo de la cuenta. En un grupo sólo la tiene la principal. */
@@ -122,4 +127,9 @@ export interface Salon {
   readonly pisos?: readonly PisoDelSalon[];
   readonly zonas: readonly ZonaDelSalon[];
   readonly mesas: readonly MesaDelSalon[];
+  /**
+   * A qué horas abre hoy, en minutos: las 00:30 de esta noche son 1470. Vacío: hoy no abre. Nulo: el negocio no ha puesto su
+   * horario, y entonces no limita nada.
+   */
+  readonly abre?: readonly TramoAbierto[] | null;
 }

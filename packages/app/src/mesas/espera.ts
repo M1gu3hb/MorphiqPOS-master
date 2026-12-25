@@ -109,6 +109,7 @@ export const sentarDeEspera = definirComando({
         cuentaId: abierta.cuentaId,
         mesas: abierta.mesas,
         aunqueReservada,
+        atiendeId: abierta.atiendeId,
         esperaronMinutos: Math.floor((ahora.getTime() - grupo.llego.getTime()) / 60_000),
       },
     });

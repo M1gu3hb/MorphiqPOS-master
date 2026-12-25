@@ -11,7 +11,7 @@ import type { EntradaDelMapa } from './entrada.ts';
 
 /** Lo que se puede hacer al mapa de mesas. Sin base: recibe cómo está y cómo lo quieren, y dice cómo queda. */
 
-type MesaComoQueda = Omit<MesaPorGuardar, 'acomodo'>;
+type MesaComoQueda = Omit<MesaPorGuardar, 'acomodo' | 'deFijoId'>;
 
 export interface MapaComoQueda {
   readonly pisos: readonly PisoDelSalon[];

@@ -70,7 +70,7 @@ interface Cuales {
   readonly hasta: string;
   /** La que se está cambiando: su propio lugar cuenta como libre. */
   readonly menos?: string | null;
-  /** Sin contar a quien está sentado ahora. */
+  /** Sin contar lo de este momento: a quien está sentado, ni la sección que se cerró. La mesa ya era suya. */
   readonly sinGente?: boolean;
 }
 
@@ -88,7 +88,7 @@ export async function leerOcupado(tx: Transaccion, casa: Casa, plano: PlanoDeRes
   ];
   return [
     ...enLinea.map((una) => ({ ...una, enLinea: true })),
-    ...deLaCasa.filter(({ que }) => !sinGente || que !== 'gente').flatMap((una) => comoOcupa(casa, plano, una, { desde, hasta })),
+    ...deLaCasa.filter(({ que }) => !sinGente || (que !== 'gente' && que !== 'cerrada')).flatMap((una) => comoOcupa(casa, plano, una, { desde, hasta })),
   ];
 }
 
@@ -99,8 +99,8 @@ function comoOcupa(
   dias: { readonly desde: string; readonly hasta: string },
 ): readonly Ocupa[] {
   const base = { mesaId, personas, enLinea: false };
-  if (que === 'fuera') {
-    // Nadie sabe cuándo regresa: mientras, hoy no se da.
+  if (que === 'fuera' || que === 'cerrada') {
+    // Nadie sabe cuándo vuelve a servir: mientras, hoy no se da.
     return [{ ...base, dia: pared.dia, desde: 0, hasta: acabaElDia(negocio.horaCambio) }];
   }
   // Las que apuntó el equipo no dicen cuánto duran: lo que dure una mesa de ese tamaño.

@@ -69,7 +69,8 @@ export const cambiarDeMesa = definirComando({
       );
     }
     if (deshacer === true) await exigirQueLaAcabenDeDejar(ctx, cuentaId, { origen, destino });
-    const comoLibre = deshacer === true ? { ...destino, estado: 'libre' } : destino;
+    // Vuelven a la suya, aunque hayan cerrado su sección mientras tanto.
+    const comoLibre = deshacer === true ? { ...destino, estado: 'libre', cerrada: null } : destino;
     exigirMesaDisponible(comoDeSala(comoLibre), 0, ajustes.hoy);
     enLinea?.(destino.id, { personas: origen.personas });
 

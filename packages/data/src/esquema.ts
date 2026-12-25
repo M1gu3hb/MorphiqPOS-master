@@ -1283,6 +1283,14 @@ export interface MenuQrSecciones {
   updated_at: Generated<Date>;
 }
 
+export interface MapasDeSiempre {
+  sucursal_id: string;
+  organizacion_id: string;
+  mapa: unknown;
+  empleado_id: string;
+  guardado_en: Generated<Date>;
+}
+
 export interface Mesas {
   id: Generated<string>;
   organizacion_id: string;
@@ -2498,6 +2506,17 @@ export interface SaldosComisionista {
   actualizado_en: Generated<Date>;
 }
 
+export interface SeccionesCerradas {
+  id: Generated<string>;
+  organizacion_id: string;
+  sucursal_id: string;
+  zona_id: string;
+  empleado_id: string;
+  desde: Generated<Date>;
+  hasta: Date | null;
+  empleado_abre_id: string | null;
+}
+
 export interface Servicios {
   producto_id: string;
   organizacion_id: string;
@@ -2936,6 +2955,7 @@ export interface Esquema {
   llamados_pedido: LlamadosPedido;
   lotes_grano: LotesGrano;
   menu_qr_secciones: MenuQrSecciones;
+  mapas_de_siempre: MapasDeSiempre;
   mesas: Mesas;
   mesas_fuera_de_servicio: MesasFueraDeServicio;
   modificador_opciones: ModificadorOpciones;
@@ -3006,6 +3026,7 @@ export interface Esquema {
   reservas_pagos: ReservasPagos;
   reservas_personas: ReservasPersonas;
   saldos_comisionista: SaldosComisionista;
+  secciones_cerradas: SeccionesCerradas;
   servicios: Servicios;
   servicios_mostrador: ServiciosMostrador;
   servicios_profesional: ServiciosProfesional;
