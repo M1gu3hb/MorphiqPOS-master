@@ -5,6 +5,18 @@ import type { Transaccion } from '../cliente.ts';
 
 /** Los renglones de una cuenta. Se escriben con ella apartada. */
 
+/** Con qué medida va, cuánto pesó y si se empaca. */
+export interface ComoVa {
+  readonly medida: { readonly id: string | null; readonly nombre: string } | null;
+  readonly peso: {
+    readonly cuanto: number;
+    readonly unidad: 'g' | 'ml';
+    /** A como estaba el kilo o el litro. */
+    readonly precioCentavos: bigint;
+  } | null;
+  readonly paraLlevar: boolean;
+}
+
 export interface Renglon {
   readonly id: string;
   readonly productoId: string | null;
@@ -19,6 +31,11 @@ export interface Renglon {
   readonly totalCentavos: bigint;
   readonly nota: string | null;
   readonly opciones: readonly OpcionesElegidas[] | null;
+  readonly medida: ComoVa['medida'];
+  readonly peso: Omit<NonNullable<ComoVa['peso']>, 'precioCentavos'> | null;
+  /** A como estaba el kilo o el litro. Nulo: por pieza. */
+  readonly precioPorUnidadCentavos: bigint | null;
+  readonly paraLlevar: boolean;
   readonly area: string | null;
   readonly estadoPreparacion: string;
   readonly marcha: string;
@@ -29,6 +46,17 @@ export interface Renglon {
   /** Si ya se mandó. Lo que no pasa por cocina no tiene comanda: al mandarlo queda servido. */
   readonly enviado: boolean;
 }
+
+/** La medida de un renglón, de la cuenta o de la comanda. */
+export const medidaDe = (tabla: 'l' | 'r' | 'i', medidaId: string) =>
+  sql.raw(`case when ${tabla}.nombre_porcion is not null then
+    json_build_object('id', ${medidaId}, 'nombre', ${tabla}.nombre_porcion) end`);
+/** Lo que pesó. Lo que vendió el motor viejo puede venir en kilos o litros. */
+export const pesoDe = (tabla: 'l' | 'r' | 'i') =>
+  sql.raw(`case when ${tabla}.cantidad_variable is not null and ${tabla}.unidad_variable in ('g', 'ml', 'kg', 'l') then
+    json_build_object(
+      'cuanto', round(${tabla}.cantidad_variable * case when ${tabla}.unidad_variable in ('kg', 'l') then 1000 else 1 end),
+      'unidad', case when ${tabla}.unidad_variable in ('g', 'kg') then 'g' else 'ml' end) end`);
 
 /** Los renglones de una cuenta en el orden en que se pidieron, también los cancelados. */
 export async function leerRenglones(
@@ -41,7 +69,8 @@ export async function leerRenglones(
            l.tipo_venta as "tipoVenta", l.precio_unitario_centavos as "precioCentavos",
            l.costo_unitario_centavos as "costoCentavos", l.subtotal_centavos as "subtotalCentavos",
            l.descuento_centavos as "descuentoCentavos", l.total_centavos as "totalCentavos",
-           l.notas as nota, l.opciones, l.area_preparacion_snapshot as area,
+           l.notas as nota, l.opciones, ${medidaDe('l', 'l.medida_id')} as medida, ${pesoDe('l')} as peso,
+           l.precio_por_unidad_centavos as "precioPorUnidadCentavos", l.para_llevar as "paraLlevar", l.area_preparacion_snapshot as area,
            l.estado_preparacion as "estadoPreparacion", l.marcha_estado as marcha,
            l.orden_visual as orden, l.anulada_en is not null as anulada,
            case when l.cortesia_motivo is null then null
@@ -87,7 +116,7 @@ export async function escribirImportes(
   `.execute(tx);
 }
 
-export interface ContenidoDelRenglon {
+export interface ContenidoDelRenglon extends ComoVa {
   readonly productoId: string | null;
   readonly nombre: string;
   readonly cantidad: number;
@@ -119,6 +148,13 @@ function columnasDelRenglon(renglon: ContenidoDelRenglon) {
     marcha_estado: renglon.vaDespues ? 'retenida' : 'inmediata',
     tiempo_servicio: renglon.vaDespues ? DESPUES : null,
     opciones: renglon.elegidas.length === 0 ? null : JSON.stringify(renglon.elegidas),
+    medida_id: renglon.medida?.id ?? null,
+    nombre_porcion: renglon.medida?.nombre ?? null,
+    tipo_venta: renglon.peso === null ? 'precio_fijo' : 'variable_medida',
+    cantidad_variable: renglon.peso === null ? null : String(renglon.peso.cuanto),
+    unidad_variable: renglon.peso?.unidad ?? null,
+    precio_por_unidad_centavos: renglon.peso?.precioCentavos ?? null,
+    para_llevar: renglon.paraLlevar,
   };
 }
 
@@ -290,12 +326,13 @@ export async function apartarPiezas(
       orden_id, organizacion_id, producto_id, producto_nombre, sku, codigo_barras, cantidad, unidad,
       precio_unitario_centavos, costo_unitario_centavos, descuento_centavos, subtotal_centavos,
       total_centavos, tipo_venta, notas, orden_visual, created_at, updated_at, estado_preparacion,
-      area_preparacion_snapshot, marcha_estado, tiempo_servicio, opciones, mesa_origen_numero, gasto)
+      area_preparacion_snapshot, marcha_estado, tiempo_servicio, opciones, mesa_origen_numero,
+      medida_id, nombre_porcion, para_llevar, gasto)
     select orden_id, organizacion_id, producto_id, producto_nombre, sku, codigo_barras,
            ${seVan.cantidad}::numeric, unidad, precio_unitario_centavos, costo_unitario_centavos,
            ${seVan.descuentoCentavos}, ${seVan.subtotalCentavos}, ${seVan.totalCentavos}, tipo_venta,
            notas, orden_visual, created_at, ${ahora}, estado_preparacion, area_preparacion_snapshot,
-           marcha_estado, tiempo_servicio, opciones, mesa_origen_numero, gasto
+           marcha_estado, tiempo_servicio, opciones, mesa_origen_numero, medida_id, nombre_porcion, para_llevar, gasto
       from orden_lineas where id = ${renglonId} and organizacion_id = ${organizacionId}
     returning id
   `.execute(tx);
@@ -312,9 +349,10 @@ export async function apartarPiezas(
   await sql`
     insert into comanda_items (
       organizacion_id, comanda_id, orden_linea_id, producto_id, producto_nombre, cantidad, notas,
-      estado, tipo_venta, orden_visual, created_at, updated_at, iniciado_en, listo_en)
+      estado, tipo_venta, nombre_porcion, para_llevar, orden_visual, created_at, updated_at, iniciado_en, listo_en)
     select organizacion_id, comanda_id, ${nuevo}, producto_id, producto_nombre,
-           ${seVan.cantidad}::numeric, notas, estado, tipo_venta, orden_visual, created_at, ${ahora},
+           ${seVan.cantidad}::numeric, notas, estado, tipo_venta, nombre_porcion, para_llevar, orden_visual, created_at,
+           ${ahora},
            iniciado_en, listo_en
       from comanda_items where orden_linea_id = ${renglonId} and organizacion_id = ${organizacionId}
   `.execute(tx);

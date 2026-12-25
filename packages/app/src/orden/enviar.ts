@@ -138,6 +138,9 @@ async function crearComandas(
         cantidad: renglon.cantidad,
         nota: renglon.nota,
         tipoVenta: renglon.tipoVenta,
+        medida: renglon.medida,
+        peso: renglon.peso,
+        paraLlevar: renglon.paraLlevar,
       });
       comandas.set(clave, comanda);
     }

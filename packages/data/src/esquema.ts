@@ -313,6 +313,7 @@ export interface ComandaItems {
   iniciado_en: Date | null;
   listo_en: Date | null;
   minutos_estimados: number | null;
+  para_llevar: Generated<boolean>;
 }
 
 export interface Comandas {
@@ -1469,6 +1470,8 @@ export interface OrdenLineas {
   cortesia_motivo: string | null;
   cortesia_autoriza_id: string | null;
   cortesia_en: Date | null;
+  medida_id: string | null;
+  para_llevar: Generated<boolean>;
   gasto: unknown;
   gasto_regresado: Generated<boolean>;
 }

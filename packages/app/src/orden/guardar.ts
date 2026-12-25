@@ -1,5 +1,5 @@
 import { CODIGOS_ERROR, ErrorDominio, type CambioEnLaCuenta } from '@morphiqpos/contracts';
-import { repoCarta, repoRenglones } from '@morphiqpos/data';
+import { repoRenglones } from '@morphiqpos/data';
 import { permisoParaCambiar, type CambioALaOrden } from '@morphiqpos/domain/cocina';
 import { z } from 'zod';
 
@@ -11,10 +11,14 @@ import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
 import { comoQuedo, recalcularCuenta } from '../venta/recalcular.ts';
 import { cambioEnLaCuenta } from '../venta/ver-cuenta.ts';
-import { elegirOpciones, precioConOpciones } from './opciones.ts';
+import { exigirUnaPesada } from './cotizar.ts';
+import { comoSePidio, leerDeLaCarta, type Pide } from './lo-de-hoy.ts';
+import { conLoPactado, type LoQueVale } from './lo-pactado.ts';
 
 const opcionesEntrada = z.array(id).max(40);
 const MAXIMO = 100;
+/** Gramos o mililitros enteros: cien kilos. */
+const pesoEntrada = z.int().min(1).max(100_000);
 
 const nuevo = z.strictObject({
   productoId: id,
@@ -22,6 +26,9 @@ const nuevo = z.strictObject({
   opciones: opcionesEntrada.default([]),
   nota: notaEntrada.nullable().default(null),
   vaDespues: z.boolean().default(false),
+  medidaId: id.nullable().default(null),
+  peso: pesoEntrada.nullable().default(null),
+  paraLlevar: z.boolean().default(false),
 });
 const cambio = z.strictObject({
   lineaId: id,
@@ -29,16 +36,18 @@ const cambio = z.strictObject({
   opciones: opcionesEntrada.optional(),
   nota: notaEntrada.nullable().optional(),
   vaDespues: z.boolean().optional(),
+  medidaId: id.nullable().optional(),
+  peso: pesoEntrada.optional(),
+  paraLlevar: z.boolean().optional(),
 });
-
-type Contenido = repoRenglones.ContenidoDelRenglon;
 
 export const lineaNoEncontrada = () =>
   new ErrorDominio(CODIGOS_ERROR.LINEA_NO_ENCONTRADA, 'Ese platillo ya no está en la cuenta.');
 
 /**
  * Lo que se va tomando de la orden, antes de mandarlo: agregar, cambiar y quitar en un solo viaje. El
- * precio sale de la carta, nunca de la petición, y se queda el del momento en que se pidió.
+ * precio sale de la carta, nunca de la petición, y se queda el del momento en que se pidió. Con algo ya pagado, ni
+ * cambiarle las opciones lo mueve.
  */
 export const guardarRenglones = definirComando({
   nombre: 'orden.guardar',
@@ -78,25 +87,32 @@ export const guardarRenglones = definirComando({
     const porQuitar = [...new Set(quitar)].map((lineaId) => suyo('quitar', lineaId).id);
     const porCambiar = cambiar.map((pedido) => ({ pedido, renglon: suyo('editar', pedido.lineaId) }));
 
-    const carta = await leerDeLaCarta(ctx, [
+    const platillo = await leerDeLaCarta(ctx, cuenta, [
       ...agregar.map((pedido) => pedido.productoId),
       ...porCambiar.flatMap(({ pedido, renglon }) =>
-        pedido.opciones === undefined ? [] : [renglon.productoId ?? ''],
+        seCotiza(pedido) ? [renglon.productoId ?? ''] : [],
       ),
     ]);
+
+    const hoyVale = (renglon: repoRenglones.Renglon, pide: Pide) => {
+      const hoy = platillo(renglon.productoId ?? '').vale(pide);
+      return cuenta.estado === 'parcialmente_pagada' ? conLoPactado(renglon, hoy) : hoy;
+    };
 
     if (agregar.length > 0) await apartarParaPedir(ctx, ajustes, cuenta.sucursalId);
     await repoRenglones.quitarRenglones(tx, organizacionId, porQuitar);
     for (const { pedido, renglon } of porCambiar) {
       if (porQuitar.includes(renglon.id)) throw lineaNoEncontrada();
-      const conOpciones =
-        pedido.opciones === undefined
-          ? {
-              precioCentavos: renglon.precioCentavos,
-              elegidas: renglon.opciones ?? [],
-            }
-          : cotizar(carta(renglon.productoId ?? ''), pedido.opciones);
-      const cantidad = pedido.cantidad ?? Number(renglon.cantidad);
+      const estaba = comoSePidio(renglon);
+      const pide = {
+        cantidad: pedido.cantidad ?? estaba.cantidad,
+        opciones: pedido.opciones ?? estaba.opciones,
+        medidaId: pedido.medidaId === undefined ? estaba.medidaId : pedido.medidaId,
+        peso: pedido.peso ?? estaba.peso,
+        paraLlevar: pedido.paraLlevar ?? estaba.paraLlevar,
+      };
+      if (renglon.peso !== null) exigirUnaPesada(pide.cantidad);
+      const vale = seCotiza(pedido) ? hoyVale(renglon, pide) : comoEstaba(renglon);
       await repoRenglones.cambiarRenglon(
         tx,
         organizacionId,
@@ -104,11 +120,11 @@ export const guardarRenglones = definirComando({
         {
           productoId: renglon.productoId,
           nombre: renglon.nombre,
-          costoCentavos: renglon.costoCentavos,
           area: renglon.area ?? 'ninguno',
-          ...conOpciones,
-          cantidad,
-          subtotalCentavos: conOpciones.precioCentavos * BigInt(cantidad),
+          ...vale,
+          paraLlevar: pide.paraLlevar,
+          cantidad: pide.cantidad,
+          subtotalCentavos: vale.precioCentavos * BigInt(pide.cantidad),
           nota: pedido.nota === undefined ? renglon.nota : pedido.nota,
           vaDespues: pedido.vaDespues ?? renglon.marcha === 'retenida',
         },
@@ -116,17 +132,28 @@ export const guardarRenglones = definirComando({
       );
     }
     for (const [i, pedido] of agregar.entries()) {
-      const platillo = carta(pedido.productoId);
-      if (platillo.agotado) {
-        throw new ErrorDominio(CODIGOS_ERROR.PRODUCTO_AGOTADO, `${platillo.nombre} se agotó por hoy.`);
+      const { deLaCarta, vale } = platillo(pedido.productoId);
+      if (deLaCarta.agotado) {
+        throw new ErrorDominio(CODIGOS_ERROR.PRODUCTO_AGOTADO, `${deLaCarta.nombre} se agotó por hoy.`);
       }
-      const orden = Math.max(0, ...renglones.map((r) => r.orden)) + 1 + i;
+      const queda = vale(pedido);
+      const { cantidad, nota, vaDespues, paraLlevar } = pedido;
       await repoRenglones.agregarRenglon(
         tx,
         organizacionId,
         cuentaId,
-        orden,
-        contenidoNuevo(platillo, pedido),
+        Math.max(0, ...renglones.map((r) => r.orden)) + 1 + i,
+        {
+          productoId: deLaCarta.id,
+          nombre: deLaCarta.nombre,
+          area: deLaCarta.area,
+          ...queda,
+          cantidad,
+          subtotalCentavos: queda.precioCentavos * BigInt(cantidad),
+          nota,
+          vaDespues,
+          paraLlevar,
+        },
         ahora,
       );
     }
@@ -140,50 +167,16 @@ export const guardarRenglones = definirComando({
   },
 });
 
-type Platillo = repoCarta.PlatilloDeCarta;
+type Cambio = z.output<typeof cambio>;
 
-async function leerDeLaCarta(
-  { tx, ambito, ahora }: Contexto,
-  ids: readonly string[],
-): Promise<(id: string) => Platillo> {
-  const pedidos = [...new Set(ids.filter((uno) => uno !== ''))];
-  const platillos = await repoCarta.leerPlatillos(tx, ambito.organizacionId, pedidos, ahora);
-  return (productoId) => {
-    const platillo = platillos.find((uno) => uno.id === productoId);
-    if (platillo === undefined) {
-      throw new ErrorDominio(
-        CODIGOS_ERROR.PRODUCTO_NO_ENCONTRADO,
-        'Ese platillo ya no está en la carta.',
-      );
-    }
-    // Por peso, por copa o en paquete todavía no: cobrarlo por pieza sería cobrarlo mal.
-    if (platillo.tipoVenta !== 'precio_fijo') {
-      throw new ErrorDominio(
-        CODIGOS_ERROR.PRODUCTO_NO_ENCONTRADO,
-        `${platillo.nombre} no se vende por pieza y todavía no se puede pedir aquí.`,
-      );
-    }
-    return platillo;
-  };
-}
+/** Cambia lo que se pidió, y no sólo cuántos o su nota: vale lo que diga hoy la carta. */
+const seCotiza = ({ opciones, medidaId, peso }: Cambio): boolean =>
+  opciones !== undefined || medidaId !== undefined || peso !== undefined;
 
-function cotizar(platillo: Platillo, opciones: readonly string[]) {
-  const elegidas = elegirOpciones(platillo, opciones);
-  return { elegidas, precioCentavos: precioConOpciones(platillo, elegidas) };
-}
-
-function contenidoNuevo(platillo: Platillo, pedido: z.output<typeof nuevo>): Contenido {
-  const { elegidas, precioCentavos } = cotizar(platillo, pedido.opciones);
-  return {
-    productoId: platillo.id,
-    nombre: platillo.nombre,
-    cantidad: pedido.cantidad,
-    precioCentavos,
-    costoCentavos: platillo.costoCentavos,
-    subtotalCentavos: precioCentavos * BigInt(pedido.cantidad),
-    area: platillo.area,
-    nota: pedido.nota,
-    vaDespues: pedido.vaDespues,
-    elegidas,
-  };
-}
+const comoEstaba = (renglon: repoRenglones.Renglon): LoQueVale => ({
+  medida: renglon.medida,
+  peso: renglon.peso && { ...renglon.peso, precioCentavos: renglon.precioPorUnidadCentavos ?? 0n },
+  elegidas: renglon.opciones ?? [],
+  precioCentavos: renglon.precioCentavos,
+  costoCentavos: renglon.costoCentavos,
+});

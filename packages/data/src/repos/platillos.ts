@@ -2,25 +2,13 @@ import { sql, type UpdateObject } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
 import type { Esquema } from '../esquema.ts';
-import { seAgoto } from './carta.ts';
+import { MEDIDAS, PESO, PRECIO, seAgoto, type MedidaGuardada, type PesoGuardado } from './carta.ts';
 
 /** La carta por dentro: los platillos con todo lo que se edita de ellos, y a cómo estaban. */
 
 export type Area = 'cocina' | 'barra' | 'ambos' | 'ninguno';
 
-export interface MedidaGuardada {
-  readonly id: string;
-  readonly nombre: string;
-  readonly precioCentavos: number;
-  readonly recetaPb: number;
-}
-
-/** Cómo se vende por peso, en gramos o mililitros enteros. */
-export interface PesoGuardado {
-  readonly unidad: 'g' | 'ml';
-  readonly minimo: string;
-  readonly sugeridas: readonly string[];
-}
+export type { MedidaGuardada, PesoGuardado };
 
 export interface PlatilloGuardado {
   readonly id: string;
@@ -43,9 +31,6 @@ export interface PlatilloGuardado {
   readonly version: number;
 }
 
-/** De lo guardado, en kilos o litros, a gramos o mililitros. */
-const EN_CHICO = sql`case when p.unidad_variable in ('kg', 'l') then 1000 else 1 end`;
-
 /**
  * Los platillos de la carta, en el orden en que se ven. Sólo lo que se vende por pieza o por peso: los contenedores,
  * servicios y paquetes son de otros giros.
@@ -59,20 +44,11 @@ export async function leerPlatillos(
   const cuales = ids as string[] | null;
   const { rows } = await sql<PlatilloGuardado>`
     select p.id, p.nombre, p.descripcion, p.categoria_id as "seccionId", p.activo,
-           case when p.tipo_venta = 'variable_medida'
-                then p.precio_por_unidad_variable_centavos * case when p.unidad_variable in ('g', 'ml') then 1000 else 1 end
-                else p.precio_venta_centavos end as "precioCentavos",
+           ${PRECIO} as "precioCentavos",
            ${seAgoto(ahora)} as agotado,
            p.visible_en_pos as "enPuntoDeVenta", p.visible_en_menu_digital as "enPortal", p.area_preparacion as area,
            e.id as "estacionId", to_jsonb(p.marcas) as marcas,
-           case when p.tipo_venta = 'variable_medida' then jsonb_build_object(
-             'unidad', case when p.unidad_variable in ('kg', 'g') then 'g' else 'ml' end,
-             'minimo', trim_scale(coalesce(p.cantidad_minima_variable * ${EN_CHICO}, 1))::text,
-             'sugeridas', (select coalesce(jsonb_agg(trim_scale(x::numeric * ${EN_CHICO})::text order by x::numeric), '[]')
-                             from jsonb_array_elements_text(coalesce(p.presets_variable, '[]')) x)) end as peso,
-           (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'nombre', m.nombre, 'precioCentavos', m.precio_centavos,
-                                                         'recetaPb', m.receta_pb) order by m.orden, m.created_at), '[]')
-              from producto_medidas m where m.producto_id = p.id and m.activa) as medidas,
+           ${PESO} as peso, ${MEDIDAS} as medidas,
            (select coalesce(jsonb_agg(pm.modificador_id order by pm.orden, g.nombre), '[]')
               from producto_modificadores pm join modificadores g on g.id = pm.modificador_id and g.activo
              where pm.producto_id = p.id) as "grupoIds",

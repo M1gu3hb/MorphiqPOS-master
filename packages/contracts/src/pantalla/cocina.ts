@@ -1,9 +1,9 @@
-import type { EstadoDelPlatillo, OpcionesElegidas } from './cuenta.ts';
+import type { ComoVaElRenglon, EstadoDelPlatillo, OpcionesElegidas } from './cuenta.ts';
 import type { EtiquetaParaLlevar } from './para-llevar.ts';
 
 /** Lo que cocina tiene en curso, y lo que acaba de salir. */
 
-export interface PlatilloDeComanda {
+export interface PlatilloDeComanda extends Partial<ComoVaElRenglon> {
   readonly id: string;
   readonly renglonId: string | null;
   readonly nombre: string;

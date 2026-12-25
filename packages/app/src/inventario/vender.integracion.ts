@@ -2,6 +2,8 @@ import { cerrarDb, obtenerDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { abrirCaja } from '../caja/abrir.ts';
+import { guardarPlatillo } from '../carta/platillos.ts';
+import { verFichaDePlatillo } from '../carta/ver.ts';
 import { moverPlatillos } from '../cocina/mover.ts';
 import { verCocina } from '../cocina/ver.ts';
 import { abrirMesa } from '../mesas/abrir.ts';
@@ -118,18 +120,38 @@ describe('mandar a cocina', () => {
     expect(await movimientosDe(sal)).toEqual([]);
   });
 
-  it('con medidas, gasta la parte de la receta de la primera que se vende', async () => {
+  it('con medidas, gasta la parte de la receta de la que se pidió, aunque ya no esté en la carta; sin decirla, de la primera', async () => {
+    const completa = crypto.randomUUID();
     const comun = { producto_id: s.platillo('Tacos'), organizacion_id: s.negocio.organizacionId, precio_centavos: 9_000n };
     await obtenerDb()
       .insertInto('producto_medidas')
       .values([
         { ...comun, nombre: 'Doble', receta_pb: 20_000, orden: 0, activa: false },
         { ...comun, nombre: 'Media', receta_pb: 5_000, orden: 1 },
-        { ...comun, nombre: 'Completa', receta_pb: 10_000, orden: 2 },
+        { ...comun, id: completa, nombre: 'Completa', receta_pb: 10_000, orden: 2 },
       ])
       .execute();
     await mandar('Tacos', 2);
     expect(await hay()).toBe('950');
+    const lineaId = await pedir('Tacos', 2, { medidaId: completa });
+    await obtenerDb().updateTable('producto_medidas').set({ activa: false }).where('id', '=', completa).execute();
+    await enviar();
+    expect(await hay()).toBe('850');
+    await cancelar(lineaId, 1);
+    expect(await hay()).toBe('900');
+  });
+
+  it('por peso, la receta es de un kilo: gasta la parte que pesó, y al cancelarlo vuelve', async () => {
+    const id = s.platillo('Arrachera');
+    const { version } = await gerente().hace(verFichaDePlatillo, { id });
+    const vende = { tipo: 'peso' as const, unidad: 'g' as const, minimo: '100', sugeridas: [] };
+    await gerente().hace(guardarPlatillo, { id, version, cambio: { vende, precioCentavos: 64_050 } });
+    await otraReceta('Arrachera', [[queso, '200']]);
+    const lineaId = await mandar('Arrachera', 1, { peso: 350, opciones: [s.opcion('Término · Medio')] });
+    expect(await hay()).toBe('930');
+    await cancelar(lineaId);
+    expect(await hay()).toBe('1000');
+    expect(await noCuadra(s)).toEqual([]);
   });
 
   it('las opciones ponen o quitan, y quitar no devuelve más de lo que llevaba', async () => {
@@ -153,16 +175,19 @@ describe('mandar a cocina', () => {
     await gerente().hace(guardarReceta, { de, version: 1, rinde: '1', renglones: [deCaja] });
     await mandar('Sopa');
     expect(await hay('Caja')).toBe('20');
+    // En la mesa, sólo la que se empaca.
+    await mandar('Sopa', 1, { paraLlevar: true });
+    expect(await hay('Caja')).toBe('19');
     const cajero = s.como('Cajero', { aparato: 'caja' });
     await cajero.hace(abrirCaja, { fondoCentavos: 0 });
     const { id } = await cajero.hace(abrirParaLlevar, {});
     await pedir('Sopa', 2, {}, id);
     const pagos = [{ metodo: 'efectivo' as const, montoCentavos: 19_266 }];
     await cajero.hace(cobrar, { cuentaId: id, totalCentavos: 19_266, pagos });
-    expect(await hay('Caja')).toBe('18');
+    expect(await hay('Caja')).toBe('17');
     // Regresar el dinero no regresa la comida.
     await gerente().hace(cancelarCobro, { cuentaId: id, motivo: 'Se equivocó' });
-    expect(await hay('Caja')).toBe('18');
+    expect(await hay('Caja')).toBe('17');
   });
 
   it('en la historia del insumo sale como venta', async () => {

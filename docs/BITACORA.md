@@ -2,6 +2,27 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Motor de Orden, apagado: medidas, peso, para llevar y el precio con algo ya pagado
+
+Todo apagado: la pantalla publicada no lo llama. Migración 552.
+
+**Medidas, peso y para llevar en un platillo**
+- El viejo: vende por kilo y por porción (la copa de una botella), y «para llevar» es de toda la cuenta.
+- Le falla: no hay chico y grande de un mismo platillo, y en una mesa no se puede decir «ésta va empacada».
+- Aquí: cada renglón dice su medida, lo que pesó y si se empaca, y así lo ve cocina. El precio lo pone la carta al pedir; lo que mande el aparato no se lee.
+
+**Cambiar algo cuando ya dejaron un abono**
+- El viejo: las opciones de un platillo ya puesto no se cambian. Se quita y se vuelve a pedir, al precio de ese momento.
+- Le falla: si la carta subió, a quien ya pagó una parte le sube la cuenta por cambiar de medio a bien cocido.
+- Aquí: lo que ya llevaba conserva su precio. Sólo un extra nuevo, u otra medida, van al de hoy.
+
+**Lo que costó cada venta**
+- El viejo: lo calcula al cobrar, y lo que tiene receta usa el costo que esté guardado en la carta.
+- Le falla: si ese costo está atrasado, la utilidad de ese día también.
+- Aquí: el renglón guarda lo que costaba su receta al pedirlo, con su medida, su peso y su empaque. Si mañana sube el queso, lo de ayer no cambia.
+
+**Falta antes de encenderlo:** el empaque debe descontarse entero, no en pedacitos, y a un renglón con abono no debe cambiarle el precio si al platillo le ponen medidas después. Se está corrigiendo.
+
 ## 25 de diciembre de 2026 · En el teléfono, el dedo siempre desplaza y las hojas se quitan jalándolas
 
 **Lo que fallaba**

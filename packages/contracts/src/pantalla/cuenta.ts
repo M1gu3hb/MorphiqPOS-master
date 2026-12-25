@@ -21,7 +21,17 @@ export interface OpcionesElegidas {
   }[];
 }
 
-export interface RenglonEnPantalla {
+/** Cómo va un platillo, además de sus opciones: se dice antes que ellas. */
+export interface ComoVaElRenglon {
+  /** Con la que se vendió. Nula: el platillo no tiene. */
+  readonly medida: { /** Nulo: ya no está en la carta. */ readonly id: string | null; readonly nombre: string } | null;
+  /** Lo que pesó. Nulo: se vende por pieza. */
+  readonly peso: { readonly cuanto: number; readonly unidad: 'g' | 'ml' } | null;
+  /** Se empaca, aunque la mesa coma aquí. */
+  readonly paraLlevar: boolean;
+}
+
+export interface RenglonEnPantalla extends Partial<ComoVaElRenglon> {
   readonly id: string;
   readonly productoId: string | null;
   readonly nombre: string;

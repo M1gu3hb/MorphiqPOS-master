@@ -11,20 +11,30 @@ afterAll(async () => {
   await cerrarDb();
 });
 
+/** Con lo que Postgres dice que no alcanzó a apartar una tabla. */
+const OCUPADA = '55P03';
+
 /** Lo que faltaría sin esas columnas. Se deshace siempre. */
 async function sin(columnas: readonly (readonly [tabla: string, columna: string])[]) {
   let faltan: readonly number[] = [];
   const deshacer = new Error('se deshace');
-  await conTransaccion(async (tx) => {
-    for (const [tabla, columna] of columnas) {
-      await sql`alter table ${sql.table(tabla)} drop column ${sql.ref(columna)}`.execute(tx);
-    }
-    faltan = await migracionesQueFaltan(tx);
-    throw deshacer;
-  }).catch((error: unknown) => {
-    if (error !== deshacer) throw error;
-  });
-  return faltan;
+  const intentar = () =>
+    conTransaccion(async (tx) => {
+      await sql`set local lock_timeout = '200ms'`.execute(tx);
+      for (const [tabla, columna] of columnas) {
+        await sql`alter table ${sql.table(tabla)} drop column ${sql.ref(columna)}`.execute(tx);
+      }
+      faltan = await migracionesQueFaltan(tx);
+      throw deshacer;
+    }).catch((error: unknown) => error);
+  // Las demás pruebas usan estas tablas al mismo tiempo. Si una está ocupada, se sueltan todas y se vuelve a empezar:
+  // esperarla con las otras apartadas tumbaría a la otra prueba.
+  for (let vez = 0; vez < 100; vez += 1) {
+    const error = await intentar();
+    if (error === deshacer) return faltan;
+    if ((error as { code?: string }).code !== OCUPADA) throw error;
+  }
+  throw new Error('Las tablas nunca se desocuparon.');
 }
 
 it('con todas aplicadas no falta ninguna; sin alguna, dice cuáles', async () => {
@@ -45,8 +55,9 @@ it('con todas aplicadas no falta ninguna; sin alguna, dice cuáles', async () =>
       ['pagos_de_papeles', 'movimiento_caja_id'],
       ['modificador_opciones', 'agotada_hasta'],
       ['orden_lineas', 'gasto'],
+      ['orden_lineas', 'medida_id'],
     ]),
-  ).toEqual([505, 506, 507, 508, 509, 510, 511, 512, 520, 521, 522, 523, 535]);
+  ).toEqual([505, 506, 507, 508, 509, 510, 511, 512, 520, 521, 522, 523, 535, 552]);
 });
 
 it('el rol de la app también se entera, aunque no pueda leer el registro de migraciones', async ({ skip }) => {

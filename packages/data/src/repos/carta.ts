@@ -21,12 +21,29 @@ export interface GrupoDeOpciones {
   readonly opciones: readonly OpcionDeCarta[];
 }
 
+export interface MedidaGuardada {
+  readonly id: string;
+  readonly nombre: string;
+  readonly precioCentavos: number;
+  readonly recetaPb: number;
+}
+
+/** Cómo se vende por peso, en gramos o mililitros enteros. */
+export interface PesoGuardado {
+  readonly unidad: 'g' | 'ml';
+  readonly minimo: string;
+  readonly sugeridas: readonly string[];
+}
+
 export interface PlatilloDeCarta {
   readonly id: string;
   readonly nombre: string;
+  /** Por pieza, o por kilo o litro. */
   readonly precioCentavos: bigint;
+  /** Nulo: por pieza. */
+  readonly peso: PesoGuardado | null;
+  readonly medidas: readonly MedidaGuardada[];
   readonly costoCentavos: bigint;
-  readonly tipoVenta: string;
   readonly area: string;
   readonly agotado: boolean;
   readonly grupos: readonly GrupoDeOpciones[];
@@ -36,6 +53,29 @@ export interface PlatilloDeCarta {
 const PRECIO_DE_OPCION = sql.raw(
   'case when o.delta_precio_centavos <> 0 then o.delta_precio_centavos else o.precio_extra_centavos end',
 );
+
+/** De lo guardado, en kilos o litros, a gramos o mililitros. */
+const EN_CHICO = sql.raw(`case when p.unidad_variable in ('kg', 'l') then 1000 else 1 end`);
+
+/** El de una pieza, un kilo o un litro. */
+export const PRECIO = sql.raw(`case when p.tipo_venta = 'variable_medida'
+  then p.precio_por_unidad_variable_centavos * case when p.unidad_variable in ('g', 'ml') then 1000 else 1 end
+  else p.precio_venta_centavos end`);
+
+export const PESO = sql`case when p.tipo_venta = 'variable_medida' then jsonb_build_object(
+  'unidad', case when p.unidad_variable in ('kg', 'g') then 'g' else 'ml' end,
+  'minimo', trim_scale(coalesce(p.cantidad_minima_variable * ${EN_CHICO}, 1))::text,
+  'sugeridas', (select coalesce(jsonb_agg(trim_scale(x::numeric * ${EN_CHICO})::text order by x::numeric), '[]')
+                  from jsonb_array_elements_text(coalesce(p.presets_variable, '[]')) x)) end`;
+
+export const MEDIDAS = sql.raw(`(
+  select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'nombre', m.nombre, 'precioCentavos', m.precio_centavos,
+                                               'recetaPb', m.receta_pb) order by m.orden, m.created_at), '[]')
+    from producto_medidas m where m.producto_id = p.id and m.activa)`);
+
+/** Por pieza o por peso. Por metro, por copa o en paquete es de otros giros. */
+const SE_PUEDE_PEDIR = sql.raw(`p.activo and p.visible_en_pos and p.destino = 'venta'
+  and p.tipo_venta in ('precio_fijo', 'variable_medida') and coalesce(p.unidad_variable, 'kg') <> 'm'`);
 
 /** Con las que se agotaron hoy no se puede contar: ni se piden ni completan un grupo. */
 const gruposDe = (ahora: Date) => sql`
@@ -72,13 +112,13 @@ export async function leerPlatillos(
 ): Promise<readonly PlatilloDeCarta[]> {
   if (ids.length === 0) return [];
   const { rows } = await sql<PlatilloDeCarta>`
-    select p.id, p.nombre, p.precio_venta_centavos as "precioCentavos",
-           p.costo_unitario_centavos as "costoCentavos", p.tipo_venta as "tipoVenta",
+    select p.id, p.nombre, ${PRECIO} as "precioCentavos", ${PESO} as peso, ${MEDIDAS} as medidas,
+           p.costo_unitario_centavos as "costoCentavos",
            p.area_preparacion as area, ${seAgoto(ahora)} as agotado,
            ${gruposDe(ahora)} as grupos
       from productos p
      where p.organizacion_id = ${organizacionId} and p.id = any(${ids}::uuid[])
-       and p.activo and p.visible_en_pos and p.destino = 'venta'
+       and ${SE_PUEDE_PEDIR}
   `.execute(tx);
   return rows;
 }
@@ -96,14 +136,15 @@ export async function leerCarta(
       from (
         select k.id, k.nombre, k.orden, json_agg(json_build_object(
                  'id', p.id, 'nombre', p.nombre, 'descripcion', p.descripcion,
-                 'precioCentavos', p.precio_venta_centavos,
+                 'precioCentavos', ${PRECIO}, 'medidas', ${MEDIDAS},
+                 'vende', coalesce('{"tipo": "peso"}'::jsonb || (${PESO}), '{"tipo": "pieza"}'),
                  'agotado', ${seAgoto(ahora)},
                  'grupos', ${gruposDe(ahora)}
                ) order by p.orden_en_categoria nulls last, p.nombre) as platillos
           from categorias k
           join productos p on p.categoria_id = k.id and p.organizacion_id = k.organizacion_id
          where k.organizacion_id = ${organizacionId} and k.activa and k.tipo = 'producto'
-           and p.activo and p.visible_en_pos and p.destino = 'venta' and p.tipo_venta = 'precio_fijo'
+           and ${SE_PUEDE_PEDIR}
          group by k.id
       ) c
   `.execute(tx);

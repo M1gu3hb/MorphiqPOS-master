@@ -1,4 +1,4 @@
-import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts';
+import { CODIGOS_ERROR, ErrorDominio, type Ambito } from '@morphiqpos/contracts';
 import { repoCuentas, repoSala, type Transaccion } from '@morphiqpos/data';
 import type { MesaDeSala } from '@morphiqpos/domain/sala';
 
@@ -13,6 +13,13 @@ import { Cruce } from '../fallos.ts';
  * La cuenta es la raíz: sus renglones, su cocina, sus partes y sus pagos sólo se tocan con ella apartada.
  */
 export type Contexto = ContextoComando<Transaccion>;
+
+/** Lo que necesita el servicio de una mesa. Sin empleado, lo pidió la mesa desde su teléfono. */
+export interface EnServicio {
+  readonly tx: Transaccion;
+  readonly ahora: Date;
+  readonly ambito: Pick<Ambito, 'organizacionId'> & { readonly empleoId: string | null };
+}
 
 export interface Apartado {
   /** Las pedidas y las de sus grupos. */

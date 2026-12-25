@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
 import { prometidaDe } from './para-llevar.ts';
+import { medidaDe, pesoDe } from './renglones.ts';
 
 type LoQueDiceUnaRegla =
   | 'folio'
@@ -105,6 +106,7 @@ export async function leerCuenta(
           'valorCentavos', r.subtotal_centavos,
           'importeCentavos', case when r.anulada_en is null then r.total_centavos else 0 end,
           'opciones', coalesce(r.opciones, '[]'::jsonb), 'nota', r.notas,
+          'medida', ${medidaDe('r', 'r.medida_id')}, 'peso', ${pesoDe('r')}, 'paraLlevar', r.para_llevar,
           'vaDespues', r.marcha_estado = 'retenida', 'enviado', r.enviado, 'ronda', r.ronda,
           'estado', r.estado_preparacion,
           'cancelado', case when r.anulada_en is null then null

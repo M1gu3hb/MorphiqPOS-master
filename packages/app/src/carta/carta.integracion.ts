@@ -236,8 +236,7 @@ describe('la ficha', () => {
     expect(await guardar('Arrachera', { vende, precioCentavos: 64_050 })).toMatchObject({
       datos: { vende, precioCentavos: 64_050, precioAnterior: null },
     });
-    // Mientras Orden no sepa pesar, no se ofrece como si fuera por pieza.
-    expect(await enOrden('Arrachera')).toBeUndefined();
+    expect(await enOrden('Arrachera')).toMatchObject({ vende, precioCentavos: 64_050, medidas: [] });
     expect(await guardar('Arrachera', { precioCentavos: 70_010 })).toMatchObject({
       datos: { vende, precioCentavos: 70_010, precioAnterior: { centavos: 64_050 } },
     });

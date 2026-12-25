@@ -262,6 +262,57 @@ describe('pagar antes', () => {
   });
 });
 
+describe('con algo ya pagado', () => {
+  const dejaCien = (cuentaId: string, totalCentavos: number) =>
+    cajero().hace(cobrar, {
+      cuentaId, totalCentavos, abono: true, pagos: [{ metodo: 'efectivo', montoCentavos: 10_000 }],
+    });
+  /** La carta sube: el platillo y sus extras. */
+  const subeLaCarta = async () => {
+    const db = obtenerDb();
+    await db.updateTable('productos').set({ precio_venta_centavos: 42_400n }).where('id', '=', s.platillo('Arrachera')).execute();
+    for (const [nombre, precio] of [['Queso', 5_000n], ['Aguacate', 4_000n]] as const) {
+      const id = s.opcion(`Extras · ${nombre}`);
+      await db.updateTable('modificador_opciones').set({ precio_extra_centavos: precio }).where('id', '=', id).execute();
+    }
+  };
+  const conOpciones = (...nombres: string[]) => nombres.map((nombre) => s.opcion(nombre));
+  const pide = async (...opciones: string[]) => {
+    await abrirLaCaja();
+    const { id: cuentaId } = await cajero().hace(abrirParaLlevar, {});
+    const { cuenta } = await cajero().hace(guardarRenglones, {
+      cuentaId,
+      agregar: [{ productoId: s.platillo('Arrachera'), cantidad: 1, opciones: conOpciones(...opciones) }],
+    });
+    const [renglon] = cuenta.renglones;
+    const cambia = async (...otras: string[]) => {
+      const hecho = await cajero().hace(guardarRenglones, {
+        cuentaId, cambiar: [{ lineaId: renglon?.id ?? '', opciones: conOpciones(...otras) }],
+      });
+      return [hecho.cuenta.renglones[0]?.precioCentavos, hecho.cuenta.totalCentavos];
+    };
+    return { cuentaId, totalCentavos: cuenta.totalCentavos, cambia };
+  };
+
+  it('cambiarle el término no le sube el precio, y de los extras sólo el nuevo va al de hoy', async () => {
+    const { cuentaId, totalCentavos, cambia } = await pide('Término · Medio', 'Extras · Queso');
+    expect(totalCentavos).toBe(38_500 + 3_550);
+    await dejaCien(cuentaId, totalCentavos);
+    await subeLaCarta();
+    expect(await cambia('Término · Bien cocido', 'Extras · Queso')).toEqual([42_050, 42_050]);
+    expect(await cambia('Término · Bien cocido', 'Extras · Queso', 'Extras · Aguacate')).toEqual([46_050, 46_050]);
+    expect(await cambia('Término · Bien cocido')).toEqual([38_500, 38_500]);
+    // El queso se quitó y vuelve: es un extra nuevo.
+    expect(await cambia('Término · Medio', 'Extras · Queso')).toEqual([43_500, 43_500]);
+  });
+
+  it('sin nada pagado sigue a la carta', async () => {
+    const { cambia } = await pide('Término · Medio');
+    await subeLaCarta();
+    expect(await cambia('Término · Bien cocido')).toEqual([42_400, 42_400]);
+  });
+});
+
 describe('pagar al recoger', () => {
   it('sin pagar no se entrega, ni desde la cocina; al pagarlo no se da por entregado solo', async () => {
     await abrirLaCaja();

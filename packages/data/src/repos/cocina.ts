@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
 import { prometidaDe } from './para-llevar.ts';
+import { medidaDe, pesoDe, type Renglon } from './renglones.ts';
 
 /** Las comandas y sus platillos. Se escriben con su cuenta ya apartada. */
 
@@ -63,14 +64,12 @@ export interface ComandaNueva {
   /** Quien la mandó. */
   readonly empleadoId: string;
   readonly ahora: Date;
-  readonly platillos: readonly {
-    readonly renglonId: string;
-    readonly productoId: string | null;
-    readonly nombre: string;
-    readonly cantidad: string;
-    readonly nota: string | null;
-    readonly tipoVenta: string;
-  }[];
+  readonly platillos: readonly PlatilloNuevo[];
+}
+
+export interface PlatilloNuevo
+  extends Pick<Renglon, 'productoId' | 'nombre' | 'cantidad' | 'nota' | 'tipoVenta' | 'medida' | 'peso' | 'paraLlevar'> {
+  readonly renglonId: string;
 }
 
 export async function crearComanda(tx: Transaccion, nueva: ComandaNueva): Promise<string> {
@@ -104,6 +103,10 @@ export async function crearComanda(tx: Transaccion, nueva: ComandaNueva): Promis
         cantidad: platillo.cantidad,
         notas: platillo.nota,
         tipo_venta: platillo.tipoVenta,
+        nombre_porcion: platillo.medida?.nombre ?? null,
+        cantidad_variable: platillo.peso === null ? null : String(platillo.peso.cuanto),
+        unidad_variable: platillo.peso?.unidad ?? null,
+        para_llevar: platillo.paraLlevar,
         orden_visual: i,
         created_at: nueva.ahora,
         updated_at: nueva.ahora,
@@ -243,6 +246,8 @@ export async function cocinaEnCurso(
              'platillos', (select json_agg(json_build_object(
                                     'id', i.id, 'renglonId', i.orden_linea_id, 'nombre', i.producto_nombre,
                                     'cantidad', i.cantidad, 'opciones', coalesce(l.opciones, '[]'::jsonb),
+                                    'medida', ${medidaDe('i', 'l.medida_id')}, 'peso', ${pesoDe('i')},
+                                    'paraLlevar', i.para_llevar,
                                     'nota', i.notas, 'estado', i.estado) order by i.orden_visual, i.id)
                              from comanda_items i left join orden_lineas l on l.id = i.orden_linea_id
                             where i.comanda_id = c.id)

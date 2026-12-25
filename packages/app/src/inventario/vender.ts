@@ -39,12 +39,14 @@ export async function descontarLoMandado(
     productoIds,
     opcionIds: renglones.flatMap(opcionesDe),
   });
+  // Sin decir cuál, es la primera: así se cotiza.
+  const medidaDe = ({ medida, productoId }: repoRenglones.Renglon) =>
+    medidas.find((una) => (medida === null ? una.activa && una.productoId === productoId : una.id === medida.id));
   const gastos = renglones.map((renglon): Gasto => {
     const una = gastaUno(libro, renglon.productoId ?? '', {
-      canal: cuenta.paraLlevar ? 'llevar' : 'aqui',
-      // Todavía se vende sólo la primera medida.
-      recetaPb: medidas.find((una) => una.activa && una.productoId === renglon.productoId)?.recetaPb ?? RECETA_COMPLETA,
-      peso: null,
+      canal: renglon.paraLlevar || cuenta.paraLlevar ? 'llevar' : 'aqui',
+      recetaPb: medidaDe(renglon)?.recetaPb ?? RECETA_COMPLETA,
+      peso: renglon.peso?.cuanto ?? null,
       opciones: opcionesDe(renglon).flatMap((id) => opciones.get(id) ?? []),
     });
     const gasta = [...una].filter(([insumoId]) => llevanCuenta.has(insumoId));
