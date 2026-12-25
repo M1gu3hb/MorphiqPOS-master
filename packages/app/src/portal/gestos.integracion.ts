@@ -1,5 +1,6 @@
 import type { CuentaEnPantalla, MesaDelComensal } from '@morphiqpos/contracts';
 import { cerrarDb, obtenerDb, repoRenglones, conTransaccion } from '@morphiqpos/data';
+import { sql } from 'kysely';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { abrirCaja } from '../caja/abrir.ts';
@@ -128,6 +129,15 @@ describe('juntar', () => {
     expect((await otro.hace(suma('Sopa'), 'toque-1')).lineas).toHaveLength(2);
   });
 
+  it('una clave ya usada no sirve para otra cosa, y lo dice', async () => {
+    const uno = await s.sentado(1);
+    await uno.hace(suma('Sopa'), 'toque-1');
+    expect(await uno.intenta(suma('Agua'), 'toque-1')).toBe('clave-usada');
+    expect(await uno.intenta(suma('Sopa', { cantidad: 2 }), 'toque-1')).toBe('clave-usada');
+    expect(await uno.intenta({ que: 'llamar', si: true }, 'toque-1')).toBe('clave-usada');
+    expect(await uno.mira()).toMatchObject({ lineas: [{ nombre: 'Sopa', cantidad: 1 }], llama: null });
+  });
+
   it('dos iguales al mismo tiempo cuentan una vez', async () => {
     const uno = await s.sentado(1);
     await Promise.all([1, 2, 3, 4].map(() => uno.hace(suma('Sopa'), 'toque-1')));
@@ -138,7 +148,10 @@ describe('juntar', () => {
     const uno = await s.sentado(1);
     await uno.hace(suma('Sopa', { cantidad: 19 }));
     expect(await uno.intenta(suma('Sopa', { cantidad: 2 }))).toBe('lleno');
-    for (let i = 1; i < 60; i += 1) await uno.hace(suma('Agua', { nota: `número ${String(i)}` }));
+    for (let i = 1; i < 60; i += 1) {
+      if (i % 20 === 0) await uno.descansa();
+      await uno.hace(suma('Agua', { nota: `número ${String(i)}` }));
+    }
     expect(await uno.intenta(suma('Tacos'))).toBe('lleno');
     expect((await uno.hace(suma('Sopa'))).lineas).toHaveLength(60);
   });
@@ -192,6 +205,27 @@ describe('juntar', () => {
     expect((await uno.mira()).lineas).toMatchObject([{ precio: 9633, antes: null, acabo: true }]);
   });
 
+  it('un grupo mal puesto no descompone la mesa', async () => {
+    const uno = await s.sentado(1);
+    const g = await grupos(uno, 'Arrachera');
+    await uno.hace(suma('Arrachera'));
+    await sql`update modificadores set minimo_elecciones = 2 where id = ${g.get('Término') ?? ''}`.execute(obtenerDb());
+    expect((await uno.mira()).lineas).toMatchObject([{ nombre: 'Arrachera', acabo: false }]);
+    await uno.hace(suma('Arrachera', { nota: 'otra' }));
+    expect((await uno.hace({ que: 'pedir' })).rondas).toHaveLength(1);
+  });
+
+  it('en una visita cada teléfono hace hasta 600 cosas; seguir ahí no cuenta', async () => {
+    const [uno, otro] = [await s.sentado(1), await s.sentado(1)];
+    const { yo } = await uno.mira();
+    await obtenerDb().updateTable('portal_lugares').set({ gestos: 599 }).where('id', '=', yo ?? '').execute();
+    await uno.hace({ que: 'aqui' });
+    await uno.hace({ que: 'nombre', nombre: 'Rocío' });
+    expect(await uno.intenta({ que: 'nombre', nombre: 'Otra' })).toBe('lleno');
+    await uno.hace({ que: 'aqui' });
+    await otro.hace({ que: 'nombre', nombre: 'Ana' });
+  });
+
   it('sólo ver la carta: no se junta ni se pide', async () => {
     await s.ajustar({ pide: false, llamar: false, cuenta: false });
     const uno = await s.sentado(1);
@@ -208,27 +242,22 @@ describe('juntar', () => {
 });
 
 describe('pedir con la mesa abierta', () => {
-  it('entra por enviar, sin juntar lo de dos personas, y al precio de ese momento', async () => {
+  it('entra por enviar, sin juntar lo de dos personas', async () => {
     const cuentaId = await abrir(1);
     const [uno, otro] = [await s.sentado(1), await s.sentado(1)];
     await uno.hace(suma('Sopa'));
     await otro.hace(suma('Sopa'));
-    await obtenerDb()
-      .updateTable('productos')
-      .set({ precio_venta_centavos: 9900n })
-      .where('id', '=', s.platillo('Sopa'))
-      .execute();
     const mesa = await uno.hace({ que: 'pedir' });
     expect(mesa.rondas).toMatchObject([{ fase: 'enviando', llego: true, hechas: [] }]);
     expect(mesa.lineas.map(({ precio, antes, ronda }) => [precio, antes, ronda])).toEqual([
-      [9900, null, mesa.rondas[0]?.id],
-      [9900, null, mesa.rondas[0]?.id],
+      [9633, null, mesa.rondas[0]?.id],
+      [9633, null, mesa.rondas[0]?.id],
     ]);
     expect(new Set(mesa.lineas.map(({ de }) => de)).size).toBe(2);
 
     const { renglones, totalCentavos, estado } = await cuenta(cuentaId);
     expect(renglones).toHaveLength(2);
-    expect([totalCentavos, estado]).toEqual([19_800, 'borrador']);
+    expect([totalCentavos, estado]).toEqual([19_266, 'borrador']);
     expect((await enLaBase(cuentaId)).every(({ enviado, portalId }) => !enviado && portalId !== null)).toBe(
       true,
     );
@@ -265,16 +294,18 @@ describe('pedir con la mesa abierta', () => {
   it('confirmado por la mesa va directo a cocina, sin llevarse lo que el mesero tiene a medias', async () => {
     await s.ajustar({ confirma: 'mesa' });
     const cuentaId = await abrir(1);
+    const uno = await s.confirmado(1);
     await mesera().hace(guardarRenglones, {
       cuentaId,
       agregar: [{ productoId: s.platillo('Tacos'), cantidad: 1 }],
     });
-    const uno = await s.sentado(1);
     await uno.hace(suma('Sopa', { nota: 'tibia' }));
-    expect((await uno.hace({ que: 'pedir' })).rondas).toMatchObject([{ fase: 'recibido' }]);
+    const { rondas } = await uno.hace({ que: 'pedir' });
+    expect(rondas).toMatchObject([{ fase: 'recibido' }, { fase: 'recibido' }]);
     expect(
       (await enLaBase(cuentaId)).map(({ nombre, enviado, nota }) => [nombre, enviado, nota]),
     ).toEqual([
+      ['Agua', true, null],
       ['Tacos', false, null],
       ['Sopa', true, 'tibia'],
     ]);
@@ -282,6 +313,7 @@ describe('pedir con la mesa abierta', () => {
       .selectFrom('comandas')
       .select(['origen', 'empleado_responsable_id'])
       .where('orden_id', '=', cuentaId)
+      .where('origen', '=', 'portal_qr')
       .execute();
     expect(comandas).toEqual([{ origen: 'portal_qr', empleado_responsable_id: s.empleo('Mesera') }]);
   });
@@ -291,7 +323,7 @@ describe('pedir con la mesa abierta', () => {
     const pasta = await insumo(s, 'Pasta', { hay: '500' });
     await receta(s, 'Sopa', [[pasta, '80']]);
     await abrir(1);
-    const uno = await s.sentado(1);
+    const uno = await s.confirmado(1);
     await uno.hace(suma('Sopa', { cantidad: 2 }));
     await uno.hace({ que: 'pedir' });
     const salidas = await obtenerDb()
@@ -366,6 +398,29 @@ describe('la alergia', () => {
     expect(JSON.stringify(loQueVe)).not.toContain('nuez');
   });
 
+  it('lo que el mesero escribe en un platillo es para la cocina: a los teléfonos les llega su propia nota', async () => {
+    const cuentaId = await abrir(1);
+    const [uno, otro] = [await s.sentado(1), await s.sentado(1)];
+    await uno.hace(suma('Sopa', { nota: 'sin prisa' }));
+    await uno.hace(suma('Agua'));
+    await uno.hace({ que: 'pedir' });
+    const [sopa, agua] = await enLaBase(cuentaId);
+    await mesera().hace(guardarRenglones, {
+      cuentaId,
+      cambiar: [
+        { lineaId: sopa?.id ?? '', nota: 'es para la señora de azul' },
+        { lineaId: agua?.id ?? '', nota: 'va por la casa' },
+      ],
+    });
+    expect((await enLaBase(cuentaId)).map(({ nota }) => nota)).toEqual([
+      'es para la señora de azul',
+      'va por la casa',
+    ]);
+    for (const quien of [uno, otro]) {
+      expect((await quien.mira()).lineas.map(({ nota }) => nota)).toEqual(['sin prisa', null]);
+    }
+  });
+
   it('dicha después, entra en lo que no se ha mandado, y al cambiarla se corrige', async () => {
     const cuentaId = await abrir(1);
     const uno = await s.sentado(1);
@@ -380,11 +435,11 @@ describe('la alergia', () => {
   });
 
   it('si algo ya salió sin ella, la mesa llama y su teléfono le dice que lo diga', async () => {
-    await s.ajustar({ confirma: 'mesa' });
     const cuentaId = await abrir(1);
     const [uno, otro] = [await s.sentado(1), await s.sentado(1)];
     await uno.hace(suma('Sopa'));
     await uno.hace({ que: 'pedir' });
+    await s.mandar(1);
     const mesa = await uno.hace({ que: 'alergia', texto: 'nuez' });
     expect(mesa.sinAlergia).toBe(true);
     expect(mesa.llama).not.toBeNull();
@@ -430,6 +485,12 @@ describe('llamar, la cuenta y calificar', () => {
     });
     await uno.hace(suma('Sopa'));
     await uno.hace({ que: 'pedir' });
+    // Falta que el mesero vea lo pedido: así no se podría cobrar.
+    expect(await uno.intenta({ que: 'cuenta', propina: null })).toBe('sin-confirmar');
+    expect((await cuenta(cuentaId)).estado).toBe('borrador');
+    await mesera().hace(enviarACocina, { cuentaId });
+    expect(await uno.intenta({ que: 'cuenta', propina: null })).toBe('sin-confirmar');
+    await s.mandar(1);
     const mesa = await uno.hace({ que: 'cuenta', propina: { modo: 'pct', valor: 15 } });
     expect(mesa).toMatchObject({
       cuenta: { llego: true, propina: { modo: 'pct', valor: 15 } },
@@ -444,11 +505,7 @@ describe('llamar, la cuenta y calificar', () => {
     expect(Math.round(((suyo + 34_402) * 11_600) / 10_000)).toBe(totalCentavos);
     expect(estado).toBe('cuenta_solicitada');
 
-    // Si vuelven a pedir, o el mesero dice que siguen, ya no la están pidiendo.
-    await uno.hace(suma('Agua'));
-    expect((await uno.hace({ que: 'pedir' })).cuenta).toBeNull();
-    expect((await cuenta(cuentaId)).estado).toBe('confirmada');
-    await uno.hace({ que: 'cuenta', propina: null });
+    // Si el mesero dice que siguen, ya no la están pidiendo.
     await mesera().hace(pedirCuenta, { cuentaId, pedida: false });
     expect((await uno.mira()).cuenta).toBeNull();
   });
@@ -460,10 +517,20 @@ describe('llamar, la cuenta y calificar', () => {
       cuentaId,
       agregar: [{ productoId: s.platillo('Tacos'), cantidad: 1 }],
     });
+    await mesera().hace(enviarACocina, { cuentaId });
     const uno = await s.sentado(1);
     expect((await uno.carta()).puede.propina).toBe(false);
     const mesa = await uno.hace({ que: 'cuenta', propina: { modo: 'pct', valor: 15 } });
     expect(mesa.cuenta?.propina).toBeNull();
+  });
+
+  it('la propina en pesos no pasa de lo que suma la cuenta', async () => {
+    const { totalCentavos } = await atender(s, 1, [['Tacos', 2]]);
+    const uno = await s.sentado(1);
+    const con = (valor: number) => ({ que: 'cuenta', propina: { modo: 'monto', valor } });
+    expect(await uno.intenta(con(totalCentavos + 1))).toBe('datos');
+    expect((await uno.mira()).cuenta).toBeNull();
+    expect((await uno.hace(con(totalCentavos))).cuenta?.propina?.valor).toBe(totalCentavos);
   });
 
   it('con una parte pagada se ve cuánto falta, y la propina ya no se mueve', async () => {

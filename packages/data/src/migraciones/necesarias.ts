@@ -33,6 +33,7 @@ export const NECESARIAS = [
   { version: 535, tabla: 'orden_lineas', columna: 'gasto' },
   { version: 536, tabla: 'fidelidad_programas', columna: 'guarda_desde' },
   { version: 552, tabla: 'orden_lineas', columna: 'medida_id' },
+  { version: 555, tabla: 'portal_lugares', columna: 'salio_en' },
 ] as const;
 
 /** Los números de las que esta base no tiene, en orden. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  confirmaElMesero,
   faseDelPedido,
   llevaSuAlergia,
   nombreCorto,
@@ -76,6 +77,29 @@ describe('lo que eligió', () => {
       'aguacate',
       'queso',
     ]);
+  });
+
+  it('un grupo mal puesto, que pide más de lo que deja elegir, se queda en su máximo', () => {
+    expect(opcionesDelTelefono([{ ...grupo, minimo: 2 }], {})).toEqual(['medio']);
+    expect(opcionesDelTelefono([{ ...extras, minimo: 3 }], {})).toEqual(['queso', 'tocino']);
+  });
+});
+
+describe('quién confirma lo pedido', () => {
+  const chico = { confirma: 'mesa', estrena: false, conDescuento: false, piezas: 20, centavos: 200_000n } as const;
+
+  it('la mesa, si el negocio lo dejó, su gente ya pidió antes y no es mucho', () => {
+    expect(confirmaElMesero(chico)).toBe(false);
+  });
+
+  it.each([
+    ['así lo eligió el negocio', { confirma: 'mesero' }],
+    ['es lo primero de alguien', { estrena: true }],
+    ['la cuenta trae descuento', { conDescuento: true }],
+    ['son muchas piezas', { piezas: 21 }],
+    ['es mucho dinero', { centavos: 200_001n }],
+  ] as const)('el mesero, si %s', (_, cambia) => {
+    expect(confirmaElMesero({ ...chico, ...cambia })).toBe(true);
   });
 });
 

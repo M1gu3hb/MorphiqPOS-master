@@ -64,6 +64,8 @@ export interface PortalDelNegocio extends AspectoDelPortal {
     readonly nombre: string;
     readonly platillos: number;
   }[];
+  /** Cuántos días se guardan el nombre, el comentario y las notas de cada cliente. La alergia, sólo durante su visita. */
+  readonly guardaDias: number;
   readonly cambio: { readonly quien: string; readonly cuando: string } | null;
   readonly version: number;
 }

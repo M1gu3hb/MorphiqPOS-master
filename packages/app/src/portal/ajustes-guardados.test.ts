@@ -15,6 +15,7 @@ const PUEDE = {
 const DE_FABRICA = {
   puede: PUEDE,
   aspecto: { guardado: { diseno: 'color', cambios: {} }, colores: {} },
+  guardaDias: 90,
   historial: { version: 0, desde: {}, ultimo: null },
 };
 
@@ -34,6 +35,7 @@ describe('el portal guardado', () => {
       confirma: 'nadie',
       guardado: { diseno: 'barra', cambios: { letra: 'inventada' } },
       colores: { x: 'rojo' },
+      guardaDias: 5000,
     };
     expect(portalGuardado({ portal_comensal })).toEqual({
       ...DE_FABRICA,

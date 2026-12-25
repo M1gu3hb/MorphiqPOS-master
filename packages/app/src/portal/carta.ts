@@ -1,5 +1,6 @@
 import type { AspectoDelPortal, CartaDelComensal, PlatilloDelPortal } from '@morphiqpos/contracts';
 import { repoPortal, repoPortalCarta } from '@morphiqpos/data';
+import { valeDesde } from '@morphiqpos/domain/portal';
 
 import { aNumero } from '../entradas.ts';
 import { ajustesDelPortal, correr, type EnElPortal, type Telefono } from './correr.ts';
@@ -14,7 +15,7 @@ export async function verCarta(
   const { huella } = telefono;
   return correr(telefono, async (ctx) => {
     const { tx, ambito, ahora } = ctx;
-    const suyo = await repoPortal.lugarDe(tx, ambito.organizacionId, huella);
+    const suyo = await repoPortal.lugarDe(tx, ambito.organizacionId, huella, valeDesde(ahora));
     if (suyo === null || suyo.visita.cerradaEn !== null) return null;
     const { portal, aspecto } = await ajustesDelPortal(ctx);
     const { sucursalId } = suyo.visita;

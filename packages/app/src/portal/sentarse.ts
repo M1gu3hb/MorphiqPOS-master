@@ -40,7 +40,8 @@ async function sentar(ctx: EnElPortal, huella: string | null, codigo: string): P
   // No existe, se dio de baja o le cambiaron el código: no se dice cuál.
   if (mesa === null) return nadie('codigo-viejo');
 
-  const suyo = huella === null ? null : await repoPortal.lugarDe(tx, organizacionId, huella);
+  const suyo =
+    huella === null ? null : await repoPortal.lugarDe(tx, organizacionId, huella, valeDesde(ahora));
   if (huella !== null && suyo !== null && (await sigueAhi(ctx, suyo, mesa))) {
     return { no: null, mesa: await verMesa(ctx, huella), llave: null };
   }
@@ -49,7 +50,8 @@ async function sentar(ctx: EnElPortal, huella: string | null, codigo: string): P
 
   const visita = await laVisitaDe(ctx, mesa);
   const lugares = await repoPortal.leerLugares(tx, visita.id);
-  if (lugares.length >= TOPES_DEL_PORTAL.telefonos) {
+  const siguen = lugares.filter(({ salio }) => !salio);
+  if (siguen.length >= TOPES_DEL_PORTAL.telefonos) {
     return { no: 'mesa-llena', mesa: sinLugar(null, mesa.nombre), llave: null };
   }
   const nueva = nuevaLlave();
@@ -60,7 +62,7 @@ async function sentar(ctx: EnElPortal, huella: string | null, codigo: string): P
     huella: nueva.huella,
     numero,
     silla: sillaLibre(
-      lugares.map(({ silla }) => silla),
+      siguen.map(({ silla }) => silla),
       mesa.sillas,
     ),
     ahora,

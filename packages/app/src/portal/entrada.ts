@@ -2,7 +2,7 @@ import { TOPES_DEL_PORTAL } from '@morphiqpos/contracts';
 import { textoDelTelefono } from '@morphiqpos/domain/portal';
 import { z } from 'zod';
 
-import { id } from '../entradas.ts';
+import { centavosEntrada, id } from '../entradas.ts';
 
 /**
  * Lo que se le acepta a un teléfono. Es de un cliente cualquiera: lo que sobra se tira sin leerlo (un precio, una mesa, un
@@ -41,7 +41,17 @@ const queHace = z.discriminatedUnion('que', [
   z.object({ que: z.literal('aqui') }),
   /** Vacía, la quita. */
   z.object({ que: z.literal('alergia'), texto: texto(TOPE.alergia) }),
-  z.object({ que: z.literal('pedir') }),
+  z.object({
+    que: z.literal('pedir'),
+    /**
+     * De cada renglón que se junta, el precio que tenía a la vista. No lo decide: sólo sirve para no mandar nada que haya
+     * subido sin que lo viera. Del que no venga, vale el de cuando se sumó.
+     */
+    visto: z
+      .record(z.string().max(TOPE.intento), centavosEntrada)
+      .refine((precios) => Object.keys(precios).length <= TOPE.renglones)
+      .default({}),
+  }),
   z.object({ que: z.literal('llamar'), si: z.boolean() }),
   z.object({ que: z.literal('cuenta'), propina: propina.nullable().default(null) }),
   z.object({

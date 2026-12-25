@@ -112,6 +112,21 @@ describe('el portal del negocio', () => {
   });
 });
 
+it('cuántos días se guarda lo de los clientes: 90 de fábrica, y se cambia', async () => {
+  const { version, guardaDias, puede } = await ver();
+  expect(guardaDias).toBe(90);
+  const quedo = await fijar({ guardaDias: 30 }, version);
+  expect(quedo).toMatchObject({ guardaDias: 30, puede, version: version + 1 });
+  // Cambiar otra cosa no lo regresa.
+  expect((await fijar({ puede: { llamar: false } }, quedo.version)).guardaDias).toBe(30);
+  for (const malo of [0, 366, 1.5]) {
+    expect(await duena().intenta(fijarPortal, { version: 2, guardaDias: malo })).toMatchObject({
+      ok: false,
+      error: { codigo: 'ENTRADA_INVALIDA' },
+    });
+  }
+});
+
 describe('dos personas a la vez', () => {
   it('si cambiaron otra parte, se aplica encima; si fue la misma, se dice quién', async () => {
     const { version } = await ver();

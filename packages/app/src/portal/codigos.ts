@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
 import { Rechazo } from '../fallos.ts';
-import type { Contexto } from '../mesas/apartar.ts';
+import { apartarMesas, type Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
 import { DE_LA_DIRECCION } from '../mesas/roles.ts';
 import {
@@ -24,6 +24,7 @@ import {
 import { exigirQueNoChoque } from '../quien-cambio.ts';
 import { hexEntrada } from './aspecto.ts';
 import { FORMA_DEL_CODIGO } from './entrada.ts';
+import { sacarDeLaMesa } from './sacar.ts';
 
 /**
  * Los códigos de las mesas. El código no dice qué mesa es: lleva su llave, y por eso renombrarla o moverla no rompe lo
@@ -121,16 +122,21 @@ const deUnaMesa = {
   entrada: z.object({ mesaId: id, llave: z.string().max(64) }),
 } as const;
 
-/** Otra llave. La de antes deja de abrir en ese instante; quien ya estaba sentado sigue en su mesa. */
+/**
+ * Otra llave. La de antes deja de abrir en ese instante y los teléfonos salen de la mesa, como en `sacarTelefonos`: quien esté
+ * ahí lee el código nuevo.
+ */
 export const cambiarCodigo = definirComando({
   ...deUnaMesa,
   nombre: 'portal.cambiar_codigo',
   ejecutar: async (ctx: Contexto, { mesaId, llave }): Promise<CodigosDeMesas> => {
     const { tx, ambito } = ctx;
+    const apartado = await apartarMesas(ctx, [mesaId]);
     if (!(await repoCodigos.cambiarLlave(tx, ambito.organizacionId, mesaId, llave))) {
       throw noSePudo('El código de esa mesa ya cambió. Míralo como quedó.');
     }
-    ctx.auditar({ entidadId: mesaId, payload: {} });
+    const salieron = await sacarDeLaMesa(ctx, apartado, mesaId);
+    ctx.auditar({ entidadId: mesaId, payload: { salieron } });
     return enPantalla(ctx);
   },
 });

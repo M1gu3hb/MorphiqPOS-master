@@ -16,6 +16,7 @@ import { descontar } from '../venta/descuento.ts';
 import { devolverPago } from '../venta/devolver-pago.ts';
 import { verCuenta } from '../venta/ver-cuenta.ts';
 import { atenderMesa } from './atender.ts';
+import { sacarTelefonos } from './sacar.ts';
 
 /** Lo que hace el equipo con la cuenta mientras un teléfono la ve. */
 
@@ -73,7 +74,8 @@ describe('lo que hace el mesero con lo pedido', () => {
       cambiar: [{ lineaId: sopa?.id ?? '', cantidad: 2, nota: 'sin crema' }],
     });
     const mesa = await uno.mira();
-    expect(mesa.lineas).toMatchObject([{ de: mesa.yo, cantidad: 2, nota: 'sin crema' }]);
+    // La nota sigue siendo la suya: la que escribe el mesero es para la cocina.
+    expect(mesa.lineas).toMatchObject([{ de: mesa.yo, cantidad: 2, nota: 'tibia' }]);
     // Y lo que ya se pidió no lo quita el teléfono, aunque no se haya mandado.
     expect(await uno.intenta({ que: 'quitar', linea: sopa?.id })).toBe('ya-salio');
   });
@@ -176,14 +178,23 @@ describe('juntar, lo que no se ve a simple vista', () => {
     expect(await uno.intenta(suma('Tacos'))).toBe('lleno');
     // Lo que ya está juntándose sí puede subir.
     await uno.hace(suma('Agua'));
+    // Los que lleguen después de sacar a todos empiezan de cero.
+    await mesera().hace(sacarTelefonos, { mesaId: s.mesa(1) });
+    const otro = await s.sentado(1);
+    await otro.hace(suma('Tacos'));
+    expect((await otro.hace(suma('Agua'))).lineas).toHaveLength(2);
   });
 
-  it('cada gesto deja su rastro, con de quién y de qué mesa; decir que sigue ahí, no', async () => {
+  it('lo que le importa al restaurante deja rastro, con de quién y de qué mesa; lo demás, no', async () => {
     const cuentaId = await abrir(1);
     const uno = await s.sentado(1);
     const { yo } = await uno.hace(suma('Sopa', { cantidad: 2 }));
     await uno.hace({ que: 'aqui' });
+    await uno.hace({ que: 'nombre', nombre: 'Rocío' });
+    const { lineas } = await uno.mira();
+    await uno.hace({ que: 'quitar', linea: lineas[0]?.id });
     await uno.hace({ que: 'pedir' });
+    await uno.hace({ que: 'llamar', si: true });
     const filas = await obtenerDb()
       .selectFrom('auditoria')
       .select(['accion', 'entidad_id', 'payload'])
@@ -193,13 +204,13 @@ describe('juntar, lo que no se ve a simple vista', () => {
       .execute();
     expect(filas.map(({ accion }) => accion)).toEqual([
       'portal.sentarse',
-      'portal.sumar',
       'portal.pedir',
+      'portal.llamar',
     ]);
     for (const { entidad_id: entidad, payload } of filas) {
       expect(entidad).toBe(yo);
       expect(payload).toMatchObject({ mesaId: s.mesa(1), cuentaId, rol: 'comensal' });
     }
-    expect(filas[1]?.payload).toMatchObject({ productoId: s.platillo('Sopa'), cantidad: 2 });
+    expect(filas[1]?.payload).toMatchObject({ renglones: 1, confirma: 'mesero' });
   });
 });

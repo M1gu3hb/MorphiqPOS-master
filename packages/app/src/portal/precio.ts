@@ -39,8 +39,8 @@ export function cotizar(
   opciones: OpcionesDelPortal,
 ): Cotizado | null {
   if (platillo === undefined || platillo.agotado) return null;
-  const elegidas = elegirOpciones(platillo, opcionesDelTelefono(platillo.grupos, opciones));
   try {
+    const elegidas = elegirOpciones(platillo, opcionesDelTelefono(platillo.grupos, opciones));
     return { elegidas, precioCentavos: precioConOpciones(platillo, elegidas) };
   } catch (error) {
     // La carta quedó mal puesta: que ese platillo no detenga lo de los demás.

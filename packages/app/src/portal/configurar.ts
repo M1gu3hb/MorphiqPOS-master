@@ -14,14 +14,19 @@ import type { Contexto } from '../mesas/apartar.ts';
 import { DE_LA_DIRECCION } from '../mesas/roles.ts';
 import { alCambiar, comoAjuste, partesDistintas, sinHuecos } from '../por-partes.ts';
 import { exigirQueNoChoque, quienCambio } from '../quien-cambio.ts';
-import { CLAVE_PORTAL, portalGuardado, type PortalGuardado } from './ajustes-guardados.ts';
+import {
+  CLAVE_PORTAL,
+  guardaDiasEntrada,
+  portalGuardado,
+  type PortalGuardado,
+} from './ajustes-guardados.ts';
 import { guardadoEntrada, hexEntrada } from './aspecto.ts';
 
 /** «Portal QR» en la configuración: encenderlo, qué se puede y cómo se ve. Lo mismo que lee el teléfono. */
 
 async function enPantalla(
   { tx, ambito, ahora }: Contexto,
-  { puede, aspecto, historial }: PortalGuardado,
+  { puede, aspecto, guardaDias, historial }: PortalGuardado,
 ): Promise<PortalDelNegocio> {
   const { organizacionId } = ambito;
   const { venta } = await leerAjustes(tx, organizacionId, ahora);
@@ -29,6 +34,7 @@ async function enPantalla(
     ...aspecto,
     puede: { ...puede, porcentajes: venta.propina.sugeridas },
     secciones: await repoPortalCarta.contarSecciones(tx, organizacionId),
+    guardaDias,
     cambio: await quienCambio(tx, organizacionId, historial),
     version: historial.version,
   };
@@ -85,9 +91,13 @@ export const fijarPortal = definirComando({
         .refine(algo)
         .optional(),
       colores: z.record(id, hexEntrada.nullable()).refine(algo).optional(),
+      guardaDias: guardaDiasEntrada.optional(),
     })
-    .refine(({ guardado, puede, colores }) => (guardado ?? puede ?? colores) !== undefined),
-  ejecutar: async (ctx: Contexto, { version, guardado, puede = {}, colores = {} }): Promise<PortalDelNegocio> => {
+    .refine(({ version: _, ...cambio }) => Object.values(cambio).some((valor) => valor !== undefined)),
+  ejecutar: async (
+    ctx: Contexto,
+    { version, guardado, puede = {}, colores = {}, guardaDias },
+  ): Promise<PortalDelNegocio> => {
     const { tx, ambito, ahora } = ctx;
     const { organizacionId } = ambito;
     // Los aparta: dos personas cambiándolos a la vez van en fila.
@@ -99,10 +109,12 @@ export const fijarPortal = definirComando({
         guardado: guardado ?? antes.aspecto.guardado,
         colores: conColores(antes.aspecto.colores, colores),
       },
+      guardaDias: guardaDias ?? antes.guardaDias,
     };
     const partes = [
       ...partesDistintas(antes.puede, cambia),
       ...partesDistintas(antes.aspecto, { guardado: queda.aspecto.guardado }),
+      ...partesDistintas(antes, { guardaDias: queda.guardaDias }),
       ...Object.keys(colores)
         .filter((cual) => antes.aspecto.colores[cual] !== queda.aspecto.colores[cual])
         .map((seccion) => `color:${seccion}`),
@@ -114,15 +126,20 @@ export const fijarPortal = definirComando({
       partes.length === 0
         ? antes.historial
         : alCambiar(antes.historial, partes, { de: ambito.empleoId, cuando: ahora.toISOString() });
+    const enElDocumento = ({ puede: hace, aspecto, guardaDias: dias }: Omit<PortalGuardado, 'historial'>) => ({
+      ...hace,
+      ...aspecto,
+      guardaDias: dias,
+    });
     await repoAjustes.guardarAjustes(tx, organizacionId, {
-      [CLAVE_PORTAL]: comoAjuste({ ...queda.puede, ...queda.aspecto, cambios: historial }),
+      [CLAVE_PORTAL]: comoAjuste({ ...enElDocumento(queda), cambios: historial }),
     });
     ctx.auditar({
       entidadId: organizacionId,
       payload: {
         partes,
-        antes: { ...antes.puede, ...antes.aspecto },
-        despues: { ...queda.puede, ...queda.aspecto },
+        antes: enElDocumento(antes),
+        despues: enElDocumento(queda),
       },
     });
     return enPantalla(ctx, { ...queda, historial });

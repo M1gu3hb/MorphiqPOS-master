@@ -2,14 +2,61 @@ import type { FaseDelPedido, OpcionesDelPortal } from '@morphiqpos/contracts';
 
 /** Las reglas del portal del comensal. No leen ni guardan nada. */
 
+const MINUTO_MS = 60_000;
+
 /**
  * En una mesa sin abrir sólo está quien la tocó hace poco, y lo que se pide y nadie confirma deja de valer: después puede
- * ser de gente que ya se fue. Con cuenta abierta nada de esto se vence.
+ * ser de gente que ya se fue. Con cuenta abierta nada de esto se vence hasta que se cobra.
  */
-export const VALE_SIN_ABRIR_MS = 15 * 60_000;
+export const VALE_SIN_ABRIR_MS = 15 * MINUTO_MS;
+/** Lo que dura un lugar en una mesa sin abrir, desde que se leyó el código y aunque se siga tocando. */
+export const SENTADO_SIN_ABRIR_MS = 30 * MINUTO_MS;
+/** Ya cobrada su cuenta, el teléfono todavía la ve y dice cómo estuvo. */
+export const VALE_YA_COBRADA_MS = 3 * 60 * MINUTO_MS;
 
-/** Lo que pasó antes de esto, en una mesa sin abrir, ya no vale. */
-export const valeDesde = (ahora: Date): Date => new Date(ahora.getTime() - VALE_SIN_ABRIR_MS);
+/** Desde cuándo vale lo de un teléfono. */
+export interface ValeDesde {
+  /** Mesa sin abrir: lo último que tocó, y lo pedido que nadie confirmó. */
+  readonly toco: Date;
+  /** Mesa sin abrir: cuándo se sentó. */
+  readonly seSento: Date;
+  /** Cuándo se cobró su cuenta. */
+  readonly seCobro: Date;
+}
+
+export const valeDesde = (ahora: Date): ValeDesde => ({
+  toco: new Date(ahora.getTime() - VALE_SIN_ABRIR_MS),
+  seSento: new Date(ahora.getTime() - SENTADO_SIN_ABRIR_MS),
+  seCobro: new Date(ahora.getTime() - VALE_YA_COBRADA_MS),
+});
+
+/** Lo más que una mesa manda a la cocina, en uno o en varios envíos, sin que pase el mesero. */
+export const SIN_CONFIRMAR = { piezas: 20, centavos: 200_000n } as const;
+
+/**
+ * ¿Este pedido lo confirma el mesero? Siempre, si el negocio así lo eligió. Si deja que confirme la mesa, también cuando es lo
+ * primero de alguno de esos teléfonos, cuando la cuenta trae descuento y cuando ya es mucho desde que pasó.
+ */
+export function confirmaElMesero(pedido: {
+  readonly confirma: 'mesero' | 'mesa';
+  /** Alguno todavía no ha pedido nada que el restaurante haya mandado. */
+  readonly estrena: boolean;
+  readonly conDescuento: boolean;
+  /** Con lo que la mesa ya mandó desde la última vez que pasó el mesero. */
+  readonly piezas: number;
+  readonly centavos: bigint;
+}): boolean {
+  return (
+    pedido.confirma === 'mesero' ||
+    pedido.estrena ||
+    pedido.conDescuento ||
+    pedido.piezas > SIN_CONFIRMAR.piezas ||
+    pedido.centavos > SIN_CONFIRMAR.centavos
+  );
+}
+
+/** Cuánto se guardan los nombres, los comentarios y las notas de los clientes, si el negocio no dice otra cosa. */
+export const GUARDA_DIAS = 90;
 
 /** Las sillas por orden de llegada: primero repartidas, luego los huecos. */
 const REPARTIDAS = [4, 0, 2, 3, 1, 5];
@@ -52,7 +99,7 @@ export function opcionesDelTelefono(
   return grupos.flatMap((grupo) => {
     const hay = grupo.opciones.map((opcion) => opcion.id);
     const maximo = grupo.tipo === 'unica' ? 1 : (grupo.maximo ?? Infinity);
-    const minimo = Math.max(grupo.minimo ?? 0, grupo.obligatorio ? 1 : 0);
+    const minimo = Math.min(maximo, Math.max(grupo.minimo ?? 0, grupo.obligatorio ? 1 : 0));
     const suyas = Object.hasOwn(elegidas, grupo.id) ? (elegidas[grupo.id] ?? []) : [];
     const valen = [...new Set(suyas)].filter((id) => hay.includes(id)).slice(0, maximo);
     const faltan = Math.max(0, minimo - valen.length);

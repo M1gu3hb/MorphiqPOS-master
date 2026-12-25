@@ -1876,6 +1876,7 @@ export interface PlantillasGasto {
 export interface PortalIntentos {
   lugar_id: string;
   intento: string;
+  huella: string | null;
   created_at: Generated<Date>;
 }
 
@@ -1892,6 +1893,8 @@ export interface PortalLugares {
   comentario: string | null;
   calificada_en: Date | null;
   toco_en: Generated<Date>;
+  salio_en: Date | null;
+  gestos: Generated<number>;
   created_at: Generated<Date>;
 }
 

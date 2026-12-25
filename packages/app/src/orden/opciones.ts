@@ -14,8 +14,9 @@ export function elegirOpciones(
   }
   return platillo.grupos.flatMap((grupo) => {
     const opciones = grupo.opciones.filter((opcion) => pedidas.includes(opcion.id));
-    const minimo = Math.max(grupo.minimo ?? 0, grupo.obligatorio ? 1 : 0);
     const maximo = grupo.tipo === 'unica' ? 1 : (grupo.maximo ?? Infinity);
+    // Un grupo mal puesto no puede pedir más de lo que deja elegir.
+    const minimo = Math.min(maximo, Math.max(grupo.minimo ?? 0, grupo.obligatorio ? 1 : 0));
     if (opciones.length === 0 && minimo > 0) {
       throw new ErrorDominio(
         CODIGOS_ERROR.OPCION_OBLIGATORIA,

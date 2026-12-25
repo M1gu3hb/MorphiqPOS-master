@@ -357,15 +357,13 @@ describe('la cuenta del mesero', () => {
       { de: yo, ronda: rondas[0]?.id, agotado: false },
     ]);
 
+    await mesera().hace(enviarACocina, { cuentaId });
+    await s.mandar(1);
     await uno.hace({ que: 'cuenta', propina: { modo: 'monto', valor: 5000 } });
     expect((await mesera().hace(verCuenta, { cuentaId })).propinaElegida).toEqual({
       modo: 'monto',
       valor: 5000,
     });
-    // Si vuelven a pedir, ya no la están pidiendo.
-    await uno.hace(suma('Agua'));
-    await uno.hace(PEDIR);
-    expect((await mesera().hace(verCuenta, { cuentaId })).propinaElegida).toBeNull();
   });
 });
 

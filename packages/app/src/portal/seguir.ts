@@ -6,6 +6,7 @@ import type { Ajustes } from '../ajustes.ts';
 import { apartarParaPedir } from '../caja/elegir.ts';
 import { Cruce } from '../fallos.ts';
 import { cuentaNoEncontrada, type EnServicio } from '../mesas/apartar.ts';
+import { esperaAparte } from './aparte.ts';
 import { ponerEnLaCuenta } from './en-la-cuenta.ts';
 
 /**
@@ -47,6 +48,11 @@ export async function seguirLaCuenta(
   const queda = visitas.find(({ cuentaId }) => cuentaId === hacia.cuentaId) ?? visitas[0];
   if (queda === undefined) return;
   const otras = visitas.filter((visita) => visita !== queda);
+  // Lo que esperaba a que abrieran. Lo que espera aparte en una cuenta ya pedida no entra por moverla.
+  const esperaban: string[] = [];
+  for (const { id, cuentaId } of visitas) {
+    if (cuentaId === null) esperaban.push(...(await repoPortal.rondasEsperando(tx, id)));
+  }
   for (const otra of otras) await sentarlosCon(ctx, otra, queda, hacia.mesaId);
 
   const { cuentaId, mesaId } = hacia;
@@ -57,7 +63,17 @@ export async function seguirLaCuenta(
   });
   const seNota = otras.length > 0 || queda.cuentaId !== cuentaId || queda.mesaId !== mesaId;
   if (dice !== null && seNota) await repoPortal.decirle(tx, queda.id, dice, ahora);
-  if (cuentaId !== null) await entrarLoQueEsperaba(ctx, ajustes, queda.id, cuentaId, conCaja);
+  if (cuentaId === null || esperaban.length === 0) return;
+  // Pidieron entre que se miró y se apartó su visita: falta la caja, y ya no toca apartarla.
+  if (!conCaja) throw new Cruce('La mesa pidió en este instante. Vuelve a intentarlo.');
+  const [cuenta] = await repoCuentas.apartarCuentas(tx, organizacionId, [cuentaId]);
+  if (cuenta === undefined) throw cuentaNoEncontrada();
+  // La cuenta a la que llegan ya se pidió: lo suyo también espera aparte.
+  if (await esperaAparte(ctx, cuenta)) return;
+  const renglones = (await repoPortal.leerRenglonesDelPortal(tx, queda.id)).filter(
+    ({ rondaId }) => rondaId !== null && esperaban.includes(rondaId),
+  );
+  await entrar(ctx, { cuenta, ajustes }, queda.id, esperaban, renglones);
 }
 
 /** Apartadas, y ya sin quien dejó de tocar su teléfono. La que se quedó sin nadie se cierra. */
@@ -89,32 +105,25 @@ async function sentarlosCon(
   const llegan = await repoPortal.leerLugares(tx, de.id);
   const sillas = await repoPortal.sillasDe(tx, mesaId);
   const primero = Math.max(0, ...estan.map(({ numero }) => numero)) + 1;
-  const ocupadas = estan.map(({ silla }) => silla);
-  const nuevos = llegan.map(({ id }, i) => {
-    const silla = sillaLibre(ocupadas, sillas);
+  const ocupadas = estan.filter(({ salio }) => !salio).map(({ silla }) => silla);
+  const nuevos = llegan.map(({ id, salio }, i) => {
+    const silla = salio ? -1 : sillaLibre(ocupadas, sillas);
     ocupadas.push(silla);
     return { id, numero: primero + i, silla };
   });
   await repoPortal.pasarVisita(tx, de.id, a.id, nuevos, ahora);
 }
 
-async function entrarLoQueEsperaba(
+/** Entra a la comanda, sin mandarse, lo que esperaba fuera de ella: al precio de cuando lo pidieron. */
+export async function entrar(
   ctx: EnServicio,
-  ajustes: Ajustes,
+  { cuenta, ajustes }: { readonly cuenta: repoCuentas.CuentaApartada; readonly ajustes: Ajustes },
   visitaId: string,
-  cuentaId: string,
-  conCaja: boolean,
+  rondas: readonly string[],
+  renglones: readonly repoPortal.RenglonDelPortal[],
 ): Promise<void> {
   const { tx, ahora } = ctx;
   const { organizacionId } = ctx.ambito;
-  const rondas = await repoPortal.rondasEsperando(tx, visitaId);
-  if (rondas.length === 0) return;
-  // Pidieron entre que se miró y se apartó su visita: falta la caja, y ya no toca apartarla.
-  if (!conCaja) throw new Cruce('La mesa pidió en este instante. Vuelve a intentarlo.');
-
-  const renglones = (await repoPortal.leerRenglonesDelPortal(tx, visitaId)).filter(
-    ({ rondaId }) => rondaId !== null && rondas.includes(rondaId),
-  );
   const platillos = new Map(
     (
       await repoCarta.leerPlatillos(
@@ -125,8 +134,6 @@ async function entrarLoQueEsperaba(
       )
     ).map((platillo) => [platillo.id, platillo]),
   );
-  const [cuenta] = await repoCuentas.apartarCuentas(tx, organizacionId, [cuentaId]);
-  if (cuenta === undefined) throw cuentaNoEncontrada();
   await ponerEnLaCuenta(
     ctx,
     cuenta,
@@ -151,4 +158,20 @@ export async function cerrarLosQueEsperan(
 ): Promise<void> {
   const visitas = await repoPortal.apartarVisitasDe(tx, ambito.organizacionId, { cuentas: [], mesas });
   for (const { id } of visitas) await repoPortal.escribirVisita(tx, id, { cerrada_en: ahora });
+  await repoPortal.olvidar(
+    tx,
+    visitas.map(({ id }) => id),
+  );
+}
+
+/** Se cobraron o se cancelaron esas cuentas: de su gente ya sólo falta que diga cómo estuvo. */
+export async function seAcaboSuVisita(
+  { tx, ambito }: EnServicio,
+  cuentas: readonly string[],
+): Promise<void> {
+  const visitas = await repoPortal.apartarVisitasDe(tx, ambito.organizacionId, { cuentas, mesas: [] });
+  await repoPortal.olvidar(
+    tx,
+    visitas.map(({ id }) => id),
+  );
 }

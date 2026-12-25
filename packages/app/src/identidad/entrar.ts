@@ -10,6 +10,8 @@ import {
 } from '@morphiqpos/data';
 
 import { ErrorDeEntorno, type Entorno } from '../entorno.ts';
+import { claseDelFallo, registrar } from '../observabilidad.ts';
+import { olvidarAQuienSeFue } from '../portal/olvidar.ts';
 import { politicaDeSesion } from '../sesion/politica.ts';
 import { firmarSesion, nuevoIdDeSesion } from '../sesion/token.ts';
 import { comprobarPin } from './comprobar-pin.ts';
@@ -114,6 +116,7 @@ export async function entrarConPin(
     });
     return id;
   });
+  await limpiarElPortal(organizacionId, correlationId, ahora);
 
   const { identidadId, empleoId } = persona;
   const exp = Math.floor(ahora.getTime() / 1000) + politica.topeSegundos;
@@ -126,6 +129,21 @@ export async function entrarConPin(
     recordarSegundos: politica.cookieRecordada ? politica.topeSegundos : null,
     aparato: conocido !== null ? (peticion.aparato ?? null) : aparatoDeLaSesion && tokenNuevo,
   };
+}
+
+/** Aparte de la entrada: si no se puede, se queda anotado y se intenta con la siguiente. Nadie deja de entrar por esto. */
+async function limpiarElPortal(organizacionId: string, correlationId: string, ahora: Date): Promise<void> {
+  try {
+    await conTransaccion((tx) => olvidarAQuienSeFue(tx, organizacionId, ahora));
+  } catch (error) {
+    registrar({
+      nivel: 'alerta',
+      modulo: 'portal',
+      correlationId,
+      organizacionId,
+      mensaje: `No se pudo borrar lo de los clientes que ya se fueron: ${claseDelFallo(error)}.`,
+    });
+  }
 }
 
 /** En la base queda la huella del token del aparato: con la tabla en la mano no se puede imitar a ninguno. */

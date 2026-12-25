@@ -2,6 +2,29 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Portal del cliente, motor: quién sigue en la mesa y quién confirma
+
+Migración 555. Nada en la nube; de fábrica, el portal sigue apagado.
+
+**Quién está en la mesa**
+- «Sacar los teléfonos» deja la mesa sin nadie; lo hace quien atiende el piso. Lo que ya está en la cuenta se queda; lo que se juntaba o esperaba, no. Quien esté ahí vuelve a leer el código.
+- Cambiar el código de una mesa hace lo mismo.
+- En una mesa sin abrir, un lugar dura 30 minutos desde que se leyó el código. Ya cobrada, tres horas: para ver la cuenta y decir cómo estuvo.
+
+**Quién confirma lo pedido**
+- Con «confirma la mesa», el mesero confirma de todos modos lo primero de cada teléfono, lo de una cuenta con descuento y lo que pase de 20 piezas o $2,000 desde la última vez que el restaurante mandó algo a la cocina.
+- Al unir mesas, lo que esperaba en una sigue esperando si la otra ya pidió su cuenta.
+- Pedida la cuenta, mientras se divide o se paga, lo que mande un teléfono espera aparte: no entra ni cambia el total hasta que el mesero lo acepte.
+- La cuenta se pide cuando ya no falta nada por mandar. La propina en pesos no pasa de lo que suma la cuenta.
+- Si algo subió de precio desde lo que se vio, no sale nada: primero se enseña el nuevo.
+
+**Qué se ve, qué se cuenta y qué se guarda**
+- A los teléfonos les llega la nota que escribió el cliente; la de la comanda es entre el mesero y la cocina.
+- Cada cosa lleva su propia cuenta: por teléfono, por mesa y por red.
+- Una clave de intento sirve para una sola cosa.
+- Quedan en la auditoría sentarse, pedir, llamar, la alergia (sin decir cuál), la cuenta y la calificación.
+- La alergia y las claves se borran al acabarse la visita. Nombre, comentario y notas, a los 90 días (se cambia en «Portal QR»). Las estrellas se quedan.
+
 ## 25 de diciembre de 2026 · Orden: medida, peso, para llevar y lo que falta elegir
 
 En **Orden**, «Personalizar» hace más. La pantalla no cambia de lugar nada.

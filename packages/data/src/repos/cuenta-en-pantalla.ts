@@ -58,7 +58,10 @@ export async function leerCuenta(
       'id', o.id, 'estado', o.estado, 'serie', o.serie, 'folio', o.folio,
       'comensales', (select coalesce(json_agg(${COMO_COMENSAL} order by g.numero), '[]')
                        from portal_visitas v join portal_lugares g on g.visita_id = v.id
-                      where v.orden_id = o.id),
+                      where v.orden_id = o.id
+                        and (g.salio_en is null or exists (
+                          select 1 from renglones r join portal_renglones t on t.id = r.portal_renglon_id
+                           where t.lugar_id = g.id))),
       'propinaElegida', (select json_build_object('modo', v.propina_modo, 'valor', v.propina_valor)
                            from portal_visitas v
                           where v.orden_id = o.id and v.propina_modo is not null

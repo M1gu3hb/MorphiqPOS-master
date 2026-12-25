@@ -2,6 +2,7 @@ import type { LlamadaDeMesa } from '@morphiqpos/contracts';
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
+import { sigueAhi, type Vigencia } from './portal.ts';
 
 /** Lo del portal que ve quien atiende. */
 
@@ -18,13 +19,13 @@ const SIN_MANDAR = sql.raw(`l.anulada_en is null and l.estado_preparacion = 'pen
   and not exists (select 1 from comanda_items i where i.orden_linea_id = l.id)`);
 
 /**
- * Las mesas de una sucursal que llaman o que pidieron algo que nadie ha visto, por su id. En una sin abrir, lo que pasó antes
- * de `valen` ya no cuenta.
+ * Las mesas de una sucursal que llaman o que pidieron algo que nadie ha visto, por su id. Lo que espera aparte llama hasta que
+ * lo acepten: en ninguna otra parte se ve.
  */
 export async function leerLlamadas(
   tx: Transaccion,
   { organizacionId, sucursalId }: { readonly organizacionId: string; readonly sucursalId: string },
-  valen: Date,
+  valen: Vigencia,
   ahora: Date,
 ): Promise<ReadonlyMap<string, LlamadaDeMesa>> {
   const { rows } = await sql<{ mesaId: string; llamada: LlamadaDeMesa }>`
@@ -37,11 +38,12 @@ export async function leerLlamadas(
        where m.organizacion_id = ${organizacionId} and m.sucursal_id = ${sucursalId}
          and m.activa and m.unida_a_mesa_id is null
     ), gente as (
-      select g.* from portal_lugares g join visitas v on v.id = g.visita_id
-       where v.orden_id is not null or g.toco_en >= ${valen}
+      select l.* from portal_lugares l join visitas v on v.id = l.visita_id
+        left join ordenes o on o.id = v.orden_id
+       where ${sigueAhi(valen)} or (v.orden_id is not null and l.salio_en is not null)
     ), pedido as (
       select v.id as visita, d.pidio_en, r.created_at, r.id, r.ronda_id, r.lugar_id, r.producto_id,
-             l.producto_nombre as nombre, l.cantidad, l.opciones, l.notas as nota
+             l.producto_nombre as nombre, l.cantidad, l.opciones, l.notas as nota, false as aparte
         from visitas v
         join orden_lineas l on l.orden_id = v.orden_id and ${SIN_MANDAR}
         join portal_renglones r on r.id = l.portal_renglon_id
@@ -49,18 +51,19 @@ export async function leerLlamadas(
        where v.atendida_en is null or d.pidio_en > v.atendida_en
       union all
       select v.id, d.pidio_en, r.created_at, r.id, r.ronda_id, r.lugar_id, r.producto_id,
-             null, r.cantidad, r.opciones, r.nota
+             null, r.cantidad, r.opciones, r.nota, v.orden_id is not null
         from visitas v
-        join portal_rondas d on d.visita_id = v.id and d.en_cuenta_en is null and d.pidio_en >= ${valen}
+        join portal_rondas d on d.visita_id = v.id and d.en_cuenta_en is null
         join portal_renglones r on r.ronda_id = d.id
         join gente g on g.id = r.lugar_id
-       where v.orden_id is null and (v.atendida_en is null or d.pidio_en > v.atendida_en)
+       where v.orden_id is not null
+          or (d.pidio_en >= ${valen.toco} and (v.atendida_en is null or d.pidio_en > v.atendida_en))
     ), junto as (
       select p.visita, min(p.pidio_en) as primero, max(p.pidio_en) as ultimo,
              json_agg(json_build_object(
                'renglonId', p.id, 'ronda', p.ronda_id, 'de', p.lugar_id,
                'nombre', coalesce(p.nombre, x.nombre), 'cantidad', p.cantidad,
-               'opciones', coalesce(p.opciones, '[]'::jsonb), 'nota', p.nota,
+               'opciones', coalesce(p.opciones, '[]'::jsonb), 'nota', p.nota, 'aparte', p.aparte,
                'agotado', coalesce(x.agotado_hasta > ${ahora}, false)
              ) order by p.pidio_en, p.created_at, p.id) as renglones
         from pedido p join productos x on x.id = p.producto_id
@@ -71,7 +74,9 @@ export async function leerLlamadas(
              'desde', ${EN_ISO('least(v.llama_en, j.primero)')},
              'hasta', ${EN_ISO('greatest(v.llama_en, j.ultimo)')},
              'meseroId', v.mesero, 'sinAbrir', v.orden_id is null,
-             'comensales', (select json_agg(${COMO_COMENSAL} order by g.numero) from gente g where g.visita_id = v.id),
+             'comensales', (select json_agg(${COMO_COMENSAL} order by g.numero) from gente g
+                             where g.visita_id = v.id
+                               and (g.salio_en is null or g.id in (select p.lugar_id from pedido p))),
              'renglones', coalesce(j.renglones, '[]'::json)) as llamada
       from visitas v left join junto j on j.visita = v.id
      where (v.llama_en is not null or j.visita is not null)

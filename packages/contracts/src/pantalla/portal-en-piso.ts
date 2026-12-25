@@ -29,8 +29,23 @@ export interface PorConfirmar extends RenglonDelPortal {
   readonly nombre: string;
   readonly cantidad: number;
   readonly opciones: readonly OpcionesElegidas[];
-  /** Con la mesa abierta es la de la comanda, que ya lleva la alergia adelante. */
+  /** Si ya está en la comanda es la de ella, que lleva la alergia adelante; si no, la que escribió el comensal. */
   readonly nota: string | null;
+  /**
+   * Lo pidieron con la cuenta ya pedida: no está en ella ni cambia su total hasta que se manda. Sigue llamando aunque se
+   * atienda la mesa; al cobrarla se quita.
+   */
+  readonly aparte: boolean;
+}
+
+/**
+ * `sacar-telefonos`: nadie se queda en la mesa. Lo que ya está en la cuenta ahí sigue; lo que se juntaba o esperaba, no. Quien
+ * esté ahí vuelve a leer el código. Cambiar el código de una mesa hace lo mismo.
+ */
+export interface TelefonosFuera {
+  readonly mesaId: string;
+  /** Cuántos salieron. Cero: no había nadie. */
+  readonly salieron: number;
 }
 
 /** Dentro de cada mesa de `mesas`, en la principal de su grupo. */

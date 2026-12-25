@@ -2,7 +2,7 @@ import type { LoQueCambio, OpcionesElegidas, PropinaDelPortal } from '@morphiqpo
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
-import { COMO_SE_LLAMA, SILLAS_DEL_GRUPO } from './portal.ts';
+import { COMO_SE_LLAMA, sigueAhi, SILLAS_DEL_GRUPO, type Vigencia } from './portal.ts';
 
 /** Todo lo que ve un teléfono, en una consulta: se pregunta cada pocos segundos. Los instantes, en milisegundos. */
 
@@ -39,15 +39,16 @@ export interface MesaDelPortal {
     readonly silla: number;
   }[];
   readonly rondas: readonly { readonly id: string; readonly pidio: number }[];
-  /** Lo que se está juntando, y lo pedido que espera a que abran la mesa. */
+  /** Lo que se está juntando, y lo pedido que espera a que abran la mesa o a que el mesero lo acepte. */
   readonly juntando: readonly RenglonLeido[];
-  /** Lo que ya está en la comanda y salió de un teléfono, como lo tiene la comanda. */
+  /** Lo que ya está en la comanda y salió de un teléfono de los que siguen, como lo tiene la comanda. */
   readonly pedido: readonly (RenglonLeido & {
     readonly estado: string;
     readonly enviado: boolean;
     /** La que escribió el comensal. */
     readonly notaPedida: string | null;
   })[];
+  /** Lo demás de la comanda: lo que anotó el mesero y lo de los teléfonos que ya sacaron. */
   readonly delMesero: readonly { readonly nombre: string; readonly cantidad: number; readonly importe: number }[];
   /** Nulo si la mesa no se ha abierto. */
   readonly importes: {
@@ -64,12 +65,11 @@ export interface MesaDelPortal {
 
 const milis = (columna: string) => sql.raw(`floor(extract(epoch from ${columna}) * 1000)::bigint`);
 
-/** `valen`: en una mesa sin abrir, lo que pasó antes de eso ya no cuenta. */
 export async function leerMesaDelPortal(
   tx: Transaccion,
   organizacionId: string,
   huella: string,
-  valen: Date,
+  valen: Vigencia,
 ): Promise<MesaDelPortal | null> {
   const { rows } = await sql<{ mesa: MesaDelPortal }>`
     with visita as (
@@ -79,13 +79,14 @@ export async function leerMesaDelPortal(
         join portal_visitas v on v.id = l.visita_id
         left join ordenes o on o.id = v.orden_id
        where l.organizacion_id = ${organizacionId} and l.llave_huella = ${huella}
-         and (v.orden_id is not null or l.toco_en >= ${valen})
+         and ${sigueAhi(valen)}
     ), gente as (
-      select g.* from portal_lugares g join visita v on v.id = g.visita_id
-       where v.orden_id is not null or g.toco_en >= ${valen}
+      select l.* from portal_lugares l join visita v on v.id = l.visita_id
+        left join ordenes o on o.id = v.orden_id
+       where ${sigueAhi(valen)}
     ), rondas as (
       select r.* from portal_rondas r join visita v on v.id = r.visita_id
-       where v.orden_id is not null or r.pidio_en >= ${valen}
+       where v.orden_id is not null or r.pidio_en >= ${valen.toco}
     ), comanda as (
       select l.* from orden_lineas l join visita v on v.orden_id = l.orden_id where l.anulada_en is null
     ), pagado as (
@@ -108,7 +109,7 @@ export async function leerMesaDelPortal(
         'que', v.dice_que, 'platillos', v.dice_platillos, 'cuando', ${milis('v.dice_en')})) end,
       'vencioLoDe', case when v.orden_id is null then (
         select ${milis('max(r.pidio_en)')} from portal_rondas r
-         where r.visita_id = v.id and r.pidio_en < ${valen}) end,
+         where r.visita_id = v.id and r.pidio_en < ${valen.toco}) end,
       'gente', (select json_agg(json_build_object('id', g.id, 'numero', g.numero, 'nombre', g.nombre,
                                                   'silla', g.silla) order by g.numero) from gente g),
       'rondas', (select coalesce(json_agg(json_build_object('id', r.id, 'pidio', ${milis('r.pidio_en')})
@@ -131,13 +132,16 @@ export async function leerMesaDelPortal(
                           'enviado', c.estado_preparacion <> 'pendiente' or exists (
                             select 1 from comanda_items i where i.orden_linea_id = c.id)
                         ) order by c.orden_visual, c.created_at, c.id), '[]')
-                   from comanda c join portal_renglones r on r.id = c.portal_renglon_id),
+                   from comanda c join portal_renglones r on r.id = c.portal_renglon_id
+                   join gente g on g.id = r.lugar_id),
       'delMesero', (select coalesce(json_agg(json_build_object(
                              'nombre', j.nombre, 'cantidad', j.cantidad, 'importe', j.importe)
                            order by j.primero, j.nombre), '[]')
                       from (select c.producto_nombre as nombre, sum(c.cantidad) as cantidad,
                                    sum(c.subtotal_centavos)::bigint as importe, min(c.orden_visual) as primero
-                              from comanda c where c.portal_renglon_id is null
+                              from comanda c
+                             where not exists (select 1 from portal_renglones r join gente g on g.id = r.lugar_id
+                                                where r.id = c.portal_renglon_id)
                              group by c.producto_nombre) j),
       'importes', case when v.orden_id is null then null else json_build_object(
         'rebajaCentavos', (select coalesce(sum(c.subtotal_centavos - c.total_centavos), 0)::bigint from comanda c),

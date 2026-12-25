@@ -1,5 +1,5 @@
 import type { LoQueCambio, OpcionesElegidas } from '@morphiqpos/contracts';
-import { sql, type Updateable } from 'kysely';
+import { sql, type Kysely, type Updateable } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
 import type { Esquema } from '../esquema.ts';
@@ -9,6 +9,22 @@ import type { Esquema } from '../esquema.ts';
 export const SILLAS_DEL_GRUPO = sql.raw(
   '(select sum(x.capacidad)::int from mesas x where x.activa and coalesce(x.unida_a_mesa_id, x.id) = m.id)',
 );
+
+/** Desde cuándo vale lo de un teléfono. Lo de antes ya no cuenta. */
+export interface Vigencia {
+  /** En una mesa sin abrir: lo último que tocó, y lo que pidió y nadie ha confirmado. */
+  readonly toco: Date;
+  /** En una mesa sin abrir: cuándo se sentó. */
+  readonly seSento: Date;
+  /** Cuándo se cobró su cuenta. */
+  readonly seCobro: Date;
+}
+
+/** ¿El lugar `l` sigue ahí? Con `v` su visita y `o` su cuenta, o nada. Al que sacaron ya no. */
+export const sigueAhi = ({ toco, seSento, seCobro }: Vigencia) => sql`
+  l.salio_en is null
+  and (v.orden_id is not null or (l.toco_en >= ${toco} and l.created_at >= ${seSento}))
+  and (o.estado is distinct from 'pagada' or o.cerrada_en >= ${seCobro})`;
 
 export interface MesaDelCodigo {
   /** La que manda en su grupo: ahí está la cuenta. */
@@ -50,6 +66,34 @@ export async function mesaDelCodigo(
   return rows[0] ?? null;
 }
 
+/** ¿Ese código es de una mesa? Sin apartar nada: sólo dice en qué cuenta va el intento. */
+export async function esDeUnaMesa(
+  db: Kysely<Esquema>,
+  organizacionId: string,
+  llave: string,
+): Promise<boolean> {
+  const { rows } = await sql`
+    select 1 from mesas where organizacion_id = ${organizacionId} and qr_token = ${llave} and activa and qr_activa
+  `.execute(db);
+  return rows.length > 0;
+}
+
+/** En qué visita está ese teléfono, para contar lo que hace. Nula si su llave no es de ningún lugar. */
+export async function visitaDelTelefono(
+  db: Kysely<Esquema>,
+  organizacionId: string,
+  huella: string,
+): Promise<string | null> {
+  const fila = await db
+    .selectFrom('portal_lugares')
+    .select('visita_id')
+    .where('organizacion_id', '=', organizacionId)
+    .where('llave_huella', '=', huella)
+    .where('salio_en', 'is', null)
+    .executeTakeFirst();
+  return fila?.visita_id ?? null;
+}
+
 /** Las sillas de la mesa y de las que tiene unidas. */
 export async function sillasDe(tx: Transaccion, mesaId: string): Promise<number> {
   const { rows } = await sql<{ sillas: number }>`
@@ -87,13 +131,14 @@ export async function lugarDe(
   tx: Transaccion,
   organizacionId: string,
   huella: string,
+  valen: Vigencia,
 ): Promise<LugarConSuVisita | null> {
   const { rows } = await sql<Visita & { lugarId: string; estadoDeLaCuenta: string | null }>`
     select l.id as "lugarId", o.estado as "estadoDeLaCuenta", ${DE_LA_VISITA}
       from portal_lugares l
       join portal_visitas v on v.id = l.visita_id
       left join ordenes o on o.id = v.orden_id
-     where l.organizacion_id = ${organizacionId} and l.llave_huella = ${huella}
+     where l.organizacion_id = ${organizacionId} and l.llave_huella = ${huella} and ${sigueAhi(valen)}
   `.execute(tx);
   const [fila] = rows;
   if (fila === undefined) return null;
@@ -159,12 +204,17 @@ export interface Lugar {
   readonly numero: number;
   readonly silla: number;
   readonly alergia: string | null;
+  /** Lo sacaron: sólo se sabe de quién es lo que pidió. */
+  readonly salio: boolean;
+  /** Cuántas cosas ha hecho. */
+  readonly gestos: number;
 }
 
+/** Todos los que han pasado por ella, también los que sacaron. */
 export async function leerLugares(tx: Transaccion, visitaId: string): Promise<readonly Lugar[]> {
   return tx
     .selectFrom('portal_lugares')
-    .select(['id', 'numero', 'silla', 'alergia'])
+    .select(['id', 'numero', 'silla', 'alergia', 'gestos', sql<boolean>`salio_en is not null`.as('salio')])
     .where('visita_id', '=', visitaId)
     .orderBy('numero')
     .execute();
@@ -206,19 +256,24 @@ export async function escribirLugar(
 }
 
 /**
- * En una mesa sin abrir: saca, con lo suyo, a quien no ha tocado su teléfono desde `valen`, y borra lo pedido que nadie
- * confirmó. Si no queda nadie, la visita empieza de nuevo. Devuelve cuántas personas quedan.
+ * En una mesa sin abrir: saca, con lo suyo, a quien no ha tocado su teléfono o lleva ahí demasiado, y borra lo pedido que
+ * nadie confirmó. Si no queda nadie, la visita empieza de nuevo. Devuelve cuántas personas quedan.
  */
-export async function vencer(tx: Transaccion, visitaId: string, valen: Date, ahora: Date): Promise<number> {
+export async function vencer(
+  tx: Transaccion,
+  visitaId: string,
+  { toco, seSento }: Vigencia,
+  ahora: Date,
+): Promise<number> {
   await tx
     .deleteFrom('portal_lugares')
     .where('visita_id', '=', visitaId)
-    .where('toco_en', '<', valen)
+    .where((es) => es.or([es('toco_en', '<', toco), es('created_at', '<', seSento)]))
     .execute();
   const tarde = await tx
     .deleteFrom('portal_rondas')
     .where('visita_id', '=', visitaId)
-    .where('pidio_en', '<', valen)
+    .where('pidio_en', '<', toco)
     .returning('id')
     .execute();
   // Las que se quedaron sin nada: todo era de quien ya no está.
@@ -268,7 +323,7 @@ export async function pasarVisita(
   tx: Transaccion,
   de: string,
   a: string,
-  lugares: readonly Omit<Lugar, 'alergia'>[],
+  lugares: readonly Pick<Lugar, 'id' | 'numero' | 'silla'>[],
   ahora: Date,
 ): Promise<void> {
   for (const { id, numero, silla } of lugares) {
@@ -279,19 +334,26 @@ export async function pasarVisita(
   await escribirVisita(tx, de, { orden_id: null, cerrada_en: ahora });
 }
 
-/** Anota un toque. Falso si ya se había contado. */
+/** Anota un toque. `repetido`: ya se había contado. `otro`: con esa clave se hizo otra cosa. */
 export async function anotarIntento(
   tx: Transaccion,
   lugarId: string,
-  intento: string,
-): Promise<boolean> {
+  { intento, huella }: { readonly intento: string; readonly huella: string },
+): Promise<'nuevo' | 'repetido' | 'otro'> {
   const fila = await tx
     .insertInto('portal_intentos')
-    .values({ lugar_id: lugarId, intento })
+    .values({ lugar_id: lugarId, intento, huella })
     .onConflict((ya) => ya.doNothing())
     .returning('intento')
     .executeTakeFirst();
-  return fila !== undefined;
+  if (fila !== undefined) return 'nuevo';
+  const ya = await tx
+    .selectFrom('portal_intentos')
+    .select('huella')
+    .where('lugar_id', '=', lugarId)
+    .where('intento', '=', intento)
+    .executeTakeFirst();
+  return ya === undefined || ya.huella === null || ya.huella === huella ? 'repetido' : 'otro';
 }
 
 export interface RenglonDelPortal {
@@ -352,7 +414,7 @@ export async function soltarRenglon(tx: Transaccion, id: string): Promise<void> 
   await tx.deleteFrom('portal_renglones').where('id', '=', id).execute();
 }
 
-/** Un pedido. `enCuenta`: ya va a la comanda; si no, espera a que abran la mesa. */
+/** Un pedido. `enCuenta`: ya va a la comanda; si no, espera a que abran la mesa o a que el mesero lo acepte. */
 export async function abrirRonda(
   tx: Transaccion,
   organizacionId: string,
@@ -382,18 +444,18 @@ export async function hayEsperando(
   tx: Transaccion,
   organizacionId: string,
   mesas: readonly string[],
-  valen: Date,
+  valen: Vigencia,
 ): Promise<boolean> {
   const { rows } = await sql<{ hay: boolean }>`
     select exists (
       select 1 from portal_visitas v join portal_rondas r on r.visita_id = v.id
        where v.organizacion_id = ${organizacionId} and v.mesa_id = any(${mesas}::uuid[])
-         and v.orden_id is null and v.cerrada_en is null and r.pidio_en >= ${valen}) as hay
+         and v.orden_id is null and v.cerrada_en is null and r.pidio_en >= ${valen.toco}) as hay
   `.execute(tx);
   return rows[0]?.hay ?? false;
 }
 
-/** Los pedidos que esperan a que abran la mesa, en orden. */
+/** Los pedidos que todavía no entran a la comanda, en orden. */
 export async function rondasEsperando(tx: Transaccion, visitaId: string): Promise<readonly string[]> {
   const filas = await tx
     .selectFrom('portal_rondas')
@@ -416,6 +478,143 @@ export async function rondasEnCuenta(
     .set({ en_cuenta_en: ahora })
     .where('id', 'in', [...ids])
     .execute();
+}
+
+/** De un pedido que espera, deja esperando esos renglones aunque los demás entren. */
+export async function partirRonda(
+  tx: Transaccion,
+  rondaId: string,
+  seQuedan: readonly string[],
+): Promise<void> {
+  if (seQuedan.length === 0) return;
+  await sql`
+    with otra as (
+      insert into portal_rondas (organizacion_id, visita_id, lugar_id, pidio_en)
+      select organizacion_id, visita_id, lugar_id, pidio_en from portal_rondas where id = ${rondaId}
+      returning id
+    )
+    update portal_renglones set ronda_id = (select id from otra) where id = any(${seQuedan}::uuid[])
+  `.execute(tx);
+}
+
+/** De esos teléfonos, a cuáles ya les mandó algo el restaurante, y sigue en pie. */
+export async function yaConfirmados(
+  tx: Transaccion,
+  lugares: readonly string[],
+): Promise<ReadonlySet<string>> {
+  const { rows } = await sql<{ id: string }>`
+    select distinct r.lugar_id as id
+      from portal_renglones r join orden_lineas l on l.portal_renglon_id = r.id
+     where r.lugar_id = any(${lugares}::uuid[]) and l.anulada_en is null
+       and (l.estado_preparacion <> 'pendiente'
+            or exists (select 1 from comanda_items i where i.orden_linea_id = l.id))
+  `.execute(tx);
+  return new Set(rows.map(({ id }) => id));
+}
+
+/** Cuánto han metido los teléfonos a esa cuenta desde la última vez que el restaurante le mandó algo a la cocina. */
+export async function desdeElMesero(
+  tx: Transaccion,
+  cuentaId: string,
+): Promise<{ readonly piezas: number; readonly centavos: bigint }> {
+  const { rows } = await sql<{ piezas: number; centavos: string }>`
+    select coalesce(sum(l.cantidad), 0)::int as piezas, coalesce(sum(l.subtotal_centavos), 0)::text as centavos
+      from orden_lineas l
+     where l.orden_id = ${cuentaId} and l.portal_renglon_id is not null and l.anulada_en is null
+       and l.created_at > coalesce(
+             (select max(c.created_at) from comandas c where c.orden_id = ${cuentaId} and c.origen = 'mesero'),
+             '-infinity')
+  `.execute(tx);
+  const [fila] = rows;
+  return { piezas: fila?.piezas ?? 0, centavos: BigInt(fila?.centavos ?? 0) };
+}
+
+/** Saca a todos de una visita. Lo que ya está en la comanda ahí se queda; lo demás, no. Devuelve cuántos salieron. */
+export async function sacarATodos(tx: Transaccion, visitaId: string, ahora: Date): Promise<number> {
+  const salen = await tx
+    .updateTable('portal_lugares')
+    .set({ salio_en: ahora, alergia: null })
+    .where('visita_id', '=', visitaId)
+    .where('salio_en', 'is', null)
+    .returning('id')
+    .execute();
+  await quitarLoQueNoEntro(tx, [visitaId]);
+  await escribirVisita(tx, visitaId, {
+    llama_en: null,
+    cuenta_en: null,
+    propina_modo: null,
+    propina_valor: null,
+    dice_que: null,
+    dice_platillos: null,
+    dice_en: null,
+  });
+  return salen.length;
+}
+
+/** Lo que se estaba juntando, y lo pedido que nadie aceptó. */
+async function quitarLoQueNoEntro(tx: Transaccion, visitas: readonly string[]): Promise<void> {
+  await tx
+    .deleteFrom('portal_renglones')
+    .where('visita_id', 'in', [...visitas])
+    .where('ronda_id', 'is', null)
+    .execute();
+  await tx
+    .deleteFrom('portal_rondas')
+    .where('visita_id', 'in', [...visitas])
+    .where('en_cuenta_en', 'is', null)
+    .execute();
+}
+
+/** Se acabó la visita: se borra lo que ya no hace falta, y la alergia de cada quien, que es de su salud. */
+export async function olvidar(tx: Transaccion, visitas: readonly string[]): Promise<void> {
+  if (visitas.length === 0) return;
+  await quitarLoQueNoEntro(tx, visitas);
+  await tx
+    .updateTable('portal_lugares')
+    .set({ alergia: null })
+    .where('visita_id', 'in', [...visitas])
+    .where('alergia', 'is not', null)
+    .execute();
+  await tx
+    .deleteFrom('portal_intentos')
+    .where('lugar_id', 'in', (de) =>
+      de.selectFrom('portal_lugares').select('id').where('visita_id', 'in', [...visitas]),
+    )
+    .execute();
+}
+
+/**
+ * Lo que se quedó de visitas que ya se acabaron sin que nadie las cerrara, y lo que alguien escribió antes de `guarda`: cómo
+ * se llama, su comentario y sus notas. De esa visita quedan lo que se pidió y las estrellas.
+ */
+export async function olvidarLoViejo(
+  tx: Transaccion,
+  organizacionId: string,
+  valen: Vigencia,
+  guarda: Date,
+): Promise<void> {
+  const yaSeFue = sql`
+    exists (select 1 from portal_visitas v left join ordenes o on o.id = v.orden_id
+             where v.id = l.visita_id
+               and (v.cerrada_en is not null or o.estado in ('pagada', 'cancelada', 'reembolsada')
+                    or not (${sigueAhi(valen)})))`;
+  await sql`
+    update portal_lugares l set alergia = null
+     where l.organizacion_id = ${organizacionId} and l.alergia is not null and ${yaSeFue}
+  `.execute(tx);
+  await sql`
+    delete from portal_intentos i using portal_lugares l
+     where l.id = i.lugar_id and l.organizacion_id = ${organizacionId} and ${yaSeFue}
+  `.execute(tx);
+  await sql`
+    update portal_lugares set nombre = null, comentario = null
+     where organizacion_id = ${organizacionId} and created_at < ${guarda}
+       and (nombre is not null or comentario is not null)
+  `.execute(tx);
+  await sql`
+    update portal_renglones set nota = null
+     where organizacion_id = ${organizacionId} and created_at < ${guarda} and nota is not null
+  `.execute(tx);
 }
 
 /** ¿Algo suyo ya está en la comanda? */

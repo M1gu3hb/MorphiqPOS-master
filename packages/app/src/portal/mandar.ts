@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { definirComando } from '../definicion.ts';
 import { id, personasEntrada, piezasEntrada } from '../entradas.ts';
 import { Rechazo } from '../fallos.ts';
+import { apartarParaPedir } from '../caja/elegir.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
 import { abrirApartada } from '../mesas/abrir.ts';
 import {
@@ -18,6 +19,7 @@ import {
 import { DEL_PISO } from '../mesas/roles.ts';
 import { mandarLoNuevo, type EnviadoACocina } from '../orden/enviar.ts';
 import { cuentaEnPantalla } from '../venta/ver-cuenta.ts';
+import { aceptarLoDeAparte } from './aparte.ts';
 
 /** Los renglones del portal que nadie ha visto. Con el portal apagado no hay dónde verlos: van con lo demás. */
 export async function loQueNadieHaVisto(
@@ -35,7 +37,8 @@ const yaNoEsEso = () =>
 
 /**
  * Manda a la cocina lo que pidió la mesa desde sus teléfonos: esos renglones y sólo ésos. Lo manda una persona: a la segunda
- * se le dice quién fue. Si la mesa estaba sin abrir, abrirla y mandar es una sola operación: o las dos o ninguna.
+ * se le dice quién fue. Si la mesa estaba sin abrir, abrirla y mandar es una sola operación: o las dos o ninguna. Lo que
+ * esperaba aparte por estar la cuenta ya pedida entra a ella en ese momento, y sólo eso.
  */
 export const mandarLoQuePidieron = definirComando({
   nombre: 'portal.mandar',
@@ -74,6 +77,7 @@ export const mandarLoQuePidieron = definirComando({
         esCortesia: false,
       }),
     );
+    await entrarLoAceptado(ctx, cuenta, renglones);
     const salen = await losQueSeVieron(ctx, cuentaId, renglones);
     const { ronda, piezas } = await mandarLoNuevo(ctx, cuenta, ({ portalId }) => salen.has(portalId));
     ctx.auditar({
@@ -84,11 +88,34 @@ export const mandarLoQuePidieron = definirComando({
   },
 });
 
+interface Visto {
+  readonly renglonId: string;
+  readonly cantidad: number;
+}
+
+/** De lo que se vio, lo que todavía no está en la comanda. Es agregarle platillos: vale la misma regla de la caja. */
+async function entrarLoAceptado(
+  ctx: Contexto,
+  apartada: CuentaConSusMesas,
+  vistos: readonly Visto[],
+): Promise<void> {
+  const { id: cuentaId, sucursalId } = apartada.cuenta;
+  const enLaComanda = new Set(
+    (await repoRenglones.leerRenglones(ctx.tx, ctx.ambito.organizacionId, cuentaId)).map(
+      ({ portalId }) => portalId,
+    ),
+  );
+  const faltan = vistos.map(({ renglonId }) => renglonId).filter((renglonId) => !enLaComanda.has(renglonId));
+  if (faltan.length === 0) return;
+  await apartarParaPedir(ctx, apartada.ajustes, sucursalId);
+  await aceptarLoDeAparte(ctx, apartada, faltan);
+}
+
 /** Revisa que lo que se vio siga siendo lo que hay. */
 async function losQueSeVieron(
   ctx: Contexto,
   cuentaId: string,
-  vistos: readonly { readonly renglonId: string; readonly cantidad: number }[],
+  vistos: readonly Visto[],
 ): Promise<ReadonlySet<string | null>> {
   const { tx, ambito, ahora } = ctx;
   const { organizacionId } = ambito;

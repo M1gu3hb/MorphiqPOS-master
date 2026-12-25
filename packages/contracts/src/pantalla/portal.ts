@@ -12,6 +12,8 @@ export const TOPES_DEL_PORTAL = {
   renglones: 60,
   /** En toda la visita, también lo ya pedido. */
   renglonesDeLaVisita: 240,
+  /** Lo que hace un teléfono en toda su visita. */
+  gestos: 600,
   telefonos: 20,
   cantidad: 20,
   /** Letras. Lo que sobra se corta. */
@@ -20,7 +22,7 @@ export const TOPES_DEL_PORTAL = {
   nombre: 40,
   comentario: 500,
   intento: 64,
-  /** Un millón de pesos. */
+  /** Un millón de pesos. Además, nunca más de lo que suma la cuenta. */
   propinaCentavos: 100_000_000,
 } as const;
 
@@ -35,7 +37,10 @@ export interface AjustesDelPortal {
   readonly propina: boolean;
   /** Los de «Ventas y cobro». */
   readonly porcentajes: readonly number[];
-  /** Quién suelta el pedido a la cocina. En una mesa sin abrir, siempre el mesero. */
+  /**
+   * Quién suelta el pedido a la cocina. Con `mesa`, el mesero confirma de todos modos lo primero que pide cada teléfono, lo de
+   * una mesa sin abrir o con descuento, y lo que sea mucho de una vez: esa ronda se queda en `enviando`.
+   */
   readonly confirma: 'mesero' | 'mesa';
 }
 
@@ -58,6 +63,12 @@ export type NoDelPortal =
   | 'no-es-tuyo'
   | 'ya-salio'
   | 'vacio'
+  /** Algo subió de precio desde lo que vio: no salió nada, y en `lineas` ya va el de ahora. */
+  | 'subio'
+  /** Pide la cuenta y falta que el mesero vea o mande algo de lo que pidieron. */
+  | 'sin-confirmar'
+  /** Esa clave ya se usó para otra cosa. */
+  | 'clave-usada'
   | 'pagada'
   | 'no-se-puede';
 
@@ -88,6 +99,8 @@ export interface LineaDelPortal {
   readonly ronda: string | null;
   /** Ya no hay: no sale con lo demás. */
   readonly acabo: boolean;
+  /** Se pidió con la cuenta ya pedida: no está en ella, ni suma, hasta que el mesero lo acepte. */
+  readonly aparte: boolean;
 }
 
 /**
@@ -148,7 +161,7 @@ export interface MesaDelComensal {
   readonly llama: Avisado | null;
   /** Pidieron la cuenta, y la propina que eligieron. */
   readonly cuenta: (Avisado & { readonly propina: PropinaDelPortal | null }) | null;
-  /** Lo que el mesero anotó aparte: con importe, sin decir de quién. */
+  /** Lo demás de la cuenta, que no pidió nadie de `gente`: con importe, sin decir de quién. */
   readonly delMesero: readonly {
     readonly nombre: string;
     readonly cantidad: number;

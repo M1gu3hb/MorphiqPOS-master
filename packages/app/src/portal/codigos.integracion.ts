@@ -66,7 +66,7 @@ describe('los códigos de las mesas', () => {
     expect(mesas.map(({ mesaId }) => mesaId)).not.toContain(s.ajena.mesaId);
   });
 
-  it('cambiar una deja sin abrir la de antes; quien ya estaba sentado sigue', async () => {
+  it('cambiar una deja sin abrir la de antes, y quien estaba sentado lee la nueva', async () => {
     const uno = await s.sentado(1);
     const { mesaId, llave } = await elDe(1);
     const { mesas } = await duena().hace(cambiarCodigo, { mesaId, llave });
@@ -74,11 +74,11 @@ describe('los códigos de las mesas', () => {
     expect(nueva).toMatch(FORMA);
     expect(nueva).not.toBe(llave);
     expect((await s.telefono().lee(llave)).mesa.parada).toBe('codigo-viejo');
-    expect((await uno.mira()).parada).toBeNull();
+    expect(await uno.mira()).toMatchObject({ parada: 'cerrada', yo: null });
     // Con la que ya no es, no se cambia dos veces.
     expect(await duena().intenta(cambiarCodigo, { mesaId, llave })).toMatchObject(CONFLICTO);
     expect((await elDe(1)).llave).toBe(nueva);
-    expect((await s.telefono().lee(nueva)).no).toBeNull();
+    expect((await uno.lee(nueva)).mesa).toMatchObject({ parada: null, gente: [{ numero: 1 }] });
   });
 
   it('la que alguien apagó en el sistema de antes se dice, y cambiarla la enciende', async () => {

@@ -6,10 +6,10 @@ import { z } from 'zod';
 import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
 import { apartarMesas, comoDeSala, grupoDe, principalDe, quien, type Contexto } from './apartar.ts';
-import { cerrarLosQueEsperan } from '../portal/seguir.ts';
+import { cerrarLosQueEsperan, seAcaboSuVisita } from '../portal/seguir.ts';
 import { DEL_PISO } from './roles.ts';
 
-/** Deja vacías las mesas de una cuenta: sin cuenta, sin gente y sin unir. */
+/** Deja vacías las mesas de una cuenta que ya se acabó: sin cuenta, sin gente y sin unir. */
 export async function vaciarMesas(
   ctx: Contexto,
   mesas: readonly repoSala.MesaApartada[],
@@ -27,6 +27,7 @@ export async function vaciarMesas(
       quien(ctx),
     );
   }
+  await seAcaboSuVisita(ctx, mesas.flatMap(({ cuentaId }) => cuentaId ?? []));
 }
 
 /**

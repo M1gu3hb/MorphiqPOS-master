@@ -109,9 +109,6 @@ export async function verMesa(ctx: EnElPortal, huella: string): Promise<MesaDelC
   });
 }
 
-/** ¿La nota de la comanda trae una alergia? Es de una persona: a los demás teléfonos no les llega. */
-const DICE_ALERGIA = /al[eé]rgi/i;
-
 function lasLineas(leida: Leida, menu: ReadonlyMap<string, PlatilloDelMenu>): LineaDelPortal[] {
   const juntando = leida.juntando.map((renglon): LineaDelPortal => {
     const comun = {
@@ -126,10 +123,13 @@ function lasLineas(leida: Leida, menu: ReadonlyMap<string, PlatilloDelMenu>): Li
     const elegidas = comoOpciones(renglon.opciones);
     const vio = renglon.precioCentavos;
     if (renglon.rondaId !== null) {
-      return { ...comun, opciones: elegidas, precio: vio, antes: null, acabo: false };
+      const aparte = leida.cuentaId !== null;
+      return { ...comun, opciones: elegidas, precio: vio, antes: null, acabo: false, aparte };
     }
     const hoy = cotizar(menu.get(renglon.productoId), elegidas);
-    if (hoy === null) return { ...comun, opciones: elegidas, precio: vio, antes: null, acabo: true };
+    if (hoy === null) {
+      return { ...comun, opciones: elegidas, precio: vio, antes: null, acabo: true, aparte: false };
+    }
     const precio = aNumero(hoy.precioCentavos);
     return {
       ...comun,
@@ -137,6 +137,7 @@ function lasLineas(leida: Leida, menu: ReadonlyMap<string, PlatilloDelMenu>): Li
       precio,
       antes: precio === vio ? null : vio,
       acabo: false,
+      aparte: false,
     };
   });
   const pedido = leida.pedido.map(
@@ -147,11 +148,13 @@ function lasLineas(leida: Leida, menu: ReadonlyMap<string, PlatilloDelMenu>): Li
       nombre: renglon.nombre,
       cantidad: renglon.cantidad,
       opciones: comoOpciones(renglon.opciones),
-      nota: DICE_ALERGIA.test(renglon.nota ?? '') ? renglon.notaPedida : renglon.nota,
+      // La que escribió el cliente. La de la comanda es entre el mesero y la cocina.
+      nota: renglon.notaPedida,
       precio: renglon.precioCentavos,
       antes: null,
       ronda: renglon.rondaId,
       acabo: false,
+      aparte: false,
     }),
   );
   return [...pedido, ...juntando];

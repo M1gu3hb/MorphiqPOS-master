@@ -9,7 +9,7 @@ import { recalcularCuenta, type CuentaRecalculada } from '../venta/recalcular.ts
 
 /** Un renglón de un teléfono, listo para entrar a la comanda. */
 export interface PorEntrar {
-  readonly renglon: Pick<repoPortal.RenglonDelPortal, 'id' | 'lugarId' | 'cantidad' | 'nota'>;
+  readonly renglon: Pick<repoPortal.RenglonDelPortal, 'id' | 'lugarId' | 'cantidad' | 'nota' | 'precioCentavos'>;
   readonly platillo: Pick<repoPortalCarta.PlatilloDelMenu, 'id' | 'nombre' | 'costoCentavos' | 'medidas' | 'area'>;
   readonly elegidas: readonly OpcionesElegidas[];
   readonly precioCentavos: bigint;

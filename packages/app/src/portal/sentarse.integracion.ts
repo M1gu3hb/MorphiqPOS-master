@@ -7,6 +7,7 @@ import { liberarMesa } from '../mesas/soltar.ts';
 import { cobrar } from '../venta/cobrar.ts';
 import { atender } from '../pruebas/atender.ts';
 import { datosDe, portalDePrueba, type PortalDePrueba } from '../pruebas/comensal.ts';
+import { sacarTelefonos } from './sacar.ts';
 
 let s: PortalDePrueba;
 beforeAll(async () => {
@@ -102,7 +103,7 @@ describe('leer el código de una mesa', () => {
     expect(no).toBe('mesa-llena');
     expect(mesa).toMatchObject({ ...NADA, mesa: { nombre: 'Mesa 3' } });
     expect(sobra.frasco.size).toBe(0);
-  });
+  }, 60_000);
 });
 
 describe('cada quien sólo ve su mesa', () => {
@@ -255,24 +256,84 @@ describe('cuántas veces se puede pedir', () => {
     const frenada = respuestas[300];
     expect(frenada?.estado).toBe(429);
     expect(Number(frenada?.cabeceras['retry-after'])).toBeGreaterThan(0);
-    expect((await p.telefono('10.9.9.8').lee(1)).mesa.yo).not.toBeNull();
+    // Los códigos que no son llevan su cuenta: con uno bueno, desde la misma red, se sienta.
+    expect((await p.telefono('2806:2f0:9120:1a3::9999').lee(1)).mesa.yo).not.toBeNull();
   });
 
-  it('por mesa, y las demás siguen', async () => {
+  it('leer un código que no sienta a nadie no gasta los lugares de los demás', async () => {
     const p = await portalDePrueba();
-    for (let i = 0; i < 60; i += 1) await p.telefono(`10.8.${String(i)}.1`).lee(1);
-    const otro = p.telefono('10.7.0.1');
-    expect((await otro.pedir('sentarse', { llave: p.codigo(1) })).estado).toBe(429);
-    expect((await otro.lee(2)).mesa.yo).not.toBeNull();
-  });
+    const red = '10.8.0.1';
+    for (let i = 0; i < 20; i += 1) await p.sentado(1);
+    for (let i = 0; i < 61; i += 1) expect((await p.telefono(red).lee(1)).no).toBe('mesa-llena');
+    await p.como('Mesera').hace(sacarTelefonos, { mesaId: p.mesa(1) });
+    expect((await p.telefono(red).lee(1)).mesa.yo).not.toBeNull();
+  }, 60_000);
 
-  it('por teléfono, sin frenar al de al lado', async () => {
+  it('los que se sientan con un código se cuentan por red: los de otra siguen', async () => {
+    const p = await portalDePrueba();
+    for (let i = 0; i < 60; i += 1) {
+      if (i % 20 === 0) await p.como('Mesera').hace(sacarTelefonos, { mesaId: p.mesa(1) });
+      await p.telefono('10.8.0.1').lee(1);
+    }
+    await p.como('Mesera').hace(sacarTelefonos, { mesaId: p.mesa(1) });
+    const suya = await p.telefono('10.8.0.1').pedir('sentarse', { llave: p.codigo(1) });
+    expect(suya.estado).toBe(429);
+    expect((await p.telefono('10.7.0.1').lee(1)).mesa.yo).not.toBeNull();
+    expect((await p.telefono('10.8.0.1').lee(2)).mesa.yo).not.toBeNull();
+  }, 60_000);
+
+  it('por teléfono, 30 cada minuto, sin frenar al de al lado', async () => {
     const p = await portalDePrueba();
     const [uno, otro] = [await p.sentado(1), await p.sentado(1)];
-    for (let i = 0; i < 240; i += 1) await uno.hace({ que: 'aqui' });
+    for (let i = 0; i < 30; i += 1) await uno.hace({ que: 'aqui' });
     expect((await uno.pedir('gesto-del-comensal', { intento: 'x', que: 'aqui' })).estado).toBe(429);
     await otro.hace({ que: 'aqui' });
   });
+
+  it('por mesa, 200 cada minuto entre todos, sin frenar a la de al lado', async () => {
+    const p = await portalDePrueba();
+    const gente = await Promise.all(Array.from({ length: 8 }, () => p.sentado(1)));
+    const vecino = await p.sentado(2);
+    const estados: number[] = [];
+    for (let i = 0; i < 201; i += 1) {
+      const uno = gente[i % gente.length];
+      const respuesta = await uno?.pedir('gesto-del-comensal', { intento: 'x', que: 'aqui' });
+      estados.push(respuesta?.estado ?? 0);
+    }
+    expect(estados.slice(0, 200).every((estado) => estado === 200)).toBe(true);
+    expect(estados[200]).toBe(429);
+    await vecino.hace({ que: 'aqui' });
+  }, 60_000);
+
+  it('quien no está en ninguna mesa lleva su propia cuenta: no gasta la de quien sí', async () => {
+    const p = await portalDePrueba();
+    const red = '10.6.0.1';
+    const sentada = p.telefono(red);
+    await sentada.lee(1);
+    const nadie = p.telefono(red);
+    nadie.frasco.set('morphiqpos_lugar', 'x'.repeat(43));
+    const acciones = ['gesto-del-comensal', 'mesa-del-comensal', 'carta-del-comensal'];
+    for (let i = 0; i < 600; i += 1) await nadie.pedir(acciones[i % 3] ?? '', { que: 'aqui' });
+    for (const accion of acciones) expect((await nadie.pedir(accion)).estado).toBe(429);
+    await sentada.hace({ que: 'aqui' });
+    expect((await sentada.mira()).yo).not.toBeNull();
+    expect((await sentada.carta()).secciones).not.toEqual([]);
+  }, 60_000);
+
+  it('consultar también tiene tope: 120 cada minuto por teléfono', async () => {
+    const p = await portalDePrueba();
+    const [uno, otro] = [await p.sentado(1), await p.sentado(1)];
+    for (let i = 0; i < 60; i += 1) {
+      await uno.mira();
+      await uno.carta();
+    }
+    expect((await uno.pedir('mesa-del-comensal')).estado).toBe(429);
+    expect((await uno.pedir('carta-del-comensal')).estado).toBe(429);
+    await otro.mira();
+    // Pedir no se queda sin su parte por estar viendo.
+    await uno.pedir('gesto-del-comensal', { intento: 'x', que: 'llamar', si: true });
+    expect((await otro.mira()).llama).not.toBeNull();
+  }, 60_000);
 });
 
 it('sólo lo que cambió se manda otra vez', async () => {

@@ -89,6 +89,7 @@ import {
 } from './portal/codigos.ts';
 import { fijarPortal, verPortal } from './portal/configurar.ts';
 import { mandarLoQuePidieron } from './portal/mandar.ts';
+import { sacarTelefonos } from './portal/sacar.ts';
 import {
   rutaCartaDelComensal,
   rutaGestoDelComensal,
@@ -189,6 +190,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
 
   'mandar-lo-que-pidieron': rutaDeComando(mandarLoQuePidieron),
   'atender-mesa': rutaDeComando(atenderMesa),
+  'sacar-telefonos': rutaDeComando(sacarTelefonos),
 
   'portal-del-negocio': rutaDeComando(verPortal),
   'fijar-portal': rutaDeComando(fijarPortal),
