@@ -2,6 +2,20 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Ventas y Corte: deshacer una devolución de un turno ya cerrado
+
+- Si se devolvió la propina de una venta y después cerró el turno que la cobró, esa devolución ya no se deshace, tampoco con tarjeta. Ese corte ya dijo a quién se le debe: la propina volvía a deberse sin estar a nombre de nadie.
+- Con el turno abierto, o vuelto a abrir para corregirlo, se deshace igual que antes. También lo que se devuelve hoy de un turno que ya estaba cerrado: esa propina la puso el negocio.
+- «Deshacer» avisa cuando ya no se puede. Antes no decía nada.
+
+## 25 de diciembre de 2026 · Detalles de Día, Cocina y Para llevar
+
+- **Día:** con la meta ya cumplida dice «Meta cumplida» y «Cierre estimado $X». Antes decía además «Va a llegar».
+- **Cocina a 320 de ancho:** el botón de estaciones cabe completo. El nombre largo se recorta y el orden se lee al abrirlo.
+- **Cocina:** los contadores de las pestañas de estación contrastan 4.7 o más, en las seis paletas, de día y de noche. Antes, 3.4.
+- **Para llevar en teléfono:** al cancelar, la bolsa ya no tapa el título ni el monto. Se achica en su esquina con su propio movimiento.
+- **Falta:** un teléfono de verdad.
+
 ## 25 de diciembre de 2026 · Motor: tarjeta de cliente frecuente y teléfono comprobado, apagado
 
 El servidor ya sabe llevar la tarjeta: visitas o puntos, premios, canjes y su registro. **Nace apagada, no hay ninguna página abierta y no se manda ningún mensaje.**

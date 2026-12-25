@@ -69,6 +69,9 @@
   animation-name: b-asoma;
   animation-duration: 160ms;
 }
+[data-movimiento='calma'] .b-frente-bolsa > div {
+  transition: none;
+}
 /* Se cancela o se retira: nadie se la lleva, se dobla y se guarda. */
 .b-se-quita {
   animation: b-se-quita 420ms cubic-bezier(0.5, 0, 0.8, 0.5) forwards;
@@ -803,6 +806,20 @@ button.b-linea:active {
     padding-top: 0;
     pointer-events: none;
   }
+  /* Al cancelarla se achica en su esquina, y el título queda a su lado. */
+  .b-frente-bolsa > div {
+    transform-origin: 0 0;
+    transition: transform 380ms cubic-bezier(0.22, 1.15, 0.4, 1);
+  }
+  .b-frente:has(.b-cancela) > .b-frente-bolsa > div {
+    transform: scale(0.52);
+  }
+  .b-cancela > h2 {
+    display: flex;
+    align-items: center;
+    min-height: 3.25rem;
+    padding-left: 5.5rem;
+  }
   .b-repisa {
     order: 1;
     margin-top: 0.5rem;
@@ -894,5 +911,8 @@ button.b-linea:active {
   .b-ficha-hora,
   .b-hora-valor {
     font-size: 2.25rem;
+  }
+  .b-cancela > h2 {
+    padding-left: 4.5rem;
   }
 }

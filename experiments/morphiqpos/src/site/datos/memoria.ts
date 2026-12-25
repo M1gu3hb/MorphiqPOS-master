@@ -471,7 +471,7 @@ export function cuentaCobrada(n: number, s: Sesion = estado): CuentaCobrada {
 export function devolverVenta(d: Omit<Devolucion, 'id' | 'hora' | 'dia' | 'turno' | 'propinaDada' | 'deVenta'>, v?: DeVenta) {
   const id = `v${++folioMov}`
   const dada = d.propina > 0 ? propinaDada(estado, v ?? d) : undefined
-  const una: Devolucion = { ...d, id, hora: horaDelTurno(), dia: 'hoy', turno: (estado.turno ?? estado.turnoPrevio)?.folio ?? '', ...(dada && { propinaDada: dada, deVenta: { folio: d.folio, hora: v?.hora, mesero: v?.mesero } }) }
+  const una: Devolucion = { ...d, id, hora: horaDelTurno(), dia: 'hoy', turno: (estado.turno ?? estado.turnoPrevio)?.folio ?? '', ...(dada && { propinaDada: dada }), ...(d.propina > 0 && { deVenta: { folio: d.folio, dia: v?.dia, hora: v?.hora, mesero: v?.mesero } }) }
   const efectivo = d.por.find((p) => p.metodo === 'efectivo')?.monto ?? 0
   if (efectivo > 0 && (!estado.turno || cifrasDelTurno(estado).debeHaber < efectivo)) return null
   const sale = { id, hora: una.hora, concepto: `Devolución ${d.folio}`, monto: -efectivo, quien: d.quien, autorizo: d.autorizo }
@@ -482,10 +482,14 @@ export function devolverVenta(d: Omit<Devolucion, 'id' | 'hora' | 'dia' | 'turno
   poner({ ...estado, ...porResolver, devoluciones: [...(estado.devoluciones ?? []), una], movimientos: efectivo > 0 ? [...estado.movimientos, sale] : estado.movimientos })
   return id
 }
-/** La quita y regresa a la caja lo que había salido. `false`: esa caja ya hizo su corte. */
+/**
+ * La quita y regresa a la caja lo que había salido. `false`: esa caja ya hizo su corte, o lo hizo el turno de la venta: ese corte ya
+ * dijo a quién se le debe, y la propina volvería a deberse sin estar a nombre de nadie.
+ */
 export function deshacerDevolucion(id: string) {
-  const enEfectivo = estado.devoluciones?.find((d) => d.id === id)?.por.some((p) => p.metodo === 'efectivo')
-  if (enEfectivo && !deshacerMovimiento(id)) return false
+  const una = estado.devoluciones?.find((d) => d.id === id)
+  if (una && una.propina > 0 && !una.propinaDada && !cajaDeVenta(estado, una.deVenta ?? { folio: una.folio })) return false
+  if (una?.por.some((p) => p.metodo === 'efectivo') && !deshacerMovimiento(id)) return false
   const { anticiposCerrados } = estado
   poner({ ...estado, ...(anticiposCerrados && { anticiposCerrados: anticiposCerrados.filter((a) => a.devolucion !== id) }), devoluciones: (estado.devoluciones ?? []).filter((d) => d.id !== id) })
   return true

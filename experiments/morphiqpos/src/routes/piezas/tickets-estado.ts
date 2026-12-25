@@ -137,7 +137,7 @@ export function useDevolver(v: Venta, alTerminar: (h: Hecho) => void) {
     const d: Parameters<typeof devolverVenta>[0] = { folio: v.folio, piezas, consumo, propina, por, ...(efectivo > 0 && { caja: nombreDeCaja(s.aqui) }), motivo, quien: quienFirma(), autorizo: quien.corto }
     const id = devolverVenta(d, v)
     if (id === null) return
-    alTerminar({ que: delAnticipo > 0 ? `Se devolvieron ${mxn(monto)}: ${mxn(delAnticipo)} eran de su anticipo y los resuelve gerencia.` : `Se devolvieron ${mxn(monto)}.`, deshacer: () => deshacerDevolucion(id) })
+    alTerminar({ que: delAnticipo > 0 ? `Se devolvieron ${mxn(monto)}: ${mxn(delAnticipo)} eran de su anticipo y los resuelve gerencia.` : `Se devolvieron ${mxn(monto)}.`, deshacer: () => void (deshacerDevolucion(id) || avisar({ titulo: 'Ya no se puede deshacer', detalle: 'Su turno ya hizo el corte.', tono: 'alerta', icono: Invoice01Icon })) })
   }
   return { piezas, mover, vaciar, ponerTodo, esTodo, consumo, propina, conPropina, setConPropina, yaDada, monto, por, delAnticipo, no, enCaja, motivo, setMotivo, confirmar, pidiendo }
 }

@@ -34,8 +34,8 @@ export type Devolucion = {
   dia?: 'hoy' | 'ayer'
   /** Con qué se le había entregado ya la propina al equipo («antes»: su turno ya cerró). Entonces la pone el negocio: a nadie se le descuenta. */
   propinaDada?: readonly string[]
-  /** De qué venta fue esa propina: si se deshace la entrega, se vuelve a buscar otra. */
-  deVenta?: Readonly<{ folio: string; hora?: string; mesero?: string }>
+  /** De qué venta fue esa propina: si se deshace la entrega se busca otra, y si su turno ya cerró la devolución no se deshace. */
+  deVenta?: Readonly<{ folio: string; dia?: 'hoy' | 'ayer'; hora?: string; mesero?: string }>
 }
 export type Venta = {
   id: string

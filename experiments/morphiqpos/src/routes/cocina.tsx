@@ -288,7 +288,7 @@ export default function Cocina() {
       value: e,
       label: (
         <>
-          {laEstacion(e).nombre} <span className="font-normal tabular-nums opacity-60">{faltan(e)}</span>
+          {laEstacion(e).nombre} <span className="font-normal tabular-nums opacity-80">{faltan(e)}</span>
         </>
       ),
       'aria-label': `${laEstacion(e).nombre}: faltan ${piezasDe(faltan(e))}`,
@@ -365,11 +365,12 @@ export default function Cocina() {
           {filtroCocina === 'botones' && <Segmentado etiqueta="Estación" opciones={opciones} valor={filtro} alCambiar={setFiltro} talla="md" />}
           {/* El resto de la vista (y la estación, si así se eligió en el panel) sale del botón por el cuello gotoso. */}
           <Menu apertura="estirar">
-            <MenuBoton icono={FilterHorizontalIcon} flecha aria-label={`Vista de cocina: ${filtroCocina === 'menu' ? `${nombreFiltro}, ` : ''}${ORDENES.find((o) => o.value === orden)!.label.toLowerCase()}`}>
+            <MenuBoton icono={FilterHorizontalIcon} flecha className="max-w-[calc(100vw-2rem)] [&_.a-menu-boton-texto]:min-w-0" aria-label={`Vista de cocina: ${filtroCocina === 'menu' ? `${nombreFiltro}, ` : ''}${ORDENES.find((o) => o.value === orden)!.label.toLowerCase()}`}>
               {filtroCocina === 'menu' ? (
                 <>
-                  {nombreFiltro}
-                  <span className="font-normal text-suave">{ORDENES.find((o) => o.value === orden)!.corto}</span>
+                  <span className="-my-1 min-w-0 truncate py-1">{nombreFiltro}</span>
+                  {/* En el teléfono más angosto no caben los dos: el orden se lee al abrir. */}
+                  <span className="font-normal text-suave max-[22.4375rem]:hidden">{ORDENES.find((o) => o.value === orden)!.corto}</span>
                 </>
               ) : (
                 ORDENES.find((o) => o.value === orden)!.corto

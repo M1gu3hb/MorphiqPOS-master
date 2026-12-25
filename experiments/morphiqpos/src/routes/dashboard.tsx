@@ -276,7 +276,14 @@ function lecturasMeta(dia: Dia, meta: number) {
       )}
       {dia.cierreEstimado && (
         <span className="text-[0.8125rem] text-suave">
-          <Estado tono={dia.cierreEstimado >= meta ? 'bien' : 'alerta'}>{dia.cierreEstimado >= meta ? 'Va a llegar' : 'No va a llegar'}</Estado> con un cierre de{' '}
+          {/* Ya cumplida, no «va a llegar»: sólo en cuánto cierra. */}
+          {falta > 0 ? (
+            <>
+              <Estado tono={dia.cierreEstimado >= meta ? 'bien' : 'alerta'}>{dia.cierreEstimado >= meta ? 'Va a llegar' : 'No va a llegar'}</Estado> con un cierre de
+            </>
+          ) : (
+            'Cierre estimado'
+          )}{' '}
           <span className="font-medium text-tinta tabular-nums">{mxn0(dia.cierreEstimado)}</span>
         </span>
       )}
