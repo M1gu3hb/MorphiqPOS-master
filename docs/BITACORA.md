@@ -2,6 +2,15 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Ventas: mesas unidas y cuentas que cambian después de un pago
+
+- **Por cobrar** ya enseña las mesas unidas, una vez, en la que lleva la cuenta. Antes desaparecían al unirlas; Corte sí las contaba.
+- Si la cuenta cambia después de un pago y el anticipo cubre lo demás, Ventas dice la cuenta como quedó al cerrarse. Antes decía la del último pago, y **devolver** regresaba esa cifra vieja.
+- La propina sigue siendo de quien atendía al pagar.
+
+- Pruebas: cuatro nuevas, en `tickets-en-la-caja` y `anticipo-en-ventas`.
+- **Falta:** nada.
+
 ## 25 de diciembre de 2026 · Motor del portal del comensal, apagado
 
 Es lo único del motor que se usa sin PIN. Nada en la nube; de fábrica, apagado. Migraciones 513 y 514; sólo agregan.

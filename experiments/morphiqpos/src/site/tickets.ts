@@ -52,10 +52,10 @@ function cobradasAqui(s: Sesion): Venta[] {
 }
 
 const enPartes = (s: Sesion, n: number) => partesPagadas(s, n).map(({ metodo, total, propina }) => ({ metodo, total, propina }))
-/** Lo que está por cobrar: las mesas con cuenta y las bolsas que pagan al recoger, aunque nadie las haya abierto. */
+/** Lo que está por cobrar: las mesas con cuenta (de dos unidas, la que la lleva) y las bolsas que pagan al recoger, aunque nadie las haya abierto. */
 function abiertas(s: Sesion): Venta[] {
   const una = (n: number) => ({ id: `mesa-${n}`, folio: '', dia: 'hoy' as const, hora: '', mesa: n, devoluciones: [], estado: 'abierta' as const, pagos: enPartes(s, n) })
-  const mesas = s.mesas.filter((m) => !esDeLlevar(m.n) && enServicio(m.estado) && m.estado !== 'unida' && cuentaDe(s, m.n) > 0).map((m): Venta => ({ ...cuentaCobrada(m.n), ...una(m.n), lugar: m.nombre }))
+  const mesas = s.mesas.filter((m) => !esDeLlevar(m.n) && enServicio(m.estado) && cuentaDe(s, m.n) > 0).map((m): Venta => ({ ...cuentaCobrada(m.n), ...una(m.n), lugar: m.nombre }))
   const bolsas = pedidosConSuCuenta(s).flatMap((p): Venta[] => {
     if (p.pagado || !p.lineas.length) return []
     const n = cuentaDeBolsa(p)

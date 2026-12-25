@@ -15,7 +15,7 @@ let dir, serie = 0
 before(async () => {
   globalThis.document = globalThis.window = nada
   dir = await mkdtemp(path.join(os.tmpdir(), 'anticipo-ventas-'))
-  const contents = `export * from '~/site/sesion'; export { poner } from '~/site/datos/estado'; export * from '~/site/cobro'; export * from '~/data/tickets'; export { ventasDe, pagoDe } from '~/site/tickets'
+  const contents = `export * from '~/site/sesion'; export { poner } from '~/site/datos/estado'; export { cuentaCobrada } from '~/site/datos/memoria'; export * from '~/site/cobro'; export * from '~/data/tickets'; export { ventasDe, pagoDe } from '~/site/tickets'
     export { entrar } from '~/site/persona'; export { equipo } from '~/data/personal'; export { partesDeCorte, partesDeTicket } from '~/ui/papeles'; export { papelDe } from '~/routes/piezas/tickets-estado'`
   await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: path.join(dir, 'm.mjs'), alias: { '~': SRC, '@': path.join(SRC, '../../liquid/src') }, jsx: 'automatic', loader: { '.png': 'dataurl', '.webp': 'dataurl', '.css': 'empty', '.glb': 'dataurl', '.woff2': 'dataurl' }, banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" }, logLevel: 'silent' })
 })
@@ -91,4 +91,51 @@ test('al devolver todo, sale de la caja lo que entró en ella y lo del anticipo 
   assert.equal(v.deshacerDevolucion(id), true)
   assert.equal(hay(v), 2000 + cuenta - 50)
   assert.deepEqual(v.anticiposDelTurno(v.sesion()), { usado: 50, sobran: [] })
+})
+
+/** Tres pulpos en dos partes: se paga una, se cancela un pulpo y el anticipo cubre lo demás. Se cierra sin otro pago. */
+async function cambiaTrasPagar() {
+  const v = await ventana()
+  const { n } = v.sesion().mesas.find((m) => m.estado === 'libre')
+  v.abrirMesa(n, 2, 0)
+  v.agregar(n, 'pulpo', {}, 3)
+  v.llegoComanda(v.enviarACocina(n).id)
+  const [linea] = v.lineasDe(v.sesion(), n), cada = v.cuentaDe(v.sesion(), n) / 3
+  const ajuste = { propina: { modo: 'monto', valor: 0 }, partes: 2, modo: 'iguales', reparto: {} }
+  // Falta lo de dos partes de $18.
+  assert.equal(v.ponerAnticipo(n, { monto: Math.round((cada * 3 - 36) * 100), folio: 'R-2', cliente: 'Prueba' }), true)
+  v.terminarCobro(v.tomarCobro(v.sesion(), n, v.cobroDe(v.sesion(), n, ajuste), 'efectivo'), n)
+  const { folio, cuenta: { mesero } } = v.sesion().pagos.at(-1)
+  assert.equal(v.sesion().pagos.at(-1).total, 18)
+  v.cancelarLinea(n, linea.id, 1, { motivo: 'No lo quisieron', quien: 'Ana', autorizo: 'Maydana' })
+  return { v, n, cada, folio, mesero, ajuste }
+}
+const cierraSinPago = ({ v, n, ajuste }) => {
+  const pagos = v.sesion().pagos.length
+  assert.equal(v.terminarCobro(v.tomarCobro(v.sesion(), n, v.cobroDe(v.sesion(), n, ajuste), 'efectivo'), n).abierta, false)
+  assert.equal(v.sesion().pagos.length, pagos, 'no se anotó otro pago')
+}
+test('si la cuenta cambió después de un pago y el anticipo cubre lo demás, Ventas dice la de ahora y no la de antes', async () => {
+  const x = await cambiaTrasPagar(), { v, cada, folio } = x
+  cierraSinPago(x)
+  const una = venta(v, folio)
+  assert.equal(v.consumoDeVenta(una), cada * 2)
+  assert.equal(una.anticipo, cada * 2 - 18)
+  assert.equal(v.anticiposDelTurno(v.sesion()).usado, cada * 2 - 18, 'lo mismo que el corte')
+})
+test('y al devolverla regresa esa cifra: de la caja lo que entró, y lo demás para gerencia', async () => {
+  const x = await cambiaTrasPagar(), { v, cada, folio } = x
+  cierraSinPago(x)
+  const una = venta(v, folio), antes = hay(v), porResolver = () => v.anticiposDelTurno(v.sesion()).sobran.reduce((t, a) => t + a.monto, 0), sobraba = porResolver()
+  assert.ok(devuelve(v, una, v.todoLoQueQueda(una)))
+  assert.equal(v.devueltoDe(venta(v, folio)), cada * 2)
+  assert.equal(antes - hay(v), 18)
+  assert.equal(porResolver() - sobraba, cada * 2 - 18)
+})
+test('la propina sigue siendo de quien atendía al pagar, aunque la mesa cambie de mesero antes de cerrarse', async () => {
+  const x = await cambiaTrasPagar(), { v, n, folio, mesero } = x
+  v.pasarMesa(n, 1)
+  assert.notEqual(v.cuentaCobrada(n).mesero, mesero)
+  cierraSinPago(x)
+  assert.equal(venta(v, folio).mesero, mesero)
 })

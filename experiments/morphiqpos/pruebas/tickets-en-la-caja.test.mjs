@@ -206,3 +206,21 @@ test('pasada la medianoche, lo último que se cobró sigue siendo lo primero que
     mock.timers.reset()
   }
 })
+
+test('las mesas unidas también están por cobrar: una vez, en la que lleva la cuenta', async () => {
+  const v = await ventana(1000)
+  const porCobrar = () => v.ventasDe(v.sesion()).filter((x) => x.estado === 'abierta')
+  const antes = v.quedanPorCobrar(porCobrar())
+  const n = mesaCon(v), con = v.sesion().mesas.find((m) => m.estado === 'libre').n
+  const cuenta = v.cuentaDe(v.sesion(), n)
+  v.unirMesas(n, con)
+  assert.equal(v.sesion().mesas.find((m) => m.n === n).estado, 'unida')
+  assert.deepEqual(porCobrar().filter((x) => x.mesa === n || x.mesa === con).map((x) => [x.mesa, v.consumoDeVenta(x)]), [[n, cuenta]])
+  assert.equal(v.quedanPorCobrar(porCobrar()), antes)
+  // Todas las que deben están, y ninguna dos veces.
+  const deben = v.sesion().mesas.filter((m) => v.cuentaDe(v.sesion(), m.n) > 0).map((m) => m.n)
+  assert.deepEqual(porCobrar().map((x) => x.mesa).filter((x) => deben.includes(x)).sort((a, b) => a - b), deben.sort((a, b) => a - b))
+  const folio = cobra(v, n, 'efectivo')
+  assert.equal(v.consumoDeVenta(venta(v, folio)), cuenta)
+  assert.ok(!porCobrar().some((x) => x.mesa === n || x.mesa === con))
+})

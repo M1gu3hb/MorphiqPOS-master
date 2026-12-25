@@ -169,6 +169,15 @@ export function llevarCuenta(n: number) {
 }
 
 /**
+ * Los pagos, con la cuenta como quedó al cerrarla en el último: pudo cambiar después de él, si el anticipo cubrió lo demás. Quién
+ * atendía y quién cobró no cambian: la propina es suya.
+ */
+function pagosAlCerrar(n: number) {
+  const folio = estado.cobros?.[n]?.folio
+  const ultimo = folio === undefined ? -1 : estado.pagos.map((p) => p.folio).lastIndexOf(folio)
+  return estado.pagos.map((p, i) => (i === ultimo && p.cuenta ? { ...p, cuenta: { ...cuentaCobrada(n), mesero: p.cuenta.mesero, cobro: p.cuenta.cobro } } : p))
+}
+/**
  * Cobrada: la mesa pasa a «por limpiar» y suelta su comanda. De dos unidas, cobrar una no toca a la otra: si le falta pagar,
  * siguen juntas, y con la última que paga quedan las dos por limpiar.
  */
@@ -198,7 +207,7 @@ export function cobrarMesa(n: number) {
   }
   // La que se sumó vacía y pidió por su lado se queda con su propia cuenta.
   const queda = (x: Mesa): Mesa => (x.n === falta && x.antes === 'libre' ? { ...x, antes: 'comiendo' } : x)
-  poner({ ...estado, cocina, clientes, mesas: estado.mesas.map((x) => (grupo.includes(x.n) ? pagada(x) : queda(x))), ...anticiposCerrados(grupo, (x) => anticipoUsado(estado, x)), ...sinComanda(...grupo), ...(espera && { comandas: estado.comandas }) })
+  poner({ ...estado, pagos: pagosAlCerrar(n), cocina, clientes, mesas: estado.mesas.map((x) => (grupo.includes(x.n) ? pagada(x) : queda(x))), ...anticiposCerrados(grupo, (x) => anticipoUsado(estado, x)), ...sinComanda(...grupo), ...(espera && { comandas: estado.comandas }) })
 }
 
 /** Se fueron: lo que salió al cobrar y seguía en cocina ya no tiene a quién llevársele. Los que se sienten después no lo heredan. */
