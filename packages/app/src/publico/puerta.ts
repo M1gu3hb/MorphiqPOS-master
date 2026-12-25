@@ -34,6 +34,16 @@ const ESTADO: Readonly<Record<PorqueNoPublico, number>> = {
   ticket: 409,
   'no-encontrada': 404,
   fallo: 503,
+  'dia-cerrado': 409,
+  'muy-pronto': 409,
+  'muy-lejos': 409,
+  lleno: 409,
+  ganada: 409,
+  'no-cabe': 409,
+  llama: 409,
+  'ya-tienes': 409,
+  'ya-no-se-puede': 409,
+  pago: 502,
 };
 
 const MAXIMO_BYTES = 16 * 1024;
@@ -69,7 +79,7 @@ export function crearPuertaPublica(
     if (!entrada.success) throw new Negado('datos');
     const cookies = porGet ? null : cabeceras.get('cookie');
     const ahora = reloj();
-    const ctx = { negocio, secreto, origen, proveedores, direccion, cookies, ahora, correlationId };
+    const ctx = { negocio, enlace, secreto, origen, proveedores, direccion, cookies, ahora, correlationId };
     return suya.ejecutar(ctx, entrada.data);
   }
 

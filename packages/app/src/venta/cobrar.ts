@@ -20,6 +20,7 @@ import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
 import { DE_LA_CAJA, DEL_PISO } from '../mesas/roles.ts';
 import { vaciarMesas } from '../mesas/soltar.ts';
 import { mandarLoNuevo } from '../orden/enviar.ts';
+import { anticipoDe, usarAnticipo } from './anticipo.ts';
 import { exigirCuentaCobrable } from './pedir-cuenta.ts';
 import { sumaDe } from './recalcular.ts';
 import { cuentaEnPantalla } from './ver-cuenta.ts';
@@ -128,16 +129,17 @@ export const cobrar = definirComando({
     const partes = await repoCuentas.leerPartes(tx, organizacionId, cuentaId);
     const parte = parteACobrar(partes, entrada.parte);
     const vigentes = await repoCobros.pagosVigentes(tx, organizacionId, cuentaId);
+    const anticipo = await anticipoDe(ctx, cuentaId, cuenta.totalCentavos - sumaDe(vigentes));
     const falta =
       parte === null
-        ? cuenta.totalCentavos - sumaDe(vigentes)
+        ? cuenta.totalCentavos - sumaDe(vigentes) - anticipo.usadoCentavos
         : parte.totalCentavos - sumaDe(vigentes.filter((uno) => uno.parte === parte.indice));
     exigirTotalVigente(falta, entrada.totalCentavos);
     const pagos = (abono ? repartirAbono : repartirPagos)(entrada.pagos, falta);
     const terminada = !abono && partes.every((una) => una === parte || una.pagadaEn !== null);
     if (terminada) {
       const deAhora = pagos.reduce((suma, uno) => suma + uno.montoCentavos, 0n);
-      exigirCuentaCubierta(cuenta.totalCentavos, sumaDe(vigentes) + deAhora);
+      exigirCuentaCubierta(cuenta.totalCentavos, sumaDe(vigentes) + anticipo.usadoCentavos + deAhora);
     }
 
     const caja = exigirCaja(apartada);
@@ -168,6 +170,7 @@ export const cobrar = definirComando({
     let folio = cuenta.folio;
     if (terminada) {
       folio = await tomarFolio();
+      await ctx.paso('usar_anticipo', () => usarAnticipo(ctx, cuenta, caja.id, anticipo));
       // Lo de para llevar espera listo a que se lo den a su dueño.
       if (!cuenta.paraLlevar) await servirLoListo(ctx, cuentaId);
       await repoCobros.cerrarCobrada(tx, {
@@ -196,6 +199,10 @@ export const cobrar = definirComando({
         parte: parte?.indice ?? null,
         abono,
         totalCentavos: String(falta),
+        ...(anticipo.puestos.length > 0 && {
+          anticipoCentavos: String(anticipo.usadoCentavos),
+          sobraCentavos: String(anticipo.sobraCentavos),
+        }),
         pagos: pagos.map(({ metodo, montoCentavos, propinaCentavos }) => ({
           metodo,
           montoCentavos: String(montoCentavos),

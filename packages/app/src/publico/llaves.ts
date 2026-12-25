@@ -3,7 +3,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 /** Una llave distinta para cada cosa, todas del mismo secreto. Ninguna es la de los PIN ni la de las sesiones. */
 const llaveDe = (secreto: string, para: string): Buffer => createHmac('sha256', secreto).update(`publico:${para}`).digest();
 
-export type ParaQue = 'telefono' | 'codigo' | 'aparato' | 'intento' | 'tope' | 'ticket';
+export type ParaQue = 'telefono' | 'codigo' | 'aparato' | 'intento' | 'tope' | 'ticket' | 'reserva';
 
 /**
  * La huella de algo que no se guarda tal cual. Lleva el negocio adentro: con la base en la mano no se sigue a la misma

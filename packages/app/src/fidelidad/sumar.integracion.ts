@@ -163,6 +163,31 @@ describe('sumar una cuenta', () => {
     expect(await suma(otra, { quien: 'Gerente', tarjeta: suya.id })).toMatchObject({ ok: true });
   });
 
+  it('la dueña, si es la única de gerencia, suma en la suya con su PIN, y queda anotado; a mano, no', async () => {
+    await encender(s, { topes: { porDia: 5 } });
+    const [una, otra] = [await cobrada(s, 1, [['Sopa']]), await cobrada(s, 2, [['Sopa']])];
+    await s.como('Dueña').hace(ponerDelEquipo, { tarjeta: ana.id, empleadoId: s.empleo('Dueña') });
+    expect(await suma(una, { quien: 'Dueña', autoriza: 'Dueña' })).toMatchObject(noPorque('es-tuya'));
+    await obtenerDb().updateTable('empleos').set({ activo: false }).where('id', '=', s.empleo('Gerente')).execute();
+    expect(await suma(una, { quien: 'Dueña' })).toMatchObject(PIN);
+    expect(await suma(una, { quien: 'Dueña', autoriza: 'Dueña' })).toMatchObject({ datos: { saldo: 1 } });
+    expect(await suma(otra, { autoriza: 'Dueña' })).toMatchObject({ datos: { saldo: 2 } });
+    expect(await movimientos()).toMatchObject([
+      { empleado_id: s.empleo('Dueña'), autoriza_id: s.empleo('Dueña') },
+      { empleado_id: s.empleo('Mesera'), autoriza_id: s.empleo('Dueña') },
+    ]);
+    const anotado = await obtenerDb()
+      .selectFrom('auditoria')
+      .select('payload')
+      .where('organizacion_id', '=', s.negocio.organizacionId)
+      .where('accion', '=', 'fidelidad.sumar')
+      .where('entidad_id', '=', ana.id)
+      .execute();
+    expect(anotado.map(({ payload }) => payload)).toMatchObject([{ enLaSuya: true }, { enLaSuya: true }]);
+    const aMano = { tarjeta: ana.id, cuanto: 1, motivo: 'Tarjeta de papel' };
+    expect(await s.como('Dueña', { autoriza: 'Dueña' }).intenta(sumarAMano, aMano)).toMatchObject(noPorque('es-tuya'));
+  });
+
   it('dice cómo se encontró la tarjeta, y la lectura de otra persona no vale', async () => {
     await encender(s, { topes: { porDia: 5 } });
     const deTodos = [await cobrada(s, 1, [['Sopa']]), await cobrada(s, 2, [['Sopa']]), await cobrada(s, 3, [['Sopa']])];

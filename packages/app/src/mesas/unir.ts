@@ -1,5 +1,5 @@
 import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts';
-import { repoCocina, repoCuentas, repoSala } from '@morphiqpos/data';
+import { repoAnticipos, repoCocina, repoCuentas, repoSala } from '@morphiqpos/data';
 import { cuentaAbierta } from '@morphiqpos/domain/cocina';
 import { exigirMesaDisponible } from '@morphiqpos/domain/sala';
 import { z } from 'zod';
@@ -8,6 +8,7 @@ import { ponerAlDia } from '../cocina/al-dia.ts';
 import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
 import { seguirLaCuenta } from '../portal/seguir.ts';
+import { hoyEnLinea } from '../reservas/estorba.ts';
 import { recalcularCuenta } from '../venta/recalcular.ts';
 import {
   apartarMesas,
@@ -72,14 +73,18 @@ export const unirMesas = definirComando({
   roles: DEL_PISO,
   modulo: 'mesas',
   sucursal: { 'mesas[]': 'mesas' },
-  entrada: z.object({ mesas: z.array(id).min(2).max(12) }),
+  entrada: z.object({ mesas: z.array(id).min(2).max(12), aunqueReservada: z.literal(true).optional() }),
   ejecutar: async (ctx: Contexto, entrada): Promise<MesasUnidas> => {
     const { tx } = ctx;
     const { organizacionId } = ctx.ambito;
+    const [unaMesa] = entrada.mesas;
+    const enLinea = entrada.aunqueReservada === true || unaMesa === undefined ? null : await hoyEnLinea(ctx, unaMesa);
     const apartado = await apartarMesas(ctx, entrada.mesas);
     const { principal, nuevas, queda } = elegir(apartado, entrada.mesas);
     for (const mesa of [principal, ...nuevas]) {
-      if (mesa.cuentaId === null) exigirMesaDisponible(comoDeSala(mesa), 0, apartado.ajustes.hoy);
+      if (mesa.cuentaId !== null) continue;
+      exigirMesaDisponible(comoDeSala(mesa), 0, apartado.ajustes.hoy);
+      enLinea?.(mesa.id, { personas: personasDe(apartado) });
     }
     if (apartado.cuentas.some((cuenta) => !cuentaAbierta(cuenta.estado))) {
       throw new ErrorDominio(
@@ -208,6 +213,7 @@ async function juntarCuentas(
       { id: queda.id, mesaId: principal.id, unionId },
       ahora,
     );
+    await repoAnticipos.pasarAnticipos(tx, organizacionId, cuentaId, queda.id);
   }
   // Un descuento se autorizó para lo de una cuenta: no pasa a lo de otra, ni vale para lo de las dos.
   const seMezclan = conConsumo(apartado).length > 1;

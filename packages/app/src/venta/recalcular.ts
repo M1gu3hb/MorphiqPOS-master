@@ -14,6 +14,7 @@ import {
 import type { Ajustes } from '../ajustes.ts';
 import { enPesos } from '../entradas.ts';
 import type { EnServicio } from '../mesas/apartar.ts';
+import { anticipoDe } from './anticipo.ts';
 import { topeDeQuien } from './topes.ts';
 
 /**
@@ -81,7 +82,8 @@ export async function recalcularCuenta(
     ahora,
   );
 
-  await repartirDeNuevo(tx, organizacionId, cuenta.id, totales.totalCentavos, pagos);
+  const { usadoCentavos } = await anticipoDe(ctx, cuenta.id, totales.totalCentavos - sumaDe(pagos));
+  await repartirDeNuevo(tx, organizacionId, cuenta.id, totales.totalCentavos - usadoCentavos, pagos);
   const sinIva = totales.totalCentavos - totales.impuestosCentavos;
   const utilidad = sinIva - totales.costoTotalCentavos;
   await repoCuentas.escribirCuenta(
@@ -130,7 +132,7 @@ async function repartirDeNuevo(
   );
 }
 
-/** Se devolvió un pago: lo que falta es más, y se reparte entre las partes que no han pagado. */
+/** Se devolvió un pago: lo que falta es más, y se reparte entre las partes que no han pagado. El total va sin su anticipo. */
 export async function repartirTrasDevolver(
   tx: Transaccion,
   organizacionId: string,

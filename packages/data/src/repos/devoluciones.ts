@@ -1,4 +1,4 @@
-import type { FormaDePago } from '@morphiqpos/contracts';
+import type { FormaCobrada } from '@morphiqpos/contracts';
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
@@ -15,7 +15,7 @@ export interface TicketDevuelto {
   readonly propinaCentavos: bigint;
   /** De esa propina, la que el equipo todavía tiene: si se deshace su entrega, ya no salió dos veces. */
   readonly propinaYaEntregadaCentavos: bigint;
-  readonly metodos: readonly FormaDePago[];
+  readonly metodos: readonly FormaCobrada[];
   readonly cobradoEnId: string | null;
   /** Nulo si lo devolvió el motor viejo sin decir de cuál. */
   readonly devueltoEnId: string | null;
@@ -26,7 +26,7 @@ export async function ticketsDevueltos(
   tx: Transaccion,
   organizacionId: string,
   cajaId: string,
-  formas: readonly FormaDePago[],
+  formas: readonly FormaCobrada[],
 ): Promise<readonly TicketDevuelto[]> {
   const { rows } = await sql<TicketDevuelto>`
     with suyas as (

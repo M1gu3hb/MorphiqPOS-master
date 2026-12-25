@@ -21,7 +21,7 @@ export const verSalon = definirComando({
     const sucursalId = sucursalDe(ambito);
     const { organizacionId } = ambito;
     const { hoy, portal } = await leerAjustes(tx, organizacionId, ahora);
-    const salon = comoSalon(await repoSalon.leerSalon(tx, organizacionId, sucursalId, hoy));
+    const salon = comoSalon(await repoSalon.leerSalon(tx, organizacionId, sucursalId, hoy, { ahora }));
     if (!portal.encendido) return salon;
     const llaman = await repoPortalEnPiso.leerLlamadas(
       tx,

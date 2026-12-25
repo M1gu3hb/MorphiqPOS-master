@@ -1,0 +1,92 @@
+import type { MiReserva } from '@morphiqpos/contracts';
+import { conTransaccion, repoReservasEnLinea, type Transaccion } from '@morphiqpos/data';
+import { cancelaGratisHasta, cuentaHoy, estadoDe, quePuede } from '@morphiqpos/domain/reservas';
+import { z } from 'zod';
+
+import { definirPublica, Negado, type ContextoPublico } from '../publico/accion.ts';
+import { huellaDe } from '../publico/llaves.ts';
+import { exigirTelefono } from '../publico/telefono.ts';
+import { leerCasa, type Casa } from './casa.ts';
+import { llaveDe, reservaDeLaLlave } from './llave.ts';
+
+/** La reserva vista por quien la hizo: sin su teléfono y sin nada de cómo trabaja el restaurante. */
+
+export type Guardada = repoReservasEnLinea.ReservaGuardada;
+export const llaveEntrada = z.string().min(1).max(120);
+
+/** Nunca publicada contesta igual que una que no existe. En pausa no se aparta nada, pero lo ya apartado se puede ver y cancelar. */
+export async function exigirCasa(tx: Transaccion, { negocio, ahora }: ContextoPublico, enPausa = false): Promise<Casa> {
+  const casa = await leerCasa(tx, negocio, ahora);
+  if (casa.estado === 'publicada' || (enPausa && casa.estado === 'pausada')) return casa;
+  throw new Negado('cerrada');
+}
+
+export const personaDe = (ctx: ContextoPublico, telefono: string): string =>
+  huellaDe(ctx.secreto, 'telefono', ctx.negocio.organizacionId, telefono);
+
+export function comoMia({ secreto, negocio, ahora }: ContextoPublico, casa: Casa, reserva: Guardada): MiReserva {
+  const { zona } = casa.negocio;
+  const cuenta = cuentaHoy(reserva, ahora);
+  const espera = ['por-pagar', 'por-contestar'].includes(estadoDe(reserva, ahora));
+  const { mesa, dondeId: mesaId } = reserva;
+  return {
+    llave: llaveDe(secreto, negocio.organizacionId, reserva),
+    folio: reserva.folio,
+    estado: estadoDe(reserva, ahora),
+    personas: reserva.personas,
+    dia: reserva.dia,
+    min: reserva.min,
+    dura: reserva.hasta - reserva.min,
+    lugar: { zona: reserva.zona ?? '', ...(reserva.laEligio && mesa !== null && mesaId !== null && { mesa, mesaId }) },
+    nombre: reserva.nombre ?? '',
+    pide: reserva.pide,
+    pagado: cuenta.pagado,
+    garantizada: cuenta.garantizada,
+    hasta: espera ? (reserva.vence?.getTime() ?? null) : null,
+    cancelaHasta: cancelaGratisHasta(reserva, zona)?.getTime() ?? null,
+    puede: quePuede(reserva, cuenta, { zona, ahora, bloqueado: reserva.bloqueada, siempreSeRevisa: casa.ajustes.siempre.revisa }),
+    devuelto: cuenta.devuelto,
+    dinero: cuenta.dinero,
+  };
+}
+
+/** La de esa llave. La que ya se borró, la de otra sucursal y la inventada contestan lo mismo. `leer`: o tomarla, para cambiarla. */
+export async function abrir(
+  tx: Transaccion,
+  ctx: ContextoPublico,
+  llave: string,
+  leer: typeof repoReservasEnLinea.leerReserva = repoReservasEnLinea.leerReserva,
+): Promise<Guardada> {
+  const { organizacionId, sucursalId } = ctx.negocio;
+  const cual = reservaDeLaLlave(ctx.secreto, organizacionId, llave);
+  const reserva = cual === null ? null : await leer(tx, organizacionId, cual.id);
+  if (reserva === null || reserva.vuelta !== cual?.vuelta || reserva.sucursalId !== sucursalId || reserva.nombre === null) {
+    throw new Negado('no-encontrada');
+  }
+  return reserva;
+}
+
+export const mia = definirPublica({
+  nombre: 'rl-mia',
+  entrada: z.object({ llave: llaveEntrada }),
+  ejecutar: async (ctx, { llave }): Promise<{ datos: { mia: MiReserva } }> =>
+    conTransaccion(async (tx) => {
+      const casa = await exigirCasa(tx, ctx, true);
+      return { datos: { mia: comoMia(ctx, casa, await abrir(tx, ctx, llave)) } };
+    }),
+});
+
+/** Las que tiene por delante el teléfono que comprobó ese aparato. */
+export const mias = definirPublica({
+  nombre: 'rl-mias',
+  entrada: z.object({}),
+  ejecutar: async (ctx): Promise<{ datos: { mias: readonly MiReserva[] } }> =>
+    conTransaccion(async (tx) => {
+      const casa = await exigirCasa(tx, ctx, true);
+      const { telefono } = await exigirTelefono(tx, ctx);
+      const { organizacionId, sucursalId } = ctx.negocio;
+      const suyas = await repoReservasEnLinea.porVenirDe(tx, organizacionId, personaDe(ctx, telefono), ctx.ahora);
+      const deAqui = suyas.filter((una) => una.sucursalId === sucursalId && una.nombre !== null);
+      return { datos: { mias: deAqui.map((una) => comoMia(ctx, casa, una)) } };
+    }),
+});

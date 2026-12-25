@@ -4,7 +4,7 @@ import {
   type MapaGuardado,
   type MesaPorGuardar,
 } from '@morphiqpos/contracts';
-import { repoMapa, repoSala } from '@morphiqpos/data';
+import { repoMapa, repoReservasEnLinea, repoSala } from '@morphiqpos/data';
 
 import { definirComando } from '../definicion.ts';
 import type { Contexto } from '../mesas/apartar.ts';
@@ -64,7 +64,10 @@ async function revisarBajas(
       );
     }
   }
-  const [reserva] = await repoMapa.reservasPorVenir(ctx.tx, organizacionId, seQuitan, hoy);
+  const [reserva] = [
+    ...(await repoMapa.reservasPorVenir(ctx.tx, organizacionId, seQuitan, hoy)),
+    ...(await repoReservasEnLinea.porVenirEnMesas(ctx.tx, organizacionId, seQuitan, { hoy, ahora: ctx.ahora })),
+  ];
   if (reserva === undefined) return;
   const mesa = mesas.find((una) => una.id === reserva.mesaId);
   if (mesa === undefined) throw mesaDesconocida();

@@ -19,7 +19,7 @@ import { exigirPermiso } from '../identidad/gerencia.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
-import { esDeAlguienDeAqui } from './de-quien-es.ts';
+import { esDeAlguienDeAqui, esDeLaUnicaQueAutoriza } from './de-quien-es.ts';
 import { subir, tomarTarjeta, type EnLaMano, type QuienMueve } from './en-la-mano.ts';
 import { noSuma } from './no-suma.ts';
 import { leerPrograma } from './programa.ts';
@@ -88,7 +88,10 @@ export async function sumarCuenta(
   return hecho;
 }
 
-/** Suma una cuenta ya cobrada a la tarjeta de su cliente. En la de alguien del equipo, lo autoriza gerencia. */
+/**
+ * Suma una cuenta ya cobrada a la tarjeta de su cliente. En la de alguien del equipo, lo autoriza gerencia; en la de la
+ * dueña, si no hay nadie más, ella con su PIN.
+ */
 export const sumar = definirComando({
   nombre: 'fidelidad.sumar',
   entidad: 'tarjeta_de_cliente',
@@ -102,7 +105,8 @@ export const sumar = definirComando({
     const { organizacionId, empleoId, rol } = ambito;
     await repoCuentas.apartarCuentas(tx, organizacionId, [cuentaId]);
     const mano = await tomarTarjeta(ctx, tarjeta, sucursalDe(ambito));
-    const permiso = permisoParaSumar(rol, await esDeAlguienDeAqui(ctx, tarjeta));
+    const suya = await esDeLaUnicaQueAutoriza(ctx, tarjeta);
+    const permiso = suya ? 'con_pin' : permisoParaSumar(rol, await esDeAlguienDeAqui(ctx, tarjeta));
     const responde = exigirPermiso(ctx, permiso);
     const autorizaId = permiso === 'libre' ? null : responde;
 
@@ -112,7 +116,7 @@ export const sumar = definirComando({
         : await repoFidelidad.lecturaVigente(tx, { tarjetaId: tarjeta, empleadoId: empleoId, ahora }, { id: lectura });
     const como = leida === null ? 'telefono' : leida.fijo ? 'fijo' : 'codigo';
     const hecho = await ctx.paso('sumar', () => sumarCuenta(ctx, mano, cuentaId, { como, autorizaId }));
-    ctx.auditar({ entidadId: tarjeta, payload: { ...hecho } });
+    ctx.auditar({ entidadId: tarjeta, payload: { ...hecho, ...(suya && { enLaSuya: true }) } });
     return hecho;
   },
 });

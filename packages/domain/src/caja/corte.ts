@@ -1,7 +1,7 @@
+import type { FormaCobrada } from '@morphiqpos/contracts';
 import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts/errores';
 
 import { CERO, centavos, negar, restar, sumar, type Centavos } from '../dinero/index.ts';
-import type { MetodoDePago } from '../venta/pagos.ts';
 import { TIPOS_DE_MOVIMIENTO, type MovimientoDeCaja, type TipoDeMovimiento } from './movimientos.ts';
 
 /**
@@ -12,7 +12,7 @@ import { TIPOS_DE_MOVIMIENTO, type MovimientoDeCaja, type TipoDeMovimiento } fro
 /** Un renglón de pago de una cuenta. En lo devuelto es igual, y también en positivo. */
 export interface PagoEnCaja {
   readonly ordenId: string;
-  readonly metodo: MetodoDePago;
+  readonly metodo: FormaCobrada;
   /** Lo que pagó de la cuenta, sin la propina. */
   readonly montoCentavos: bigint;
   readonly propinaCentavos: bigint;
@@ -36,7 +36,7 @@ export interface DatosDelCorte {
 }
 
 export interface FormaDePagoEnElCorte {
-  readonly metodo: MetodoDePago;
+  readonly metodo: FormaCobrada;
   /** Cuántos cobros llevaron esta forma de pago. */
   readonly cobros: number;
   /** De la cuenta, ya sin lo devuelto. */
@@ -68,12 +68,15 @@ export interface Corte {
   readonly esperadoCentavos: Centavos;
 }
 
-const METODOS: readonly MetodoDePago[] = ['efectivo', 'tarjeta', 'transferencia'];
+/** Las de siempre salen aunque estén en ceros; el anticipo, sólo si hubo. */
+const DE_SIEMPRE: readonly FormaCobrada[] = ['efectivo', 'tarjeta', 'transferencia'];
+const METODOS: readonly FormaCobrada[] = [...DE_SIEMPRE, 'anticipo'];
 
 export function calcularCorte(datos: DatosDelCorte): Corte {
   const cobros = datos.cobros.map(revisarPago);
   const devoluciones = datos.devoluciones.map(revisarPago);
-  const formasDePago = METODOS.map((metodo) => formaDePago(metodo, cobros, devoluciones));
+  const hubo = new Set([...DE_SIEMPRE, ...cobros.map((p) => p.metodo), ...devoluciones.map((p) => p.metodo)]);
+  const formasDePago = METODOS.filter((metodo) => hubo.has(metodo)).map((metodo) => formaDePago(metodo, cobros, devoluciones));
   const cajon = renglonesDelCajon(datos, cobros, devoluciones);
   return {
     formasDePago,
@@ -88,7 +91,7 @@ export function calcularCorte(datos: DatosDelCorte): Corte {
 
 interface Pago {
   readonly ordenId: string;
-  readonly metodo: MetodoDePago;
+  readonly metodo: FormaCobrada;
   readonly monto: Centavos;
   readonly propina: Centavos;
 }
@@ -110,7 +113,7 @@ function revisarPago(pago: PagoEnCaja): Pago {
 }
 
 function formaDePago(
-  metodo: MetodoDePago,
+  metodo: FormaCobrada,
   cobros: readonly Pago[],
   devoluciones: readonly Pago[],
 ): FormaDePagoEnElCorte {
@@ -128,7 +131,7 @@ function formaDePago(
   };
 }
 
-/** Del cajón sólo salen y entran billetes: la tarjeta y la transferencia no lo mueven. */
+/** Del cajón sólo salen y entran billetes: la tarjeta, la transferencia y el anticipo no lo mueven. */
 function renglonesDelCajon(
   datos: DatosDelCorte,
   cobros: readonly Pago[],

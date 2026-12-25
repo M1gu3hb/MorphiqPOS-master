@@ -1,6 +1,6 @@
 import type { ReglasDeCaja } from './cajas-del-negocio.ts';
 import type { DiaEnPantalla } from './corte-completo.ts';
-import type { FormaDePago } from './cuenta.ts';
+import type { FormaCobrada, FormaDePago } from './cuenta.ts';
 import type { ParaQuienEsLaPropina } from './propinas.ts';
 
 /** La caja y su corte, como los ve quien cobra. Los importes, en centavos. */
@@ -51,7 +51,7 @@ export interface TicketDevuelto {
   readonly propinaCentavos: number;
   /** De esa propina, la que ya se le había entregado al equipo: el negocio la pagó dos veces. */
   readonly propinaYaEntregadaCentavos: number;
-  readonly metodos: readonly FormaDePago[];
+  readonly metodos: readonly FormaCobrada[];
   /** Nulo si no se sabe: lo cobró el motor viejo sin decir en cuál. */
   readonly cobradoEn: TurnoDeCaja | null;
 }
@@ -64,7 +64,7 @@ export interface CuentaCobrada {
   readonly hora: string;
   readonly montoCentavos: number;
   readonly propinaCentavos: number;
-  readonly metodos: readonly FormaDePago[];
+  readonly metodos: readonly FormaCobrada[];
   readonly cancelada: boolean;
   /**
    * Dónde se devolvió lo que se cobró aquí. Si no `esEste`, se devolvió después, en otra caja: este corte no
@@ -80,8 +80,9 @@ export interface CuentaCobrada {
 }
 
 export interface CorteEnPantalla {
+  /** El `anticipo` sólo sale si hubo: cuenta como venta y no suma en lo que debe haber. */
   readonly formasDePago: readonly {
-    readonly metodo: FormaDePago;
+    readonly metodo: FormaCobrada;
     readonly cobros: number;
     readonly ventaCentavos: number;
     readonly propinaCentavos: number;

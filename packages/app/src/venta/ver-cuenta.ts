@@ -65,18 +65,34 @@ function comoSeQuita(
   return seDevuelveDeUnToque({ metodo, enSuCaja, propinaEntregadaCentavos }) ? 'toque' : 'permiso';
 }
 
+/** Mientras sigue abierta, hasta donde alcanza; ya cerrada, lo que de verdad pagó. */
+function anticipoEnPantalla(
+  anticipos: repoCuentaEnPantalla.CuentaLeida['anticipos'],
+  sinCobrar: number,
+): CuentaEnPantalla['anticipo'] {
+  if (anticipos.length === 0) return null;
+  const centavosDe = (cual: 'centavos' | 'usadoCentavos') => anticipos.reduce((suma, uno) => suma + (uno[cual] ?? 0), 0);
+  const centavos = centavosDe('centavos');
+  const usadoCentavos = anticipos.some((uno) => uno.usadoCentavos === null)
+    ? Math.min(centavos, sinCobrar)
+    : centavosDe('usadoCentavos');
+  return { centavos, usadoCentavos, sobraCentavos: centavos - usadoCentavos, folios: anticipos.map(({ folio }) => folio) };
+}
+
 /** Lo que ya se pagó y lo que falta. De una cobrada o cancelada no falta nada, y sus pagos no se quitan. */
 function loPagado(
   ctx: Contexto,
   ajustes: Ajustes,
-  { estado, totalCentavos, partes, pagos }: repoCuentaEnPantalla.CuentaLeida,
-): Pick<CuentaEnPantalla, 'partes' | 'pagos' | 'faltaCentavos'> {
+  { estado, totalCentavos, partes, pagos, anticipos }: repoCuentaEnPantalla.CuentaLeida,
+): Pick<CuentaEnPantalla, 'partes' | 'pagos' | 'faltaCentavos' | 'anticipo'> {
   const porCobrar = cuentaPorCobrar(estado);
   const vigentes = pagos.filter((pago) => !pago.devuelto);
   const falta = (total: number, suyos: typeof vigentes) =>
     porCobrar ? total - suyos.reduce((suma, pago) => suma + pago.montoCentavos, 0) : 0;
+  const anticipo = anticipoEnPantalla(anticipos, falta(totalCentavos, vigentes));
   return {
-    faltaCentavos: falta(totalCentavos, vigentes),
+    anticipo,
+    faltaCentavos: falta(totalCentavos, vigentes) - (porCobrar ? (anticipo?.usadoCentavos ?? 0) : 0),
     partes: partes.map((parte) => ({
       ...parte,
       faltaCentavos: parte.pagada
@@ -99,7 +115,7 @@ export async function cuentaEnPantalla(
   const { impuestoSinAnotar, prefijo, zona } = ajustes;
   const leida = await repoCuentaEnPantalla.leerCuenta(tx, ambito.organizacionId, cuentaId, zona, ahora);
   if (leida === null) throw cuentaNoEncontrada();
-  const { serie, folio, ...cuenta } = leida;
+  const { serie, folio, anticipos: _anticipos, ...cuenta } = leida;
   const iva = ivaDe(leida, impuestoSinAnotar);
   return {
     ...cuenta,

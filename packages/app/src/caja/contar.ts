@@ -103,12 +103,12 @@ async function loDelTurno(
     ),
     cobros: cobros
       .filter((uno) => !devueltas.has(uno.ordenId))
-      .map(({ ordenId, metodo, montoCentavos, propinaCentavos }) => ({
-        cuentaId: ordenId,
-        folio: folios.get(ordenId) ?? '',
-        metodo,
-        centavos: montoCentavos + propinaCentavos,
-      })),
+      // Un anticipo no pudo confundirse con billetes: no pasó por la caja.
+      .flatMap(({ ordenId, metodo, montoCentavos, propinaCentavos }) =>
+        metodo === 'anticipo'
+          ? []
+          : [{ cuentaId: ordenId, folio: folios.get(ordenId) ?? '', metodo, centavos: montoCentavos + propinaCentavos }],
+      ),
     movimientos: movimientos.filter((uno) => !uno.deshecho && uno.deshaceId === null),
     // Lo del equipo está en los dos: aquí sólo se compara el fondo.
     fondoCentavos: caja.fondoCentavos - caja.delEquipoCentavos,

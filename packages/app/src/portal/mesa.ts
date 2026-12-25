@@ -206,7 +206,9 @@ function elDinero(
   return {
     rebaja: importes.rebajaCentavos,
     ivaAparte,
-    pagado: importes.pagadoCentavos,
+    pagado:
+      importes.pagadoCentavos +
+      Math.min(importes.anticipoCentavos, Math.max(0, importes.totalCentavos - importes.pagadoCentavos)),
     dejan: importes.pagos === 0 ? null : Math.max(0, elegida - importes.propinaPagadaCentavos),
   };
 }

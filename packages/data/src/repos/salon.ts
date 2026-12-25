@@ -22,8 +22,12 @@ export async function leerSalon(
   sucursalId: string,
   /** El día de trabajo: sólo salen las reservas de ese día. */
   hoy: string,
-  /** También los pisos y las zonas que todavía no tienen mesas, para el editor. */
-  { conVacias = false } = {},
+  {
+    /** También los pisos y las zonas que todavía no tienen mesas, para el editor. */
+    conVacias = false,
+    /** Con ella salen también las reservas en línea que siguen en pie a esa hora. */
+    ahora,
+  }: { readonly conVacias?: boolean; readonly ahora?: Date } = {},
 ): Promise<SalonGuardado> {
   const { rows } = await sql<SalonGuardado>`
     with de_aqui as (
@@ -75,6 +79,13 @@ export async function leerSalon(
                                                      'personas', r.personas)
                               from reservas_mesa r where r.mesa_id = de_aqui.id
                                and r.estado = 'apartada' and r.dia = ${hoy}::date),
+                'enLinea', (select coalesce(json_agg(json_build_object(
+                                     'id', l.id, 'hora', to_char(time '00:00' + l.desde * interval '1 minute', 'HH24:MI'),
+                                     'nombre', coalesce(l.nombre, ''), 'personas', l.personas) order by l.desde), '[]')
+                              from reservas_linea l
+                             where l.sucursal_id = ${sucursalId} and l.dia = ${hoy}::date and l.mesa_id = de_aqui.id
+                               and (l.estado = 'confirmada' or (l.estado in ('por-pagar', 'por-contestar')
+                                                                and l.vence_en > ${ahora ?? null}::timestamptz))),
                 'fuera', (select f.motivo from mesas_fuera_de_servicio f
                            where f.mesa_id = de_aqui.id and f.hasta is null)
               ) order by numero), '[]')

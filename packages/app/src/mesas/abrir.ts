@@ -5,16 +5,9 @@ import { z } from 'zod';
 
 import { definirComando } from '../definicion.ts';
 import { id, personasEntrada } from '../entradas.ts';
-import {
-  apartarMesas,
-  comoDeSala,
-  grupoDe,
-  principalDe,
-  quien,
-  type Apartado,
-  type Contexto,
-} from './apartar.ts';
 import { seguirLaCuenta } from '../portal/seguir.ts';
+import { hoyEnLinea, type EnLinea } from '../reservas/estorba.ts';
+import { apartarMesas, comoDeSala, grupoDe, principalDe, quien, type Apartado, type Contexto } from './apartar.ts';
 import { DEL_PISO } from './roles.ts';
 
 export interface MesaAbierta {
@@ -22,37 +15,28 @@ export interface MesaAbierta {
   readonly mesaId: string;
 }
 
+interface QuienSeSienta {
+  readonly mesaId: string;
+  readonly personas: number;
+  /** De quien reservó en línea. Sin decirlo, se sienta a quien el equipo le apartó esa mesa. */
+  readonly nombre?: string | null;
+  /** Sin decirlo, no se revisa si alguien la reservó en línea. */
+  readonly enLinea?: EnLinea | undefined;
+}
+
 /**
  * Sienta gente en una mesa libre o reservada y le abre su cuenta. En un grupo de mesas vacías, la abre
  * para todo el grupo. No revisa cuántos caben: la gente se aprieta, y eso lo decide quien los sienta.
  */
-export const abrirMesa = definirComando({
-  nombre: 'mesa.abrir',
-  entidad: 'mesa',
-  escribe: true,
-  roles: DEL_PISO,
-  modulo: 'mesas',
-  sucursal: { mesaId: 'mesas' },
-  entrada: z.object({ mesaId: id, personas: personasEntrada }),
-  ejecutar: async (ctx: Contexto, { mesaId, personas }): Promise<MesaAbierta> => {
-    const { grupo, reserva, ...abierta } = await abrirApartada(
-      ctx,
-      await apartarMesas(ctx, [mesaId]),
-      mesaId,
-      personas,
-    );
-    ctx.auditar({ entidadId: abierta.mesaId, payload: { cuentaId: abierta.cuentaId, mesas: grupo, reserva } });
-    return abierta;
-  },
-});
+export const abrirPara = async (ctx: Contexto, quienes: QuienSeSienta) =>
+  abrirApartada(ctx, await apartarMesas(ctx, [quienes.mesaId]), quienes);
 
-/** Abre una mesa ya apartada. También dice cuáles eran y qué reserva traía. */
+/** Con la mesa ya apartada. También dice cuáles eran y qué reserva traía. */
 export async function abrirApartada(
   ctx: Contexto,
   { mesas, ajustes }: Apartado,
-  mesaId: string,
-  personas: number,
-): Promise<MesaAbierta & { readonly grupo: readonly number[]; readonly reserva: string | null }> {
+  { mesaId, personas, nombre, enLinea }: QuienSeSienta,
+) {
   const { tx, ambito, ahora } = ctx;
   const principal = principalDe(mesas, mesaId);
   if (principal.cuentaId !== null) {
@@ -66,9 +50,10 @@ export async function abrirApartada(
   for (const mesa of grupo) {
     // La reserva no estorba: es a quien se está sentando.
     exigirMesaDisponible({ ...comoDeSala(mesa), reserva: null }, 0, ajustes.hoy);
+    enLinea?.(mesa.id, { personas });
   }
 
-  const reserva = grupo.find((mesa) => mesa.reserva !== null)?.reserva ?? null;
+  const deLaCasa = nombre === undefined ? grupo.flatMap((mesa) => mesa.reserva ?? []) : [];
   const unionId = await repoSala.unionAbierta(tx, ambito.organizacionId, principal.id);
   const cuentaId = await repoCuentas.crearCuenta(tx, {
     organizacionId: ambito.organizacionId,
@@ -77,7 +62,7 @@ export async function abrirApartada(
     mesaId: principal.id,
     personas,
     atiendeId: ambito.empleoId,
-    nombre: reserva?.nombre ?? null,
+    nombre: nombre ?? deLaCasa[0]?.nombre ?? null,
     unionId,
     iva: ajustes.impuesto,
     ahora,
@@ -99,9 +84,9 @@ export async function abrirApartada(
         },
         quien(ctx),
       );
-      if (mesa.reserva !== null) {
-        await repoReservas.cerrar(tx, ambito.organizacionId, mesa.reserva.id, 'sentada', ahora);
-      }
+    }
+    for (const reserva of deLaCasa) {
+      await repoReservas.cerrar(tx, ambito.organizacionId, reserva.id, 'sentada', ahora);
     }
   });
   // Quien ya pedía desde su teléfono, con la mesa sin abrir, sigue en esta cuenta.
@@ -114,7 +99,24 @@ export async function abrirApartada(
   return {
     cuentaId,
     mesaId: principal.id,
-    grupo: grupo.map((mesa) => mesa.numero),
-    reserva: reserva?.id ?? null,
+    mesas: grupo.map((mesa) => mesa.numero),
+    reserva: deLaCasa[0]?.id ?? null,
   };
 }
+
+export const abrirMesa = definirComando({
+  nombre: 'mesa.abrir',
+  entidad: 'mesa',
+  escribe: true,
+  roles: DEL_PISO,
+  modulo: 'mesas',
+  sucursal: { mesaId: 'mesas' },
+  /** `aunqueReservada`: alguien la reservó en línea y se decidió sentar a otros. A los que reservaron se les pone otra mesa. */
+  entrada: z.object({ mesaId: id, personas: personasEntrada, aunqueReservada: z.literal(true).optional() }),
+  ejecutar: async (ctx: Contexto, { mesaId, personas, aunqueReservada }): Promise<MesaAbierta> => {
+    const enLinea = aunqueReservada === true ? undefined : await hoyEnLinea(ctx, mesaId);
+    const { mesas, reserva, ...abierta } = await abrirPara(ctx, { mesaId, personas, enLinea });
+    ctx.auditar({ entidadId: abierta.mesaId, payload: { cuentaId: abierta.cuentaId, mesas, reserva, aunqueReservada } });
+    return abierta;
+  },
+});

@@ -59,6 +59,8 @@ export interface MesaDelPortal {
     readonly ivaIncluido: boolean | null;
     readonly pagos: number;
     readonly pagadoCentavos: number;
+    /** El anticipo de su reserva, mientras la cuenta sigue abierta. Después ya es un pago. */
+    readonly anticipoCentavos: number;
     readonly propinaPagadaCentavos: number;
   } | null;
 }
@@ -148,6 +150,8 @@ export async function leerMesaDelPortal(
         'totalCentavos', v.total_centavos, 'ivaBp', v.iva_bp, 'ivaIncluido', v.iva_incluido,
         'pagos', (select count(*) from pagado),
         'pagadoCentavos', (select coalesce(sum(g.monto_centavos), 0)::bigint from pagado g),
+        'anticipoCentavos', (select coalesce(sum(a.centavos), 0)::bigint from reservas_anticipos a
+                              where a.orden_id = v.orden_id and a.usado_centavos is null),
         'propinaPagadaCentavos', (select coalesce(sum(g.propina_centavos), 0)::bigint from pagado g)) end
     ) as mesa
       from visita v

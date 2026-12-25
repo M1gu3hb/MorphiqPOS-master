@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
+import { hoyEnLinea } from '../reservas/estorba.ts';
 import {
   apartarCuenta,
   apartarMesas,
@@ -29,12 +30,13 @@ export const cambiarDeMesa = definirComando({
   roles: DEL_PISO,
   modulo: 'mesas',
   sucursal: { cuentaId: 'ordenes', mesaId: 'mesas' },
-  entrada: z.object({ cuentaId: id, mesaId: id }),
-  ejecutar: async (ctx: Contexto, { cuentaId, mesaId }): Promise<{ readonly mesaId: string }> => {
+  entrada: z.object({ cuentaId: id, mesaId: id, aunqueReservada: z.literal(true).optional() }),
+  ejecutar: async (ctx: Contexto, { cuentaId, mesaId, aunqueReservada }): Promise<{ readonly mesaId: string }> => {
     const { tx, ambito, ahora } = ctx;
     const { organizacionId } = ambito;
     const [deId] = await repoSala.mesasDeLaCuenta(tx, organizacionId, cuentaId);
     if (deId === undefined) throw cuentaNoEncontrada();
+    const enLinea = aunqueReservada === true ? null : await hoyEnLinea(ctx, mesaId);
     const { mesas, ajustes } = await apartarMesas(ctx, [deId, mesaId]);
     const origen = principalDe(mesas, deId);
     if (origen.cuentaId !== cuentaId) throw mesaMovida();
@@ -58,6 +60,7 @@ export const cambiarDeMesa = definirComando({
       );
     }
     exigirMesaDisponible(comoDeSala(destino), 0, ajustes.hoy);
+    enLinea?.(destino.id, { personas: origen.personas });
 
     const { estado, personas, ocupadaDesde, atiendeId } = origen;
     await repoSala.escribirMesa(

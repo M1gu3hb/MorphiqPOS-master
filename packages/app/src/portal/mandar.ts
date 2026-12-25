@@ -17,6 +17,7 @@ import {
   type CuentaConSusMesas,
 } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
+import { hoyEnLinea } from '../reservas/estorba.ts';
 import { mandarLoNuevo, type EnviadoACocina } from '../orden/enviar.ts';
 import { cuentaEnPantalla } from '../venta/ver-cuenta.ts';
 import { aceptarLoDeAparte } from './aparte.ts';
@@ -56,8 +57,12 @@ export const mandarLoQuePidieron = definirComando({
       .max(240),
     /** Para cuántos, si la mesa está sin abrir. Si ya la abrió alguien, no se toca. */
     abrirPara: personasEntrada.optional(),
+    /** Alguien la reservó en línea y se decidió sentar a estos. */
+    aunqueReservada: z.literal(true).optional(),
   }),
-  ejecutar: async (ctx: Contexto, { mesaId, renglones, abrirPara }): Promise<EnviadoACocina> => {
+  ejecutar: async (ctx: Contexto, { mesaId, renglones, abrirPara, aunqueReservada }): Promise<EnviadoACocina> => {
+    // El día se aparta antes que las cuentas y las mesas.
+    const enLinea = abrirPara === undefined || aunqueReservada === true ? undefined : await hoyEnLinea(ctx, mesaId);
     const apartado = await apartarMesas(ctx, [mesaId]);
     const abierta = principalDe(apartado.mesas, mesaId).cuentaId;
     if (abierta === null && abrirPara === undefined) {
@@ -67,7 +72,7 @@ export const mandarLoQuePidieron = definirComando({
       );
     }
     const cuentaId =
-      abierta ?? (await abrirApartada(ctx, apartado, mesaId, abrirPara ?? 1)).cuentaId;
+      abierta ?? (await abrirApartada(ctx, apartado, { mesaId, personas: abrirPara ?? 1, enLinea })).cuentaId;
     const cuenta = await apartarCuenta(ctx, cuentaId);
     exigirPermiso(
       ctx,

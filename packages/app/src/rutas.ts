@@ -100,6 +100,7 @@ import { ponerEnlace, verEnlace } from './publico/enlace.ts';
 import { ponerCosto } from './recetas/costo.ts';
 import { guardarPreparacion, guardarReceta } from './recetas/guardar.ts';
 import { recetasPorEscribir, verPreparaciones, verReceta } from './recetas/ver.ts';
+import { RUTAS_DE_RESERVAS } from './reservas/rutas.ts';
 import { verSalon } from './salon/ver-salon.ts';
 import { fijarAjustesDeVenta, verAjustesDeVenta } from './venta/ajustes-de-venta.ts';
 import { cancelarCobro } from './venta/cancelar-cobro.ts';
@@ -279,4 +280,6 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'pase-del-ticket': rutaHacerPase,
   'enlace-publico': rutaDeComando(verEnlace),
   'poner-enlace-publico': rutaDeComando(ponerEnlace),
+
+  ...RUTAS_DE_RESERVAS,
 };

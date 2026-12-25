@@ -264,6 +264,8 @@ export const CODIGOS_ERROR = {
   // --- las páginas de los clientes ---
   /** Esa dirección ya es, o fue, de otra sucursal o de otro negocio. */
   ENLACE_OCUPADO: 'ENLACE_OCUPADO',
+  /** No se pudo hacer eso con una reserva en línea, o con sus ajustes. Por qué, en `datos.porque`. */
+  RESERVA_EN_LINEA: 'RESERVA_EN_LINEA',
 
   // --- lo que pide un porqué ---
   /** Falta decir por qué: cancelar, dar una cortesía, mover el cajón, sacar una mesa de servicio. */

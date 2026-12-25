@@ -1,5 +1,5 @@
 import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts';
-import { repoCuentas, repoRenglones, repoSala } from '@morphiqpos/data';
+import { repoAnticipos, repoCuentas, repoRenglones, repoSala } from '@morphiqpos/data';
 import { exigirMesaDisponible } from '@morphiqpos/domain/sala';
 import { z } from 'zod';
 
@@ -36,7 +36,7 @@ export async function vaciarMesas(
  *
  * Devuelve las mesas que soltó, o ninguna si ya estaba así.
  */
-async function soltar(
+export async function soltar(
   ctx: Contexto,
   mesaId: string,
   hacia: 'libre' | 'limpieza',
@@ -85,6 +85,7 @@ async function soltar(
     empleoId,
     ahora,
   );
+  await repoAnticipos.nadaUsado(tx, organizacionId, cuentaId, ahora);
   // Si algo salió de cocina y se canceló, la mesa se usó: hay que limpiarla.
   await vaciarMesas(ctx, grupo, renglones.some((r) => r.enviado) ? 'limpieza' : hacia);
   return auditar(grupo, cuentaId);

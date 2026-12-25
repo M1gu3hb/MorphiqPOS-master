@@ -1,4 +1,4 @@
-import type { FormaDePago } from '@morphiqpos/contracts';
+import type { FormaCobrada } from '@morphiqpos/contracts';
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
@@ -6,7 +6,7 @@ import type { Transaccion } from '../cliente.ts';
 /** Los pagos de una cuenta y lo que se devolvió de ellos. Se escriben con la cuenta y la caja apartadas. */
 
 export interface PagoNuevo {
-  readonly metodo: FormaDePago;
+  readonly metodo: FormaCobrada;
   readonly montoCentavos: bigint;
   readonly propinaCentavos: bigint;
   readonly recibidoCentavos: bigint | null;

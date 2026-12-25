@@ -427,6 +427,33 @@ export async function absorberCuenta(
     .execute();
 }
 
+/** Si se juntó con otra y sus mesas siguen unidas: es la que quedó, o una de las que pasaron a ella. */
+export async function sigueJunta(tx: Transaccion, organizacionId: string, cuentaId: string): Promise<boolean> {
+  const { rows } = await sql`
+    select 1 from ordenes o
+      join uniones_mesa u on u.id = o.union_id and u.cerrada_en is null
+      join ordenes otra on otra.union_id = u.id and otra.id <> o.id and 'absorbida' in (o.estado, otra.estado)
+     where o.organizacion_id = ${organizacionId} and o.id = ${cuentaId} limit 1
+  `.execute(tx);
+  return rows.length > 0;
+}
+
+/** En qué cuenta está hoy lo de ésta: ella misma, o la última que se quedó con todo al juntar mesas. */
+export async function dondeQuedo(tx: Transaccion, organizacionId: string, cuentaId: string): Promise<string | null> {
+  const { rows } = await sql<{ id: string }>`
+    with recursive sigue as (
+      select id, estado, union_id from ordenes where organizacion_id = ${organizacionId} and id = ${cuentaId}
+      union
+      select q.id, q.estado, q.union_id from sigue s
+        join uniones_mesa u on u.id = s.union_id
+        join ordenes q on q.id = u.orden_id
+       where s.estado = 'absorbida'
+    )
+    select id from sigue where estado <> 'absorbida' limit 1
+  `.execute(tx);
+  return rows[0]?.id ?? null;
+}
+
 /** La pidieron; `llevada`: además se imprimió y se llevó a la mesa. */
 export async function pedirCuenta(
   tx: Transaccion,

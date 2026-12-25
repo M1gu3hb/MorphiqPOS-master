@@ -9,6 +9,7 @@ import { z } from 'zod';
 
 import { definirComando } from '../definicion.ts';
 import { id, motivoEntrada, personasEntrada } from '../entradas.ts';
+import { hoyEnLinea } from '../reservas/estorba.ts';
 import {
   apartarMesas,
   comoDeSala,
@@ -39,6 +40,12 @@ function exigirReserva(mesa: repoSala.MesaApartada, reservaId: string): repoSala
   );
 }
 
+/** Como la cuenta la página: lo que dura una mesa de ese tamaño, aunque sean menos. */
+const loQueDura = ({ capacidad }: repoSala.MesaApartada, { personas, hora }: { readonly personas: number; readonly hora: string }) => ({
+  personas: Math.max(personas, capacidad),
+  hora,
+});
+
 export const reservarMesa = definirComando({
   ...COMUN,
   nombre: 'mesa.reservar',
@@ -52,10 +59,12 @@ export const reservarMesa = definirComando({
   }),
   ejecutar: async (ctx: Contexto, { mesaId, hora, nombre, personas }) => {
     const { tx, ambito, ahora } = ctx;
+    const enLinea = await hoyEnLinea(ctx, mesaId);
     const apartado = await apartarMesas(ctx, [mesaId]);
     const { hoy } = apartado.ajustes;
     const mesa = mesaDe(apartado, mesaId);
     exigirMesaDisponible(comoDeSala(mesa), personas, hoy);
+    enLinea(mesaId, loQueDura(mesa, { personas, hora }));
     const reservaId = await repoReservas.crear(tx, {
       organizacionId: ambito.organizacionId,
       sucursalId: mesa.sucursalId,
@@ -78,10 +87,12 @@ export const moverReserva = definirComando({
   sucursal: { mesaId: 'mesas', haciaId: 'mesas' },
   entrada: z.object({ mesaId: id, reservaId: id, haciaId: id }),
   ejecutar: async (ctx: Contexto, { mesaId, reservaId, haciaId }) => {
+    const enLinea = await hoyEnLinea(ctx, haciaId);
     const apartado = await apartarMesas(ctx, [mesaId, haciaId]);
     const [origen, destino] = [mesaDe(apartado, mesaId), mesaDe(apartado, haciaId)];
-    exigirReserva(origen, reservaId);
+    const reserva = exigirReserva(origen, reservaId);
     aOtraMesa(comoDeSala(origen), comoDeSala(destino), apartado.ajustes.hoy);
+    enLinea(haciaId, loQueDura(destino, reserva));
     await repoReservas.mover(ctx.tx, ctx.ambito.organizacionId, reservaId, haciaId);
     ctx.auditar({ entidadId: haciaId, payload: { reservaId, de: origen.numero, a: destino.numero } });
     return { reservaId };
@@ -111,11 +122,13 @@ export const sacarDeServicio = definirComando({
   entrada: z.object({ mesaId: id, motivo: motivoEntrada }),
   ejecutar: async (ctx: Contexto, { mesaId, motivo: pedido }) => {
     const { tx, ambito, ahora } = ctx;
+    const enLinea = await hoyEnLinea(ctx, mesaId);
     const apartado = await apartarMesas(ctx, [mesaId]);
     const mesa = mesaDe(apartado, mesaId);
     const motivo = porQueFuera(comoDeSala(mesa), pedido, apartado.ajustes.hoy);
     const yaEstaba = mesa.fuera !== null;
     if (!yaEstaba) {
+      enLinea(mesaId, 'nadie');
       await repoReservas.sacarDeServicio(tx, {
         organizacionId: ambito.organizacionId,
         sucursalId: mesa.sucursalId,

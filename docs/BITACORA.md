@@ -2,6 +2,25 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Motor: reservas en línea con su anticipo, apagado
+
+El servidor ya sabe recibir reservas, ponerles mesa, cobrarles un anticipo y meterlo a su cuenta. **Nace apagado, no hay página abierta, no se manda ningún mensaje y no se cobra nada: falta contratar con quién.**
+
+- **Una mesa, una reserva.** Si dos la quieren al mismo tiempo, gana una y a la otra se le dice qué hay.
+- **El restaurante decide:** qué días, cuántos lugares, si contesta cada una o entran solas, y si pide anticipo o garantía.
+- **Un pago se confirma sólo cuando avisa el proveedor,** una vez y por el monto que puso el servidor.
+- **El anticipo entra a la cuenta al sentarlos.** Si sobra, no se regresa solo: gerencia dice qué se hizo.
+- **Cancelar tarde no cuesta,** salvo que el negocio lo elija y se avise al reservar.
+- **Con dinero dentro, nada se queda en el aire:** un cambio que necesite respuesta se arregla hablando, y lo vencido ya pagado lo ve gerencia para devolverlo.
+- **Devolver dinero pide PIN de gerencia.**
+- **Abierto 24 horas también se cuida la mesa,** aunque una reserva se alargue hasta el día siguiente.
+- **La dueña, si es la única de gerencia, suma y canjea en su tarjeta con su PIN,** y queda anotado.
+- **Lo que se queda de quien no llegó sale en un solo corte,** el primero que se cierra después, sin sumarse al efectivo.
+- **Quien pagó y nadie dijo si llegó sale por revisar** desde el día siguiente, hasta que alguien lo marque.
+- **Con las mesas juntas no se levanta una reserva:** primero se separan, y entonces sale con su anticipo.
+- **Bloquear a alguien vale en todo el negocio;** su nombre sólo se ve en la sucursal donde se bloqueó.
+- **Migraciones 532 a 534.** Sólo agregan.
+
 ## 25 de diciembre de 2026 · El primer toque ya no se atora
 
 Con el navegador recién abierto, el primer toque se quedaba parado. Eran cinco esperas distintas, y ninguna era de dibujar.

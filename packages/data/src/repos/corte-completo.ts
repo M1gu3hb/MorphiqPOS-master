@@ -2,6 +2,7 @@ import type { FormaDePago } from '@morphiqpos/contracts';
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
+import { ANTICIPO_POR_USAR } from './anticipos.ts';
 import { sinCobrar, yaCobrada } from './cajas.ts';
 
 /** Lo que se lee sólo al hacer un corte: qué sigue abierto y qué bajó, uno por uno. */
@@ -32,10 +33,10 @@ export async function cuentasPorCobrar(
   if (ids.length === 0) return [];
   const { rows } = await sql<Omit<CuentaPorCobrar, 'mesas' | 'numeroParaLlevar'>>`
     select o.id as "cuentaId", o.nombre_pedido as nombre, n.nombre as atiende, o.created_at as desde,
-           o.total_centavos - coalesce((
+           greatest(0, o.total_centavos - ${ANTICIPO_POR_USAR} - coalesce((
              select sum(p.monto_centavos) from pagos p
               where p.organizacion_id = o.organizacion_id and p.orden_id = o.id and p.estado = 'confirmado'
-                and not exists (select 1 from devoluciones d where d.pago_id = p.id)), 0)::bigint
+                and not exists (select 1 from devoluciones d where d.pago_id = p.id)), 0))::bigint
              as "faltaCentavos"
       from ordenes o
       left join empleos e on e.id = o.empleado_atiende_id

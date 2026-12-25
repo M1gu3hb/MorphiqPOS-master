@@ -107,6 +107,17 @@ export interface CuentaEnPantalla {
   }[];
   /** Lo que falta por cobrar de toda la cuenta, sin propina. En una cobrada o cancelada, cero. */
   readonly faltaCentavos: number;
+  /**
+   * Lo que dejó al reservar. Ya está restado de `faltaCentavos`. Paga la cuenta, no la propina. Lo que sobra no se regresa
+   * solo: lo resuelve gerencia. Nulo si no dejó.
+   */
+  readonly anticipo: {
+    readonly centavos: number;
+    readonly usadoCentavos: number;
+    readonly sobraCentavos: number;
+    /** El folio de su reserva; dos, si se juntaron mesas. */
+    readonly folios: readonly string[];
+  } | null;
   /** Listo para pintar. Vacío hasta que se cobra. */
   readonly folio: string;
   readonly pagos: readonly PagoEnPantalla[];
@@ -117,12 +128,14 @@ export interface CuentaEnPantalla {
 }
 
 export type FormaDePago = 'efectivo' | 'tarjeta' | 'transferencia';
+/** Con qué se pagó algo ya cobrado. `anticipo`: lo que dejó al reservar. Es venta, y no entra en ningún cajón ni en la terminal. */
+export type FormaCobrada = FormaDePago | 'anticipo';
 
 export interface PagoEnPantalla {
   readonly id: string;
   /** Qué parte pagó, si la cuenta iba dividida. */
   readonly parte: number | null;
-  readonly metodo: FormaDePago;
+  readonly metodo: FormaCobrada;
   /** De la cuenta, sin la propina. */
   readonly montoCentavos: number;
   readonly propinaCentavos: number;
@@ -161,9 +174,9 @@ export interface PorDevolverEnOtraCaja {
 /** Lo que contesta cancelar un cobro: lo que hay que regresarle al cliente, por donde entró. */
 export interface CobroCancelado {
   readonly cuenta: CuentaEnPantalla;
-  /** Vacío si ya estaba cancelado, o si se cobró en ceros. */
+  /** Vacío si ya estaba cancelado, o si se cobró en ceros. El `anticipo` no se le da a nadie: queda entero, por resolver. */
   readonly devuelto: readonly {
-    readonly metodo: FormaDePago;
+    readonly metodo: FormaCobrada;
     readonly montoCentavos: number;
     readonly propinaCentavos: number;
   }[];

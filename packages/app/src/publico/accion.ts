@@ -12,6 +12,8 @@ import type { Proveedores } from './proveedores.ts';
 export interface ContextoPublico {
   /** Del enlace de la dirección, nunca del cuerpo. */
   readonly negocio: repoPublico.NegocioDelEnlace;
+  /** El de esa dirección. */
+  readonly enlace: string;
   readonly secreto: string;
   readonly origen: string;
   readonly proveedores: Proveedores;

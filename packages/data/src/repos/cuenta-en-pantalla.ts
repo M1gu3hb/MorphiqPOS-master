@@ -2,6 +2,7 @@ import type { CuentaEnPantalla, PagoEnPantalla } from '@morphiqpos/contracts';
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
+import type { AnticipoGuardado } from './anticipos.ts';
 import { prometidaDe } from './para-llevar.ts';
 import { COMO_COMENSAL } from './portal-en-piso.ts';
 import { medidaDe, pesoDe } from './renglones.ts';
@@ -13,7 +14,8 @@ type LoQueDiceUnaRegla =
   | 'descuento'
   | 'partes'
   | 'faltaCentavos'
-  | 'pagos';
+  | 'pagos'
+  | 'anticipo';
 
 export type PagoLeido = Omit<PagoEnPantalla, 'sePuedeQuitar'> & {
   /** La caja donde entró, si sigue sin su corte. */
@@ -28,6 +30,7 @@ export type CuentaLeida = Omit<CuentaEnPantalla, LoQueDiceUnaRegla> & {
   /** Nulo si la cuenta no trae el suyo. */
   readonly iva: { readonly puntosBase: number; readonly incluido: boolean } | null;
   readonly descuento: Omit<NonNullable<CuentaEnPantalla['descuento']>, 'topado'> | null;
+  readonly anticipos: readonly Omit<AnticipoGuardado, 'reservaId'>[];
   readonly serie: string;
   readonly folio: number | null;
 };
@@ -93,6 +96,11 @@ export async function leerCuenta(
                           'indice', q.indice, 'totalCentavos', q.total_centavos,
                           'pagada', q.pagada_en is not null) order by q.indice), '[]')
                    from partes_cuenta q where q.orden_id = o.id),
+      'anticipos', (select coalesce(json_agg(json_build_object(
+                          'folio', v.folio, 'centavos', a.centavos, 'usadoCentavos', a.usado_centavos)
+                          order by a.puesto_en, a.reserva_id), '[]')
+                      from reservas_anticipos a join reservas_linea v on v.id = a.reserva_id
+                     where a.organizacion_id = o.organizacion_id and a.orden_id = o.id),
       'pagos', (select coalesce(json_agg(json_build_object(
                           'id', g.id, 'parte', g.parte, 'metodo', g.metodo,
                           'montoCentavos', g.monto_centavos, 'propinaCentavos', g.propina_centavos,

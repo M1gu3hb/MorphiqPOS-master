@@ -86,6 +86,20 @@ export interface DescuentoDelCorte extends LoQueBajo {
   readonly pidio: string | null;
 }
 
+/**
+ * Lo que dejó quien reservó en línea y no llegó, o canceló tarde. No es venta ni efectivo: va aparte y no se suma a nada.
+ * Sale una sola vez, en el primer corte que se cierra después; mientras, se ve en todos los abiertos.
+ */
+export interface AnticipoQueSeQueda {
+  readonly reservaId: string;
+  readonly folio: string;
+  /** Vacío si sus datos ya se borraron. */
+  readonly nombre: string;
+  readonly dia: string;
+  readonly porque: 'no-llego' | 'cancelada';
+  readonly centavos: number;
+}
+
 /** `corte-completo`, con su `cajaId`: lo que no cabe en `caja` porque sólo se ve al hacer el corte. */
 export interface CorteCompleto {
   /** Lo de este momento. Vacío en una caja que ya se cerró. */
@@ -93,6 +107,7 @@ export interface CorteCompleto {
   /** Lo más reciente primero, igual que los descuentos. */
   readonly cancelado: readonly PlatilloCanceladoDelCorte[];
   readonly descuentos: readonly DescuentoDelCorte[];
+  readonly seQuedan: readonly AnticipoQueSeQueda[];
 }
 
 /**

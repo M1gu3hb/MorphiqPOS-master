@@ -100,7 +100,7 @@ describe('canjear un premio ganado', () => {
       expect(payload).toMatchObject({ enLaSuya: true });
     });
 
-    it('es sólo para canjear, y sólo para ella: nadie más canjea la suya con su PIN', async () => {
+    it('a mano no se suma, y es sólo para ella: nadie más canjea la suya con su PIN', async () => {
       await suya();
       await yaNoTrabaja('Gerente');
       const sumar = { tarjeta: ana.id, cuanto: 1, motivo: 'Tarjeta de papel' };

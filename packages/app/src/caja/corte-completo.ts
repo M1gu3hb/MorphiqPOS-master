@@ -5,7 +5,7 @@ import {
   type Pendiente,
   type PlatilloCanceladoDelCorte,
 } from '@morphiqpos/contracts';
-import { repoCajas, repoCorteCompleto, repoParaLlevar } from '@morphiqpos/data';
+import { repoCajas, repoCorteCompleto, repoParaLlevar, repoReservasPagos } from '@morphiqpos/data';
 import { detieneElCierre, perdidaDe, permisoEnLaCaja } from '@morphiqpos/domain/caja';
 import { folioVisible } from '@morphiqpos/domain/venta';
 import { z } from 'zod';
@@ -51,6 +51,11 @@ export const verCorteCompleto = definirComando({
         hora: hora.toISOString(),
         centavos: aNumero(centavos),
       })),
+      seQuedan: await repoReservasPagos.loQueSeQueda(
+        tx,
+        { organizacionId, sucursalId: caja.sucursalId },
+        { cajaId: caja.id, abierta: caja.cierre === null },
+      ),
     };
   },
 });

@@ -25,6 +25,7 @@ export * from './pantalla/proveedores.ts';
 export * from './pantalla/recetas.ts';
 export * from './pantalla/propinas.ts';
 export * from './pantalla/publico.ts';
+export * from './pantalla/reservas-en-linea.ts';
 export * from './pantalla/salon.ts';
 export * from './pantalla/ventas.ts';
 export * from './zona-horaria.ts';

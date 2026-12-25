@@ -6,6 +6,7 @@ import type {
   ProgramaDeTarjeta,
   RenglonDeTarjeta,
 } from './fidelidad.ts';
+import type { CitaParecida, PorqueNoHayLugar } from './reservas-en-linea.ts';
 
 /**
  * Lo que contestan las páginas de los clientes. Aparte del punto de venta: sin sesión de empleado, sin sus errores y con
@@ -15,7 +16,7 @@ import type {
 /** Por qué no. La frase la pone la página. */
 export type PorqueNoPublico =
   | 'cerrada' | 'datos' | 'telefono' | 'codigo-malo' | 'codigo-vencido' | 'sin-comprobar' | 'espera' | 'robot' | 'ticket'
-  | 'no-encontrada' | 'fallo';
+  | 'no-encontrada' | 'fallo' | PorqueNoHayLugar | 'llama' | 'ya-tienes' | 'ya-no-se-puede' | 'pago';
 
 export interface NoPublico {
   readonly ok: false;
@@ -27,6 +28,8 @@ export interface NoPublico {
   /** Por qué no sumó la cuenta de su ticket, con lo que haga falta saber. */
   readonly suma?: PorqueNoSuma;
   readonly dato?: string | number;
+  /** Lo más parecido a la mesa que no se pudo apartar. */
+  readonly parecidas?: readonly CitaParecida[];
 }
 
 export type RespuestaPublica<T> = ({ readonly ok: true } & T) | NoPublico;

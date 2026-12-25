@@ -4,7 +4,7 @@ import {
   type CajaCerrada,
   type CajaEnPantalla,
 } from '@morphiqpos/contracts';
-import { repoCajas, repoCuentas, repoPropinas } from '@morphiqpos/data';
+import { repoCajas, repoCuentas, repoPropinas, repoReservasPagos } from '@morphiqpos/data';
 import {
   autorizaEnLaCaja,
   cerrarCaja as conConteo,
@@ -59,6 +59,8 @@ export const cerrarCaja = definirComando({
     const sucursalId = sucursalDe(ambito);
     const ajustes = await leerAjustes(tx, organizacionId, ahora);
 
+    // Antes que las cajas: quien cambia una reserva aparta primero a su persona.
+    const seQueda = await repoReservasPagos.apartarLoQueSeQueda(tx, { organizacionId, sucursalId });
     // La propina que se aparta es de lo que se debe: otra caja puede estar entregándola.
     await repoPropinas.apartarPropinas(tx, organizacionId, { sucursalId });
     // Todas las abiertas: si dos cierran a la vez, una de las dos es la última y tiene que saberlo.
@@ -110,6 +112,7 @@ export const cerrarCaja = definirComando({
       piezas: una.piezas,
     }));
     await repoCajas.guardarPiezas(tx, organizacionId, suya.id, piezas, empleoId, ahora);
+    await repoReservasPagos.anotarCorte(tx, organizacionId, seQueda.map(({ pagoId }) => pagoId), suya.id);
     ctx.auditar({
       entidadId: suya.id,
       payload: {
@@ -123,6 +126,7 @@ export const cerrarCaja = definirComando({
         retiradoCentavos: String(cierre.retiradoCentavos),
         mesasSinCobrar: sinCobrar.mesas,
         paraLlevarSinCobrar: sinCobrar.paraLlevar,
+        anticiposQueSeQuedanCentavos: seQueda.reduce((suma, { centavos }) => suma + centavos, 0),
       },
     });
     const cerrada = exigirCaja(await repoCajas.leerCaja(tx, organizacionId, suya.id));

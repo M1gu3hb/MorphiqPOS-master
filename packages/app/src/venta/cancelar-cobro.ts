@@ -1,5 +1,5 @@
-import { CODIGOS_ERROR, ErrorDominio, type CobroCancelado, type FormaDePago } from '@morphiqpos/contracts';
-import { repoCobros, repoCuentas, repoPropinas } from '@morphiqpos/data';
+import { CODIGOS_ERROR, ErrorDominio, type CobroCancelado, type FormaCobrada } from '@morphiqpos/contracts';
+import { repoAnticipos, repoCajas, repoCobros, repoCuentas, repoPropinas } from '@morphiqpos/data';
 import { cancelarCobro as loQueSeDevuelve, exigirCajaDeHoy, permisoEnLaCaja } from '@morphiqpos/domain/caja';
 import { z } from 'zod';
 
@@ -21,8 +21,8 @@ const EN_QUE_QUEDA: Readonly<Record<string, string>> = {
   parcialmente_pagada: 'cuenta_solicitada',
 };
 
-const FORMAS: readonly string[] = ['efectivo', 'tarjeta', 'transferencia'] satisfies FormaDePago[];
-const conForma = (pago: repoCobros.PagoCobrado) => ({ ...pago, metodo: pago.metodo as FormaDePago });
+const FORMAS: readonly string[] = repoCajas.FORMAS;
+const conForma = (pago: repoCobros.PagoCobrado) => ({ ...pago, metodo: pago.metodo as FormaCobrada });
 
 /**
  * Cancela lo cobrado de una cuenta y lo devuelve, también la propina, por donde entró: cada pago, desde la caja
@@ -108,6 +108,8 @@ export const cancelarCobro = definirComando({
           pagos,
         ),
       );
+      // El anticipo no se le da a nadie desde aquí: queda entero, y gerencia dice qué se hace con él.
+      if (pagos.some(({ metodo }) => metodo === 'anticipo')) await repoAnticipos.nadaUsado(tx, organizacionId, cuentaId, ahora);
       if (enOtrasCajas.length === 0) {
         await repoCuentas.escribirCuenta(tx, organizacionId, cuentaId, { estado }, ahora);
         // A la que se le vuelve a cobrar, de cero: nadie ha pagado su parte.

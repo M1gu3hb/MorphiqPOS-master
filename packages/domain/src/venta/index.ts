@@ -1,3 +1,4 @@
+export { repartirAnticipo, type AnticipoPuesto, type AnticipoRepartido } from './anticipo.ts';
 export {
   calcularTotales,
   impuestoDe,

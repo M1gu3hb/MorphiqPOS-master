@@ -1,4 +1,4 @@
-import { CODIGOS_ERROR, ErrorDominio, type CuentaEnPantalla, type FormaDePago } from '@morphiqpos/contracts';
+import { CODIGOS_ERROR, ErrorDominio, type CuentaEnPantalla, type FormaCobrada } from '@morphiqpos/contracts';
 import { repoCajas, repoCobros, repoCuentas, repoPropinas } from '@morphiqpos/data';
 import {
   cancelarCobro as loQueSeDevuelve,
@@ -16,14 +16,15 @@ import { id } from '../entradas.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
 import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
-import { repartirTrasDevolver } from './recalcular.ts';
+import { anticipoDe } from './anticipo.ts';
+import { repartirTrasDevolver, sumaDe } from './recalcular.ts';
 import { cuentaEnPantalla } from './ver-cuenta.ts';
 
 /** Lo que se anota si el efectivo se quitó de un toque y nadie escribió por qué. */
 const DE_UN_TOQUE = 'Se quitó al cobrar';
 
 const noSeQuita = (mensaje: string) => new ErrorDominio(CODIGOS_ERROR.TRANSICION_INVALIDA, mensaje);
-const esForma = (metodo: string): metodo is FormaDePago =>
+const esForma = (metodo: string): metodo is FormaCobrada =>
   repoCajas.FORMAS.some((forma) => forma === metodo);
 
 /**
@@ -105,11 +106,12 @@ export const devolverPago = definirComando({
  * que faltan. Si ya no le queda ningún pago, está como cuando se pidió.
  */
 export async function volverADeber(
-  { tx, ambito, ahora }: Contexto,
+  ctx: Contexto,
   { id: cuentaId, totalCentavos }: Pick<repoCuentas.CuentaApartada, 'id' | 'totalCentavos'>,
   vigentes: readonly repoCobros.PagoCobrado[],
   devueltos: readonly repoCobros.PagoCobrado[],
 ): Promise<void> {
+  const { tx, ambito, ahora } = ctx;
   const { organizacionId } = ambito;
   const leQuedan = vigentes.filter((pago) => !devueltos.some((uno) => uno.id === pago.id));
   const estado = leQuedan.length > 0 ? 'parcialmente_pagada' : 'cuenta_solicitada';
@@ -118,5 +120,6 @@ export async function volverADeber(
   for (const parte of new Set(partes)) {
     await repoCobros.marcarParte(tx, organizacionId, cuentaId, parte, null);
   }
-  await repartirTrasDevolver(tx, organizacionId, cuentaId, totalCentavos, leQuedan);
+  const { usadoCentavos } = await anticipoDe(ctx, cuentaId, totalCentavos - sumaDe(leQuedan));
+  await repartirTrasDevolver(tx, organizacionId, cuentaId, totalCentavos - usadoCentavos, leQuedan);
 }

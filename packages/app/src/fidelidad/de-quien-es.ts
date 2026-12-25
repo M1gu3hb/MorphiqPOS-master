@@ -52,8 +52,8 @@ export async function esDeAlguienDeAqui(
 }
 
 /**
- * ¿Es la de la dueña, y nadie más de gerencia trabaja aquí? Entonces no hay quien más se lo autorice: canjea con su PIN,
- * también desde su sesión. Si lo hace otra persona, la tarjeta no puede ser también de ella.
+ * ¿Es la de la dueña, y nadie más de gerencia trabaja aquí? Entonces no hay quien más se lo autorice: suma una cuenta
+ * pagada, canjea y deshace ese canje con su PIN, también desde su sesión. Si lo hace otra persona, la tarjeta no puede ser también de ella.
  */
 export async function esDeLaUnicaQueAutoriza(
   { tx, ambito, autoriza, ahora }: Pick<Contexto, 'tx' | 'ambito' | 'autoriza' | 'ahora'>,

@@ -46,6 +46,7 @@ export async function paginasDe(s: Servicio, { entorno = {}, proveedores = {}, r
         recados.push({ telefono, texto });
       },
       esPersona: async () => true,
+      cobrar: null,
       ...proveedores,
     },
     reloj,

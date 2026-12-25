@@ -2339,6 +2339,75 @@ export interface RentasHerramienta {
   updated_at: Generated<Date>;
 }
 
+export interface ReservasAjustes {
+  sucursal_id: string;
+  organizacion_id: string;
+  estado: Generated<string>;
+  publicada_en: Date | null;
+  ajustes: unknown;
+  version: Generated<number>;
+  empleado_id: string;
+  updated_at: Generated<Date>;
+}
+
+export interface ReservasAnticipos {
+  reserva_id: string;
+  organizacion_id: string;
+  sucursal_id: string;
+  orden_id: string | null;
+  centavos: number;
+  puesto_en: Date;
+  usado_centavos: number | null;
+  cerrado_en: Date | null;
+  resuelto_en: Date | null;
+  resolvio_id: string | null;
+  nota: string | null;
+}
+
+export interface ReservasAvisosPago {
+  organizacion_id: string;
+  evento: string;
+  referencia: string | null;
+  suyo: string;
+  que: string;
+  centavos: number;
+  recibido_en: Date;
+  aplicado_en: Date | null;
+}
+
+export interface ReservasLinea {
+  id: Generated<string>;
+  organizacion_id: string;
+  sucursal_id: string;
+  folio: string;
+  estado: string;
+  dia: string;
+  desde: number;
+  hasta: number;
+  inicia: Date;
+  personas: number;
+  zona_id: string | null;
+  mesa_id: string | null;
+  la_eligio: Generated<boolean>;
+  persona_id: string;
+  nombre: string | null;
+  telefono: string | null;
+  respuestas: Generated<unknown>;
+  pide: unknown;
+  cancela: unknown;
+  vence_en: Date | null;
+  cambios: Generated<number>;
+  vuelta: Generated<number>;
+  intento_huella: string;
+  cambio_huella: string | null;
+  aviso: string;
+  cuenta_id: string | null;
+  sentada_en: string | null;
+  ya_estaban: Generated<boolean>;
+  creada_en: Generated<Date>;
+  borrada_en: Date | null;
+}
+
 export interface ReservasMesa {
   id: Generated<string>;
   organizacion_id: string;
@@ -2352,6 +2421,42 @@ export interface ReservasMesa {
   empleado_id: string;
   creada_en: Generated<Date>;
   cerrada_en: Date | null;
+}
+
+export interface ReservasOcupa {
+  mesa_id: string;
+  dia: string;
+  cuarto: number;
+  organizacion_id: string;
+  reserva_id: string;
+}
+
+export interface ReservasPagos {
+  id: Generated<string>;
+  organizacion_id: string;
+  reserva_id: string;
+  tipo: string;
+  con: string;
+  centavos: number;
+  llego_centavos: number | null;
+  estado: Generated<string>;
+  falta: string | null;
+  suyo: string | null;
+  corte_id: string | null;
+  creado_en: Generated<Date>;
+  cambiado_en: Generated<Date>;
+}
+
+export interface ReservasPersonas {
+  id: Generated<string>;
+  organizacion_id: string;
+  telefono_huella: string;
+  visitas: Generated<number>;
+  faltas: Generated<number>;
+  ultima_en: Generated<Date>;
+  bloqueada_en: Date | null;
+  bloqueada_por: string | null;
+  bloqueada_sucursal_id: string | null;
 }
 
 export interface SaldosComisionista {
@@ -2829,7 +2934,14 @@ export interface Esquema {
   remisiones: Remisiones;
   rentas_estacion: RentasEstacion;
   rentas_herramienta: RentasHerramienta;
+  reservas_ajustes: ReservasAjustes;
+  reservas_anticipos: ReservasAnticipos;
+  reservas_avisos_pago: ReservasAvisosPago;
+  reservas_linea: ReservasLinea;
   reservas_mesa: ReservasMesa;
+  reservas_ocupa: ReservasOcupa;
+  reservas_pagos: ReservasPagos;
+  reservas_personas: ReservasPersonas;
   saldos_comisionista: SaldosComisionista;
   servicios: Servicios;
   servicios_mostrador: ServiciosMostrador;

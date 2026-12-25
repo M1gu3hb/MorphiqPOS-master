@@ -1,4 +1,4 @@
-import type { FormaDePago, TipoDeMovimientoDeCaja } from '@morphiqpos/contracts';
+import type { FormaCobrada, TipoDeMovimientoDeCaja } from '@morphiqpos/contracts';
 import { sql, type RawBuilder } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
@@ -662,7 +662,7 @@ export async function anotarMovimiento(
 
 export interface PagoDeCaja {
   readonly ordenId: string;
-  readonly metodo: FormaDePago;
+  readonly metodo: FormaCobrada;
   readonly montoCentavos: bigint;
   readonly propinaCentavos: bigint;
   /** El IVA de su cuenta, en puntos base. Nulo si no lo trae. */
@@ -697,7 +697,7 @@ const DUENO = sql`left join empleos ea on ea.id = p.empleado_atiende_id
       left join personas na on na.id = ea.persona_id`;
 
 /** Las que entran al corte. El crédito y los puntos del motor viejo no mueven dinero de la caja. */
-export const FORMAS: readonly FormaDePago[] = ['efectivo', 'tarjeta', 'transferencia'];
+export const FORMAS: readonly FormaCobrada[] = ['efectivo', 'tarjeta', 'transferencia', 'anticipo'];
 
 /** Lo que se cobró en una caja, también lo que después se canceló. */
 export async function cobrosDe(
@@ -756,7 +756,7 @@ export interface CuentaCobradaEnCaja {
   readonly hora: Date;
   readonly montoCentavos: bigint;
   readonly propinaCentavos: bigint;
-  readonly metodos: readonly FormaDePago[];
+  readonly metodos: readonly FormaCobrada[];
   readonly cancelada: boolean;
 }
 

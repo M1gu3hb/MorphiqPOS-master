@@ -10,6 +10,7 @@ import { id, piezasEntrada } from '../entradas.ts';
 import { elNegocioNo } from '../fallos.ts';
 import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
+import { anticipoDe } from './anticipo.ts';
 import { exigirCuentaCobrable } from './pedir-cuenta.ts';
 import { sumaDe } from './recalcular.ts';
 import { cuentaEnPantalla } from './ver-cuenta.ts';
@@ -97,11 +98,13 @@ export const dividirCuenta = definirComando({
     if (pagos.length > 0 && reparto.length > 0) {
       throw noCuadra('Alguien ya pagó algo: lo que falta se divide parejo.');
     }
+    const sinCobrar = cuenta.totalCentavos - sumaDe(pagos);
+    const { usadoCentavos } = await anticipoDe(ctx, cuentaId, sinCobrar);
     const partes =
       personas === 1
         ? []
         : repartirElPago(
-            cuenta.totalCentavos - sumaDe(pagos),
+            sinCobrar - usadoCentavos,
             0n,
             pesosDe(renglones.filter((renglon) => !renglon.anulada), personas, reparto),
           ).map((parte) => parte.consumoCentavos);
