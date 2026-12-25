@@ -252,13 +252,31 @@ test('si una parte se cobró en otra caja, la bolsa no dice que devolvió todo: 
   assert.equal(comoVa(p).total, total, 'no salió nada')
   // Allá se cancela lo de allá, y aquí lo que queda.
   m.usarCaja(aqui)
+  const [deAqui, deAlla] = [aqui, otra].map((caja) => m.sesion().pagos.filter((x) => x.folio === folio && x.turno === (caja === aqui ? m.sesion().turno : m.sesion().otras[otra].turno).folio).reduce((t, x) => t + x.total + x.propina, 0))
   assert.equal(m.cancelarTicket(folio, FIRMA), true)
+  assert.ok(deAqui > 0)
+  // A medias no está pagada ni devuelta: dice lo que falta y en cuál.
+  assert.deepEqual([comoVa(p).devuelto, comoVa(p).porDevolver], [undefined, [{ caja: otra, monto: deAlla }]])
+  assert.equal(m.seDevuelve(comoVa(p)), deAlla)
   m.usarCaja(otra)
   assert.equal(m.dondeSeCobro(m.sesion(), folio), 'aqui')
   assert.equal(m.cancelarPedido(comoVa(p), FIRMA), true)
-  assert.equal(comoVa(p).devuelto, true)
+  assert.deepEqual([comoVa(p).devuelto, comoVa(p).porDevolver], [true, undefined])
   assert.ok(m.sesion().pagos.filter((x) => x.folio === folio).every((x) => x.cancelado))
   m.usarCaja(aqui)
+})
+
+test('con una tarjeta en la terminal de la que no se sabe si pasó, la bolsa no se cancela', () => {
+  const { p, n } = abre()
+  const antes = m.sesion()
+  const poner = (fallo) => m.poner({ ...antes, enTerminal: { [n]: { toma: { s: antes, mesa: n }, vuelta: { fase: 'fallo', fallo, trabajo: { id: 'c1', monto: 1 }, intento: 1 } } } })
+  poner('sinRespuesta')
+  assert.equal(m.cancelarPedido(comoVa(p), FIRMA), false)
+  assert.ok(comoVa(p), 'sigue en la repisa')
+  // Rechazada no se cobró nada: se cancela como siempre.
+  poner('rechazada')
+  assert.equal(m.cancelarPedido(comoVa(p), FIRMA), true)
+  assert.equal(comoVa(p), undefined)
 })
 
 test('la última caja no se cierra con bolsas que deben, aunque nadie las haya abierto', () => {

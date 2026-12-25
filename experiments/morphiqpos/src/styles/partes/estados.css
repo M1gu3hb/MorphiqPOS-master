@@ -52,6 +52,10 @@
 .a-estado[data-tono='neutro'] {
   font-weight: 480;
 }
+/* En la fila de un ticket es una frase y no una palabra: en el teléfono se parte. */
+.a-ticket-fila .a-estado {
+  white-space: normal;
+}
 .a-estado-icono {
   color: var(--a-e-c);
 }

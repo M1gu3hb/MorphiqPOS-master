@@ -3,8 +3,10 @@ import { useState, type MouseEvent } from 'react'
 
 import { comoSeLlama, cuantoFalta, estaLista, horaDe, prisaDe, seDevuelve, seOlvido, sinMandar, totalPedido, valorHecho, type LineaLlevar, type Pedido } from '~/data/llevar'
 import { platillo } from '~/data/menu'
-import { mxn0 } from '~/data/restaurante'
+import { enDinero, mxn0 } from '~/data/restaurante'
+import { centavos } from '~/site/sesion'
 import { Ico } from '~/ui/base'
+import { diceFaltaDevolver } from '~/ui/caja'
 import { Boton } from '~/ui/controles'
 import { Menu, MenuBoton, MenuLista, MenuOpcion, MenuRaya } from '~/ui/menus'
 import { Motivos } from '~/ui/motivos'
@@ -63,6 +65,7 @@ const POR_DONDE = { Efectivo: 'en efectivo', Tarjeta: 'a su tarjeta', Transferen
 
 const dice = (p: Pedido) => {
   if (p.devuelto) return 'Cancelada'
+  if (p.porDevolver) return 'Cancelada en parte'
   if (p.deAyer) return 'Desde ayer'
   if (estaLista(p)) return p.desde === undefined ? 'Lista' : `Lista hace ${cuantoFalta(p.desde)}`
   return prisaDe(p) === 'mal' ? `${cuantoFalta(p.para)} tarde` : `Faltan ${cuantoFalta(p.para)}`
@@ -89,6 +92,12 @@ function LoQueSigue({ p, fallo, cobra, ...a }: { p: Pedido; fallo: boolean; cobr
       </Boton>
     ) : null
   if (!cobra) return <p className="a-etiqueta py-2 text-center">La cobra la caja.</p>
+  if (p.tarjeta)
+    return (
+      <Boton tono="secundario" antes={CreditCardIcon} className="w-full" onClick={a.cobrar}>
+        Ver el cobro
+      </Boton>
+    )
   if (estaLista(p))
     return (
       <Boton antes={CreditCardIcon} className="w-full" onClick={a.cobrar}>
@@ -113,7 +122,7 @@ export function FichaDeBolsa({ p, fallo, cobra, ...a }: { p: Pedido; /** Se quis
         <RelojPrometido para={p.para} prisa={prisa} lista={lista} />
         <div className="min-w-0">
           <p className="b-ficha-hora">{horaDe(p.para)}</p>
-          <p className="b-ficha-va" data-prisa={p.devuelto ? undefined : olvidada ? 'alerta' : lista ? 'lista' : prisa}>
+          <p className="b-ficha-va" data-prisa={p.devuelto || p.porDevolver ? undefined : olvidada ? 'alerta' : lista ? 'lista' : prisa}>
             {dice(p)}
           </p>
         </div>
@@ -150,10 +159,10 @@ export function FichaDeBolsa({ p, fallo, cobra, ...a }: { p: Pedido; /** Se quis
       <footer className="b-ficha-pie">
         <div className="b-paga">
           <span>
-            {p.devuelto ? 'Devuelto' : p.pagado ? 'Pagado' : p.parte ? 'Falta por cobrar' : 'Paga al recoger'}
-            {p.pagado && <span className="font-normal text-suave"> {p.devuelto ? POR_DONDE[p.pagado] : `con ${p.pagado.toLowerCase()}`}</span>}
+            {p.devuelto ? 'Devuelto' : p.porDevolver ? 'Falta devolver' : p.pagado ? 'Pagado' : p.tarjeta ? (p.tarjeta === 'enCamino' ? 'Su tarjeta va en camino' : 'No se sabe si pasó su tarjeta') : p.parte ? 'Falta por cobrar' : 'Paga al recoger'}
+            {p.pagado && <span className="font-normal text-suave"> {p.devuelto ? POR_DONDE[p.pagado] : p.porDevolver ? diceFaltaDevolver(p.porDevolver, p.porDevolver.length > 1) : `con ${p.pagado.toLowerCase()}`}</span>}
           </span>
-          <span className="b-total">{mxn0(totalPedido(p))}</span>
+          <span className="b-total">{p.porDevolver ? enDinero(centavos(seDevuelve(p))) : mxn0(totalPedido(p))}</span>
         </div>
         {fallo && (
           <p role="alert" className="b-fallo">

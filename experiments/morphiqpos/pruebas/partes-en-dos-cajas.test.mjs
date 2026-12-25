@@ -168,6 +168,54 @@ test('con la mesa ya cerrada: se devuelve lo de esta caja, lo de la otra sigue p
   assert.deepEqual([v.mesa(5).estado, v.mesa(5).consumo, v.cobroAbierto(v.sesion(), 5)], ['sentada', 0, undefined])
 })
 
+test('cerrada, cobrada en dos cajas y cancelada sólo en una: las dos dicen cuánto falta por devolver y dónde', async () => {
+  for (const enBarra of [true, false]) {
+    const v = await ventana()
+    const uno = cobra(v)
+    const { folio } = v.cobroAbierto(v.sesion(), 5)
+    lasDosAbiertas(v)
+    const dos = cobra(v, 'tarjeta')
+    assert.deepEqual([v.mesa(5).estado, v.faltaDevolver(v.sesion(), folio)], ['limpiar', undefined], 'pagada y sin cancelar no le falta nada')
+    if (enBarra) v.usarCaja('barra')
+    cancela(v, folio)
+    const [monto, donde] = enBarra ? [dos, 'Para llevar'] : [uno, 'Barra']
+    assert.deepEqual(v.faltaDevolver(v.sesion(), folio), [{ caja: enBarra ? 'llevar' : 'barra', monto }])
+    // Se lee igual desde la que ya devolvió y desde la que falta.
+    for (const c of ['barra', 'llevar']) {
+      v.usarCaja(c)
+      assert.ok(laHoja(v).includes(`Falta devolver ${new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(monto)} en ${donde}`), laHoja(v))
+    }
+    v.usarCaja(enBarra ? 'llevar' : 'barra')
+    cancela(v, folio)
+    assert.deepEqual([v.faltaDevolver(v.sesion(), folio), pagado(v)], [undefined, 0])
+    assert.doesNotMatch(laHoja(v), /Falta devolver/)
+  }
+})
+
+test('si la otra parte ya entró en un corte, lo dice; y con la cuenta abierta no falta devolver: se vuelve a deber', async () => {
+  const v = await ventana()
+  const uno = cobra(v)
+  const { folio } = v.cobroAbierto(v.sesion(), 5)
+  aLaOtra(v)
+  cobra(v, 'tarjeta')
+  cancela(v, folio)
+  assert.deepEqual(v.faltaDevolver(v.sesion(), folio), [{ caja: null, monto: uno }])
+  assert.match(laHoja(v), /Falta devolver \$1,920\.05 de un corte ya hecho/)
+
+  // Se cancela una parte a medio cobro, se vuelve a cobrar y se cierra: está pagada completa, aunque lleve algo cancelado.
+  const x = await ventana()
+  cobra(x, 'efectivo', 3)
+  const suyo = x.cobroAbierto(x.sesion(), 5).folio
+  lasDosAbiertas(x)
+  cobra(x, 'tarjeta', 3)
+  cancela(x, suyo)
+  assert.equal(x.faltaDevolver(x.sesion(), suyo), undefined)
+  cobra(x, 'tarjeta', 3)
+  cobra(x, 'tarjeta', 3)
+  assert.deepEqual([x.mesa(5).estado, pagado(x), x.faltaDevolver(x.sesion(), suyo)], ['limpiar', 3840.1, undefined])
+  assert.doesNotMatch(laHoja(x), /Falta devolver/)
+})
+
 test('sin turno abierto no se cancela nada: ese corte ya se hizo', async () => {
   const v = await ventana()
   cobra(v)

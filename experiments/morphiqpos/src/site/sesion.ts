@@ -29,16 +29,20 @@ export {
   cifrasDelTurno,
   cobradoCon,
   cobroAbierto,
+  cobroPorSaberse,
+  cuentaAbierta,
   consumoDe,
   cuentaDe,
   descuentoDe,
   ivaDe,
   elegirMesa,
   empezarCobro,
+  faltaDevolver,
   folioNuevo,
   latir,
   lineasDe,
   mesaConFolio,
+  mesasPorSaberse,
   montoDescuento,
   noAlcanzaParaCancelar,
   noAlcanzaParaDeshacer,
@@ -48,6 +52,7 @@ export {
   pagosDelTurno,
   partesPagadas,
   pctDescuento,
+  porAclararDelTurno,
   porSalir,
   porCobrar,
   porDeshacer,
@@ -68,7 +73,7 @@ export {
   useSesion,
   zonas,
 } from './datos/estado'
-export type { Cancelacion, CobroAbierto, Descuento, Movimiento, NoAlcanza, Pago, Propina, Rebaja, Reserva, Sesion, OtraCaja, Ticket, Turno } from './datos/estado'
+export type { Cancelacion, CobroAbierto, Descuento, EnTerminal, Movimiento, NoAlcanza, Pago, Propina, Rebaja, Reserva, Sesion, OtraCaja, Ticket, Turno } from './datos/estado'
 
 export const {
   // Mesas

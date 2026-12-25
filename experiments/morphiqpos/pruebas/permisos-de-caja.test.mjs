@@ -29,7 +29,7 @@ before(async () => {
   globalThis.HTMLElement = class {}
   globalThis.screen = nada
   dir = await mkdtemp(path.join(os.tmpdir(), 'permisos-caja-'))
-  const contents = `export * from '~/site/sesion'; export * from '~/site/cobro'; export * from '~/data/caja'; export { llevaRetirado, pideSalida, ponerRegla } from '~/site/reglas-caja'; export { entrar } from '~/site/persona'; export { equipo } from '~/data/personal'; export { valorDe } from '~/data/menu'
+  const contents = `export * from '~/site/sesion'; export * from '~/site/cobro'; export { poner } from '~/site/datos/estado'; export * from '~/data/caja'; export { llevaRetirado, pideSalida, ponerRegla } from '~/site/reglas-caja'; export { entrar } from '~/site/persona'; export { equipo } from '~/data/personal'; export { valorDe } from '~/data/menu'
     export { exportarPrefs, importarPrefs, prefs, restablecer, setPersonal } from '~/site/prefs'; export { abrirPanel } from '~/site/panel/estado'; export { atender, pedidoDe, pedidosConSuCuenta } from '~/site/llevar'; export { cuentaDe as numeroDeBolsa, esDeLlevar } from '~/data/llevar'; export { cuidandoLaCaja } from '~/site/panel/permisos'; export { reponerDescuento } from '~/ui/cuenta/descuento'; export { reponerCortesia } from '~/ui/comanda/hoja-linea'; export { deshacer, reabrirCorte } from '~/ui/caja'; export { pedirAutorizacion } from '~/ui/autorizar'; export { conElDescuento } from '~/ui/cuenta/descuento-avisa'; export { guardarVenta, ventaGuardada } from '~/site/venta-guardada'
     import { createElement } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'
     import Cobrar from '~/routes/cobrar'; import Corte from '~/routes/corte'; import { Autorizacion } from '~/ui/autorizar'; import { Avisos } from '~/ui/aviso'; import { HojaReabrir } from '~/ui/caja'; import { PanelPersonalizacion } from '~/site/panel/panel'
@@ -353,6 +353,25 @@ test('la última caja no cierra con mesas ni bolsas sin cobrar: dice cuántas so
   assert.ok(texto(v.corte()).includes(`Falta cobrar ${v.nombreDeMesa(faltan[0]).replace('Mesa', 'la mesa')}`), texto(v.corte()).slice(-1500))
   v.cobrarParte(faltan[0], v.cobroDe(v.sesion(), faltan[0], { propina: { modo: 'pct', valor: 0 }, partes: 1, modo: 'iguales', reparto: {} }), 'tarjeta')
   v.cobrarMesa(faltan[0])
+  assert.equal(v.cerrarTurno(2000, 2000), true)
+})
+
+test('con una tarjeta que no se sabe si pasó, esta caja tampoco cierra, aunque haya otras abiertas: dice de cuál mesa', async () => {
+  const v = await ventana()
+  const { turno } = v.sesion()
+  const cobro = v.cobroDe(v.sesion(), 5, { propina: { modo: 'pct', valor: 0 }, partes: 1, modo: 'iguales', reparto: {} })
+  const enTerminal = (fallo) => v.poner({ ...v.sesion(), enTerminal: { 5: { toma: { s: v.sesion(), mesa: 5, cobro, metodo: 'tarjeta' }, vuelta: { fase: fallo ? 'fallo' : 'encurso', fallo, trabajo: { id: 'c1', monto: cobro.aPagar }, intento: 1 } } } })
+  for (const fallo of [null, 'sinRespuesta']) {
+    enTerminal(fallo)
+    assert.deepEqual(v.porCobrar(v.sesion()), [])
+    assert.equal(v.cerrarTurno(2000, 2000), false)
+    assert.equal(v.sesion().turno, turno)
+    const dice = texto(v.corte())
+    assert.ok(dice.includes('Todavía no se sabe si pasó la tarjeta de la mesa 5.') && dice.includes('Ver el cobro'), dice.slice(-1500))
+  }
+  // Rechazada: no se cobró nada, no hay qué esperar.
+  enTerminal('rechazada')
+  assert.doesNotMatch(texto(v.corte()), /Todavía no se sabe/)
   assert.equal(v.cerrarTurno(2000, 2000), true)
 })
 

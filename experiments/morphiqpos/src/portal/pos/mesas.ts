@@ -21,6 +21,9 @@ export function titular(s: Sesion, n: number, con: Codigos['con']): number {
   const m = mesaDe(s, n)
   const otra = m && mesaDe(s, m.unidaCon)
   if (!m || !otra || otra.unidaCon !== n) return n
+  // Una de las dos ya pagó y la otra no: la que pagó se queda con lo suyo, y la que falta también.
+  if (subyacente(otra) === 'limpiar') return n
+  if (subyacente(m) === 'limpiar') return con[n] === otra.n ? otra.n : n
   if ((m.antes === 'libre') !== (otra.antes === 'libre')) return m.antes === 'libre' ? otra.n : n
   // Una llamada borra de dónde venía cada una: la lleva la que tiene algo que cobrar y, si ninguna, la que ya la llevaba.
   const [suyo, ajeno] = [brutoDe(s, n), brutoDe(s, otra.n)]
@@ -60,7 +63,7 @@ export function pasoDe(antes: Sesion, s: Sesion, con: Codigos['con'] = {}): Paso
     const ahora = mesaDe(s, m.n)
     if (van.has(m.n) || !ahora || !tieneCuenta(m) || tieneCuenta(ahora) || titular(antes, m.n, con) !== m.n || titular(s, m.n, con) !== m.n) continue
     // En un grupo, lo cobrado se anota en la mesa desde la que se cobró.
-    acaban.set(m.n, [ahora, mesaDe(s, m.unidaCon)].some((x) => x?.estado === 'limpiar' && x.cobrado !== undefined) ? 'pagada' : 'cerrada')
+    acaban.set(m.n, [ahora, mesaDe(s, m.unidaCon)].some((x) => x && subyacente(x) === 'limpiar' && x.cobrado !== undefined) ? 'pagada' : 'cerrada')
   }
   return van.size || acaban.size ? { van, acaban } : null
 }

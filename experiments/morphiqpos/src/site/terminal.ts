@@ -41,8 +41,8 @@ export const terminalSimulada: OtroLado<Cobro, FalloTerminal> = (_cobro, r, inte
   return k.cancelar
 }
 
-/** Lo que se dice del cobro con tarjeta, según en qué va. */
-export function diceTerminal(v: Vuelta<Cobro, FalloTerminal>): { titulo: string; detalle?: string; tono?: 'alerta' | 'bien' } {
+/** Lo que se dice del cobro con tarjeta, según en qué va. `duda`: un intento anterior se quedó sin respuesta. */
+export function diceTerminal(v: Vuelta<Cobro, FalloTerminal> & { duda?: boolean }): { titulo: string; detalle?: string; tono?: 'alerta' | 'bien' } {
   switch (v.fase) {
     case 'quieta':
       return { titulo: `${TERMINAL} lista`, detalle: 'Al cobrar, el monto llega a la terminal y el cliente acerca su tarjeta.' }
@@ -57,6 +57,8 @@ export function diceTerminal(v: Vuelta<Cobro, FalloTerminal>): { titulo: string;
     case 'fallo':
       return v.fallo === 'rechazada'
         ? { titulo: 'Tarjeta rechazada', detalle: 'El banco no la autorizó y no se cobró nada. Prueba con otra tarjeta u otra forma de pago.', tono: 'alerta' }
+        : v.fallo === 'sinConexion' && v.duda
+          ? { titulo: 'Sin conexión: no se sabe si cobró', detalle: 'El intento de antes pudo pasar. Cuando vuelva la red, reintenta: es el mismo cobro, no se cobra dos veces.', tono: 'alerta' }
         : v.fallo === 'sinConexion'
           ? { titulo: 'Sin conexión: no se cobró', detalle: 'La terminal necesita red. Cobra en efectivo o reintenta cuando vuelva.', tono: 'alerta' }
           : { titulo: 'La terminal no contesta', detalle: 'No se sabe si cobró. Reintentar manda el mismo cobro: no se cobra dos veces.', tono: 'alerta' }

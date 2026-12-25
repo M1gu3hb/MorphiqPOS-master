@@ -126,6 +126,28 @@ test('unidas y liberadas sin pedir: su cuenta se cierra, y los siguientes no la 
   assert.deepEqual(nombres(await telefono(lleva)), ['Teléfono 1'])
 })
 
+test('unidas y cada una con su cuenta: pagar una no le dice «pagada» a la otra, ni le cierra la suya', async () => {
+  const { n, p } = await sentados()
+  await pide(p, 'cerveza')
+  const otra = libres()[0]
+  m.unirMesas(n, otra)
+  await pasa()
+  // En el punto de venta le pidieron a la otra por su lado.
+  m.agregar(otra, 'guacamole', {})
+  await pasa()
+  m.cobrarMesa(n)
+  await pasa()
+  assert.equal(p.foto().toca, 'calificar', 'la que pagó ya acabó')
+  const q = await telefono(otra)
+  assert.deepEqual([q.foto().parada, q.foto().mesa.nombre, totalDe(q)], [null, `Mesa ${otra}`, enCaja(otra)])
+  assert.equal(lineasDe(otra).length, 1)
+  assert.equal((await telefono(n)).foto().parada, 'pagada', 'quien lee la que ya pagó no entra a la cuenta de la otra')
+  m.cobrarMesa(otra)
+  await pasa()
+  assert.equal(q.foto().toca, 'calificar')
+  assert.deepEqual([mesa(n).estado, mesa(otra).estado], ['limpiar', 'limpiar'])
+})
+
 // ─── Mesa libre ─────────────────────────────────────────────────────────────
 
 test('una mesa libre también llama: se marca igual y, al atenderla, vuelve a estar libre', async () => {

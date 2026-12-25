@@ -20,19 +20,22 @@ const CAMBIA = {
 }
 let dir, serie = 0, guardado = {}
 const oyen = new Set()
+/** Lo que pregunta el navegador antes de cerrar o recargar la página. */
+const alCerrar = new Set()
 /** Otra ventana de este aparato guardó eso. */
 const otraVentana = (key, valor) => {
   guardado[key] = JSON.stringify(valor)
   oyen.forEach((f) => f({ key }))
 }
 before(async () => {
-  Object.assign(globalThis, { document: nada, window: globalThis, innerWidth: 1280, innerHeight: 860, location: { pathname: '/morphiqpos/cobrar', search: '', hash: '' }, history: nada, matchMedia: () => nada, removeEventListener: (t, f) => oyen.delete(f), addEventListener: (t, f) => t === 'storage' && oyen.add(f) })
+  Object.assign(globalThis, { document: nada, window: globalThis, innerWidth: 1280, innerHeight: 860, location: { pathname: '/morphiqpos/cobrar', search: '', hash: '' }, history: nada, matchMedia: () => nada, removeEventListener: (t, f) => (oyen.delete(f), alCerrar.delete(f)), addEventListener: (t, f) => (t === 'storage' ? oyen.add(f) : t === 'beforeunload' && alCerrar.add(f)) })
   globalThis.localStorage = { getItem: (k) => guardado[k] ?? null, setItem: (k, v) => void (guardado[k] = v), removeItem: (k) => delete guardado[k] }
   dir = await mkdtemp(path.join(os.tmpdir(), 'en-camino-'))
   const contents = `export * from '~/site/sesion'; export * from '~/site/cobro'; export * as editor from '~/site/mapa'; export { entrar } from '~/site/persona'; export { equipo } from '~/data/personal'; export { CLAVE_DE_VENTAS, VENTA_DE_FABRICA } from '~/data/ventas'
     export { mesaNueva } from '~/portal/datos/reglas'; export { claveDeCuenta } from '~/portal/datos/almacen'; export { CLAVE_CODIGOS } from '~/portal/datos/codigos'
+    export { preguntaAntes } from '~/site/antes-de-salir'; export { porQueSale } from '~/site/ajena'
     import { vivir } from 'react'; import Cobrar from '~/routes/cobrar'; import { useAjena } from '~/site/ajena'; import { HojaDescuento } from '~/ui/cuenta/descuento'
-    export const abrir = () => vivir(Cobrar, ['ConMesa', 'Cuenta'])
+    export const abrir = () => vivir(Cobrar, ['ConMesa', 'Cuenta', 'AntesDeSalir'])
     export const ajena = (rol, k) => vivir(function Ajena() { return { type: 'p', props: { ajena: useAjena(rol, k) } } })
     export const hojaDescuento = (mesa) => vivir(function Suya() { return HojaDescuento({ abierta: true, alCerrar() {}, mesa }) })`
   await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', keepNames: true, outfile: path.join(dir, 'm.mjs'), alias: { '~': SRC }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, plugins: [conGanchos(CAMBIA)], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as __c } from 'node:module'; const require = __c(import.meta.url)" } })
@@ -41,6 +44,7 @@ after(() => rm(dir, { recursive: true, force: true }))
 beforeEach(() => {
   guardado = {}
   oyen.clear()
+  alCerrar.clear()
   Object.assign(globalThis, { DICHO: [], ANIMADA: true, TERMINAL: 'aprueba' })
   mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
 })
@@ -56,6 +60,10 @@ async function pantalla(rol = 'caja') {
   v.entrar(v.equipo().find((p) => p.rol === rol))
   if (!v.sesion().turno) v.abrirTurno(2000, 'Ana Prueba')
   v.elegirMesa(5)
+  return tocar(v)
+}
+/** Cobrar, abierta con lo que ya hay en esa sesión. */
+function tocar(v) {
   const p = v.abrir()
   const todas = () => piezas(p.arbol())
   const una = (f) => todas().find(f) ?? assert.fail(`no está: ${f}`)
@@ -72,6 +80,8 @@ async function pantalla(rol = 'caja') {
     partes: (n) => una((e) => e.props.etiqueta === 'Partes de la cuenta').props.alCambiar(n),
     boton: () => texto(boton()).replace(/\u00a0/g, ' ').trim(),
     cobrar: () => boton().props.onClick(),
+    /** «No pasó», en la pregunta al querer cobrar de otra forma. */
+    noPaso: () => una((e) => e.props.alNoPaso && e.props.abierta).props.alNoPaso(),
     falta: () => una((e) => e.props.lectura).props.lectura,
     dice: () => texto(p.arbol()).replace(/\s+/g, ' '),
     recibo: () => todas().find((e) => e.props.recibo)?.props.recibo,
@@ -186,7 +196,7 @@ test('tarjeta rechazada: no se cobró nada, así que lo siguiente ya es la cuent
   assert.deepEqual([p.enElCorte(), p.mesa().estado, p.recibo().falta], [todo, 'limpiar', 0])
 })
 
-test('la terminal no contestó y pagan en efectivo: se cobra la cuenta de ahora', async () => {
+test('la terminal no contestó, vieron que no pasó y pagan en efectivo: se cobra la cuenta de ahora', async () => {
   globalThis.TERMINAL = 'sinRespuesta'
   const p = await pantalla()
   p.con('tarjeta')
@@ -194,6 +204,7 @@ test('la terminal no contestó y pagan en efectivo: se cobra la cuenta de ahora'
   p.pasan(20_000)
   const nuevo = pideMas(p)
   p.con('efectivo')
+  p.noPaso()
   assert.equal(piezas(p.arbol()).find((e) => /a-cobro-lado/.test(e.props.className ?? '')).props.inert, false, 'ya se puede mover')
   p.recibe(5000)
   p.cobrar()
@@ -358,14 +369,259 @@ test('se van de la pantalla con la tarjeta ya aprobada: el cobro se anota igual'
   assert.equal(p.pagos().length, 1, 'una sola vez')
   assert.equal(p.v.sesion().cobrando, undefined)
 })
-test('se van de la pantalla antes de que la terminal conteste: no se anota nada', async () => {
+
+// ─── Se salen con la tarjeta en la terminal ─────────────────────────────────
+
+const trabajo = (p) => piezas(p.arbol()).find((e) => e.props.vuelta?.trabajo)?.props.vuelta.trabajo
+/** Lo que enseña la tarjeta de Cobrar: por qué no pasó, y si la terminal está con otra mesa. */
+const laTerminal = (p) => piezas(p.arbol()).find((e) => e.props.vuelta).props
+const enTerminal = (p, n = 5) => p.v.sesion().enTerminal?.[n]
+/** Cobra con tarjeta en la mesa 5 y se sale cuando han pasado `ms`. */
+async function seSale(ms, contesta = 'aprueba', antes = () => {}) {
+  globalThis.TERMINAL = contesta
+  const p = await pantalla()
+  antes(p)
+  p.con('tarjeta')
+  p.cobrar()
+  p.pasan(ms)
+  const suyo = trabajo(p)
+  p.salir()
+  return { p, suyo }
+}
+const corre = (ms) => mock.timers.tick(ms)
+const otraCaja = (v) => Object.keys(v.sesion().otras).find((id) => v.sesion().otras[id].turno && !v.sesion().otras[id].turno.dia)
+
+test('se van mientras el banco contesta: el cobro sigue, se anota solo una vez y se avisa', async () => {
+  for (const [ms, animada] of [[300, true], [900, false], [2500, true]]) {
+    Object.assign(globalThis, { ANIMADA: animada, DICHO: [] })
+    const { p } = await seSale(ms)
+    assert.deepEqual([p.pagos(), p.v.sesion().cobrando], [[], undefined], 'todavía no contesta')
+    assert.equal(enTerminal(p).toma.cobro.aPagar, TOTAL)
+    corre(8000)
+    assert.deepEqual([p.pagos(), p.enElCorte(), p.mesa().estado, enTerminal(p)], [[['tarjeta', 3491, 349.1]], TOTAL, 'limpiar', undefined])
+    assert.deepEqual(globalThis.DICHO.map((a) => a.titulo), ['Se cobraron $3,840.10 en la mesa 5'])
+    corre(60_000)
+    assert.equal(p.pagos().length, 1)
+  }
+})
+
+test('se van, y entra un pedido antes de que el banco conteste: la mesa sigue abierta y se dice cuánto falta', async () => {
+  const { p } = await seSale(300)
+  const nuevo = pideMas(p)
+  corre(8000)
+  assert.deepEqual([p.pagos(), p.v.consumoDe(p.v.sesion(), 5)], [[['tarjeta', 3491, 349.1]], nuevo])
+  assert.notEqual(p.mesa().estado, 'limpiar')
+  assert.match(globalThis.DICHO.at(-1).titulo, /^Faltan .* en la mesa 5$/)
+})
+
+test('se van y vuelven antes de que conteste: es el mismo cobro, y acaba en su recibo', async () => {
+  for (const animada of [true, false]) {
+    globalThis.ANIMADA = animada
+    const { p, suyo } = await seSale(900)
+    corre(500)
+    const q = tocar(p.v)
+    assert.deepEqual([trabajo(q), q.falta(), p.v.sesion().cobrando.mesa], [suyo, '$3,840.10', 5])
+    q.cobrar()
+    assert.deepEqual(enTerminal(p).vuelta.intento, 1, 'no se manda otro')
+    q.pasan(8000)
+    assert.deepEqual([q.pagos(), q.recibo().total, q.recibo().metodo, enTerminal(p)], [[['tarjeta', 3491, 349.1]], TOTAL, 'tarjeta', undefined])
+    assert.deepEqual(globalThis.DICHO, [], 'lo dice el recibo')
+    q.salir()
+    assert.equal(q.pagos().length, 1)
+  }
+})
+
+test('se van y la terminal no contesta: queda guardado con su mesa y al volver se reintenta ese mismo', async () => {
+  const { p, suyo } = await seSale(300, 'sinRespuesta')
+  corre(60_000)
+  assert.deepEqual([p.pagos(), enTerminal(p).vuelta.fallo], [[], 'sinRespuesta'])
+  assert.equal(globalThis.DICHO.at(-1).titulo, 'La terminal no contesta: la mesa 5')
+  const nuevo = pideMas(p)
+  const q = tocar(p.v)
+  assert.equal(laTerminal(q).vuelta.fallo, 'sinRespuesta')
+  assert.match(q.boton(), /Reintentar cobro.*\$3,840\.10/)
+  // Irse otra vez no lo pierde.
+  q.salir()
+  const z = tocar(p.v)
+  z.cobrar()
+  z.pasan(300)
+  assert.deepEqual([trabajo(z), enTerminal(p).vuelta.intento], [suyo, 2])
+  z.pasan(6000)
+  assert.deepEqual(z.pagos(), [['tarjeta', 3491, 349.1]])
+  sigueAbierta(z, nuevo)
+})
+
+test('no contestó, se fueron, y al volver ven que no pasó y pagan en efectivo: se cobra una vez y ya no queda nada en la terminal', async () => {
+  const { p } = await seSale(300, 'sinRespuesta')
+  corre(60_000)
+  const q = tocar(p.v)
+  q.con('efectivo')
+  assert.ok(enTerminal(p), 'mientras nadie diga que no pasó, sigue')
+  q.noPaso()
+  assert.equal(enTerminal(p), undefined)
+  q.recibe(4000)
+  q.cobrar()
+  q.pasan(3000)
+  assert.deepEqual([q.pagos(), q.mesa().estado], [[['efectivo', 3491, 349.1]], 'limpiar'])
+})
+
+test('se van y el banco la rechaza: no se cobró nada, se avisa, y al volver dice por qué y cobra la cuenta de ahora', async () => {
+  const { p } = await seSale(300, 'rechaza')
+  corre(60_000)
+  assert.deepEqual([p.pagos(), globalThis.DICHO.at(-1).titulo, globalThis.DICHO.at(-1).detalle], [[], 'Rechazaron la tarjeta de la mesa 5', 'No se cobró nada.'])
+  const nuevo = pideMas(p)
+  const q = tocar(p.v)
+  assert.equal(laTerminal(q).vuelta.fallo, 'rechazada')
+  globalThis.TERMINAL = 'aprueba'
+  q.cobrar()
+  q.pasan(8000)
+  assert.deepEqual([q.enElCorte(), q.mesa().estado], [centavos((3491 + nuevo) * 1.1), 'limpiar'])
+})
+
+test('la mudan o le cambian el número mientras nadie ve: el cobro cae en su cuenta, y en la vieja no queda nada', async () => {
+  for (const [mueve, n] of [[(v) => v.moverCuenta(5, 4), 4], [(v) => v.editor.nombrarMesa(5, '55').ok, 55]]) {
+    for (const contesta of ['aprueba', 'sinRespuesta']) {
+      guardado = {}
+      const { p, suyo } = await seSale(300, contesta)
+      assert.equal(mueve(p.v), true)
+      corre(8000)
+      if (contesta === 'sinRespuesta') {
+        assert.deepEqual([enTerminal(p, 5), enTerminal(p, n).vuelta.trabajo], [undefined, suyo])
+        p.v.elegirMesa(n)
+        const q = tocar(p.v)
+        q.cobrar()
+        q.pasan(8000)
+        assert.equal(q.recibo().mesa, n)
+      }
+      assert.deepEqual([p.pagos(), p.v.sesion().pagos.at(-1).mesa, p.mesa(n).estado], [[['tarjeta', 3491, 349.1]], n, 'limpiar'])
+    }
+  }
+})
+
+test('una parte en camino: se anota ésa, y la mesa debe la otra', async () => {
+  const { p } = await seSale(300, 'aprueba', (x) => x.partes(2))
+  corre(8000)
+  assert.deepEqual([p.pagos(), p.mesa().estado === 'limpiar'], [[['tarjeta', 1745.5, 174.55]], false])
+  const q = tocar(p.v)
+  assert.match(q.dice(), /van 1 de 2 partes/)
+  q.recibe(2000)
+  q.cobrar()
+  q.pasan(4000)
+  assert.deepEqual([q.enElCorte(), q.mesa().estado], [TOTAL, 'limpiar'])
+})
+
+test('mientras no se sabe si pasó, la mesa no se libera, y su caja no se cierra', async () => {
+  const { p } = await seSale(300, 'sinRespuesta')
+  corre(60_000)
+  const { v } = p
+  // Aunque le quiten todo: lo que pudo cobrarse tiene que caer en algún lado.
+  for (const l of v.lineasDe(v.sesion(), 5)) v.cancelarLinea(5, l.id, l.cantidad, { motivo: 'x', quien: 'Ana', autorizo: 'Itzel' })
+  assert.equal(v.liberarMesa(5), false)
+  assert.ok(otraCaja(v), 'hay otra caja abierta: las mesas no la detienen')
+  const { turno } = v.sesion()
+  assert.deepEqual([v.mesasPorSaberse(v.sesion()), v.cerrarTurno(0, v.cifrasDelTurno(v.sesion()).debeHaber), v.sesion().turno], [[5], false, turno])
+  const q = tocar(v)
+  q.cobrar()
+  q.pasan(8000)
+  assert.equal(q.enElCorte(), TOTAL)
+  assert.deepEqual([v.mesasPorSaberse(v.sesion()), v.cerrarTurno(0, v.cifrasDelTurno(v.sesion()).debeHaber)], [[], true])
+})
+
+test('este aparato se cambia de caja con el cobro en camino: entra en el corte de la caja que lo cobró', async () => {
+  const { p } = await seSale(300)
+  const { v } = p
+  const [suya, folio, otra] = [v.sesion().aqui, v.sesion().turno.folio, otraCaja(v)]
+  v.usarCaja(otra)
+  assert.deepEqual(v.mesasPorSaberse(v.sesion()), [], 'a ésta no la detiene')
+  const antes = p.enElCorte()
+  corre(8000)
+  assert.deepEqual([v.sesion().pagos.at(-1).turno, p.enElCorte()], [folio, antes])
+  v.usarCaja(suya)
+  assert.equal(p.enElCorte(), TOTAL)
+})
+
+test('la terminal es una: con un cobro en camino no recibe el de otra mesa, y en efectivo sí se cobra', async () => {
+  const { p } = await seSale(300)
+  const otra = p.v.sesion().mesas.find((m) => m.n !== 5 && m.estado === 'comiendo' && p.v.consumoDe(p.v.sesion(), m.n) > 0).n
+  p.v.elegirMesa(otra)
+  const q = tocar(p.v)
+  q.con('tarjeta')
+  assert.equal(laTerminal(q).conOtra, 5)
+  assert.equal(piezas(q.arbol()).find((e) => e.props.className === 'mt-4 w-full' && e.props.onClick).props.disabled, true)
+  q.cobrar()
+  assert.equal(enTerminal(p, otra), undefined)
+  q.con('efectivo')
+  q.recibe(90_000)
+  q.cobrar()
+  q.pasan(4000)
+  assert.deepEqual([q.recibo().mesa, q.recibo().metodo], [otra, 'efectivo'])
+  corre(8000)
+  assert.equal(p.v.sesion().pagos.filter((x) => x.mesa === 5 && !x.ejemplo).length, 1, 'y el de la 5 también cayó')
+})
+
+test('antes de salir con un cobro en la terminal se pregunta; ya cobrado, no', async () => {
+  const p = await pantalla()
+  const hoja = () => piezas(p.arbol()).find((e) => /El banco todavía|No se sabe si pasó/.test(e.props.titulo ?? ''))
+  const tocarEn = (dice) => piezas(hoja().props.pie).find((e) => texto(e.props.children) === dice).props.onClick()
+  let salio = 0
+  const quiereSalir = () => p.v.preguntaAntes(() => salio++)
+  assert.deepEqual([quiereSalir(), alCerrar.size], [false, 0], 'sin nada en la terminal, sale y ya')
+  p.con('tarjeta')
+  p.cobrar()
+  p.pasan(300)
+  assert.deepEqual([hoja().props.abierta, quiereSalir(), alCerrar.size], [false, true, 1])
+  assert.deepEqual([hoja().props.abierta, hoja().props.titulo, hoja().props.nota.replace(/\u00a0/g, ' ')], [true, 'El banco todavía no contesta', '$3,840.10 con tarjeta en la mesa 5'])
+  tocarEn('Quedarme')
+  assert.deepEqual([hoja().props.abierta, salio], [false, 0])
+  assert.equal(quiereSalir(), true, 'y se vuelve a preguntar')
+  tocarEn('Salir')
+  assert.equal(salio, 1)
+  // Aprobado: ya no hay qué preguntar, ni al cerrar la página.
+  p.pasan(8000)
+  assert.deepEqual([quiereSalir(), alCerrar.size, p.pagos().length], [false, 0, 1])
+})
+
+test('si contesta con la pregunta abierta, la pregunta se quita sola', async () => {
   const p = await pantalla()
   p.con('tarjeta')
   p.cobrar()
   p.pasan(300)
-  p.salir()
+  p.v.preguntaAntes(() => assert.fail('nadie dijo que salía'))
+  const abierta = () => piezas(p.arbol()).some((e) => /El banco todavía|No se sabe si pasó/.test(e.props.titulo ?? '') && e.props.abierta)
+  assert.equal(abierta(), true)
   p.pasan(8000)
-  assert.deepEqual(p.pagos(), [])
+  assert.deepEqual([abierta(), p.pagos().length], [false, 1])
+})
+
+test('al azar: salen, vuelven, mudan, cambian de caja y reintentan; cada cobro aprobado se anota una sola vez', async () => {
+  let semilla = 7
+  const azar = (n) => (semilla = (semilla * 48271) % 2147483647) % n
+  for (let vez = 0; vez < 24; vez++) {
+    guardado = {}
+    const { p } = await seSale(azar(5000), ['aprueba', 'sinRespuesta', 'rechaza'][azar(3)], (x) => azar(2) && x.partes(2))
+    const { v } = p
+    const folio = v.sesion().turno.folio
+    let [q, donde, sigue] = [null, 5, true]
+    const suya = () => [5, 4, 3].find((n) => enTerminal(p, n)) ?? donde
+    for (let paso = 0; paso < 12 && sigue; paso++) {
+      const que = azar(5)
+      if (que === 0) corre(azar(3000))
+      else if (que === 1 && !q && v.sesion().aqui) (v.elegirMesa((donde = suya())), (q = tocar(v)))
+      else if (que === 2 && q) q = (q.salir(), null)
+      else if (que === 3 && !q && [4, 3].some((n) => v.moverCuenta(suya(), n) && (donde = n))) continue
+      else if (que === 4 && q && trabajo(q) && enTerminal(p, donde)?.vuelta.fallo === 'sinRespuesta') q.cobrar()
+      if (q) q.pasan(200)
+    }
+    q?.salir()
+    corre(60_000)
+    const suyos = v.sesion().pagos.filter((x) => !x.ejemplo)
+    const [falta, pagado] = [v.sesion().mesas.some((m) => m.n === donde && m.estado === 'limpiar') ? 0 : 1, suma(suyos.map((x) => x.total))]
+    assert.ok([0, 1745.5, 3491].includes(pagado), `se cobró de más: ${pagado}`)
+    assert.ok(suyos.every((x) => x.turno === folio))
+    assert.equal(pagado === 3491, falta === 0, 'pagada y cerrada, o las dos no')
+    // Lo que no se sabe sigue guardado en una sola mesa.
+    assert.ok(Object.values(v.sesion().enTerminal ?? {}).length <= 1)
+  }
 })
 
 // ─── Lo que se cambia en Ventas y cobro con Cobrar ya abierta ───────────────
@@ -415,6 +671,14 @@ test('si el mesero ya estaba cobrando, ése termina, y se queda hasta dejar el r
   assert.deepEqual([p.pagos(), p.recibo().cambio, esAjena(g)], [[['efectivo', 3491, 349.1]], 159.9, false])
   p.salir()
   assert.equal(esAjena(g), true)
+})
+
+test('al que sacan de Cobrar se le dice por qué; a quien esa pantalla no le toca, no', async () => {
+  const { v } = await pantalla('mesero')
+  assert.equal(v.porQueSale('mesero', 'cobrar'), null)
+  guardaVentas(v, { cobran: 'caja' })
+  assert.equal(v.porQueSale('mesero', 'cobrar').titulo, 'Sólo la caja cobra')
+  assert.deepEqual([v.porQueSale('mesero', 'corte'), v.porQueSale('cocina', 'cobrar')], [null, null])
 })
 
 test('la parte que iba en camino termina; la siguiente ya es de la caja', async () => {

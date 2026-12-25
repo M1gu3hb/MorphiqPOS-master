@@ -3,7 +3,7 @@ import { pendiente, piezasDeLineas, type Comanda, type FalloEnvio } from '~/data
 import { esDeLlevar } from '~/data/llevar'
 import { conCuenta, mismoMapa, salonDe, seOcultaria, type Mapa, type No } from '~/data/mapa'
 import { platillo, valorDe, type Linea, type Opciones } from '~/data/menu'
-import { horaDelTurno, type EstadoMesa } from '~/data/restaurante'
+import { enServicio, horaDelTurno, type EstadoMesa } from '~/data/restaurante'
 import { topeDe } from '~/data/ventas'
 import { subyacente, type Mesa } from '~/data/salon'
 
@@ -12,7 +12,7 @@ import { ivaDelNegocio, ventaGuardada } from '../venta-guardada'
 import { cajasGuardadas, CLAVE_DE_CAJAS, seGuardaron, tomarCajas } from '../cajas'
 import { cajasDeEjemplo } from './ejemplo'
 import { MOTOR } from './encendido'
-import { alCambiarSesion, bolsaPagada, brutoDe, cajaDe, cajaQueCobra, cambioElCajon, centavos, cifrasDelTurno, CLAVE_DEL_MAPA, cobroAbierto, conMapa, consumoDe, cuentaDe, estado, ivaDe, lineasDe, loDelCajon, mapaGuardado, mesaConFolio, montoDescuento, noAlcanzaParaCancelar, noAlcanzaParaDeshacer, nombreDeMesa, numeroDeCorte, partesPagadas, poner as ponerSesion, porCancelar, porCobrar, porDeshacer, porQueSeQuita, porSalir, propinaDelTurno, propinaEnElCajon, propinaPorEntregar, recibeCuenta, rondaAbierta, type Cancelacion, type CobroAbierto, type Descuento, type LoDelCajon, type Movimiento, type OtraCaja, type Pago, type Reserva, type Sesion, type Turno } from './estado'
+import { alCambiarSesion, bolsaPagada, brutoDe, cajaDe, cajaQueCobra, cambioElCajon, centavos, cifrasDelTurno, CLAVE_DEL_MAPA, cobroAbierto, cobroPorSaberse, conMapa, consumoDe, cuentaAbierta, cuentaDe, estado, ivaDe, lineasDe, loDelCajon, mapaGuardado, mesaConFolio, mesasPorSaberse, montoDescuento, noAlcanzaParaCancelar, noAlcanzaParaDeshacer, nombreDeMesa, numeroDeCorte, partesPagadas, poner as ponerSesion, porCancelar, porCobrar, porDeshacer, porQueSeQuita, porSalir, propinaDelTurno, propinaEnElCajon, propinaPorEntregar, recibeCuenta, rondaAbierta, type Cancelacion, type CobroAbierto, type Descuento, type LoDelCajon, type Movimiento, type OtraCaja, type Pago, type Reserva, type Sesion, type Turno } from './estado'
 
 // LA SALIDA DE MEMORIA: lo que cada acción de las pantallas le hace al turno cuando no hay motor. Es la demostración de
 // siempre: al recargar vuelve al ejemplo. La otra salida, con los mismos nombres, es servidor.ts.
@@ -50,7 +50,10 @@ const sinComanda = (...ns: number[]) => ({
   ...(estado.ivas && { ivas: sin(estado.ivas, ns) }),
   clienteDe: sin(estado.clienteDe, ns),
   ...(estado.cobros && { cobros: sin(estado.cobros, ns) }),
+  ...(estado.enTerminal && { enTerminal: sin(estado.enTerminal, ns) }),
 })
+/** Tiene dinero de por medio: ya se le cobró una parte, o un cobro con tarjeta del que no se sabe. */
+const conDinero = (n: number) => !!cobroAbierto(estado, n) || !!cobroPorSaberse(estado, n)
 
 /**
  * Pasa una mesa a otro estado. Si está llamando o unida, el cambio se anota debajo (en `antes`): sigue
@@ -66,9 +69,9 @@ export function abrirMesa(n: number, comensales: number, mesero: number) {
   poner({ ...estado, mesa: n, mesas: conMesa(n, { ...LIMPIA, estado: 'sentada', comensales, mesero, reserva: undefined }), ...sinComanda(n), ivas: { ...estado.ivas, [n]: ivaDelNegocio() } })
 }
 
-/** Devuelve `false` si no se puede: con una parte ya cobrada, la cuenta se cierra cobrándola o cancelando ese ticket. */
+/** Devuelve `false` si no se puede: con una parte ya cobrada, la cuenta se cierra cobrándola o cancelando ese ticket. Con una tarjeta en la terminal, primero se sabe si pasó. */
 export function liberarMesa(n: number) {
-  if (cobroAbierto(estado, n)) return false
+  if (conDinero(n)) return false
   poner({ ...estado, mesas: conMesa(n, { ...LIMPIA, estado: 'libre', reserva: undefined }), ...sinComanda(n) })
   return true
 }
@@ -90,7 +93,7 @@ export function restaurarMesa(antes: Mesa, si: EstadoMesa) {
   if (!ahora || ahora.estado !== si || (si === 'sentada' && lineasDe(estado, antes.n).length > 0)) return false
   const abierto = cobroAbierto(estado, antes.n)
   // Con una parte ya cobrada no vuelve a estar libre, y lo que debe es lo de ahora.
-  if (abierto && !conCuenta(antes)) return false
+  if (conDinero(antes.n) && !conCuenta(antes)) return false
   const vuelve = { ...estado, mesas: conMesa(antes.n, loQuePasaba(antes)) }
   poner(abierto ? conConsumo(vuelve, antes.n) : vuelve)
   return true
@@ -113,10 +116,15 @@ export function llevarCuenta(n: number) {
   poner({ ...estado, mesas: cambiarA(n, 'cobrar') })
 }
 
-/** Cobrada: la mesa (y su pareja, si estaba unida) pasa a «por limpiar» y suelta su comanda. */
+/**
+ * Cobrada: la mesa pasa a «por limpiar» y suelta su comanda. De dos unidas, cobrar una no toca a la otra: si le falta pagar,
+ * siguen juntas, y con la última que paga quedan las dos por limpiar.
+ */
 export function cobrarMesa(n: number) {
   const m = estado.mesas.find((x) => x.n === n)
-  const grupo = m?.unidaCon && estado.mesas.find((x) => x.n === m.unidaCon)?.unidaCon === n ? [n, m.unidaCon] : [n]
+  const pareja = estado.mesas.find((x) => x.n === m?.unidaCon && x.unidaCon === n)
+  const falta = pareja && cuentaAbierta(estado, pareja.n) ? pareja.n : undefined
+  const grupo = pareja && falta === undefined ? [n, pareja.n] : [n]
   const cobrado = cuentaDe(estado, n)
   // Lo que quedara en cocina de una mesa que ya pagó se da por servido: no se queda esperando a nadie.
   const ahora = Date.now()
@@ -132,7 +140,13 @@ export function cobrarMesa(n: number) {
     .map((l) => platillo(l.platillo).nombre)
     .join(', ')
   const clientes = quien ? estado.clientes.map((c) => (c.id === quien ? { ...c, visitas: c.visitas + 1, gasto: centavos(c.gasto + cobrado), ultima: 'hoy', ultimoPedido: pedido || c.ultimoPedido } : c)) : estado.clientes
-  poner({ ...estado, cocina, clientes, mesas: estado.mesas.map((x) => (grupo.includes(x.n) ? { ...x, ...LIMPIA, estado: 'limpiar', cobrado: x.n === n ? cobrado : undefined, pagoHace: 0 } : x)), ...sinComanda(...grupo), ...(espera && { comandas: estado.comandas }) })
+  const pagada = (x: Mesa): Mesa => {
+    const pago = { cobrado: x.n === n ? cobrado : x.cobrado, pagoHace: 0 }
+    return falta === undefined ? { ...x, ...LIMPIA, estado: 'limpiar', ...pago } : { ...x, estado: 'unida', antes: 'limpiar', consumo: 0, cuentaHace: undefined, espera: undefined, llamada: undefined, ...pago }
+  }
+  // La que se sumó vacía y pidió por su lado se queda con su propia cuenta.
+  const queda = (x: Mesa): Mesa => (x.n === falta && x.antes === 'libre' ? { ...x, antes: 'comiendo' } : x)
+  poner({ ...estado, cocina, clientes, mesas: estado.mesas.map((x) => (grupo.includes(x.n) ? pagada(x) : queda(x))), ...sinComanda(...grupo), ...(espera && { comandas: estado.comandas }) })
 }
 
 /** Ya la limpiaron: vuelve a estar libre. */
@@ -168,7 +182,7 @@ export function unirMesas(n: number, con: number) {
   })
 }
 
-/** Separa un grupo: cada mesa vuelve a lo que era. La pareja que no tenía cuenta propia queda libre. */
+/** Separa un grupo: cada mesa vuelve a lo que era. La que no tenía cuenta propia queda libre, y la que ya pagó, por limpiar. */
 export function separarMesas(n: number) {
   const m = estado.mesas.find((x) => x.n === n)
   if (m?.estado !== 'unida') return
@@ -177,8 +191,10 @@ export function separarMesas(n: number) {
     ...estado,
     mesas: estado.mesas.map((x) => {
       if (!grupo.includes(x.n)) return x
-      // La que se había unido vacía queda libre, a menos que ya se le haya cobrado algo.
-      const vuelve = x.antes === undefined || (x.antes === 'libre' && cobroAbierto(estado, x.n)) ? 'comiendo' : x.antes
+      // Con su cuenta abierta no queda libre ni por limpiar, aunque se haya unido vacía.
+      const debe = cuentaAbierta(estado, x.n)
+      const era = x.antes === undefined || x.antes === 'unida' ? 'comiendo' : x.antes
+      const vuelve = debe ? (enServicio(era) ? era : 'comiendo') : x.cobrado === undefined ? era : 'limpiar'
       return vuelve === 'libre' ? { ...x, ...LIMPIA, estado: 'libre' } : { ...x, estado: vuelve, antes: undefined, unidaCon: undefined }
     }),
   })
@@ -186,7 +202,7 @@ export function separarMesas(n: number) {
 
 /** Una mesa libre o por limpiar sale de servicio, con su motivo. */
 export function ponerFuera(n: number, motivo: string) {
-  if (cobroAbierto(estado, n)) return
+  if (conDinero(n)) return
   poner({ ...estado, mesas: conMesa(n, { ...LIMPIA, estado: 'fuera', motivo }) })
 }
 
@@ -342,10 +358,11 @@ export function servirComanda(id: string) {
 
 /**
  * Registra un pago: una cuenta completa o una de sus partes, que comparten folio. `queda`: todavía faltan partes, y así se
- * está dividiendo. Desde ahí la cuenta sigue abierta con ese folio, aunque la mesa se mude o cambie de número.
+ * está dividiendo. Desde ahí la cuenta sigue abierta con ese folio, aunque la mesa se mude o cambie de número. Es del turno en
+ * que se cobró (`turno`), aunque este aparato ya esté en otra caja; sin decirlo, del de ahora.
  */
-export function registrarPago(pago: Omit<Pago, 'hora' | 'turno'>, queda?: Omit<CobroAbierto, 'folio'>) {
-  const sig = { ...estado, pagos: [...estado.pagos, { ...pago, hora: horaDelTurno(), turno: estado.turno?.folio }] }
+export function registrarPago(pago: Omit<Pago, 'hora'>, queda?: Omit<CobroAbierto, 'folio'>) {
+  const sig = { ...estado, pagos: [...estado.pagos, { ...pago, hora: horaDelTurno(), turno: pago.turno ?? estado.turno?.folio }] }
   poner(queda ? conConsumo({ ...sig, cobros: { ...estado.cobros, [pago.mesa]: { ...queda, folio: pago.folio } } }, pago.mesa) : sig)
 }
 
@@ -361,10 +378,10 @@ export function abrirTurno(fondo: number, quien: string) {
 /**
  * El corte cerró el turno: la caja queda cerrada con el fondo que se dejó para mañana, que nunca es más de lo contado. Las
  * propinas del equipo también se quedan, y se siguen debiendo. `false`: no hay turno, es la última abierta y quedan mesas sin cobrar,
- * o el cajón ya no está como lo `visto` al contar.
+ * no se sabe si pasó un cobro suyo con tarjeta, o el cajón ya no está como lo `visto` al contar.
  */
 export function cerrarTurno(fondo: number, contado = fondo, visto?: LoDelCajon) {
-  if (!estado.turno || porCobrar(estado).length || (visto && cambioElCajon(visto, loDelCajon(estado)))) return false
+  if (!estado.turno || porCobrar(estado).length || mesasPorSaberse(estado).length || (visto && cambioElCajon(visto, loDelCajon(estado)))) return false
   const { alEquipo, seQueda } = paraManana(fondo, contado, propinaEnElCajon(estado))
   poner({ ...estado, turno: null, turnoPrevio: { ...estado.turno, ...(alEquipo > 0 && { alEquipo }) }, fondoDejado: seQueda })
   return true
@@ -532,9 +549,9 @@ export function cancelarTicket(folio: string, datos: { motivo: string; quien: st
   const seVa = (p: Pago) => suyos.includes(p)
   const total = centavos(suyos.reduce((t, p) => t + p.total + p.propina, 0))
   const una: Cancelacion = { ...nota(), clase: 'ticket', mesa: suyos[0].mesa, detalle: `Ticket ${folio}`, monto: total, ...datos }
-  const sig = { ...estado, pagos: estado.pagos.map((p) => (seVa(p) ? { ...p, cancelado: { motivo: datos.motivo, autorizo: datos.autorizo } } : p)), cancelaciones: [...estado.cancelaciones, una] }
   const mesa = mesaConFolio(estado, folio)
   const abierta = mesa === undefined ? undefined : cobroAbierto(estado, mesa)
+  const sig = { ...estado, pagos: estado.pagos.map((p) => (seVa(p) ? { ...p, cancelado: { motivo: datos.motivo, autorizo: datos.autorizo, ...(!abierta && { cerrada: true as const }) } } : p)), cancelaciones: [...estado.cancelaciones, una] }
   if (mesa === undefined || !abierta) {
     poner(sig)
     return true
@@ -570,6 +587,7 @@ export function moverCuenta(de: number, a: number) {
     ivas: { ...sin(estado.ivas ?? {}, [de]), [a]: ivaDe(estado, de) },
     clienteDe: lleva(estado.clienteDe),
     ...(estado.cobros && { cobros: lleva(estado.cobros) }),
+    ...(estado.enTerminal && { enTerminal: lleva(estado.enTerminal) }),
     ...(estado.cobrando?.mesa === de && { cobrando: { ...estado.cobrando, mesa: a } }),
     cocina: estado.cocina.map((c) => (c.mesa === de && pendiente(c) ? { ...c, mesa: a } : c)),
   })

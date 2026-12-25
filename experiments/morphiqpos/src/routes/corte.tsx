@@ -18,7 +18,7 @@ import { mensajeDe, puente } from '~/site/puente'
 import { pedirMesa } from '~/site/qr'
 import { comisionDe, comoSaleElCorte } from '~/site/reglas-caja'
 import { asomar, navegar } from '~/site/router'
-import { cajaQueCobra, cajonDelTurno, cerrarTurno, cifrasDelTurno, cobradoCon, pagosDelTurno, porCobrar, propinaEnElCajon, propinasCobradas, ticketsDe, useSesion, type Turno } from '~/site/sesion'
+import { cajaQueCobra, cajonDelTurno, cerrarTurno, cifrasDelTurno, cobradoCon, elegirMesa, mesasPorSaberse, nombreDeMesa, pagosDelTurno, porAclararDelTurno, porCobrar, propinaEnElCajon, propinasCobradas, ticketsDe, useSesion, type Turno } from '~/site/sesion'
 import { RESORTES, resorteCss } from '~/tokens'
 import { avisar } from '~/ui/aviso'
 import { BarraAccion } from '~/ui/barra-accion'
@@ -124,6 +124,8 @@ type Cierre = {
   imprimir: boolean
   enviar: boolean
   cajon: boolean
+  /** Lo que el banco aprobó y no se anotó, para el papel. */
+  porAclarar: NonNullable<DatosCorte['porAclarar']>
   /** Centro de la palomita de la escena, para que el resultado la reciba volando. */
   desde?: { x: number; y: number }
 }
@@ -132,7 +134,7 @@ type Cierre = {
 const quienCierra = (abrio: string) => personaActual()?.nombre ?? abrio
 
 /** Lo del corte que va en el papel. */
-const datosDelCorte = (c: Cierre): Required<DatosCorte> => ({ caja: c.caja, cajera: c.quien, entrega: quienCierra(c.quien), fecha: c.fecha, desde: c.abrio, hasta: c.hasta, tickets: c.tickets, cajon: c.cuenta, contado: c.contado, diferencia: c.diferencia, alEquipo: c.alEquipo, deposito: c.deposito, fondo: c.fondo, venta: c.venta, folio: c.folio })
+const datosDelCorte = (c: Cierre): Required<DatosCorte> => ({ caja: c.caja, cajera: c.quien, entrega: quienCierra(c.quien), fecha: c.fecha, desde: c.abrio, hasta: c.hasta, tickets: c.tickets, cajon: c.cuenta, contado: c.contado, diferencia: c.diferencia, alEquipo: c.alEquipo, deposito: c.deposito, fondo: c.fondo, venta: c.venta, porAclarar: c.porAclarar, folio: c.folio })
 const trabajoDelCorte = (c: Cierre, veces = ajustesPapel().copias.corte) => trabajoNuevo(msDeImpresion(renglonesDe(partesDeCorte(datosDelCorte(c)))), { papel: (o) => hojaDeCorte(datosDelCorte(c), o), veces })
 
 /** El mismo papel, del ancho del rollo que se usa aquí. Sólo si se pide: nunca se descarga solo. */
@@ -551,6 +553,13 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
   const sinCobrar = porCobrar(s)
   // Las bolsas para llevar no están en el mapa: si sólo faltan ésas, se ven en su repisa.
   const soloBolsas = sinCobrar.length > 0 && sinCobrar.every(esDeLlevar)
+  /** Ni sin saber si pasó un cobro suyo con tarjeta: si se cierra, ese dinero no cae en ningún corte. */
+  const enLaTerminal = mesasPorSaberse(s)[0]
+  const porAclarar = porAclararDelTurno(s)
+  const verCobro = () => {
+    elegirMesa(enLaTerminal!)
+    navegar('cobrar')
+  }
   const quedan = soloBolsas ? 'bolsas' : sinCobrar.some(esDeLlevar) ? 'cuentas' : 'mesas'
   const verMesas = () => {
     const una = sinCobrar.length === 1 ? sinCobrar[0]! : undefined
@@ -563,7 +572,7 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
     navegar('mesas')
   }
 
-  const datos = { caja, otroDia: turno.dia !== undefined && cajaQueCobra(s) === null, quien: turno.quien, abrio, hasta: horaDelTurno(), fecha: fechaDePapel(), tickets: cuantosTickets, folio: turno.folio, venta, cuenta: cajonDelTurno(s), contado, diferencia, alEquipo, deposito, fondo: seQueda, imprimir, enviar, cajon }
+  const datos = { caja, otroDia: turno.dia !== undefined && cajaQueCobra(s) === null, quien: turno.quien, abrio, hasta: horaDelTurno(), fecha: fechaDePapel(), tickets: cuantosTickets, folio: turno.folio, venta, cuenta: cajonDelTurno(s), contado, diferencia, alEquipo, deposito, fondo: seQueda, imprimir, enviar, cajon, porAclarar: porAclarar.map((x) => ({ concepto: x.lugar ?? nombreDeMesa(x.mesa), monto: x.monto })) }
   /** Cerrar el turno cierra la caja: desde aquí no se cobra hasta abrir otro. */
   const cerrarCon = (c: Cierre) => {
     // Pidieron algo mientras se cerraba, o cambió el cajón: el turno sigue.
@@ -792,6 +801,11 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
                 <FilaInterruptor titulo="Enviar el resumen al dueño" nota="Por WhatsApp, con la venta y la diferencia." activo={enviar} alCambiar={setEnviar} />
                 <FilaInterruptor titulo="Dejar el cajón abierto" nota="Para sacar el depósito del banco." activo={cajon} alCambiar={setCajon} />
               </div>
+              {porAclarar.map((x, i) => (
+                <p key={i} className="a-etiqueta mb-4 text-center text-pretty text-alerta">
+                  Por aclarar: {mxn(x.monto)} con tarjeta en {x.lugar ?? laMesa(x.mesa)}, {x.hora}. El banco lo aprobó y su cuenta ya no estaba: no va en la venta.
+                </p>
+              ))}
               {sinCobrar.length > 0 ? (
                 <div className="mb-4 grid justify-items-center gap-2.5 text-center">
                   <p id="corte-falta" className="a-etiqueta text-pretty text-alerta">
@@ -799,6 +813,15 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
                   </p>
                   <Boton tono="secundario" talla="chico" onClick={verMesas}>
                     {`Ver ${sinCobrar.length === 1 ? 'la' : 'las'} ${soloBolsas ? 'bolsa' : 'mesa'}${sinCobrar.length === 1 ? '' : 's'}`}
+                  </Boton>
+                </div>
+              ) : enLaTerminal !== undefined ? (
+                <div className="mb-4 grid justify-items-center gap-2.5 text-center">
+                  <p id="corte-falta" className="a-etiqueta text-pretty text-alerta">
+                    Todavía no se sabe si pasó la tarjeta de {laMesa(enLaTerminal)}.
+                  </p>
+                  <Boton tono="secundario" talla="chico" onClick={verCobro}>
+                    Ver el cobro
                   </Boton>
                 </div>
               ) : (
@@ -812,9 +835,9 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
                 className="mt-auto"
                 etiqueta="Cerrar turno"
                 icono={SquareLock02Icon}
-                disabled={sinContar || sinCobrar.length > 0}
+                disabled={sinContar || sinCobrar.length > 0 || enLaTerminal !== undefined}
                 descripcion="corte-falta"
-                alFaltar={sinCobrar.length ? verMesas : faltaContar}
+                alFaltar={sinCobrar.length ? verMesas : enLaTerminal !== undefined ? verCobro : faltaContar}
                 nombre={`Confirmar el cierre del turno de ${caja}`}
                 aviso={
                   cuadra(diferencia)

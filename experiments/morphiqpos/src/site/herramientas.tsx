@@ -7,6 +7,7 @@ import { Ico } from '~/ui/base'
 import { Menu, MenuBoton, MenuCasilla, MenuGrupo, MenuGrupoRadio, MenuLista, MenuOpcion, MenuRadio, MenuRaya, MenuRotulo } from '~/ui/menus'
 import { MOVIMIENTOS, type Movimiento } from '~/tokens'
 
+import { preguntaAntes } from './antes-de-salir'
 import { bajarApk, nombreDeApp, pesoDe, useApk, useAppNativa } from './apk'
 import { capacidades } from './capacidades'
 import { verGuia } from './guias'
@@ -250,7 +251,7 @@ export function Quien({ deLado }: { deLado?: boolean }) {
             {p.nombre} · {p.puesto}
           </MenuRotulo>
         </MenuGrupo>
-        <MenuOpcion icono={Logout03Icon} onSelect={() => salir()}>
+        <MenuOpcion icono={Logout03Icon} onSelect={() => preguntaAntes(salir) || salir()}>
           Salir o cambiar de persona
         </MenuOpcion>
       </MenuLista>

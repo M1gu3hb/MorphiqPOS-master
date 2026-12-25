@@ -26,10 +26,14 @@ export type Pedido = {
   propina?: number
   /** Ya pagó una parte de su cuenta: `total` es lo que le falta. */
   parte?: boolean
+  /** Le están cobrando con tarjeta: va en camino, o la terminal no contestó y no se sabe si pasó. */
+  tarjeta?: 'enCamino' | 'sinSaberse'
   /** El ticket con que se cobró aquí. */
   folio?: string
   /** Se canceló su cobro: la comida sigue aquí hasta que alguien la quite. */
   devuelto?: boolean
+  /** Se cobró en dos cajas y se canceló sólo en una: lo que falta por devolver, y en cuál (`null`: ya entró en un corte). */
+  porDevolver?: readonly { caja: string | null; monto: number }[]
   /** Se tomó otro día y nadie vino por él. Su hora es de ayer: va antes que las de hoy. */
   deAyer?: boolean
 }

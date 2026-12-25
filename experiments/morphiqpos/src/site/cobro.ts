@@ -73,11 +73,11 @@ export function cobroDe(s: Sesion, n: number, elegido: Ajuste) {
 }
 
 /** Registra lo que se cobra ahora y devuelve su folio. La cuenta queda abierta con ese folio hasta `cobrarMesa`. */
-export function cobrarParte(n: number, c: CobroDeMesa, metodo: Metodo, cliente?: string) {
+export function cobrarParte(n: number, c: CobroDeMesa, metodo: Metodo, cliente?: string, turno?: string) {
   // Ya estaba todo pagado: se cierra sin anotar un cobro de cero.
   if (c.folio && c.aPagar === 0) return c.folio
   const folio = c.folio ?? folioNuevo(sesion())
-  registrarPago({ folio, mesa: n, ...lugarDe(n), metodo, total: c.suConsumo, propina: centavos(c.aPagar - c.suConsumo), cliente }, { ...c.ajuste, pagaron: [...(cobroAbierto(sesion(), n)?.pagaron ?? []), c.sigue] })
+  registrarPago({ folio, mesa: n, ...lugarDe(n), metodo, total: c.suConsumo, propina: centavos(c.aPagar - c.suConsumo), cliente, turno }, { ...c.ajuste, pagaron: [...(cobroAbierto(sesion(), n)?.pagaron ?? []), c.sigue] })
   return folio
 }
 
@@ -91,11 +91,13 @@ export function tomarCobro(s: Sesion, mesa: number, cobro: CobroDeMesa, metodo: 
   return { s, mesa, cobro, metodo, cliente }
 }
 
-/** Llegó el pago: se anota lo que se tomó y se ve cómo está la cuenta ahora. Si no falta nada se cierra; si entró algo, sigue abierta. */
-export function terminarCobro({ s, mesa, cobro, metodo, cliente }: Toma) {
-  // La mesa pudo mudarse mientras tanto: se sigue a la cuenta, no a su número.
-  const n = sesion().cobrando?.mesa ?? mesa
-  const folio = cobrarParte(n, cobro, metodo, cliente)
+/**
+ * Llegó el pago: se anota lo que se tomó, en el turno en que se tomó, y se ve cómo está la cuenta ahora. Si no falta nada se
+ * cierra; si entró algo, sigue abierta. `n`: dónde está hoy esa cuenta. La mesa pudo mudarse mientras tanto: se sigue a la
+ * cuenta, no a su número.
+ */
+export function terminarCobro({ s, mesa, cobro, metodo, cliente }: Toma, n = sesion().cobrando?.mesa ?? mesa) {
+  const folio = cobrarParte(n, cobro, metodo, cliente, s.turno?.folio)
   const { falta, deMas } = cobroDe(sesion(), n, cobro.ajuste)
   const habia = new Map(lineasDe(s, mesa).map((l) => [l.id, l.cantidad]))
   // Lo que entró y no cuesta tampoco se pierde: todavía hay que mandarlo a cocina.

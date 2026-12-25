@@ -1,4 +1,4 @@
-import { Alert02Icon, ArrowDataTransferHorizontalIcon, ArrowDown01Icon, ArrowRight01Icon, Calendar03Icon, Cancel01Icon, Clock01Icon, Invoice01Icon, Link01Icon, MoreHorizontalIcon, Notification03Icon, PencilEdit02Icon, QrCodeIcon, Table01Icon, Tick02Icon, UserSwitchIcon } from '@hugeicons/core-free-icons'
+import { Alert02Icon, ArrowDataTransferHorizontalIcon, ArrowDown01Icon, ArrowRight01Icon, Calendar03Icon, Cancel01Icon, Clock01Icon, CreditCardIcon, Invoice01Icon, Link01Icon, MoreHorizontalIcon, Notification03Icon, PencilEdit02Icon, QrCodeIcon, Table01Icon, Tick02Icon, UserSwitchIcon } from '@hugeicons/core-free-icons'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 
 import { faseDeComanda, type Comanda } from '~/data/cocina'
@@ -14,7 +14,7 @@ import { seMueve, usePrefs } from '~/site/prefs'
 import { mesaDelCodigo, tomarMesaPedida, useMesaPedida } from '~/site/qr'
 import { hrefDe, navegar } from '~/site/router'
 import { puede } from '~/site/routes'
-import { abrirMesa, atender, cobroAbierto, consumoDe, elegirMesa, exigir, liberarMesa, limpiarMesa, lineasDe, llamar, llevarCuenta, moverCuenta, moverReserva, nombreDeMesa, pasarMesa, pedirCuenta, ponerFuera, quitarFuera, recibeCuenta, restaurarMesa, restaurarReserva, rondasDe, separarMesas, servirMesa, sesion, unirMesas, useSalon, zonas, type Sesion } from '~/site/sesion'
+import { abrirMesa, atender, cobroAbierto, cobroPorSaberse, consumoDe, cuentaAbierta, elegirMesa, exigir, liberarMesa, limpiarMesa, lineasDe, llamar, llevarCuenta, moverCuenta, moverReserva, nombreDeMesa, pasarMesa, pedirCuenta, ponerFuera, quitarFuera, recibeCuenta, restaurarMesa, restaurarReserva, rondasDe, separarMesas, servirMesa, sesion, unirMesas, useSalon, zonas, type Sesion } from '~/site/sesion'
 import { momento } from '~/momentos'
 import { avisar } from '~/ui/aviso'
 import { cx, Ico, teclasRadio, useMedia, vars, type IconoDe } from '~/ui/base'
@@ -495,7 +495,7 @@ function MasAcciones({ mesa, s, alMudar, alTerminar }: { mesa: Mesa; s: Sesion; 
   const rondas = rondasDe(s, mesa.n)
   const sirve = rondas.some((c) => !c.envio && !c.salio)
   // Se abrió la que no era, o se sentaron y se fueron: mientras no hayan pedido nada, se libera.
-  const libera = muda && (!mesa.parcial || mesa.estado === 'sentada') && rondas.length === 0 && lineasDe(s, mesa.n).length === 0 && consumoDe(s, mesa.n) === 0 && !cobroAbierto(s, mesa.n)
+  const libera = muda && (!mesa.parcial || mesa.estado === 'sentada') && rondas.length === 0 && lineasDe(s, mesa.n).length === 0 && consumoDe(s, mesa.n) === 0 && !cobroAbierto(s, mesa.n) && !cobroPorSaberse(s, mesa.n)
   return (
     <Menu>
       <MenuBoton redondo talla="chico" className="-mt-1 shrink-0" aria-label={`Más acciones de ${laMesa(mesa.n)}`}>
@@ -593,7 +593,8 @@ function MasAcciones({ mesa, s, alMudar, alTerminar }: { mesa: Mesa; s: Sesion; 
               avisar({
                 titulo: `Mesas ${sola(mesa.n)} y ${sola(mesa.unidaCon!)} separadas`,
                 icono: Link01Icon,
-                accion: { texto: 'Deshacer', alHacer: () => sesion().mesas.find((x) => x.n === sumada)?.estado === 'libre' && unirMesas(cuenta, sumada) },
+                // Si cada una traía su cuenta, o una ya pagó, no hay cómo volver a juntarlas.
+                accion: sesion().mesas.find((x) => x.n === sumada)?.estado !== 'libre' ? undefined : { texto: 'Deshacer', alHacer: () => sesion().mesas.find((x) => x.n === sumada)?.estado === 'libre' && unirMesas(cuenta, sumada) },
               })
             }}
           >
@@ -837,7 +838,9 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alReservar }: { mesa: Mesa
 
   // De aquí en adelante, una mesa con gente (sentada, esperando, comiendo, cuenta, por cobrar, llamando o unida).
   const otra = mesa.estado === 'unida' && mesa.unidaCon !== undefined ? s.mesas.find((m) => m.n === mesa.unidaCon) : undefined
-  const sinCuenta = mesa.estado === 'unida' && otra && (mesa.parcial ? mesa.antes === 'libre' : consumo === 0 && consumoDe(s, otra.n) > 0)
+  /** De las dos, ésta ya pagó lo suyo y falta la otra. */
+  const yaPago = !!otra && mesa.cobrado !== undefined && !cuentaAbierta(s, mesa.n)
+  const sinCuenta = mesa.estado === 'unida' && otra && (mesa.parcial ? mesa.antes === 'libre' : yaPago || (consumo === 0 && consumoDe(s, otra.n) > 0))
   const cuentaPedida = esperaCobro(v)
   // «Tomar orden» es el botón principal en estas mesas; en las demás va como secundario (sin repetirlo). Mientras
   // esperan la comida también: servir se hace en la ronda que ya salió («En cocina»), no antes de que salga.
@@ -867,8 +870,10 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alReservar }: { mesa: Mesa
         </div>
       )}
 
+      <SinSaberse mesa={mesa} s={s} alVer={cobra ? cobrar : undefined} />
+
       {sinCuenta ? (
-        <p className="mt-6 text-[0.9375rem] text-suave">La cuenta del grupo va en {laMesa(otra!.n)}.</p>
+        <p className="mt-6 text-[0.9375rem] text-suave tabular-nums">{yaPago ? `Su cuenta ya se pagó: ${mxn(mesa.cobrado!)}. Falta la de ${laMesa(otra!.n)}.` : `La cuenta del grupo va en ${laMesa(otra!.n)}.`}</p>
       ) : (
         <Servicio mesa={mesa} s={s} />
       )}
@@ -943,6 +948,25 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alReservar }: { mesa: Mesa
   )
 }
 
+/** La terminal no contestó: su cobro queda pendiente hasta que alguien lo termine en Cobrar. */
+const sinSaberse = (s: Sesion, n: number) => (cobroPorSaberse(s, n)?.vuelta.fase === 'fallo' ? cobroPorSaberse(s, n) : undefined)
+function SinSaberse({ mesa, s, alVer }: { mesa: Mesa; s: Sesion; /** Quien está aquí cobra. */ alVer?: (e: React.MouseEvent<HTMLButtonElement>) => void }) {
+  const suyo = sinSaberse(s, mesa.n)
+  if (!suyo) return null
+  return (
+    <div className="mt-4 flex items-center justify-between gap-3 rounded-control bg-hundido px-4 py-3">
+      <p className="text-[0.875rem] text-pretty">
+        No se sabe si pasó su tarjeta. <span className="text-suave tabular-nums">Son {mxn(suyo.toma.cobro.aPagar)}{alVer ? '.' : ': lo termina la caja.'}</span>
+      </p>
+      {alVer && (
+        <Boton tono="fantasma" talla="chico" onClick={alVer}>
+          Ver
+        </Boton>
+      )}
+    </div>
+  )
+}
+
 /** Los estados con gente comparten ficha (el consumo no vuelve a contar desde cero); los demás la reinician. */
 const claveDe = (m: Mesa) => (enServicio(estadoVisual(m)) ? 'servicio' : estadoVisual(m))
 
@@ -957,9 +981,10 @@ function cobraQuienEsta() {
 type Pendiente = { mesa: Mesa; que: string; cuando?: string; icono: IconoDe; urge?: boolean }
 
 /** Lo que pide atención en el salón, en el orden en que conviene atenderlo. Una mesa sale una sola vez, con lo que más urge. */
-function pendientesDe(mesas: readonly Mesa[]): Pendiente[] {
+function pendientesDe(s: Sesion): Pendiente[] {
   const pasos: readonly [(m: Mesa) => boolean, (m: Mesa) => Omit<Pendiente, 'mesa'>][] = [
     [(m) => m.estado === 'llamando', (m) => ({ que: m.llamada?.motivo === 'tiempo' ? 'Se pasó su tiempo de espera' : 'Llama al mesero', cuando: hace(m.llamada?.hace), icono: Notification03Icon, urge: true })],
+    [(m) => !!sinSaberse(s, m.n), () => ({ que: 'No se sabe si pasó su tarjeta', icono: CreditCardIcon, urge: true })],
     [(m) => m.cocina?.fase === 'fallo', () => ({ que: 'Su comanda no llegó a cocina', icono: Alert02Icon, urge: true })],
     [(m) => m.cocina?.fase === 'listo', () => ({ que: 'Su comida está lista: llévala', icono: ICONO_PASE, urge: true })],
     [(m) => estadoVisual(m) === 'cobrar', () => ({ que: cobraQuienEsta() ? 'Ya tiene la cuenta: cóbrale' : 'Ya tiene la cuenta: la cobra la caja', icono: Invoice01Icon })],
@@ -969,7 +994,7 @@ function pendientesDe(mesas: readonly Mesa[]): Pendiente[] {
   ]
   const vistas = new Set<number>()
   return pasos.flatMap(([es, dice]) =>
-    mesas
+    s.mesas
       .filter((m) => es(m) && !vistas.has(m.n))
       .map((m) => {
         vistas.add(m.n)
@@ -990,7 +1015,7 @@ function Resumen({ s, alElegir, alReservar }: { s: Sesion; alElegir: (m: Mesa) =
   const comensales = sentadas.reduce((t, m) => t + m.comensales, 0)
   const lugares = s.mesas.reduce((t, m) => t + m.sillas, 0)
   const reservas = s.mesas.filter((m) => m.estado === 'reservada' && m.reserva).sort((a, b) => a.reserva!.hora.localeCompare(b.reserva!.hora))
-  const pendientes = pendientesDe(s.mesas)
+  const pendientes = pendientesDe(s)
   const libres = s.mesas.filter((m) => m.estado === 'libre').length
   const arma = configura(usePersona()?.rol)
   return (

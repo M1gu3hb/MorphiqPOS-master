@@ -5,6 +5,7 @@ import { cached } from '@/site/load'
 import { momento } from '~/momentos'
 import { PALETAS, TIEMPOS, type PaletaId } from '~/tokens'
 
+import { preguntaAntes } from './antes-de-salir'
 import { conectada } from './datos/encendido'
 import { Todavia } from './datos/todavia'
 import { efectivo, seMueve } from './prefs'
@@ -179,6 +180,7 @@ export function navegar(k: RutaId, desde?: Element | null) {
     }
     return
   }
+  if (preguntaAntes(() => navegar(k, desde))) return
   posiciones.set(clave, window.scrollY)
   momento('pantalla', { desde })
   const { movimiento, transicion, tema, paleta } = efectivo()
@@ -266,6 +268,8 @@ if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
     const k = claveDe(location.pathname)
     if (k === clave && !enCamino) return
+    // «Atrás» ya cambió la dirección: se regresa a la de esta pantalla mientras contestan.
+    if (!enCamino && preguntaAntes(() => history.back())) return history.pushState(null, '', hrefDe(clave))
     posiciones.set(clave, window.scrollY)
     momento('pantalla')
     const v = ++vuelo

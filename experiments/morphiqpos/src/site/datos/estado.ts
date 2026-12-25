@@ -14,9 +14,11 @@ import { enServicio } from '~/data/restaurante'
 import { subyacente, ZONAS, type CocinaDeMesa, type Mesa, type Zonas } from '~/data/salon'
 import { pasaDelTope } from '~/data/ventas'
 
-import type { Fase } from '../idavuelta'
+import type { Toma } from '../cobro'
+import type { Fase, Vuelta } from '../idavuelta'
 import { ajustesPapel } from '../papel-negocio'
 import type { ModoDividir } from '../prefs'
+import type { Cobro, FalloTerminal } from '../terminal'
 import { ivaDelNegocio } from '../venta-guardada'
 import { EJEMPLO } from './ejemplo'
 import { MOTOR } from './encendido'
@@ -30,7 +32,7 @@ import { MOTOR } from './encendido'
  * Un pago: una cuenta completa o una de sus partes (todas llevan el folio del ticket). `total` es el consumo ya con
  * descuento; la propina va aparte. `ejemplo`: es de antes de abrir la página y su venta ya va en las cifras del día.
  */
-export type Pago = { folio: string; hora: string; mesa: number; /** Cómo se llamaba la mesa al cobrarla, si tenía nombre propio. */ lugar?: string; metodo: Metodo; total: number; propina: number; cliente?: string; cancelado?: { motivo: string; autorizo: string }; ejemplo?: boolean; /** El folio del turno en que se cobró. */ turno?: string }
+export type Pago = { folio: string; hora: string; mesa: number; /** Cómo se llamaba la mesa al cobrarla, si tenía nombre propio. */ lugar?: string; metodo: Metodo; total: number; propina: number; cliente?: string; cancelado?: { motivo: string; autorizo: string; /** La cuenta ya estaba cerrada: ese dinero se devolvió y nadie lo vuelve a deber. */ cerrada?: true }; ejemplo?: boolean; /** El folio del turno en que se cobró. */ turno?: string }
 
 /**
  * El turno de caja abierto: quién lo abrió, a qué hora y con cuánto. `dia`: sólo si se abrió otro día («2026-12-21»);
@@ -48,6 +50,10 @@ export type Propina = { modo: 'pct' | 'monto'; valor: number }
  * anota aquí: son los pagos de ese folio.
  */
 export type CobroAbierto = { folio: string; propina: Propina; partes: number; modo: ModoDividir; /** De quién es cada pieza. */ reparto: Readonly<Record<string, number>>; /** Qué partes ya pagaron (desde 0), en el orden de sus pagos. */ pagaron: readonly number[] }
+/** Un cobro con tarjeta que ya salió a la terminal: lo que se tomó de la cuenta, y en qué va. `duda`: un intento se quedó sin respuesta, así que pudo cobrarse. */
+export type EnTerminal = Readonly<{ toma: Toma; vuelta: Vuelta<Cobro, FalloTerminal>; duda?: boolean }>
+/** Un cobro con tarjeta que el banco aprobó cuando su cuenta ya no estaba: no es de ninguna venta, y alguien tiene que ver de quién era. */
+export type PorAclarar = Readonly<{ mesa: number; lugar?: string; monto: number; hora: string; /** El turno en que se cobró. */ turno?: string }>
 /** Lo que se canceló después de mandado o de cobrado: es lo que la dueña revisa. */
 export type Cancelacion = { id: string; hora: string; clase: 'platillo' | 'ticket'; mesa: number; detalle: string; monto: number; motivo: string; quien: string; autorizo: string }
 /** Una cortesía o un descuento ya aplicado, para el reporte. */
@@ -93,6 +99,9 @@ export type Sesion = EnCaja & {
   cobros?: Readonly<Record<number, CobroAbierto>>
   /** La cuenta que se está cobrando en esta pantalla, desde que se toca «Cobrar» hasta que se deja el recibo. Va con su mesa si la mudan o le cambian el número. `desde`: cuál era al empezar. */
   cobrando?: Readonly<{ mesa: number; desde: number }>
+  /** El cobro con tarjeta de cada mesa, desde que sale a la terminal hasta que se anota. Va con su mesa, y sigue aunque se salgan de Cobrar (site/en-terminal.ts). */
+  enTerminal?: Readonly<Record<number, EnTerminal>>
+  porAclarar?: readonly PorAclarar[]
   cancelaciones: readonly Cancelacion[]
   rebajas: readonly Rebaja[]
   clientes: readonly Cliente[]
@@ -207,6 +216,7 @@ export function conMapa(s: Sesion, antes: Mapa, mapa: Mapa): Sesion {
     descuentos: rellavar(s.descuentos, a),
     ...(s.ivas && { ivas: rellavar(s.ivas, a) }),
     ...(s.cobros && { cobros: rellavar(s.cobros, a) }),
+    ...(s.enTerminal && { enTerminal: rellavar(s.enTerminal, a) }),
     ...(s.cobrando && { cobrando: { ...s.cobrando, mesa: a(s.cobrando.mesa) ?? s.cobrando.mesa } }),
     clienteDe: rellavar(s.clienteDe, a),
     cocina,
@@ -288,6 +298,17 @@ export const ivaDe = (s: Sesion, n: number) => s.ivas?.[n] ?? ivaDelNegocio()
 export const cuentaDe = (s: Sesion, n: number) => conIva(centavos(brutoDe(s, n) - descuentoDe(s, n)), ivaDe(s, n))
 /** Si ya se cobró una parte de su cuenta, cómo va. */
 export const cobroAbierto = (s: Sesion, n: number) => s.cobros?.[n]
+/** Todavía no se sabe si cobró: va en camino, ya la aprobaron y falta anotarla, o un intento se quedó sin respuesta. */
+export const porSaberse = ({ vuelta, duda }: EnTerminal) => vuelta.fase !== 'fallo' || vuelta.fallo === 'sinRespuesta' || !!duda
+/** El cobro con tarjeta de esa mesa del que todavía no se sabe. Mientras, ni la mesa se libera ni su caja se cierra. */
+export function cobroPorSaberse(s: Sesion, n: number): EnTerminal | undefined {
+  const suyo = s.enTerminal?.[n]
+  return suyo && porSaberse(suyo) ? suyo : undefined
+}
+/** Su cuenta sigue abierta: pidió algo (aunque un descuento la deje en cero), ya pagó una parte, o tiene una tarjeta en la terminal. */
+export const cuentaAbierta = (s: Sesion, n: number) => brutoDe(s, n) > 0 || lineasDe(s, n).length > 0 || !!cobroAbierto(s, n) || !!cobroPorSaberse(s, n)
+/** Las mesas con un cobro así, hecho en el turno que esta caja tiene abierto. */
+export const mesasPorSaberse = (s: Sesion): number[] => Object.keys(s.enTerminal ?? {}).map(Number).filter((n) => s.turno && cobroPorSaberse(s, n)?.toma.s.turno?.folio === s.turno.folio)
 /** La mesa que se está cobrando en partes con ese folio. */
 export function mesaConFolio(s: Sesion, folio: string): number | undefined {
   const una = Object.entries(s.cobros ?? {}).find(([, c]) => c.folio === folio)
@@ -358,6 +379,8 @@ export const pagosDelTurno = (s: Sesion) => {
   const folio = (s.turno ?? s.turnoPrevio)?.folio
   return folio === undefined ? [] : s.pagos.filter((p) => p.turno === folio)
 }
+/** Lo que el banco aprobó en ese turno y no se pudo anotar. No va en la venta. */
+export const porAclararDelTurno = (s: Sesion) => (s.porAclarar ?? []).filter((x) => x.turno === (s.turno ?? s.turnoPrevio)?.folio)
 
 /**
  * Lo cobrado en el turno con un método, sobre las cifras del día de ejemplo: lo cobrado aquí suma; un ticket del
@@ -449,6 +472,19 @@ function noAlcanza(s: Sesion, caja: string, sale: number): NoAlcanza | null {
 }
 /** Lo que el turno abierto cobró de un ticket, sin lo ya cancelado. */
 export const porCancelar = (s: Sesion, folio: string) => s.pagos.filter((p) => s.turno && p.turno === s.turno.folio && p.folio === folio && !p.cancelado)
+/**
+ * Una cuenta ya cerrada, cobrada en dos turnos y cancelada sólo en uno: lo que falta por devolver y en qué caja (`null`: su
+ * turno ya cerró, así que entró en un corte). `undefined`: no quedó a medias. Mientras la cuenta sigue abierta no aplica: lo
+ * cancelado se vuelve a deber.
+ */
+export function faltaDevolver(s: Sesion, folio: string): readonly { caja: string | null; monto: number }[] | undefined {
+  const suyos = s.pagos.filter((p) => p.folio === folio)
+  const quedan = suyos.filter((p) => !p.cancelado)
+  if (!quedan.length || !suyos.some((p) => p.cancelado?.cerrada)) return undefined
+  const cajas = [...(s.aqui === null ? [] : [s.aqui]), ...Object.keys(s.otras)]
+  const cajaDelPago = (p: Pago) => cajas.find((c) => p.turno !== undefined && cajaDe(s, c).turno?.folio === p.turno) ?? null
+  return [...new Set(quedan.map(cajaDelPago))].map((caja) => ({ caja, monto: centavos(quedan.reduce((t, p) => t + (cajaDelPago(p) === caja ? p.total + p.propina : 0), 0)) }))
+}
 /** Cancelarlo devuelve su efectivo. */
 export const noAlcanzaParaCancelar = (s: Sesion, folio: string) => (s.aqui === null ? null : noAlcanza(s, s.aqui, suma(porCancelar(s, folio).flatMap((p) => (p.metodo === 'efectivo' ? [p.total, p.propina] : [])))))
 /** Un movimiento que se puede deshacer, y su caja: su turno sigue abierto, no se ha deshecho y no deshace a otro. */

@@ -12,7 +12,8 @@ import { mallaCss } from '~/fondo/malla'
 import { momento } from '~/momentos'
 import { usePropinaDelPortal } from '~/portal/pos/propina'
 import { cobroDe, propinaDe, terminarCobro, tomarCobro, type Ajuste, type Toma } from '~/site/cobro'
-import { enCamino, idDeTrabajo, useIdaVuelta, type Vuelta } from '~/site/idavuelta'
+import { anotarCobro, avisarCobrado, avisarSiCambio, useTerminal } from '~/site/en-terminal'
+import { enCamino, idDeTrabajo, type Vuelta } from '~/site/idavuelta'
 import { ajustesPapel } from '~/site/papel-negocio'
 import { sacarPedido, usePedidos } from '~/site/llevar'
 import { usePersona } from '~/site/persona'
@@ -20,8 +21,8 @@ import { animacionActiva, seMueve, usePrefs, type ModoDividir } from '~/site/pre
 import { asomar, navegar } from '~/site/router'
 import { puede } from '~/site/routes'
 import { laMesa, lugarDe } from '~/site/nombres'
-import { brutoDe, cajaQueCobra, centavos, cobroAbierto, consumoDe, descuentoDe, elegirMesa, ivaDe, lineasDe, nombreDeMesa, soltarCobro, usarCaja, useSesion, type Descuento, type Propina } from '~/site/sesion'
-import { diceTerminal, terminalSimulada, type Cobro, type FalloTerminal } from '~/site/terminal'
+import { brutoDe, cajaQueCobra, centavos, cobroAbierto, cobroPorSaberse, consumoDe, cuentaAbierta, descuentoDe, elegirMesa, empezarCobro, ivaDe, lineasDe, nombreDeMesa, sesion, soltarCobro, usarCaja, useSesion, type Descuento, type Propina } from '~/site/sesion'
+import { diceTerminal, TERMINAL, type Cobro, type FalloTerminal } from '~/site/terminal'
 import { tomarVentaGuardada, useVentaGuardada } from '~/site/venta-guardada'
 import { PALETAS, RESORTES, resorteCss, type PaletaId } from '~/tokens'
 import { avisar } from '~/ui/aviso'
@@ -36,6 +37,8 @@ import { Estado } from '~/ui/estado'
 import { EstadoVuelta } from '~/ui/idavuelta'
 import { Contador, Teclado, teclear } from '~/ui/entradas'
 import { OtraCifra } from '~/ui/otra-cifra'
+import { AntesDeSalir } from '~/ui/cobro/antes-de-salir'
+import { NoSeSabe } from '~/ui/cobro/no-se-sabe'
 import { EscenaEfectivo } from '~/ui/cobro/efectivo'
 import { useGuion, type Paso } from '~/ui/cobro/guion'
 import { EscenaTarjeta } from '~/ui/cobro/tarjeta'
@@ -174,10 +177,12 @@ function Efectivo({ aPagar, escrito, setEscrito }: { aPagar: number; escrito: st
 
 /**
  * La tarjeta del cliente como objeto y, debajo, lo que dice la terminal: lista, en camino o, si no se cobró, por qué
- * y cómo seguir. (Con la animación de cobro encendida, mientras va en camino lo cuenta la escena.)
+ * y cómo seguir. (Con la animación de cobro encendida, mientras va en camino lo cuenta la escena.) `conOtra`: está con el
+ * cobro de otra mesa. `alNoPaso`: hay un cobro del que no se sabe, y aquí se puede decir que no pasó.
  */
-function ConTarjeta({ vuelta }: { vuelta: Vuelta<Cobro, FalloTerminal> }) {
+function ConTarjeta({ vuelta, conOtra, alNoPaso }: { vuelta: Vuelta<Cobro, FalloTerminal> & { duda: boolean }; conOtra?: number; alNoPaso?: () => void }) {
   const { tema } = usePrefs()
+  const dicho = conOtra === undefined ? diceTerminal(vuelta) : { titulo: `${TERMINAL} está con ${laMesa(conOtra)}`, detalle: 'Espera a que termine, o cobra de otra forma.' }
   return (
     <div className="grid place-items-center py-3 text-center">
       <div className="a-plastico" data-espera={enCamino(vuelta.fase) ? '' : undefined} style={{ background: mallaCss(PALETAS.brasa[tema]) }} aria-hidden>
@@ -185,7 +190,19 @@ function ConTarjeta({ vuelta }: { vuelta: Vuelta<Cobro, FalloTerminal> }) {
         <Ico icon={SmartphoneNfcIcon} size={22} className="absolute top-4 right-4 opacity-80" />
         <span className="absolute bottom-4 left-5 text-[0.8125rem] font-medium tracking-[0.18em] opacity-85">•••• 4821</span>
       </div>
-      <EstadoVuelta dicho={diceTerminal(vuelta)} clave={`${vuelta.fase}-${vuelta.intento}`} delante={vuelta.fase === 'fallo' ? <Ico icon={Alert02Icon} size={20} /> : undefined} className="a-vuelta-centro mt-5" />
+      <EstadoVuelta
+        dicho={dicho}
+        clave={`${conOtra ?? vuelta.fase}-${vuelta.intento}`}
+        delante={vuelta.fase === 'fallo' && conOtra === undefined ? <Ico icon={Alert02Icon} size={20} /> : undefined}
+        accion={
+          alNoPaso && (
+            <Boton tono="secundario" talla="chico" aria-haspopup="dialog" onClick={alNoPaso}>
+              ¿No pasó?
+            </Boton>
+          )
+        }
+        className="a-vuelta-centro mt-5"
+      />
     </div>
   )
 }
@@ -592,8 +609,8 @@ function ConMesa() {
   if (caja === null || cajas) return <AbrirCaja donde="cobrar" alSeguir={() => setCajas(false)} />
 
   // Con algo pedido, aunque un descuento o las cortesías la dejen en cero: esa cuenta también se cierra. Y la que ya pagó una parte, aunque
-  // después se haya cancelado todo.
-  if (s.cobrando || (enServicio(mesa.estado) && (brutoDe(s, mesa.n) > 0 || lineasDe(s, mesa.n).length > 0 || cobroAbierto(s, mesa.n)))) return <Cuenta key={s.cobrando?.desde ?? mesa.n} n={mesa.n} alTerminar={setRecibo} />
+  // después se haya cancelado todo; y la que tiene una tarjeta en la terminal.
+  if (s.cobrando || cobroPorSaberse(s, mesa.n) || (enServicio(mesa.estado) && cuentaAbierta(s, mesa.n))) return <Cuenta key={s.cobrando?.desde ?? mesa.n} n={mesa.n} alTerminar={setRecibo} />
 
   const porCobrar = s.mesas.filter((m) => esperaCobro(estadoVisual(m)))
   return (
@@ -626,18 +643,15 @@ function ConMesa() {
   )
 }
 
-/** Lo que ya no es como era cuando se tocó «Cobrar». */
-function avisarSiCambio({ mesa, falta, deMas, abierta }: ReturnType<typeof terminarCobro>) {
-  const titulo = falta > 0 ? `Faltan ${mxn(falta)} en ${laMesa(mesa)}` : deMas > 0 ? `Pagaron ${mxn(deMas)} de más en ${laMesa(mesa)}` : abierta ? `Entró un pedido en ${laMesa(mesa)}` : null
-  if (titulo) avisar({ titulo, detalle: 'La cuenta cambió mientras se cobraba.', tono: 'alerta', icono: Alert02Icon })
-}
-
 /** La cuenta de la mesa que se atiende: propina, partes, forma de pago y el desglose. */
 function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void }) {
   const ahora = useSesion()
   // Lo que se está cobrando (site/cobro.ts). Mientras, la cuenta se ve como estaba al tocar «Cobrar»: lo que entre después,
-  // de un teléfono o de otra ventana, se cuenta al terminar.
-  const [toma, setToma] = useState<Toma | null>(null)
+  // de un teléfono o de otra ventana, se cuenta al terminar. Lo que va en la terminal de tarjeta vive en la sesión, con su mesa
+  // (site/en-terminal.ts): el cobro va y vuelve, sólo cuenta cuando ella contesta «aprobado», y si se salen aquí se retoma.
+  const terminal = useTerminal(n, ahora.enTerminal)
+  const [aqui, setToma] = useState<Toma | null>(null)
+  const toma = cobroPorSaberse(ahora, n)?.toma ?? aqui
   const s = toma?.s ?? ahora
   const mesa = s.mesas.find((m) => m.n === (toma?.mesa ?? n))!
   const llevar = usePedidos().find((p) => cuentaDe(p) === mesa.n)
@@ -647,7 +661,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
   const rol = usePersona()?.rol
   const mesero = rol === 'mesero'
   const formas = venta.formasDePago
-  const [tocada, setMetodo] = useState<Metodo>(formas[0])
+  const [tocada, setMetodo] = useState<Metodo>(terminal.fase === 'quieta' ? formas[0] : 'tarjeta')
   const metodo = toma?.metodo ?? (formas.includes(tocada) ? tocada : formas[0])
   // Lo que se elige antes de cobrar: la propina, y dividir parejo o cada quien lo suyo. Al cobrar la primera parte se queda
   // en la sesión, con la mesa (site/cobro.ts).
@@ -656,13 +670,13 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
   const eligio = usePropinaDelPortal(mesa.n)
   /** Con la que se empieza si la mesa no eligió otra: la que el negocio dejó puesta al abrir esta cuenta aquí. Una bolsa, sin propina: nadie atendió la mesa. */
   const [deSiempre] = useState<Propina>({ modo: 'pct', valor: (!esDeLlevar(n) && venta.propina.activa && venta.propina.puesta) || 0 })
-  const [elegido, setElegido] = useState<Omit<Ajuste, 'propina'> & { propina: Propina | null }>({ propina: null, partes: 1, modo: venta.alDividir, reparto: {} })
+  const [elegido, setElegido] = useState<Omit<Ajuste, 'propina'> & { propina: Propina | null }>(terminal.toma?.cobro.ajuste ?? { propina: null, partes: 1, modo: venta.alDividir, reparto: {} })
   const elegir = (cambio: Partial<Ajuste>) => setElegido((e) => ({ ...e, ...cambio }))
   const ajuste = useMemo((): Ajuste => toma?.cobro.ajuste ?? { ...elegido, propina: elegido.propina ?? eligio ?? deSiempre }, [toma, elegido, eligio, deSiempre])
   const [hoja, setHoja] = useState<'descuento' | 'cliente' | 'repartir' | null>(null)
+  /** Con un cobro del que no se sabe: la forma de pago que tocaron, mientras se pregunta si pasó. */
+  const [pregunta, setPregunta] = useState<Metodo | null>(null)
   const [escrito, setEscrito] = useState('')
-  // La terminal de tarjeta: el cobro va y vuelve, y sólo cuenta cuando ella contesta «aprobado».
-  const terminal = useIdaVuelta(terminalSimulada)
 
   // El cobro continuo: la fase de la escena, lo que se anuncia y de dónde sale la palomita que recibe el recibo.
   const { fase, correr, reiniciar } = useGuion()
@@ -726,7 +740,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     else if (fase === 'pliega') setAviso('Pago confirmado')
   }, [fase, metodo, foto])
 
-  // El pago que ya se recibió, o que la terminal ya aprobó: si se van de la pantalla antes de que acabe la escena, se anotan igual.
+  // El pago que ya se recibió: si se van de la pantalla antes de que acabe la escena, se anota igual. El de tarjeta lo cuida la terminal.
   const recibida = useRef<Toma | null>(null)
   const soltar = () => {
     setToma(null)
@@ -734,19 +748,24 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
   }
   useEffect(
     () => () => {
-      if (recibida.current) {
-        const r = terminarCobro(recibida.current)
-        avisar({ titulo: `Se cobraron ${mxn(recibida.current.cobro.aPagar)} en ${laMesa(r.mesa)}`, icono: Tick02Icon })
-        if (recibida.current.cobro.ultima) avisarSiCambio(r)
-      }
+      if (recibida.current) avisarCobrado(recibida.current.cobro, terminarCobro(recibida.current))
       if (!entrega.current) soltarCobro()
     },
     [],
   )
+  /** La cuenta que se cobraba con tarjeta ya no está. Lo aprobado queda por aclarar (site/en-terminal.ts); aquí nada se queda esperando. */
+  const sinCuenta = () => {
+    enEscena.current = false
+    soltar()
+    reiniciar()
+    asomar(null)
+  }
   // Llegó el pago de `t`. Lo que aquí se lee de la cuenta es de cuando se tomó: con una toma, la pantalla no se mueve.
   const cobrar = (t: Toma) => {
     recibida.current = null
-    const queda = terminarCobro(t)
+    // Con tarjeta se busca por el cobro: la mesa pudo cambiar de número.
+    const queda = metodo === 'tarjeta' ? anotarCobro(terminal.trabajo!.id) : terminarCobro(t)
+    if (!queda) return sinCuenta()
     const { folio } = queda
     const cambio = metodo === 'efectivo' ? centavos(recibido - aPagar) : 0
     // La palomita de la escena (si la hay) es de donde sale la del recibo.
@@ -755,7 +774,6 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     // Sin escena (calma, animación apagada) el cobro suena aquí; con escena ya sonó al plegarse.
     if (!enEscena.current) momento('cobro')
     enEscena.current = false
-    if (metodo === 'tarjeta') terminal.cerrar()
     setEscrito('')
     if (!ultima) {
       soltar()
@@ -788,14 +806,17 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     avisarSiCambio(queda)
     alTerminar({ mesa: queda.mesa, ...lugarDe(queda.mesa), abierta: queda.abierta, falta: queda.falta, total, propina: montoPropina, metodo, cambio, partes, folio, cliente: cliente ? { nombre: cliente.nombre, telefono: cliente.telefono } : undefined, ticket, desde })
   }
+  /** Con tarjeta, y la terminal va con otra mesa. */
+  const esperaTurno = metodo === 'tarjeta' && terminal.conOtra !== undefined
   // ¿El botón vuelve a mandar el mismo cobro que no pasó? (Si cambió el monto, es otro cobro.)
   const reintenta = metodo === 'tarjeta' && terminal.fase === 'fallo' && terminal.trabajo?.monto === aPagar
   const alCobrar = () => {
     // Quién cobra se decide en Ventas y cobro, y pudo cambiar con esta pantalla abierta. Lo que ya va en camino, termina.
     if (!toma) tomarVentaGuardada()
     if (!toma && rol && !puede(rol, 'cobrar')) return
+    // La terminal es una: con otro cobro en camino, de ésta o de otra mesa, no recibe éste.
+    if (ocupado || esperaTurno) return
     const t = toma ?? tomarCobro(s, mesa.n, cobro, metodo, cliente?.nombre)
-    setToma(t)
     const conEscena = animacionActiva('cobro')
     if (metodo === 'tarjeta') {
       // Nada se da por cobrado todavía: el monto viaja a la terminal y la escena la sigue paso a paso.
@@ -803,10 +824,11 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
         enEscena.current = true
         correr([[0, 'entra']])
       }
-      if (reintenta) terminal.reintentar()
-      else terminal.mandar({ id: idDeTrabajo('cobro'), monto: aPagar })
+      if (reintenta) terminal.reintentar(t)
+      else terminal.mandar({ id: idDeTrabajo('cobro'), monto: aPagar }, t)
       return
     }
+    setToma(t)
     // Con la animación de cobro encendida (y sin «calma»): una sola secuencia que acaba en el recibo.
     if (conEscena) {
       enEscena.current = true
@@ -817,9 +839,19 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     }
     cobrar(t)
   }
+  // De vuelta con un cobro en la terminal: se retoma donde va, con su escena si todavía contesta.
+  useEffect(() => {
+    if (!toma) return
+    empezarCobro(n)
+    if (!terminal.ocupada || !animacionActiva('cobro')) return
+    enEscena.current = true
+    correr([[0, terminal.fase === 'encurso' ? 'espera' : 'entra']])
+    // Sólo al llegar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   // Lo que la terminal va contestando: la escena avanza con ella y, si no se cobró, todo vuelve a su sitio con el porqué.
   useEffect(() => {
-    if (terminal.fase === 'quieta') return
+    if (terminal.fase === 'quieta') return void (toma === null && metodo === 'tarjeta' && sesion().cobrando && !entrega.current && sinCuenta())
     const d = diceTerminal(terminal)
     const dicho = [d.titulo.replace(/[.…]+$/, ''), d.detalle].filter(Boolean).join('. ')
     setAlerta(terminal.fase === 'fallo' ? dicho : '')
@@ -827,14 +859,12 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     if (terminal.fase === 'encurso') {
       if (enEscena.current) correr([[0, 'espera']])
     } else if (terminal.fase === 'listo') {
-      if (enEscena.current) {
-        recibida.current = toma
-        correr(cierre(0, () => cobrar(toma!)))
-      } else cobrar(toma!)
+      if (enEscena.current) correr(cierre(0, () => cobrar(toma!)))
+      else cobrar(toma!)
     } else if (terminal.fase === 'fallo') {
       enEscena.current = false
-      // Si no contestó, no se sabe si cobró: lo tomado se queda, para reintentar ese mismo cobro y no otro.
-      if (terminal.fallo !== 'sinRespuesta') soltar()
+      // Si un intento no contestó, no se sabe si cobró: lo tomado se queda, para reintentar ese mismo cobro y no otro.
+      if (!terminal.duda) soltar()
       reiniciar()
       asomar(null)
       momento('error')
@@ -842,10 +872,14 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     // Sólo al cambiar de paso: `cobrar` es el de este mismo render (nada se puede tocar mientras va en camino).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [terminal.fase, terminal.intento])
-  // Otra forma de pago después de un cobro que no pasó: ya es otro cobro, y la terminal vuelve a su reposo.
-  const elegirForma = (m: Metodo) => {
-    setMetodo(m)
-    if (toma && m !== toma.metodo) soltar()
+  // Otra forma de pago después de un cobro que no pasó: ya es otro cobro, y la terminal vuelve a su reposo. Si no se sabe si pasó,
+  // primero se pregunta, y mientras nadie diga que no, sigue siendo el mismo.
+  const elegirForma = (m: Metodo) => (terminal.duda && m !== metodo ? setPregunta(m) : setMetodo(m))
+  const noPaso = () => {
+    setMetodo(pregunta!)
+    setPregunta(null)
+    terminal.noPaso()
+    soltar()
   }
   useEffect(() => {
     if (metodo !== 'tarjeta' && terminal.fase === 'fallo') terminal.cerrar()
@@ -896,7 +930,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
           {llevar && <BolsaMini pedido={llevar} ancho={104} className="b-cobro-bolsa" />}
           <p className="a-etiqueta">{llevar ? 'Cobrar para llevar' : 'Cobrar'}</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <h1 className="text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">{llevar?.nombre || nombreDeMesa(mesa.n)}</h1>
+            <h1 className="text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">{llevar?.nombre || nombreDeMesa(n)}</h1>
             <CambiarMesa talla="chico" disabled={fija}>
               {llevar ? 'Cobrar otra' : 'Cambiar mesa'}
             </CambiarMesa>
@@ -1064,8 +1098,8 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
           <div ref={zonaCobro} className="relative mt-5 flex min-h-[16.5rem] flex-1 flex-col">
             <div inert={fase !== 'reposo'} data-oculto={fase !== 'reposo' ? '' : undefined} className="a-cobro-contenido a-desliza -mx-1 min-h-0 flex-1 px-1 pb-1">
               {metodo === 'efectivo' && <Efectivo aPagar={aPagar} escrito={escrito} setEscrito={setEscrito} />}
-              {metodo === 'tarjeta' && <ConTarjeta vuelta={terminal} />}
-              {metodo === 'transferencia' && <ConTransferencia mesa={mesa.n} aPagar={aPagar} />}
+              {metodo === 'tarjeta' && <ConTarjeta vuelta={terminal} conOtra={terminal.conOtra} alNoPaso={terminal.duda && !ocupado ? () => setPregunta('tarjeta') : undefined} />}
+              {metodo === 'transferencia' && <ConTransferencia mesa={n} aPagar={aPagar} />}
             </div>
             {metodo === 'efectivo' && <EscenaEfectivo fase={fase} discoRef={discoRef} recibido={foto.recibido} cambio={foto.cambio} contar={contar} />}
             {metodo === 'tarjeta' && <EscenaTarjeta fase={fase} discoRef={discoRef} vuelta={terminal.fase === 'quieta' || terminal.fase === 'fallo' ? undefined : terminal.fase} texto={diceTerminal(terminal).titulo} />}
@@ -1074,7 +1108,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
           {/* Sin alcanzar no se cobra, pero el botón sigue ahí (`aria-disabled`: con foco) y dice cuánto falta; tocarlo lleva al teclado. Cobrando sí se apaga del todo. */}
           <BotonLiquido
             icono={reintenta ? Refresh01Icon : ArrowRight01Icon}
-            disabled={ocupado}
+            disabled={ocupado || esperaTurno}
             aria-disabled={!alcanza && !ocupado ? true : undefined}
             data-sonido={!alcanza ? 'ninguno' : undefined}
             onClick={alcanza ? alCobrar : irAlMonto}
@@ -1099,7 +1133,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
 
       {/* En el teléfono «Cobrar» queda abajo del teclado: mientras no se ve, lo trae esta píldora sobre la barra. */}
       <div className="a-carrito a-cobro-mano" data-oculto={!aMano || ocupado ? '' : undefined}>
-        <BotonLiquido icono={ArrowRight01Icon} tabIndex={aMano && !ocupado ? undefined : -1} onClick={cobrarAMano}>
+        <BotonLiquido icono={ArrowRight01Icon} disabled={esperaTurno} tabIndex={aMano && !ocupado ? undefined : -1} onClick={cobrarAMano}>
           <span key={metodo} className="a-cambia">
             {metodo === 'efectivo' ? 'Cobrar exacto' : metodo === 'transferencia' ? 'Confirmar' : reintenta ? 'Reintentar cobro' : 'Cobrar con tarjeta'}
           </span>{' '}
@@ -1107,6 +1141,19 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
         </BotonLiquido>
       </div>
 
+      <AntesDeSalir cobro={toma && metodo === 'tarjeta' && terminal.fase !== 'listo' ? { mesa: n, monto: aPagar, enCamino: terminal.ocupada } : null} />
+      <NoSeSabe
+        abierta={pregunta !== null && terminal.duda && !ocupado}
+        mesa={n}
+        monto={aPagar}
+        puede={!rol || puede(rol, 'cobrar')}
+        alCerrar={() => setPregunta(null)}
+        alNoPaso={noPaso}
+        alDejar={() => {
+          setPregunta(null)
+          soltar()
+        }}
+      />
       <HojaDescuento abierta={hoja === 'descuento'} alCerrar={() => setHoja(null)} mesa={mesa.n} />
       <HojaCliente abierta={hoja === 'cliente'} alCerrar={() => setHoja(null)} mesa={mesa.n} />
       <HojaRepartir abierta={hoja === 'repartir'} alCerrar={() => setHoja(null)} lineas={lineas} previo={previo} personas={partes} reparto={reparto} alRepartir={(r) => elegir({ reparto: r })} paga={porPlatillo ? montos : undefined} />
@@ -1127,7 +1174,7 @@ function CambiarMesa({ talla, disabled, className, children }: { talla?: 'chico'
       bolsas
       mesas={s.mesas}
       valor={s.mesa}
-      puede={(m) => enServicio(m.estado) && (consumoDe(s, m.n) > 0 || cobroAbierto(s, m.n) !== undefined)}
+      puede={(m) => enServicio(m.estado) && (consumoDe(s, m.n) > 0 || cobroAbierto(s, m.n) !== undefined || cobroPorSaberse(s, m.n) !== undefined)}
       alElegir={elegirMesa}
     >
       {children}

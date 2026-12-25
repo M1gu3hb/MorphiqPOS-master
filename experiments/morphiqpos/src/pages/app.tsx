@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { GlassStyles } from '@/components/liquid-glass'
 import { prepareGlassEngine } from '@/components/liquid-glass/engine'
 import { Fondo } from '~/fondo/fondo'
-import { useAjena } from '~/site/ajena'
+import { porQueSale, useAjena } from '~/site/ajena'
 import { cargaViva, cuandoToque, entregarTeclas, soltarCarga } from '~/site/carga'
 import { prepararMotor } from '~/site/datos/vigia'
 import { Entrada, prepararPuerta } from '~/site/entrada'
@@ -17,6 +17,7 @@ import { CASA, esRuta, puede, tituloDe } from '~/site/routes'
 import { escucharToques } from '~/sonido/clic'
 import { escucharGestos } from '~/sonido/gestor'
 import { TIEMPOS, tokensCss } from '~/tokens'
+import { avisar } from '~/ui/aviso'
 import { instalarCanto } from '~/ui/canto'
 import { instalarDesliza } from '~/ui/desliza'
 import { traerLogo } from '~/ui/logo'
@@ -106,7 +107,12 @@ function App() {
   // Cada quien, sus pantallas: quien llega a una que no es de su rol (un enlace viejo, «atrás»), o la deja de tener, va a la suya.
   const ajena = useAjena(persona?.rol, k) && fase === 'dentro'
   useLayoutEffect(() => {
-    if (ajena && persona) ponerRuta(CASA[persona.rol])
+    if (!ajena || !persona) return
+    const porque = porQueSale(persona.rol, k)
+    ponerRuta(CASA[persona.rol])
+    if (porque) avisar(porque)
+    // `k` no: al cambiarla aquí ya no es la que se dejó.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ajena, persona])
   return (
     <>

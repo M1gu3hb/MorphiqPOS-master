@@ -6,7 +6,7 @@ import { mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { noAlcanzaParaCancelar, porCancelar, useSesion } from '~/site/datos/estado'
 import { enLinea } from '~/site/idavuelta'
-import { agregarPedido, atender, cancelarPedido, corregirPedido, dondeSeCobro, hayPorArmar, numeroNuevo, recienAtendida, sacarPedido, usePedidos } from '~/site/llevar'
+import { agregarPedido, atender, cancelarPedido, corregirPedido, dondeSeCobro, hayPorArmar, nadaPagado, numeroNuevo, recienAtendida, sacarPedido, usePedidos } from '~/site/llevar'
 import { usePersona } from '~/site/persona'
 import { navegar } from '~/site/router'
 import { puede } from '~/site/routes'
@@ -31,6 +31,7 @@ const LUGAR_PARA_BUSCAR = 8
 const sinAcentos = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const comoVa = (p: Pedido) => {
   if (p.devuelto) return 'Devuelta'
+  if (p.porDevolver) return 'Por devolver'
   if (p.deAyer) return 'Ayer'
   if (estaLista(p)) return 'Lista'
   if (prisaDe(p) !== 'mal') return `en ${cuantoFalta(p.para)}`
@@ -68,7 +69,7 @@ function EnRepisa({ p, elegida, ancho, alElegir }: { p: Pedido; elegida: boolean
   const lista = estaLista(p)
   return (
     <li className="b-lugar" data-id={p.id}>
-      <button type="button" className="b-toque" aria-pressed={elegida} onClick={alElegir} aria-label={`${comoSeLlama(p)}${p.nombre ? `, bolsa ${p.numero}` : ''}, para las ${horaDe(p.para)}, ${lista ? 'lista' : `faltan ${faltanDe(p)}, ${comoVa(p)}`}`}>
+      <button type="button" className="b-toque" aria-pressed={elegida} onClick={alElegir} aria-label={`${comoSeLlama(p)}${p.nombre ? `, bolsa ${p.numero}` : ''}, para las ${horaDe(p.para)}, ${p.porDevolver ? 'falta devolver una parte' : lista ? 'lista' : `faltan ${faltanDe(p)}, ${comoVa(p)}`}`}>
         <Bolsa pedido={p} ancho={ancho} className="b-chica">
           {p.nombre ? (
             <span className="b-et b-et-chica" data-largo={p.nombre.length > 12 ? 'algo' : undefined}>
@@ -81,8 +82,8 @@ function EnRepisa({ p, elegida, ancho, alElegir }: { p: Pedido; elegida: boolean
         </Bolsa>
         <span className="b-pie">
           <span className="b-pie-hora">{horaDe(p.para)}</span>
-          <span className="b-pie-va" data-prisa={p.deAyer || p.devuelto ? undefined : lista ? 'lista' : prisa}>
-            {lista && !p.deAyer && !p.devuelto && <Ico icon={Tick02Icon} size={14} stroke={2.2} />}
+          <span className="b-pie-va" data-prisa={p.deAyer || p.devuelto || p.porDevolver ? undefined : lista ? 'lista' : prisa}>
+            {lista && !p.deAyer && !p.devuelto && !p.porDevolver && <Ico icon={Tick02Icon} size={14} stroke={2.2} />}
             {comoVa(p)}
           </span>
         </span>
@@ -127,15 +128,20 @@ export default function ParaLlevar() {
   const falta = folio ? noAlcanzaParaCancelar(sesion, folio) : null
   const donde = folio ? dondeSeCobro(sesion, folio) : 'aqui'
   const deAqui = !!folio && porCancelar(sesion, folio).length > 0
-  const porQueNo = p?.parte
-    ? 'Ya pagó una parte. Cancela primero ese ticket en Corte.'
-    : donde === 'otra'
-      ? `${deAqui ? 'Una parte se cobró' : 'Se cobró'} en otra caja. Cancela allá su ticket, en Corte${deAqui ? ', y luego aquí' : ''}.`
-      : donde === 'corte'
-        ? `${deAqui ? 'Una parte' : 'Ese cobro'} ya entró en un corte: ya no se puede devolver${deAqui ? ' completa' : ''} desde aquí.`
-        : falta
-          ? diceNoAlcanza(falta)
-          : undefined
+  const porQueNo =
+    p?.tarjeta === 'enCamino'
+      ? 'Su tarjeta va en camino: todavía no se sabe si pasó. Espera a que conteste el banco.'
+      : p?.tarjeta
+        ? `No se sabe si pasó su tarjeta. ${cobra ? 'Acláralo primero en «Ver el cobro».' : 'Primero lo aclara la caja, en Cobrar.'}`
+        : p?.parte
+          ? 'Ya pagó una parte. Cancela primero ese ticket en Corte.'
+          : donde === 'otra'
+            ? `${deAqui ? 'Una parte se cobró' : 'Se cobró'} en otra caja. Cancela allá su ticket, en Corte${deAqui ? ', y luego aquí' : ''}.`
+            : donde === 'corte'
+              ? `${deAqui ? 'Una parte' : 'Ese cobro'} ya entró en un corte: ya no se puede devolver${deAqui ? ' completa' : ''} desde aquí.`
+              : falta
+                ? diceNoAlcanza(falta)
+                : undefined
   const nueva = vista.que === 'nueva' ? vista.b : null
   const corrige = vista.que === 'corrige' ? vista.b : null
   const listas = pedidos.filter((x) => estaLista(x) && !x.devuelto).length
@@ -213,8 +219,8 @@ export default function ParaLlevar() {
     const g = await pedirAutorizacion({ que: `Cancelar la bolsa ${p.numero}${p.nombre && `, de ${p.nombre}`}`, cifra: -total, motivo })
     if (!g) return
     const hacer = () => cancelarPedido(p, { motivo, quien: quienFirma(), autorizo: g.corto })
-    // Mientras se autorizaba, el efectivo pudo salir del cajón: entonces no se devuelve, y ya lo dice la hoja.
-    if (p.pagado && !hacer()) return momento('error', { desde: boton })
+    // Mientras se autorizaba, el efectivo pudo salir del cajón, o la bolsa se pudo cobrar: entonces no se cancela, y ya lo dice la hoja.
+    if (p.pagado ? !hacer() : !nadaPagado(p.id)) return momento('error', { desde: boton })
     momento('cancelado', { desde: boton })
     avisar({ titulo: p.pagado ? `Se devolvieron ${mxn0(total)}` : `Bolsa ${p.numero} cancelada`, detalle: `${comoSeLlama(p)} · ${motivo} · autorizó ${g.corto}`, tono: 'alerta', icono: Cancel01Icon })
     if (p.pagado) return setVista(VER)

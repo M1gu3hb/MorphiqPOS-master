@@ -9,7 +9,7 @@ import { nombreDeCaja } from '~/site/cajas'
 import { personaActual } from '~/site/persona'
 import { conLimite, llevaRetirado, pideSalida } from '~/site/reglas-caja'
 import { navegar } from '~/site/router'
-import { cajaDe, cancelarTicket, cobroAbierto, deshacerMovimiento, mesaConFolio, noAlcanzaParaCancelar, noAlcanzaParaDeshacer, pagosDelTurno, porDeshacer, propinaPorEntregar, propinaPorProponer, reabrirTurno, registrarMovimiento, sesion, ticketsDe, usarCaja, useSesion, type NoAlcanza, type Pago, type Ticket } from '~/site/sesion'
+import { cajaDe, cancelarTicket, cobroAbierto, deshacerMovimiento, faltaDevolver, mesaConFolio, noAlcanzaParaCancelar, noAlcanzaParaDeshacer, pagosDelTurno, porDeshacer, propinaPorEntregar, propinaPorProponer, reabrirTurno, registrarMovimiento, sesion, ticketsDe, usarCaja, useSesion, type NoAlcanza, type Pago, type Ticket } from '~/site/sesion'
 
 import { pedirAutorizacion, quienFirma } from './autorizar'
 import { avisar } from './aviso'
@@ -84,6 +84,9 @@ function meterCambio({ hay, sale }: NoAlcanza) {
   ponerCambio(centavos(sale - hay))
   navegar('corte')
 }
+/** Cuánto falta por devolver y dónde, de una cuenta que se cobró en dos turnos y se canceló sólo en uno: «$300 en Caja 2». Sin `cuanto`, sólo dónde. */
+export const diceFaltaDevolver = (faltan: NonNullable<ReturnType<typeof faltaDevolver>>, cuanto = true) =>
+  faltan.map(({ caja, monto }) => `${cuanto ? `${enDinero(monto)} ` : ''}${caja === null ? 'de un corte ya hecho' : `en ${nombreDeCaja(caja)}`}`).join(' y ')
 export const diceNoAlcanza = ({ caja, hay, sale }: NoAlcanza) => `En ${nombreDeCaja(caja)} hay ${enDinero(hay)}; para devolver ${enDinero(sale)} mete cambio primero.`
 
 /** «Deshacer» de un movimiento: anota el contrario. El de una entrada baja lo que debe haber, y lo autoriza gerencia. Si no se pudo, dice por qué. */
@@ -235,8 +238,8 @@ function queSeDevuelve(t: Ticket, caja: string, otras: readonly Pago[], debe: bo
     .join(' ')
 }
 
-/** `no`: su efectivo ya no está en el cajón. `otras`: las partes de esa cuenta que se cobraron en otro turno. `partes`: en cuántas va, si todavía se está cobrando. */
-function FilaTicket({ t, caja, no, otras, partes, abierto, alAbrir }: { t: Ticket; caja: string; no: NoAlcanza | null; otras: readonly Pago[]; partes?: number; abierto: boolean; alAbrir: (folio: string | null) => void }) {
+/** `no`: su efectivo ya no está en el cajón. `faltan`: se canceló en otra caja, o sólo en ésta (site/datos/estado.ts). `otras`: las partes de esa cuenta que se cobraron en otro turno. `partes`: en cuántas va, si todavía se está cobrando. */
+function FilaTicket({ t, caja, no, faltan, otras, partes, abierto, alAbrir }: { t: Ticket; caja: string; no: NoAlcanza | null; faltan?: ReturnType<typeof faltaDevolver>; otras: readonly Pago[]; partes?: number; abierto: boolean; alAbrir: (folio: string | null) => void }) {
   const [motivo, setMotivo] = useState<(typeof MOTIVOS_TICKET)[number] | null>(null)
   useEffect(() => {
     if (!abierto) setMotivo(null)
@@ -269,6 +272,11 @@ function FilaTicket({ t, caja, no, otras, partes, abierto, alAbrir }: { t: Ticke
           {t.cancelado && (
             <Estado tono="alerta" className="mt-1">
               Cancelado · {t.cancelado.motivo} · autorizó {t.cancelado.autorizo}
+            </Estado>
+          )}
+          {faltan && (
+            <Estado tono="alerta" className="mt-1">
+              Falta devolver {diceFaltaDevolver(faltan)}
             </Estado>
           )}
         </div>
@@ -324,7 +332,7 @@ export function HojaTickets({ abierta, alCerrar }: { abierta: boolean; alCerrar:
       ) : (
         <ul className="divide-y divide-raya">
           {tickets.map((t) => (
-            <FilaTicket key={t.id} t={t} caja={nombreDeCaja(s.aqui)} no={t.cancelado ? null : noAlcanzaParaCancelar(s, t.folio)} {...deSuCuenta(t)} abierto={abierto === t.id} alAbrir={setAbierto} />
+            <FilaTicket key={t.id} t={t} caja={nombreDeCaja(s.aqui)} no={t.cancelado ? null : noAlcanzaParaCancelar(s, t.folio)} faltan={faltaDevolver(s, t.folio)} {...deSuCuenta(t)} abierto={abierto === t.id} alAbrir={setAbierto} />
           ))}
         </ul>
       )}

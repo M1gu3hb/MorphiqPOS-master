@@ -19,7 +19,8 @@ import { alCambiarPrefs, prefs } from './prefs'
 // Quién la usa (un lado puede saltarse pasos: la impresora no distingue `recibido`):
 //   · Cocina: la comanda vive en la sesión (site/sesion.ts) porque se ve desde tres pantallas; `faseDeComanda`.
 //   · Impresora: ui/impresora.ts (ronda 4), `faseDeImpresora`.
-//   · Terminal de tarjeta, el recibo por correo y el resumen del corte: `useIdaVuelta` con su otro lado simulado.
+//   · El recibo por correo y el resumen del corte: `useIdaVuelta` con su otro lado simulado.
+//   · Terminal de tarjeta: el cobro vive en la sesión (site/en-terminal.ts), porque sigue aunque se salgan de Cobrar.
 //   · La conexión de este aparato: `enLinea`; sin red, lo que se manda falla con `sinConexion` y sale solo al volver.
 // Cómo se dibuja está en ui/idavuelta.tsx: el recorrido (origen · trazo punteado · receptor de vidrio) y la línea de
 // estado con «Reintentar».
@@ -64,12 +65,32 @@ export type ControlVuelta<T, F extends string> = Vuelta<T, F> & {
   cerrar(): void
 }
 
-const QUIETA = { fase: 'quieta', fallo: null, trabajo: null, intento: 0 } as const
+export const QUIETA = { fase: 'quieta', fallo: null, trabajo: null, intento: 0 } as const
 
 /**
- * Lleva un trabajo de ida y vuelta. Cada respuesta sólo cuenta para su trabajo y su intento, y sólo hacia adelante:
- * una que llega tarde o fuera de orden se ignora.
+ * Manda un trabajo y le pasa a `cambia` lo que el otro lado contesta. Cada respuesta sólo cuenta para su trabajo y su
+ * intento, y sólo hacia adelante: una que llega tarde o fuera de orden se ignora. Devuelve cómo dejar de esperarlo.
  */
+export function mandarA<T extends { id: string }, F extends string>(lado: OtroLado<T, F>, trabajo: T, intento: number, cambia: (f: (v: Vuelta<T, F>) => Vuelta<T, F>) => void): () => void {
+  let vivo = true
+  const si = (de: readonly Fase[], a: Partial<Vuelta<T, F>>) => cambia((v) => (vivo && v.trabajo?.id === trabajo.id && v.intento === intento && (de as readonly string[]).includes(v.fase) ? { ...v, ...a } : v))
+  const fin = lado(
+    trabajo,
+    {
+      recibido: () => si(['enviando'], { fase: 'recibido' }),
+      encurso: () => si(['enviando', 'recibido'], { fase: 'encurso' }),
+      listo: () => si(['enviando', 'recibido', 'encurso'], { fase: 'listo' }),
+      fallo: (f) => si(['enviando', 'recibido', 'encurso'], { fase: 'fallo', fallo: f }),
+    },
+    intento,
+  )
+  return () => {
+    vivo = false
+    fin()
+  }
+}
+
+/** Lleva un trabajo de ida y vuelta, mientras quien lo mandó siga en pantalla. */
 export function useIdaVuelta<T extends { id: string }, F extends string>(lado: OtroLado<T, F>): ControlVuelta<T, F> {
   const [estado, setEstado] = useState<Vuelta<T, F>>(QUIETA)
   const cancelar = useRef<(() => void) | null>(null)
@@ -82,24 +103,8 @@ export function useIdaVuelta<T extends { id: string }, F extends string>(lado: O
   const enviar = useCallback(
     (trabajo: T, intento: number) => {
       parar()
-      let vivo = true
-      const si = (de: readonly Fase[], a: (e: Vuelta<T, F>) => Vuelta<T, F>) =>
-        setEstado((e) => (vivo && e.trabajo?.id === trabajo.id && e.intento === intento && (de as readonly string[]).includes(e.fase) ? a(e) : e))
       setEstado({ fase: 'enviando', fallo: null, trabajo, intento })
-      const fin = lado(
-        trabajo,
-        {
-          recibido: () => si(['enviando'], (e) => ({ ...e, fase: 'recibido' })),
-          encurso: () => si(['enviando', 'recibido'], (e) => ({ ...e, fase: 'encurso' })),
-          listo: () => si(['enviando', 'recibido', 'encurso'], (e) => ({ ...e, fase: 'listo' })),
-          fallo: (f) => si(['enviando', 'recibido', 'encurso'], (e) => ({ ...e, fase: 'fallo', fallo: f })),
-        },
-        intento,
-      )
-      cancelar.current = () => {
-        vivo = false
-        fin()
-      }
+      cancelar.current = mandarA(lado, trabajo, intento, setEstado)
     },
     [lado],
   )

@@ -2,6 +2,22 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 24 de diciembre de 2026 · Cobro con tarjeta que no se pierde, y lo que falta devolver
+
+- **Si te sales mientras el banco contesta, el cobro sigue.** Si lo aprueba, se anota solo en su mesa y un aviso dice «Se cobraron $X en la mesa N». Si lo rechaza, avisa que no se cobró nada.
+- **Si la terminal no contesta, el cobro queda guardado con su mesa** hasta que el banco conteste o una persona diga que no pasó. Aunque al reintentar ya no haya red, sigue siendo el mismo cobro: no se cobra dos veces.
+- **Cambiar a otra forma de pago pregunta primero** «No se sabe si pasó el cobro»: «No pasó» lo suelta; «Dejarlo pendiente» lo conserva.
+- **Antes de salir se pregunta,** con lo que va a pasar con ese cobro. Al cerrar o recargar la página pregunta el navegador.
+- Mientras no se sepa si pasó, esa mesa no se libera, su bolsa no se cancela y su caja no se cierra. **Mesas** lo marca en «Qué sigue» y en su ficha; **Corte** lo dice y lleva a ese cobro.
+- **De dos mesas unidas, cobrar una no toca lo que debe la otra.** Siguen juntas hasta que paga la última. La ficha de la que ya pagó dice cuál falta, y el teléfono de sus comensales también las distingue.
+- **Lo que el banco aprueba nunca se calla.** Si su cuenta ya no está, se avisa y queda en el corte como dinero por aclarar, en pantalla y en el papel. No se suma a la venta.
+- La terminal es una: si está con otra mesa, «Cobrar» lo dice y espera.
+- **Con «Sólo caja cobra»,** al mesero que estaba en Cobrar se le dice por qué salió. Si dejó un cobro sin saberse, se lo deja a la caja, que lo ve y lo termina.
+- **Una cuenta pagada en dos cajas y cancelada sólo en una** ya no dice «pagada»: dice cuánto falta devolver y en qué caja, en los tickets de Corte y en Para llevar.
+- Para llevar: una bolsa con su tarjeta en la terminal no se puede cancelar, y su ficha dice cómo va el pago.
+- Pruebas: 696 de 696 de pantalla, 963 de 963 del motor, tipos y armado en 0. Quien lo revisó hizo 600 cobros simulados y no encontró dinero perdido ni doble. El motor no se toca.
+- **Falta:** con el motor encendido, que el servidor guarde el cobro en camino. Hoy vive en la página: si se cierra de todos modos, se pierde.
+
 ## 24 de diciembre de 2026 · Datos
 
 En **Configuración → Datos** la dueña saca su información, trae su carta de Excel y deja todo en ceros después de practicar. Las carpetas de una caja de archivo suben, entran o se van según lo que se elige.

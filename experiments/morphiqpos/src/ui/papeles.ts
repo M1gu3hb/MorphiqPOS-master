@@ -233,6 +233,8 @@ export type DatosCorte = Readonly<{
   deposito: number
   fondo: number
   venta: number
+  /** Lo que el banco aprobó con tarjeta y no es de ninguna cuenta: no va en la venta. */
+  porAclarar?: readonly Readonly<{ concepto: string; monto: number }>[]
   folio: string
 }>
 
@@ -267,6 +269,7 @@ export function partesDeCorte(c: DatosCorte, { todo }: Opciones = {}): Parte[] {
     suma('Al banco', c.deposito),
     suma('Fondo de mañana', c.fondo),
     { tipo: 'total', nombre: 'Venta', valor: mxn(c.venta) },
+    ...(c.porAclarar ?? []).map((x) => suma(`Tarjeta por aclarar · ${x.concepto}`, x.monto)),
     { tipo: 'guiones' },
     { tipo: 'centro', texto: `Entrega ${c.entrega}`, clave: 'entrega' },
     { tipo: 'centro', texto: 'Recibe quien abre mañana', clave: 'entrega' },

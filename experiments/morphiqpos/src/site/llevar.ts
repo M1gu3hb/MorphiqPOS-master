@@ -8,7 +8,7 @@ import { enServicio } from '~/data/restaurante'
 import { mesaDeMuestra } from '~/data/salon'
 
 import { MOTOR } from './datos/encendido'
-import { centavos, cobroAbierto, consumoDe, contarBolsas, estado, ivaDe, poner, porCancelar, useSesion, type Sesion } from './datos/estado'
+import { centavos, cobroAbierto, cobroPorSaberse, consumoDe, contarBolsas, estado, faltaDevolver, ivaDe, poner, porCancelar, useSesion, type Sesion } from './datos/estado'
 import { cancelarLinea, cancelarTicket } from './sesion'
 import { ivaDelNegocio } from './venta-guardada'
 
@@ -37,8 +37,8 @@ export const usePedidoDe = (mesa: number) => useSyncExternalStore(suscribir, () 
 
 const CON_QUE = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' } as const
 
-/** Con qué se cobró aquí y en qué ticket. Si ese ticket se canceló (también desde Corte), la bolsa está devuelta. */
-function suPago(s: Sesion, n: number): Pick<Pedido, 'pagado' | 'devuelto' | 'total' | 'propina' | 'folio'> | undefined {
+/** Con qué se cobró aquí y en qué ticket. Si ese ticket se canceló (también desde Corte), la bolsa está devuelta; si fue sólo en una de sus dos cajas, dice lo que falta. */
+function suPago(s: Sesion, n: number): Pick<Pedido, 'pagado' | 'devuelto' | 'porDevolver' | 'total' | 'propina' | 'folio'> | undefined {
   const suyos = s.pagos.filter((x) => x.mesa === n)
   const folio = suyos.at(-1)?.folio
   const partes = suyos.filter((x) => x.folio === folio)
@@ -47,7 +47,7 @@ function suPago(s: Sesion, n: number): Pick<Pedido, 'pagado' | 'devuelto' | 'tot
   if (!folio || !cuentan.length) return undefined
   const suma = (de: 'total' | 'propina') => centavos(cuentan.reduce((t, x) => t + x[de], 0))
   const metodos = new Set(cuentan.map((x) => x.metodo))
-  return { pagado: metodos.size > 1 ? 'Varias formas' : CON_QUE[cuentan[0].metodo], devuelto: valen.length === 0 || undefined, total: suma('total'), propina: suma('propina'), folio }
+  return { pagado: metodos.size > 1 ? 'Varias formas' : CON_QUE[cuentan[0].metodo], devuelto: valen.length === 0 || undefined, porDevolver: faltaDevolver(s, folio), total: suma('total'), propina: suma('propina'), folio }
 }
 
 /** Lo que ya dice la sesión de una bolsa: lo que se le agregó en Orden, lo que cocina terminó, lo que debe y si ya se cobró. */
@@ -59,7 +59,8 @@ function conSuCuenta(s: Sesion, p: Pedido): Pedido {
   const pagado = p.pagado ?? pago?.pagado
   const suyas = s.comandas[n] ?? []
   const enCurso = s.cocina.filter((c) => c.mesa === n && enCocina(c)).flatMap((c) => c.piezas)
-  return { total: pagado ? conIva(totalPedido(p), ivaDe(s, n)) : consumoDe(s, n), parte: (!pagado && cobroAbierto(s, n) !== undefined) || undefined, ...p, ...pago, pagado, lineas: suyas.map((l) => ({ id: l.id, sinMandar: (!l.enviada && !pagado) || undefined, platillo: l.platillo, cantidad: l.cantidad, detalle: resumenDe(l) || undefined, lista: !!l.enviada && !enCurso.some((x) => x.id === `${l.ronda}-${l.id}` && !x.hecha) })) }
+  const cobrando = cobroPorSaberse(s, n)
+  return { total: pagado ? conIva(totalPedido(p), ivaDe(s, n)) : consumoDe(s, n), parte: (!pagado && cobroAbierto(s, n) !== undefined) || undefined, tarjeta: cobrando && (cobrando.vuelta.fase === 'fallo' ? 'sinSaberse' : 'enCamino'), ...p, ...pago, pagado, lineas: suyas.map((l) => ({ id: l.id, sinMandar: (!l.enviada && !pagado) || undefined, platillo: l.platillo, cantidad: l.cantidad, detalle: resumenDe(l) || undefined, lista: !!l.enviada && !enCurso.some((x) => x.id === `${l.ronda}-${l.id}` && !x.hecha) })) }
 }
 
 export const pedidosConSuCuenta = (s: Sesion): readonly Pedido[] => pedidos.map((p) => conSuCuenta(s, p))
@@ -118,6 +119,12 @@ export function dondeSeCobro(s: Sesion, folio: string): 'aqui' | 'otra' | 'corte
   return fuera.every((x) => turnos.includes(x.turno)) ? 'otra' : 'corte'
 }
 
+/** Nadie ha pagado nada de esa bolsa, ni hay una tarjeta en la terminal de la que no se sepa si pasó. */
+export function nadaPagado(id: string): boolean {
+  const p = pedidosConSuCuenta(estado).find((x) => x.id === id)
+  return !!p && !p.pagado && !p.parte && !p.tarjeta
+}
+
 /** Se cancela entera. Sin cobrar: cada platillo se cancela con su motivo y la bolsa sale. Pagada: se devuelve, y la bolsa se queda hasta que alguien la quite. `false`: hay dinero suyo que no se pudo devolver. */
 export function cancelarPedido(p: Pedido, datos: { motivo: string; quien: string; autorizo: string }): boolean {
   if (p.pagado) {
@@ -127,9 +134,9 @@ export function cancelarPedido(p: Pedido, datos: { motivo: string; quien: string
     ponerPedidos(pedidos.map((x) => (x.id === p.id ? { ...x, pagado: p.pagado, total: p.total, propina: p.propina, devuelto: true, lineas: p.lineas } : x)))
     return true
   }
+  // Lo que ya dio no se queda sin bolsa: primero se cancela ese ticket. Y si su tarjeta va en la terminal, primero se sabe si pasó.
+  if (!nadaPagado(p.id)) return false
   const n = cuentaDe(p)
-  // Lo que ya dio no se queda sin bolsa: primero se cancela ese ticket.
-  if (cobroAbierto(estado, n)) return false
   atender(p)
   for (const l of estado.comandas[n] ?? []) cancelarLinea(n, l.id, l.cantidad, datos)
   sacarPedido(p.id)
