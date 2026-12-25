@@ -1,12 +1,14 @@
-import type { EstadoDeMesa, FormaDeMesa, MesaDelSalon, Salon, ZonaDelSalon } from '@morphiqpos/contracts'
+import type { CajasEnPantalla, EstadoDeMesa, FormaDeMesa, MesaDelSalon, Salon, ZonaDelSalon } from '@morphiqpos/contracts'
 
+import { COLORES_DE_CAJA, diaDe, type CajaDelNegocio } from '~/data/cajas'
 import { deCorto, nombreLimpio } from '~/data/personal'
 import type { EstadoMesa, Mesero } from '~/data/restaurante'
 import { TAMANO, type Forma, type Mesa, type Zona, type Zonas } from '~/data/salon'
 
 import { acomodar, type Pieza } from './acomodo'
+import type { OtraCaja, Turno } from './estado'
 
-// LAS MESAS DEL MOTOR, COMO LAS CONOCE LA PANTALLA. Todo lo que cambia de un lado al otro está aquí: el id por el número,
+// LAS MESAS Y LAS CAJAS DEL MOTOR, COMO LAS CONOCE LA PANTALLA. Todo lo que cambia de un lado al otro está aquí: el id por el número,
 // los diez estados por los once, las zonas del negocio por los tres lugares del plano, y quién atiende por su lugar en la
 // lista. Lo que el motor todavía no manda no se inventa: la mesa va marcada `parcial` y la pantalla lo calla.
 
@@ -206,11 +208,76 @@ export function traducirSalon(salon: Salon, { ahora, yo, meseros: antes = [] }: 
       mesero: quien,
       comensales: sola ? 0 : m.personas,
       minutos: sola ? 0 : minutosDesde(m.ocupadaDesde, ahora),
-      consumo: sola ? 0 : finito(m.consumoCentavos) / 100,
+      consumo: sola ? 0 : enPesos(m.consumoCentavos),
       ...(suyo === 'reservada' && m.reserva && { reserva: { hora: m.reserva.hora, nombre: m.reserva.nombre, personas: m.reserva.personas } }),
       ...(suyo === 'fuera' && m.fuera && { motivo: m.fuera }),
       parcial: true,
     }
   })
   return { zonas: reparto.zonas, mesas: [...mesas].sort((a, b) => a.n - b.n), meseros, ids: new Map(salon.mesas.map((m) => [m.numero, m.id])) }
+}
+
+// ─── Dinero ─────────────────────────────────────────────────────────────────
+// El motor habla en centavos enteros y la pantalla en pesos. Se cambia aquí y en ningún otro lado.
+
+export const enPesos = (centavos: number) => finito(centavos) / 100
+/** Redondea: 1500.1 × 100 no da exacto. */
+export const enCentavos = (pesos: number) => Math.round(finito(pesos) * 100)
+
+// ─── Las cajas ──────────────────────────────────────────────────────────────
+
+export type CajasTraducidas = Readonly<{
+  /** Las del negocio, en su orden, con lo que abre cada una. */
+  cajas: readonly CajaDelNegocio[]
+  /** Con cuánto abren las que no tienen lo suyo. 0: nadie lo ha fijado. */
+  montoCentavos: number
+  /** Cómo está cada una, por su id de pantalla. */
+  estan: ReadonlyMap<string, OtraCaja>
+  /** La de este aparato: la que cobra, la que se escogió para abrir, o la que se quedó de otro día. */
+  aqui: string | null
+  /** El id que ve la pantalla → el lugar con que se le habla al motor. */
+  lugares: ReadonlyMap<string, number>
+}>
+
+/** El mismo mientras exista, abierta o cerrada: por eso sale de su lugar y no del turno. Las muy viejas no tienen. */
+const idDeCaja = (lugar: number | null, id: string) => (lugar === null ? id : `caja-${lugar}`)
+const dosCifras = (n: number) => String(n).padStart(2, '0')
+/** «13:05», con el reloj de este aparato, como las demás horas. */
+const horaDe = (d: Date) => `${dosCifras(d.getHours())}:${dosCifras(d.getMinutes())}`
+
+export function traducirCajas({ abiertas, libres, fondoFijoCentavos }: CajasEnPantalla, { escogida }: { escogida: string | null }): CajasTraducidas {
+  const color = (suyo: string | null, lugar: number | null) => suyo ?? COLORES_DE_CAJA[((lugar ?? 1) - 1) % COLORES_DE_CAJA.length]
+  const todas = [
+    ...abiertas.map((a) => {
+      const abrio = new Date(a.abiertaEn)
+      const turno: Turno = {
+        abrio: horaDe(abrio),
+        quien: nombreLimpio(a.abrio ?? '') || 'Alguien',
+        fondo: enPesos(a.fondoCentavos ?? 0),
+        ...(a.fondoCentavos === null && { sinFondo: true as const }),
+        folio: a.id,
+        ...(a.esDeOtroDia && { dia: diaDe(abrio) }),
+      }
+      const esta: OtraCaja = { turno, turnoPrevio: null, fondoDejado: null, movimientos: [], ...(!a.esTuya && { donde: a.aparato }) }
+      return { lugar: a.lugar, caja: { id: idDeCaja(a.lugar, a.id), nombre: a.nombre, color: color(a.color, a.lugar) } as CajaDelNegocio, esta, libre: false }
+    }),
+    ...libres.map((l) => {
+      const esta: OtraCaja = { turno: null, turnoPrevio: null, fondoDejado: l.dejadoCentavos === null ? null : enPesos(l.dejadoCentavos), movimientos: [], ...(l.delEquipoCentavos ? { delEquipo: enPesos(l.delEquipoCentavos) } : {}) }
+      const caja: CajaDelNegocio = { id: idDeCaja(l.lugar, ''), nombre: l.nombre, color: color(l.color, l.lugar), ...(l.abreConCentavos ? { montoCentavos: l.abreConCentavos } : {}) }
+      return { lugar: l.lugar, caja, esta, libre: true }
+    }),
+  ].sort((a, b) => (a.lugar ?? Infinity) - (b.lugar ?? Infinity))
+
+  const mias = todas.filter((t) => t.esta.turno && !t.esta.donde)
+  const deHoy = mias.find((t) => !t.esta.turno?.dia)
+  const tocada = todas.find((t) => t.caja.id === escogida && !t.esta.donde)
+  // Con una abierta hoy, una libre no la quita de debajo de la pantalla: se cobra en una a la vez.
+  const aqui = (tocada && !(tocada.libre && deHoy) ? tocada : (deHoy ?? mias[0]))?.caja.id ?? null
+  return {
+    cajas: todas.map((t) => t.caja),
+    montoCentavos: fondoFijoCentavos ?? 0,
+    estan: new Map(todas.map((t) => [t.caja.id, t.esta])),
+    aqui,
+    lugares: new Map(todas.flatMap((t) => (t.libre && t.lugar !== null ? [[t.caja.id, t.lugar] as const] : []))),
+  }
 }

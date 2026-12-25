@@ -2,6 +2,8 @@ import type { SesionEnPantalla } from '@morphiqpos/contracts'
 
 import { alCambiarConexion, hayRed } from '../idavuelta'
 import type { Puerta } from './acceso'
+import { empezarCajas, olvidarCajas, traerCajas } from './cajas-vivas'
+import { olvidarGestos } from './gesto'
 import { ponerLugar } from './lugar'
 import { empezarSalon, olvidarSalon, traerMesas } from './mesas-vivas'
 import { FalloMotor, pedir, SIN_RESPUESTA } from './motor'
@@ -41,7 +43,9 @@ const porCerrar = {
     }
   },
 }
-/** Lo más que la entrada espera a las mesas para enseñarlas ya puestas (ms). */
+/** Quien entró por última vez en esta página. */
+let ultima = ''
+/** Lo más que la entrada espera a las mesas y la caja para enseñarlas ya puestas (ms). */
 const CON_MESAS = 600
 
 /** Las demás pestañas de este aparato comparten la cookie: al entrar o salir en una, las otras vuelven a preguntar. */
@@ -82,8 +86,12 @@ export const servidor: Puerta = {
       ponerLugar(datos)
       canal?.postMessage('entró')
       empezarSalon(persona)
+      empezarCajas(persona)
+      // Lo que se le quedó a medias a otra persona no se le enseña a ésta. A la misma sí: su sesión pudo vencer a la mitad.
+      if (ultima !== persona.id) olvidarGestos()
+      ultima = persona.id
       // Si algo sale mal aquí no se pierde: el vigía las vuelve a pedir en cuanto se monta el POS, y es quien lo dice.
-      if (persona.rol !== 'cocina') await Promise.race([traerMesas().catch(() => undefined), new Promise((listo) => window.setTimeout(listo, CON_MESAS))])
+      if (persona.rol !== 'cocina') await Promise.race([Promise.allSettled([traerMesas(), traerCajas()]), new Promise((listo) => window.setTimeout(listo, CON_MESAS))])
       return { persona }
     } catch (e) {
       return { persona: null, aviso: porQueNo(e) }
@@ -91,6 +99,8 @@ export const servidor: Puerta = {
   },
   cerrarSesion() {
     olvidarSalon()
+    olvidarCajas()
+    olvidarGestos()
     porCerrar.anotar(true)
     void enFila(async () => {
       if (!porCerrar.hay()) return

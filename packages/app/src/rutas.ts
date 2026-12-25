@@ -50,6 +50,7 @@ import { moverVencimiento, pagar, verPorPagar } from './compras/por-pagar.ts';
 import { archivarProveedor, guardarProveedor, verProveedor, verProveedores } from './compras/proveedores.ts';
 import { registrarCompra } from './compras/registrar.ts';
 import { verComprasYGastos, verNotaPropuesta } from './compras/ver.ts';
+import { verIntento } from './intento.ts';
 import { anotarConteo, explicarDiferencia, verPorContar, verResumenDelConteo } from './inventario/contar.ts';
 import { deshacerOperacion } from './inventario/deshacer.ts';
 import { archivarInsumo, guardarInsumo } from './inventario/insumos.ts';
@@ -119,6 +120,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   sesion: rutaSesion,
   sucursales: rutaDeComando(verSucursales),
   'elegir-sucursal': rutaElegirSucursal,
+  intento: rutaDeComando(verIntento),
 
   mesas: rutaDeComando(verSalon),
   mapa: rutaDeComando(verMapa),

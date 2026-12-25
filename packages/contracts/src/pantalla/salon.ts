@@ -5,6 +5,8 @@ import type { LlamadaDeMesa } from './portal-en-piso.ts';
 
 /** Con esto la pantalla saluda. No lleva ids: el servidor ya sabe quién es por la sesión. */
 export interface SesionEnPantalla {
+  /** Quién es, para no confundir a dos con el mismo nombre y puesto. */
+  readonly id: string;
   readonly nombre: string;
   readonly rol: Rol;
   readonly negocio: string;

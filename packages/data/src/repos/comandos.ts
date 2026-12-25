@@ -43,6 +43,8 @@ export interface DatosReclamacion {
 
 /** Postgres dejó de esperar un candado. */
 const ESPERA_AGOTADA = '55P03';
+/** Para apartar una clave que no se va a usar: la base pide que la huella mida 64. */
+const SIN_HUELLA = '0'.repeat(64);
 
 /**
  * Aparta la clave dentro de la transacción de la acción.
@@ -79,6 +81,33 @@ export async function reclamarClave(
     }
     throw error;
   }
+}
+
+/**
+ * Cómo va una clave, sin apartarla: la aparta un instante y se arrepiente. Es la única forma de esperar a la que
+ * todavía no termina: mientras no confirma, su fila no se ve.
+ *
+ *   · `libre`: nada quedó guardado con ella.
+ *   · `terminada`: esa persona ya lo hizo.
+ *   · `ajena`: es de alguien más.
+ *   · `ocupada`: sigue en curso.
+ */
+export async function preguntarPorLaClave(
+  tx: Transaccion,
+  datos: Omit<DatosReclamacion, 'huellaEntrada'>,
+): Promise<'libre' | 'terminada' | 'ajena' | 'ocupada'> {
+  await sql`savepoint pregunta`.execute(tx);
+  const como = await reclamarClave(tx, { ...datos, huellaEntrada: SIN_HUELLA });
+  await sql`rollback to savepoint pregunta`.execute(tx);
+  if (como !== 'duplicada') return como === 'reclamada' ? 'libre' : 'ocupada';
+  const fila = await tx
+    .selectFrom('comandos_ejecutados')
+    .select('identidad_id')
+    .where('organizacion_id', '=', datos.organizacionId)
+    .where('comando', '=', datos.comando)
+    .where('idempotency_key', '=', datos.idempotencyKey)
+    .executeTakeFirst();
+  return fila?.identidad_id === datos.identidadId ? 'terminada' : 'ajena';
 }
 
 export interface EjecucionGuardada {

@@ -54,7 +54,7 @@ export function olvidarSalon() {
 /** Pide las mesas y, en cuanto `cuando` lo permita, las pone. `sola`: nadie tocó nada (datos/motor.ts). */
 export async function traerMesas(cuando?: () => Promise<void>, sola = false) {
   const de = yo
-  const { datos, hora } = await pedir<Salon>('mesas', {}, sola)
+  const { datos, hora } = await pedir<Salon>('mesas', {}, { sola })
   await cuando?.()
   // Mientras contestaba, salió o entró alguien más: esto ya no es suyo.
   if (!de || yo !== de) return
@@ -78,7 +78,9 @@ function ponerLlegado(): boolean {
   ponerMeseros(t.meseros)
   // Lo que lleva cada cuenta llega sumado y sin su detalle: es justo lo que la pantalla llama `previo`.
   const previo = Object.fromEntries(t.mesas.map((m) => [m.n, m.consumo]))
-  poner({ ...estado, mesas: t.mesas, previo, sinMesas: t.mesas.length ? undefined : 'Este lugar todavía no tiene mesas dadas de alta.' })
+  // La mesa con la que se está sigue; al empezar, o si la quitaron, la primera.
+  const mesa = t.mesas.some((m) => m.n === estado.mesa) ? estado.mesa : (t.mesas[0]?.n ?? 0)
+  poner({ ...estado, mesa, mesas: t.mesas, previo, sinMesas: t.mesas.length ? undefined : 'Este lugar todavía no tiene mesas dadas de alta.' })
   return true
 }
 

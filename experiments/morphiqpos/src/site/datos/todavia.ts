@@ -7,7 +7,7 @@ export class Todavia extends Error {
   constructor(
     que: string,
     readonly titulo = 'Esto todavía no se guarda',
-    readonly detalle = 'Por ahora el servidor sólo enseña las mesas. No cambió nada.',
+    readonly detalle = 'Falta conectarlo al servidor. No cambió nada.',
   ) {
     super(`El motor todavía no tiene «${que}»`)
     this.name = 'Todavia'

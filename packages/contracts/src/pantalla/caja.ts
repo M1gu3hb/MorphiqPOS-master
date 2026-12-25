@@ -234,6 +234,8 @@ export interface CajasEnPantalla {
     readonly aparato: string;
     /** El aparato de donde se trajo, si se puede devolver con `devolver-caja`. */
     readonly vieneDe: string | null;
+    /** Con cuánto abrió, sin lo del equipo. Nulo si a quien pregunta no le toca verlo. */
+    readonly fondoCentavos: number | null;
   }[];
   /** Las que se pueden abrir, de la primera a la última. */
   readonly libres: readonly {

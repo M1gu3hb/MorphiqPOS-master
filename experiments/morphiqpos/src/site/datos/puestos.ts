@@ -25,5 +25,5 @@ export function personaDeSesion(s: SesionEnPantalla): Persona | null {
   const rol = rolDe(s.rol)
   const nombre = nombreLimpio(s.nombre) || PUESTOS[rol ?? 'mesero']
   // Quien entró es siempre el primero de «quién atiende» (datos/mesas-vivas.ts). Cocina no atiende mesas.
-  return rol && { id: `${s.rol}:${nombre}`, nombre, ...deCorto(nombre), rol, puesto: PUESTOS[rol], pin: '', mesero: rol === 'cocina' ? undefined : 0 }
+  return rol && { id: s.id, nombre, ...deCorto(nombre), rol, puesto: PUESTOS[rol], pin: '', mesero: rol === 'cocina' ? undefined : 0 }
 }

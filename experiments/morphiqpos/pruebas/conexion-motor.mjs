@@ -1,0 +1,193 @@
+// Un servidor de mentira con las reglas del de verdad que aquí importan (la clave de intento, una caja por aparato, el PIN
+// de gerencia, la sesión) y una red que se puede cortar en cada punto. Lo usan las pruebas de la conexión con el motor.
+import { mkdtemp, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+import { build } from 'esbuild'
+
+export const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src')
+const REACT = createRequire(import.meta.url).resolve('react')
+
+const GERENCIA = ['dueno', 'administrador', 'gerente']
+const no = (codigo, mensaje, datos) => ({ ok: false, error: { codigo, mensaje, ...(datos && { datos }) }, correlationId: 'x' })
+const si = (datos, reintento = false) => ({ ok: true, datos, correlationId: 'x', reintento })
+const HTTP = { ENTRADA_INVALIDA: 400, IDEMPOTENCIA_REQUERIDA: 400, NO_AUTENTICADO: 401, SIN_PERMISO: 403, NO_ENCONTRADO: 404, IDEMPOTENCIA_CONFLICTO: 409, COMANDO_EN_CURSO: 409, REGLA_DE_NEGOCIO: 422, DEMASIADOS_INTENTOS: 429, ERROR_INTERNO: 500 }
+
+/** `pines`: de quién es cada uno. Son de esta prueba y de nadie más. */
+export function servidorDeMentira(pines) {
+  const s = {
+    pines,
+    nombres: ['Barra', 'Salón'],
+    fijos: [150_000, null],
+    abiertas: [],
+    /** Una acción sin freno de negocio: si llega dos veces, se hace dos veces. Es lo que orden y cobro no perdonan. */
+    abonos: [],
+    hechas: new Map(),
+    /** Todo lo que llegó, en orden. */
+    llego: [],
+    malos: 0,
+    ver(aparato, rol) {
+      const deLaCaja = rol !== 'mesero'
+      return {
+        caja: null,
+        abiertas: s.abiertas.map((a) => ({ id: a.id, lugar: a.lugar, nombre: s.nombres[a.lugar - 1], color: null, abrio: a.quien, abiertaEn: a.en, esDeOtroDia: !!a.ayer, esTuya: a.aparato === aparato, aparatoId: a.aparato, aparato: a.aparato, vieneDe: null, fondoCentavos: deLaCaja ? a.fondo : null })),
+        libres: s.nombres.flatMap((nombre, i) => (s.abiertas.some((a) => a.lugar === i + 1) ? [] : [{ lugar: i + 1, nombre, color: null, dejadoCentavos: null, delEquipoCentavos: null, abreConCentavos: s.fijos[i] }])),
+        fondoFijoCentavos: null,
+        reglas: null,
+        ultimoCorte: null,
+      }
+    },
+    abrir({ quien, rol, id }, aparato, { pinDeGerencia, ...cuerpo }, clave) {
+      if (rol === 'cocina' || rol === 'almacen') return no('SIN_PERMISO', 'Tu puesto no tiene permiso para hacer esto.')
+      if (!clave) return no('IDEMPOTENCIA_REQUERIDA', 'Falta la clave.')
+      const huella = JSON.stringify(cuerpo)
+      const previa = s.hechas.get(clave)
+      if (previa) return previa.huella === huella ? si(previa.datos, true) : no('IDEMPOTENCIA_CONFLICTO', 'Los datos cambiaron a medio camino.')
+      if (pinDeGerencia !== undefined && !GERENCIA.includes(s.pines[pinDeGerencia]?.rol)) {
+        if (++s.malos > 3) return no('DEMASIADOS_INTENTOS', 'Demasiados intentos. Espera un momento.', { esperaSegundos: 300 })
+        return no('REGLA_DE_NEGOCIO', 'Ese PIN no es de gerencia.', { regla: 'PIN_DE_GERENCIA_INVALIDO' })
+      }
+      if (rol === 'mesero' && pinDeGerencia === undefined) return no('REGLA_DE_NEGOCIO', 'Lo autoriza gerencia con su PIN.', { regla: 'PIN_DE_GERENCIA_REQUERIDO' })
+      if (s.abiertas.some((a) => a.lugar === cuerpo.lugar || (a.aparato === aparato && !a.ayer))) return no('REGLA_DE_NEGOCIO', 'Esa caja no está libre: elige otra.', { regla: 'CAJA_YA_ABIERTA' })
+      const datos = { cajaId: `u-${s.abiertas.length + 1}`, fondoCentavos: cuerpo.fondoCentavos }
+      s.abiertas.push({ id: datos.cajaId, lugar: cuerpo.lugar, fondo: cuerpo.fondoCentavos, quien, aparato, en: new Date().toISOString() })
+      s.hechas.set(clave, { huella, datos, de: id })
+      return si(datos)
+    },
+  }
+  return s
+}
+
+/** Un aparato: su cookie, lo que guarda y su red. `red`: `bien`; `noLlega`; `pierde` (llega y se pierde la respuesta); `cae` (500);
+ * `{ espera }`: llega cuando se cumpla; `{ tarde }`: igual, pero aquí ya se dejó de esperar. */
+export function aparato(nombre, servidor) {
+  const local = new Map()
+  const deLaPestana = new Map()
+  const almacen = (m) => ({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k) })
+  const a = {
+    nombre,
+    local,
+    deLaPestana,
+    sesion: null,
+    hayRed: true,
+    /** Cómo le va a cada ruta: `a.red['abrir-caja'] = 'pierde'`. Lo que no se diga, bien. */
+    red: {},
+    localStorage: almacen(local),
+    sessionStorage: almacen(deLaPestana),
+    mandadas: (ruta) => servidor.llego.filter((x) => x.aparato === nombre && x.ruta === ruta),
+    async fetch(url, { headers, body }) {
+      const ruta = url.replace('/api/motor/', '')
+      const modo = a.red[ruta] ?? a.red.todo ?? 'bien'
+      await new Promise((listo) => setImmediate(listo))
+      if (modo === 'noLlega') throw new TypeError('sin red')
+      if (modo?.espera) await modo.espera
+      const cuerpo = JSON.parse(body)
+      if (modo?.tarde) {
+        const suya = a.sesion
+        void modo.tarde.then(() => atender(ruta, cuerpo, headers, suya))
+        throw new TypeError('se dejó de esperar')
+      }
+      servidor.llego.push({ aparato: nombre, ruta, cuerpo, clave: headers['idempotency-key'], cabeceras: headers })
+      const r = modo === 'cae' ? no('ERROR_INTERNO', 'Algo falló de nuestro lado.') : atender(ruta, cuerpo, headers)
+      if (modo === 'pierde') throw new TypeError('se perdió')
+      return { status: r.ok ? 200 : (HTTP[r.error.codigo] ?? 422), headers: new Map([['date', new Date().toUTCString()]]), text: async () => JSON.stringify(r) }
+    },
+  }
+  function atender(ruta, cuerpo, headers, sesion) {
+    if (ruta === 'entrar') {
+      const quien = servidor.pines[cuerpo.pin]
+      if (!quien) return ++servidor.malos > 3 ? no('DEMASIADOS_INTENTOS', 'Demasiados intentos.', { esperaSegundos: 300 }) : no('NO_AUTENTICADO', 'Ese PIN no es de nadie.')
+      a.sesion = quien
+    }
+    if (ruta === 'salir') return ((a.sesion = null), si({}))
+    if (!(sesion ?? a.sesion)) return no('NO_AUTENTICADO', 'La sesión terminó. Vuelve a entrar.')
+    const { quien, rol, id } = sesion ?? a.sesion
+    if (ruta === 'entrar' || ruta === 'sesion') return si({ id, nombre: quien, rol, negocio: 'Prueba', sucursal: 'Centro' })
+    if (ruta === 'mesas') return si({ zonas: [], mesas: [{ id: 'm1', numero: 1, nombre: null, zonaId: null, capacidad: 4, forma: 'cuadrada', tamano: 'mediana', x: 0, y: 0, estado: 'libre', personas: 0, ocupadaDesde: null, atiende: null, unidaA: null, cuentaId: null, consumoCentavos: 0, cuentaEnMesa: false, reserva: null, fuera: null }] })
+    if (ruta === 'caja') return rol === 'cocina' ? no('SIN_PERMISO', 'Tu puesto no tiene permiso para hacer esto.') : si(servidor.ver(nombre, rol))
+    if (ruta === 'intento') {
+      if (cuerpo.comando !== 'caja.abrir' && cuerpo.comando !== 'pago.abonar') return no('ENTRADA_INVALIDA', '')
+      const hecha = servidor.hechas.get(cuerpo.clave)
+      return hecha && hecha.de !== id ? no('NO_ENCONTRADO', 'No se encontró.') : si({ paso: hecha?.de === id })
+    }
+    if (ruta === 'abonar') {
+      const clave = headers['idempotency-key']
+      const huella = JSON.stringify(cuerpo)
+      const previa = servidor.hechas.get(clave)
+      if (previa) return previa.huella === huella ? si({}, true) : no('IDEMPOTENCIA_CONFLICTO', 'Los datos cambiaron a medio camino.')
+      if (servidor.pierdeLaCuenta) return no('REGLA_DE_NEGOCIO', 'La cuenta cambió.', { regla: 'TOTAL_DESACTUALIZADO' })
+      servidor.abonos.push({ ...cuerpo, quien, clave })
+      servidor.hechas.set(clave, { huella, datos: {}, de: id })
+      return si({})
+    }
+    if (ruta === 'abrir-caja') return servidor.abrir(a.sesion, nombre, cuerpo, headers['idempotency-key'])
+    return no('NO_ENCONTRADO', 'No existe.')
+  }
+  return a
+}
+
+/** Lo que el navegador tiene y Node no: lo justo para que la pantalla corra. Lo que no se nombra contesta sin hacer nada. */
+const nada = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? [][Symbol.iterator].bind([]) : k === 'getAttribute' || k === 'getElementById' || k === 'querySelector' ? () => null : k === 'querySelectorAll' ? () => [] : nada), apply: () => nada, set: () => true, deleteProperty: () => true })
+const conLoSuyo = (suyo) => new Proxy(function () {}, { get: (_, k) => (k in suyo ? suyo[k] : nada[k]), set: (_, k, v) => ((suyo[k] = v), true), apply: () => nada })
+
+const enTexto = {
+  name: 'en-texto',
+  setup(b) {
+    b.onResolve({ filter: /^react$/ }, (a) => (a.importer.includes('node_modules') || a.namespace === 'react' ? undefined : { path: 'react', namespace: 'react' }))
+    b.onLoad({ filter: /.*/, namespace: 'react' }, () => ({ contents: `import R from ${JSON.stringify(REACT)}; export * from ${JSON.stringify(REACT)}; export default R; export const useSyncExternalStore = (s, f) => R.useSyncExternalStore(s, f, f)`, resolveDir: SRC }))
+  },
+}
+
+/** La pantalla con el motor encendido. `abrir(aparato)` es abrir la página en él; otra vez, recargarla. */
+export async function pantallaConMotor() {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'conexion-'))
+  const contents = `
+    export * from '~/site/sesion'
+    export * as sesionEntera from '~/site/sesion'
+    export { prepararMotor, arrancarMotor } from '~/site/datos/vigia'
+    export { servidor as puerta } from '~/site/datos/acceso-servidor'
+    export { traerCajas } from '~/site/datos/cajas-vivas'
+    export { gestoDe, conPin, NoSePudo, NoSeSabe } from '~/site/datos/gesto'
+    export { hayDudas, revisar } from '~/site/datos/intentos'
+    export { comando } from '~/site/datos/comandos/comando'
+    export { Todavia } from '~/site/datos/todavia'
+    export * as comandos from '~/site/datos/comandos/todos-para-pruebas'
+    export { nombrarCaja } from '~/site/reglas-caja'
+    export { asentar, cerrar, entrar, personaActual, salir, puerta as dondeVa } from '~/site/persona'
+    import { createElement } from 'react'
+    import { renderToStaticMarkup } from 'react-dom/server'
+    import { AbrirCaja } from '~/routes/piezas/abrir-caja'
+    export const abrirCaja = () => renderToStaticMarkup(createElement(AbrirCaja, { donde: 'cobrar', alSeguir() {} }))`
+  const archivo = path.join(dir, 'm.mjs')
+  const TEMAS = ['mesas', 'orden', 'cocina', 'cobro', 'caja']
+  const temas = { name: 'temas', setup: (b) => (b.onResolve({ filter: /todos-para-pruebas$/ }, () => ({ path: 'temas', namespace: 'temas' })), b.onLoad({ filter: /.*/, namespace: 'temas' }, () => ({ contents: TEMAS.map((t) => `export * from '~/site/datos/comandos/${t}'`).join('\n'), resolveDir: SRC }))) }
+  await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: archivo, alias: { '~': SRC }, define: { __MOTOR__: 'true' }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, plugins: [enTexto, temas], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as traer } from 'node:module'; const require = traer(import.meta.url);" } })
+  let serie = 0
+  let ahora = null
+  const usar = (a) => {
+    ahora = a
+  }
+  const reloj = { setTimeout: (f, ms) => setTimeout(f, ms).unref(), clearTimeout, setInterval: (f, ms) => setInterval(f, ms).unref(), clearInterval }
+  globalThis.window = conLoSuyo({ ...reloj })
+  globalThis.document = conLoSuyo({ hidden: false, visibilityState: 'visible' })
+  for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(globalThis, k, { configurable: true, get: () => ahora[k] })
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, get: () => ({ get onLine() { return ahora.hayRed }, userAgent: '' }) })
+  globalThis.fetch = (...x) => ahora.fetch(...x)
+  globalThis.BroadcastChannel = undefined
+  return {
+    /** Carga la página en ese aparato, con lo que tenga guardado. Las pruebas usan un aparato a la vez: `usar` lo cambia. */
+    async abrir(a) {
+      usar(a)
+      const m = await import(`${pathToFileURL(archivo).href}?v=${++serie}`)
+      m.prepararMotor()
+      return m
+    },
+    usar,
+    cerrar: () => rm(dir, { recursive: true, force: true }),
+  }
+}
+
+export const texto = (html) => html.replace(/<[^>]*role="img"[^>]*aria-label="([^"]*)"[^>]*>/g, ' $1 ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|\u00a0/g, ' ').replace(/\s+/g, ' ')

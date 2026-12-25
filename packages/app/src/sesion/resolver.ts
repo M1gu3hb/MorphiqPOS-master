@@ -65,6 +65,7 @@ export async function resolverSesion(
       rol: fila.rol,
     },
     pantalla: {
+      id: fila.empleoId,
       nombre: fila.persona,
       rol: fila.rol,
       negocio: fila.negocio,

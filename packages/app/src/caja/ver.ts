@@ -1,5 +1,6 @@
 import { CODIGOS_ERROR, colorDeCaja, ErrorDominio, type CajasEnPantalla } from '@morphiqpos/contracts';
 import { repoCajas } from '@morphiqpos/data';
+import { cuentaACiegas } from '@morphiqpos/domain/caja';
 import { folioVisible } from '@morphiqpos/domain/venta';
 import { z } from 'zod';
 
@@ -34,6 +35,8 @@ export async function cajasEnPantalla(ctx: Contexto, cajaId?: string): Promise<C
       delEquipoCentavos: veImportes ? aNumero(delEquipoCentavos) : null,
     }),
   );
+  // Contando a ciegas, el fondo es parte de lo que debe haber.
+  const veElFondo = veImportes && !(ajustes.reglas.aCiegas && cuentaACiegas(ambito.rol));
   const lista = abiertas.map((caja) => ({
     id: caja.id,
     lugar: caja.lugar,
@@ -46,6 +49,7 @@ export async function cajasEnPantalla(ctx: Contexto, cajaId?: string): Promise<C
     aparatoId: caja.terminalId,
     aparato: caja.aparato,
     vieneDe: caja.vieneDe,
+    fondoCentavos: veElFondo ? aNumero(caja.fondoCentavos) : null,
   }));
   if (!veImportes) {
     return { caja: null, abiertas: lista, libres, fondoFijoCentavos, reglas: null, ultimoCorte: null };

@@ -43,6 +43,7 @@ describe('la sesión', () => {
       ok: true,
       ambito: negocio.ambito('mesero'),
       pantalla: {
+        id: negocio.ambito('mesero').empleoId,
         nombre: 'Mesera',
         rol: 'mesero',
         negocio: 'Restaurante de prueba',

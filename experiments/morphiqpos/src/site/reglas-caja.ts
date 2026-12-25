@@ -72,7 +72,7 @@ export const useCajas = () => useSyncExternalStore(suscribir, cajasVivas)
 
 /** `que`: qué se toca. Con `sigue`, lo mismo dos veces es un solo cambio. */
 function hacer(que: string, cambia: (c: CajasDelNegocio) => CambioDeCajas, { sigue }: Gesto = {}): Hecho {
-  exigir('usarCaja')
+  exigir('editarCajas')
   tomarCajasGuardadas()
   const ahora = cajasGuardadas()
   const r = cambia(ahora)
@@ -107,7 +107,7 @@ export const quitarCaja = (id: string) => hacer(`quitar ${id}`, (c) => como.sinC
 
 /** Regresa el último cambio. No, si con eso se iría una caja que ya se abrió. */
 export function deshacerCajas(): Hecho {
-  exigir('usarCaja')
+  exigir('editarCajas')
   tomarCajasGuardadas()
   const paso = porDeshacer()
   if (!paso) return { ok: false, porque: 'No hay nada que deshacer.' }
@@ -126,7 +126,7 @@ export function deshacerCajas(): Hecho {
 }
 
 export function reintentarGuardarCajas(): Hecho {
-  exigir('usarCaja')
+  exigir('editarCajas')
   return guardarCajas(cajasGuardadas()) ? { ok: true } : { ok: false, porque: 'Este aparato no dejó guardar las cajas. Libera espacio e inténtalo otra vez.' }
 }
 

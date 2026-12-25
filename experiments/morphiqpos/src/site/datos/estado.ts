@@ -42,7 +42,7 @@ export type CuentaCobrada = { /** Lo que puso su anticipo, en pesos. */ anticipo
  * El turno de caja abierto: quién lo abrió, a qué hora y con cuánto. `dia`: sólo si se abrió otro día («2026-12-21»);
  * no cobra hasta hacer su corte. `ejemplo`: de qué día son las cifras que ya traía al abrir la página.
  */
-export type Turno = { abrio: string; quien: string; fondo: number; folio: string; dia?: string; ejemplo?: 'hoy' | 'ayer'; /** Las propinas del equipo que ya estaban en el cajón al abrirlo, aparte del fondo. */ deAntes?: number; /** Ya cerrado: las que su corte dejó en el cajón. */ alEquipo?: number; /** Su corte se corrigió: por qué, y quién lo autorizó. */ reabierto?: Readonly<{ motivo: string; autorizo: string }> }
+export type Turno = { abrio: string; quien: string; fondo: number; /** Sólo con el motor: a quien mira no le toca saber con cuánto abrió. */ sinFondo?: true; folio: string; dia?: string; ejemplo?: 'hoy' | 'ayer'; /** Las propinas del equipo que ya estaban en el cajón al abrirlo, aparte del fondo. */ deAntes?: number; /** Ya cerrado: las que su corte dejó en el cajón. */ alEquipo?: number; /** Su corte se corrigió: por qué, y quién lo autorizó. */ reabierto?: Readonly<{ motivo: string; autorizo: string }> }
 /** Un corte ya hecho, como lo suma el del día. */
 export type CorteHecho = { id: string | null; caja: string; folio: string; quien: string; fecha: string; hora: string; venta: number; propina: number; tickets: number; diferencia: number; motivo?: string; /** A quién se le sigue debiendo propina. */ porDar: readonly { nombre: string; monto: number }[] }
 /** Efectivo que entra o sale del cajón sin ser una venta. */
@@ -83,6 +83,8 @@ export type EnCaja = {
   fondoDejado: number | null
   /** Entradas y salidas de efectivo de este turno (el fondo va en el turno). */
   movimientos: readonly Movimiento[]
+  /** Sólo con el motor: las propinas del equipo que se quedaron en ese cajón cerrado. En la demostración van en `turnoPrevio`. */
+  delEquipo?: number
 }
 /** `donde`: el otro aparato en que está abierta. Sin él, está en éste. */
 export type OtraCaja = EnCaja & { donde?: string }
@@ -135,6 +137,8 @@ export type Sesion = EnCaja & {
   seQuedan?: readonly SeQueda[]
   /** Sólo con el motor: por qué no hay mesas que enseñar (se están trayendo, no hay, o no se puede). */
   sinMesas?: string
+  /** Sólo con el motor: por qué no hay cajas que enseñar. */
+  sinCajas?: string
   /** El mapa de mesas: pisos, secciones y lugares (site/mapa.ts lo cambia). Con el motor todavía no hay. */
   mapa?: Mapa
   /** Cómo estaban las mesas que ahora no se ven (su sección está cerrada, o se quitaron): al volver, vuelven así. Por su id. */
@@ -466,7 +470,7 @@ export const numeroDeCorte = (s: Sesion) => siguienteNumero([...[s, ...Object.va
 // ─── Las cajas ──────────────────────────────────────────────────────────────
 
 const SIN_USAR: OtraCaja = { turno: null, turnoPrevio: null, fondoDejado: null, movimientos: [] }
-export const cajaDe = (s: Sesion, id: string): OtraCaja => (id === s.aqui ? { turno: s.turno, turnoPrevio: s.turnoPrevio, fondoDejado: s.fondoDejado, movimientos: s.movimientos } : (s.otras[id] ?? SIN_USAR))
+export const cajaDe = (s: Sesion, id: string): OtraCaja => (id === s.aqui ? { turno: s.turno, turnoPrevio: s.turnoPrevio, fondoDejado: s.fondoDejado, movimientos: s.movimientos, ...(s.delEquipo !== undefined && { delEquipo: s.delEquipo }) } : (s.otras[id] ?? SIN_USAR))
 
 /** El último corte de una caja, sin contar el del turno `sin`. */
 export const ultimoCorte = (s: Sesion, id: string | null, sin?: string) => s.cortes?.filter((c) => c.id === id && c.folio !== sin).at(-1)

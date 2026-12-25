@@ -7,11 +7,13 @@ import { enDinero, mxn0 } from '~/data/restaurante'
 import type { Cajon, Escena } from '~/maqueta/cajones-pintado'
 import { momento } from '~/momentos'
 import { conCuantoAbre, useCajasDelNegocio } from '~/site/cajas'
+import { MOTOR } from '~/site/datos/encendido'
+import { conGerencia } from '~/site/gerencia'
 import { SIN_RED, useEnLinea } from '~/site/idavuelta'
 import { usePersona } from '~/site/persona'
 import { tomarCajasGuardadas } from '~/site/reglas-caja'
 import { navegar } from '~/site/router'
-import { abrirTurno, cajaDe, cajaQueCobra, centavos, traerCaja, usarCaja, useSesion, type OtraCaja, type Sesion } from '~/site/sesion'
+import { abrirTurno, cajaDe, cajaQueCobra, centavos, esDeGesto, exigir, gestos, traerCaja, usarCaja, useGesto, useSesion, type OtraCaja, type Sesion } from '~/site/sesion'
 import { pedirAutorizacion } from '~/ui/autorizar'
 import { cx, Ico, vars } from '~/ui/base'
 import { HojaReabrir } from '~/ui/caja'
@@ -27,8 +29,9 @@ import { Tecleada, vistoDe } from '~/ui/tecleada'
 /**
  * `elegir`: libre, a punto de abrir. `espera`: hay que cerrar antes la de este aparato (cobra en una a la vez).
  * `ocupada`: la tiene otro aparato. `ayer`: se quedó abierta de otro día. `llenas`: todas están en otros aparatos.
+ * `faltan`: sólo con el motor, todavía no se sabe cuáles hay.
  */
-type Paso = 'elegir' | 'abierta' | 'ocupada' | 'traida' | 'ayer' | 'espera' | 'llenas'
+type Paso = 'faltan' | 'elegir' | 'abierta' | 'ocupada' | 'traida' | 'ayer' | 'espera' | 'llenas'
 type Dice = { antes: string; grande: ReactNode; letras?: string; despues?: readonly ReactNode[]; pie?: ReactNode; nota?: ReactNode; lee: string }
 
 const corto = (nombre: string) => nombre.split(' ')[0] ?? nombre
@@ -113,7 +116,8 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
   const [recien, setRecien] = useState<{ id: string; de: string; deshacer: () => void } | null>(null)
   /** `null`: nadie ha tocado la cantidad, y es lo fijo de esa caja. */
   const [tecleado, setEscrito] = useState<string | null>(null)
-  const escrito = tecleado ?? String(loFijo(elegida))
+  // Con el motor puede no haber nada fijado: entonces se escribe, nadie propone una cantidad.
+  const escrito = tecleado ?? (MOTOR && !loFijo(elegida) ? '' : String(loFijo(elegida)))
   const [teclado, setTeclado] = useState(false)
   // La primera tecla empieza una cantidad nueva; las demás la siguen.
   const [empieza, setEmpieza] = useState(true)
@@ -126,12 +130,15 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
   const caja = cajas.find((c) => c.id === elegida)
   const suya = elegida === null ? null : cajaDe(s, elegida)
   const turno = suya?.turno ?? null
-  const paso = pasoDe(s, elegida, recien?.id === elegida)
+  const paso = cajas.length ? pasoDe(s, elegida, recien?.id === elegida) : 'faltan'
   const cobra = cajas.find((c) => c.id === cajaQueCobra(s))
   /** La que se ve debajo de la pantalla: la que se va a abrir, o la de este aparato. */
   const aqui = paso === 'elegir' ? elegida : s.aqui
   const abriendo = paso === 'elegir' && teclado
   const sinRed = fallo && !enLinea
+  // Con el motor, en qué va lo que se mandó: puede seguir en camino, no haberse podido, o no saberse (site/datos/gesto.ts).
+  const gesto = useGesto('abrirTurno', elegida ?? '')
+  const enviando = mandando || gesto?.fase === 'enviando'
 
   const escena = useMemo<Escena>(() => {
     const suCajon = (c: CajaDelNegocio) => cajonDe(c, cajaDe(s, c.id), c.id === aqui)
@@ -152,12 +159,17 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
     if (document.activeElement === document.body) titulo.current?.focus({ preventScroll: true })
   }, [paso])
 
+  /** Se cambió lo que se iba a pedir: el «no se pudo» de antes ya no viene al caso. */
+  const otraCosa = () => {
+    setFallo(false)
+    if (elegida) gestos.olvidarElNo('abrirTurno', elegida)
+  }
   const elegir = (id: string) => {
     const c = cajaDe(s, id)
     setTocada(id)
     setRecien(null)
     setTeclado(false)
-    setFallo(false)
+    otraCosa()
     setEscrito(null)
     setEmpieza(true)
     // Una de este aparato, o una libre sin otra abierta, se pone debajo de la pantalla. Las demás sólo se enseñan.
@@ -178,19 +190,38 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
     momento('error')
     return false
   }
+  /** Con el motor: si no pasó, o no se sabe, la nota ya dice por qué y nada de lo que sigue ocurre. */
+  const sale = async (hacer: () => Promise<unknown>) => {
+    try {
+      return (await hacer()) !== false
+    } catch (e) {
+      if (!esDeGesto(e)) throw e
+      momento('error')
+      return false
+    }
+  }
   /** Quien atiende mesas necesita a gerencia para abrir una caja. */
   const puede = persona?.rol === 'caja' || persona?.rol === 'duena'
   const abrir = async () => {
-    if (!caja || mandando) return
-    if (!puede && !(await pedirAutorizacion({ que: `Abrir ${caja.nombre}`, cifra: fondo, detalle: 'Fondo con el que empieza el turno' }))) return
-    if (!(await llega())) return
-    usarCaja(caja.id)
-    abrirTurno(fondo, persona?.nombre ?? 'Caja')
+    if (!caja || enviando) return
+    const asunto = { que: `Abrir ${caja.nombre}`, cifra: fondo, detalle: 'Fondo con el que empieza el turno' }
+    const hacer = async () => {
+      usarCaja(caja.id)
+      await abrirTurno(fondo, persona?.nombre ?? 'Caja')
+    }
+    if (MOTOR) {
+      if (!(await sale(() => conGerencia(asunto, puede, hacer)))) return
+    } else {
+      if (!puede && !(await pedirAutorizacion(asunto))) return
+      if (!(await llega())) return
+      await hacer()
+    }
     setTeclado(false)
     momento('turnoAbierto', { desde: cifra.current ?? undefined })
   }
   const traer = async () => {
     if (!caja || !turno || !suya?.donde || mandando) return
+    exigir('traerCaja')
     if (!(await pedirAutorizacion({ que: `Traer ${caja.nombre} a este aparato`, detalle: `La tiene ${turno.quien} en ${suya.donde}` }))) return
     if (!(await llega())) return
     const deshacer = traerCaja(caja.id)
@@ -201,7 +232,7 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
   const pulsar = (t: string) => {
     setEscrito((e) => teclear(empieza && t !== 'borrar' ? '' : (e ?? escrito), t))
     setEmpieza(false)
-    setFallo(false)
+    otraCosa()
   }
   const teclea = (si: boolean) => {
     setTeclado(si)
@@ -249,9 +280,9 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
     switch (paso) {
       case 'elegir': {
         const fijo = loFijo(elegida)
-        const montos = montosDe(fijo)
+        const montos = montosDe(MOTOR && !fijo ? 1000 : fijo)
         const dejado = suya?.fondoDejado ?? null
-        const delEquipo = suya?.turnoPrevio?.alEquipo
+        const delEquipo = suya?.turnoPrevio?.alEquipo ?? suya?.delEquipo
         const falta = dejado === null ? 0 : centavos(fondo - dejado)
         /** Contra lo que dejó el último corte, si no es lo mismo. */
         const dejo = dejado === null || cuadra(falta) ? '' : fondo === fijo ? `El último corte dejó ${enDinero(dejado)}.` : `${falta < 0 ? 'Faltan' : 'Sobran'} ${enDinero(Math.abs(falta))} contra lo que se dejó.`
@@ -274,19 +305,28 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
                   alCambiar={(v) => {
                     if (v === 'otro') return teclea(true)
                     setTeclado(false)
-                    setFallo(false)
+                    otraCosa()
                     setEscrito(v)
                     setEmpieza(true)
                   }}
                 />
               </div>
-              <Boton disabled={!escrito} aria-busy={mandando || undefined} onClick={abrir}>
-                {sinRed ? 'Reintentar' : `Abrir ${nombre.length > NOMBRE_LARGO ? 'esta caja' : nombre}`}
-              </Boton>
+              {gesto?.fase === 'nose' ? (
+                // No se ofrece abrirla otra vez hasta saber si ya se abrió.
+                <Boton onClick={() => void sale(gestos.revisar)}>Revisar</Boton>
+              ) : (
+                <Boton disabled={!escrito} aria-busy={enviando || undefined} onClick={abrir}>
+                  {sinRed || gesto?.fase === 'no' ? 'Reintentar' : `Abrir ${nombre.length > NOMBRE_LARGO ? 'esta caja' : nombre}`}
+                </Boton>
+              )}
             </>
           ),
           nota: sinRed ? (
             <b role="alert">No se abrió. No hay conexión.</b>
+          ) : gesto && gesto.fase !== 'enviando' ? (
+            <b role="alert">
+              {gesto.fase === 'no' ? 'No se abrió.' : 'No sabemos si se abrió.'} {gesto.porque}
+            </b>
           ) : seReabre ? (
             <>
               {delEquipo && `${aparte(delEquipo)} `}
@@ -301,6 +341,8 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
         }
       }
       case 'abierta':
+        // A quien no le toca saber con cuánto, sólo que ya se puede cobrar.
+        if (turno?.sinFondo) return { antes: `${nombre} ya está`, grande: 'Abierta', letras: 'Abierta', despues: [`${turno.quien}, ${turno.abrio}`], pie: listo, lee: `${nombre} ya está abierta` }
         return {
           antes: `${nombre} abrió con`,
           grande: <Tecleada texto={vistoDe(String(turno?.fondo ?? 0))} className="ac-cifra" />,
@@ -392,6 +434,8 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
           ),
         }
       }
+      case 'faltan':
+        return { antes: s.sinCajas ? 'Las cajas' : 'Trayendo las cajas', grande: s.sinCajas ? 'No se ven' : 'Un momento', letras: 'Un momento', despues: s.sinCajas ? [s.sinCajas] : undefined, lee: s.sinCajas ?? 'Trayendo las cajas' }
       case 'llenas': {
         const cuantas = `${cajas.length} de ${cajas.length}`
         return { antes: 'Cajas abiertas', grande: cuantas, letras: cuantas, despues: ['Trae una a este aparato,', 'o haz el corte de alguna para abrir otra.'], lee: `${cuantas} cajas abiertas` }

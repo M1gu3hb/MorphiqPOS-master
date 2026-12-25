@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 import { COMISION_EJEMPLO } from '~/data/caja'
-import { CAJAS_DE_FABRICA, leerCajas, mismasCajas, montoDeCaja, type CajasDelNegocio } from '~/data/cajas'
+import { CAJAS_DE_FABRICA, leerCajas, mismasCajas, montoDeCaja, type CajaDelNegocio, type CajasDelNegocio } from '~/data/cajas'
 
 import { MOTOR } from './datos/encendido'
 
@@ -10,10 +10,12 @@ import { MOTOR } from './datos/encendido'
 // el que empieza la sesión.
 
 export const CLAVE_DE_CAJAS = 'morphiqpos-cajas'
-/** Con cuáles empieza este aparato: las de fábrica. La demostración trae además la comisión de su terminal. */
-export const CAJAS_AL_EMPEZAR: CajasDelNegocio = MOTOR ? CAJAS_DE_FABRICA : { ...CAJAS_DE_FABRICA, reglas: { ...CAJAS_DE_FABRICA.reglas, comision: COMISION_EJEMPLO } }
+/** Con cuáles empieza este aparato: las de fábrica, con la comisión de la terminal de la demostración. Con el motor, ninguna hasta que lleguen. */
+export const CAJAS_AL_EMPEZAR: CajasDelNegocio = MOTOR ? { ...CAJAS_DE_FABRICA, cajas: [], montoCentavos: 0 } : { ...CAJAS_DE_FABRICA, reglas: { ...CAJAS_DE_FABRICA.reglas, comision: COMISION_EJEMPLO } }
 
 function leer(): CajasDelNegocio {
+  // Con el motor las sabe el servidor: lo que haya guardado este aparato es de la demostración.
+  if (MOTOR) return CAJAS_AL_EMPEZAR
   try {
     return leerCajas(JSON.parse(localStorage.getItem(CLAVE_DE_CAJAS) ?? 'null'), CAJAS_AL_EMPEZAR)
   } catch {
@@ -51,6 +53,12 @@ export function guardarCajas(c: CajasDelNegocio): boolean {
   }
   avisar()
   return seGuardaron()
+}
+
+/** Las que contestó el motor (datos/cajas-vivas.ts). No se guardan aquí: son del negocio. */
+export function ponerCajasDelMotor(cajas: readonly CajaDelNegocio[], montoCentavos: number) {
+  puestas = { ...puestas, cajas, montoCentavos }
+  avisar()
 }
 
 /** Toma las que guardó otra ventana. `seQuedan`: las que aquí no pueden irse, porque tienen un turno abierto. */

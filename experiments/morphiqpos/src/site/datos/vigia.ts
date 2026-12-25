@@ -3,8 +3,11 @@ import type { SesionEnPantalla } from '@morphiqpos/contracts'
 import { avisar } from '~/ui/aviso'
 
 import { alCambiarConexion, hayRed, ponerContesta } from '../idavuelta'
-import { personaActual, puerta, relevar, salir, volverALaEntrada } from '../persona'
+import { personaActual, puerta, relevar, salir } from '../persona'
 import { alCambiarEnOtraPestana, prepararAcceso } from './acceso-servidor'
+import { empezarCajas, noHayCajas, traerCajas } from './cajas-vivas'
+import { esDeGesto, olvidarGestos } from './gesto'
+import { hayDudas, recordarDudas, revisar, terminoLaSesion } from './intentos'
 import { ponerLugar, recordarLugar } from './lugar'
 import { empezarSalon, noHayMesas, pasoUnMinuto, traerMesas } from './mesas-vivas'
 import { FalloMotor, pedir, SERVIDOR, SIN_RESPUESTA } from './motor'
@@ -14,7 +17,7 @@ import { Todavia } from './todavia'
 // EL VIGÍA: con el motor encendido, mientras alguien está dentro, le pregunta al servidor qué cambió. Es lo que en la
 // demostración hace la cocina simulada (site/cocina-simulada.ts).
 //
-// · Cada pocos segundos, las mesas. Con la pestaña escondida, nada; al volver la pantalla o la red, de inmediato.
+// · Cada pocos segundos, las mesas; la caja, más espaciado: cambia dos veces al día. Con la pestaña escondida, nada; al volver la pantalla o la red, de inmediato.
 // · Quién entró lo dice la cookie, no la pantalla: se pregunta al recargar, al volver y cuando otra pestaña entra o sale.
 //   Si ya no vale, la pantalla vuelve a la entrada; si es de otra persona, pasa a ser suya.
 // · Preguntar no es usar: si nadie ha tocado nada desde la vez pasada, se dice, y la sesión de gerencia vence a su hora
@@ -24,6 +27,8 @@ import { Todavia } from './todavia'
 /** Cada cuánto se preguntan las mesas, y cada cuánto si la sesión sigue (cocina, que no ve mesas) (ms). */
 const CADA = 5000
 const CADA_COCINA = 60_000
+/** Cada cuánto, además, cómo están las cajas: así la que abrió otro aparato se ve aquí sin tocar nada (ms). */
+const CADA_CAJA = 15_000
 /** Si no contesta, cada vez se espera más, hasta esto (ms). */
 const LO_MAS = 60_000
 /** Seguidas sin contestar para decir «Sin conexión»: una sola puede ser un tropiezo. */
@@ -41,7 +46,10 @@ export function prepararMotor() {
   prepararAcceso()
   recordarLugar()
   const persona = personaActual()
-  if (persona) empezarSalon(persona)
+  if (!persona) return
+  empezarSalon(persona)
+  empezarCajas(persona)
+  recordarDudas()
 }
 
 export function arrancarMotor() {
@@ -55,6 +63,8 @@ export function arrancarMotor() {
   let quienEs = puerta().fase === 'dentro'
   let hubo = hayRed()
   let yaDicho = ''
+  /** Cuándo llegaron las cajas por última vez. */
+  let cajas = -CADA_CAJA
 
   // ── Lo que se está tocando ──
   let abajo = false
@@ -110,7 +120,7 @@ export function arrancarMotor() {
     const van = toques
     const sola = van === toquesContados
     if (quienEs || persona.rol === 'cocina') {
-      const { datos } = await pedir<SesionEnPantalla>('sesion', {}, sola)
+      const { datos } = await pedir<SesionEnPantalla>('sesion', {}, { sola })
       if (!sigueSiendo(persona.id)) return
       quienEs = false
       const real = personaDeSesion(datos)
@@ -119,11 +129,38 @@ export function arrancarMotor() {
       if (real.id !== persona.id) {
         relevar(real)
         empezarSalon(real)
+        empezarCajas(real)
+        olvidarGestos()
+        recordarDudas()
+        cajas = -CADA_CAJA
         persona = real
       }
     }
-    if (persona.rol !== 'cocina') await traerMesas(cuandoSuelte, sola)
+    // Lo que se quedó sin respuesta va primero: hay alguien esperando a saber si pasó.
+    if (hayDudas()) await revisar().catch((e: unknown) => {
+      if (!esDeGesto(e)) throw e
+    })
+    if (persona.rol !== 'cocina') {
+      const antes = performance.now() - cajas >= CADA_CAJA ? lasCajas(sola) : undefined
+      // Primero la caja y luego las mesas: Cobrar no alcanza a decir «Abrir caja» si ya hay una abierta.
+      await traerMesas(async () => {
+        await antes
+        await cuandoSuelte()
+      }, sola)
+    }
     toquesContados = van // Ya llegó: esos toques el servidor los contó como uso.
+  }
+
+  /** Si no llegan, lo mismo le pasa a las mesas y ahí se atiende. Si contestó que no, se queda dicho donde se abre la caja. */
+  async function lasCajas(sola: boolean) {
+    try {
+      await traerCajas(cuandoSuelte, sola)
+      cajas = performance.now()
+    } catch (e) {
+      if (!(e instanceof FalloMotor) || [SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO'].includes(e.codigo)) return
+      cajas = performance.now()
+      noHayCajas(e.message)
+    }
   }
 
   /** Qué se hace con cada «no», y cuánto se espera para volver a preguntar. */
@@ -131,9 +168,7 @@ export function arrancarMotor() {
     const codigo = e instanceof FalloMotor ? e.codigo : SERVIDOR
     if (!(e instanceof FalloMotor)) console.error(e)
     if (codigo === 'NO_AUTENTICADO') {
-      // Una hoja abierta vive encima de todo: se cierra para que se vea volver la entrada.
-      document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach((d) => d.close())
-      volverALaEntrada()
+      terminoLaSesion()
       return sigue
     }
     if (codigo === SIN_RESPUESTA || codigo === SERVIDOR) {
@@ -168,10 +203,10 @@ export function arrancarMotor() {
     minutero = window.setTimeout(minuto, 60_050 - (Date.now() % 60_000))
   }
 
-  // ── Lo que todavía no se guarda ──
+  // ── Lo que todavía no se guarda, y lo que no se pudo y la pantalla no dijo ──
   const loQueFalta = (e: ErrorEvent | PromiseRejectionEvent) => {
     const error: unknown = 'reason' in e ? e.reason : e.error
-    if (!(error instanceof Todavia)) return
+    if (!(error instanceof Todavia) && !esDeGesto(error)) return
     e.preventDefault()
     avisar({ titulo: error.titulo, detalle: error.detalle, tono: 'alerta' })
   }
@@ -182,7 +217,8 @@ export function arrancarMotor() {
   window.addEventListener('unhandledrejection', loQueFalta)
   const sinRed = alCambiarConexion(alaRed)
   const sinPestanas = alCambiarEnOtraPestana(() => yaMismo(true))
-  programar(quienEs ? 0 : CADA)
+  recordarDudas()
+  programar(quienEs || hayDudas() ? 0 : CADA)
   minuto()
 
   return () => {

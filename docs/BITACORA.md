@@ -2,6 +2,17 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Abrir la caja ya se puede guardar en el servidor
+
+Primera de las entregas que unen las pantallas con el motor. Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.
+
+- Con el servidor encendido se entra con PIN, se abre la caja con el monto fijo de cada una, y la caja abierta se ve al recargar y en los demás aparatos.
+- Si la conexión falla a la mitad, la pantalla dice si no se pudo o si no se sabe; en ese caso pregunta antes de ofrecer repetir. Tocar dos veces no abre dos cajas.
+- Las demás acciones ya tienen su lugar, un archivo por tema en `site/datos/comandos/`, y mientras no se conecten contestan que falta conectarlas.
+- Quien lleva la caja ve en cualquier aparato con cuánto abrió cada una.
+- Pruebas nuevas: `conexion-caja.test.mjs` (pantalla) e `intento.integracion.ts` (motor, contra la base).
+- **Falta:** conectar mesas, orden, cocina, cobro y corte.
+
 ## 25 de diciembre de 2026 · Motor: reservas en línea con su anticipo, apagado
 
 El servidor ya sabe recibir reservas, ponerles mesa, cobrarles un anticipo y meterlo a su cuenta. **Nace apagado, no hay página abierta, no se manda ningún mensaje y no se cobra nada: falta contratar con quién.**
