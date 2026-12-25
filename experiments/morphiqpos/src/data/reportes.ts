@@ -6,11 +6,14 @@ import { DIAS, MESEROS, PAGOS, PLATILLOS, SEMANA } from './restaurante'
 // descontó, se regaló o se canceló. Todo es de ejemplo y determinista (sin azar): sale de los mismos números del día
 // (restaurante.ts), así la semana de «El día» y la de aquí dicen lo mismo.
 
-export type Periodo = 'semana' | 'mes'
+export type Periodo = 'semana' | 'mes' | 'libre'
+/** Lo más largo que se pide de una vez: tres meses. */
+export const LARGO_MAXIMO = 92
 
 export type DiaReporte = { clave: string; nombre: string; venta: number; antes: number; hoy?: boolean }
 export type FilaMesero = { nombre: string; iniciales: string; venta: number; mesas: number; propina: number }
-export type FilaPlatillo = { nombre: string; categoria: string; unidades: number; venta: number }
+/** `costo`: lo que cuestan los insumos de todo lo vendido. Nulo: le falta la receta o el costo de algún insumo. */
+export type FilaPlatillo = { nombre: string; categoria: string; unidades: number; venta: number; costo: number | null }
 export type ClaseRebaja = 'descuento' | 'cortesia' | 'cancelacion'
 export type FilaMotivo = { clase: ClaseRebaja; motivo: string; veces: number; monto: number }
 
@@ -18,6 +21,8 @@ export type Reporte = {
   id: Periodo
   /** «Esta semana», «Este mes». */
   nombre: string
+  /** Para decirlo en una frase: «de esta semana», «del 1 dic al 14 dic». */
+  cuando: string
   /** Contra qué se compara: «la semana pasada». */
   contra: string
   dias: readonly DiaReporte[]
@@ -52,20 +57,25 @@ const DIAS_SEMANA: readonly DiaReporte[] = SEMANA.map((d, i) => ({ clave: d.dia,
 /** Cuánto pesa cada día de la semana (domingo a sábado) contra el mejor. */
 const PESO = [0.84, 0.56, 0.5, 0.62, 0.7, 0.92, 1]
 const LARGO_MES = 30
+/** Lo que se vendió hace tantos días. Los últimos siete son la semana de arriba; antes, la curva del negocio con su vaivén (sin azar). */
+function ventaDe(atras: number) {
+  if (atras < 7) return SEMANA[6 - atras].venta
+  const i = LARGO_MES - 1 - atras
+  return Math.round(60400 * PESO[hace(atras).getDay()] * (0.94 + i * 0.003) * (1 + 0.05 * Math.sin(i * 2.4)))
+}
+function diaDe(atras: number, antes: number): DiaReporte {
+  const fecha = hace(atras)
+  return { clave: String(fecha.getDate()), nombre: atras === 0 ? 'Hoy' : `${NOMBRES[fecha.getDay()]} ${fecha.getDate()}`, venta: ventaDe(atras), antes, hoy: atras === 0 || undefined }
+}
 const DIAS_MES: readonly DiaReporte[] = Array.from({ length: LARGO_MES }, (_, i) => {
   const atras = LARGO_MES - 1 - i
-  const fecha = hace(atras)
-  const enSemana = i - (LARGO_MES - 7)
-  // Los últimos siete son la semana de arriba; antes, la curva del negocio con su vaivén (sin azar).
-  const venta = enSemana >= 0 ? SEMANA[enSemana].venta : Math.round(60400 * PESO[fecha.getDay()] * (0.94 + i * 0.003) * (1 + 0.05 * Math.sin(i * 2.4)))
-  const antes = enSemana >= 0 ? SEMANA_PASADA[enSemana] : Math.round(venta * (0.93 + 0.05 * Math.cos(i * 1.7)))
-  return { clave: String(fecha.getDate()), nombre: atras === 0 ? 'Hoy' : `${NOMBRES[fecha.getDay()]} ${fecha.getDate()}`, venta, antes, hoy: atras === 0 || undefined }
+  return diaDe(atras, atras < 7 ? SEMANA_PASADA[6 - atras] : Math.round(ventaDe(atras) * (0.93 + 0.05 * Math.cos(i * 1.7))))
 })
 
 // ── Por mesero, por platillo, por forma de pago ─────────────────────────────
 
 /** A cada mesero le va distinto según el periodo: la semana no es una copia de hoy. */
-const SESGO: Record<Periodo, readonly number[]> = { semana: [1.03, 0.98, 1, 1.06, 0.9], mes: [0.99, 1.04, 0.97, 1.01, 0.98] }
+const SESGO: Record<Periodo, readonly number[]> = { semana: [1.03, 0.98, 1, 1.06, 0.9], mes: [0.99, 1.04, 0.97, 1.01, 0.98], libre: [1, 1.02, 0.99, 1.03, 0.96] }
 
 function meserosDe(periodo: Periodo, venta: number, dias: number): FilaMesero[] {
   const crudo = MESEROS.map((m, i) => m.venta * SESGO[periodo][i])
@@ -91,11 +101,17 @@ const LENTOS: readonly [string, number][] = [
   ['nieve', 0.7],
 ]
 
+/** De cada peso vendido, cuánto se va en insumos. Con el servidor sale de la receta (P18). */
+const INSUMOS: Record<string, number> = { Entradas: 0.27, Brasa: 0.39, 'Del mar': 0.36, Tacos: 0.31, Postres: 0.24, Bebidas: 0.21 }
+/** A la nieve le falta su receta: su costo no se inventa. */
+const SIN_RECETA = 'Nieve de mamey'
+
 function platillosDe(periodo: Periodo, factor: number) {
   const vaiven = periodo === 'semana' ? [1, 1.04, 0.95, 1.08, 0.92, 1.1, 0.97, 1.02] : [1.02, 0.97, 1.05, 0.98, 1.03, 0.94, 1.06, 0.99]
   const fila = (nombre: string, categoria: string, precio: number, alDia: number, j: number): FilaPlatillo => {
     const unidades = Math.round(alDia * factor * (vaiven[j] ?? 1))
-    return { nombre, categoria, unidades, venta: unidades * precio }
+    const venta = unidades * precio
+    return { nombre, categoria, unidades, venta, costo: nombre === SIN_RECETA ? null : centavos(venta * (INSUMOS[categoria] ?? 0.32)) }
   }
   const platillos = [...PLATILLOS.map((p, j) => fila(p.nombre, p.categoria, p.precio, p.vendidos, j)), ...SIGUEN.map(([id, n], j) => fila(deCarta(id).nombre, nombreCategoria(deCarta(id).categoria), deCarta(id).precio, n, PLATILLOS.length + j))].sort((a, b) => b.unidades - a.unidades)
   const lentos = LENTOS.map(([id, n], j) => fila(deCarta(id).nombre, nombreCategoria(deCarta(id).categoria), deCarta(id).precio, n, j))
@@ -103,7 +119,7 @@ function platillosDe(periodo: Periodo, factor: number) {
 }
 
 /** En el mes pesa un poco más la tarjeta (las cenas de quincena). */
-const MEZCLA: Record<Periodo, readonly number[]> = { semana: PAGOS.map((p) => p.parte), mes: [0.64, 0.25, 0.11] }
+const MEZCLA: Record<Periodo, readonly number[]> = { semana: PAGOS.map((p) => p.parte), mes: [0.64, 0.25, 0.11], libre: PAGOS.map((p) => p.parte) }
 
 // ── Descuentos, cortesías y cancelaciones ───────────────────────────────────
 
@@ -128,9 +144,9 @@ const motivosDe = (semanas: number, sesgo: number): FilaMotivo[] =>
     return { clase, motivo, veces: n, monto: n * promedio }
   })
 
-// ── Los dos reportes ────────────────────────────────────────────────────────
+// ── Los reportes ────────────────────────────────────────────────────────
 
-function armar(id: Periodo, nombre: string, contra: string, dias: readonly DiaReporte[]): Reporte {
+function armar(id: Periodo, nombre: string, cuando: string, contra: string, dias: readonly DiaReporte[]): Reporte {
   const venta = centavos(suma(dias.map((d) => d.venta)))
   const antes = centavos(suma(dias.map((d) => d.antes)))
   // Los tickets y los comensales guardan la proporción de hoy.
@@ -138,6 +154,7 @@ function armar(id: Periodo, nombre: string, contra: string, dias: readonly DiaRe
   return {
     id,
     nombre,
+    cuando,
     contra,
     dias,
     venta,
@@ -151,9 +168,83 @@ function armar(id: Periodo, nombre: string, contra: string, dias: readonly DiaRe
   }
 }
 
-export const REPORTES: Record<Periodo, Reporte> = {
-  semana: armar('semana', 'Esta semana', 'la semana pasada', DIAS_SEMANA),
-  mes: armar('mes', 'Este mes', 'el mes pasado', DIAS_MES),
+export const REPORTES: Record<Exclude<Periodo, 'libre'>, Reporte> = {
+  semana: armar('semana', 'Esta semana', 'de esta semana', 'la semana pasada', DIAS_SEMANA),
+  mes: armar('mes', 'Este mes', 'de este mes', 'el mes pasado', DIAS_MES),
+}
+
+const DIA = 86_400_000
+/** «2026-12-23» a cuántos días de hoy está. Con mediodía de por medio, el cambio de horario no mueve la cuenta. */
+function diasAtras(iso: string) {
+  const [a, m, d] = iso.split('-').map(Number)
+  const hoy = new Date()
+  return Math.round((new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate(), 12).getTime() - new Date(a, m - 1, d, 12).getTime()) / DIA)
+}
+const MES_CORTO = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short' })
+
+/** De un día a otro, los dos incluidos. Al revés se acomoda; lo que todavía no pasa no cuenta. */
+export function reporteDe(desde: string, hasta: string): Reporte {
+  const [a, b] = [diasAtras(desde), diasAtras(hasta)].map((n) => Math.max(0, n))
+  const fin = Math.min(a, b)
+  const inicio = Math.min(Math.max(a, b), fin + LARGO_MAXIMO - 1)
+  const dias = Array.from({ length: inicio - fin + 1 }, (_, i) => {
+    const atras = inicio - i
+    return diaDe(atras, atras < 7 ? SEMANA_PASADA[6 - atras] : ventaDe(atras + 7))
+  })
+  const [de, al] = [MES_CORTO.format(hace(inicio)), MES_CORTO.format(hace(fin))]
+  const cuando = de === al ? `del ${de}` : `del ${de} al ${al}`
+  return armar('libre', `D${cuando.slice(1)}`, cuando, 'una semana antes', dias)
+}
+
+/** Las barras de la gráfica: por día, o por semana si son más de un mes. */
+export function barrasDe(r: Reporte): readonly DiaReporte[] {
+  if (r.dias.length <= 31) return r.dias
+  const semanas: DiaReporte[] = []
+  for (let fin = r.dias.length; fin > 0; fin -= 7) {
+    const suyos = r.dias.slice(Math.max(0, fin - 7), fin)
+    semanas.unshift({ clave: suyos[0].clave, nombre: `Semana del ${suyos[0].nombre}`, venta: centavos(suma(suyos.map((d) => d.venta))), antes: centavos(suma(suyos.map((d) => d.antes))), hoy: suyos.some((d) => d.hoy) || undefined })
+  }
+  return semanas
+}
+
+/** De cada cien pesos, cuántos quedan después de los insumos. Nulo: no se sabe su costo. */
+export const dejaDe = (p: FilaPlatillo) => (p.costo === null || p.venta === 0 ? null : Math.round((1 - p.costo / p.venta) * 100))
+
+// ── El archivo ──────────────────────────────────────────────────────────────
+
+/** Una celda. Lo que empieza como fórmula se escribe como texto: Excel no la ejecuta. */
+const celda = (x: string | number) => {
+  if (typeof x === 'number') return Number.isInteger(x) ? String(x) : x.toFixed(2)
+  const t = /^[=+\-@\t\r]/.test(x) ? `'${x}` : x
+  return /[",\n\r]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t
+}
+const dinero = (n: number) => ({ toString: () => n.toFixed(2) })
+
+/** Todo el reporte en un archivo que abre Excel: cada parte con su título y sus columnas. */
+export function enCsv(r: Reporte) {
+  type Fila = readonly (string | number | ReturnType<typeof dinero>)[]
+  const escribe = (f: Fila) => f.map((x) => (typeof x === 'object' ? x.toString() : celda(x))).join(',')
+  const filas: Fila[] = [
+    [r.nombre],
+    [],
+    ['Día', 'Venta', 'Antes'],
+    ...r.dias.map((d) => [d.nombre, dinero(d.venta), dinero(d.antes)]),
+    ['Total', dinero(r.venta), dinero(r.antes)],
+    [],
+    ['Platillo', 'Sección', 'Vendidos', 'Venta', 'Insumos', 'Deja %'],
+    ...[...r.platillos, ...r.lentos].map((p) => [p.nombre, p.categoria, p.unidades, dinero(p.venta), p.costo === null ? 'Sin costo' : dinero(p.costo), dejaDe(p) ?? '']),
+    [],
+    ['Mesero', 'Mesas', 'Venta', 'Propina'],
+    ...r.meseros.map((m) => [m.nombre, m.mesas, dinero(m.venta), dinero(m.propina)]),
+    [],
+    ['Forma de pago', 'Monto'],
+    ...r.metodos.map((m) => [m.metodo, dinero(m.monto)]),
+    [],
+    ['Lo que no se cobró', 'Motivo', 'Veces', 'Monto'],
+    ...r.motivos.map((m) => [CLASES[m.clase].nombre, m.motivo, m.veces, dinero(m.monto)]),
+  ]
+  // La marca del principio le dice a Excel que los acentos van en UTF-8.
+  return `\ufeff${filas.map(escribe).join('\r\n')}\r\n`
 }
 
 export const CLASES: Record<ClaseRebaja, { nombre: string; plural: string }> = {

@@ -2,6 +2,31 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 24 de diciembre de 2026 · P14, Apariencia
+
+En **Configuración → Apariencia** se elige una vez cómo se ven las pantallas, para todos los aparatos del negocio. Al centro, una terminal y un teléfono enseñan el cambio en ese momento.
+
+- **Estilo:** cuatro ya hechos (De siempre, Papel, Vidrio y Noche) y, aparte, la luz y el color.
+- **Vidrio:** qué tan sólidas son las tarjetas, el fondo y si la carta va por colores.
+- **Números:** ocho formas de escribir las cantidades, vistas con un total de verdad.
+- **Animación:** Calma, Normal o Viva.
+- **De fábrica, «De siempre»:** quien no toque nada no ve ningún cambio.
+- **Un aparato que se cambió a mano va aparte** y la pantalla lo dice. «Igualarlo a los demás» lo regresa de un toque. El sol y la luna de arriba siguen siendo de cada aparato.
+- Todo se guarda solo y se deshace ahí mismo. Las otras ventanas abiertas cambian sin recargarse.
+- El buscador de Configuración lleva directo a cada parte. El panel de la demostración sigue igual.
+- Pruebas: 711 de 711 junto con el reporte de Negocio; 10 son de esta pantalla. Tipos y armado sin error.
+- **Falta:** que llegue a los otros aparatos, que necesita el servidor (hoy vale para las ventanas de este navegador); un teléfono de verdad, otros navegadores y lector de pantalla.
+
+## 24 de diciembre de 2026 · Negocio: otro periodo, lo que deja cada platillo y exportar
+
+En **Negocio → Reportes** se suman tres cosas.
+
+- **Otro periodo:** de un día a otro, hasta tres meses. Si pasa de un mes, la gráfica se junta por semana.
+- **Lo que deja** cada platillo después de sus insumos. Al que le falta receta dice «sin costo».
+- **Exportar:** baja un archivo para Excel con la venta por día, los platillos, los meseros, las formas de pago y lo que no se cobró.
+- Pruebas: tipos 0, armado 0, 711 de 711 junto con Apariencia y ocho vistas en navegador (computadora, teléfono y 320; día, noche y ligera), sin nada en rojo.
+- **Falta:** los costos son de ejemplo hasta que estén las recetas.
+
 ## 24 de diciembre de 2026 · Cobro con tarjeta que no se pierde, y lo que falta devolver
 
 - **Si te sales mientras el banco contesta, el cobro sigue.** Si lo aprueba, se anota solo en su mesa y un aviso dice «Se cobraron $X en la mesa N». Si lo rechaza, avisa que no se cobró nada.

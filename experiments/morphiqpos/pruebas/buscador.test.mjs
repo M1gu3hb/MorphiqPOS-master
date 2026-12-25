@@ -31,9 +31,9 @@ before(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'buscador-'))
   const contents = `export * from '~/site/buscar-ajustes'; export { SECCIONES } from '~/site/configuracion'; export { RUTAS } from '~/site/routes'; export { ponerRuta } from '~/site/router'
     export { pedirLugar } from '~/site/lugar'; export { PAPEL_TIENE } from '~/data/papel'; export { SECCIONES as DEL_PANEL } from '~/site/panel/secciones'; export { cajasVivas } from '~/site/reglas-caja'
-    export { LUGARES as DE_CAJAS } from '~/routes/piezas/cajas-estado'; export { LUGARES as DEL_MAPA } from '~/routes/piezas/salon-estado'; export { LUGARES as DE_COCINA } from '~/routes/piezas/estaciones-inicio'; export { LUGARES as DE_VENTAS } from '~/routes/piezas/ventas-estado'; export { LUGARES as DE_DATOS } from '~/routes/piezas/datos-estado'; export { LUGARES as DE_AVISOS } from '~/routes/piezas/avisos-estado'; export { LUGARES as DE_CATALOGO } from '~/routes/piezas/catalogo-estado'
-    import { createElement } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import Cajas from '~/routes/cajas'; import Mapa from '~/routes/salon'; import Estaciones from '~/routes/estaciones'; import Ventas from '~/routes/ventas-y-cobro'; import Datos from '~/routes/datos'; import Avisos from '~/routes/avisos'; import Catalogo from '~/routes/catalogo'
-    export const PANTALLAS = { cajas: () => renderToStaticMarkup(createElement(Cajas)), 'mapa-de-mesas': () => renderToStaticMarkup(createElement(Mapa)), estaciones: () => renderToStaticMarkup(createElement(Estaciones)), 'ventas-y-cobro': () => renderToStaticMarkup(createElement(Ventas)), datos: () => renderToStaticMarkup(createElement(Datos)), avisos: () => renderToStaticMarkup(createElement(Avisos)), catalogo: () => renderToStaticMarkup(createElement(Catalogo)) }`
+    export { LUGARES as DE_CAJAS } from '~/routes/piezas/cajas-estado'; export { LUGARES as DEL_MAPA } from '~/routes/piezas/salon-estado'; export { LUGARES as DE_COCINA } from '~/routes/piezas/estaciones-inicio'; export { LUGARES as DE_VENTAS } from '~/routes/piezas/ventas-estado'; export { LUGARES as DE_DATOS } from '~/routes/piezas/datos-estado'; export { LUGARES as DE_AVISOS } from '~/routes/piezas/avisos-estado'; export { LUGARES as DE_CATALOGO } from '~/routes/piezas/catalogo-estado'; export { LUGARES as DE_APARIENCIA } from '~/routes/piezas/apariencia-lugares'
+    import { createElement } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import Cajas from '~/routes/cajas'; import Mapa from '~/routes/salon'; import Estaciones from '~/routes/estaciones'; import Ventas from '~/routes/ventas-y-cobro'; import Datos from '~/routes/datos'; import Avisos from '~/routes/avisos'; import Catalogo from '~/routes/catalogo'; import Apariencia from '~/routes/apariencia'
+    export const PANTALLAS = { cajas: () => renderToStaticMarkup(createElement(Cajas)), 'mapa-de-mesas': () => renderToStaticMarkup(createElement(Mapa)), estaciones: () => renderToStaticMarkup(createElement(Estaciones)), 'ventas-y-cobro': () => renderToStaticMarkup(createElement(Ventas)), datos: () => renderToStaticMarkup(createElement(Datos)), avisos: () => renderToStaticMarkup(createElement(Avisos)), catalogo: () => renderToStaticMarkup(createElement(Catalogo)), apariencia: () => renderToStaticMarkup(createElement(Apariencia)) }`
   await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: path.join(dir, 'm.mjs'), alias: { '~': SRC }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, plugins: [enTexto], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as traer } from 'node:module'; const require = traer(import.meta.url);" } })
 })
 after(() => rm(dir, { recursive: true, force: true }))
@@ -93,7 +93,7 @@ function llega(lugar, pantalla, de = 'configuracion') {
   return m.PANTALLAS[pantalla]()
 }
 const pantallaDe = (a) => m.SECCIONES.find((s) => s.id === a.seccion).pantalla
-const lugaresDe = (pantalla) => ({ cajas: m.DE_CAJAS, 'mapa-de-mesas': m.DEL_MAPA, estaciones: m.DE_COCINA, 'ventas-y-cobro': m.DE_VENTAS, datos: m.DE_DATOS, avisos: m.DE_AVISOS, catalogo: m.DE_CATALOGO })[pantalla]
+const lugaresDe = (pantalla) => ({ cajas: m.DE_CAJAS, 'mapa-de-mesas': m.DEL_MAPA, estaciones: m.DE_COCINA, 'ventas-y-cobro': m.DE_VENTAS, datos: m.DE_DATOS, avisos: m.DE_AVISOS, catalogo: m.DE_CATALOGO, apariencia: m.DE_APARIENCIA })[pantalla]
 const focoDe = (pantalla, lugar) => (pantalla === 'mapa-de-mesas' ? m.DEL_MAPA[lugar] : lugaresDe(pantalla)[lugar].foco)
 const titulo = (html) => halla(html, 'h1').texto
 
@@ -106,6 +106,7 @@ const HAY = {
   'mesa-llama': /^Una mesa llama/, 'platillo-listo': /^Platillo listo/, 'insumo-acaba': /^Se acaba/, 'corte-falta': /^Falta dinero/, 'como-suena': 'Seda',
   exportar: /^La carta/, respaldo: /^Todo/, importar: '', ceros: 'Escribe el nombre del negocio para dejar en ceros',
   propina: '10 %', ofrecidas: 'Propina de 10 por ciento', elige: 'Quién elige la propina', descuento: 'Hasta cuánto descuenta el mesero sin PIN', cobran: 'Sí, en su nombre', formas: 'Efectivo', dividir: 'Cómo empieza al dividir la cuenta', iva: 'Tus cuentas llevan IVA',
+  paleta: 'Cada pantalla con el suyo', tarjetas: 'Vidrio', fondo: 'Malla', numeros: 'Delgada', movimiento: 'Normal',
 }
 
 test('todo lo del buscador existe: su sección, su papel, su renglón, su parte del panel y su lugar', () => {
@@ -116,13 +117,14 @@ test('todo lo del buscador existe: su sección, su papel, su renglón, su parte 
     const s = m.SECCIONES.find((x) => x.id === a.seccion)
     assert.ok(s?.abrir, `${a.id}: su sección está construida`)
     if (s.pantalla) assert.ok(m.RUTAS[s.pantalla], `${a.id}: su pantalla`)
-    else assert.ok(a.prende || panel.has(a.panel), `${a.id}: su parte del panel`)
+    if (a.panel || !s.pantalla) assert.ok(a.prende || panel.has(a.panel), `${a.id}: su parte del panel`)
     if (a.papel) assert.ok(m.PAPEL_TIENE[a.papel], `${a.id}: su papel`)
     if (a.prende && a.prende !== 'noche') assert.ok(m.PAPEL_TIENE[a.prende.papel].includes(a.prende.renglon), `${a.id}: su renglón`)
     if (a.lugar) assert.ok(a.lugar in lugaresDe(s.pantalla), `${a.id}: su lugar es de esa pantalla`)
   }
   for (const pantalla of Object.keys(m.PANTALLAS)) {
-    const suyos = m.AJUSTES.filter((a) => pantallaDe(a) === pantalla)
+    // El que se prende en el buscador o abre el panel no va a la pantalla.
+    const suyos = m.AJUSTES.filter((a) => pantallaDe(a) === pantalla && !a.prende && !a.panel)
     assert.deepEqual(suyos.map((a) => a.lugar).sort(), Object.keys(lugaresDe(pantalla)).sort(), `${pantalla}: cada ajuste a su lugar, y ninguno sin ajuste`)
   }
 })
@@ -202,6 +204,11 @@ test('se encuentran con las palabras de la gente', () => {
     estaciones: ['estación', 'estaciones', 'nueva estación', 'parrilla', 'quién prepara'],
     'minutos-cocina': ['minutos', 'comanda atrasada', 'cuándo se atrasa', 'meta de cocina'],
     'voz-cocina': ['voz', 'leer comandas', 'voz alta', 'sonido de cocina'],
+    paleta: ['colores del negocio', 'paleta', 'tema'],
+    tarjetas: ['tarjetas', 'vidrio', 'transparencia'],
+    fondo: ['fondo', 'color del fondo'],
+    cifras: ['números', 'letra', 'estilo de las cifras'],
+    movimiento: ['movimiento', 'animaciones', 'calma'],
     'vista-cocina': ['vista por estación', 'vista de cocina', 'comandas en papel'],
   }
   assert.deepEqual(Object.keys(PIDEN).sort(), m.AJUSTES.filter((a) => a.lugar).map((a) => a.id).sort())

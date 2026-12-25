@@ -9,7 +9,7 @@ import { AJUSTES, buscarAjustes, type Ajuste } from '~/site/buscar-ajustes'
 import { SECCIONES, type Seccion } from '~/site/configuracion'
 import { pedirLugar } from '~/site/lugar'
 import { abrirPanel, usePanelAbierto } from '~/site/panel/estado'
-import { usePrefs, type PerfilSonido } from '~/site/prefs'
+import { comoElNegocio, usePrefs, type PerfilSonido } from '~/site/prefs'
 import { precargar, rutaAnterior, useRumbo } from '~/site/router'
 import { numeroDeCorte, numeroDeFolio, useSesion } from '~/site/sesion'
 import { girarTema } from '~/site/tema'
@@ -88,7 +88,7 @@ function tomarRegreso() {
 }
 
 export default function Configuracion() {
-  const { tema, paleta, sonido, movimiento, version } = usePrefs()
+  const { tema, sonido, movimiento, version } = usePrefs()
   const n = useNegocio()
   const ajustes = useAjustesPapel()
   const turno = useSesion()
@@ -110,10 +110,11 @@ export default function Configuracion() {
 
   const folio = numeroDeFolio(turno)
   const noche = tema === 'dark'
+  const deTodos = comoElNegocio()
   const valores: Record<string, string> = {
     negocio: n.nombre,
     ticket: `Sigue el ${folio}`,
-    apariencia: `${paleta ? `${PALETAS[paleta].nombre}, ` : ''}${noche ? 'de noche' : 'de día'}`.replace(/^d/, 'D'),
+    apariencia: `${deTodos.paleta ? `${PALETAS[deTodos.paleta].nombre}, ` : ''}${deTodos.tema === 'dark' ? 'de noche' : 'de día'}`.replace(/^d/, 'D'),
     avisos: SONIDO[sonido],
   }
   const valorDe = (a: Ajuste): string => {
@@ -130,7 +131,7 @@ export default function Configuracion() {
 
   const abrir = (s: Seccion, a?: Ajuste) => {
     if (cerca || !s.abrir) return
-    if (!s.pantalla) {
+    if (!s.pantalla || a?.panel) {
       setEnPanel(s.id)
       return a?.panel ? abrirPanel(a.panel) : s.abrir()
     }

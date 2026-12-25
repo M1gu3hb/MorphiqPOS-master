@@ -1,17 +1,23 @@
-import { useState } from 'react'
+import { Download01Icon } from '@hugeicons/core-free-icons'
+import { useMemo, useState } from 'react'
 
-import { CLASES, REPORTES, type ClaseRebaja, type Periodo } from '~/data/reportes'
+import { barrasDe, CLASES, dejaDe, enCsv, REPORTES, reporteDe, type ClaseRebaja, type FilaPlatillo, type Periodo, type Reporte } from '~/data/reportes'
 import { mxn, mxn0, miles } from '~/data/restaurante'
+import { momento } from '~/momentos'
+import { bajarTexto } from '~/site/bajar'
 import { mesaEnFrase } from '~/site/nombres'
 import { useSesion, type Sesion } from '~/site/sesion'
 
+import { avisar } from '../aviso'
 import { cx } from '../base'
 import { Cifra } from '../cifra'
-import { Segmentado } from '../controles'
+import { Boton, Segmentado } from '../controles'
 import { Comparacion } from '../estado'
 import { GraficaHoras, Reparto } from '../graficas'
 import { BarraFila, BarrasH, GrupoGrafica } from '../graficas2'
 import { Tarjeta } from '../tarjeta'
+
+import { DOS_SEMANAS, EntreFechas } from './periodo'
 
 // Reportes: lo que «El día» no alcanza a decir. La semana y el mes, quién vende, qué se vende, cómo se paga y, sobre
 // todo, lo que se dejó de cobrar: descuentos, cortesías y cancelaciones con su porqué. Lo de hoy sale del turno
@@ -20,8 +26,14 @@ import { Tarjeta } from '../tarjeta'
 const PERIODOS = [
   { value: 'semana', label: 'Semana' },
   { value: 'mes', label: 'Mes' },
+  { value: 'libre', label: 'Otro' },
 ] as const
 
+/** Lo que queda de cada venta después de los insumos: «deja 68 %». */
+const dejaEnTexto = (p: FilaPlatillo) => {
+  const deja = dejaDe(p)
+  return deja === null ? 'sin costo' : `deja ${deja}\u00a0%`
+}
 const pct1 = (n: number) => `${(n * 100).toFixed(1)}\u00a0%`
 
 type Suceso = { id: string; hora: string; mesa: number; clase: ClaseRebaja; detalle: string; monto: number; motivo: string; quien: string; autorizo?: string }
@@ -31,8 +43,7 @@ function sucesosDe(s: Sesion): Suceso[] {
   return [...s.rebajas.map((r) => ({ ...r, clase: r.clase as ClaseRebaja })), ...s.cancelaciones.map((c) => ({ ...c, clase: 'cancelacion' as const }))].sort((a, b) => b.hora.localeCompare(a.hora))
 }
 
-function Rebajas({ periodo }: { periodo: Periodo }) {
-  const r = REPORTES[periodo]
+function Rebajas({ r }: { r: Reporte }) {
   const s = useSesion()
   const hoy = sucesosDe(s)
   const clases = (Object.keys(CLASES) as ClaseRebaja[]).map((clase) => {
@@ -111,16 +122,30 @@ function Rebajas({ periodo }: { periodo: Periodo }) {
 
 export function Reportes() {
   const [periodo, setPeriodo] = useState<Periodo>('semana')
-  const r = REPORTES[periodo]
+  const [fechas, setFechas] = useState(DOS_SEMANAS)
+  const r = useMemo(() => (periodo === 'libre' ? reporteDe(fechas.desde, fechas.hasta) : REPORTES[periodo]), [periodo, fechas])
+  const barras = barrasDe(r)
+  const exportar = () => {
+    const nombre = `Ventas ${periodo === 'libre' ? (fechas.desde === fechas.hasta ? fechas.desde : `${fechas.desde} a ${fechas.hasta}`) : r.nombre.toLowerCase()}.csv`
+    bajarTexto(enCsv(r), nombre)
+    momento('opcion')
+    avisar({ titulo: 'Listo, se bajó', detalle: `${nombre}. Se abre en Excel.`, icono: Download01Icon })
+  }
   const mejor = r.dias.reduce((a, b) => (b.venta > a.venta ? b : a))
   const maxMesero = Math.max(...r.meseros.map((m) => m.venta), 1)
   return (
     <div className="grid gap-4 lg:grid-cols-12">
       <Tarjeta i={1} hueco="lg:col-span-8" className="flex flex-col p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <h2 className="a-etiqueta pt-2">Venta de {r.nombre.toLowerCase()}</h2>
-          <Segmentado etiqueta="Periodo del reporte" opciones={PERIODOS} valor={periodo} alCambiar={setPeriodo} talla="md" />
+          <h2 className="a-etiqueta pt-2">Venta {r.cuando}</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmentado etiqueta="Periodo del reporte" opciones={PERIODOS} valor={periodo} alCambiar={setPeriodo} talla="md" />
+            <Boton tono="secundario" talla="chico" antes={Download01Icon} onClick={exportar}>
+              <span className="max-sm:sr-only">Exportar</span>
+            </Boton>
+          </div>
         </div>
+        <EntreFechas abierto={periodo === 'libre'} fechas={fechas} alCambiar={setFechas} />
         <Cifra valor={r.venta} decimales={2} prefijo="$" lectura={mxn(r.venta)} className="mt-1 text-[clamp(2.75rem,6.4vw,5rem)]" />
         <div className="mt-3 flex flex-wrap items-baseline gap-x-6 gap-y-2">
           <Comparacion cambio={r.venta / r.antes - 1} contra={r.contra} talla="grande" />
@@ -131,10 +156,10 @@ export function Reportes() {
         <GraficaHoras
           className="mt-auto pt-12"
           alto={148}
-          paso="día por día"
+          paso={barras === r.dias ? 'día por día' : 'semana por semana'}
           rotulo="Hoy"
-          barras={r.dias.map((d) => ({ clave: d.clave, valor: d.venta, antes: d.antes, ahora: d.hoy, texto: `${d.nombre} · ${mxn0(d.venta)}${d.hoy ? ' hasta ahora' : ''}` }))}
-          etiqueta={`Venta por día de ${r.nombre.toLowerCase()}. El mejor fue ${mejor.nombre.toLowerCase()} con ${mxn0(mejor.venta)}`}
+          barras={barras.map((d) => ({ clave: d.clave, valor: d.venta, antes: d.antes, ahora: d.hoy, texto: `${d.nombre} · ${mxn0(d.venta)}${d.hoy ? ' hasta ahora' : ''}` }))}
+          etiqueta={`Venta ${barras === r.dias ? 'por día' : 'por semana'} ${r.cuando}. El mejor día fue ${mejor.nombre.toLowerCase()} con ${mxn0(mejor.venta)}`}
         />
         <p className="mt-3 flex items-center gap-1.5 text-[0.75rem] text-suave">
           <span aria-hidden className="h-0.5 w-3 rounded-full bg-tinta/55" /> El mismo día {r.contra.replace(/^el /, 'del ').replace(/^la /, 'de la ')}
@@ -144,7 +169,7 @@ export function Reportes() {
       <Tarjeta i={2} hueco="lg:col-span-4" className="p-6 sm:p-7">
         <h2 className="a-etiqueta">Cómo se pagó</h2>
         {/* Sin leyenda: las filas de abajo ya dicen cada forma de pago, con su parte junto a la cifra. */}
-        <Reparto className="mt-4" leyenda={false} partes={r.metodos.map((m) => ({ nombre: m.metodo, parte: m.parte }))} etiqueta={`Formas de pago de ${r.nombre.toLowerCase()}: ${r.metodos.map((m) => `${m.metodo.toLowerCase()} ${Math.round(m.parte * 100)} por ciento`).join(', ')}`} />
+        <Reparto className="mt-4" leyenda={false} partes={r.metodos.map((m) => ({ nombre: m.metodo, parte: m.parte }))} etiqueta={`Formas de pago ${r.cuando}: ${r.metodos.map((m) => `${m.metodo.toLowerCase()} ${Math.round(m.parte * 100)} por ciento`).join(', ')}`} />
         <dl className="mt-5 divide-y divide-raya">
           {r.metodos.map((m) => (
             <div key={m.metodo} className="flex items-baseline justify-between gap-3 py-2.5 text-[0.9375rem]">
@@ -177,7 +202,7 @@ export function Reportes() {
 
       <Tarjeta i={3} hueco="lg:col-span-6 self-start" className="p-6 sm:p-7">
         <h2 className="a-etiqueta">Por mesero</h2>
-        <GrupoGrafica as="ol" etiqueta={`Venta por mesero de ${r.nombre.toLowerCase()}`} className="mt-4 grid gap-4">
+        <GrupoGrafica as="ol" etiqueta={`Venta por mesero ${r.cuando}`} className="mt-4 grid gap-4">
           {r.meseros.map((m, j) => (
             <li key={m.nombre} className="grid grid-cols-[2.25rem_1fr_auto] items-center gap-x-3">
               <span aria-hidden className={cx('grid size-9 place-items-center rounded-full text-[0.6875rem] font-semibold', j === 0 ? 'bg-tinta text-papel' : 'bg-hundido text-suave')}>
@@ -203,24 +228,26 @@ export function Reportes() {
         <h2 className="a-etiqueta">Por platillo</h2>
         <BarrasH
           className="mt-4"
-          etiqueta={`Lo más vendido de ${r.nombre.toLowerCase()}: ${r.platillos
+          etiqueta={`Lo más vendido ${r.cuando}: ${r.platillos
             .slice(0, 3)
             .map((p) => `${p.nombre}, ${p.unidades}`)
             .join('; ')}`}
-          filas={r.platillos.slice(0, 6).map((p) => ({ clave: p.nombre, nombre: p.nombre, detalle: `${p.categoria} · ${mxn0(p.venta)}`, valor: p.unidades, texto: miles(p.unidades) }))}
+          filas={r.platillos.slice(0, 6).map((p) => ({ clave: p.nombre, nombre: p.nombre, detalle: `${p.categoria} · ${mxn0(p.venta)} · ${dejaEnTexto(p)}`, valor: p.unidades, texto: miles(p.unidades) }))}
         />
         <h3 className="a-etiqueta mt-6 border-t border-raya pt-5">Lo que menos sale</h3>
         <ul className="mt-2 grid gap-1.5">
           {r.lentos.map((p) => (
             <li key={p.nombre} className="flex items-baseline justify-between gap-3 text-[0.875rem]">
               <span className="min-w-0 truncate">{p.nombre}</span>
-              <span className="shrink-0 text-suave tabular-nums">{p.unidades === 1 ? '1 vez' : `${p.unidades} veces`}</span>
+              <span className="shrink-0 text-suave tabular-nums">
+                {p.unidades === 1 ? '1 vez' : `${p.unidades} veces`} · {dejaEnTexto(p)}
+              </span>
             </li>
           ))}
         </ul>
       </Tarjeta>
 
-      <Rebajas periodo={periodo} />
+      <Rebajas r={r} />
     </div>
   )
 }

@@ -461,39 +461,81 @@ const guardar = (k: string, v: string | null) => {
 const raiz = () => document.documentElement
 const reducido = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
-function leer(): Prefs {
-  const d = raiz()
-  const mov = d.getAttribute('data-movimiento')
-  const paleta = guardado(CLAVE.paleta)
-  const fondo = guardado(CLAVE.fondo)
-  const barra = guardado(CLAVE.barra)
-  return {
-    version: guardado(CLAVE.version) === 'ligera' ? 'ligera' : 'completa',
-    tema: d.getAttribute('data-theme') === 'dark' ? 'dark' : 'light',
-    movimiento: mov === 'calma' || mov === 'viva' ? mov : 'normal',
-    paleta: paleta === 'lima' || paleta === 'electrico' || paleta === 'cielo' || paleta === 'brasa' || paleta === 'uva' || paleta === 'humo' ? paleta : null,
-    fondo: fondo === 'webgl' || fondo === 'css' ? fondo : 'auto',
-    transicion: guardado(CLAVE.transicion) === 'liquida' ? 'liquida' : 'gradiente',
-    barra: barra === 'quieto' || barra === 'cristal' ? barra : 'vivo',
-    ...leerPersonal(),
+// ─── Las dos capas: el negocio y este aparato (P14) ─────────────────────────
+// Lo que se ve sale de lo primero que haya: lo que se eligió en este aparato, lo que eligió el negocio, lo de fábrica. Aquí se
+// guarda sólo lo distinto: así, lo que el negocio cambie llega a todos los que no van aparte.
+
+/** Lo que el negocio elige para todos sus aparatos. Lo demás (sonido, guías, versión…) es de cada uno. */
+export const DEL_NEGOCIO = ['tema', 'paleta', 'movimiento', 'transparencia', 'fondoEstilo', 'fondoIntensidad', 'cifras', 'colorCategoria'] as const
+export type ClaveDelNegocio = (typeof DEL_NEGOCIO)[number]
+export type DelNegocio = Partial<Pick<Prefs, ClaveDelNegocio>>
+const CLAVE_NEGOCIO = 'morphiqpos-apariencia'
+
+const TEMAS_VALIDOS: readonly Tema[] = ['light', 'dark']
+const MOVIMIENTOS_VALIDOS: readonly Movimiento[] = ['calma', 'normal', 'viva']
+/** «Cada pantalla con el suyo», elegido a propósito en un aparato cuyo negocio puso uno fijo. */
+const CADA_PANTALLA = 'cada'
+
+const objeto = (clave: string): Record<string, unknown> => {
+  try {
+    const o: unknown = JSON.parse(guardado(clave) ?? 'null')
+    return typeof o === 'object' && o !== null && !Array.isArray(o) ? (o as Record<string, unknown>) : {}
+  } catch {
+    return {}
   }
 }
 
-/** Lo guardado se mezcla sobre los valores por defecto: lo desconocido se ignora y lo inválido vuelve al defecto. */
-function leerPersonal(): Personal {
-  const p: Personal = { ...PERSONAL_DEF, animaciones: { ...PERSONAL_DEF.animaciones } }
-  try {
-    const crudo = guardado(CLAVE_PERSONAL)
-    const o: unknown = crudo ? JSON.parse(crudo) : null
-    if (typeof o === 'object' && o !== null && !Array.isArray(o)) {
-      for (const k of Object.keys(PERSONAL_DEF) as (keyof Personal)[]) {
-        if (!(k in o)) continue
-        const v = validar(k, (o as Record<string, unknown>)[k])
-        if (v !== undefined) (p as Record<string, unknown>)[k] = v
-      }
-    }
-  } catch {}
-  return p
+function validaDelNegocio(k: ClaveDelNegocio, v: unknown): unknown {
+  if (k === 'tema') return uno(v, TEMAS_VALIDOS)
+  if (k === 'movimiento') return uno(v, MOVIMIENTOS_VALIDOS)
+  if (k === 'paleta') return v === null ? null : uno(v, PALETAS_VALIDAS)
+  return validar(k, v)
+}
+
+function leerNegocio(): DelNegocio {
+  const o = objeto(CLAVE_NEGOCIO)
+  return Object.fromEntries(DEL_NEGOCIO.flatMap((k) => (k in o && validaDelNegocio(k, o[k]) !== undefined ? [[k, validaDelNegocio(k, o[k])]] : [])))
+}
+
+let negocio: DelNegocio | null = null
+/** Lo que eligió el negocio: sólo lo que no va como de fábrica. */
+export const delNegocio = (): DelNegocio => (negocio ??= leerNegocio())
+
+type Base = Pick<Prefs, 'tema' | 'paleta' | 'movimiento'> & Personal
+/** Lo que se vería aquí si este aparato no fuera aparte en nada. */
+const base = (): Base => ({ tema: 'light', paleta: null, movimiento: 'normal', ...PERSONAL_DEF, animaciones: { ...PERSONAL_DEF.animaciones }, ...delNegocio() })
+
+/** Lo que se eligió en este aparato: sólo lo distinto. */
+function propio(): Partial<Base> {
+  const paleta = guardado(CLAVE.paleta)
+  const o = objeto(CLAVE_PERSONAL)
+  // Antes se guardaba todo, hasta lo que venía de fábrica: de eso, sólo cuenta lo que se cambió.
+  const deAntes = o.v !== 2
+  const suyo: Record<string, unknown> = {
+    tema: uno(guardado(CLAVE.tema), TEMAS_VALIDOS),
+    movimiento: uno(guardado(CLAVE.movimiento), MOVIMIENTOS_VALIDOS),
+    paleta: paleta === CADA_PANTALLA ? null : uno(paleta, PALETAS_VALIDAS),
+  }
+  for (const k of Object.keys(PERSONAL_DEF) as (keyof Personal)[]) {
+    const v = k in o ? validar(k, o[k]) : undefined
+    if (v !== undefined && !(deAntes && igual(v, PERSONAL_DEF[k]))) suyo[k] = v
+  }
+  return Object.fromEntries(Object.entries(suyo).filter(([, v]) => v !== undefined)) as Partial<Base>
+}
+const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+function leer(): Prefs {
+  const fondo = guardado(CLAVE.fondo)
+  const barra = guardado(CLAVE.barra)
+  const p = { ...base(), ...propio() }
+  return {
+    ...p,
+    version: guardado(CLAVE.version) === 'ligera' ? 'ligera' : 'completa',
+    movimiento: reducido() ? 'calma' : p.movimiento,
+    fondo: fondo === 'webgl' || fondo === 'css' ? fondo : 'auto',
+    transicion: guardado(CLAVE.transicion) === 'liquida' ? 'liquida' : 'gradiente',
+    barra: barra === 'quieto' || barra === 'cristal' ? barra : 'vivo',
+  }
 }
 
 let actual: Prefs | null = null
@@ -554,7 +596,7 @@ export function setTema(tema: Tema) {
   d.setAttribute('data-theme', tema)
   d.style.colorScheme = tema
   ponerBarra(tema)
-  guardar(CLAVE.tema, tema)
+  guardar(CLAVE.tema, tema === base().tema ? null : tema)
   actual = { ...prefs(), tema }
   avisar()
 }
@@ -563,8 +605,7 @@ export function setTema(tema: Tema) {
 // lo que la persona había elegido (lo guardado no se toca).
 if (typeof matchMedia === 'function')
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', (e) => {
-    const elegido = guardado(CLAVE.movimiento)
-    const efectivo: Movimiento = e.matches ? 'calma' : elegido === 'calma' || elegido === 'viva' ? elegido : 'normal'
+    const efectivo: Movimiento = e.matches ? 'calma' : (propio().movimiento ?? base().movimiento)
     raiz().setAttribute('data-movimiento', efectivo)
     actual = { ...prefs(), movimiento: efectivo }
     avisar()
@@ -576,13 +617,13 @@ export const movimientoForzado = () => reducido()
 export function setMovimiento(movimiento: Movimiento) {
   const efectivo = reducido() ? 'calma' : movimiento
   raiz().setAttribute('data-movimiento', efectivo)
-  guardar(CLAVE.movimiento, movimiento)
+  guardar(CLAVE.movimiento, movimiento === base().movimiento ? null : movimiento)
   actual = { ...prefs(), movimiento: efectivo }
   avisar()
 }
 
 export function setPaleta(paleta: PaletaId | null) {
-  guardar(CLAVE.paleta, paleta)
+  guardar(CLAVE.paleta, paleta === base().paleta ? null : (paleta ?? CADA_PANTALLA))
   actual = { ...prefs(), paleta }
   avisar()
 }
@@ -620,7 +661,12 @@ export const seMueve = () => prefs().movimiento !== 'calma' && document.visibili
 
 // ─── Personalización ────────────────────────────────────────────────────────
 
-const guardarPersonal = (p: Personal) => guardar(CLAVE_PERSONAL, JSON.stringify(p))
+/** Sólo lo que aquí va distinto del negocio. */
+function guardarPersonal(p: Personal) {
+  const b = base()
+  const suyo = Object.entries(p).filter(([k, v]) => !igual(v, b[k as keyof Personal]))
+  guardar(CLAVE_PERSONAL, suyo.length ? JSON.stringify({ v: 2, ...Object.fromEntries(suyo) }) : null)
+}
 
 export function setPersonal<K extends keyof Personal>(k: K, v: Personal[K]) {
   const limpio = validar(k, v)
@@ -761,41 +807,91 @@ function aplicar() {
 
 // ─── Restablecer, exportar, importar ────────────────────────────────────────
 
+/** Lo que tarda la letra en pasar de clara a oscura. */
+const SE_PINTA = 320
+/** Vuelve a leer lo guardado y lo pone en la página. `sinGuardar`: lo que se eligió y este aparato no dejó guardar. */
+function releer(sinGuardar: DelNegocio | null = null) {
+  negocio = sinGuardar
+  actual = leer()
+  const { tema, movimiento } = actual
+  const d = raiz()
+  // El vidrio copia la letra en cuanto cambia el tema, cuando todavía va a medias: ya pintada, se le vuelve a avisar.
+  if (d.getAttribute('data-theme') !== tema) setTimeout(() => d.setAttribute('data-theme', prefs().tema), SE_PINTA)
+  d.setAttribute('data-theme', tema)
+  d.style.colorScheme = tema
+  ponerBarra(tema)
+  d.setAttribute('data-movimiento', movimiento)
+  if (lote) return void (avisoPendiente = true)
+  aplicar()
+  avisar()
+}
+
+/** Este aparato olvida lo suyo y vuelve a verse como el negocio. */
 export function restablecer() {
   for (const k of [...Object.values(CLAVE), CLAVE_PERSONAL]) guardar(k, null)
-  lote++
-  try {
-    nivelAhorro = 0
-    setTema('light')
-    guardar(CLAVE.tema, null)
-    const movimiento: Movimiento = reducido() ? 'calma' : 'normal'
-    raiz().setAttribute('data-movimiento', movimiento)
-    actual = {
-      version: 'completa',
-      tema: 'light',
-      movimiento,
-      paleta: null,
-      fondo: 'auto',
-      transicion: 'gradiente',
-      barra: 'vivo',
-      ...leerPersonal(),
-    }
-    avisar()
-  } finally {
-    lote--
-  }
-  if (!lote) {
-    aplicar()
-    avisoPendiente = false
-    oyentes.forEach((o) => o())
-  }
+  nivelAhorro = 0
+  releer()
 }
+
+// ─── Lo que elige el negocio (P14) ──────────────────────────────────────────
+
+/** En qué va aparte este aparato, de lo que elige el negocio. */
+export function aparteAqui(): readonly ClaveDelNegocio[] {
+  const [p, b] = [propio(), base()]
+  return DEL_NEGOCIO.filter((k) => p[k] !== undefined && !igual(p[k], b[k]))
+}
+
+/** Deja de ir aparte en eso. */
+function sinApartarse(claves: readonly ClaveDelNegocio[]) {
+  for (const k of claves) if (k === 'tema' || k === 'paleta' || k === 'movimiento') guardar(CLAVE[k], null)
+  const p = propio()
+  const suyo = Object.keys(PERSONAL_DEF).filter((k) => k in p && !(claves as readonly string[]).includes(k))
+  guardar(CLAVE_PERSONAL, suyo.length ? JSON.stringify({ v: 2, ...Object.fromEntries(suyo.map((k) => [k, p[k as keyof Personal]])) }) : null)
+}
+
+/** Cómo estaba todo, para deshacer. */
+export type FotoDeApariencia = Readonly<Record<string, string | null>>
+export const fotoDeApariencia = (): FotoDeApariencia => Object.fromEntries([CLAVE_NEGOCIO, CLAVE.tema, CLAVE.paleta, CLAVE.movimiento, CLAVE_PERSONAL].map((k) => [k, guardado(k)]))
+export function regresaApariencia(foto: FotoDeApariencia) {
+  for (const [k, v] of Object.entries(foto)) guardar(k, v)
+  releer()
+}
+
+/**
+ * Lo pone para todos los aparatos, y éste deja de ir aparte en eso. `undefined` lo regresa a como viene de fábrica.
+ * `false`: este aparato no lo dejó guardar.
+ */
+export function ponAlNegocio(cambio: { readonly [K in ClaveDelNegocio]?: Prefs[K] | undefined }): boolean {
+  const claves = DEL_NEGOCIO.filter((k) => k in cambio)
+  const limpio = Object.fromEntries(Object.entries({ ...leerNegocio(), ...cambio }).filter(([k, v]) => v !== undefined && validaDelNegocio(k as ClaveDelNegocio, v) !== undefined && !igual(v, FABRICA[k as ClaveDelNegocio])))
+  const texto = Object.keys(limpio).length ? JSON.stringify(limpio) : null
+  guardar(CLAVE_NEGOCIO, texto)
+  const bien = guardado(CLAVE_NEGOCIO) === texto
+  negocio = limpio
+  sinApartarse(claves)
+  releer(bien ? null : limpio)
+  return bien
+}
+/** Cómo viene de fábrica lo que elige el negocio. */
+export const FABRICA: Readonly<Required<DelNegocio>> = { tema: 'light', paleta: null, movimiento: 'normal', transparencia: PERSONAL_DEF.transparencia, fondoEstilo: PERSONAL_DEF.fondoEstilo, fondoIntensidad: PERSONAL_DEF.fondoIntensidad, cifras: PERSONAL_DEF.cifras, colorCategoria: PERSONAL_DEF.colorCategoria }
+
+/** Lo que se ve en los aparatos que no van aparte. */
+export const comoElNegocio = (): Required<DelNegocio> => ({ ...FABRICA, ...delNegocio() })
+export function igualaAlNegocio() {
+  sinApartarse(DEL_NEGOCIO)
+  releer()
+}
+
+// Lo que se cambia en otra ventana (o en Apariencia, desde otra pestaña) se ve aquí sin volver a abrir.
+if (typeof addEventListener === 'function')
+  addEventListener('storage', (e: StorageEvent) => {
+    if (e.key === CLAVE_NEGOCIO || e.key === null) releer()
+  })
 
 /** JSON legible con todo lo elegido. Del movimiento se exporta lo que eligió el usuario, no el «calma» forzado. */
 export function exportarPrefs(): string {
   const p = prefs()
-  const m = guardado(CLAVE.movimiento)
-  const movimiento: Movimiento = m === 'calma' || m === 'viva' || m === 'normal' ? m : p.movimiento
+  const movimiento = propio().movimiento ?? base().movimiento
   return JSON.stringify({ morphiqpos: 1, ...p, movimiento }, null, 2)
 }
 

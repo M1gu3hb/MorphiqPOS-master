@@ -15,12 +15,17 @@
       localStorage.removeItem(viejas[j]);
     }
   } catch (e) {}
+  var deTodos = {};
   try {
     var d = document.documentElement;
+    // Primero lo de este aparato; si no se tocó, lo del negocio (src/site/prefs.ts → DEL_NEGOCIO); si no, lo de fábrica.
+    try { deTodos = JSON.parse(localStorage.getItem('morphiqpos-apariencia') || 'null'); } catch (e) {}
+    if (!deTodos || typeof deTodos !== 'object') deTodos = {};
     var t = localStorage.getItem('morphiqpos-tema');
-    if (t !== 'light' && t !== 'dark') t = 'light';
+    if (t !== 'light' && t !== 'dark') t = deTodos.tema === 'dark' ? 'dark' : 'light';
     d.setAttribute('data-theme', t); d.style.colorScheme = t;
     var mov = localStorage.getItem('morphiqpos-movimiento');
+    if (mov !== 'calma' && mov !== 'viva' && mov !== 'normal') mov = deTodos.movimiento;
     if (mov !== 'calma' && mov !== 'viva') mov = 'normal';
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) mov = 'calma';
     d.setAttribute('data-movimiento', mov);
@@ -86,6 +91,9 @@
     var o = null;
     try { o = JSON.parse(localStorage.getItem('morphiqpos-personal') || 'null'); } catch (e) {}
     if (!o || typeof o !== 'object') o = {};
+    // Antes se guardaba todo, hasta lo de fábrica: de eso (sin `v: 2`) sólo cuenta lo que se cambió.
+    var suyas = { transparencia: 0.4, fondoEstilo: 'fluida', fondoIntensidad: 1, cifras: 'delgada', colorCategoria: true };
+    for (var s in suyas) if (s in deTodos && (!(s in o) || (o.v !== 2 && o[s] === suyas[s]))) o[s] = deTodos[s];
     var num = function (v, def, min, max, paso) {
       if (typeof v !== 'number' || !isFinite(v)) return def;
       var c = Math.min(max, Math.max(min, v));

@@ -1,0 +1,274 @@
+/* APARIENCIA (P14). La mesa, la tarjeta y los renglones son los de «Portal QR» (partes/portal-qr.css); aquí va lo suyo: lo que se
+   ve en los aparatos y las muestras que se tocan. */
+.ap-para {
+  max-width: 22rem;
+  font-size: 1rem;
+  line-height: 1.4;
+  color: var(--a-tinta-suave);
+}
+.ap-para button {
+  display: block;
+  min-height: 44px;
+  font-weight: 500;
+  color: var(--a-tinta);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.ap-suelto {
+  margin-top: -8px;
+  padding-inline: 4px;
+}
+
+/* ── Lo que traen los aparatos ── */
+.ap-pantalla[data-tipo='terminal'] {
+  border-radius: 38px;
+}
+.ap-pantalla[data-tipo='telefono'] {
+  border-radius: 54px;
+}
+.ap-muestra {
+  position: absolute;
+  inset: 0;
+  color: var(--a-tinta);
+  background-color: var(--a-papel);
+}
+.ap-adentro {
+  display: grid;
+  height: 100%;
+  grid-template-columns: 316px minmax(0, 1fr) 316px;
+  gap: 18px;
+  padding: 26px;
+}
+.ap-adentro > * {
+  animation: ap-llega var(--a-resorte-suave-ms) var(--a-resorte-suave) both;
+}
+.ap-adentro > :nth-child(2) {
+  animation-delay: 70ms;
+}
+.ap-adentro > :nth-child(3) {
+  animation-delay: 140ms;
+}
+@keyframes ap-llega {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--a-mov-dist) * 2)) scale(var(--a-mov-escala));
+  }
+}
+[data-movimiento='calma'] .ap-adentro > * {
+  animation: none;
+}
+.ap-salon,
+.ap-cuenta {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px;
+  border-radius: 28px;
+}
+.ap-salon > div {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(2, 1fr);
+  place-items: center;
+}
+.ap-carta {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.ap-total {
+  font-size: 3.9rem;
+  line-height: 1;
+}
+.ap-cuenta ul {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 14px;
+  padding-top: 6px;
+  font-size: 0.9375rem;
+}
+.ap-cuenta li {
+  display: grid;
+  grid-template-columns: 1.1rem minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.ap-muestra[data-chica] .ap-adentro {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 190px minmax(0, 1fr);
+  padding: 58px 18px 26px;
+}
+.ap-muestra[data-chica] .ap-total {
+  font-size: 4.2rem;
+}
+
+/* ── De frente: en la versión ligera y sin tarjeta de video ── */
+.ap-frente {
+  --z: 0.42;
+  position: absolute;
+  inset: 0 440px 0 318px;
+}
+/* Parados en la orilla de la mesa, que está al 76 %. */
+.ap-marco {
+  position: absolute;
+  top: 76%;
+  left: 50%;
+  overflow: hidden;
+  border: 12px solid #16161b;
+  border-radius: 50px;
+  box-shadow: 0 40px 60px -28px rgb(var(--a-sombra) / 0.55);
+}
+.ap-marco[data-tipo='terminal'] {
+  width: 1204px;
+  height: 762px;
+  transform: translate(calc(-50% - 170px * var(--z)), calc(-50% - 381px * var(--z) + 24px)) scale(var(--z));
+}
+.ap-marco[data-tipo='telefono'] {
+  width: 414px;
+  height: 868px;
+  border-radius: 66px;
+  transform: translate(calc(-50% + 600px * var(--z)), calc(-50% - 312px * var(--z) + 52px)) scale(calc(var(--z) * 0.72));
+}
+
+/* ── Las muestras que se tocan ── */
+.ap-mini {
+  position: relative;
+  display: grid;
+  width: var(--pq-mini);
+  height: 104px;
+  overflow: hidden;
+  place-items: center;
+  border-radius: 16px;
+  color: var(--a-tinta);
+  box-shadow: 0 0 0 1px rgb(var(--a-sombra) / 0.1), 0 10px 18px -10px rgb(var(--a-sombra) / 0.5);
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ap-mini > .a-cristal {
+  display: grid;
+  width: calc(100% - 16px);
+  gap: 8px;
+  padding: 10px 9px;
+  border-radius: 11px;
+  font-size: 1.375rem;
+  line-height: 1;
+}
+.ap-mini i {
+  width: 100%;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--a-tinta);
+}
+.pq-disenos > button:active .ap-mini {
+  transform: scale(0.96);
+}
+.pq-disenos > [aria-checked='true'] .ap-mini,
+.ap-colores [aria-checked='true'],
+.ap-fondos [aria-checked='true'] {
+  box-shadow: 0 0 0 3px var(--a-cristal-fuerte), 0 0 0 5px var(--a-tinta);
+}
+.ap-colores,
+.ap-fondos {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px;
+}
+.ap-colores button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.ap-colores i,
+.ap-fondos i {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(var(--a-sombra) / 0.14);
+}
+.ap-colores b {
+  flex: 1;
+}
+.ap-fondos button {
+  flex: 1;
+  height: 76px;
+  border-radius: 16px;
+}
+.ap-numeros {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ap-numeros button {
+  display: grid;
+  height: 74px;
+  place-items: center;
+  border-radius: 18px;
+  font-size: 2.125rem;
+  background: var(--a-cristal-hundido);
+}
+.ap-numeros [aria-checked='true'] {
+  background: var(--a-cristal-fuerte);
+  box-shadow: 0 0 0 2px var(--a-tinta);
+}
+
+@media (max-height: 800px) and (min-width: 700px) {
+  .ap-numeros button {
+    height: 60px;
+  }
+}
+@media (max-width: 1279px) {
+  .ap-frente {
+    --z: 0.32;
+  }
+}
+@media (min-width: 700px) and (max-width: 1023px), (min-width: 700px) and (orientation: portrait) {
+  .ap .pq-cabeza {
+    grid-template-columns: 1fr;
+  }
+  .ap-frente {
+    --z: 0.24;
+    inset: 0 440px 0 40px;
+  }
+}
+@media (max-width: 699px) {
+  .ap .pq-cabeza {
+    grid-template-columns: 1fr;
+  }
+  /* Cae sobre lo más fuerte del fondo. */
+  .ap-para {
+    color: var(--a-tinta);
+  }
+  .ap .pq-cabeza h1 {
+    margin-bottom: 2px;
+  }
+  .ap-frente {
+    inset: 0;
+  }
+  .ap-marco[data-tipo='telefono'] {
+    top: 50%;
+    transform: translate(-50%, -50%) scale(0.52);
+  }
+}
+@media (max-width: 379px) {
+  /* Cada pestaña toma el ancho de su letra. */
+  .ap .pq-temas button {
+    flex: 1 1 auto;
+    padding-inline: 0;
+    font-size: 0.875rem;
+  }
+  .ap-mini > .a-cristal {
+    grid-template-columns: minmax(0, 1fr);
+    width: calc(100% - 10px);
+    padding: 10px 5px;
+    font-size: 1.0625rem;
+  }
+  .ap-colores {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 10px;
+  }
+}

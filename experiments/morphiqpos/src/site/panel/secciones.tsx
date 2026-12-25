@@ -98,7 +98,7 @@ const DIRECCIONES: { value: DireccionRelleno; label: string; nota: string }[] = 
   { value: 'horizontal', label: 'Lateral', nota: 'De un lado al otro.' },
   { value: 'esquinas', label: 'Esquinas', nota: 'Sólo en dos esquinas encontradas, cada una con su tono.' },
 ]
-const ESTILOS_DE_FONDO: { value: EstiloFondo; label: string; nota: string }[] = [
+export const ESTILOS_DE_FONDO: { value: EstiloFondo; label: string; nota: string }[] = [
   { value: 'fluida', label: 'Malla', nota: 'Manchas de color que fluyen sobre un líquido que se pliega, con zonas de luz y de sombra.' },
   { value: 'grano', label: 'Grano', nota: 'Un horizonte encendido que sube desde abajo, con grano marcado.' },
   { value: 'aurora', label: 'Aurora', nota: 'Cintas de luz que cruzan en diagonal y ondulan despacio.' },
@@ -113,7 +113,7 @@ const TRANSICIONES: { value: Transicion; label: string }[] = [
   { value: 'gradiente', label: 'Gradiente' },
   { value: 'liquida', label: 'Líquida' },
 ]
-const CIFRAS: { value: EstiloCifras; label: string; nota: string }[] = [
+export const CIFRAS: { value: EstiloCifras; label: string; nota: string }[] = [
   { value: 'delgada', label: 'Delgada', nota: 'Enorme y delgada, con el signo y los centavos más chicos.' },
   { value: 'cursiva', label: 'Cursiva', nota: 'La delgada, inclinada: más suelta, para un local más casual.' },
   { value: 'contorno', label: 'Contorno', nota: 'Sólo el trazo del número, fino; los centavos van rellenos para leerse en chico.' },

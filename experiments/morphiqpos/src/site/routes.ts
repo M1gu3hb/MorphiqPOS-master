@@ -1,4 +1,4 @@
-import { ArchiveIcon, CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, QrCodeIcon, Notification01Icon, ReceiptDollarIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon, WeightScale01Icon } from '@hugeicons/core-free-icons'
+import { ArchiveIcon, CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, Invoice01Icon, NoteEditIcon, PaintBucketIcon, QrCodeIcon, Notification01Icon, ReceiptDollarIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon, WeightScale01Icon } from '@hugeicons/core-free-icons'
 import type { ComponentType } from 'react'
 
 import type { Rol } from '~/data/personal'
@@ -213,6 +213,16 @@ export const RUTAS = {
     grupo: 'admin',
     roles: ['duena'],
     carga: () => conHoja('portal-qr', import('~/routes/portal-qr')),
+  },
+  apariencia: {
+    titulo: 'Apariencia',
+    corto: 'Apariencia',
+    resumen: 'Cómo se ven y se mueven las pantallas en todos los aparatos.',
+    paleta: 'electrico',
+    icono: PaintBucketIcon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => conHoja('aparatos', import('~/routes/apariencia')),
   },
   // Cómo se compra cada cosa, los motivos y con cuánto se avisa. Se entra desde Configuración.
   catalogo: {
