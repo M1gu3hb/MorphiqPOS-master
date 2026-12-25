@@ -237,7 +237,7 @@ export interface CajasEnPantalla {
     /** Con cuánto abrió, sin lo del equipo. Nulo si a quien pregunta no le toca verlo. */
     readonly fondoCentavos: number | null;
   }[];
-  /** Las que se pueden abrir, de la primera a la última. */
+  /** Las que se pueden abrir: la que le toca a este aparato, si tiene una, y luego de la primera a la última. */
   readonly libres: readonly {
     /** Desde 1, y siempre el mismo para la misma caja. */
     readonly lugar: number;

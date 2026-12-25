@@ -19,11 +19,11 @@ const CAMPO = 'pinDeGerencia';
 const forma = z.string().max(64);
 
 /** Separa el PIN de lo demás. Sin él, la entrada queda igual. */
-export function separarElPin(entrada: unknown): { readonly entrada: unknown; readonly pin: string | null } {
-  if (typeof entrada !== 'object' || entrada === null || !(CAMPO in entrada)) {
+export function separarElPin(entrada: unknown, campo = CAMPO): { readonly entrada: unknown; readonly pin: string | null } {
+  if (typeof entrada !== 'object' || entrada === null || !(campo in entrada)) {
     return { entrada, pin: null };
   }
-  const { [CAMPO]: pin, ...resto } = entrada as Record<string, unknown>;
+  const { [campo]: pin, ...resto } = entrada as Record<string, unknown>;
   const leido = forma.safeParse(pin);
   if (!leido.success) throw new Rechazo('ENTRADA_INVALIDA', null);
   return { entrada: resto, pin: leido.data };
@@ -38,6 +38,7 @@ export async function quienAutoriza(
   pin: string,
   peticion: { readonly ambito: Ambito; readonly direccion: string; readonly correlationId: string },
   pimienta: string,
+  soloElSuyo = false,
   ahora: Date = new Date(),
 ): Promise<Autoriza> {
   const { ambito, direccion, correlationId } = peticion;
@@ -47,8 +48,10 @@ export async function quienAutoriza(
     pimienta,
     ahora,
     // Un gerente manda en su sucursal; el dueño y el administrador, en todas.
-    ({ rol, sucursalId }) =>
-      esDeGerencia(rol) && (veConsolidado(rol) || sucursalId === ambito.sucursalId),
+    ({ rol, sucursalId, empleoId }) =>
+      soloElSuyo
+        ? empleoId === ambito.empleoId
+        : esDeGerencia(rol) && (veConsolidado(rol) || sucursalId === ambito.sucursalId),
   );
   if (!comprobado.ok) {
     throw comprobado.motivo === 'espera'
@@ -58,13 +61,23 @@ export async function quienAutoriza(
         })
       : new Rechazo('REGLA_DE_NEGOCIO', null, {
           codigo: 'REGLA_DE_NEGOCIO',
-          mensaje: 'Ese PIN no autoriza esto. Pide el de gerencia.',
+          mensaje: soloElSuyo ? 'Ese PIN no es el tuyo.' : 'Ese PIN no autoriza esto. Pide el de gerencia.',
           datos: { regla: CODIGOS_ERROR.PIN_DE_GERENCIA_INVALIDO },
         });
   }
   await conTransaccion((tx) => repoLimite.devolverIntento(tx, comprobado.intentos));
   const { persona } = comprobado;
   return { identidadId: persona.identidadId, empleoId: persona.empleoId, rol: persona.rol };
+}
+
+/** Para lo que lleva el PIN de quien lo hace, aunque ya sea su sesión: alguien pudo tomar su aparato. */
+export function exigirSuPin({ ambito, autoriza }: Pick<ContextoComando<unknown>, 'ambito' | 'autoriza'>): void {
+  if (autoriza === null) {
+    throw new ErrorDominio(CODIGOS_ERROR.PIN_DE_GERENCIA_REQUERIDO, 'Esto lleva tu PIN.');
+  }
+  if (autoriza.empleoId !== ambito.empleoId) {
+    throw new ErrorDominio(CODIGOS_ERROR.PIN_DE_GERENCIA_INVALIDO, 'Ese PIN no es el tuyo.');
+  }
 }
 
 /**

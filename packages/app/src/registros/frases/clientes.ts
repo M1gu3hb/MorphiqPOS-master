@@ -1,0 +1,102 @@
+import type { Escribir, Frase, Frases } from '../frase.ts';
+import { junto, laCuenta, lasMesas } from '../frase.ts';
+import { dinero, esCierto, numero, numeros, texto, unId } from '../leer-rastro.ts';
+
+/** Las tarjetas de cliente y las reservas en línea. El nombre y el teléfono del cliente nunca se dicen aquí. */
+
+const ajuste = (que: string, dice: string) => ({ familia: 'ajuste', que, dice }) as const;
+
+/** «2, y quedan 7»: sellos o puntos, según el programa. */
+const comoQueda = (p: unknown): string | null => {
+  const [cuanto, saldo] = [numero(p, 'cuanto'), numero(p, 'saldo')];
+  return junto(cuanto !== null && `Fueron ${String(Math.abs(cuanto))}`, saldo !== null && `Quedaron ${String(saldo)}`);
+};
+const enSuTarjeta =
+  (que: string, dice: string, ojo: string | null = null): Escribir =>
+  (una) => {
+    const { hilo } = laCuenta(una, unId(una.p, 'entrada.cuentaId'));
+    const movimiento = unId(una.p, 'movimiento');
+    return {
+      familia: 'venta',
+      que,
+      dice,
+      detalle: comoQueda(una.p),
+      motivo: texto(una.p, 'entrada.motivo'),
+      hilos: [hilo],
+      ojo: esCierto(una.p, 'enLaSuya') ? 'Fue en su propia tarjeta' : ojo,
+      hizo: movimiento === null ? null : `tarjeta:${movimiento}`,
+    };
+  };
+
+export const FRASES_DE_TARJETAS: Frases = {
+  'fidelidad.sumar': enSuTarjeta('tarjeta_sumada', 'sumó una cuenta a una tarjeta de cliente'),
+  'fidelidad.sumar_a_mano': enSuTarjeta('tarjeta_a_mano', 'sumó a mano a una tarjeta de cliente', 'Sin una cuenta'),
+  'fidelidad.canjear': enSuTarjeta('premio', 'entregó un premio de la tarjeta de cliente'),
+  'fidelidad.deshacer': (una) => {
+    const deshizo = unId(una.p, 'deshace');
+    const frase = enSuTarjeta('tarjeta_deshecha', 'deshizo lo último de una tarjeta de cliente')(una);
+    return frase === null ? null : { ...frase, hizo: null, deshace: deshizo === null ? null : `tarjeta:${deshizo}` };
+  },
+  'fidelidad.borrar_tarjeta': () => ajuste('tarjeta_borrada', 'borró una tarjeta de cliente'),
+  'fidelidad.del_equipo': () => ajuste('tarjeta_del_equipo', 'dijo que una tarjeta es de alguien del equipo'),
+  'fidelidad.guardar': () => ajuste('tarjetas', 'cambió el programa de clientes'),
+  'fidelidad.guardar_cara': () => ajuste('tarjetas', 'cambió cómo se ve la tarjeta de cliente'),
+};
+
+const DIA_EN_MINUTOS = 24 * 60;
+/** «la reserva del 26/12 a las 20:30». Pasada la medianoche sigue siendo de la misma noche. */
+function laReserva(p: unknown): string {
+  const [, mes, dia] = /^\d{4}-(\d\d)-(\d\d)$/.exec(texto(p, 'dia') ?? '') ?? [];
+  const min = numero(p, 'min');
+  if (mes === undefined || dia === undefined || min === null) return 'una reserva en línea';
+  const [hora, minuto] = [Math.floor((min % DIA_EN_MINUTOS) / 60), min % 60].map((uno) => String(uno).padStart(2, '0'));
+  return `la reserva del ${dia}/${mes} a las ${hora ?? ''}:${minuto ?? ''}`;
+}
+const cuantos = (p: unknown): string | null => {
+  const personas = numero(p, 'personas');
+  if (personas === null) return null;
+  return personas === 1 ? '1 persona' : `${String(personas)} personas`;
+};
+const conReserva =
+  (que: string, dice: (cual: string) => string, mas: Partial<Frase> = {}): Escribir =>
+  ({ p }) => ({ familia: 'venta', que, dice: dice(laReserva(p)), detalle: cuantos(p), ...mas });
+
+export const FRASES_DE_RESERVAS: Frases = {
+  'reservas.aceptar': conReserva('reserva', (cual) => `aceptó ${cual}`),
+  'reservas.rechazar': conReserva('reserva_cancelada', (cual) => `rechazó ${cual}`, { familia: 'cancelacion' }),
+  'reservas.cancelar': conReserva('reserva_cancelada', (cual) => `canceló ${cual}`, { familia: 'cancelacion' }),
+  'reservas.poner_mesa': conReserva('reserva', (cual) => `le cambió la mesa a ${cual}`),
+  'reservas.sentar': (una) => {
+    const { hilo } = laCuenta(una, unId(una.p, 'cuentaId'));
+    const dice = `sentó a los de ${laReserva(una.p)} en ${lasMesas(numeros(una.p, 'mesas'))}`;
+    return { familia: 'venta', que: 'mesa_abierta', dice, detalle: cuantos(una.p), hilos: [hilo] };
+  },
+  'reservas.levantar': (una) => {
+    const { hilo } = laCuenta(una, unId(una.p, 'cuentaId'));
+    const dice = `levantó a los de ${laReserva(una.p)}: no eran ellos`;
+    return { familia: 'venta', que: 'reserva', dice, detalle: cuantos(una.p), hilos: [hilo] };
+  },
+  'reservas.no_llego': conReserva('reserva', (cual) => `dijo que no llegaron los de ${cual}`),
+  'reservas.si_llego': conReserva('reserva', (cual) => `corrigió: sí llegaron los de ${cual}`),
+  'reservas.cobrar_garantia': conReserva('reserva_dinero', (cual) => `cobró la garantía de ${cual}`, { familia: 'caja', ojo: 'No llegaron' }),
+  'reservas.reintentar_dinero': conReserva('reserva_dinero', (cual) => `volvió a pedir el dinero de ${cual}`, { familia: 'caja' }),
+  'reservas.resolver_anticipo': ({ p }) => ({
+    familia: 'caja',
+    que: 'reserva_dinero',
+    dice: 'resolvió lo que sobró de un anticipo',
+    motivo: texto(p, 'nota'),
+    centavos: dinero(p, 'sobraCentavos'),
+  }),
+  'reservas.guardar_ajustes': () => ajuste('reservas', 'cambió las reservas en línea'),
+  'reservas.publicar': ({ p }) =>
+    ajuste('reservas', texto(p, 'a') === 'apagada' ? 'apagó las reservas en línea' : 'publicó las reservas en línea'),
+  'reservas.pausar': ({ p }) =>
+    ajuste('reservas', texto(p, 'a') === 'pausada' ? 'pausó las reservas en línea' : 'volvió a abrir las reservas en línea'),
+  'reservas.bloquear': () => ajuste('reservas', 'bloqueó un teléfono para reservar en línea'),
+  'reservas.desbloquear': ({ p }) => (esCierto(p, 'estaba') ? ajuste('reservas', 'le quitó el bloqueo a un teléfono') : null),
+  'publico.poner_enlace': () => ajuste('enlace', 'cambió el enlace de las páginas del negocio'),
+  'portal.sacar_telefonos': (una) => {
+    const { hilo, dicha } = laCuenta(una, unId(una.p, 'cuentaId'));
+    return { familia: 'venta', que: 'telefonos', dice: `sacó los teléfonos de ${dicha}`, hilos: [hilo] };
+  },
+};

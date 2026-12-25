@@ -116,6 +116,17 @@ describe('tocar dos veces', () => {
     expect(base.reintentos).toHaveLength(2);
   });
 
+  it('lo que se enseña una sola vez no se guarda: el reintento contesta sin eso', async () => {
+    const queSeEnsena = { ...cobrar, seGuarda: (salida: object) => ({ ...salida, pin: null }) } as typeof cobrar;
+    cuerpo = async (ctx) => {
+      ctx.auditar({ entidadId: ORDEN, payload: {} });
+      return { pin: '4821' };
+    };
+    expect(await correr({}, queSeEnsena)).toMatchObject({ datos: { pin: '4821' } });
+    expect(await correr({}, queSeEnsena)).toMatchObject({ reintento: true, datos: { pin: null } });
+    expect(corridas).toHaveLength(1);
+  });
+
   it('si no se puede contar el reintento, la respuesta guardada sale igual', async () => {
     const consola = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await correr();

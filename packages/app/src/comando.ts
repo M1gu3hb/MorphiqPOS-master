@@ -126,7 +126,7 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
           organizacionId: ambito.organizacionId,
           comando: nombre,
           idempotencyKey: clave,
-          respuesta: salida,
+          respuesta: definicion.seGuarda === undefined ? salida : definicion.seGuarda(salida),
           ahora: instante,
         });
       }

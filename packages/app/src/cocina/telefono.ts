@@ -80,7 +80,7 @@ async function contestar(
 async function anotar(
   { tx, ambito, correlationId }: EnElPortal,
   accion: string,
-  { id, estacion }: repoTelefonos.Telefono,
+  { id, sucursalId, estacion }: repoTelefonos.Telefono,
   payload: Readonly<Record<string, unknown>> = {},
 ): Promise<void> {
   await repositorio.escribirAuditoria(tx, {
@@ -91,7 +91,7 @@ async function anotar(
     entidad: 'telefono_de_cocina',
     entidadId: id,
     correlationId,
-    payload: payloadDeAuditoria({ ...payload, estacionId: estacion.id, resultado: 'ok', rol: 'telefono' }),
+    payload: payloadDeAuditoria({ ...payload, estacionId: estacion.id, sucursalId, resultado: 'ok', rol: 'telefono' }),
   });
 }
 

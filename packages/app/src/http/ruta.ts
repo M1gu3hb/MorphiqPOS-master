@@ -67,7 +67,7 @@ export function rutaDeComando<E extends ZodType, S>(
         ...(clave === null ? {} : { idempotencyKey: clave }),
       }),
     });
-    if (definicion.pideGerencia !== true || !definicion.roles.includes(ambito.rol)) {
+    if (definicion.pideGerencia === undefined || !definicion.roles.includes(ambito.rol)) {
       return correr(entrada, null);
     }
     try {
@@ -79,6 +79,7 @@ export function rutaDeComando<E extends ZodType, S>(
               separada.pin,
               { ambito, direccion: direccionDe(cabeceras), correlationId },
               entorno.pimienta,
+              definicion.pideGerencia === 'el_suyo',
             );
       return await correr(separada.entrada, autoriza);
     } catch (error) {

@@ -15,6 +15,10 @@ export interface SesionGuardada {
   readonly rol: string;
   /** El aparato de la sesión, o nulo si no tiene o ya no está activo. */
   readonly terminalId: string | null;
+  /** El que tiene anotado. Nulo en las que se abrieron antes de la 553: sólo lo sabe su cookie. */
+  readonly aparatoAnotado: string | null;
+  /** Cuándo se anotó por última vez que ese aparato se usó. */
+  readonly aparatoVistoEn: Date | null;
   /** La del aparato; si no hay aparato, la del empleo. */
   readonly sucursalId: string | null;
   readonly persona: string;
@@ -46,7 +50,7 @@ export async function leerSesion(
     select s.expira_en as "expiraEn", s.revocada_en as "revocadaEn",
            ${empleoVigente(ahora)} as vigente,
            e.organizacion_id as "organizacionId", i.id as "identidadId", e.id as "empleoId", e.rol,
-           t.id as "terminalId", coalesce(t.sucursal_id, e.sucursal_id) as "sucursalId",
+           t.id as "terminalId", s.terminal_id as "aparatoAnotado", t.ultima_actividad as "aparatoVistoEn", coalesce(t.sucursal_id, e.sucursal_id) as "sucursalId",
            p.nombre as persona, o.nombre as negocio, su.nombre as sucursal
       from sesiones s
       join empleos e on e.id = s.empleo_id and e.organizacion_id = s.organizacion_id
@@ -66,6 +70,7 @@ export interface NuevaSesion {
   readonly sid: string;
   readonly organizacionId: string;
   readonly empleoId: string;
+  readonly terminalId: string | null;
   readonly creadaEn: Date;
   readonly expiraEn: Date;
 }
@@ -77,6 +82,7 @@ export async function crearSesion(tx: Kysely<Esquema>, sesion: NuevaSesion): Pro
       sid: sesion.sid,
       organizacion_id: sesion.organizacionId,
       empleo_id: sesion.empleoId,
+      terminal_id: sesion.terminalId,
       creada_en: sesion.creadaEn,
       expira_en: sesion.expiraEn,
     })
@@ -111,6 +117,46 @@ export async function revocarSesion(tx: Kysely<Esquema>, sid: string, ahora: Dat
     .updateTable('sesiones')
     .set({ revocada_en: sql<Date>`greatest(${ahora}::timestamptz, creada_en)` })
     .where('sid', '=', sid)
+    .where('revocada_en', 'is', null)
+    .execute();
+}
+
+/** Con qué aparato está abierta, cuando se supo después de entrar. */
+export async function ponerAparato(tx: Kysely<Esquema>, sid: string, terminalId: string): Promise<void> {
+  await tx.updateTable('sesiones').set({ terminal_id: terminalId }).where('sid', '=', sid).execute();
+}
+
+/**
+ * Cierra las que estén abiertas en un aparato: en su siguiente petición vuelve a la entrada. También las que no dicen en cuál
+ * se abrieron, porque puede ser ése: quien siga trabajando con una de ésas ya la tiene anotada, o escribe su PIN otra vez.
+ */
+export async function revocarLasDelAparato(
+  tx: Kysely<Esquema>,
+  organizacionId: string,
+  terminalId: string,
+  ahora: Date,
+): Promise<void> {
+  await tx
+    .updateTable('sesiones')
+    .set({ revocada_en: sql<Date>`greatest(${ahora}::timestamptz, creada_en)` })
+    .where('organizacion_id', '=', organizacionId)
+    .where((fila) => fila.or([fila('terminal_id', '=', terminalId), fila('terminal_id', 'is', null)]))
+    .where('revocada_en', 'is', null)
+    .execute();
+}
+
+/** Cierra todas las de una persona: lo que tenga abierto deja de servir en su siguiente toque. */
+export async function revocarLasDe(
+  tx: Kysely<Esquema>,
+  organizacionId: string,
+  empleoId: string,
+  ahora: Date,
+): Promise<void> {
+  await tx
+    .updateTable('sesiones')
+    .set({ revocada_en: sql<Date>`greatest(${ahora}::timestamptz, creada_en)` })
+    .where('organizacion_id', '=', organizacionId)
+    .where('empleo_id', '=', empleoId)
     .where('revocada_en', 'is', null)
     .execute();
 }

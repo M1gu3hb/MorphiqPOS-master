@@ -6,6 +6,8 @@ export interface Entorno {
   readonly secretoSesion: string;
   /** Lo que le falta a quien se robe la base para probar PIN. Vive sólo en el servidor. */
   readonly pimienta: string;
+  /** Con qué se guarda la copia de cada PIN para que la dueña lo pueda ver. Nula: no se guarda y nadie lo ve. */
+  readonly clavePines: Buffer | null;
   /** El `slug` del negocio que atiende este servidor. */
   readonly organizacion: string;
   /** Las direcciones propias desde las que se acepta escribir. */
@@ -34,6 +36,17 @@ const secreto = z
 
 const direccion = z.url({ protocol: /^https?$/ }).transform((valor) => new URL(valor).origin);
 
+const LARGO_DE_LA_CLAVE = 32;
+/** Es opcional: una que no sirve cuenta como no tenerla, y el negocio abre igual. La misma que usa el motor viejo. */
+const claveDePines = z
+  .string()
+  .default('')
+  .transform((texto) => {
+    const limpia = texto.trim();
+    const clave = Buffer.from(/^[\w+/-]+={0,2}$/.test(limpia) ? limpia : '', 'base64');
+    return clave.length === LARGO_DE_LA_CLAVE ? clave : null;
+  });
+
 const vacia = (valor: unknown) => (valor === '' ? undefined : valor);
 
 const esquema = z
@@ -41,6 +54,7 @@ const esquema = z
     DATABASE_URL: z.string().min(1),
     SESSION_SECRET: secreto,
     PIN_PEPPER: secreto,
+    PIN_CIFRADO_CLAVE: claveDePines,
     APP_URL: direccion,
     APP_URL_ALTERNAS: z
       .string()
@@ -68,6 +82,7 @@ export function leerEntorno(variables: Readonly<Record<string, string | undefine
   return {
     secretoSesion: data.SESSION_SECRET,
     pimienta: data.PIN_PEPPER,
+    clavePines: data.PIN_CIFRADO_CLAVE,
     organizacion: data.ORGANIZACION,
     origenes: [data.APP_URL, ...data.APP_URL_ALTERNAS],
     // Sin https el navegador tira las cookies `Secure`: en la red local nadie podría entrar.

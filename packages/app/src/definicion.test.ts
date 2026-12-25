@@ -31,6 +31,10 @@ describe('declarar una acción', () => {
     expect(() => definirComando({ ...base, entrada })).toThrow(clave);
   });
 
+  it('un PIN no pasa por la entrada: de su huella se sacaría', () => {
+    expect(() => definirComando({ ...base, entrada: z.object({ pin: z.string() }) })).toThrow(/huella/);
+  });
+
   it('el nombre es dominio.verbo, y alguien tiene que poder usarla', () => {
     expect(() => definirComando({ ...base, nombre: 'abrirMesa' })).toThrow(/dominio\.verbo/);
     expect(() => definirComando({ ...base, roles: [] })).toThrow(/ningún puesto/);

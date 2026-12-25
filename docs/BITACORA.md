@@ -2,6 +2,136 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Motor de personas, aparatos, datos, avisos y registros, apagado
+
+Todo apagado: la pantalla publicada no lo llama. Migraciones 553 y 554. Lo de «el viejo» está leído en su código. Donde la pantalla ya existe, manda su regla.
+
+### Personas y permisos
+
+**Añadir a alguien**
+- El viejo: un formulario con nombre, puesto, teléfono, color y estación. El PIN lo inventa quien lo llena, y es opcional.
+- Le falla: alguien puede quedar en la lista sin poder entrar.
+- Aquí: nombre y puesto. El PIN lo pone el servidor, libre y que no se adivine, y se enseña una vez. También se puede escribir uno.
+
+**Cambiarle algo a alguien**
+- El viejo: guarda la ficha completa. Al cambiar el puesto cierra lo que esa persona tenga abierto.
+- Le falla: si dos la abren, la segunda pisa lo de la primera.
+- Aquí: el nombre, el puesto y el PIN se cambian cada uno por su lado. Lo de cerrar lo abierto se conserva. Dar o quitar un puesto que manda pide el PIN de quien lo hace.
+
+**Ver un PIN olvidado**
+- El viejo: la dueña, uno por uno, con su PIN cada vez, y queda anotado.
+- Aquí: igual, con la misma clase de copia cifrada, y también administración, de quien puede cambiar. Es la regla de la pantalla.
+
+**Darse de baja**
+- El viejo: cierra lo que tenga abierto y suelta sus mesas asignadas.
+- Le falla: no revisa si tiene una caja abierta, y esa caja se queda sin quien la corte.
+- Aquí: primero su corte. Lo que ya vendió sigue siendo suyo. Al regresar recibe un PIN nuevo.
+
+**Equivocarse**
+- El viejo: hay que volver a poner a mano lo de antes.
+- Aquí: el último cambio se deshace durante una hora, sólo por quien lo hizo. Lo que llevó PIN se vuelve a cambiar con PIN.
+
+### Aparatos
+
+**Saber qué aparato es cuál**
+- El viejo: enseña los que alguna vez abrieron una caja, con su nombre y si la tienen abierta. Se les cambia el nombre.
+- Le falla: no salen los teléfonos ni la tableta de cocina, y no dice quién lo está usando, si está prendido ni si tiene impresora.
+- Aquí: salen todos. Cada uno cuenta de sí mismo qué es, qué tiene conectado y cuánto le falta por mandar. Se ve quién está en él.
+
+**A qué caja le toca**
+- El viejo: la caja ya es un lugar aparte del aparato, y se escoge al abrirla.
+- Le falla: hay que acordarse de cuál es la de cada quien.
+- Aquí: a cada aparato se le asigna la suya, y es la que abre si no se escoge otra. Si está abierta en otro aparato, lo dice y no la mueve.
+
+**Se quedó abierto o se perdió**
+- El viejo: no se puede cerrar desde otro aparato. La única forma es cambiarle el puesto o dar de baja a la persona.
+- Aquí: se cierra desde la lista, y en su siguiente toque pide PIN. Si se perdió, se olvida: lleva el PIN de quien lo hace, y lo que se hizo desde él lo sigue diciendo.
+
+**Probar la impresora de otro**
+- El viejo: se prueba parado frente a ella.
+- Aquí: se pide desde la lista y el otro aparato contesta. Si en 20 segundos no contestó, se dice. Abrirle el cajón a otro lleva PIN de gerencia siempre.
+
+### Datos
+
+**Sacar a Excel**
+- El viejo: saca seis registros por fechas (cortes, ventas, propinas, compras, movimientos y gastos), hasta 5,000 renglones; si hay más, entrega los primeros y avisa que está cortado.
+- Le falla: no saca la carta ni los clientes juntos con las ventas.
+- Aquí: carta, clientes y ventas, una venta por renglón, hasta 20,000. Si son más lo dice, y no entrega una lista a medias. Queda anotado quién sacó qué.
+
+**Traer la carta**
+- El viejo: en un restaurante no se puede; se captura platillo por platillo.
+- Aquí: se manda sólo lo nuevo y lo que cambia de precio. El servidor lo vuelve a comparar al guardar; entra todo o nada, y se deshace. Lo que no viene en el archivo no se toca.
+
+**Dejar en ceros después de las pruebas**
+- El viejo: lo corre Morphiq con un guion, en varios pasos: borrar lo vendido, y luego regresar los folios. Marca aparte el día en que el negocio ya opera de verdad.
+- Le falla: son varios pasos, no guarda lo que había y alguien tiene que acordarse de marcar el día.
+- Aquí: la dueña, con su PIN y el nombre del negocio, en un solo paso. Primero se guarda todo; si no se pudo guardar, no se borra nada. Lo que gastaron esas ventas regresa al inventario. El
+  primer corte después lo marca solo, y ya no se puede otra vez. Si en las pruebas se usaron tarjetas de cliente o reservas en línea, contesta que no y no borra nada.
+
+### Avisos y sonido
+
+**Avisos y sonido (P11)**
+- El viejo: deja escoger el sonido del teclado y si suena el teléfono del cliente.
+- Le falla: no se puede escoger qué suena en cada momento, ni a quién le toca cada aviso.
+- Aquí: el negocio guarda a quién le toca cada aviso, cuándo sube a gerencia y qué suena. Si el teléfono del cliente ya sonaba, sigue sonando. Todavía nadie usa la regla para avisar: es otra pieza.
+
+### Registros
+
+**Ver qué pasó (`registros`)**
+- El viejo: una lista de la auditoría tal como se guarda: el nombre técnico de la acción, su fecha y un botón para ver los datos crudos.
+- Le falla: nadie del restaurante la entiende, y para saber qué pasó con una mesa hay que juntar renglones a mano.
+- Aquí: cada hecho se dice en una frase, con quién, quién autorizó, desde qué aparato y cuánto dinero movió. De una acción sólo sale lo que su frase dice; lo demás de lo
+  guardado nunca viaja. Lo que se deshizo se une con lo que lo deshizo. Se sigue el hilo de una cuenta, una caja, una compra, un insumo, una persona o un aparato.
+
+**Lo que conviene mirar (`ojo`)**
+- El viejo: hay que saber qué buscar.
+- Le falla: lo que conviene revisar se pierde entre lo normal.
+- Aquí: se marca lo cancelado ya preparado o después de impresa la cuenta, el cobro cancelado, el descuento que pidió PIN, el corte que no cuadró, el cajón abierto sin cobrar, el papel
+  que no salió, la terminal que cobró sin que entrara la venta y varios PIN malos seguidos. Dice qué pasó; no acusa a nadie.
+
+**Quién lo ve**
+- El viejo: quien tenga el permiso ve todo el negocio.
+- Le falla: sale más de lo que cada puesto necesita para trabajar.
+- Aquí: gerencia ve su sucursal. La caja, sólo lo de su caja de hoy, y nunca cuánto faltó o sobró. Los demás puestos no entran.
+
+**Sacarlo a una hoja (`exportar-registros`)**
+- El viejo: un archivo con las mismas columnas técnicas.
+- Le falla: no queda dicho quién se lo llevó.
+- Aquí: un día por petición, hasta 31, y queda anotado quién lo sacó y de qué días. La hoja la arma la pantalla.
+
+**Abrir el cajón sin cobrar (`abrir-cajon`) y los papeles (`anotar-impresion`)**
+- El viejo: el cajón pide su motivo; un papel que no sale no queda en ningún lado.
+- Le falla: si la impresora falló, sólo lo sabe quien estaba ahí.
+- Aquí: el cajón se anota antes de abrirse, con caja abierta y motivo. El papel se anota al intentarlo, salga o no, también sin red: dice cuándo pasó y cuándo llegó.
+
+#### Cómo quedó
+- Las tarjetas de cliente y las reservas en línea también se cuentan, sin decir nunca de quién son.
+- Sin migración: todo sale de `auditoria`, que ya existe. No se escribe ni se cambia nada de lo ya anotado.
+- Cada acción nueva tiene que decir cómo se cuenta (`FRASES`) o por qué no (`NO_SE_CUENTAN`): si falta, una prueba falla.
+- Lo que anotó el motor viejo con los mismos nombres se cuenta con lo que trae. Lo que sólo él hace no sale.
+- Salir ya queda anotado (`sesion.salir`); antes sólo entrar.
+
+#### Cuánto tarda
+Medido en local el 24-12 con 500 mil hechos guardados, la máquina cargada:
+
+| Qué | Tiempo |
+|---|---|
+| Hoy, la primera vez y la segunda | 146 ms y 32 ms |
+| Ayer; hace 300 días | 48 ms; 43 ms |
+| Buscar «mesa 40»; una persona; lo de la caja | 40 ms; 31 ms; 38 ms |
+| Sacar un día a la hoja (417 hechos, 214 KB) | 54 ms |
+
+La sucursal que no tiene nada tardaba 1.9 s en buscar su día más cercano, porque leía el negocio entero. Ahora busca hasta 60 días por lado; con eso **no se volvió a medir**.
+
+### Lo que arregló su revisión
+- Un negocio con más de 30 días desde su primer corte ya no se puede dejar en ceros, aunque nadie lo haya marcado. Si era de pruebas, se quita a propósito.
+- Cerrar un aparato cierra también las sesiones abiertas antes de este cambio.
+
+### Falta
+- Dar de baja a quien manda debe pedir PIN, como cambiarle el puesto.
+- En los registros, la lista de espera se cuenta sin el nombre.
+- «Dejar en ceros» es de todo el negocio, con todas sus sucursales: la pantalla tiene que decirlo.
+
 ## 25 de diciembre de 2026 · Motor de ventas, lista de espera y cocina con estaciones, apagado
 
 Todo apagado. Migraciones 515 a 518, 550 y 551. Las reglas son las de la pantalla publicada.

@@ -1,5 +1,5 @@
 import { esRol, type Ambito, type SesionEnPantalla } from '@morphiqpos/contracts';
-import { conTransaccion, leyendoConReintento, obtenerDb, repoSesion } from '@morphiqpos/data';
+import { conTransaccion, leyendoConReintento, obtenerDb, repoIdentidad, repoSesion } from '@morphiqpos/data';
 
 import { nuevaExpiracion } from './politica.ts';
 import { verificarSesion } from './token.ts';
@@ -12,6 +12,9 @@ export type MotivoSinSesion = 'ausente' | 'invalida' | 'expirada' | 'revocada';
 export type SesionResuelta =
   | { readonly ok: true; readonly ambito: Ambito; readonly pantalla: SesionEnPantalla }
   | { readonly ok: false; readonly motivo: MotivoSinSesion };
+
+/** Cada cuánto se anota que un aparato sigue ahí. Más seguido sería escribir en la base con cada petición. */
+const SE_ANOTA_CADA_MS = 60_000;
 
 export async function resolverSesion(
   token: string | undefined,
@@ -50,8 +53,17 @@ export async function resolverSesion(
         topeDelToken: new Date(exp * 1000),
       })
     : null;
-  if (expiraEn !== null) {
-    await conTransaccion((tx) => repoSesion.renovarSesion(tx, sid, expiraEn, ahora));
+  // También si la pantalla preguntó sola: eso no cuenta como uso de la sesión, pero dice que el aparato está prendido.
+  const visto = fila.aparatoVistoEn?.getTime() ?? 0;
+  const seVe = terminalId !== null && ahora.getTime() - visto >= SE_ANOTA_CADA_MS;
+  // De antes de que se anotara: si no, cerrarla desde otro aparato no la encontraría.
+  const sinAnotar = terminalId !== null && fila.aparatoAnotado === null;
+  if (expiraEn !== null || seVe || sinAnotar) {
+    await conTransaccion(async (tx) => {
+      if (expiraEn !== null) await repoSesion.renovarSesion(tx, sid, expiraEn, ahora);
+      if (seVe) await repoIdentidad.tocarAparato(tx, terminalId, ahora);
+      if (sinAnotar) await repoSesion.ponerAparato(tx, sid, terminalId);
+    });
   }
 
   return {

@@ -172,7 +172,7 @@ export const anotarConteo = definirComando({
         ocurrioEn: contadoEn,
       },
     ]);
-    ctx.auditar({ entidadId: insumoId, payload: { operacionId: hecha.operacionId, conto, debia } });
+    ctx.auditar({ entidadId: insumoId, payload: { operacionId: hecha.operacionId, conto, debia, primero } });
 
     // La primera vez no falta ni sobra nada: es lo que había.
     const loVe = esDeGerencia(ambito.rol) && !primero;

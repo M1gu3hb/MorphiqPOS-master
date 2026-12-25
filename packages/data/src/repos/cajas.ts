@@ -2,6 +2,7 @@ import type { FormaCobrada, TipoDeMovimientoDeCaja } from '@morphiqpos/contracts
 import { sql, type RawBuilder } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
+import { lugarDelAparato } from './aparatos.ts';
 import { deCocina, deCocinaEnLaDevolucion } from './propinas.ts';
 import {
   apartarCajasDelNegocio,
@@ -242,7 +243,7 @@ export async function cajasLibres(
   tx: Transaccion,
   organizacionId: string,
   sucursalId: string,
-  { apartar = false } = {},
+  { apartar = false, para = null }: { readonly apartar?: boolean; readonly para?: string | null } = {},
 ): Promise<readonly CajaDelNegocio[]> {
   if (apartar) await apartarCajasDelNegocio(tx, organizacionId, sucursalId);
   const activas = (await leerCajasDelNegocio(tx, organizacionId, sucursalId)).filter(
@@ -251,7 +252,10 @@ export async function cajasLibres(
   const abiertas = await cajasAbiertas(tx, organizacionId, sucursalId);
   // Una abierta sin lugar, de las muy viejas, también ocupa uno.
   const caben = Math.max(activas.length - abiertas.length, 0);
-  return activas.filter((caja) => !caja.abierta).slice(0, caben);
+  const suya = para === null ? null : await lugarDelAparato(tx, para);
+  const libres = activas.filter((caja) => !caja.abierta);
+  // La que le toca a ese aparato, primero.
+  return [...libres.filter(({ lugar }) => lugar === suya), ...libres.filter(({ lugar }) => lugar !== suya)].slice(0, caben);
 }
 
 /**

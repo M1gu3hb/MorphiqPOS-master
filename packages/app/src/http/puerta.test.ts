@@ -7,6 +7,7 @@ import { crearPuerta, type PeticionHttp, type Ruta } from './puerta.ts';
 const entorno: Entorno = {
   secretoSesion: 's'.repeat(32),
   pimienta: 'p'.repeat(32),
+  clavePines: null,
   organizacion: 'prueba',
   origenes: ['https://pos.example'],
   cookiesSeguras: false,

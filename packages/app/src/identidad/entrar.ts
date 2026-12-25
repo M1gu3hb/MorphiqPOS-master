@@ -89,7 +89,7 @@ export async function entrarConPin(
     );
 
     let id = terminalId;
-    if (id !== null) await repoIdentidad.tocarAparato(tx, id, ahora);
+    if (id !== null) await repoIdentidad.tocarAparato(tx, id, ahora, true);
     // Hoy un aparato nuevo queda dado de alta con el primer PIN bueno. Cuando el alta la dé el dueño,
     // se crea allá, aquí no se crea nada, y a uno desconocido ni siquiera se le compara el PIN.
     else if (sucursalId !== null) {
@@ -101,6 +101,7 @@ export async function entrarConPin(
       sid,
       organizacionId,
       empleoId: persona.empleoId,
+      terminalId: id,
       creadaEn: ahora,
       expiraEn: new Date(ahora.getTime() + politica.vigenciaSegundos * 1000),
     });

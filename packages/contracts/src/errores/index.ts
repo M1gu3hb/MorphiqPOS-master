@@ -278,6 +278,16 @@ export const CODIGOS_ERROR = {
   // --- entrar ---
   /** Ese PIN ya lo usa otra persona del negocio: aquí se entra sólo con el PIN. */
   PIN_REPETIDO: 'PIN_REPETIDO',
+  /** Son cifras seguidas o la misma cuatro veces. */
+  PIN_QUE_SE_ADIVINA: 'PIN_QUE_SE_ADIVINA',
+  /** No hay copia de ese PIN: hay que ponerle otro. */
+  PIN_QUE_NO_SE_VE: 'PIN_QUE_NO_SE_VE',
+  /** Ya hay alguien trabajando con ese nombre. */
+  NOMBRE_DE_PERSONA_REPETIDO: 'NOMBRE_DE_PERSONA_REPETIDO',
+  /** Tiene una caja abierta: primero su corte. */
+  PERSONA_CON_CAJA_ABIERTA: 'PERSONA_CON_CAJA_ABIERTA',
+  /** Alguien cambió otra cosa después, ya pasó una hora, o llevó PIN. */
+  CAMBIO_QUE_NO_SE_DESHACE: 'CAMBIO_QUE_NO_SE_DESHACE',
   /** Lo que se pide lleva el PIN de gerencia y no llegó. */
   PIN_DE_GERENCIA_REQUERIDO: 'PIN_DE_GERENCIA_REQUERIDO',
   /** El PIN que llegó no es de alguien que pueda autorizarlo. */

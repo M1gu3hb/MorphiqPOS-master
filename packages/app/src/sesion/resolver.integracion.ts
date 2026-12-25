@@ -27,6 +27,7 @@ async function abrir(rol: Rol, terminalId: string | null = null): Promise<string
       sid,
       organizacionId,
       empleoId,
+      terminalId,
       creadaEn: AHORA,
       expiraEn: en(vigenciaSegundos / 60),
     }),
@@ -102,6 +103,30 @@ describe('la sesión', () => {
     expect(await ver(token, 7 * 60)).toMatchObject({ ok: true });
     // 00:30 del 11 en México.
     expect(await ver(token, 12.5 * 60)).toEqual({ ok: false, motivo: 'revocada' });
+  });
+
+  it('que el aparato sigue ahí se anota una vez por minuto, también si la pantalla pregunta sola', async () => {
+    const { id: terminalId } = await obtenerDb()
+      .insertInto('terminales')
+      .values({
+        organizacion_id: negocio.organizacionId,
+        sucursal_id: negocio.sucursalId,
+        nombre: 'Barra',
+        enrolada_en: AHORA,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const token = await abrir('mesero', terminalId);
+    const visto = async () =>
+      (await obtenerDb().selectFrom('terminales').select('ultima_actividad').where('id', '=', terminalId).executeTakeFirstOrThrow())
+        .ultima_actividad;
+    const preguntaSola = (minutos: number) => resolverSesion(token, SECRETO, en(minutos), false);
+    await preguntaSola(1);
+    expect(await visto()).toEqual(en(1));
+    await ver(token, 1.9);
+    expect(await visto()).toEqual(en(1));
+    await preguntaSola(2);
+    expect(await visto()).toEqual(en(2));
   });
 
   it('un aparato dado de baja deja de servir', async () => {

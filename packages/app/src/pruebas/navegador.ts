@@ -5,6 +5,7 @@ import type { crearPuerta, RespuestaHttp } from '../http/puerta.ts';
 export const entornoDe = (slug: string): Entorno => ({
   secretoSesion: 's'.repeat(32),
   pimienta: 'p'.repeat(32),
+  clavePines: null,
   organizacion: slug,
   origenes: ['http://localhost'],
   cookiesSeguras: false,

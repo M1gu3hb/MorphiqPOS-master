@@ -60,12 +60,15 @@ export function diaDeTrabajo(instante: Date, opciones: OpcionesDelDia = {}): str
   return hora < horaCambioDeDia(opciones.horaCambio) ? diaAnterior(dia) : dia;
 }
 
-/** El día de antes en el calendario, `AAAA-MM-DD`. */
-export function diaAnterior(dia: string): string {
+function aTantosDias(dia: string, cuantos: number): string {
   const fecha = new Date(`${dia}T12:00:00Z`);
-  fecha.setUTCDate(fecha.getUTCDate() - 1);
+  fecha.setUTCDate(fecha.getUTCDate() + cuantos);
   return fecha.toISOString().slice(0, 10);
 }
+/** El día de antes en el calendario, `AAAA-MM-DD`. */
+export const diaAnterior = (dia: string): string => aTantosDias(dia, -1);
+/** El de después. */
+export const diaSiguiente = (dia: string): string => aTantosDias(dia, 1);
 
 /**
  * ¿La caja se abrió en un día de trabajo anterior al de `ahora`? Si la hora de apertura no se

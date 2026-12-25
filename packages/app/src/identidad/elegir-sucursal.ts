@@ -84,6 +84,7 @@ export async function elegirSucursal(
       tokenHash,
       ahora,
     });
+    await repoSesion.ponerAparato(tx, sid, nuevo);
     await repoComandos.escribirAuditoria(tx, {
       organizacionId,
       identidadId,

@@ -33,6 +33,15 @@ describe('la configuración del servidor', () => {
     },
   );
 
+  it('la clave para ver un PIN es opcional: sin ella, o si no sirve, abre igual y nadie los ve', () => {
+    const clave = Buffer.alloc(32, 7);
+    const con = (PIN_CIFRADO_CLAVE: string) => leerEntorno({ ...bueno, PIN_CIFRADO_CLAVE }).clavePines;
+    expect([clave.toString('base64'), ` ${clave.toString('base64url')}\n`].map(con)).toEqual([clave, clave]);
+    expect(leerEntorno(bueno).clavePines).toBeNull();
+    const malas = ['', 'corta', Buffer.alloc(16, 7).toString('base64'), `${'x '.repeat(43)}`, `¿${clave.toString('base64')}`];
+    expect(malas.map(con)).toEqual(malas.map(() => null));
+  });
+
   it('no acepta un secreto corto, de ejemplo, ni el mismo para las dos cosas', () => {
     expect(() => leerEntorno({ ...bueno, PIN_PEPPER: 'corta' })).toThrow('PIN_PEPPER');
     expect(() => leerEntorno({ ...bueno, SESSION_SECRET: `cambia-esto-${'x'.repeat(30)}` })).toThrow(

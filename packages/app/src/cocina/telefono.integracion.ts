@@ -16,6 +16,7 @@ import { atender, laCocina, regla } from '../pruebas/atender.ts';
 import { datosDe } from '../pruebas/comensal.ts';
 import { entornoDe, navegadorEn } from '../pruebas/navegador.ts';
 import { servicioDePrueba, type OtrasSenas, type Quien, type Servicio } from '../pruebas/servicio.ts';
+import { verRegistros } from '../registros/ver-registros.ts';
 import { RUTAS } from '../rutas.ts';
 import { conectarTelefono, desconectarTelefono, verTelefonos } from './conectar-telefono.ts';
 
@@ -150,6 +151,16 @@ describe('conectar', () => {
     expect(guardado.rows).toHaveLength(1);
     expect(guardado.rows[0]?.todo).not.toContain(llave);
     expect(guardado.rows[0]?.todo).not.toContain(uno.frasco.get(COOKIE_ESTACION));
+  });
+
+  it('en Registros queda que entró, sólo en su sucursal', async () => {
+    await conectado('Brasa');
+    const losDe = async (aparato: 'piso' | 'alla') => {
+      const vistos = await gerente({ aparato }).hace(verRegistros, {});
+      return 'igual' in vistos ? [] : vistos.hechos.map(({ que }) => que);
+    };
+    expect(await losDe('piso')).toEqual(['aparato', 'aparato']);
+    expect(await losDe('alla')).toEqual([]);
   });
 
   it('con el módulo apagado no entra ni sigue', async () => {

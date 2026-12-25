@@ -25,7 +25,7 @@ export async function cajasEnPantalla(ctx: Contexto, cajaId?: string): Promise<C
   const ajustes = await leerAjustes(tx, organizacionId, ahora);
   const fondoFijoCentavos = ajustes.fondoFijo === null ? null : aNumero(ajustes.fondoFijo);
   const abiertas = await repoCajas.cajasAbiertas(tx, organizacionId, sucursalId);
-  const libres = (await repoCajas.cajasLibres(tx, organizacionId, sucursalId)).map(
+  const libres = (await repoCajas.cajasLibres(tx, organizacionId, sucursalId, { para: terminalId })).map(
     ({ lugar, nombre, color, dejadoCentavos, delEquipoCentavos, fondoFijoCentavos: suyo }) => ({
       lugar,
       nombre,

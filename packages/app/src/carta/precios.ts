@@ -1,5 +1,5 @@
 import type { PreciosCambiados, SeQuedo } from '@morphiqpos/contracts';
-import { repoPlatillos, type repoOperaciones } from '@morphiqpos/data';
+import { repoDatos, repoPlatillos, type repoOperaciones } from '@morphiqpos/data';
 import { precioNuevo, REDONDEOS, type CuantoCambia } from '@morphiqpos/domain/carta';
 import { z } from 'zod';
 
@@ -59,7 +59,7 @@ function exigirLoVisto(vistos: readonly Visto[], cambios: readonly Cambio[]): vo
 }
 
 /** Escribe los precios que cambiaron, del platillo y de sus medidas. Devuelve los platillos que tocó. */
-async function escribir({ tx, ambito }: Contexto, cambios: readonly Cambio[]): Promise<ReadonlySet<string>> {
+export async function escribirPrecios({ tx, ambito }: Contexto, cambios: readonly Cambio[]): Promise<ReadonlySet<string>> {
   const { organizacionId } = ambito;
   const distintos = cambios.flatMap(({ antes, queda }) => preciosQueCambian(antes, queda));
   const deMedida = distintos.flatMap(({ medidaId, ahora }) => (medidaId === null ? [] : [{ id: medidaId, precio: ahora }]));
@@ -125,7 +125,7 @@ export const cambiarPrecios = definirComando({
     const distintos = cambios.flatMap(({ antes, queda }) => preciosQueCambian(antes, queda));
     if (distintos.length === 0) throw cartaInvalida('Con eso no cambia ningún precio.');
     const hecho = await anotar(ctx, 'precios', { detalle: { por, redondeo } });
-    const tocados = await escribir(ctx, cambios);
+    const tocados = await escribirPrecios(ctx, cambios);
     await repoPlatillos.anotarPrecios(tx, organizacionId, hecho.operacionId, distintos, ahora);
     ctx.auditar({ entidadId: hecho.operacionId, payload: { por, redondeo, precios } });
     const quedan = precios.map((uno) => (tocados.has(uno.id) ? { ...uno, version: uno.version + 1 } : uno));
@@ -148,7 +148,8 @@ function conOtroPrecio(antes: Guardado, por: CuantoCambia, redondeo: bigint): Gu
 
 /**
  * Deshace un cambio de precios. El que alguien cambió después se queda como lo dejó, y también el que con sus opciones
- * de ahora se quedaría sin precio. Devuelve los que se quedaron; si son todos, no se deshace nada.
+ * de ahora se quedaría sin precio. Devuelve los que se quedaron; si son todos, no se deshace nada. Si fue una carta que
+ * se trajo, los que se agregaron salen de la carta.
  */
 export async function regresarPrecios(
   ctx: Contexto,
@@ -158,7 +159,9 @@ export async function regresarPrecios(
   const { organizacionId } = ambito;
   const cambiados = await repoPlatillos.preciosDeLaOperacion(tx, organizacionId, operacion.id);
   const ids = [...new Set(cambiados.map((uno) => uno.productoId))];
-  await repoPlatillos.apartarPlatillos(tx, organizacionId, ids);
+  const { nuevos } = conNuevos.parse(operacion.detalle);
+  await repoPlatillos.apartarPlatillos(tx, organizacionId, [...ids, ...nuevos]);
+  const salieron = await repoDatos.quitarPlatillos(tx, organizacionId, nuevos);
   const todos = (await repoPlatillos.leerPlatillos(tx, organizacionId, ahora, ids)).map(
     (antes): Cambio => ({ antes, queda: comoEstaba(antes, cambiados) }),
   );
@@ -170,8 +173,8 @@ export async function regresarPrecios(
     return regreso(queda, cambiados) ? [] : [{ id: suyo, nombre, porque: 'cambio' }];
   });
   const cambios = vuelven.filter(({ queda }) => !sinPrecio.has(queda));
-  if (cambios.length === 0) throw ningunoRegresa(seQuedaron);
-  await escribir(ctx, cambios);
+  if (cambios.length + salieron === 0) throw ningunoRegresa(seQuedaron);
+  await escribirPrecios(ctx, cambios);
   return seQuedaron;
 }
 
@@ -195,6 +198,9 @@ function regreso(queda: Guardado, cambiados: readonly repoPlatillos.PrecioCambia
   const suyos = cambiados.filter((uno) => uno.productoId === queda.id && precios.has(uno.medidaId));
   return suyos.length > 0 && suyos.every((uno) => precios.get(uno.medidaId) === uno.antes);
 }
+
+/** Los que se agregaron en la misma operación: sólo los hay si se trajo una carta. */
+const conNuevos = z.object({ nuevos: z.array(id).default([]) });
 
 /** El platillo con los precios que tenía, donde siguen los que se le pusieron. */
 function comoEstaba(uno: Guardado, cambiados: readonly repoPlatillos.PrecioCambiado[]): Guardado {

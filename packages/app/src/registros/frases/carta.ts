@@ -1,0 +1,101 @@
+import type { Frases, Hilo, ParaEscribir } from '../frase.ts';
+import { conSigno, junto } from '../frase.ts';
+import { dinero, esCierto, lista, numero, texto } from '../leer-rastro.ts';
+
+/** Lo que se cambia en la carta. No toca lo que ya se vendió. */
+
+const elPlatillo = ({ n }: ParaEscribir, id: string | null) => n.de('producto', id)?.nombre ?? 'un platillo';
+const suHilo = (id: string | null, nombre: string): readonly (Hilo | null)[] => [
+  id === null ? null : { tipo: 'producto', id, nombre },
+];
+
+/** «5 % más», «$10.00 menos». */
+function cuantoCambia({ p }: ParaEscribir): string | null {
+  const porCiento = numero(p, 'por.puntosBase');
+  const centavos = dinero(p, 'por.centavos');
+  if (porCiento !== null) return `${String(Math.abs(porCiento) / 100)} % ${porCiento < 0 ? 'menos' : 'más'}`;
+  if (centavos === null) return null;
+  return `${conSigno(centavos < 0n ? -centavos : centavos) ?? ''} ${centavos < 0n ? 'menos' : 'más'}`;
+}
+
+export const FRASES_DE_LA_CARTA: Frases = {
+  'carta.agotar': (una) => {
+    const { p, n, rastro } = una;
+    const id = rastro.entidadId;
+    const esOpcion = texto(p, 'tipo') === 'opcion';
+    const nombre = esOpcion ? (n.de('opcion', id)?.nombre ?? 'una opción') : elPlatillo(una, id);
+    const tambien = lista(p, 'tambien').length;
+    return {
+      familia: 'ajuste',
+      que: 'agotado',
+      dice: esCierto(p, 'agotado') ? `marcó agotado: ${nombre}` : `marcó que ya hay: ${nombre}`,
+      detalle: tambien === 0 ? null : `Con eso se ${tambien === 1 ? 'agotó 1 platillo' : `agotaron ${String(tambien)} platillos`}`,
+      hilos: esOpcion ? [] : suHilo(id, nombre),
+    };
+  },
+  'carta.crear_platillo': ({ p, rastro }) => {
+    const nombre = texto(p, 'nombre') ?? 'un platillo';
+    return {
+      familia: 'ajuste',
+      que: 'platillo',
+      dice: `agregó ${nombre} a la carta`,
+      detalle: conSigno(dinero(p, 'precioCentavos')),
+      hilos: suHilo(rastro.entidadId, nombre),
+    };
+  },
+  'carta.guardar_platillo': (una) => {
+    const { p, rastro } = una;
+    const nombre = elPlatillo(una, rastro.entidadId);
+    const [antes, ahora] = [dinero(p, 'precioAntes'), dinero(p, 'precioAhora')];
+    const hilos = suHilo(rastro.entidadId, nombre);
+    if (antes === null || ahora === null || antes === ahora) {
+      return { familia: 'ajuste', que: 'platillo', dice: `cambió ${nombre} en la carta`, hilos };
+    }
+    const detalle = `De ${conSigno(antes) ?? ''} a ${conSigno(ahora) ?? ''}`;
+    return { familia: 'ajuste', que: 'precio', dice: `cambió el precio de ${nombre}`, detalle, hilos };
+  },
+  'carta.archivar_platillo': ({ p, rastro }) => {
+    const nombre = texto(p, 'nombre') ?? 'un platillo';
+    return { familia: 'ajuste', que: 'platillo', dice: `quitó ${nombre} de la carta`, hilos: suHilo(rastro.entidadId, nombre) };
+  },
+  'carta.volver_platillo': ({ p, rastro }) => {
+    const nombre = texto(p, 'nombre') ?? 'un platillo';
+    return { familia: 'ajuste', que: 'platillo', dice: `regresó ${nombre} a la carta`, hilos: suHilo(rastro.entidadId, nombre) };
+  },
+  'carta.cambiar_precios': (una) => {
+    const { p, rastro } = una;
+    // Sólo miró cómo quedarían.
+    if (esCierto(p, 'soloVer')) return null;
+    const cuantos = lista(p, 'precios').length;
+    return {
+      familia: 'ajuste',
+      que: 'precio',
+      dice: cuantos === 1 ? 'cambió el precio de 1 platillo' : `cambió los precios de ${cuantos === 0 ? 'la carta' : `${String(cuantos)} platillos`}`,
+      detalle: cuantoCambia(una),
+      hizo: `operacion:${rastro.entidadId ?? ''}`,
+    };
+  },
+  'carta.traer': ({ p, rastro }) => {
+    const cuantos = (camino: string, unos: string, varios: string) => {
+      const suma = numero(p, camino) ?? 0;
+      return suma > 0 && `${String(suma)} ${suma === 1 ? unos : varios}`;
+    };
+    return {
+      familia: 'ajuste',
+      que: 'platillo',
+      dice: 'trajo una carta de un archivo',
+      detalle: junto(cuantos('nuevos', 'nuevo', 'nuevos'), cuantos('cambiaron', 'cambió de precio', 'cambiaron de precio')),
+      hizo: `operacion:${rastro.entidadId ?? ''}`,
+    };
+  },
+  'carta.guardar_grupo': ({ p }) => {
+    const nombre = texto(p, 'despues.nombre') ?? 'opciones';
+    const dice = texto(p, 'antes.nombre') === null ? `agregó el grupo ${nombre}` : `cambió el grupo ${nombre}`;
+    return { familia: 'ajuste', que: 'grupo_de_opciones', dice };
+  },
+  'carta.ordenar': ({ n, rastro }) => {
+    const parte = n.de('seccion', rastro.entidadId)?.nombre ?? 'una parte';
+    return { familia: 'ajuste', que: 'orden_de_la_carta', dice: `acomodó ${parte} en la carta` };
+  },
+  'carta.fijar_fotos': () => ({ familia: 'ajuste', que: 'fotos_de_la_carta', dice: 'cambió cómo se ven las fotos de la carta' }),
+};

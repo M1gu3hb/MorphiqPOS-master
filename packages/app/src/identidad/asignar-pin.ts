@@ -20,7 +20,7 @@ export async function asignarPin(
   const huella = huellaDelPin(pin, organizacionId, pimienta);
   try {
     await conTransaccion((tx) =>
-      repoIdentidad.guardarPin(tx, { identidadId, pinHash, huella, ahora }),
+      repoIdentidad.guardarPin(tx, { identidadId, pinHash, huella, cifrado: null, ahora }),
     );
   } catch (error) {
     if (!repoIdentidad.esPinRepetido(error)) throw error;

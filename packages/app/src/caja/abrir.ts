@@ -56,7 +56,7 @@ export const abrirCaja = definirComando({
   entrada: z.object({
     /** Lo que se contó en el cajón. Sin decirlo, abre con lo fijo. */
     fondoCentavos: centavosEntrada.optional(),
-    /** Cuál, de las que están libres. Sin decirlo, la primera. */
+    /** Cuál, de las que están libres. Sin decirlo, la que le toca a este aparato o, si no tiene, la primera. */
     lugar: z.number().int().min(1).optional(),
   }),
   ejecutar: async (ctx: Contexto, { fondoCentavos, lugar }): Promise<CajaAbierta> => {
@@ -71,7 +71,7 @@ export const abrirCaja = definirComando({
       );
     }
     const ajustes = await leerAjustes(tx, organizacionId, ahora);
-    const libres = await repoCajas.cajasLibres(tx, organizacionId, sucursalId, { apartar: true });
+    const libres = await repoCajas.cajasLibres(tx, organizacionId, sucursalId, { apartar: true, para: terminalId });
     const abiertas = await repoCajas.cajasAbiertas(tx, organizacionId, sucursalId);
     const suya = libres.find((una) => lugar === undefined || una.lugar === lugar);
     // Lo fijo sale de aquí, no de la pantalla: así se sabe si abrió con otra cantidad.

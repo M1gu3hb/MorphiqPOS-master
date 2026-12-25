@@ -7,6 +7,7 @@ export {
   diaAnterior,
   diaDeTrabajo,
   diaEnPalabras,
+  diaSiguiente,
   esHoraCambioDeDia,
   horaCambioDeDia,
   zonaUsable,

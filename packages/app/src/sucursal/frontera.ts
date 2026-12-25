@@ -31,6 +31,7 @@ export const FRONTERA_DE_TABLAS = {
   ordenes: { columna: 'sucursal_id' },
   orden_lineas: { porPadre: { columna: 'orden_id', tabla: 'ordenes' } },
   sesiones_caja: { columna: 'sucursal_id' },
+  terminales: { columna: 'sucursal_id' },
   mesas: { columna: 'sucursal_id' },
   uniones_mesa: { columna: 'sucursal_id' },
   lista_espera: { columna: 'sucursal_id' },

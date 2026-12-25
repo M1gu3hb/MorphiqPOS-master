@@ -43,6 +43,8 @@ export const NECESARIAS = [
   { version: 550, tabla: 'ordenes_por_dia_de_cobro', columna: 'cerrada_en' },
   { version: 551, tabla: 'devoluciones', columna: 'de_pago_id' },
   { version: 552, tabla: 'orden_lineas', columna: 'medida_id' },
+  { version: 553, tabla: 'sesiones', columna: 'terminal_id' },
+  { version: 554, tabla: 'respaldos', columna: 'regresado_en' },
   { version: 555, tabla: 'portal_lugares', columna: 'salio_en' },
 ] as const;
 

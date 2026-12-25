@@ -1,5 +1,7 @@
+import type { Ambito } from '@morphiqpos/contracts';
 import { z } from 'zod';
 
+import { auditar } from '../auditoria.ts';
 import { fallo, validar } from '../errores.ts';
 import { direccionDe, esAutomatica } from '../http/cabeceras.ts';
 import {
@@ -11,6 +13,7 @@ import {
 } from '../http/cookies.ts';
 import type { Ruta } from '../http/puerta.ts';
 import { sinSesion } from '../http/ruta.ts';
+import { repositorio } from '../produccion.ts';
 import { cerrarSesion, resolverSesion } from '../sesion/resolver.ts';
 import { elegirSucursal } from './elegir-sucursal.ts';
 import { entrarConPin } from './entrar.ts';
@@ -66,9 +69,22 @@ export const rutaEntrar: Ruta = async ({ entrada, cabeceras, entorno, correlatio
   };
 };
 
+/** Si no se pudo anotar, sale igual: queda en los registros del servidor. */
+const anotarSalida = (ambito: Ambito, correlationId: string) =>
+  auditar(repositorio, null, {
+    definicion: { nombre: 'sesion.salir', entidad: 'sesion' },
+    ambito,
+    correlationId,
+    entidadId: null,
+    payload: { resultado: 'ok' },
+  });
+
 /** Siempre sale bien: quien pide salir y ya estaba fuera, está fuera. */
 export const rutaSalir: Ruta = async ({ cabeceras, entorno, correlationId }) => {
-  await cerrarSesion(leerCookie(cabeceras.get('cookie'), COOKIE_SESION), entorno.secretoSesion);
+  const token = leerCookie(cabeceras.get('cookie'), COOKIE_SESION);
+  const sesion = await resolverSesion(token, entorno.secretoSesion, new Date(), false);
+  await cerrarSesion(token, entorno.secretoSesion);
+  if (sesion.ok) await anotarSalida(sesion.ambito, correlationId);
   return {
     resultado: { ok: true, datos: null, correlationId, reintento: false },
     cookies: [borrarCookie(COOKIE_SESION, entorno.cookiesSeguras)],

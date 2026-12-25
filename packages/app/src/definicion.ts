@@ -72,8 +72,11 @@ export interface DefinicionComando<TX, E extends ZodType, S> {
    * abrir caja): una perilla ahí lo dejaría sin vender.
    */
   readonly modulo?: Modulo;
-  /** `true`: acepta el PIN de gerencia. No va en `entrada`: la ruta lo comprueba aparte y no lo pasa. */
-  readonly pideGerencia?: true;
+  /**
+   * `true`: acepta el PIN de gerencia; `'el_suyo'`: sólo el de quien lo hace, para volver a comprobar que es quien dice. No va
+   * en `entrada`: la ruta lo comprueba aparte y no lo pasa.
+   */
+  readonly pideGerencia?: true | 'el_suyo';
   /** Cuántas veces puede pedirla una persona en ese tiempo, salga bien o mal. Lo cuenta la ruta. */
   readonly tope?: { readonly intentos: number; readonly ventanaSegundos: number };
   /** Qué campos son ids de algo de una sucursal (ver `sucursal/frontera.ts`). */
@@ -81,6 +84,8 @@ export interface DefinicionComando<TX, E extends ZodType, S> {
   readonly entrada: E;
   /** Si la acción se rechaza, esto se anota en la auditoría con su clave. Nulo: no pasó nada. */
   readonly yaPaso?: (entrada: E['_output']) => YaPaso | null;
+  /** Lo que se guarda para contestar un reintento, si la respuesta lleva algo que sólo se enseña una vez. */
+  seGuarda?(salida: S): S;
   readonly ejecutar: (ctx: ContextoComando<TX>, entrada: E['_output']) => Promise<S>;
 }
 
@@ -106,6 +111,12 @@ export function definirComando<TX, E extends ZodType, S>(
     throw new Error(
       `La acción «${nombre}» pide «${prohibida}» en su entrada. Eso sale de la sesión, nunca de lo ` +
         'que manda la pantalla.',
+    );
+  }
+  if (clavesDe(entrada).includes('pin')) {
+    throw new Error(
+      `La acción «${nombre}» pide «pin» en su entrada. De ahí pasa a la huella de la petición, que se guarda: son diez mil y se ` +
+        'prueban todos. Va aparte, como en `personas/rutas.ts`.',
     );
   }
   return definicion;

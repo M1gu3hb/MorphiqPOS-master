@@ -17,12 +17,13 @@ export async function verCarta(
     const { tx, ambito, ahora } = ctx;
     const suyo = await repoPortal.lugarDe(tx, ambito.organizacionId, huella, valeDesde(ahora));
     if (suyo === null || suyo.visita.cerradaEn !== null) return null;
-    const { portal, aspecto } = await ajustesDelPortal(ctx);
+    const { portal, aspecto, voz } = await ajustesDelPortal(ctx);
     const { sucursalId } = suyo.visita;
     return conVersion({
       negocio: await repoPortalCarta.leerLetrero(tx, ambito.organizacionId, sucursalId),
       ...aspecto,
       puede: portal,
+      suena: voz.portal ? { familia: voz.familia, aMano: voz.aMano } : null,
       // Apagado, el teléfono sólo dice que está apagado.
       secciones: portal.encendido ? await lasSecciones(ctx, ahora, aspecto) : [],
     });

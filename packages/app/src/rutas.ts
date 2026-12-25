@@ -1,3 +1,8 @@
+import { cerrarSesionDeAparato, fijarAparato, olvidarAparato } from './aparatos/cambiar.ts';
+import { contarLoMio } from './aparatos/lo-mio.ts';
+import { pedirPrueba } from './aparatos/probar.ts';
+import { verAparatos, verMiAparato } from './aparatos/ver.ts';
+import { fijarAvisos, verAvisos } from './avisos/configurar.ts';
 import { abrirCaja } from './caja/abrir.ts';
 import {
   agregarCaja,
@@ -42,6 +47,10 @@ import { sumar, sumarAMano, verCuentasPorSumar } from './fidelidad/sumar.ts';
 import { buscarTarjeta, verComoVa, verRegistro, verTarjeta } from './fidelidad/ver.ts';
 import { verCocina } from './cocina/ver.ts';
 import type { Ruta } from './http/puerta.ts';
+import { dejarEnCeros } from './datos/en-ceros.ts';
+import { sacarDatos } from './datos/sacar.ts';
+import { traerCarta } from './datos/traer.ts';
+import { verDatos } from './datos/ver.ts';
 import { rutaDeComando } from './http/ruta.ts';
 import { verSucursales } from './identidad/elegir-sucursal.ts';
 import { rutaElegirSucursal, rutaEntrar, rutaSalir, rutaSesion } from './identidad/rutas.ts';
@@ -90,6 +99,10 @@ import { verCarta } from './orden/ver-carta.ts';
 import { entregarParaLlevar } from './para-llevar/entregar.ts';
 import { abrirParaLlevar, cambiarParaLlevar, descartarParaLlevar } from './para-llevar/tomar.ts';
 import { verParaLlevar } from './para-llevar/ver.ts';
+import { bajaDePersona } from './personas/irse.ts';
+import { deshacerPersona } from './personas/deshacer.ts';
+import { ponerNombre, ponerPuesto } from './personas/cambiar.ts';
+import { rutaAnadirPersona, rutaDarPin, rutaPersonas, rutaRegresarPersona, rutaVerPin } from './personas/rutas.ts';
 import { atenderMesa } from './portal/atender.ts';
 import {
   anotarImpresos,
@@ -119,6 +132,9 @@ import { devolverVenta } from './ventas/devolver.ts';
 import { verReporte } from './ventas/reporte.ts';
 import { terminalRegresada } from './ventas/terminal.ts';
 import { verVenta } from './ventas/ver-venta.ts';
+import { abrirElCajon, anotarImpresion } from './registros/del-aparato.ts';
+import { exportarRegistros } from './registros/exportar.ts';
+import { verRegistros } from './registros/ver-registros.ts';
 import { verVentas } from './ventas/ver-ventas.ts';
 import { fijarAjustesDeVenta, verAjustesDeVenta } from './venta/ajustes-de-venta.ts';
 import { cancelarCobro } from './venta/cancelar-cobro.ts';
@@ -191,6 +207,34 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'terminal-regresada': rutaDeComando(terminalRegresada),
   'corregir-pago': rutaDeComando(corregirPago),
 
+  aparatos: rutaDeComando(verAparatos),
+  'fijar-aparato': rutaDeComando(fijarAparato),
+  'cerrar-sesion-de-aparato': rutaDeComando(cerrarSesionDeAparato),
+  'olvidar-aparato': rutaDeComando(olvidarAparato),
+  'pide-prueba': rutaDeComando(pedirPrueba),
+  'mi-aparato': rutaDeComando(verMiAparato),
+  'cuento-lo-mio': rutaDeComando(contarLoMio),
+
+  datos: rutaDeComando(verDatos),
+  'sacar-datos': rutaDeComando(sacarDatos),
+  'traer-carta': rutaDeComando(traerCarta),
+  'dejar-en-ceros': rutaDeComando(dejarEnCeros),
+
+  personas: rutaPersonas,
+  'anadir-persona': rutaAnadirPersona,
+  'nombrar-persona': rutaDeComando(ponerNombre),
+  'poner-puesto': rutaDeComando(ponerPuesto),
+  'dar-pin': rutaDarPin,
+  'ver-pin': rutaVerPin,
+  'baja-de-persona': rutaDeComando(bajaDePersona),
+  'regresar-persona': rutaRegresarPersona,
+  'deshacer-persona': rutaDeComando(deshacerPersona),
+
+  registros: rutaDeComando(verRegistros),
+  'exportar-registros': rutaDeComando(exportarRegistros),
+  'abrir-cajon': rutaDeComando(abrirElCajon),
+  'anotar-impresion': rutaDeComando(anotarImpresion),
+
   reporte: rutaDeComando(verReporte),
   'por-atender': rutaDeComando(verPorAtender),
   'ajustes-de-venta': rutaDeComando(verAjustesDeVenta),
@@ -222,6 +266,8 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
 
 
   cocina: rutaDeComando(verCocina),
+  'ajustes-de-avisos': rutaDeComando(verAvisos),
+  'fijar-avisos': rutaDeComando(fijarAvisos),
   'ajustes-de-cocina': rutaDeComando(verAjustesDeCocina),
   'fijar-cocina': rutaDeComando(fijarCocina),
   'telefonos-de-cocina': rutaDeComando(verTelefonos),

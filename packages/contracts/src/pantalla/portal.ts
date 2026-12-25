@@ -1,3 +1,4 @@
+import type { VozDelNegocio } from './avisos.ts';
 import type { GrupoEnPantalla } from './carta.ts';
 import type { AspectoDelPortal } from './portal-del-negocio.ts';
 
@@ -203,6 +204,8 @@ export interface CartaDelComensal extends AspectoDelPortal {
   readonly version: number;
   readonly negocio: { readonly nombre: string; readonly lugar: string };
   readonly puede: AjustesDelPortal;
+  /** Con qué suena el teléfono. Nulo: callado. */
+  readonly suena: Pick<VozDelNegocio, 'familia' | 'aMano'> | null;
   readonly secciones: readonly {
     readonly id: string;
     readonly nombre: string;

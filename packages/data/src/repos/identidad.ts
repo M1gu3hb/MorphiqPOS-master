@@ -65,20 +65,18 @@ export interface PinNuevo {
   readonly identidadId: string;
   readonly pinHash: string;
   readonly huella: string;
+  /** La copia que la dueña puede ver. Nula: no se guarda, y se borra la de antes, que ya no sería la suya. */
+  readonly cifrado: string | null;
   readonly ahora: Date;
 }
 
-/**
- * Guarda el PIN de una persona. Si otra del negocio ya lo tiene, Postgres no deja (`esPinRepetido`).
- *
- * También borra la copia cifrada que guarda el motor viejo: enseñaría un PIN que ya no es.
- */
+/** Guarda el PIN de una persona. Si otra del negocio ya lo tiene, Postgres no deja (`esPinRepetido`). */
 export async function guardarPin(tx: Transaccion, datos: PinNuevo): Promise<void> {
   const valores = {
     pin_hash: datos.pinHash,
     huella: datos.huella,
     huella_de: datos.pinHash,
-    pin_cifrado: null,
+    pin_cifrado: datos.cifrado,
     intentos_fallidos: 0,
     bloqueada_hasta: null,
     rotada_en: datos.ahora,
@@ -179,10 +177,14 @@ export async function crearAparato(
   throw new Error('No se encontró un nombre libre para el aparato.');
 }
 
-export async function tocarAparato(tx: Transaccion, terminalId: string, ahora: Date): Promise<void> {
+/**
+ * Se está usando. Si además alguien entró, cambia su versión: a quien lo estaba viendo desde otro lado, y quiere cerrarle la
+ * sesión, se le dice que ya es de otra persona.
+ */
+export async function tocarAparato(tx: Transaccion, terminalId: string, ahora: Date, entraron = false): Promise<void> {
   await tx
     .updateTable('terminales')
-    .set({ ultima_actividad: ahora })
+    .set((eb) => ({ ultima_actividad: ahora, ...(entraron && { version: eb('version', '+', 1) }) }))
     .where('id', '=', terminalId)
     .execute();
 }

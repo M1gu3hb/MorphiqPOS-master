@@ -3,6 +3,7 @@ import type {
   AspectoDelPortal,
   MinutosDeCocina,
   ReglasDeCaja,
+  VozDelNegocio,
 } from '@morphiqpos/contracts';
 import { repoCuentas, type Transaccion } from '@morphiqpos/data';
 import {
@@ -14,6 +15,7 @@ import {
 import { prefijoDeFolio, type ReglaImpuesto } from '@morphiqpos/domain/venta';
 import { z } from 'zod';
 
+import { avisosGuardados } from './avisos/ajustes-guardados.ts';
 import { reglasEn } from './caja/reglas-guardadas.ts';
 import { minutosDeCocina, seVePorEstacion } from './cocina/ajustes-guardados.ts';
 import { TOPE_CENTAVOS } from './entradas.ts';
@@ -34,6 +36,8 @@ export interface Ajustes {
   readonly portal: AjustesDelPortal;
   /** Cómo se ve ahí. */
   readonly aspecto: AspectoDelPortal;
+  /** Con qué suenan sus aparatos, y si suena el teléfono de un comensal. */
+  readonly voz: VozDelNegocio;
   /** Desde cuándo hay que apurarse en la cocina, y desde cuándo va tarde. */
   readonly minutosDeCocina: MinutosDeCocina;
   /** Si al elegir una estación se ve en papeles. */
@@ -98,6 +102,7 @@ export async function leerAjustes(
     venta,
     portal: loQueSePuede(puede, venta.propina),
     aspecto,
+    voz: avisosGuardados(valores).voz,
     minutosDeCocina: minutosDeCocina(valores),
     cocinaPorEstacion: seVePorEstacion(valores),
     fondoFijo: fondoFijo === null ? null : BigInt(fondoFijo),

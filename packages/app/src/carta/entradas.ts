@@ -13,7 +13,7 @@ export const yaNoEsta = () => cartaInvalida('Ese platillo ya no está en la cart
 export const precioEntrada = centavosEntrada.min(1);
 
 /** Como compara los nombres la base: sin acentos, sin mayúsculas y sin espacios de más. */
-const llano = (nombre: string) =>
+export const llano = (nombre: string) =>
   nombre.trim().replace(/\s+/g, ' ').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 export const sinRepetir = (textos: readonly string[]) => new Set(textos).size === textos.length;
 

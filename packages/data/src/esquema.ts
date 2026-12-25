@@ -1771,6 +1771,7 @@ export interface PagosDePapeles {
   referencia: string | null;
   quien: string | null;
   created_at: Generated<Date>;
+  sin_caja: Generated<boolean>;
 }
 
 export interface PaquetesVendidos {
@@ -2535,6 +2536,7 @@ export interface Sesiones {
   creada_en: Generated<Date>;
   expira_en: Date;
   revocada_en: Date | null;
+  terminal_id: string | null;
 }
 
 export interface SesionesCaja {
@@ -2684,6 +2686,14 @@ export interface Terminales {
   activa: Generated<boolean>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+  tipo: string | null;
+  sistema: string | null;
+  conectado: unknown;
+  sin_mandar: Generated<number>;
+  lugar_de_caja: number | null;
+  prueba_de: string | null;
+  prueba_pedida_en: Date | null;
+  version: Generated<number>;
 }
 
 export interface TomaConteos {
