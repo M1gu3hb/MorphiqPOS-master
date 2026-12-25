@@ -1,11 +1,12 @@
 import { Add01Icon, ArrowLeft01Icon, Delete02Icon, PencilEdit02Icon, Tick02Icon, VolumeHighIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 
-import { COLORES, COMO_SE_LLAMA, comoVa, DE_FABRICA, generalDe, LAS_CATEGORIAS, lasQueVanAparte, NOMBRE, paraNueva, platillosDe, REGLA, TOPE, type Parte } from '~/data/estaciones'
+import { COLORES, COMO_SE_LLAMA, comoVa, DE_FABRICA, generalDe, lasQueVanAparte, paraNueva, partesDe, platillosDe, REGLA, TOPE, type Parte } from '~/data/estaciones'
 import { COCINA } from '~/data/restaurante'
+import { paraElPase } from '~/pase/del-negocio'
 import { ElPase } from '~/pase/el-pase'
 import { frase } from '~/pase/muestra'
-import { MOTOR } from '~/site/datos/encendido'
+import { conectada, MOTOR } from '~/site/datos/encendido'
 import { ponerMia } from '~/site/mi-estacion'
 import { seMueve, usePrefs } from '~/site/prefs'
 import { Enlace, navegar } from '~/site/router'
@@ -22,15 +23,16 @@ import { useEstado, type Estado } from './piezas/estaciones-estado'
 // COCINA, su configuración (P07). El pase a todo lo ancho: cada estación es un carril con su comanda y sus platillos. Se
 // toca un carril y abajo se dice cómo se llama y qué prepara. Todo se guarda solo.
 
-/** El promedio de hoy, el mismo que enseña la Cocina de diario. Con el motor todavía no llega: la frase no sale. */
-const SALEN_EN = MOTOR ? null : COCINA.minutos
+/** El promedio de hoy, el mismo que enseña la Cocina de diario. Con el motor, el de los últimos siete días; si han sido muy pocas, no se dice. */
+const salenEn = (de?: number | null) => (MOTOR ? de && `Salen en ${de} min` : `Hoy salen en ${COCINA.minutos} min`)
+/** De dónde se viene. Con el motor, Configuración todavía no está: se regresa a Cocina. */
+const REGRESO = conectada('configuracion') ? (['configuracion', 'Configuración'] as const) : (['cocina', 'Cocina'] as const)
 
 const PARTES: readonly { value: Parte; label: string }[] = [
   { value: 'estaciones', label: 'Estaciones' },
   { value: 'tiempos', label: 'Tiempos' },
   { value: 'voz', label: 'Voz' },
-  // Con el motor las comandas todavía no llegan a Cocina: no hay vista que elegir.
-  ...(MOTOR ? [] : [{ value: 'vista' as const, label: 'Vista' }]),
+  { value: 'vista', label: 'Vista' },
 ]
 
 const Enlazado = ({ alTocar, children }: { alTocar: () => void; children: ReactNode }) => (
@@ -44,6 +46,7 @@ function LaNota({ e: { nota, mal, parte, puedeDeshacer, al }, children }: { e: E
   const deshacer = puedeDeshacer && <Enlazado alTocar={al.deshacer}>Deshacer</Enlazado>
   if (mal) return <p className="ac-nota"><b role="alert">{mal}</b></p>
   if (!nota) return <p className="ac-nota es-sin">{children}</p>
+  if (nota.tipo === 'guardando') return <p className="ac-nota"><span role="status">Guardando…</span></p>
   if (nota.tipo === 'no') return <p className="ac-nota"><b role="alert">{nota.porque}</b></p>
   if (nota.tipo === 'fallo') return <p className="ac-nota"><b role="alert">No se guardó</b> <Enlazado alTocar={al.reintentar}>Reintentar</Enlazado></p>
   if (nota.tipo === 'red') return <p className="ac-nota"><b role="status">Sin conexión. Se guarda al volver.</b> {deshacer}</p>
@@ -99,6 +102,8 @@ function LaSuya({ e }: { e: Estado }) {
 function Prepara({ e }: { e: Estado }) {
   const { cocina, suya, al } = e
   const nuevas = paraNueva(cocina)
+  const partes = partesDe(cocina)
+  const nombreDe = (id: string) => partes.find((p) => p.id === id)?.nombre
   const general = generalDe(cocina)
   const deQuien = (id: string) => cocina.estaciones.find((x) => x.id === id)!
   return (
@@ -106,16 +111,16 @@ function Prepara({ e }: { e: Estado }) {
       <Tarjeta i={2} className="es-prepara">
         <h2>{suya.nombre} prepara</h2>
         <ul>
-          {LAS_CATEGORIAS.map((c) => {
-            const quien = deQuien(cocina.de[c])
+          {partes.map(({ id: c, nombre }) => {
+            const quien = deQuien(cocina.de[c]!)
             const suyo = quien.id === suya.id
             const aparte = lasQueVanAparte(cocina, c)
             return (
               <li key={c}>
-                <button type="button" className="es-parte" aria-pressed={suyo} aria-label={[NOMBRE[c], !suyo && `hoy en ${quien.nombre}`, aparte].filter(Boolean).join(', ')} onClick={() => al.preparar(c)}>
+                <button type="button" className="es-parte" aria-pressed={suyo} aria-label={[nombre, !suyo && `hoy en ${quien.nombre}`, aparte].filter(Boolean).join(', ')} onClick={() => al.preparar(c)}>
                   <i aria-hidden style={vars({ '--suyo': quien.color })}>{suyo && <Ico icon={Tick02Icon} size={15} stroke={2.6} />}</i>
                   <strong>
-                    {NOMBRE[c]}
+                    {nombre}
                     {aparte && <small>{aparte}</small>}
                   </strong>
                   {!suyo && <span translate="no">{quien.nombre}</span>}
@@ -138,7 +143,7 @@ function Prepara({ e }: { e: Estado }) {
                 {nuevas.map((c) => (
                   <MenuOpcion key={c} onClick={() => al.anadir(c)}>
                     <span className="es-opcion">
-                      {NOMBRE[c]} <small>hoy en {deQuien(cocina.de[c]).nombre}</small>
+                      {nombreDe(c)} <small>hoy en {deQuien(cocina.de[c]!).nombre}</small>
                     </span>
                   </MenuOpcion>
                 ))}
@@ -226,7 +231,7 @@ function Tiempos({ e }: { e: Estado }) {
         <Minutos que="roja" dice="Se atrasa a los" v={cocina.roja} />
         <div className="es-dicho">
           {/* Lo que de veras tardan: con eso se decide. */}
-          {SALEN_EN !== null && <p>Hoy salen en {SALEN_EN} min</p>}
+          {salenEn(cocina.salenEn) && <p>{salenEn(cocina.salenEn)}</p>}
           <LaNota e={e} />
           {otros && <Enlazado alTocar={al.recomendados}>Volver a {DE_FABRICA.ambar} y {DE_FABRICA.roja}</Enlazado>}
         </div>
@@ -258,7 +263,7 @@ function Voz({ e }: { e: Estado }) {
       <div className="es-abajo">
         <Tarjeta i={2} className="cj-reglas es-dice">
           <div data-tenue={cocina.lee ? undefined : ''}>
-            <q>{frase(cocina, suya.id)}</q>
+            <q>{frase(paraElPase(cocina), suya.id)}</q>
             <Boton tono="secundario" antes={VolumeHighIcon} onClick={al.oir}>
               Oír
             </Boton>
@@ -330,17 +335,19 @@ export default function Estaciones() {
   return (
     <div className="ac cj es" data-parte={parte} data-cuantas={cocina.estaciones.length}>
       <Suelta i={0} className="cj-cabeza es-cabeza">
-        <Enlace a="configuracion" className="a-etiqueta cf-regreso">
+        <Enlace a={REGRESO[0]} className="a-etiqueta cf-regreso">
           <Ico icon={ArrowLeft01Icon} size={17} />
-          Configuración
+          {REGRESO[1]}
         </Enlace>
         <h1 tabIndex={-1}>Cocina</h1>
         <Segmentado etiqueta="Qué se cambia" talla="md" opciones={PARTES} valor={parte} alCambiar={al.ir} />
       </Suelta>
       <figure className="es-pase">
-        {!e.carga && <ElPase vestido={e.vestido} alElegir={al.elegir} alMover={(c, id) => al.preparar(c, id)} />}
+        {!e.carga && <ElPase vestido={e.vestido} alElegir={al.elegir} alMover={al.moverDibujo} />}
       </figure>
-      {e.carga ? (
+      {e.noLlega ? (
+        <p className="ac-nota"><b role="alert">No se pudo abrir. {e.noLlega}</b></p>
+      ) : e.carga ? (
         <div className="es-carga" role="status" aria-label="Cargando">
           <span className="a-hueso" />
           <span className="a-hueso" />

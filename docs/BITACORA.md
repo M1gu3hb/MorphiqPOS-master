@@ -2,6 +2,58 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Mesas, Orden y Cocina ya trabajan juntas con el motor
+
+Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.
+
+- **Cada comanda es una sola**, desde que se toca «Enviar» hasta que se sirve: aparece y suena una vez en cada aparato, aunque el mesero la mande desde Orden y Cocina la reciba por su lado.
+- **Lo que se toca en Cocina se ve al instante en la comanda de la mesa** si es el mismo aparato, y en la siguiente vuelta en los demás. Al mandar, Cocina se pone al día sin esperar.
+- Las comandas se piden **una vez por vuelta**, no dos. A quien no le toca ver Cocina, sus mesas le siguen diciendo en qué va cada una.
+- **«Deshacer» al cancelar algo ya enviado:** regresa a la cuenta y a Cocina, con el descuento que se hubiera llevado. Quitar algo sin mandar o quitar una cortesía también regresa el descuento que se fue con eso.
+- Si la mesa se cambia de lugar, su comanda va con ella y no vuelve a sonar. Lo que quedó en el fuego de una mesa ya cobrada no se le pone a quienes se sientan después.
+- Incluye los arreglos de la revisión de Mesas y Orden.
+- Prueba nueva: `conexion-juntas`.
+
+## 25 de diciembre de 2026 · Cocina ya se guarda en el servidor
+
+Cuarta de las entregas que unen las pantallas con el motor. Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.
+
+- Las comandas llegan solas cada 5 segundos. Mientras nada cambie, la pantalla sólo manda su huella y el servidor contesta «igual». Quien atiende también las recibe, y si a Cocina le falla algo, sus mesas siguen llegando.
+- Empezar, terminar una pieza, sacar, servir y regresar se ven al instante y se guardan en el aparato antes de mandarse, con su clave y con la hora del servidor en que se tocaron. Sin red se sigue marcando: al volver va todo en orden y una sola vez. De lo tocado, en el aparato sólo quedan ids y horas. Al recargar sin red se siguen leyendo las alergias y las notas; de quién es una bolsa llega con la respuesta.
+- Lo mismo de varias mesas va en un solo envío. Si una no se pudo, se dice cuál y por qué, y se ve como estaba. Si otro aparato ya la llevaba más adelante, se dice y no se regresa.
+- Una ficha es un pedido: junta lo de una mesa y una ronda aunque lo preparen varias estaciones. Al terminar su última pieza se queda unos segundos, con «Deshacer», y sale sola.
+- Viendo por estación, cada una mueve sólo lo suyo. Que un papel esté a la vista no lo empieza, porque lo empezado no vuelve al almacén si lo cancelan: empieza al terminar algo de él o con «Empezar».
+- Lo cancelado se queda tachado con quién lo quitó hasta que lo tocan, aunque lo demás ya haya salido. Lo cobrado que sigue en el fuego no desaparece; al terminarse queda servido.
+- Las estaciones, qué prepara cada una, los minutos y «Por estación» (apagado de fábrica) son del negocio y se guardan en el motor. Si otra persona cambió lo mismo, se dice. La voz sigue siendo de cada aparato.
+- Regresar un platillo cancelado y un descuento ya saben pedirse al motor (comandos/regresar.ts); los usa Orden.
+- **Falta:** conectar el teléfono de una estación; va el día de encender.
+
+## 25 de diciembre de 2026 · Orden y Para llevar ya se guardan en el servidor
+
+Tercera de las entregas que unen las pantallas con el motor. Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.
+
+- **La carta llega del servidor** con sus precios, medidas, peso, opciones y lo agotado, y se pone al día sola. El precio lo pone siempre él; la pantalla lo enseña y da lo mismo, al centavo.
+- **La orden se anota al tocar y se guarda sola, en orden.** Sin conexión se sigue tomando y lo dice una vez; al volver sale todo, sin repetir nada. Dos aparatos pueden llevar la misma cuenta.
+- **A cocina** sale una comanda aunque se toque dos veces. Si algo se acabó a media orden, dice cuál y no manda nada hasta que se quite.
+- **Cancelar lo enviado, cortesía y descuento** los autoriza el servidor con el PIN de gerencia.
+- **Para llevar:** abrir, corregir, pedir, seguir en cocina, cancelar y entregar. Sin cobrar no se entrega. El nombre y el teléfono no se quedan en el aparato.
+- **Desde el teléfono del cliente**, lo que juntó antes de que cambiara la carta (ahora hay que elegirle algo, o se cobra por peso) ya no sale así: lo dice y lo demás sí se pide.
+- **Merma:** lo que se vende por peso se anota en gramos, no como un kilo entero.
+- Pruebas nuevas: `conexion-orden`, `conexion-llevar` y `conexion-orden-traduce`.
+- **Falta:** cobrar y devolver (entrega 5), y agregar aparte lo que pide el cliente desde su teléfono.
+
+## 25 de diciembre de 2026 · Las mesas y su mapa ya se pueden guardar en el servidor
+
+Segunda de las entregas que unen las pantallas con el motor. Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.
+
+- Con el servidor encendido: abrir, liberar, limpiar, cambiar de mesa, pasar a otra persona, unir y separar (también arrastrando), atender a quien llama, pedir y llevar la cuenta, reservar, mover y sentar una reserva del salón, y sacar una mesa de servicio.
+- Si dos personas abren la misma mesa, gana una y a la otra se le dice quién la abrió. Lo que hace un aparato se ve en los demás en unos segundos, sin mover lo que alguien está tocando.
+- El mapa se guarda en el servidor con cada cambio. Si dos lo editan a la vez, quedan los dos cambios si caben juntos; si no, se queda lo que ya estaba guardado y se dice. Sin red dice «No se guardó» y se manda solo al volver.
+- Las mesas que venían del sistema anterior se ven donde estaban; se acomodan en el mapa nuevo con el primer cambio.
+- En el motor: abrir una mesa a nombre de otra persona, deshacer un cambio de mesa y decir quién tiene la que ya está abierta.
+- Pruebas nuevas: `conexion-mesas.test.mjs` y `mapa-del-motor.test.mjs` (pantalla), y tres en `mesas.integracion.ts` (motor, contra la base).
+- **Falta:** la lista de espera y las reservas en línea. Quién atiende cada mesa de fijo y cerrar una sección todavía no se guardan en el servidor.
+
 ## 25 de diciembre de 2026 · Lo devuelto, la tarjeta de cliente y tres reglas chicas
 
 Todo apagado: la pantalla publicada no lo llama. Migración 557. Aquí van sólo las reglas que quedan.

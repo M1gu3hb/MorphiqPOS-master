@@ -315,7 +315,9 @@ test('cada acción de la pantalla está declarada en su tema, una sola vez; las 
   assert.deepEqual([...declaradas].sort(), [...son].sort())
   const antes = JSON.stringify(m.sesion())
   const pedidas = srv.llego.length
-  for (const accion of son.filter((x) => !['abrirTurno', 'usarCaja'].includes(x))) assert.throws(() => m.sesionEntera[accion](1, 1), m.Todavia, accion)
+  const faltan = son.filter((x) => !m.estaConectada(m.sesionEntera[x]))
+  assert.ok(!faltan.includes('abrirTurno') && faltan.length > 0)
+  for (const accion of faltan) assert.throws(() => m.sesionEntera[accion](1, 1), m.Todavia, accion)
   assert.equal(JSON.stringify(m.sesion()), antes)
   assert.equal(srv.llego.length, pedidas)
 })
@@ -328,7 +330,7 @@ test('cada comando apunta a la ruta y al nombre que de verdad tiene en el motor'
   const app = path.join(SRC, '../../../packages/app/src')
   const rutas = await readFile(path.join(app, 'rutas.ts'), 'utf8')
   const nombreDe = new Map()
-  for (const f of (await readdir(app, { recursive: true })).filter((x) => x.endsWith('.ts') && !/(test|integracion)\.ts$/.test(x))) for (const [, variable, nombre] of (await readFile(path.join(app, f), 'utf8')).matchAll(/export const (\w+) = definirComando\(\{\s*nombre: '([^']+)'/g)) nombreDe.set(variable, nombre)
+  for (const f of (await readdir(app, { recursive: true })).filter((x) => x.endsWith('.ts') && !/(test|integracion)\.ts$/.test(x))) for (const [, variable, nombre] of (await readFile(path.join(app, f), 'utf8')).matchAll(/export const (\w+) = definirComando\(\{\s*(?:\.\.\.\w+,\s*)?nombre: '([^']+)'/g)) nombreDe.set(variable, nombre)
   const temas = path.join(SRC, 'site/datos/comandos')
   let cuantos = 0
   for (const f of (await readdir(temas)).filter((x) => x !== 'comando.ts'))

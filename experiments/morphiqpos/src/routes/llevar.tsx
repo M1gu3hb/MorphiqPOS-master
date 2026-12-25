@@ -1,13 +1,16 @@
 import { Add01Icon, ArrowRight01Icon, Cancel01Icon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 
 import { comoSeLlama, cuantoFalta, cuentaDe, estaLista, faltanDe, horaDe, laQueUrge, MINUTO_AHORA, piezasDe, prisaDe, seDevuelve, totalPedido, type Pedido } from '~/data/llevar'
 import { enDinero } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { devueltoDelTicket, noAlcanzaParaCancelar, porCancelar, useSesion } from '~/site/datos/estado'
-import { enLinea } from '~/site/idavuelta'
-import { agregarPedido, atender, cancelarPedido, corregirPedido, dondeSeCobro, hayPorArmar, nadaPagado, numeroNuevo, recienAtendida, sacarPedido, usePedidos } from '~/site/llevar'
+import { MOTOR } from '~/site/datos/encendido'
+import { conGerencia } from '~/site/gerencia'
+import { enLinea, idDeTrabajo } from '~/site/idavuelta'
+import { abrirBolsaNueva, agregarPedido, atender, cancelarBolsa, cancelarPedido, corregirBolsa, corregirPedido, dondeSeCobro, entregarBolsa, hayPorArmar, nadaPagado, numeroNuevo, recienAtendida, sacarPedido, usePedidos, useYaLlegaron } from '~/site/llevar'
 import { usePersona } from '~/site/persona'
+import { cancelarTicket } from '~/site/sesion'
 import { navegar } from '~/site/router'
 import { puede } from '~/site/routes'
 import { useVentaGuardada } from '~/site/venta-guardada'
@@ -21,6 +24,7 @@ import { CAMPO } from '~/ui/entradas'
 import { Bolsa } from '~/ui/llevar/bolsa'
 import { DatosDeLaBolsa, horaQueSePuede, type Borrador } from '~/ui/llevar/datos'
 import { CancelarBolsa, FichaDeBolsa } from '~/ui/llevar/ficha'
+import { Trayendo } from '~/ui/llevar/trayendo'
 import { Suelta } from '~/ui/tarjeta'
 
 // PARA LLEVAR. El mostrador: cada pedido es una bolsa parada en la repisa, en el orden de su hora prometida. La que se toca
@@ -95,7 +99,7 @@ function EnRepisa({ p, elegida, ancho, alElegir }: { p: Pedido; elegida: boolean
 // ─── La pantalla ────────────────────────────────────────────────────────────
 
 const primera = (ps: readonly Pedido[]) => laQueUrge(ps)?.id
-const BORRADOR: Borrador = { nombre: '', telefono: '', para: MINUTO_AHORA + 25, paga: 'recoger' }
+const borrador = (): Borrador => ({ nombre: '', telefono: '', para: MINUTO_AHORA + 25, paga: 'recoger' })
 const SALE = 620
 const EN_BLANCO: Pedido = { id: 'v', numero: 1, nombre: '', para: 0, lineas: [] }
 
@@ -105,9 +109,11 @@ const seEscribe = (e: Element | null) => !!e?.closest('input, textarea, select, 
 
 export default function ParaLlevar() {
   const pedidos = usePedidos()
+  const llegaron = useYaLlegaron()
   const sesion = useSesion()
-  const [cual, setCual] = useState<string | undefined>(() => pedidos.find((x) => x.id === recienAtendida())?.id ?? primera(pedidos))
-  const [vista, setVista] = useState<Vista>(() => (hayPorArmar() ? { que: 'nueva', b: { ...BORRADOR } } : VER))
+  const alFrenteVa = () => pedidos.find((x) => x.id === recienAtendida())?.id ?? primera(pedidos)
+  const [cual, setCual] = useState(alFrenteVa)
+  const [vista, setVista] = useState<Vista>(() => (hayPorArmar() ? { que: 'nueva', b: borrador() } : VER))
   const [seVa, setSeVa] = useState<{ id: string; como: 'entregada' | 'quitada' } | null>(null)
   const [busca, setBusca] = useState('')
   const [fallo, setFallo] = useState<string | null>(null)
@@ -118,7 +124,27 @@ export default function ParaLlevar() {
   const estrecha = useMedia('(max-width: 1179.98px)')
   const buscador = useRef<HTMLInputElement>(null)
   const repisa = useRef<HTMLUListElement>(null)
+  /** Con el motor: el de la bolsa que se está llenando. Dos toques en «Elegir platillos» son una bolsa. */
+  const gesto = useRef(idDeTrabajo('bolsa'))
+  /** Se espera al servidor: otro toque no lo repite. */
+  const esperando = useRef(false)
+  const unaVez = async (hacer: () => Promise<void>) => {
+    if (esperando.current) return
+    esperando.current = true
+    try {
+      await hacer()
+    } finally {
+      esperando.current = false
+    }
+  }
   const p = pedidos.find((x) => x.id === cual)
+  // Con el motor las bolsas llegan después de la pantalla, y otro aparato puede llevarse la que se ve: pasa al frente la que sigue.
+  const sinFrente = MOTOR && !p && pedidos.length > 0
+  useLayoutEffect(() => {
+    if (!sinFrente) return
+    setCual(alFrenteVa())
+    setVista((v) => (v.que === 'nueva' ? v : VER))
+  }, [sinFrente])
   // Quién cobra se decide en Ventas y cobro.
   useVentaGuardada()
   const rol = usePersona()?.rol
@@ -210,6 +236,15 @@ export default function ParaLlevar() {
     }
     const { id, devuelto } = p
     const nombre = comoSeLlama(p)
+    if (MOTOR) {
+      const boton = e.currentTarget
+      return void unaVez(async () => {
+        const quitar = await entregarBolsa(p)
+        momento('servida', { desde: boton })
+        sale(p, devuelto ? 'quitada' : 'entregada', quitar)
+        avisar({ titulo: devuelto ? `${nombre}: fuera de la repisa` : `${nombre} se llevó su pedido`, tono: 'bien', icono: Tick02Icon })
+      })
+    }
     momento('servida', { desde: e.currentTarget })
     let deshacer = () => {}
     sale(p, devuelto ? 'quitada' : 'entregada', () => (deshacer = sacarPedido(id)))
@@ -218,7 +253,19 @@ export default function ParaLlevar() {
   const cancelar = async (motivo: string, boton: HTMLElement) => {
     if (!p) return
     const total = p.pagado ? seDevuelve(p) : totalPedido(p)
-    const g = await pedirAutorizacion({ que: `Cancelar la bolsa ${p.numero}${p.nombre && `, de ${p.nombre}`}`, cifra: -total, motivo })
+    const asunto = { que: `Cancelar la bolsa ${p.numero}${p.nombre && `, de ${p.nombre}`}`, cifra: -total, motivo }
+    if (MOTOR)
+      return unaVez(async () => {
+        // Devolver lo pagado va con Cobrar: lo dice la acción.
+        if (p.pagado) return void cancelarTicket(p.folio ?? '', { motivo, quien: quienFirma(), autorizo: '' })
+        // Sin nada en cocina no hay qué autorizar. Si hay, el servidor pide el PIN.
+        const quitar = await cancelarBolsa(p, (hacer) => conGerencia(asunto, rol === 'duena' || !p.lineas.some((l) => !l.sinMandar), hacer), motivo)
+        if (!quitar) return
+        momento('cancelado', { desde: boton })
+        avisar({ titulo: `Bolsa ${p.numero} cancelada`, detalle: `${comoSeLlama(p)} · ${motivo}`, tono: 'alerta', icono: Cancel01Icon })
+        sale(p, 'quitada', quitar)
+      })
+    const g = await pedirAutorizacion(asunto)
     if (!g) return
     const hacer = () => cancelarPedido(p, { motivo, quien: quienFirma(), autorizo: g.corto })
     // Mientras se autorizaba, el efectivo pudo salir del cajón, o la bolsa se pudo cobrar: entonces no se cancela, y ya lo dice la hoja.
@@ -241,6 +288,15 @@ export default function ParaLlevar() {
   }
   const elegirPlatillos = (e: MouseEvent<HTMLElement>) => {
     if (!nueva) return
+    if (MOTOR) {
+      const boton = e.currentTarget
+      return void unaVez(async () => {
+        const suya = await abrirBolsaNueva(gesto.current, { nombre: nueva.nombre.trim(), telefono: nueva.telefono.trim() || undefined, para: nueva.para, pagaAhora: nueva.paga === 'ahora' })
+        if (!suya) return setVista(VER)
+        atender(suya)
+        navegar('orden', boton)
+      })
+    }
     const pedido: Pedido = { id: `p${siguiente}`, numero: siguiente, nombre: nueva.nombre.trim(), telefono: nueva.telefono.trim() || undefined, para: nueva.para, pagaAhora: nueva.paga === 'ahora', lineas: [] }
     agregarPedido(pedido)
     atender(pedido)
@@ -248,13 +304,22 @@ export default function ParaLlevar() {
   }
   const guardar = (e: MouseEvent<HTMLElement>) => {
     if (!p || !corrige) return
-    momento('mudanza', { desde: e.currentTarget })
-    corregirPedido(p.id, { nombre: corrige.nombre.trim(), telefono: corrige.telefono.trim() || undefined, para: corrige.para })
+    const datos = { nombre: corrige.nombre.trim(), telefono: corrige.telefono.trim() || undefined, para: corrige.para }
+    const boton = e.currentTarget
+    if (MOTOR)
+      return void unaVez(async () => {
+        await corregirBolsa(p, datos)
+        momento('mudanza', { desde: boton })
+        setVista(VER)
+      })
+    momento('mudanza', { desde: boton })
+    corregirPedido(p.id, datos)
     setVista(VER)
   }
   const pon = (e: MouseEvent<HTMLElement>) => {
     momento('abrirMesa', { desde: e.currentTarget })
-    setVista({ que: 'nueva', b: { ...BORRADOR } })
+    gesto.current = idDeTrabajo('bolsa')
+    setVista({ que: 'nueva', b: borrador() })
   }
 
   const cabecera = (
@@ -296,6 +361,7 @@ export default function ParaLlevar() {
     </Suelta>
   )
 
+  if (!llegaron && !nueva) return <Trayendo chica={chica} />
   if (pedidos.length === 0 && !nueva)
     return (
       <div className="b-pantalla">
@@ -374,7 +440,8 @@ export default function ParaLlevar() {
           )
         )}
       </section>
-      {(pedidos.length > 1 || nueva) && (
+      {/* Con la primera del día no hay otras que enseñar. */}
+      {pedidos.length > (nueva ? 0 : 1) && (
         <Suelta i={2} className="b-repisa">
           <ul ref={repisa} className="b-fila" data-muchas={visibles.length > LUGAR_PARA_BUSCAR ? '' : undefined}>
             {visibles.map((x) => (

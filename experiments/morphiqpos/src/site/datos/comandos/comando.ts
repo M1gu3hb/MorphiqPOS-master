@@ -19,10 +19,11 @@ type Arma = Readonly<Pick<Envio, 'sobre' | 'cuerpo' | 'si' | 'no'>>
 /**
  * `arma`: lo que se manda, con lo que haya en pantalla en ese momento; el dinero, ya en centavos (datos/traducir.ts).
  * `luego`: cómo se pone al día la pantalla. No recibe lo que contestó el servidor: puede correr después de recargar.
+ * `unica`: su `sobre` es de una sola cosa que nace una vez (una bolsa, un renglón). Si ya se supo que pasó, otro toque no la repite.
  */
-export function comando<A extends readonly unknown[]>(accion: string, { ruta, nombre, arma, luego }: { ruta: Accion; nombre: string; arma: (...args: A) => Arma; luego: () => unknown }) {
+export function comando<A extends readonly unknown[]>(accion: string, { ruta, nombre, arma, luego, unica }: { ruta: Accion; nombre: string; arma: (...args: A) => Arma; luego: () => unknown; unica?: true }) {
   alPasar(accion, luego)
-  return (...args: A): Promise<void> => mandar({ accion, ruta, nombre, ...arma(...args) }, pinEnMano())
+  return (...args: A): Promise<void> => mandar({ accion, ruta, nombre, ...arma(...args) }, pinEnMano(), unica)
 }
 
 const faltan = new WeakSet<object>()

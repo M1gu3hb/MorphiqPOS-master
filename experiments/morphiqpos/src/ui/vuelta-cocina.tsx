@@ -1,6 +1,6 @@
 import { Alert02Icon, ChefHatIcon, Dish01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 
-import { faseDeComanda, hechasDe, type Comanda } from '~/data/cocina'
+import { faseDeComanda, hechasDe, porHacerDe, type Comanda } from '~/data/cocina'
 import type { CocinaDeMesa } from '~/data/salon'
 import { momento } from '~/momentos'
 import { seMueve } from '~/site/prefs'
@@ -47,7 +47,7 @@ export function diceCocina(c: Comanda): Dicho {
       const hechas = hechasDe(c)
       // Su respuesta se había perdido: cocina la tenía y ya la empezó. Se dice antes de volver a contar piezas.
       if (c.yaEstaba && hechas === 0) return { titulo: 'Ya estaba en cocina', detalle: 'Llegó desde el primer envío y ya la preparan: no se duplicó.' }
-      return { titulo: 'En preparación', detalle: `${hechas} de ${c.piezas.length} ${hechas === 1 ? 'lista' : 'listas'} · ${lleva(c.entro)}` }
+      return { titulo: 'En preparación', detalle: `${hechas} de ${porHacerDe(c)} ${hechas === 1 ? 'lista' : 'listas'} · ${lleva(c.entro)}` }
     }
     case 'listo':
       return { titulo: 'Lista para servir', detalle: `Salió de cocina ${hace(c.salio!)}`, tono: 'bien' }
@@ -67,7 +67,7 @@ function anuncioDe(c: Comanda) {
   if (fase === 'listo') return d.titulo
   if (fase === 'encurso' && !(c.yaEstaba && hechasDe(c) === 0)) {
     const hechas = hechasDe(c)
-    return `${d.titulo}. ${hechas} de ${c.piezas.length} ${hechas === 1 ? 'lista' : 'listas'}`
+    return `${d.titulo}. ${hechas} de ${porHacerDe(c)} ${hechas === 1 ? 'lista' : 'listas'}`
   }
   return typeof d.detalle === 'string' ? `${d.titulo}. ${d.detalle}` : d.titulo
 }
@@ -84,7 +84,7 @@ export function RondaCocina({ c, espera, talla, className }: { c: Comanda; esper
   const dice = anuncioDe(c)
   return (
     <div className={cx('a-ronda-cab grid gap-2.5', className)}>
-      <Recorrido fase={fase} avance={avanceDe({ hechas: hechasDe(c), total: c.piezas.length })} receptor={ICONO_COCINA} final={ICONO_PASE} dice={leeCocina(c)} ronda={c.id} espera={espera} talla={talla} />
+      <Recorrido fase={fase} avance={avanceDe({ hechas: hechasDe(c), total: porHacerDe(c) })} receptor={ICONO_COCINA} final={ICONO_PASE} dice={leeCocina(c)} ronda={c.id} espera={espera} talla={talla} />
       {/* Las regiones vivas van aparte y siempre montadas; lo que no llegó es un fallo: alerta. */}
       <p role="status" aria-atomic="true" className="sr-only">
         {fase === 'fallo' ? '' : dice}
@@ -112,8 +112,8 @@ export function RondaCocina({ c, espera, talla, className }: { c: Comanda; esper
                 data-sonido="ninguno"
                 aria-label={`Servida: ${mesaEnFrase(c.mesa)}`}
                 onClick={(e) => {
-                  momento('servida', { desde: e.currentTarget })
                   servirComanda(c.id)
+                  momento('servida', { desde: e.currentTarget })
                 }}
               >
                 Servida

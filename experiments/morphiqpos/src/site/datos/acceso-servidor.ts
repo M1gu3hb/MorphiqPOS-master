@@ -5,8 +5,11 @@ import type { Puerta } from './acceso'
 import { empezarCajas, olvidarCajas, traerCajas } from './cajas-vivas'
 import { olvidarGestos } from './gesto'
 import { ponerLugar } from './lugar'
+import { empezarCocina, olvidarCocina } from './cocina-viva'
 import { empezarSalon, olvidarSalon, traerMesas } from './mesas-vivas'
+import { empezarLlevar } from './llevar-vivos'
 import { FalloMotor, pedir, SIN_RESPUESTA } from './motor'
+import { empezarOrdenes, olvidarOrdenes } from './ordenes-vivas'
 import { personaDeSesion } from './puestos'
 
 // LA PUERTA CON EL MOTOR: el PIN lo compara el servidor, que además abre y cierra la sesión (una cookie que la pantalla no
@@ -87,6 +90,9 @@ export const servidor: Puerta = {
       canal?.postMessage('entró')
       empezarSalon(persona)
       empezarCajas(persona)
+      empezarOrdenes(persona)
+      empezarLlevar()
+      empezarCocina(persona)
       // Lo que se le quedó a medias a otra persona no se le enseña a ésta. A la misma sí: su sesión pudo vencer a la mitad.
       if (ultima !== persona.id) olvidarGestos()
       ultima = persona.id
@@ -98,8 +104,11 @@ export const servidor: Puerta = {
     }
   },
   cerrarSesion() {
+    olvidarOrdenes()
+    empezarLlevar()
     olvidarSalon()
     olvidarCajas()
+    olvidarCocina()
     olvidarGestos()
     porCerrar.anotar(true)
     void enFila(async () => {

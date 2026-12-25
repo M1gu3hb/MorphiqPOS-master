@@ -28,6 +28,10 @@ export function opcionesLimpias(p: Platillo, o: Opciones): Opciones {
 /** Los grupos obligatorios a los que les falta algo por elegir. */
 export const faltaElegir = (p: Platillo, o: Opciones) => (p.grupos ?? []).filter((g) => (o[g.id]?.length ?? 0) < (g.minimo ?? 0)).map((g) => g.id)
 
+/** Lo que se juntó antes de que cambiara la carta: ahora hay que elegirle algo, o se cobra por lo que pesa. Así no sale; no se elige por nadie. */
+export const cambioEnLaCarta = (p: Platillo, o: Opciones) =>
+  !!p.peso || (p.grupos ?? []).some((g) => g.opciones.filter((x) => o[g.id]?.includes(x.id)).length < (g.modo === 'varias' ? (g.minimo ?? 0) : 1))
+
 /** Una pieza con sus extras. */
 export const precioDe = (p: Platillo, o: Opciones) => (p.grupos ?? []).reduce((s, g) => s + g.opciones.reduce((x, op) => x + (op.precio && o[g.id]?.includes(op.id) ? op.precio : 0), 0), p.precio)
 

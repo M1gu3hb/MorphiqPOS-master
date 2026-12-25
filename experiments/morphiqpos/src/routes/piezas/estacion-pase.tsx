@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef } from 'react'
 
-import { reloj, type Comanda, type Pieza } from '~/data/cocina'
+import { nombreDePieza, reloj, type Comanda, type Pieza } from '~/data/cocina'
 import { completa, enElPase, faltan } from '~/data/estacion'
 import { platillo } from '~/data/menu'
-import { MESEROS } from '~/data/restaurante'
+import { aQueSeParece } from '~/data/parecido'
+import { deQuien, quienAtiende } from '~/site/comanda-dice'
 import { laEstacion } from '~/site/estaciones'
 import { laMesa } from '~/site/nombres'
 import { usePrefs } from '~/site/prefs'
@@ -13,7 +14,6 @@ import { useEstirar } from '~/ui/estirar'
 import { Menu, MenuDisparo, MenuGrupo, MenuLista, MenuOpcion, MenuRotulo } from '~/ui/menus'
 
 import { salenDe, type Toques } from './estacion-estado'
-import { deQuien } from './estacion-papel'
 
 // EL PASE: los platos de cada mesa conforme llegan de todas las estaciones. El que falta deja su lugar marcado con el color de
 // quien lo debe. Los platos son los mismos del pase de Configuración, ya dibujados: esta pantalla está prendida todo el día.
@@ -30,7 +30,8 @@ function Plato({ p, tema, calma }: { p: Pieza; tema: string; calma: boolean }) {
     const [x, y] = [de.left + de.width * 0.3 - a.left, de.top + de.height / 2 - a.top - a.height / 2]
     img.current.animate([{ translate: `${x}px ${y}px`, scale: '0.5', opacity: 0 }, { opacity: 1, offset: 0.12 }, { translate: '0 0', scale: '1', opacity: 1 }], { duration: VUELO.ms, easing: VUELO.curva })
   }, [])
-  const { nombre, categoria } = platillo(p.platillo)
+  const nombre = nombreDePieza(p)
+  const categoria = p.nombre === undefined ? platillo(p.platillo).categoria : aQueSeParece(p.nombre)
   return (
     <span className="et-plato">
       <img ref={img} src={`/morphiqpos/assets/cocina/${tema}/${categoria}.webp`} width={350} height={227} alt={`${p.cantidad} ${nombre}`} draggable={false} />
@@ -44,11 +45,11 @@ function Pedido({ c, ahora, tema, calma, toques }: { c: Comanda; ahora: number; 
   const hechas = piezas.filter((p) => p.hecha)
   const lista = completa(c)
   const falta = faltan(c)
-  const dice = lista ? (c.salio ? `Lista · ${MESEROS[c.mesero]?.corto ?? ''} ${reloj((ahora - c.salio) / 1000)}` : 'Completa') : `Falta ${falta.map((f) => `${laEstacion(f.estacion).nombre} ${f.cuantas}`).join(', ')}`
+  const dice = lista ? (c.salio ? `Lista · ${quienAtiende(c)} ${reloj((ahora - c.salio) / 1000)}` : 'Completa') : `Falta ${falta.map((f) => `${laEstacion(f.estacion).nombre} ${f.cuantas}`).join(', ')}`
   return (
     <li data-e={c.id} data-lista={lista ? '' : undefined}>
       <Menu sencillo>
-        <MenuDisparo className="et-pedido" aria-label={`${deQuien(c.mesa)}: ${hechas.length} de ${piezas.length} en el pase. ${dice}`}>
+        <MenuDisparo className="et-pedido" aria-label={`${deQuien(c)}: ${hechas.length} de ${piezas.length} en el pase. ${dice}`}>
           <span className="et-platos">
             {hechas.map((p) => (
               <Plato key={p.id} p={p} tema={tema} calma={calma} />
@@ -60,7 +61,7 @@ function Pedido({ c, ahora, tema, calma, toques }: { c: Comanda; ahora: number; 
             ))}
           </span>
           <span className="et-tarja">
-            <strong>{deQuien(c.mesa)}</strong>
+            <strong>{deQuien(c)}</strong>
             <span>{dice}</span>
           </span>
         </MenuDisparo>
@@ -70,7 +71,7 @@ function Pedido({ c, ahora, tema, calma, toques }: { c: Comanda; ahora: number; 
             {hechas.map((p) => (
               <MenuOpcion key={p.id} onClick={() => toques.regresar(c, p)}>
                 <span className="es-opcion">
-                  {p.cantidad} {platillo(p.platillo).nombre} <small>{laEstacion(p.estacion).nombre}</small>
+                  {p.cantidad} {nombreDePieza(p)} <small>{laEstacion(p.estacion).nombre}</small>
                 </span>
               </MenuOpcion>
             ))}

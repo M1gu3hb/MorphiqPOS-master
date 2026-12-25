@@ -27,7 +27,9 @@ export function Salio({ que, nombre, unidad, alListo }: { que: Que; nombre: stri
   const [veces, setVeces] = useState(paso.empieza / paso.cada)
   const cuanto = String(veces * paso.cada)
   const anota = (porQue: string) => {
-    const r = anotarSalida(que, cuanto, porQue === DEL_EQUIPO ? 'consumo' : 'merma', porQue)
+    // La receta de lo que se vende por peso es la de un kilo (o un litro).
+    const van = 'platillo' in que && unidad !== 'platillo' ? String(Number(cuanto) / 1000) : cuanto
+    const r = anotarSalida(que, van, porQue === DEL_EQUIPO ? 'consumo' : 'merma', porQue)
     momento('quitar')
     alListo()
     avisar({

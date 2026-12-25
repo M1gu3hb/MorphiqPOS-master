@@ -1,4 +1,4 @@
-import { enCocina, type Comanda, type Pieza } from './cocina'
+import { enCocina, nombreDePieza, porVer, type Comanda, type Pieza } from './cocina'
 import { platillo, type Categoria } from './menu'
 
 // LA PANTALLA DE UNA ESTACIÓN (P29), en cuentas: qué le toca, qué puede esperar para que la mesa salga junta, a quién detiene,
@@ -6,13 +6,14 @@ import { platillo, type Categoria } from './menu'
 
 /** Minutos que suele tardar cada parte de la carta (con el motor, la mediana de cada platillo). Las bebidas salen luego luego: ni esperan ni detienen. */
 const TARDA: Record<Categoria, number | null> = { entradas: 6, brasa: 12, mar: 8, tacos: 7, postres: 4, bebidas: null }
-const tardaDe = (p: Pieza) => TARDA[platillo(p.platillo).categoria]
+const tardaDe = (p: Pieza) => (p.nombre === undefined ? TARDA[platillo(p.platillo).categoria] : (p.tarda ?? null))
+/** Las bebidas no hacen esperar a nadie. Con el motor, uno que no se sabe cuánto tarda sí cuenta. */
+const haceEsperar = (p: Pieza) => p.nombre !== undefined || tardaDe(p) !== null
 /** Con menos que esto no vale la pena decir que espere. */
 const VALE = 2
 
 export const porHacer = (p: Pieza) => !p.hecha && p.cantidad > 0
-/** El mesero la canceló entera y aquí nadie se ha dado por enterado. */
-export const porVer = (p: Pieza) => p.cantidad === 0 && !!p.canceladas && !p.enterada
+export { porVer }
 export const loDeLaEstacion = (c: Comanda, id: string) => c.piezas.filter((p) => p.estacion === id)
 /** Todo lo de esa mesa ya está en el pase. */
 export const completa = (c: Comanda) => c.piezas.some((p) => p.cantidad > 0) && c.piezas.every((p) => p.hecha || p.cantidad === 0)
@@ -33,20 +34,23 @@ export function espera(c: Comanda, p: Pieza, ahora: number): number {
 
 /** Lo demás de la mesa ya está en el pase: sólo falta esta estación. */
 export function laDetiene(c: Comanda, id: string): boolean {
-  const cuenta = c.piezas.filter((p) => p.cantidad > 0 && tardaDe(p) !== null)
+  const cuenta = c.piezas.filter((p) => p.cantidad > 0 && haceEsperar(p))
   const otras = cuenta.filter((p) => p.estacion !== id)
   return otras.length > 0 && otras.every((p) => p.hecha) && cuenta.some((p) => p.estacion === id && !p.hecha)
 }
 
 /** Lo mismo pedido por varias mesas: se cocina junto. */
-export type Monton = { platillo: string; entro: number; cuantos: number; piezas: { c: Comanda; p: Pieza }[] }
+export type Monton = { platillo: string; nombre: string; entro: number; cuantos: number; piezas: { c: Comanda; p: Pieza }[] }
+/** Con el motor, él dice cuáles son iguales; el que trae nota va solo. */
+const montonDe = (p: Pieza) => (p.nombre === undefined ? p.platillo : (p.igualA ?? p.id))
 export function montones(comandas: readonly Comanda[], id: string, quedan: ReadonlySet<string>): Monton[] {
   const m = new Map<string, Monton>()
   for (const c of comandas) {
     for (const p of loDeLaEstacion(c, id)) {
       if (!porHacer(p) && !porVer(p) && !quedan.has(p.id)) continue
-      const ya = m.get(p.platillo) ?? { platillo: p.platillo, entro: c.entro, cuantos: 0, piezas: [] }
-      m.set(p.platillo, { ...ya, entro: Math.min(ya.entro, c.entro), cuantos: ya.cuantos + (porHacer(p) ? p.cantidad : 0), piezas: [...ya.piezas, { c, p }] })
+      const suyo = montonDe(p)
+      const ya = m.get(suyo) ?? { platillo: suyo, nombre: nombreDePieza(p), entro: c.entro, cuantos: 0, piezas: [] }
+      m.set(suyo, { ...ya, entro: Math.min(ya.entro, c.entro), cuantos: ya.cuantos + (porHacer(p) ? p.cantidad : 0), piezas: [...ya.piezas, { c, p }] })
     }
   }
   return [...m.values()].sort((a, b) => a.entro - b.entro)

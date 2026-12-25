@@ -104,20 +104,21 @@ function DeQuien({ p, yo, lineas, precios, quita, alQuitar, alNombrar }: { p: Pe
                 <Ico icon={PencilEdit02Icon} size={17} />
               </button>
             )}
-            {precios && lineas.length > 0 && <span className="p-num">{pesos(suma(lineas.filter((l) => !l.acabo)))}</span>}
+            {precios && lineas.length > 0 && <span className="p-num">{pesos(suma(lineas.filter((l) => !l.acabo && !l.cambio)))}</span>}
           </>
         )}
       </header>
       {lineas.length ? (
         <ul data-quita={lineas.some(seQuita) ? '' : undefined}>
           {lineas.map((l) => (
-            <li key={l.id} data-acabo={l.acabo ? '' : undefined}>
+            <li key={l.id} data-acabo={l.acabo || l.cambio ? '' : undefined}>
               <span className="p-cant">{l.cantidad}</span>
               <span className="p-que">
                 {l.nombre}
                 {l.resumen && <small>{l.resumen}</small>}
                 {l.acabo && <small className="p-aviso">Ya no hay. No se pide.</small>}
-                {l.antes !== undefined && precios && <small className="p-aviso">Cambió de precio: costaba {pesos(l.antes)}</small>}
+                {l.cambio && <small className="p-aviso">Cambió en la carta. Elígelo otra vez.</small>}
+                {l.antes !== undefined && !l.cambio && precios && <small className="p-aviso">Cambió de precio: costaba {pesos(l.antes)}</small>}
               </span>
               {precios ? <span className="p-num p-tenue">{pesos(suma([l]))}</span> : <span />}
               {seQuita(l) && (

@@ -1,6 +1,8 @@
 import { pedirAutorizacion } from '~/ui/autorizar'
 
+import { MOTOR } from './datos/encendido'
 import { conPin, esDeGesto, NoSePudo } from './datos/gesto'
+import { personaActual } from './persona'
 
 // CON EL MOTOR, quién puede hacer algo lo decide el servidor: el PIN de gerencia viaja con lo que se pide, y contesta si
 // vale. La pantalla saca la hoja a quien sabe que lo va a necesitar, y también si creyó que no hacía falta y el servidor dice que sí.
@@ -35,4 +37,15 @@ export async function conGerencia(asunto: Asunto, libre: boolean, hacer: () => u
     },
   })
   return firma !== null
+}
+
+/**
+ * Lo que baja una cuenta (cancelar, regalar, descontar), igual con el motor que sin él. Devuelve quién lo autorizó, o `null` si se cerró
+ * la hoja. `libre`: a su puesto no se le pide el PIN.
+ */
+export async function siAutoriza(asunto: Asunto, hacer: (autorizo: string) => unknown, libre = personaActual()?.rol === 'duena'): Promise<string | null> {
+  if (MOTOR) return (await conGerencia(asunto, libre, () => hacer(''))) ? (libre ? (personaActual()?.corto ?? '') : 'gerencia') : null
+  const g = await pedirAutorizacion(asunto)
+  if (g) hacer(g.corto)
+  return g?.corto ?? null
 }

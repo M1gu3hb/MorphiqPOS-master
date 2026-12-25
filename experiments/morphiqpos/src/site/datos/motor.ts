@@ -5,7 +5,17 @@ import { hayRed, ponerContesta } from '../idavuelta'
 // Cómo se le pide algo al motor: siempre POST a /api/motor/<acción>, con JSON y del mismo sitio. La cookie de la sesión
 // viaja sola y la pantalla nunca la ve. El negocio y la sucursal no se mandan: los sabe el servidor.
 
-export type Accion = 'entrar' | 'salir' | 'sesion' | 'mesas' | 'caja' | 'abrir-caja' | 'intento'
+export type Accion = 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | DeMesas | DeOrden | DeCocina
+/** Mesas y su mapa (datos/comandos/mesas.ts). */
+type DeMesas =
+  | 'equipo' | 'mapa' | 'guardar-mapa' | 'abrir-mesa' | 'liberar-mesa' | 'unir-mesas' | 'separar-mesas' | 'cambiar-mesa' | 'pasar-mesa'
+  | 'reservar-mesa' | 'mover-reserva' | 'cancelar-reserva' | 'mesa-fuera' | 'mesa-en-servicio' | 'pedir-cuenta' | 'llevar-cuenta' | 'atender-mesa'
+/** La orden y los pedidos para llevar (datos/comandos/orden.ts, llevar.ts y regresar.ts). */
+type DeOrden =
+  | 'carta' | 'cuenta' | 'guardar-renglones' | 'enviar-cocina' | 'cancelar-renglon' | 'descuento' | 'cortesia' | 'regresar-renglon' | 'regresar-descuento'
+  | 'para-llevar' | 'abrir-para-llevar' | 'cambiar-para-llevar' | 'descartar-para-llevar' | 'entregar-para-llevar'
+/** Cocina y sus estaciones (datos/cocina-viva.ts y cocina-ajustes.ts). */
+type DeCocina = 'cocina' | 'mover-platillos' | 'regresar-platillos' | 'cancelacion-vista' | 'ajustes-de-cocina' | 'fijar-cocina'
 
 /** No contestó nadie: no hay red, o tardó de más. */
 export const SIN_RESPUESTA = 'SIN_RESPUESTA'

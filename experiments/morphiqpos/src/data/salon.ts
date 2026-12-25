@@ -33,6 +33,8 @@ export type Mesa = {
   id?: string
   /** Cómo le dicen, en vez del número. */
   nombre?: string
+  /** Sólo con el motor: el id de su cuenta abierta. En un grupo, sólo la principal. */
+  cuenta?: string
   zona: Zona
   forma: Forma
   sillas: number

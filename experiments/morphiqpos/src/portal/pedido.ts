@@ -138,11 +138,12 @@ export function abreYManda(n: number, personas: number, mesero: number): boolean
 }
 
 /** Sale de servicio, con su motivo. `false`: quieren pedir; primero hay que ir con ellos. */
-export function sacaDeServicio(n: number, motivo: string): boolean {
+export function sacaDeServicio(n: number, motivo: string): boolean | Promise<unknown> {
   const m = mesaDe(n)
   if (m && quierenPedir(m)) return false
-  ponerFuera(n, motivo)
-  return true
+  // Con el motor es una promesa: quien llama la espera (`despues`, en site/sesion.ts).
+  const va: unknown = ponerFuera(n, motivo)
+  return va instanceof Promise ? va : true
 }
 
 /** De quién es cada renglón de la comanda que todavía no sale, para verlo en Orden. */

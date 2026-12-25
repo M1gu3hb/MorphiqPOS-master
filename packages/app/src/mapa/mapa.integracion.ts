@@ -324,7 +324,7 @@ describe('pisos y secciones', () => {
     if (salon === undefined) throw new Error('Falta el salón.');
     const [p1, p2, terraza] = [nuevo(), nuevo(), nuevo()];
     const zona = (mas = {}) => ({ id: terraza, nombre: 'Terraza', orden: 1, pisoId: p2, ...mas });
-    // Aquí todavía no hay mesas: el editor las ve, el salón no.
+    // Aquí todavía no hay mesas: se ven igual en el editor y en el salón.
     await guardar({
       pisos: [
         { id: p1, nombre: 'Piso 1', orden: 0 },
@@ -339,7 +339,7 @@ describe('pisos y secciones', () => {
       ['Terraza', p2],
     ]);
     const diario = await s.como('Mesera').hace(verSalon, {});
-    expect([diario.pisos?.length, diario.zonas.length]).toEqual([1, 1]);
+    expect([diario.pisos?.length, diario.zonas.length]).toEqual([2, 2]);
 
     // Dos mesas se pasan, y la pestaña nueva se va al principio: el salón no cambia de piso.
     await guardar({

@@ -49,6 +49,8 @@ export const hrefDe = (k: RutaId) => (k ? `${BASE}/${k}` : BASE)
 
 /** La pantalla en la que se está, para lo que vive fuera de React. */
 export const rutaActual = () => clave
+/** Para lo que vive fuera de React (site/datos/ordenes-vivas.ts): avisa al cambiar de pantalla. */
+export const alCambiarRuta = (o: () => void) => suscribir(o)
 export const rutaAnterior = () => anterior
 
 export function useRuta(): RutaId {

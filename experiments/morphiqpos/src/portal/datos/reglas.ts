@@ -1,6 +1,6 @@
 import type { Categoria, Opciones } from '~/data/menu'
 
-import { faltaElegir, opcionesLimpias, precioDe } from './carta'
+import { cambioEnLaCarta, faltaElegir, opcionesLimpias, precioDe } from './carta'
 import { cuentaDe } from './cuenta'
 import { inicialDe, TOPE } from './esquema'
 import type { Ajustes, Aviso, Dice, Estado, Gesto, LineaGuardada, No, PersonaGuardada, Platillo, Ronda } from './tipos'
@@ -84,11 +84,11 @@ function quitar(e: Estado, quien: string, id: string): Estado | No {
   return { ...e, lineas: l.cantidad > 1 ? e.lineas.map((x) => (x === l ? { ...l, cantidad: l.cantidad - 1 } : x)) : e.lineas.filter((x) => x !== l) }
 }
 
-/** Sale lo de todos, al precio de ahora. Lo que se acabó se queda a la vista. La alergia de cada quien va escrita en lo suyo. */
+/** Sale lo de todos, al precio de ahora. Lo que se acabó, o ya se pide de otro modo, se queda a la vista. La alergia de cada quien va escrita en lo suyo. */
 function pedir(e: Estado, g: Gesto, c: Contexto): Estado | No {
-  const hay = (l: LineaGuardada) => !l.ronda && c.carta.find((p) => p.id === l.platillo && !p.agotado)
+  const hay = (l: LineaGuardada) => !l.ronda && c.carta.find((p) => p.id === l.platillo && !p.agotado && !cambioEnLaCarta(p, l.opciones))
   if (!e.lineas.some((l) => !l.ronda)) return 'vacio'
-  if (!e.lineas.some(hay)) return 'agotado'
+  if (!e.lineas.some(hay)) return e.lineas.some((l) => !l.ronda && c.carta.some((p) => p.id === l.platillo && !p.agotado)) ? 'cambio' : 'agotado'
   if (e.rondas.length >= TOPE.renglones) return 'lleno'
   const id = `p-${g.intento}`.slice(0, TOPE.id)
   const lineas = e.lineas.map((l) => {

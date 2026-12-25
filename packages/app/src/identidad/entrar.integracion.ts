@@ -60,7 +60,8 @@ describe('entrar', () => {
       estado: 200,
       cuerpo: {
         datos: {
-          zonas: [{ nombre: 'Salón' }, { nombre: 'Terraza' }],
+          // También la que todavía no tiene mesas: el plano es el mismo que ve quien lo edita.
+          zonas: [{ nombre: 'Salón' }, { nombre: 'Terraza' }, { nombre: 'Sin mesas' }],
           mesas: [{ numero: 1, x: 20, estado: 'libre', ocupadaDesde: null }, { numero: 2 }, { numero: 3 }],
         },
       },

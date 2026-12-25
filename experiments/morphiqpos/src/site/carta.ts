@@ -11,6 +11,8 @@ const suscribir = (o: () => void) => {
   oyentes.add(o)
   return () => void oyentes.delete(o)
 }
+/** Sólo con el motor: la que manda el servidor. */
+export const ponerCartaDelMotor = (c: readonly Platillo[]) => poner(c)
 function poner(c: readonly Platillo[]) {
   ponerCarta(c)
   oyentes.forEach((o) => o())

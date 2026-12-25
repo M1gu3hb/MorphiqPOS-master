@@ -91,7 +91,7 @@ export type Pide =
 export type Gesto = Pide & { intento: string }
 
 /** Por qué no se pudo. */
-export type No = 'datos' | 'no-existe' | 'agotado' | 'lleno' | 'mesa-llena' | 'no-es-tuyo' | 'ya-salio' | 'vacio' | 'pagada' | 'no-se-puede' | 'sin-red' | 'fallo'
+export type No = 'datos' | 'no-existe' | 'agotado' | 'cambio' | 'lleno' | 'mesa-llena' | 'no-es-tuyo' | 'ya-salio' | 'vacio' | 'pagada' | 'no-se-puede' | 'sin-red' | 'fallo'
 
 /** Lo que dice el punto de venta. */
 export type Aviso =
@@ -122,7 +122,7 @@ export type Ajustes = {
 }
 export const DE_FABRICA: Ajustes = { encendido: true, pide: true, llamar: true, cuenta: true, propina: true, porcentajes: [10, 15, 20], confirma: 'mesero' }
 
-export type LineaVista = Linea & { cat: Categoria; nombre: string; resumen: string; lista: boolean; /** Ya no hay: no sale con lo demás. */ acabo?: boolean; /** Lo que costaba cuando la sumaron, si cambió. */ antes?: number }
+export type LineaVista = Linea & { cat: Categoria; nombre: string; resumen: string; lista: boolean; /** Ya no hay: no sale con lo demás. */ acabo?: boolean; /** Sí hay, pero la carta cambió y hay que elegirlo otra vez: tampoco sale. */ cambio?: boolean; /** Lo que costaba cuando la sumaron, si cambió. */ antes?: number }
 export type Foto = {
   /** `cerrada`: la cuenta de este teléfono ya no sigue. Para sentarse otra vez hay que leer el código. */
   parada: 'apagado' | 'codigo-viejo' | 'pagada' | 'cerrada' | null

@@ -17,6 +17,8 @@ before(async () => {
   globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
   dir = await mkdtemp(path.join(os.tmpdir(), 'peso-'))
   const contents = `import { vivir } from 'react'; import { Grupos, useEleccion } from '~/ui/comanda/eleccion'; import { platillo } from '~/data/menu'
+    import { Salio } from '~/ui/almacen/salio'; import { almacenVivo } from '~/site/almacen'; import { insumoDe } from '~/data/almacen'
+    export const tira = (props) => vivir(() => Salio(props)); export const hay = (id) => Number(insumoDe(almacenVivo(), id).existencia)
     export const caja = (id) => { let e; const Caja = () => { const p = platillo(id); e = useEleccion(p); return [{ type: Grupos, key: 'g', props: { p, e } }] }; const x = vivir(Caja, ['Grupos', 'MedidaOPeso']); return { ...x, e: () => (x.arbol(), e) } }`
   await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', keepNames: true, outfile: path.join(dir, 'm.mjs'), alias: { '~': SRC }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, plugins: [conGanchos({ '~/momentos': 'export const momento = () => {}' })], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as __c } from 'node:module'; const require = __c(import.meta.url)" } })
   v = await import(pathToFileURL(path.join(dir, 'm.mjs')).href)
@@ -50,5 +52,16 @@ test('al tocar un botón, el campo se vacía', () => {
   const boton = piezas(c.arbol()).find((e) => e.type === 'button' && e.props.role === 'radio' && JSON.stringify(e.props.children).includes('1 kg'))
   boton.props.onClick()
   assert.deepEqual([campo(c).props.value, c.e().como.peso], ['', 1000])
+  c.salir()
+})
+
+test('se quemó una pesca de 500 g: se descuenta lo que pesaba, no un kilo', () => {
+  const c = v.tira({ que: { platillo: 'pescado' }, nombre: 'Pescado del día', unidad: 'g', alListo() {} })
+  piezas(c.arbol()).find((e) => e.props.alCambiar).props.alCambiar(5)
+  assert.match(JSON.stringify(c.arbol()), /500 g/)
+  const antes = v.hay('pescado')
+  piezas(c.arbol()).find((e) => e.props.alElegir).props.alElegir('Se quemó')
+  // La receta es de 1,000 g por kilo con 8 % de merma: medio kilo son 543.48 g.
+  assert.equal(Math.round((antes - v.hay('pescado')) * 100) / 100, 543.48)
   c.salir()
 })

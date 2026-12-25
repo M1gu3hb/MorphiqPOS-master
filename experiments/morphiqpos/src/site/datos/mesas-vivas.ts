@@ -1,28 +1,47 @@
-import type { Salon } from '@morphiqpos/contracts'
+import type { MesaDelSalon, Salon } from '@morphiqpos/contracts'
 
-import type { Persona } from '~/data/personal'
+import { estaAbierta, libre, puesta, zonasDe } from '~/data/mapa'
+import { nombreLimpio, type Persona } from '~/data/personal'
 import { MESEROS, ponerMeseros } from '~/data/restaurante'
-import { ponerZonas } from '~/data/salon'
+import { ponerZonas, type Mesa } from '~/data/salon'
 
 import { estado, latir, poner, VACIA } from './estado'
-import { pedir } from './motor'
-import { traducirSalon } from './traducir'
+import { llegoElMapa, mapaDeAhora, olvidarMapa, turnoNuevo, volvioAContestar } from './mapa-vivo'
+import { FalloMotor, pedir, SIN_RESPUESTA } from './motor'
+import { conEquipo, traducirSalon } from './traducir'
 
 // LAS MESAS QUE MANDA EL MOTOR, puestas donde la pantalla las lee (datos/estado.ts). Aquí se piden y se ponen; cuándo se
-// piden lo decide datos/vigia.ts. La última respuesta se guarda en la pestaña para pintar de inmediato al recargar.
+// piden lo decide datos/vigia.ts. La última respuesta se guarda en la pestaña para pintar de inmediato al recargar. Dónde va cada
+// una lo dice el mapa (datos/mapa-vivo.ts); qué pasa en ella, el salón.
 
 const CLAVE = 'morphiqpos-salon'
 /** `desfase`: lo que el reloj del servidor le lleva al de este aparato (ms). */
 type Llegado = Readonly<{ de: string; salon: Salon; desfase: number }>
+/** Cada cuánto se vuelve a preguntar quién atiende el piso (ms). */
+const CADA_EQUIPO = 5 * 60_000
 
 let yo: Persona | null = null
 let llegado: Llegado | null = null
 /** Lo último que se puso: si llega lo mismo, la pantalla ni se entera. */
 let puesto = ''
+let puestas = 0
 let ids: ReadonlyMap<number, string> = new Map()
+/** Cómo se llama cada quien → con qué id se le pasa una mesa. */
+let empleos: ReadonlyMap<string, string> = new Map()
+let equipoPedido = -CADA_EQUIPO
 
 /** El id con que se le habla al motor de la mesa `n`. */
 export const idDeMesa = (n: number) => ids.get(n)
+
+/** Lo que el servidor dijo de la mesa `n`: su cuenta (en un grupo la lleva la principal), su reserva y quién la llama. */
+export function mesaDelMotor(n: number): (MesaDelSalon & { cuenta: string | null }) | undefined {
+  const mesas = llegado?.salon.mesas ?? []
+  const m = mesas.find((x) => x.id === ids.get(n))
+  return m && { ...m, cuenta: m.cuentaId ?? mesas.find((x) => x.id === m.unidaA)?.cuentaId ?? null }
+}
+
+/** Con qué id se le deja una mesa a quien va en ese lugar de la lista. Nada: nadie, o todavía no llega el equipo. */
+export const empleoDe = (mesero: number) => (MESEROS[mesero]?.nadie ? undefined : empleos.get(MESEROS[mesero]?.nombre ?? ''))
 
 /** Alguien empieza (entró, recargó o relevó a quien estaba): nada de lo de antes; si acaba de recargar, lo que recuerda la pestaña. */
 export function empezarSalon(persona: Persona) {
@@ -30,15 +49,20 @@ export function empezarSalon(persona: Persona) {
   llegado = null
   puesto = ''
   ids = new Map()
+  empleos = new Map()
+  equipoPedido = -CADA_EQUIPO
+  olvidarMapa()
   ponerMeseros(traducirSalon({ zonas: [], mesas: [] }, { ahora: 0, yo: persona.nombre }).meseros)
   poner(VACIA)
   try {
     const v = JSON.parse(sessionStorage.getItem(CLAVE) ?? 'null') as Llegado | null
     if (v?.de !== persona.id) return
     llegado = v
+    llegoElMapa(0, v.salon)
     ponerLlegado()
   } catch {
     llegado = null // Lo guardado no se entiende: se espera a lo que conteste el servidor.
+    olvidarMapa()
   }
 }
 
@@ -46,41 +70,83 @@ export function empezarSalon(persona: Persona) {
 export function olvidarSalon() {
   yo = null
   llegado = null
+  olvidarMapa()
   try {
     sessionStorage.removeItem(CLAVE)
   } catch {}
 }
 
+/** A nombre de quién está una reserva no se queda en el aparato: al recargar se ve la hora, y el nombre llega con la respuesta. */
+const sinNombres = (k: string, v: unknown) => (k === 'reserva' && v ? { ...v, nombre: '' } : k === 'enLinea' ? undefined : v)
+
 /** Pide las mesas y, en cuanto `cuando` lo permita, las pone. `sola`: nadie tocó nada (datos/motor.ts). */
 export async function traerMesas(cuando?: () => Promise<void>, sola = false) {
   const de = yo
+  const turno = turnoNuevo()
+  // Cocina no atiende ni pasa mesas.
+  if (de && de.rol !== 'cocina' && performance.now() - equipoPedido >= CADA_EQUIPO) void traerEquipo()
   const { datos, hora } = await pedir<Salon>('mesas', {}, { sola })
   await cuando?.()
-  // Mientras contestaba, salió o entró alguien más: esto ya no es suyo.
-  if (!de || yo !== de) return
+  // Mientras contestaba, salió o entró alguien más, o ya se pusieron unas que se pidieron después: éstas son de antes.
+  if (!de || yo !== de || turno < puestas) return
+  puestas = turno
   llegado = { de: de.id, salon: datos, desfase: hora - Date.now() }
+  llegoElMapa(turno, datos)
   ponerLlegado()
+  volvioAContestar()
   try {
-    sessionStorage.setItem(CLAVE, JSON.stringify(llegado))
+    sessionStorage.setItem(CLAVE, JSON.stringify(llegado, sinNombres))
   } catch {
     // Sin almacenamiento: al recargar se espera la respuesta.
   }
 }
 
+/** A quién se le puede pasar una mesa. Si no hay red, se queda la lista que hay y se vuelve a pedir en la siguiente vuelta. */
+async function traerEquipo() {
+  const de = yo
+  equipoPedido = performance.now()
+  try {
+    const { equipo } = (await pedir<{ equipo: readonly { id: string; nombre: string; eresTu: boolean }[] }>('equipo', {}, { sola: true })).datos
+    if (!de || yo !== de) return
+    const otros = equipo.filter((uno) => !uno.eresTu)
+    // Dos que se llaman igual no se distinguen en la lista: se queda el primero. Quien entró es siempre quien entró.
+    empleos = new Map([...[...otros].reverse().map((uno) => [nombreLimpio(uno.nombre), uno.id] as const), ...equipo.filter((uno) => uno.eresTu).map((uno) => [de.nombre, uno.id] as const)])
+    const todos = conEquipo(MESEROS, otros.map((uno) => uno.nombre))
+    if (todos === MESEROS) return
+    ponerMeseros(todos)
+    if (!repintarSalon()) latir()
+  } catch (e) {
+    if (yo === de && e instanceof FalloMotor && e.codigo === SIN_RESPUESTA) equipoPedido = -CADA_EQUIPO
+  }
+}
+
+/** Vuelve a poner lo que hay: cambió el mapa, o quién está en la lista. */
+export const repintarSalon = () => ponerLlegado()
+
 function ponerLlegado(): boolean {
   if (!yo || !llegado) return false
   const t = traducirSalon(llegado.salon, { ahora: Date.now() + llegado.desfase, yo: yo.nombre, meseros: MESEROS })
-  const nuevo = JSON.stringify([t.zonas, t.mesas, t.meseros])
+  const mapa = mapaDeAhora()
+  if (!mapa) return false
+  // Mientras se guarda un número nuevo, las unidas se señalan con el de aquí.
+  const suyo = new Map(mapa.mesas.map((m) => [m.id, m.n]))
+  const aqui = (n: number) => suyo.get(t.ids.get(n) ?? '') ?? n
+  const vivas = new Map(t.mesas.map((m) => [t.ids.get(m.n), { ...m, ...(m.unidaCon !== undefined && { unidaCon: aqui(m.unidaCon) }), ...(m.grupo && { grupo: m.grupo.map(aqui) }) }]))
+  const mesas = mapa.mesas
+    .filter((m) => estaAbierta(mapa, m.zona))
+    .map((m): Mesa => { const viva = vivas.get(m.id); return viva ? puesta(viva, m) : { ...libre(m), parcial: true } })
+    .sort((a, b) => a.n - b.n)
+  const nuevo = JSON.stringify([mapa, mesas, t.meseros])
   if (nuevo === puesto) return false
   puesto = nuevo
-  ids = t.ids
-  ponerZonas(t.zonas)
+  ids = new Map(mapa.mesas.map((m) => [m.n, m.id]))
+  ponerZonas(zonasDe(mapa))
   ponerMeseros(t.meseros)
   // Lo que lleva cada cuenta llega sumado y sin su detalle: es justo lo que la pantalla llama `previo`.
-  const previo = Object.fromEntries(t.mesas.map((m) => [m.n, m.consumo]))
+  const previo = Object.fromEntries(mesas.map((m) => [m.n, m.consumo]))
   // La mesa con la que se está sigue; al empezar, o si la quitaron, la primera.
-  const mesa = t.mesas.some((m) => m.n === estado.mesa) ? estado.mesa : (t.mesas[0]?.n ?? 0)
-  poner({ ...estado, mesa, mesas: t.mesas, previo, sinMesas: t.mesas.length ? undefined : 'Este lugar todavía no tiene mesas dadas de alta.' })
+  const mesa = mesas.some((m) => m.n === estado.mesa) ? estado.mesa : (mesas[0]?.n ?? 0)
+  poner({ ...estado, mapa, mesa, mesas, previo, sinMesas: mesas.length ? undefined : 'Este lugar todavía no tiene mesas dadas de alta.' })
   return true
 }
 

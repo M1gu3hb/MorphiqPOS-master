@@ -16,6 +16,7 @@ export const NO: Record<No, string> = {
   datos: 'Eso no se entendió. Revísalo e intenta otra vez.',
   'no-existe': 'Eso ya no está en la carta.',
   agotado: 'Se acabó por hoy.',
+  cambio: 'Eso cambió en la carta. Elígelo otra vez.',
   lleno: 'Ya no cabe más en este pedido. Pídanlo y sigan con otro.',
   'mesa-llena': 'Ya hay muchos teléfonos en esta mesa. Pide desde el de alguien más.',
   'no-es-tuyo': 'Eso lo pidió alguien más. Sólo esa persona lo quita.',

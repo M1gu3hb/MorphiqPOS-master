@@ -198,13 +198,17 @@ export function traducirSalon(salon: Salon, { ahora, yo, meseros: antes = [] }: 
     const sola = SIN_GENTE.has(suyo)
     const atiende = nombreLimpio(m.atiende ?? '')
     const quien = atiende ? meseros.findIndex((x) => !x.nadie && x.nombre === atiende) : nadie
+    const como: Pick<Mesa, 'estado' | 'antes' | 'unidaCon' | 'grupo'> = grupo === undefined ? { estado: suyo } : { estado: 'unida' as const, antes: sumada ? ('libre' as const) : suyo, unidaCon: grupo, ...grupoCon(salon, m) }
     return {
       n: m.numero,
+      ...(m.cuentaId !== null && { cuenta: m.cuentaId }),
       zona,
       forma: formaDe(m, zona),
       sillas: Math.max(1, m.capacidad),
       ...lugares.get(m.numero)!,
-      ...(grupo === undefined ? { estado: suyo } : { estado: 'unida' as const, antes: sumada ? ('libre' as const) : suyo, unidaCon: grupo }),
+      ...como,
+      // Lo que piden desde sus teléfonos se confirma en otra entrega: mientras, también es que alguien tiene que ir.
+      ...(m.llamada && suyo !== 'fuera' && { estado: 'llamando' as const, antes: como.antes ?? suyo, llamada: { motivo: 'mesero' as const, hace: minutosDesde(m.llamada.desde, ahora) } }),
       mesero: quien,
       comensales: sola ? 0 : m.personas,
       minutos: sola ? 0 : minutosDesde(m.ocupadaDesde, ahora),
@@ -215,6 +219,22 @@ export function traducirSalon(salon: Salon, { ahora, yo, meseros: antes = [] }: 
     }
   })
   return { zonas: reparto.zonas, mesas: [...mesas].sort((a, b) => a.n - b.n), meseros, ids: new Map(salon.mesas.map((m) => [m.numero, m.id])) }
+}
+
+// ─── Mesas (entrega 2) ──────────────────────────────────────────────────────
+
+/** Con tres o más unidas hace falta la lista, primero la que lleva la cuenta: cada una sólo señala a otra (data/grupos.ts). */
+function grupoCon(salon: Salon, m: MesaDelSalon): Pick<Mesa, 'grupo'> {
+  const principal = m.unidaA ?? m.id
+  const sumadas = salon.mesas.filter((x) => x.unidaA === principal && x.id !== principal).map((x) => x.numero)
+  const manda = salon.mesas.find((x) => x.id === principal)
+  return manda && sumadas.length > 1 ? { grupo: [manda.numero, ...sumadas] } : {}
+}
+
+/** Quienes atienden el piso, traigan o no mesas: se les puede pasar una. La lista sólo crece, así nadie cambia de lugar. */
+export function conEquipo(antes: readonly Mesero[], nombres: readonly string[]): readonly Mesero[] {
+  const nuevos = [...new Set(nombres.map(nombreLimpio))].filter((n) => n && !antes.some((b) => !b.nadie && b.nombre === n))
+  return nuevos.length ? [...antes, ...nuevos.map(mesero)] : antes
 }
 
 // ─── Dinero ─────────────────────────────────────────────────────────────────

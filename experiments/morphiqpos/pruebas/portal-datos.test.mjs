@@ -233,6 +233,31 @@ test('nadie puede hacerse pasar por otro: quién es lo sabe la puerta', async ()
   assert.equal(deMesa(b, 'flan').precio, 11200)
 })
 
+test('la carta cambió con la canasta llena: lo que ahora hay que elegir no sale, se dice, y no se elige por nadie', async () => {
+  const t = telefono()
+  const antes = await abre(t)
+  for (const platillo of ['flan', 'cafe', 'sopa']) await bien(antes.hacer({ que: 'sumar', platillo, cantidad: 1, opciones: {} }))
+  antes.cierra()
+  const grupo = { id: 'guarnicion', nombre: 'Guarnición', modo: 'varias', minimo: 1, opciones: [{ id: 'papas', nombre: 'Papas' }] }
+  const suyo = { flan: { grupos: [grupo] }, cafe: { peso: 'g' } }
+  const otra = async (carta) => {
+    const p = d.creaAparato({ mesa: 7, entorno: t.entorno(), carta })
+    await p.lista
+    await calma()
+    return p
+  }
+  const p = await otra(d.cartaDelMenu().map((x) => ({ ...x, ...suyo[x.id] })))
+  const dice = () => p.foto().lineas.map((l) => [l.platillo, !!l.cambio, !!l.ronda])
+  assert.deepEqual(dice(), [['flan', true, false], ['cafe', true, false], ['sopa', false, false]])
+  assert.deepEqual(d.porPedir(p.foto().lineas).map((l) => l.platillo), ['sopa'])
+  await bien(p.hacer({ que: 'pedir' }))
+  assert.deepEqual(dice(), [['flan', true, false], ['cafe', true, false], ['sopa', false, true]])
+  assert.equal(await p.hacer({ que: 'pedir' }), 'cambio')
+  await bien(p.hacer({ que: 'sumar', platillo: 'flan', cantidad: 1, opciones: { guarnicion: ['papas'] } }))
+  await bien(p.hacer({ que: 'pedir' }))
+  assert.deepEqual(p.foto().lineas.filter((l) => l.ronda).map((l) => l.platillo), ['sopa', 'flan'])
+})
+
 test('topes: renglones por pedido, teléfonos por mesa, y lo que no hay', async () => {
   const t = telefono()
   const p = await abre(t)

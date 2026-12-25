@@ -2,11 +2,11 @@ import { Alert02Icon, Dish01Icon, Notification01Icon } from '@hugeicons/core-fre
 
 import { faseDeComanda, type Comanda } from '~/data/cocina'
 import { esDeLlevar } from '~/data/llevar'
-import { MESEROS } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { avisar } from '~/ui/aviso'
 import { mostrarRonda, rondaALaVista, rondaEnSuLista } from '~/ui/vuelta-cocina'
 
+import { deQuien, quienAtiende } from './comanda-dice'
 import type { Fase } from './idavuelta'
 import { personaActual } from './persona'
 import { pedidoDe, traerAlFrente } from './llevar'
@@ -64,6 +64,11 @@ export function arrancarAvisosDeCocina() {
       const antes = fases.get(c.id)
       fases.set(c.id, fase)
       const enCocinaAhora = rutaActual() === 'cocina'
+      // Con el motor, lo que ya estaba llega un momento después de abrir: no es que acabe de entrar.
+      if (c.deAntes && antes === undefined) {
+        llegadas.add(c.id)
+        continue
+      }
 
       // Entra a cocina: lo oye quien está en Cocina.
       if (c.llego !== undefined && !llegadas.has(c.id)) {
@@ -73,7 +78,7 @@ export function arrancarAvisosDeCocina() {
           momento('comandaNueva', { x: 0.82, y: 0.12 })
           // La comanda entra por arriba a la derecha (donde aparece el aviso): de ahí sale la luz (fondo/reaccion.ts).
           // En la vista por estación llega como papel a su riel: el aviso taparía el pase.
-          if (!enPapeles()) avisar({ titulo: `Entra comanda · ${nombreDeMesa(c.mesa)}`, detalle: `${piezas(c)} · ${MESEROS[c.mesero].corto}`, icono: Notification01Icon, fuera: { url: hrefDe('cocina'), etiqueta: `comanda-${c.id}` } })
+          if (!enPapeles()) avisar({ titulo: `Entra comanda · ${c.bolsa ? deQuien(c) : nombreDeMesa(c.mesa)}`, detalle: [piezas(c), quienAtiende(c)].filter(Boolean).join(' · '), icono: Notification01Icon, fuera: { url: hrefDe('cocina'), etiqueta: `comanda-${c.id}` } })
         }
       }
       if (antes === fase || c.servida) continue

@@ -18,8 +18,8 @@ export type Borrador = { nombre: string; telefono: string; para: number; paga: C
 
 const PASO_HORA = 5
 /** Una hora que ya pasó no se promete: el servidor tampoco la acepta. */
-const PRIMERA_HORA = Math.ceil((MINUTO_AHORA + 1) / PASO_HORA) * PASO_HORA
-export const horaQueSePuede = (m: number) => Math.max(PRIMERA_HORA, m)
+const primeraHora = () => Math.ceil((MINUTO_AHORA + 1) / PASO_HORA) * PASO_HORA
+export const horaQueSePuede = (m: number) => Math.max(primeraHora(), m)
 export const conEspacios = (t: string) => t.replace(/^(\d{2})(\d{4})(\d{4})$/, '$1 $2 $3')
 
 const PAGA = [
@@ -54,7 +54,7 @@ export function DatosDeLaBolsa({ b, alCambiar, conPago = false, children }: { b:
       <div className="b-hora-fila">
         <RelojPrometido para={b.para} prisa="bien" talla={76} />
         <div role="group" aria-label="Para qué hora" className="b-hora">
-          <button type="button" className="a-contador-tecla" aria-label={`${PASO_HORA} minutos antes`} aria-disabled={b.para <= PRIMERA_HORA || undefined} onClick={mueve(-PASO_HORA)}>
+          <button type="button" className="a-contador-tecla" aria-label={`${PASO_HORA} minutos antes`} aria-disabled={b.para <= primeraHora() || undefined} onClick={mueve(-PASO_HORA)}>
             <Ico icon={MinusSignIcon} size={18} stroke={1.8} />
           </button>
           <output className="b-hora-valor" aria-live="polite">

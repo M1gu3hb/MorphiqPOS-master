@@ -2,7 +2,7 @@
 
 export type Categoria = 'entradas' | 'brasa' | 'mar' | 'tacos' | 'postres' | 'bebidas'
 
-export const CATEGORIAS: readonly { id: Categoria; nombre: string }[] = [
+export let CATEGORIAS: readonly { id: Categoria; nombre: string }[] = [
   { id: 'entradas', nombre: 'Entradas' },
   { id: 'brasa', nombre: 'Brasa' },
   { id: 'mar', nombre: 'Del mar' },
@@ -10,6 +10,10 @@ export const CATEGORIAS: readonly { id: Categoria; nombre: string }[] = [
   { id: 'postres', nombre: 'Postres' },
   { id: 'bebidas', nombre: 'Bebidas' },
 ]
+/** Sólo con el motor: las que de verdad tiene el negocio (site/datos/traducir-orden.ts). */
+export const ponerCategorias = (son: typeof CATEGORIAS) => {
+  CATEGORIAS = son
+}
 
 // ─── Modificadores ──────────────────────────────────────────────────────────
 
@@ -24,6 +28,10 @@ export type Grupo = {
   maximo?: number
   opciones: readonly { id: string; nombre: string; precio?: number }[]
   defecto?: string
+  /** Sólo con el motor: de una, o de ninguna. La elegida se quita con otro toque. */
+  opcional?: true
+  /** Sólo con el motor, donde el id no dice nada: cómo se lee lo que se elige («sin cebolla», «con queso»). */
+  seLee?: 'sin' | 'extras' | 'picante'
 }
 
 export const GRUPOS: Record<GrupoId, Grupo> = {
@@ -163,6 +171,13 @@ export const ponerOpciones = (id: GrupoId, g: Grupo) => {
   RETIRADAS.set(id, [...(RETIRADAS.get(id) ?? []).filter((o) => !antes.some((x) => x.id === o.id)), ...antes].filter((o) => !sigue(o)))
   GRUPOS[id] = g
 }
+/** Sólo con el motor: los grupos de la carta que mandó, cada uno con su id. */
+export const ponerGrupos = (son: Readonly<Record<string, Grupo>>) => {
+  for (const [id, g] of Object.entries(son) as [GrupoId, Grupo][]) {
+    if (GRUPOS[id]) ponerOpciones(id, g)
+    else GRUPOS[id] = g
+  }
+}
 /** Las de un grupo y, de las que se quitaron, las que ya estaban pedidas. Sin decir cuáles, todas. */
 export const opcionesConRetiradas = (id: GrupoId, pedidas?: readonly string[]): Grupo['opciones'] => [...GRUPOS[id].opciones, ...(RETIRADAS.get(id) ?? []).filter((o) => !pedidas || pedidas.includes(o.id))]
 /** Los grupos del platillo y los que se le quitaron cuando ya estaban pedidos. */
@@ -222,7 +237,7 @@ export function cuantasSeEligen(g: GrupoId) {
 export function alternada(g: GrupoId, opciones: Opciones, id: string): Opciones {
   const tiene = opciones[g] ?? []
   const { maximo } = limitesDe(g)
-  if (maximo === 1) return { ...opciones, [g]: [id] }
+  if (maximo === 1) return { ...opciones, [g]: GRUPOS[g].opcional && tiene.includes(id) ? [] : [id] }
   if (tiene.includes(id)) return { ...opciones, [g]: tiene.filter((x) => x !== id) }
   return tiene.length < maximo ? { ...opciones, [g]: [...tiene, id] } : opciones
 }
@@ -290,9 +305,10 @@ export function resumenDe(l: Pick<Linea, 'platillo' | 'opciones' | 'nota' | 'dic
   const p = platillo(l.platillo)
   const partes: string[] = [...(l.llevar ? ['para llevar'] : []), ...cuantoDe(p, l)]
   for (const { g, o } of elegidasDe(p, l.opciones)) {
-    if (g === 'sin') partes.push(`sin ${o.nombre.toLowerCase()}`)
-    else if (g === 'extras') partes.push(`con ${o.nombre.toLowerCase()}`)
-    else if (g === 'picante') o.id !== GRUPOS[g].defecto && partes.push(`picante ${o.nombre.toLowerCase()}`)
+    const dice = GRUPOS[g].seLee ?? g
+    if (dice === 'sin') partes.push(`sin ${o.nombre.toLowerCase()}`)
+    else if (dice === 'extras') partes.push(`con ${o.nombre.toLowerCase()}`)
+    else if (dice === 'picante') o.id !== GRUPOS[g].defecto && partes.push(`picante ${o.nombre.toLowerCase()}`)
     else partes.push(o.nombre.toLowerCase())
   }
   if (l.nota) partes.push(`«${l.nota}»`)

@@ -7,7 +7,7 @@ import { piezasDe } from '~/data/menu'
 import { AHORA, enServicio, esperaCobro, type EstadoMesa, MESEROS, mxn, mxn0, SALON } from '~/data/restaurante'
 import { ESTADOS, estadoVisual, horaDeLlegada, mesaDeMuestra, META_ESPERA, MOMENTOS, ORDEN_ESTADOS, type Mesa, type Zona } from '~/data/salon'
 import { abreLaMesa, abreYManda, confirma, quierenPedir, sacaDeServicio, usePedidoDe } from '~/portal/pedido'
-import { configura } from '~/site/configuracion'
+import { armaElMapa } from '~/site/configuracion'
 import { LaMesa, laMesa } from '~/site/nombres'
 import { personaActual, usePersona } from '~/site/persona'
 import { capacidades, hayCamara } from '~/site/capacidades'
@@ -16,7 +16,7 @@ import { seMueve, usePrefs } from '~/site/prefs'
 import { mesaDelCodigo, tomarMesaPedida, useMesaPedida } from '~/site/qr'
 import { hrefDe, navegar } from '~/site/router'
 import { puede } from '~/site/routes'
-import { abrirMesa, atender, brutoDe, cobroAbierto, cobroPorSaberse, consumoDe, cuentaAbierta, deshacerUnion, elegirMesa, exigir, liberarMesa, limpiarMesa, lineasDe, llamar, llevarCuenta, moverCuenta, moverReserva, nombreDeMesa, pasarMesa, pedirCuenta, quitarFuera, recibeCuenta, regresarEspera, restaurarMesa, restaurarReserva, rondasDe, sentarEspera, separarMesas, servirMesa, sesion, unirMesas, useSalon, zonas, type EnEspera, type Sesion } from '~/site/sesion'
+import { abrirMesa, atender, brutoDe, cobroAbierto, cobroPorSaberse, consumoDe, cuentaAbierta, despues, deshacerUnion, elegirMesa, exigir, liberarMesa, limpiarMesa, lineasDe, llamar, llevarCuenta, moverCuenta, moverReserva, nombreDeMesa, pasarMesa, pedirCuenta, quitarFuera, recibeCuenta, regresarEspera, restaurarMesa, restaurarReserva, rondasDe, sentarEspera, separarMesas, servirMesa, sesion, unirMesas, useGesto, useSalon, zonas, type EnEspera, type Sesion } from '~/site/sesion'
 import { momento } from '~/momentos'
 import { avisar } from '~/ui/aviso'
 import { cx, Ico, teclasRadio, useMedia, vars, type IconoDe } from '~/ui/base'
@@ -54,6 +54,9 @@ import { DiceUnion, useUnirArrastrando } from './piezas/unir-arrastrando'
 type Filtro = 'todo' | Zona
 /** Las zonas que hay ahora: con el motor son las del negocio y llegan con sus mesas. */
 const filtrosDe = (secciones: readonly { id: string; nombre: string }[]): readonly { value: Filtro; label: string }[] => [{ value: 'todo', label: 'Todo' }, ...secciones.map(({ id, nombre }) => ({ value: id, label: nombre }))]
+
+/** Lo que se le manda al servidor desde la ficha de una mesa (site/datos/gesto.ts). */
+const GESTOS = ['abrirMesa', 'limpiarMesa', 'quitarFuera', 'pedirCuenta', 'llevarCuenta', 'atender', 'cancelarReserva'] as const
 
 const suma = (mesas: readonly Mesa[], que: 'comensales' | 'sillas') => mesas.reduce((t, m) => t + m[que], 0)
 const mesasDe = (n: number) => `${n} ${n === 1 ? 'mesa' : 'mesas'}`
@@ -479,12 +482,19 @@ function FueraDeServicio({ mesa, alTerminar, pegada }: { mesa: Mesa; alTerminar?
               <MenuOpcion
                 key={m}
                 onSelect={() => {
-                  const sale = sacaDeServicio(mesa.n, m)
-                  alTerminar?.()
+                  const listo = () => {
+                    alTerminar?.()
+                    momento('fueraDeServicio')
+                    // Por limpiar no se regresa sola: volver a servicio la deja libre (con el motor).
+                    const vuelve = !MOTOR || mesa.estado !== 'limpiar'
+                    avisar({ titulo: `${nombreDeMesa(mesa.n)} fuera de servicio`, detalle: m, icono: Table01Icon, accion: vuelve ? { texto: 'Deshacer', alHacer: () => void restaurarMesa(mesa, 'fuera') } : undefined })
+                  }
                   // Pidieron mientras se elegía el motivo: primero se va con ellos.
-                  if (!sale) return avisar({ titulo: `${LaMesa(mesa.n)} quiere pedir`, detalle: 'Hay gente en ella: ábrela y cámbialos de mesa. Luego la sacas de servicio.', tono: 'alerta', icono: Notification03Icon })
-                  momento('fueraDeServicio')
-                  avisar({ titulo: `${nombreDeMesa(mesa.n)} fuera de servicio`, detalle: m, icono: Table01Icon, accion: { texto: 'Deshacer', alHacer: () => void restaurarMesa(mesa, 'fuera') } })
+                  const quierePedir = () => {
+                    alTerminar?.()
+                    avisar({ titulo: `${LaMesa(mesa.n)} quiere pedir`, detalle: 'Hay gente en ella: ábrela y cámbialos de mesa. Luego la sacas de servicio.', tono: 'alerta', icono: Notification03Icon })
+                  }
+                  despues(sacaDeServicio(mesa.n, m), listo, quierePedir)
                 }}
               >
                 {m}
@@ -554,14 +564,15 @@ function MasAcciones({ mesa, s, alMudar, alUnir, alTerminar }: { mesa: Mesa; s: 
                     key={m.nombre}
                     onSelect={() => {
                       const antes = mesa.mesero
-                      pasarMesa(mesa.n, i)
-                      alTerminar?.()
-                      momento('mudanza')
-                      avisar({
-                        titulo: `${LaMesa(mesa.n)} ahora es de ${m.corto}`,
-                        detalle: `Se la pasó ${MESEROS[antes].corto}, con lo que tiene en cocina`,
-                        icono: UserSwitchIcon,
-                        accion: { texto: 'Deshacer', alHacer: () => pasarMesa(mesa.n, antes) },
+                      despues(pasarMesa(mesa.n, i), () => {
+                        alTerminar?.()
+                        momento('mudanza')
+                        avisar({
+                          titulo: `${LaMesa(mesa.n)} ahora es de ${m.corto}`,
+                          detalle: MESEROS[antes].nadie ? 'Con lo que tiene en cocina' : `Se la pasó ${MESEROS[antes].corto}, con lo que tiene en cocina`,
+                          icono: UserSwitchIcon,
+                          accion: MESEROS[antes].nadie ? undefined : { texto: 'Deshacer', alHacer: () => pasarMesa(mesa.n, antes) },
+                        })
                       })
                     }}
                   >
@@ -610,14 +621,19 @@ function MasAcciones({ mesa, s, alMudar, alUnir, alTerminar }: { mesa: Mesa; s: 
             onSelect={() => {
               // Para deshacer se vuelven a unir igual: a la que trae la cuenta, una por una, las que se le sumaron.
               const [cuenta, ...sumadas] = grupo
-              separarMesas(mesa.n)
-              alTerminar?.()
-              momento('separar')
-              avisar({
-                titulo: `Mesas ${enLista(grupo.map(sola))} separadas`,
-                icono: Link01Icon,
-                // Si alguna traía su cuenta, o ya pagó, no hay cómo volver a juntarlas.
-                accion: sumadas.every((n) => sesion().mesas.find((x) => x.n === n)?.estado === 'libre') ? { texto: 'Deshacer', alHacer: () => sumadas.forEach((n) => sesion().mesas.find((x) => x.n === n)?.estado === 'libre' && unirMesas(n, cuenta)) } : undefined,
+              const estaLibre = (n: number) => sesion().mesas.find((x) => x.n === n)?.estado === 'libre'
+              const volver = ([n, ...faltan]: readonly number[]) => {
+                if (n !== undefined) despues(estaLibre(n) ? unirMesas(n, cuenta) : undefined, () => volver(faltan))
+              }
+              despues(separarMesas(mesa.n), () => {
+                alTerminar?.()
+                momento('separar')
+                avisar({
+                  titulo: `Mesas ${enLista(grupo.map(sola))} separadas`,
+                  icono: Link01Icon,
+                  // Si alguna traía su cuenta, o ya pagó, no hay cómo volver a juntarlas.
+                  accion: sumadas.every(estaLibre) ? { texto: 'Deshacer', alHacer: () => volver(sumadas) } : undefined,
+                })
               })
             }}
           >
@@ -628,12 +644,13 @@ function MasAcciones({ mesa, s, alMudar, alUnir, alTerminar }: { mesa: Mesa; s: 
           <MenuOpcion
             icono={Table01Icon}
             onSelect={() => {
-              liberarMesa(mesa.n)
-              // Con una reserva en pie no queda libre, sino apartada.
-              const quedo = sesion().mesas.find((x) => x.n === mesa.n)?.estado ?? 'libre'
-              alTerminar?.()
-              momento('limpia')
-              avisar({ titulo: `${nombreDeMesa(mesa.n)} libre otra vez`, detalle: anticipo ? `No pidieron nada. Queda su anticipo de ${mxn(anticipo.monto / 100)}: lo resuelve gerencia.` : 'No pidieron nada', icono: Table01Icon, accion: { texto: 'Deshacer', alHacer: () => void restaurarMesa(mesa, quedo) } })
+              despues(liberarMesa(mesa.n), () => {
+                // Con una reserva en pie no queda libre, sino apartada.
+                const quedo = sesion().mesas.find((x) => x.n === mesa.n)?.estado ?? 'libre'
+                alTerminar?.()
+                momento('limpia')
+                avisar({ titulo: `${nombreDeMesa(mesa.n)} libre otra vez`, detalle: anticipo ? `No pidieron nada. Queda su anticipo de ${mxn(anticipo.monto / 100)}: lo resuelve gerencia.` : 'No pidieron nada', icono: Table01Icon, accion: !MOTOR ? { texto: 'Deshacer', alHacer: () => void restaurarMesa(mesa, quedo) } : undefined })
+              })
             }}
           >
             Liberar la mesa
@@ -673,6 +690,8 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
   const cobra = cobraQuienEsta()
   const pedido = usePedidoDe(mesa)
   const [mesero, setMesero] = useState(() => quien?.mesero ?? mesa.mesero)
+  // Con el motor, mientras el servidor contesta su botón gira y no se toca dos veces.
+  const [abre, limpia, regresa, pide, lleva, atiende, cancela] = GESTOS.map((g) => useGesto(g, String(mesa.n))?.fase === 'enviando')
   const v = estadoVisual(mesa)
   const p = TONO[mesa.estado]
   const consumo = consumoDe(s, mesa.n)
@@ -762,11 +781,13 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
         <BotonLiquido
           className="mt-8 w-full"
           icono={ArrowRight01Icon}
+          cargando={abre}
           onClick={() => {
-            abrirMesa(mesa.n, comensales, mesero)
-            momento('abrirMesa')
-            // En hoja el paso que sigue es «Tomar orden» ahí mismo: la hoja se queda y deshacer vive en «⋯ · Liberar la mesa».
-            avisar({ titulo: `${nombreDeMesa(mesa.n)} abierta`, detalle: `${personas(comensales)} con ${MESEROS[mesero].corto}`, icono: Table01Icon, accion: alTerminar ? undefined : { texto: 'Deshacer', alHacer: () => void restaurarMesa(mesa, 'sentada') } })
+            despues(abrirMesa(mesa.n, comensales, mesero), () => {
+              momento('abrirMesa')
+              // En hoja el paso que sigue es «Tomar orden» ahí mismo: la hoja se queda y deshacer vive en «⋯ · Liberar la mesa».
+              avisar({ titulo: `${nombreDeMesa(mesa.n)} abierta`, detalle: `${personas(comensales)} con ${MESEROS[mesero].corto}`, icono: Table01Icon, accion: alTerminar ? undefined : { texto: 'Deshacer', alHacer: () => void restaurarMesa(mesa, 'sentada') } })
+            })
           }}
         >
           Abrir mesa
@@ -798,10 +819,12 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
         <div className="mt-8 flex flex-wrap gap-3">
           <Boton
             icono={ArrowRight01Icon}
+            cargando={abre}
             onClick={() => {
-              abrirMesa(mesa.n, Math.min(mesa.reserva!.personas, mesa.sillas), mesa.mesero)
-              momento('abrirMesa')
-              avisar({ titulo: `${nombreDeMesa(mesa.n)} abierta`, detalle: `${mesa.reserva!.nombre}, ${personas(mesa.reserva!.personas)}`, icono: Table01Icon, accion: alTerminar ? undefined : { texto: 'Deshacer', alHacer: () => void restaurarMesa(mesa, 'sentada') } })
+              despues(abrirMesa(mesa.n, Math.min(mesa.reserva!.personas, mesa.sillas), mesa.mesero), () => {
+                momento('abrirMesa')
+                avisar({ titulo: `${nombreDeMesa(mesa.n)} abierta`, detalle: `${mesa.reserva!.nombre}, ${personas(mesa.reserva!.personas)}`, icono: Table01Icon, accion: alTerminar || MOTOR ? undefined : { texto: 'Deshacer', alHacer: () => void restaurarMesa(mesa, 'sentada') } })
+              })
             }}
           >
             Sentar ahora
@@ -814,21 +837,21 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
           ) : (
             <Boton
               tono="fantasma"
+              cargando={cancela}
               onClick={() => {
-                liberarMesa(mesa.n)
-                // Una hoja modal vuelve inerte lo que queda fuera, también el aviso: se cierra para que «Deshacer» responda.
-                alTerminar?.()
-                avisar({
-                  titulo: `Reserva de ${laMesa(mesa.n)} cancelada`,
-                  detalle: `${mesa.reserva!.nombre}, ${mesa.reserva!.hora}`,
-                  tono: 'alerta',
-                  icono: Calendar03Icon,
-                  accion: {
-                    texto: 'Deshacer',
-                    alHacer: () => {
-                      if (restaurarReserva(mesa)) avisar({ titulo: `La reserva de ${laMesa(mesa.n)} sigue en pie`, icono: Calendar03Icon })
+                despues(liberarMesa(mesa.n), () => {
+                  // Una hoja modal vuelve inerte lo que queda fuera, también el aviso: se cierra para que «Deshacer» responda.
+                  alTerminar?.()
+                  avisar({
+                    titulo: `Reserva de ${laMesa(mesa.n)} cancelada`,
+                    detalle: `${mesa.reserva!.nombre}, ${mesa.reserva!.hora}`,
+                    tono: 'alerta',
+                    icono: Calendar03Icon,
+                    accion: {
+                      texto: 'Deshacer',
+                      alHacer: () => despues(restaurarReserva(mesa), () => avisar({ titulo: `La reserva de ${laMesa(mesa.n)} sigue en pie`, icono: Calendar03Icon })),
                     },
-                  },
+                  })
                 })
               }}
             >
@@ -874,10 +897,12 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
           <Boton
             tono={mesa.cocina ? 'secundario' : undefined}
             icono={Tick02Icon}
+            cargando={limpia}
             onClick={() => {
-              limpiarMesa(mesa.n)
-              momento('limpia')
-              avisar({ titulo: `${nombreDeMesa(mesa.n)} limpia`, detalle: 'Lista para sentar gente', icono: Table01Icon })
+              despues(limpiarMesa(mesa.n), () => {
+                momento('limpia')
+                avisar({ titulo: `${nombreDeMesa(mesa.n)} limpia`, detalle: 'Lista para sentar gente', icono: Table01Icon })
+              })
             }}
           >
             Mesa limpia
@@ -897,10 +922,12 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
         <div className="mt-8 flex flex-wrap gap-3">
           <Boton
             icono={ArrowRight01Icon}
+            cargando={regresa}
             onClick={() => {
-              quitarFuera(mesa.n)
-              momento('enServicio')
-              avisar({ titulo: `${nombreDeMesa(mesa.n)} otra vez en servicio`, icono: Table01Icon })
+              despues(quitarFuera(mesa.n), () => {
+                momento('enServicio')
+                avisar({ titulo: `${nombreDeMesa(mesa.n)} otra vez en servicio`, icono: Table01Icon })
+              })
             }}
           >
             Volver a servicio
@@ -961,10 +988,12 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
           <Boton
             icono={ArrowRight01Icon}
             antes={Invoice01Icon}
+            cargando={pide}
             onClick={() => {
-              pedirCuenta(mesa.n)
-              alTerminar?.()
-              avisar({ titulo: `${LaMesa(mesa.n)} pidió la cuenta`, detalle: mxn(consumo), tono: 'alerta', icono: Invoice01Icon, accion: { texto: 'Deshacer', alHacer: () => void restaurarMesa(mesa, 'cuenta') } })
+              despues(pedirCuenta(mesa.n), () => {
+                alTerminar?.()
+                avisar({ titulo: `${LaMesa(mesa.n)} pidió la cuenta`, detalle: mxn(consumo), tono: 'alerta', icono: Invoice01Icon, accion: { texto: 'Deshacer', alHacer: () => void restaurarMesa(mesa, 'cuenta') } })
+              })
             }}
           >
             Pedir la cuenta
@@ -973,10 +1002,12 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
           <Boton
             icono={ArrowRight01Icon}
             antes={Invoice01Icon}
+            cargando={lleva}
             onClick={() => {
-              llevarCuenta(mesa.n)
-              momento('cuentaLlevada')
-              avisar({ titulo: `La cuenta llegó a ${laMesa(mesa.n)}`, detalle: mxn(consumo), icono: Invoice01Icon })
+              despues(llevarCuenta(mesa.n), () => {
+                momento('cuentaLlevada')
+                avisar({ titulo: `La cuenta llegó a ${laMesa(mesa.n)}`, detalle: mxn(consumo), icono: Invoice01Icon })
+              })
             }}
           >
             Llevar la cuenta
@@ -998,10 +1029,12 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
           <Boton
             tono="acento"
             antes={Notification03Icon}
+            cargando={atiende}
             onClick={() => {
-              atender(mesa.n)
-              momento('atendida')
-              avisar({ titulo: `${nombreDeMesa(mesa.n)} atendida`, icono: Table01Icon })
+              despues(atender(mesa.n), () => {
+                momento('atendida')
+                avisar({ titulo: `${nombreDeMesa(mesa.n)} atendida`, icono: Table01Icon })
+              })
             }}
           >
             Atender
@@ -1093,7 +1126,7 @@ function Resumen({ s, alElegir, alReservar }: { s: Sesion; alElegir: (m: Mesa) =
   const reservas = s.mesas.filter((m) => m.reserva).sort((a, b) => a.reserva!.hora.localeCompare(b.reserva!.hora))
   const pendientes = pendientesDe(s)
   const libres = s.mesas.filter((m) => m.estado === 'libre').length
-  const arma = configura(usePersona()?.rol)
+  const arma = armaElMapa(usePersona()?.rol)
   return (
     <>
       <Tarjeta i={2} hueco="g-sigue" className="p-6 sm:p-7">
@@ -1169,7 +1202,7 @@ function Resumen({ s, alElegir, alReservar }: { s: Sesion; alElegir: (m: Mesa) =
           </div>
           {!MOTOR && <EnLinea />}
           {reservas.length === 0 ? (
-            <p className="mt-3 text-[0.875rem] text-pretty text-suave">{MOTOR ? 'Nadie ha reservado para hoy. Apartar una mesa desde aquí todavía no pasa por el servidor.' : 'Nadie ha reservado. Con «Nueva» se guarda una mesa a nombre de alguien, a su hora.'}</p>
+            <p className="mt-3 text-[0.875rem] text-pretty text-suave">Nadie ha reservado. Con «Nueva» se guarda una mesa a nombre de alguien, a su hora.</p>
           ) : (
             <ul className="mt-2 grid gap-1">
               {reservas.map((m) => (
@@ -1201,7 +1234,7 @@ const SIN_DESTINOS: readonly Mesa[] = []
 /** Hasta cuántos destinos se nombran en la banda: más que eso, se leen mejor en el plano. */
 const DESTINOS_A_LA_MANO = 5
 
-function BandaMudanza({ mudanza, mesas, caben, destinos, alElegir, alCancelar }: { mudanza: Mudanza | null; mesas: readonly Mesa[]; caben: number; /** Las mesas que pueden recibirla. */ destinos: readonly Mesa[]; alElegir: (m: Mesa) => void; alCancelar: () => void }) {
+function BandaMudanza({ mudanza, mesas, caben, destinos, enviando, alElegir, alCancelar }: { mudanza: Mudanza | null; mesas: readonly Mesa[]; caben: number; /** Las mesas que pueden recibirla. */ destinos: readonly Mesa[]; alElegir: (m: Mesa) => void; alCancelar: () => void; /** Ya se tocó una y el servidor todavía no contesta. */ enviando: boolean }) {
   const hay = destinos.length
   // Conserva lo último que dijo mientras se pliega, para no vaciarse a media salida.
   const reserva = mudanza?.que === 'reserva' ? mesas.find((x) => x.n === mudanza.de)?.reserva : undefined
@@ -1257,7 +1290,7 @@ function BandaMudanza({ mudanza, mesas, caben, destinos, alElegir, alCancelar }:
                 ))}
               </ul>
             )}
-            <Boton tono="fantasma" talla="chico" onClick={alCancelar}>
+            <Boton tono="fantasma" talla="chico" cargando={enviando} onClick={alCancelar}>
               Cancelar
             </Boton>
           </div>
@@ -1315,9 +1348,13 @@ export default function Mesas() {
     requestAnimationFrame(() => plano.current?.scrollIntoView({ block: 'nearest', behavior: seMueve() ? 'smooth' : 'auto' }))
   }
   const cancelarMudanza = useCallback(() => setMudanza(null), [])
+  const enCamino = [useGesto('moverCuenta', String(mudanza?.de ?? '')), useGesto('moverReserva', String(mudanza?.de ?? ''))]
+  const seEstaMudando = enCamino.some((g) => g?.fase === 'enviando')
   const mudar = (m: Mesa) => {
-    if (!mudanza) return
+    // La primera que se tocó sigue en camino: otra mesa no la cambia a media respuesta.
+    if (!mudanza || seEstaMudando) return
     const { de, que } = mudanza
+    const termina = () => setMudanza((x) => (x === mudanza ? null : x))
     if (m.n === de) return setMudanza(null)
     if (!recibe(m)) return
     if (mudanza.que === 'espera') {
@@ -1335,40 +1372,44 @@ export default function Mesas() {
       return
     }
     if (que === 'cuenta') {
-      if (!moverCuenta(de, m.n)) return
-      momento('mudanza')
-      setMudanza(null)
-      if (ancha) setElegida(m.n)
-      avisar({
-        titulo: `${LaMesa(de)} se mudó a ${la(m.n)}`,
-        detalle: `Su cuenta va con ella. ${La(de)} queda por limpiar`,
-        icono: ArrowDataTransferHorizontalIcon,
-        accion: {
-          texto: 'Deshacer',
-          alHacer: () => {
-            // De regreso a su mesa; la que probaron queda libre, como estaba.
-            if (!moverCuenta(m.n, de)) return void avisar({ titulo: 'Ya no se puede deshacer', detalle: `${LaMesa(de)} ya se ocupó`, tono: 'alerta' })
-            limpiarMesa(m.n)
-            setElegida((n) => (n === m.n ? de : n))
+      despues(moverCuenta(de, m.n), () => {
+        momento('mudanza')
+        termina()
+        if (ancha) setElegida(m.n)
+        avisar({
+          titulo: `${LaMesa(de)} se mudó a ${la(m.n)}`,
+          detalle: `Su cuenta va con ella. ${La(de)} queda por limpiar`,
+          icono: ArrowDataTransferHorizontalIcon,
+          accion: {
+            texto: 'Deshacer',
+            alHacer: () =>
+              despues(
+                moverCuenta(m.n, de),
+                () => {
+                  // De regreso a su mesa; la que probaron queda libre, como estaba. Con el motor la libera el mismo regreso.
+                  if (!MOTOR) limpiarMesa(m.n)
+                  setElegida((n) => (n === m.n ? de : n))
+                },
+                () => avisar({ titulo: 'Ya no se puede deshacer', detalle: `${LaMesa(de)} ya se ocupó`, tono: 'alerta' }),
+              ),
           },
-        },
+        })
       })
     } else {
       const reserva = s.mesas.find((x) => x.n === de)?.reserva
-      if (!moverReserva(de, m.n)) return
-      momento('reserva')
-      setMudanza(null)
-      if (ancha) setElegida(m.n)
-      avisar({
-        titulo: `La reserva pasó a ${laMesa(m.n)}`,
-        detalle: reserva ? `${reserva.nombre}, ${reserva.hora}` : undefined,
-        icono: Calendar03Icon,
-        accion: {
-          texto: 'Deshacer',
-          alHacer: () => {
-            if (moverReserva(m.n, de)) setElegida((n) => (n === m.n ? de : n))
+      despues(moverReserva(de, m.n), () => {
+        momento('reserva')
+        termina()
+        if (ancha) setElegida(m.n)
+        avisar({
+          titulo: `La reserva pasó a ${laMesa(m.n)}`,
+          detalle: reserva ? `${reserva.nombre}, ${reserva.hora}` : undefined,
+          icono: Calendar03Icon,
+          accion: {
+            texto: 'Deshacer',
+            alHacer: () => despues(moverReserva(m.n, de), () => setElegida((n) => (n === m.n ? de : n))),
           },
-        },
+        })
       })
     }
   }
@@ -1377,20 +1418,23 @@ export default function Mesas() {
   const [juntan, setJuntan] = useState<{ queda: number; suma: number } | null>(null)
   const unir = (una: number, otra: number, juntarCuentas = false) => {
     exigir('unirMesas')
-    const hecho = unirMesas(una, otra, { juntarCuentas })
-    if (!hecho.ok && hecho.cuentas) return setJuntan(hecho.cuentas)
-    setJuntan(null)
-    if (!hecho.ok) return void avisar({ titulo: 'No se pueden unir', detalle: hecho.porque, tono: 'alerta' })
-    const eran = grupoDe(s.mesas, hecho.principal)
-    const [nueva] = hecho.nuevas
-    momento('unir')
-    if (ancha) setElegida(hecho.principal)
-    avisar({
-      titulo: `Mesas ${enLista([...eran, nueva].map(sola))} unidas`,
-      detalle: `Comparten la cuenta de ${laMesa(hecho.principal)}`,
-      icono: Link01Icon,
-      // Dos cuentas ya juntas no se vuelven a partir. Lo demás regresa a como estaba, con las que ya iban unidas.
-      ...(!juntarCuentas && { accion: { texto: 'Deshacer', alHacer: () => deshacerUnion(s, hecho.principal, nueva) } }),
+    despues(unirMesas(una, otra, { juntarCuentas }), (hecho) => {
+      if (!hecho.ok && hecho.cuentas) return setJuntan(hecho.cuentas)
+      setJuntan(null)
+      if (!hecho.ok) return void avisar({ titulo: 'No se pueden unir', detalle: hecho.porque, tono: 'alerta' })
+      const eran = grupoDe(s.mesas, hecho.principal)
+      const [nueva] = hecho.nuevas
+      // Con el motor, separar suelta a todas y la que traía gente se queda en la cuenta: sólo se deshace un par con una que estaba libre.
+      const seSepara = !MOTOR || (eran.length === 1 && !hecho.juntan.length)
+      momento('unir')
+      if (ancha) setElegida(hecho.principal)
+      avisar({
+        titulo: `Mesas ${enLista([...eran, nueva].map(sola))} unidas`,
+        detalle: `Comparten la cuenta de ${laMesa(hecho.principal)}`,
+        icono: Link01Icon,
+        // Dos cuentas ya juntas no se vuelven a partir. Lo demás regresa a como estaba, con las que ya iban unidas.
+        ...(!juntarCuentas && seSepara && { accion: { texto: 'Deshacer', alHacer: () => deshacerUnion(s, hecho.principal, nueva) } }),
+      })
     })
   }
   const alElegir = (m: Mesa) => (mudanza ? mudar(m) : setElegida((n) => (n === m.n ? null : m.n)))
@@ -1484,7 +1528,7 @@ export default function Mesas() {
           )}
           {leyenda === 'menu' && <LeyendaMenu mesas={s.mesas} resalta={resalta} alResaltar={setResalta} />}
           {/* Aquí se arma el salón: sólo dueña y gerencia. */}
-          {configura(persona?.rol) && (
+          {armaElMapa(persona?.rol) && (
             <BotonEnlace a="mapa-de-mesas" tono="secundario" antes={PencilEdit02Icon} className="sl-editar">
               <span className="sl-editar-dicho">Editar</span>
             </BotonEnlace>
@@ -1511,7 +1555,7 @@ export default function Mesas() {
       <div className="grid items-start gap-4 xl:grid-cols-12">
         <Tarjeta i={0} hueco="xl:col-span-8" className="p-5 sm:p-7">
           <div ref={plano} className="g-plano scroll-mt-24">
-            <BandaMudanza mudanza={mudanza} mesas={s.mesas} caben={caben} destinos={mudanza ? s.mesas.filter((m) => m.n !== mudanza.de && recibe(m)) : SIN_DESTINOS} alElegir={mudar} alCancelar={cancelarMudanza} />
+            <BandaMudanza mudanza={mudanza} mesas={s.mesas} caben={caben} destinos={mudanza ? s.mesas.filter((m) => m.n !== mudanza.de && recibe(m)) : SIN_DESTINOS} enviando={seEstaMudando} alElegir={mudar} alCancelar={cancelarMudanza} />
             <Plano mesas={enElPiso} suelo={suelo} filtro={filtro} resalta={resalta} elegida={mudanza ? mudanza.de : elegida} puede={mudanza ? (m) => m.n === mudanza.de || recibe(m) : undefined} alElegir={alElegir} consumo={(n) => brutoDe(s, n)} alUnir={mudanza ? undefined : unir} />
           </div>
           {leyenda === 'plegable' && <LeyendaPlegable mesas={s.mesas} resalta={resalta} alResaltar={setResalta} />}

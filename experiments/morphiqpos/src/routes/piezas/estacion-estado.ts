@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Comanda, Pieza } from '~/data/cocina'
 import { completa } from '~/data/estacion'
 import { momento } from '~/momentos'
+import { MOTOR } from '~/site/datos/encendido'
 import { alternarPieza, darseEnterado, regresarComanda, sacarComanda, sesion, terminarPiezas, tomarComanda } from '~/site/sesion'
 
 // Lo que se toca en una estación. Un toque termina; mientras no pasa la gracia, otro toque lo regresa. Al acabarse, lo hecho se
@@ -47,7 +48,8 @@ export function useSalenSolas(alSalir?: (c: Comanda, ultimas: readonly string[])
   }
 }
 
-export function useToques() {
+/** `empieza`: la estación que, al terminar algo de una comanda, empieza con lo demás que tiene de ella (con el motor). */
+export function useToques(empieza?: string) {
   const [hasta, setHasta] = useState<ReadonlyMap<string, number>>(new Map())
   const { tocar } = useSalenSolas()
   useEffect(() => {
@@ -69,13 +71,15 @@ export function useToques() {
     for (const { p, desde } of que) if (desde) salenDe.set(p.id, desde.getBoundingClientRect())
     for (const id of new Set(que.map((x) => x.c.id))) {
       terminarPiezas(id, que.filter((x) => x.c.id === id).map((x) => x.p.id))
+      if (MOTOR && empieza) tomarComanda(id, empieza)
       tocar(id)
     }
     setHasta((v) => new Map([...v, ...que.map((x) => [x.p.id, h] as const)]))
   }
   const regresar = (c: Comanda, p: Pieza) => {
     momento('deshacer')
-    if (c.salio) regresarComanda(c.id)
+    // Con el motor basta regresar lo suyo: con algo pendiente, la mesa vuelve sola.
+    if (c.salio && !MOTOR) regresarComanda(c.id)
     alternarPieza(c.id, p.id)
     setHasta((v) => new Map([...v].filter(([id]) => id !== p.id)))
   }
@@ -87,12 +91,22 @@ export function useToques() {
 }
 export type Toques = ReturnType<typeof useToques>
 
-/** Una comanda colgada un momento frente a quien cocina ya se vio: el mesero lee «En preparación» sin que nadie toque «Empezar». */
-export function useVistas(comandas: readonly Comanda[]) {
-  const nuevas = comandas.filter((c) => !c.vista && !c.salio).map((c) => c.id).join()
+/**
+ * Una comanda colgada un momento frente a quien cocina ya se vio: el mesero lee «En preparación» sin que nadie toque «Empezar».
+ * Con el motor, verla no es empezarla (si la cancelan, lo empezado no vuelve al almacén): sólo deja de verse nueva aquí.
+ */
+export function useVistas(comandas: readonly Comanda[]): ReadonlySet<string> {
+  const [vistas, setVistas] = useState<ReadonlySet<string>>(new Set())
+  const nuevas = comandas.filter((c) => !c.vista && !c.salio && !vistas.has(c.id)).map((c) => c.id).join()
   useEffect(() => {
     if (!nuevas) return
-    const reloj = window.setTimeout(() => document.visibilityState === 'visible' && nuevas.split(',').forEach(tomarComanda), VISTA)
+    const reloj = window.setTimeout(() => {
+      if (document.visibilityState !== 'visible') return
+      const ids = nuevas.split(',')
+      if (MOTOR) setVistas((v) => new Set([...v, ...ids]))
+      else ids.forEach((id) => tomarComanda(id))
+    }, VISTA)
     return () => window.clearTimeout(reloj)
   }, [nuevas])
+  return vistas
 }

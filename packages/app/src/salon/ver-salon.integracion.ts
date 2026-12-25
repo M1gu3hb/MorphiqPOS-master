@@ -47,7 +47,8 @@ it('sólo las mesas activas de su sucursal, con quién las atiende y desde cuán
 
   const aqui = await ver(negocio.sucursalId);
   if (!aqui.ok) throw new Error(aqui.error.codigo);
-  expect(aqui.datos.zonas.map((zona) => zona.nombre)).toEqual(['Salón']);
+  // La que no tiene mesas también llega: es el mismo plano que ve quien lo edita. La apagada, no.
+  expect(aqui.datos.zonas.map((zona) => zona.nombre)).toEqual(['Salón', 'Sin mesas']);
   expect(aqui.datos.mesas).toMatchObject([
     {
       numero: 1,

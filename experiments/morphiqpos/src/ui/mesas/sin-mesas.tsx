@@ -1,6 +1,6 @@
 import { Table01Icon } from '@hugeicons/core-free-icons'
 
-import { configura } from '~/site/configuracion'
+import { armaElMapa } from '~/site/configuracion'
 import { usePersona } from '~/site/persona'
 import { Ico } from '~/ui/base'
 import { BotonEnlace } from '~/ui/controles'
@@ -8,7 +8,7 @@ import { Suelta, Tarjeta } from '~/ui/tarjeta'
 
 /** Orden y Cobrar cuando el mapa se quedó sin ninguna mesa a la vista: quien puede armarlo va directo. */
 export function SinMesas({ donde }: { donde: string }) {
-  const arma = configura(usePersona()?.rol)
+  const arma = armaElMapa(usePersona()?.rol)
   return (
     <>
       <Suelta i={0} className="pt-4 pb-6 sm:pt-8 sm:pb-8">

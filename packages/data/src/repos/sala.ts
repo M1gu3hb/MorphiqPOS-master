@@ -340,6 +340,40 @@ export async function empleoActivo(
   return fila ?? null;
 }
 
+/** Cómo se llama quien tiene ese empleo, aunque ya no trabaje aquí. */
+export async function nombreDelEmpleo(
+  tx: Transaccion,
+  organizacionId: string,
+  empleoId: string,
+): Promise<string | null> {
+  const fila = await tx
+    .selectFrom('empleos as e')
+    .innerJoin('personas as p', 'p.id', 'e.persona_id')
+    .select('p.nombre')
+    .where('e.organizacion_id', '=', organizacionId)
+    .where('e.id', '=', empleoId)
+    .executeTakeFirst();
+  return fila?.nombre ?? null;
+}
+
+/** De dónde a dónde fue el último cambio de mesa de una cuenta. */
+export async function ultimoCambioDeMesa(
+  tx: Transaccion,
+  organizacionId: string,
+  cuentaId: string,
+): Promise<{ readonly de: string | null; readonly a: string | null } | null> {
+  const fila = await tx
+    .selectFrom('movimientos_cuenta')
+    .select(['mesa_origen_id as de', 'mesa_destino_id as a'])
+    .where('organizacion_id', '=', organizacionId)
+    .where('orden_origen_id', '=', cuentaId)
+    .where('tipo', '=', 'cambio_mesa')
+    .orderBy('created_at', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  return fila ?? null;
+}
+
 /** Quienes atienden el piso en una sucursal, para pasarles una mesa. */
 export async function equipoDelPiso(
   tx: Transaccion,

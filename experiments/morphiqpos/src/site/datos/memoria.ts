@@ -512,8 +512,8 @@ export function entraComanda(c: Comanda) {
   poner({ ...estado, cocina: [...estado.cocina, c], mesas: estado.mesas.map((m) => (m.n === c.mesa ? alPedir(m) : m)) })
 }
 
-/** Alguien en cocina toma la comanda («Empezar»). */
-export function tomarComanda(id: string) {
+/** Alguien en cocina toma la comanda («Empezar»). Aquí, entera; con el motor, desde una estación sólo lo suyo. */
+export function tomarComanda(id: string, _estacion?: string) {
   cambiarComanda(id, (c) => tomada(c))
 }
 

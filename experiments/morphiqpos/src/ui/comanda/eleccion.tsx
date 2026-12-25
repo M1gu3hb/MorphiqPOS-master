@@ -110,7 +110,7 @@ export function Grupos({ p, e }: { p: Platillo; e: Eleccion }) {
       {gruposCon(p, pedidas).map((g) => {
         const grupo = GRUPOS[g]
         // Ya van las que se pueden: las demás esperan a que se quite una.
-        const lleno = grupo.modo === 'varias' && (e.opciones[g]?.length ?? 0) >= limitesDe(g).maximo
+        const lleno = grupo.modo === 'varias' && !grupo.opcional && (e.opciones[g]?.length ?? 0) >= limitesDe(g).maximo
         return (
           <fieldset key={g} data-elige={g} className="scroll-my-6">
             <legend className="flex w-full items-baseline justify-between gap-3">
@@ -127,7 +127,7 @@ export function Grupos({ p, e }: { p: Platillo; e: Eleccion }) {
                 return (
                   <button key={o.id} type="button" {...marca} onClick={() => e.alternar(g, o.id)} className={cx('a-pestana', !puesta && 'a-hundido')}>
                     {o.nombre}
-                    {o.precio && <span className={cx('font-normal tabular-nums', puesta ? 'opacity-80' : 'text-suave')}>+{enDinero(o.precio)}</span>}
+                    {o.precio && <span className={cx('font-normal tabular-nums', puesta ? 'opacity-80' : 'text-suave')}>{o.precio > 0 ? '+' : ''}{enDinero(o.precio)}</span>}
                   </button>
                 )
               })}

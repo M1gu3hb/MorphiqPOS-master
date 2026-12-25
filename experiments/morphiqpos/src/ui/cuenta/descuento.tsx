@@ -6,12 +6,14 @@ import { mxn, mxn0 } from '~/data/restaurante'
 import { pasaDelTope, topeDe } from '~/data/ventas'
 import { momento } from '~/momentos'
 import { useMotivos } from '~/site/catalogo'
+import { MOTOR } from '~/site/datos/encendido'
+import { conGerencia, siAutoriza } from '~/site/gerencia'
 import { personaActual, usePersona } from '~/site/persona'
 import { laMesa, mesaEnFrase } from '~/site/nombres'
 import { brutoDe, centavos, ivaDe, montoDescuento, nombreDeMesa, pctDescuento, ponerDescuento, sesion, useSesion, type Descuento } from '~/site/sesion'
 import { useVentaGuardada, ventaGuardada } from '~/site/venta-guardada'
 
-import { pedirAutorizacion, quienFirma } from '../autorizar'
+import { quienFirma } from '../autorizar'
 import { avisar } from '../aviso'
 import { cx } from '../base'
 import { Boton, Segmentado } from '../controles'
@@ -37,6 +39,16 @@ const asunto = (mesa: number, d: Descuento, bruto: number) => ({ que: `Descuento
 /** A la dueña no se le pide nada, pero el suyo queda autorizado: si luego baja la cuenta, se queda. */
 const esDuena = () => personaActual()?.rol === 'duena'
 
+/** Lo pone. `pide`: pasa del tope de su puesto. Devuelve quién lo autorizó («» si no hizo falta), o `null` si se cerró la hoja. */
+async function aplicarlo(mesa: number, d: Descuento, bruto: number, pide: boolean): Promise<string | null> {
+  const poner = (autorizo?: string) => ponerDescuento(mesa, { ...d, autorizo, rol: personaActual()?.rol }, quienFirma())
+  if (pide) return siAutoriza(asunto(mesa, d, bruto), poner)
+  // El tope lo sabe el servidor: si con el suyo sí pasa, entonces saca la hoja.
+  if (MOTOR) return (await conGerencia(asunto(mesa, d, bruto), true, () => poner())) ? '' : null
+  poner()
+  return ''
+}
+
 /** «Deshacer»: regresa al descuento que había. Si lo había autorizado gerencia, o con la cuenta de ahora ya pasa del tope, se vuelve a pedir. */
 export async function reponerDescuento(mesa: number, d: Descuento | null) {
   if (!d) return ponerDescuento(mesa, null, quienFirma())
@@ -44,8 +56,7 @@ export async function reponerDescuento(mesa: number, d: Descuento | null) {
   if (d.tipo === 'monto' && d.valor > bruto) return avisar({ titulo: 'El descuento no volvió', detalle: `Es más que la cuenta, que va en ${mxn(bruto)}.`, tono: 'alerta', icono: Discount01Icon })
   const rol = personaActual()?.rol
   const pide = !!d.autorizo || esDuena() || pasaDelTope(topeDe(ventaGuardada(), rol), pctDescuento(d, bruto), montoDescuento(d, bruto))
-  const g = pide ? await pedirAutorizacion(asunto(mesa, d, bruto)) : null
-  if (!pide || g) ponerDescuento(mesa, { ...d, autorizo: g?.corto, rol }, quienFirma())
+  await aplicarlo(mesa, d, bruto, pide)
 }
 
 export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; alCerrar: () => void; mesa: number }) {
@@ -83,14 +94,9 @@ export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; a
 
   const aplicar = async (boton: HTMLElement) => {
     if (!lista || !motivo) return
-    let autorizo: string | undefined
-    if (pideGerencia || esDuena()) {
-      const g = await pedirAutorizacion(asunto(mesa, { tipo, valor, motivo }, bruto))
-      if (!g) return
-      autorizo = g.corto
-    }
     const previo = actual ?? null
-    ponerDescuento(mesa, { tipo, valor, motivo, autorizo, rol: persona?.rol }, quienFirma())
+    const autorizo = await aplicarlo(mesa, { tipo, valor, motivo }, bruto, pideGerencia || esDuena())
+    if (autorizo === null) return
     momento('descuento', { desde: boton })
     alCerrar()
     avisar({
@@ -100,9 +106,10 @@ export function HojaDescuento({ abierta, alCerrar, mesa }: { abierta: boolean; a
       accion: { texto: 'Deshacer', alHacer: () => void reponerDescuento(mesa, previo) },
     })
   }
-  const quitar = () => {
+  const quitar = async () => {
     if (!actual) return
-    ponerDescuento(mesa, null, quienFirma())
+    const puesto = ponerDescuento(mesa, null, quienFirma())
+    if (MOTOR) await puesto
     momento('deshacer')
     alCerrar()
     avisar({ titulo: `Descuento quitado · ${mesaEnFrase(mesa)}`, detalle: `La cuenta vuelve a ${cuenta(bruto)}`, icono: Discount01Icon, accion: { texto: 'Deshacer', alHacer: () => void reponerDescuento(mesa, actual) } })

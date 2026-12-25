@@ -1,14 +1,12 @@
 import { Alert02Icon, FilterHorizontalIcon, PlayIcon, Tick02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 
-import { enCocina, reloj, urgenciaDe, type Comanda, type Pieza, type Urgencia } from '~/data/cocina'
-import { porVer } from '~/data/estacion'
-import { horaDe } from '~/data/llevar'
-import { platillo } from '~/data/menu'
-import { COCINA, MESEROS } from '~/data/restaurante'
+import { enCocina, nombreDePieza, porVer, reloj, urgenciaDe, type Comanda, type Pieza, type Urgencia } from '~/data/cocina'
+import { COCINA } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { MOTOR } from '~/site/datos/encendido'
 import { enCarta, useCarta } from '~/site/carta'
+import { deQuien as deQuienEs, paraCuando, quienAtiende } from '~/site/comanda-dice'
 import { usePantallaEncendida } from '~/site/despierta'
 import { laEstacion, useEstaciones } from '~/site/estaciones'
 import { pedidoDe, usePedidoDe } from '~/site/llevar'
@@ -62,24 +60,26 @@ const TEXTO: Record<Urgencia, string> = { bien: 'En tiempo', alerta: 'Apurar', m
 const COLOR: Record<Urgencia, string> = { bien: 'text-bien', alerta: 'text-alerta', mal: 'text-mal' }
 const piezasDe = (n: number) => (n === 1 ? '1 pieza' : `${n} piezas`)
 
-const deQuien = (mesa: number) => {
-  const nombre = pedidoDe(mesa)?.nombre
-  return nombre ? `La bolsa de ${nombre}` : nombreDeMesa(mesa)
+const deQuien = (c: Comanda) => {
+  const nombre = (c.bolsa ?? pedidoDe(c.mesa))?.nombre
+  return nombre ? `La bolsa de ${nombre}` : (c.lugar ?? nombreDeMesa(c.mesa))
 }
 function avisarQueSale(antes: Comanda, segundos: number, tarde: boolean, deshacer: () => void) {
   avisar({
-    titulo: `${deQuien(antes.mesa)} sale de cocina`,
+    titulo: `${deQuien(antes)} sale de cocina`,
     detalle: `${piezasDe(antes.piezas.reduce((n, p) => n + p.cantidad, 0))} en ${reloj(segundos)}`,
     tono: tarde ? 'alerta' : 'bien',
     icono: Tick02Icon,
-    accion: { texto: 'Deshacer', alHacer: deshacer },
+    // Con el motor, lo de una mesa que ya pagó se da por servido al terminarse, y eso ya no regresa.
+    accion: MOTOR && antes.alCobrar ? undefined : { texto: 'Deshacer', alHacer: deshacer },
   })
 }
 /** Regresa lo que se terminó de un toque, aunque la mesa ya haya salido. Si ya se sirvió, no. */
 function regresarPiezas(comanda: string, piezas: readonly string[]) {
   const hoy = sesion().cocina.find((c) => c.id === comanda)
   if (!hoy || hoy.servida) return
-  if (hoy.salio) regresarComanda(comanda)
+  // Con el motor basta regresar lo suyo: con algo pendiente, la mesa vuelve sola.
+  if (hoy.salio && !MOTOR) regresarComanda(comanda)
   for (const p of hoy.piezas) if (p.hecha && piezas.includes(p.id)) alternarPieza(comanda, p.id)
 }
 
@@ -94,7 +94,8 @@ function useAhora() {
 }
 
 function Ficha({ c, ahora, filtro, i, alTerminar }: { c: Comanda; ahora: number; filtro: Filtro; i: number; /** Se terminó algo desde una estación. */ alTerminar: (id: string, piezas: readonly string[]) => void }) {
-  const llevar = usePedidoDe(c.mesa)
+  const pedido = usePedidoDe(c.mesa)
+  const llevar = c.bolsa ?? pedido
   const segundos = Math.max(0, Math.floor((ahora - c.entro) / 1000))
   const cocina = useEstaciones()
   const urgencia = urgenciaDe(segundos, cocina)
@@ -114,7 +115,8 @@ function Ficha({ c, ahora, filtro, i, alTerminar }: { c: Comanda; ahora: number;
   const tachar = (p: Pieza, desde: HTMLElement) => {
     if (!p.hecha) {
       momento('tachar', { desde })
-      if (filtro !== TODO) alTerminar(c.id, [p.id])
+      // Con el motor, la mesa que queda completa ya salió: también desde «Todo» se va sola.
+      if (filtro !== TODO || MOTOR) alTerminar(c.id, [p.id])
     }
     alternarPieza(c.id, p.id)
   }
@@ -132,7 +134,7 @@ function Ficha({ c, ahora, filtro, i, alTerminar }: { c: Comanda; ahora: number;
       terminarPiezas(c.id, ids)
       alTerminar(c.id, ids)
       return avisar({
-        titulo: `${laEstacion(filtro).nombre} terminó · ${deQuien(c.mesa)}`,
+        titulo: `${laEstacion(filtro).nombre} terminó · ${deQuien(c)}`,
         detalle: piezasDe(estas.reduce((n, p) => n + p.cantidad, 0)),
         tono: 'bien',
         icono: Tick02Icon,
@@ -145,6 +147,8 @@ function Ficha({ c, ahora, filtro, i, alTerminar }: { c: Comanda; ahora: number;
     const ficha = e.currentTarget.closest('li')
     const vecina = (ficha?.nextElementSibling ?? ficha?.previousElementSibling) as HTMLElement | null
     requestAnimationFrame(() => (vecina ?? document.getElementById('contenido'))?.focus({ preventScroll: true }))
+    // Con lo cancelado a la vista, sacarla es darse por enterado.
+    if (MOTOR) for (const p of c.piezas) if (porVer(p)) darseEnterado(c.id, p.id)
     sacarComanda(c.id)
     // Deshacer la regresa a la tabla tal cual estaba (sus piezas sin tachar siguen sin tachar).
     avisarQueSale(c, segundos, urgencia === 'mal', () => void restaurarComanda(c))
@@ -158,8 +162,8 @@ function Ficha({ c, ahora, filtro, i, alTerminar }: { c: Comanda; ahora: number;
         <header className="flex items-start justify-between gap-3 px-1.5 pt-1.5">
           {llevar && <BolsaMini pedido={llevar} ancho={54} className="b-cocina-bolsa" />}
           <div className="min-w-0 flex-1">
-            <h2 className={cx('leading-none font-light tracking-[-0.03em]', llevar ? 'b-cocina-nombre' : 'text-[1.625rem]')}>{llevar ? llevar.nombre || nombreDeMesa(c.mesa) : /^Mesa \d+$/.test(nombreDeMesa(c.mesa)) ? nombreDeMesa(c.mesa) : <EnPalabras de={nombreDeMesa(c.mesa)} />}</h2>
-            <p className="a-etiqueta mt-1.5 truncate">{llevar ? `Para llevar · ${horaDe(llevar.para)}` : `${MESEROS[c.mesero].corto} · ${piezasDe(total)}`}</p>
+            <h2 className={cx('leading-none font-light tracking-[-0.03em]', llevar ? 'b-cocina-nombre' : 'text-[1.625rem]')}>{llevar ? llevar.nombre || nombreDeMesa(c.mesa) : c.lugar ? c.lugar : /^Mesa \d+$/.test(nombreDeMesa(c.mesa)) ? nombreDeMesa(c.mesa) : <EnPalabras de={nombreDeMesa(c.mesa)} />}</h2>
+            <p className="a-etiqueta mt-1.5 truncate">{llevar ? `Para llevar · ${paraCuando(llevar)}` : [quienAtiende(c), piezasDe(total)].filter(Boolean).join(' · ')}</p>
           </div>
           <div className={cx('shrink-0 text-right', COLOR[urgencia])}>
             <Matriz texto={reloj(segundos)} alto={28} lectura={`Lleva ${Math.floor(segundos / 60)} minutos en cocina`} className="ml-auto" />
@@ -192,9 +196,9 @@ function Ficha({ c, ahora, filtro, i, alTerminar }: { c: Comanda; ahora: number;
                   </span>
                   <span className="w-7 shrink-0 text-[1.0625rem] font-medium tabular-nums">{cancelada ? p.canceladas : p.cantidad}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="a-pieza-nombre block text-[0.9375rem] leading-snug font-medium text-pretty">{platillo(p.platillo).nombre}</span>
+                    <span className="a-pieza-nombre block text-[0.9375rem] leading-snug font-medium text-pretty">{nombreDePieza(p)}</span>
                     {p.detalle && <span className={cx('mt-0.5 block text-[0.8125rem] leading-snug text-pretty', alergia ? 'font-medium text-mal' : 'text-suave')}>{p.detalle}</span>}
-                    {!!p.canceladas && <span className="a-cambia mt-0.5 block text-[0.8125rem] leading-snug font-medium text-mal">{cancelada ? 'Cancelado: no se prepara' : `Cancelaron ${p.canceladas}: ${p.cantidad === 1 ? 'queda 1' : `quedan ${p.cantidad}`}`}</span>}
+                    {!!p.canceladas && <span className="a-cambia mt-0.5 block text-[0.8125rem] leading-snug font-medium text-mal">{cancelada ? (p.quito ? `${p.quito} lo canceló: no se prepara` : 'Cancelado: no se prepara') : `Cancelaron ${p.canceladas}: ${p.cantidad === 1 ? 'queda 1' : `quedan ${p.cantidad}`}`}</span>}
                     {cancelada && <span className="sr-only">Tócalo para quitarlo de aquí</span>}
                   </span>
                   {filtro === 'todo' && <span className="shrink-0 pt-0.5 text-[0.6875rem] text-tenue">{laEstacion(p.estacion).nombre}</span>}
@@ -260,6 +264,7 @@ export default function Cocina() {
   // La que salió al pase y regresa llega como una nueva, de inmediato y entera: no vuelve a hacer fila en la escalera de la entrada.
   for (const id of deInicio.current) if (!enCurso.some((c) => c.id === id)) deInicio.current.delete(id)
   const nuevas = enCurso.filter((c) => !c.vista).length
+  const llegaron = !!s.comandasDelMotor?.llegaron
   // Desde una estación, la mesa que se completa sale sola: nadie tiene que volver a «Todo» a tocar «Sale».
   const { tocar, enGracia } = useSalenSolas((c, ultimas) => {
     const segundos = (Date.now() - c.entro) / 1000
@@ -271,7 +276,7 @@ export default function Cocina() {
   // Orden de llegada (ui/construir.ts): cuántas hay y las atrasadas (0), los filtros (1) y las comandas de la más vieja a la más nueva (1…).
   const antiguedad = [...visibles].sort((a, b) => a.entro - b.entro).map((c) => c.id)
   // El pase: primero las que esperan a su mesero, luego las que ya se llevaron.
-  const salieron = s.cocina.filter((c) => c.salio && c.piezas.some((p) => !p.enterada)).sort((a, b) => Number(!!a.servida) - Number(!!b.servida) || b.salio! - a.salio!)
+  const salieron = s.cocina.filter((c) => c.salio && !c.porVer && c.piezas.some((p) => !p.enterada)).sort((a, b) => Number(!!a.servida) - Number(!!b.servida) || b.salio! - a.salio!)
   // Las fichas que salen se pliegan, las demás se deslizan a su lugar y la rejilla se estira (las nuevas traen su propia entrada).
   const estiraLista = useEstirar(lista, visibles.map((c) => c.id).join(), { entra: false })
   const salidas = useRef<HTMLUListElement>(null)
@@ -339,14 +344,14 @@ export default function Cocina() {
                 </Estado>
               </li>
             )}
-            {/* Con el motor las comandas todavía no llegan aquí: ni «todo en tiempo», ni el promedio de ejemplo. */}
-            {atrasadas + porApurar === 0 && !MOTOR && (
+            {atrasadas + porApurar === 0 && (!MOTOR || llegaron) && (
               <li>
                 <Estado tono="bien" talla="grande">
                   Todo en tiempo
                 </Estado>
               </li>
             )}
+            {/* El promedio es de ejemplo: el motor todavía no lo manda. */}
             {!MOTOR && (
               <li className="text-[0.9375rem] text-suave max-sm:hidden">
                 Promedio de hoy{' '}
@@ -433,11 +438,11 @@ export default function Cocina() {
           <span aria-hidden className="grid size-14 place-items-center rounded-full bg-hundido text-bien">
             <Ico icon={Tick02Icon} size={26} />
           </span>
-          <h2 className="mt-5 text-[1.5rem] font-light tracking-[-0.03em]">{MOTOR ? 'Aquí van a llegar las comandas' : filtro === 'todo' ? 'Cocina al corriente' : `Nada pendiente en ${laEstacion(filtro).nombre.toLowerCase()}`}</h2>
-          <p className="a-etiqueta mt-2 max-w-[40ch] text-pretty">{MOTOR ? 'Todavía no se mandan por el servidor: por ahora, la cocina sigue con sus comandas de siempre.' : 'Las comandas nuevas aparecen aquí en cuanto el mesero las envía desde Tomar orden.'}</p>
+          <h2 className="mt-5 text-[1.5rem] font-light tracking-[-0.03em]">{MOTOR && !llegaron ? (s.comandasDelMotor?.porque ? 'No se pueden ver las comandas' : 'Buscando las comandas') : filtro === 'todo' ? 'Cocina al corriente' : `Nada pendiente en ${laEstacion(filtro).nombre.toLowerCase()}`}</h2>
+          <p className="a-etiqueta mt-2 max-w-[40ch] text-pretty">{MOTOR && !llegaron ? (s.comandasDelMotor?.porque ?? 'Llegan en un momento.') : 'Las comandas nuevas aparecen aquí en cuanto el mesero las envía desde Tomar orden.'}</p>
         </Tarjeta>
       )}
-      <HojaAgotados abierta={verAgotados} alCerrar={() => setVerAgotados(false)} />
+      {!MOTOR && <HojaAgotados abierta={verAgotados} alCerrar={() => setVerAgotados(false)} />}
 
       {verSalidas && salieron.length > 0 && (
         <Suelta i={4} className="pt-8">
@@ -445,10 +450,10 @@ export default function Cocina() {
           <ul ref={salidas} {...estiraSalidas} className="mt-3 flex flex-wrap gap-2">
             {salieron.slice(0, 6).map((c) => (
               <li key={c.id} data-e={c.id} className="a-salida">
-                <span className="font-medium">{pedidoDe(c.mesa)?.nombre || nombreDeMesa(c.mesa)}</span>
+                <span className="font-medium">{deQuienEs(c)}</span>
                 <span className="text-suave tabular-nums">{reloj((c.salio! - c.entro) / 1000)}</span>
                 {/* Quién la tiene: en el pase espera a su mesero; servida, ya está en la mesa. */}
-                <span className={c.servida ? 'text-tenue' : 'text-suave'}>{c.servida ? 'servida' : `espera a ${MESEROS[c.mesero].corto}`}</span>
+                <span className={c.servida ? 'text-tenue' : 'text-suave'}>{c.servida ? 'servida' : quienAtiende(c) ? `espera a ${quienAtiende(c)}` : 'en el pase'}</span>
                 <button type="button" className="a-salida-regresa" aria-label={`Regresar la comanda de ${laMesa(c.mesa)} a la cola`} onClick={(e) => {
                   momento('deshacer', { desde: e.currentTarget })
                   regresarComanda(c.id)

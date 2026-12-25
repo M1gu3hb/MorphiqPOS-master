@@ -1,14 +1,12 @@
 import { porConectar } from './comando'
 
-// Cobrar, descuentos, clientes y lo que se devuelve. Entrega 5.
+// Cobrar, clientes y lo que se devuelve. Entrega 5. Las cortesías y los descuentos van con la comanda (orden.ts).
 export const cobro = () => ({
   ...porConectar(
     'altaCliente',
     'cancelarTicket',
     'cobrarMesa',
     'ponerCliente',
-    'ponerCortesia',
-    'ponerDescuento',
     'ponerAnticipo',
     'registrarPago',
     'corregirPago',

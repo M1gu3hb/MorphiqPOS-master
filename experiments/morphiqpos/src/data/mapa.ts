@@ -29,10 +29,10 @@ export type EnMano = number | { forma: Forma; sillas: number }
 const no = (porque: string, mesa?: number): No => ({ ok: false, porque, ...(mesa !== undefined && { mesa }) })
 
 export const ALTO = 62
-const BARRA = 9
+export const BARRA = 9
 const BAJO_LA_BARRA = 3
 /** Lo menos que mide de alto una sección: que quepa su primera mesa. */
-const ALTO_MINIMO = 16
+export const ALTO_MINIMO = 16
 export const MAX_LETRAS = 24
 const MAX_NUMERO = 9999
 export const MAX_SILLAS = 12
@@ -43,7 +43,7 @@ const abajo = (m: Mesa) => m.y + m.h / 2
 const parada = (m: Pick<Mesa, 'forma' | 'w' | 'h'>) => m.forma === 'larga' && m.h > m.w
 /** Si esa mesa cabe en ese lugar, aunque estuviera sola. */
 const esMenor = (m: Pick<Mesa, 'w' | 'h'>, r: Region) => m.w + ORILLA * 2 <= r.x1 - r.x0 && m.h + ORILLA * 2 <= r.y1 - r.y0
-const dentro = (m: Mesa, r: Region) => m.x - m.w / 2 >= r.x0 && m.x + m.w / 2 <= r.x1 && m.y - m.h / 2 >= r.y0 && abajo(m) <= r.y1
+export const dentro = (m: Mesa, r: Region) => m.x - m.w / 2 >= r.x0 && m.x + m.w / 2 <= r.x1 && m.y - m.h / 2 >= r.y0 && abajo(m) <= r.y1
 const mismoNombre = (a: string, b: string) => a.localeCompare(b, 'es', { sensitivity: 'base' }) === 0
 
 // ─── El lugar de cada sección ───────────────────────────────────────────────
@@ -142,7 +142,8 @@ function caer(mesas: readonly Mesa[], m: Mesa, zona: string, r: Region): { mesas
   return { mesas: [...mesas.map((x) => quedan.get(x.n)!), ...(mesas.some((x) => x.n === m.n) ? [] : [cayo])], falta: Math.max(crece, sale > 0 ? sale + ORILLA : 0) }
 }
 
-function caerEn(s: Salon, m: Mesa, seccion: string): Salon {
+/** Una mesa cae sola en una sección, y el plano crece si hace falta. */
+export function caerEn(s: Salon, m: Mesa, seccion: string): Salon {
   const { mesas, falta } = caer(s.mesas, m, seccion, lugarDe(s, seccion)!)
   return crecer({ ...s, mesas }, seccion, falta)
 }
@@ -740,7 +741,7 @@ export function leerMapa(guardado: unknown): Mapa | null {
 
 // ─── Como lo pide `guardar-mapa` (packages/contracts) ───────────────────────
 
-/** El mapa como lo guarda el servidor. Todavía no se manda. Allá no hay lugar para quién atiende, lo cerrado ni cuál es la barra. */
+/** El mapa como lo guarda el servidor (site/datos/guardar-mapa.ts lo manda). Allá no hay lugar para quién atiende, lo cerrado ni cuál es la barra. */
 export const paraElServidor = (mapa: Mapa): { pisos: readonly PisoDelSalon[]; zonas: readonly ZonaPorGuardar[]; mesas: readonly MesaPorGuardar[] } => ({
   pisos: mapa.pestanas.map(({ id, nombre }, orden) => ({ id, nombre, orden })),
   zonas: mapa.secciones.map(({ id, nombre, pestana }, orden) => ({ id, nombre, orden, pisoId: pestana })),

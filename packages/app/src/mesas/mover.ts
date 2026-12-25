@@ -1,6 +1,5 @@
 import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts';
 import { repoCocina, repoCuentas, repoSala } from '@morphiqpos/data';
-import { atiendeElPiso } from '@morphiqpos/domain';
 import { exigirMesaDisponible } from '@morphiqpos/domain/sala';
 import { z } from 'zod';
 
@@ -20,6 +19,7 @@ import {
   type Contexto,
 } from './apartar.ts';
 import { seguirLaCuenta } from '../portal/seguir.ts';
+import { exigirQueAtienda } from './atiende.ts';
 import { DEL_PISO } from './roles.ts';
 
 /** Pasa a la gente y su cuenta a una mesa libre. La que dejan queda por limpiar. */
@@ -30,8 +30,17 @@ export const cambiarDeMesa = definirComando({
   roles: DEL_PISO,
   modulo: 'mesas',
   sucursal: { cuentaId: 'ordenes', mesaId: 'mesas' },
-  entrada: z.object({ cuentaId: id, mesaId: id, aunqueReservada: z.literal(true).optional() }),
-  ejecutar: async (ctx: Contexto, { cuentaId, mesaId, aunqueReservada }): Promise<{ readonly mesaId: string }> => {
+  /** `deshacer`: vuelven a la que acaban de dejar, y la que probaron queda libre. Sólo mientras nadie la haya limpiado. */
+  entrada: z.object({
+    cuentaId: id,
+    mesaId: id,
+    aunqueReservada: z.literal(true).optional(),
+    deshacer: z.literal(true).optional(),
+  }),
+  ejecutar: async (
+    ctx: Contexto,
+    { cuentaId, mesaId, aunqueReservada, deshacer },
+  ): Promise<{ readonly mesaId: string }> => {
     const { tx, ambito, ahora } = ctx;
     const { organizacionId } = ambito;
     const [deId] = await repoSala.mesasDeLaCuenta(tx, organizacionId, cuentaId);
@@ -59,14 +68,22 @@ export const cambiarDeMesa = definirComando({
         'Esa mesa está unida a otra: sepárala antes.',
       );
     }
-    exigirMesaDisponible(comoDeSala(destino), 0, ajustes.hoy);
+    if (deshacer === true) await exigirQueLaAcabenDeDejar(ctx, cuentaId, { origen, destino });
+    const comoLibre = deshacer === true ? { ...destino, estado: 'libre' } : destino;
+    exigirMesaDisponible(comoDeSala(comoLibre), 0, ajustes.hoy);
     enLinea?.(destino.id, { personas: origen.personas });
 
     const { estado, personas, ocupadaDesde, atiendeId } = origen;
     await repoSala.escribirMesa(
       tx,
       origen,
-      { estado: 'limpieza', cuentaId: null, personas: 0, ocupadaDesde: null, atiendeId: null },
+      {
+        estado: deshacer === true ? 'libre' : 'limpieza',
+        cuentaId: null,
+        personas: 0,
+        ocupadaDesde: null,
+        atiendeId: null,
+      },
       quien(ctx),
     );
     await repoSala.escribirMesa(
@@ -97,11 +114,25 @@ export const cambiarDeMesa = definirComando({
     });
     ctx.auditar({
       entidadId: destino.id,
-      payload: { cuentaId, de: origen.numero, a: destino.numero },
+      payload: { cuentaId, de: origen.numero, a: destino.numero, deshacer },
     });
     return { mesaId: destino.id };
   },
 });
+
+async function exigirQueLaAcabenDeDejar(
+  { tx, ambito }: Contexto,
+  cuentaId: string,
+  { origen, destino }: Readonly<Record<'origen' | 'destino', repoSala.MesaApartada>>,
+): Promise<void> {
+  const ultimo = await repoSala.ultimoCambioDeMesa(tx, ambito.organizacionId, cuentaId);
+  if (ultimo?.de === destino.id && ultimo.a === origen.id && destino.estado === 'limpieza') return;
+  throw new ErrorDominio(
+    CODIGOS_ERROR.MESA_NO_DISPONIBLE,
+    'Ya no se puede deshacer: la mesa que dejaron cambió. Cámbialos otra vez.',
+    { estado: destino.estado },
+  );
+}
 
 /** Pasa la mesa a otra persona del piso, con lo que falte por servir. */
 export const pasarMesa = definirComando({
@@ -117,14 +148,7 @@ export const pasarMesa = definirComando({
     const { organizacionId } = ambito;
     const { cuenta, mesas } = await apartarCuenta(ctx, cuentaId);
     if (mesas.length === 0) throw cuentaNoEncontrada();
-    const entra = await repoSala.empleoActivo(tx, organizacionId, meseroId);
-    const esDeAqui = entra?.sucursalId === null || entra?.sucursalId === cuenta.sucursalId;
-    if (entra === null || !esDeAqui || !atiendeElPiso(entra.rol)) {
-      throw new ErrorDominio(
-        CODIGOS_ERROR.ACCESO_NO_ENCONTRADO,
-        'Esa persona no puede atender mesas aquí.',
-      );
-    }
+    await exigirQueAtienda(ctx, meseroId, cuenta.sucursalId);
     if (cuenta.atiendeId !== meseroId) {
       const sale = cuenta.atiendeId ?? meseroId;
       await repoSala.relevar(tx, cuenta, sale, meseroId, quien(ctx));

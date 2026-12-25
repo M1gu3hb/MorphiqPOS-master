@@ -1,12 +1,15 @@
-import { enCocina, type Comanda } from '~/data/cocina'
+import { enCocina, nombreDePieza, type Comanda } from '~/data/cocina'
 import { comoSeDice } from '~/data/dicho'
-import { platillo } from '~/data/menu'
 import { callar, decir } from '~/sonido/voz'
 
+import { deQuien } from './comanda-dice'
 import { alCambiarEstaciones, cocinaGuardada } from './estaciones'
 import { miEstacion, TODO } from './mi-estacion'
 import { rutaActual } from './router'
 import { alCambiarSesion, nombreDeMesa, sesion } from './sesion'
+
+/** Como se dice de quién es: la bolsa, por su número, como siempre; con el motor, a nombre de quién. */
+const quienEs = (c: Comanda) => (c.bolsa ? deQuien(c) : nombreDeMesa(c.mesa))
 
 // ESTE APARATO LEE LAS COMANDAS, si así se dejó en Configuración → Cocina → Voz. Sólo con Cocina abierta: cada una al llegar
 // y, si se pidió, otra vez al atrasarse. Lo que ya estaba al abrir no se lee.
@@ -15,7 +18,7 @@ const CADA = 5000
 
 /** Lo de esta estación; sin estación elegida, todo. */
 const suyas = (c: Comanda) => c.piezas.filter((p) => !p.hecha && (miEstacion() === TODO || p.estacion === miEstacion()))
-const loQueSeOye = (c: Comanda) => comoSeDice(nombreDeMesa(c.mesa), suyas(c).map((p) => ({ cuantos: p.cantidad, nombre: platillo(p.platillo).nombre, detalle: p.detalle })))
+const loQueSeOye = (c: Comanda) => comoSeDice(quienEs(c), suyas(c).map((p) => ({ cuantos: p.cantidad, nombre: nombreDePieza(p), detalle: p.detalle })))
 
 export function arrancarVozDeCocina() {
   const llegadas = new Set<string>()
@@ -34,11 +37,14 @@ export function arrancarVozDeCocina() {
       const mia = suyas(c).length > 0
       if (!llegadas.has(c.id)) {
         llegadas.add(c.id)
-        if (aqui && mia) decir(loQueSeOye(c))
+        // Con el motor, lo que ya estaba al abrir llega un momento después: también se da por oído.
+        if (c.deAntes) {
+          if (vaTarde(c)) tardes.add(c.id)
+        } else if (aqui && mia) decir(loQueSeOye(c))
       }
       if (!tardes.has(c.id) && vaTarde(c)) {
         tardes.add(c.id)
-        if (aqui && mia && avisa) decir(`${comoSeDice(nombreDeMesa(c.mesa), [])} Va atrasada.`)
+        if (aqui && mia && avisa) decir(`${comoSeDice(quienEs(c), [])} Va atrasada.`)
       }
     }
   }

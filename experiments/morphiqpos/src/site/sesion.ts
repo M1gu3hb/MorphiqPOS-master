@@ -2,6 +2,7 @@ import { esDeGesto } from './datos/gesto'
 import { olvidarElNo, revisar } from './datos/intentos'
 import * as memoria from './datos/memoria'
 import { exigirComando, servidor } from './datos/servidor'
+import { regresable as deshacerlo } from './datos/comandos/regresar'
 
 // LA COSTURA. Las pantallas llaman siempre a estas funciones; lo que hay detrás es un puerto de datos con dos salidas:
 //
@@ -23,8 +24,13 @@ export const exigir: (accion: keyof Puerto | 'editarCajas') => void = typeof __M
  * `olvidarElNo` quita el «no se pudo» cuando se cambia lo que se iba a pedir. En la demostración no hay nada que revisar.
  */
 export const gestos = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? { revisar, olvidarElNo } : { revisar: async () => {}, olvidarElNo: () => {} }
+/**
+ * Se llama antes de cancelar algo que ya salió a cocina; lo que devuelve es su «Deshacer». Sólo con el motor, que guarda lo
+ * cancelado diez minutos: en la demostración no se ofrece.
+ */
+export const regresable: (n: number, linea: string) => (() => Promise<void>) | undefined = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? deshacerlo : () => undefined
 export { esDeGesto }
-export { useGesto } from './datos/gesto'
+export { despues, useGesto } from './datos/gesto'
 
 export {
   alCambiarSesion,

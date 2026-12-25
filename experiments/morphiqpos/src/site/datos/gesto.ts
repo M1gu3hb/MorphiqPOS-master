@@ -21,6 +21,8 @@ export function ponerGesto(id: string, g: Gesto | null) {
   gestos = g ? { ...demas, [id]: g } : demas
   oyentes.forEach((o) => o())
 }
+/** Ese ya se dijo de otra manera. */
+export const olvidarGesto = (accion: string, sobre: string) => ponerGesto(idDeGesto(accion, sobre), null)
 /** Entró alguien más: lo que no pudo hacer quien estaba no es asunto suyo. */
 export function olvidarGestos() {
   gestos = {}
@@ -60,6 +62,17 @@ export class NoSeSabe extends Error {
   }
 }
 export const esDeGesto = (e: unknown): e is NoSePudo | NoSeSabe => e instanceof NoSePudo || e instanceof NoSeSabe
+
+/**
+ * Lo que la pantalla dice o hace cuando una acción ya pasó. En la demostración es de una vez; con el motor, cuando contesta el
+ * servidor. `false` es que no se pudo: entonces, `siNo`. Si el servidor dijo que no, no pasa nada de esto y lo dice
+ * datos/vigia.ts. Lo que salga del toque (`e.currentTarget`) se toma antes de llamarla.
+ */
+export function despues<T>(r: T, luego: (r: Exclude<Awaited<T>, false>) => void, siNo?: () => void): void {
+  const seguir = (v: Awaited<T>) => (v === false ? siNo?.() : luego(v as Exclude<Awaited<T>, false>))
+  if (r instanceof Promise) void r.then(seguir)
+  else seguir(r as Awaited<T>)
+}
 
 // ─── El PIN de quien autoriza ───────────────────────────────────────────────
 

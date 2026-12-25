@@ -118,7 +118,7 @@ export interface ReservaEnPantalla {
 }
 
 export interface Salon {
-  /** En su orden, sólo los que tienen mesas. Vacío: el mapa es uno solo. */
+  /** En su orden, también los que todavía no tienen mesas. Vacío: el mapa es uno solo. */
   readonly pisos?: readonly PisoDelSalon[];
   readonly zonas: readonly ZonaDelSalon[];
   readonly mesas: readonly MesaDelSalon[];

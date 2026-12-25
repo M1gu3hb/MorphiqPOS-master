@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { momento, type MomentoId } from '~/momentos'
+import { MOTOR } from '~/site/datos/encendido'
 import { tomarLugar, useLlegar, type LugarDelMapa } from '~/site/lugar'
 import * as m from '~/site/mapa'
 import type { Hecho, MapaVivo } from '~/site/mapa'
@@ -47,6 +48,7 @@ function dondeCambio(antes: MapaVivo, luego: MapaVivo) {
 export function useEditor(angosto: boolean) {
   const mapa = m.useMapa()
   const piso = usePiso(mapa.pestanas)
+  useEffect(m.empezarAEditar, [])
   const [pedido] = useState(() => tomarLugar(LUGARES))
   useLlegar(pedido ? LUGARES[pedido] : undefined)
   const [foco, setFoco] = useState<Foco | null>(() => {
@@ -273,7 +275,7 @@ export function useEditor(angosto: boolean) {
         if (foco?.tipo === 'quitada') regresa.current = `.sl-plano [data-mesa="${n}"]`
       } else if (foco?.tipo !== 'seccion' || !luego.secciones.some((s) => s.id === foco.id)) tocar(null)
     },
-    reintentar: () => void tras(m.reintentarGuardar(), { suena: 'opcion', dicho: 'Guardado' }),
+    reintentar: () => void tras(m.reintentarGuardar(), { suena: 'opcion', dicho: MOTOR ? 'Guardando' : 'Guardado' }),
     cerrar() {
       tocar(null)
       regresa.current = mesa ? `.sl-plano [data-mesa="${mesa.n}"]` : seccion ? `[data-seccion="${seccion.id}"]` : '.sl-plano [data-mesa]'

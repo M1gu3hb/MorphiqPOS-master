@@ -33,7 +33,7 @@ const tapaAbajo = () => [...document.querySelectorAll('.sl-hueco-charola, .sl-hu
 export default function MapaDeMesas() {
   const angosto = useMedia(TELEFONO)
   const editor = useEditor(angosto)
-  // Con el motor el mapa todavía no llega (y la pantalla no se ofrece).
+  // Con el motor, al recargar aquí, el mapa tarda en llegar.
   return editor.piso ? <EditorDeMapa editor={editor} pisoId={editor.piso.id} angosto={angosto} /> : null
 }
 

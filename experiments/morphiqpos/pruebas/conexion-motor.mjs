@@ -96,6 +96,22 @@ export function aparato(nombre, servidor) {
       return { status: r.ok ? 200 : (HTTP[r.error.codigo] ?? 422), headers: new Map([['date', new Date().toUTCString()]]), text: async () => JSON.stringify(r) }
     },
   }
+  /** Lo de un tema (`conexion-mesas.mjs`): `{ nombre, roles, hace }`. Con `nombre` es un comando, y su clave se hace una vez. */
+  function deTema({ nombre, roles, hace }, quien, cuerpo, clave) {
+    if (roles && !roles.includes(quien.rol)) return no('SIN_PERMISO', 'Tu puesto no tiene permiso para hacer esto.')
+    if (nombre && !clave) return no('IDEMPOTENCIA_REQUERIDA', 'Falta la clave.')
+    const huella = JSON.stringify(cuerpo)
+    const previa = nombre && servidor.hechas.get(clave)
+    if (previa) return previa.huella === huella ? si(previa.datos, true) : no('IDEMPOTENCIA_CONFLICTO', 'Los datos cambiaron a medio camino.')
+    try {
+      const datos = hace(cuerpo, quien)
+      if (nombre) servidor.hechas.set(clave, { huella, datos, de: quien.id })
+      return si(datos)
+    } catch (e) {
+      if (!e.regla) throw e
+      return no('REGLA_DE_NEGOCIO', e.message, { regla: e.regla })
+    }
+  }
   function atender(ruta, cuerpo, headers, sesion) {
     if (ruta === 'entrar') {
       const quien = servidor.pines[cuerpo.pin]
@@ -105,11 +121,16 @@ export function aparato(nombre, servidor) {
     if (ruta === 'salir') return ((a.sesion = null), si({}))
     if (!(sesion ?? a.sesion)) return no('NO_AUTENTICADO', 'La sesión terminó. Vuelve a entrar.')
     const { quien, rol, id } = sesion ?? a.sesion
+    const tema = servidor.temas?.[ruta]
+    if (tema) return deTema(tema, sesion ?? a.sesion, cuerpo, headers['idempotency-key'])
+    // Lo que cada tema le suma al servidor (conexion-orden-motor.mjs).
+    const suyo = servidor.mas?.(ruta, cuerpo, { clave: headers['idempotency-key'], quien, rol, id })
+    if (suyo) return suyo
     if (ruta === 'entrar' || ruta === 'sesion') return si({ id, nombre: quien, rol, negocio: 'Prueba', sucursal: 'Centro' })
     if (ruta === 'mesas') return si({ zonas: [], mesas: [{ id: 'm1', numero: 1, nombre: null, zonaId: null, capacidad: 4, forma: 'cuadrada', tamano: 'mediana', x: 0, y: 0, estado: 'libre', personas: 0, ocupadaDesde: null, atiende: null, unidaA: null, cuentaId: null, consumoCentavos: 0, cuentaEnMesa: false, reserva: null, fuera: null }] })
     if (ruta === 'caja') return rol === 'cocina' ? no('SIN_PERMISO', 'Tu puesto no tiene permiso para hacer esto.') : si(servidor.ver(nombre, rol))
     if (ruta === 'intento') {
-      if (cuerpo.comando !== 'caja.abrir' && cuerpo.comando !== 'pago.abonar') return no('ENTRADA_INVALIDA', '')
+      if (!['caja.abrir', 'pago.abonar', ...Object.values(servidor.temas ?? {}).map((t) => t.nombre)].includes(cuerpo.comando)) return no('ENTRADA_INVALIDA', '')
       const hecha = servidor.hechas.get(cuerpo.clave)
       return hecha && hecha.de !== id ? no('NO_ENCONTRADO', 'No se encontró.') : si({ paso: hecha?.de === id })
     }
@@ -141,8 +162,8 @@ const enTexto = {
   },
 }
 
-/** La pantalla con el motor encendido. `abrir(aparato)` es abrir la página en él; otra vez, recargarla. */
-export async function pantallaConMotor() {
+/** La pantalla con el motor encendido. `abrir(aparato)` es abrir la página en él; otra vez, recargarla. `mas`: lo que además se saca. */
+export async function pantallaConMotor(mas = '') {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'conexion-'))
   const contents = `
     export * from '~/site/sesion'
@@ -151,8 +172,8 @@ export async function pantallaConMotor() {
     export { servidor as puerta } from '~/site/datos/acceso-servidor'
     export { traerCajas } from '~/site/datos/cajas-vivas'
     export { gestoDe, conPin, NoSePudo, NoSeSabe } from '~/site/datos/gesto'
-    export { hayDudas, revisar } from '~/site/datos/intentos'
-    export { comando } from '~/site/datos/comandos/comando'
+    export { hayDudas, hayQuePreguntar, revisar } from '~/site/datos/intentos'
+    export { comando, estaConectada } from '~/site/datos/comandos/comando'
     export { Todavia } from '~/site/datos/todavia'
     export * as comandos from '~/site/datos/comandos/todos-para-pruebas'
     export { nombrarCaja } from '~/site/reglas-caja'
@@ -160,7 +181,8 @@ export async function pantallaConMotor() {
     import { createElement } from 'react'
     import { renderToStaticMarkup } from 'react-dom/server'
     import { AbrirCaja } from '~/routes/piezas/abrir-caja'
-    export const abrirCaja = () => renderToStaticMarkup(createElement(AbrirCaja, { donde: 'cobrar', alSeguir() {} }))`
+    export const abrirCaja = () => renderToStaticMarkup(createElement(AbrirCaja, { donde: 'cobrar', alSeguir() {} }))
+    ${mas}`
   const archivo = path.join(dir, 'm.mjs')
   const TEMAS = ['mesas', 'orden', 'cocina', 'cobro', 'caja']
   const temas = { name: 'temas', setup: (b) => (b.onResolve({ filter: /todos-para-pruebas$/ }, () => ({ path: 'temas', namespace: 'temas' })), b.onLoad({ filter: /.*/, namespace: 'temas' }, () => ({ contents: TEMAS.map((t) => `export * from '~/site/datos/comandos/${t}'`).join('\n'), resolveDir: SRC }))) }
@@ -173,6 +195,7 @@ export async function pantallaConMotor() {
   const reloj = { setTimeout: (f, ms) => setTimeout(f, ms).unref(), clearTimeout, setInterval: (f, ms) => setInterval(f, ms).unref(), clearInterval }
   globalThis.window = conLoSuyo({ ...reloj })
   globalThis.document = conLoSuyo({ hidden: false, visibilityState: 'visible' })
+  globalThis.history = conLoSuyo({})
   for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(globalThis, k, { configurable: true, get: () => ahora[k] })
   Object.defineProperty(globalThis, 'navigator', { configurable: true, get: () => ({ get onLine() { return ahora.hayRed }, userAgent: '' }) })
   globalThis.fetch = (...x) => ahora.fetch(...x)

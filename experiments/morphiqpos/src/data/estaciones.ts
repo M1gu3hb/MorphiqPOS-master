@@ -4,10 +4,15 @@ import { cartaViva, CATEGORIAS, type Categoria, type Platillo } from '~/data/men
 // aparato las lee. Aquí, puras cuentas: cada cambio recibe cómo está y contesta cómo queda. Guardarla es de site/estaciones.ts.
 
 export type Estacion = Readonly<{ id: string; nombre: string; color: string; /** La que recibe lo que nadie más prepara. Siempre hay una. */ general?: boolean }>
+/** Una parte de la carta del negocio, con cuántos platillos trae y cuántos van a otra estación porque así se dijo en su ficha. */
+export type ParteDeLaCarta = Readonly<{ id: string; nombre: string; platillos: number; aparte: readonly Readonly<{ estacionId: string; platillos: number }>[] }>
 export type Cocina = Readonly<{
   estaciones: readonly Estacion[]
   /** Quién prepara cada parte de la carta. */
-  de: Readonly<Record<Categoria, string>>
+  de: Readonly<Record<string, string>>
+  /** Sólo con el motor: las partes de su carta y lo que de verdad tardan en salir. Sin esto, las de la carta de ejemplo. */
+  partes?: readonly ParteDeLaCarta[]
+  salenEn?: number | null
   /** Los platillos que no van con su parte de la carta: el postre frío que sale de la barra. Se elige en la ficha del platillo. */
   aparte?: Readonly<Record<string, string>>
   /** Minutos: desde el ámbar hay que apurar; desde el rojo va atrasada. */
@@ -51,15 +56,25 @@ export const DE_FABRICA: Cocina = {
 }
 
 export const loDe = (c: Cocina, id: string) => LAS_CATEGORIAS.filter((k) => c.de[k] === id)
+/** Las partes de la carta, en su orden: las del negocio o las de ejemplo. */
+export const partesDe = (c: Cocina): readonly Readonly<{ id: string; nombre: string }>[] => c.partes ?? CATEGORIAS
+const nombreDeParte = (c: Cocina, id: string) => partesDe(c).find((p) => p.id === id)?.nombre ?? ''
 export const generalDe = (c: Cocina) => c.estaciones.find((e) => e.general) ?? c.estaciones[0]!
 
 type DeLaCarta = Pick<Platillo, 'id' | 'categoria'>
 /** A qué estación va un platillo: la suya si tiene, si no la de su parte de la carta. Es el único lugar que lo decide. */
-export const vaA = (c: Cocina, p: DeLaCarta) => c.aparte?.[p.id] ?? c.de[p.categoria]
-export const platillosDe = (c: Cocina, id: string, carta: readonly DeLaCarta[] = cartaViva()) => carta.filter((p) => vaA(c, p) === id).length
+export const vaA = (c: Cocina, p: DeLaCarta) => c.aparte?.[p.id] ?? c.de[p.categoria]!
+export function platillosDe(c: Cocina, id: string, carta: readonly DeLaCarta[] = cartaViva()) {
+  if (!c.partes) return carta.filter((p) => vaA(c, p) === id).length
+  const suma = (son: ParteDeLaCarta['aparte']) => son.reduce((n, a) => n + a.platillos, 0)
+  return c.partes.reduce((n, p) => n + (c.de[p.id] === id ? p.platillos - suma(p.aparte) : 0) + suma(p.aparte.filter((a) => a.estacionId === id)), 0)
+}
 /** «2 van a Barra»: los platillos de esta parte de la carta que prepara otra estación. `null`: ninguno. */
-export function lasQueVanAparte(c: Cocina, categoria: Categoria, carta: readonly DeLaCarta[] = cartaViva()) {
-  const fuera = carta.filter((p) => p.categoria === categoria).map((p) => vaA(c, p)).filter((id) => id !== c.de[categoria])
+export function lasQueVanAparte(c: Cocina, categoria: string, carta: readonly DeLaCarta[] = cartaViva()) {
+  const suyos = c.partes
+    ? (c.partes.find((p) => p.id === categoria)?.aparte ?? []).flatMap((a) => Array<string>(a.platillos).fill(a.estacionId))
+    : carta.filter((p) => p.categoria === categoria).map((p) => vaA(c, p))
+  const fuera = suyos.filter((id) => id !== c.de[categoria])
   if (!fuera.length) return null
   const una = fuera.every((id) => id === fuera[0]) && c.estaciones.find((e) => e.id === fuera[0])
   return `${fuera.length} ${fuera.length === 1 ? 'va' : 'van'} a ${una ? una.nombre : 'otras'}`
@@ -73,18 +88,19 @@ export function conPlatilloEn(c: Cocina, platillo: string, estacion: string | nu
 }
 
 /** Lo que se le puede dar a una estación nueva: cada parte de la carta que hoy comparte estación. */
-export const paraNueva = (c: Cocina) => LAS_CATEGORIAS.filter((k) => loDe(c, c.de[k]).length > 1)
+export const paraNueva = (c: Cocina) => partesDe(c).filter((k) => partesDe(c).filter((x) => c.de[x.id] === c.de[k.id]).length > 1).map((k) => k.id)
 
-export function conEstacion(c: Cocina, categoria: Categoria | null): { queda: Cocina; id: string } {
-  const id = `e${Math.max(0, ...[...c.estaciones, ...(c.quitadas ?? [])].map((e) => Number(/^e(\d+)$/.exec(e.id)?.[1] ?? 0))) + 1}`
+export function conEstacion(c: Cocina, categoria: string | null): { queda: Cocina; id: string } {
+  // Con el motor el id lo pone la pantalla: así, repetir el envío no crea dos.
+  const id = c.partes ? crypto.randomUUID() : `e${Math.max(0, ...[...c.estaciones, ...(c.quitadas ?? [])].map((e) => Number(/^e(\d+)$/.exec(e.id)?.[1] ?? 0))) + 1}`
   const color = COLORES.find((k) => !c.estaciones.some((e) => e.color === k)) ?? COLORES[0]
-  const base = categoria ? NOMBRE[categoria] : 'Estación nueva'
+  const base = categoria ? nombreDeParte(c, categoria) : 'Estación nueva'
   const nombre = c.estaciones.some((e) => e.nombre === base) ? `${base} 2` : base
   return { id, queda: { ...c, estaciones: [...c.estaciones, { id, nombre, color }], de: categoria ? { ...c.de, [categoria]: id } : c.de } }
 }
 export function sinEstacion(c: Cocina, id: string): Cocina {
   const general = generalDe(c).id
-  const de = Object.fromEntries(LAS_CATEGORIAS.map((k) => [k, c.de[k] === id ? general : c.de[k]])) as Cocina['de']
+  const de = Object.fromEntries(partesDe(c).map(({ id: k }) => [k, c.de[k] === id ? general : c.de[k]])) as Cocina['de']
   const aparte = c.aparte && Object.fromEntries(Object.entries(c.aparte).map(([p, e]) => [p, e === id ? general : e]))
   const va = c.estaciones.find((e) => e.id === id)
   return { ...c, ...(aparte && { aparte }), estaciones: c.estaciones.filter((e) => e.id !== id), de, quitadas: va ? [...(c.quitadas ?? []), va].slice(-TOPE) : c.quitadas }

@@ -8,12 +8,12 @@ declare global {
 
 export const MOTOR: boolean = typeof __MOTOR__ !== 'undefined' && !!__MOTOR__
 
-// Donde se escoge entre las dos salidas (sesion.ts, datos/acceso.ts, marco.tsx y pages/app.tsx) se pregunta por `__MOTOR__`
+// Donde se escoge entre las dos salidas (sesion.ts, llevar.ts, datos/acceso.ts, marco.tsx y pages/app.tsx) se pregunta por `__MOTOR__`
 // ahí mismo y no por esta constante: así, al construir apagado, todo lo del servidor se queda fuera del archivo.
 
 /**
  * Las pantallas que ya leen del motor. Las demás todavía enseñan el ejemplo, así que con el motor encendido no se ofrecen.
  * `cobrar` está porque ahí se abre la caja: cobrar mismo contesta que falta conectarlo hasta la entrega 5.
  */
-const CONECTADAS: readonly string[] = ['mesas', 'cocina', 'cobrar']
+const CONECTADAS: readonly string[] = ['mesas', 'mapa-de-mesas', 'orden', 'para-llevar', 'cocina', 'estaciones', 'cobrar']
 export const conectada = (pantalla: string) => !MOTOR || CONECTADAS.includes(pantalla)

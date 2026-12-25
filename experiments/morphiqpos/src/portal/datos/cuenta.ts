@@ -17,8 +17,8 @@ export const suma = (l: readonly Linea[]) => l.reduce((s, x) => s + x.precio * x
 export const piezas = (l: readonly Linea[]) => l.reduce((s, x) => s + x.cantidad, 0)
 export const propinaDe = (p: Propina | null, consumo: number) => (!p ? 0 : p.modo === 'monto' ? p.valor : Math.round((consumo * p.valor) / 100))
 
-/** Lo que están juntando y sí hay. */
-export const porPedir = <T extends Pick<LineaVista, 'ronda' | 'acabo'>>(l: readonly T[]) => l.filter((x) => !x.ronda && !x.acabo)
+/** Lo que están juntando y sí puede salir. */
+export const porPedir = <T extends Pick<LineaVista, 'ronda' | 'acabo' | 'cambio'>>(l: readonly T[]) => l.filter((x) => !x.ronda && !x.acabo && !x.cambio)
 
 export type Renglon = { nombre: string; cantidad: number; importe: number }
 /** La cuenta como va en el papel: lo que el punto de venta ya tiene, y nada más. Lo mismo, junto. Con una parte pagada, falta lo que diga la caja. */

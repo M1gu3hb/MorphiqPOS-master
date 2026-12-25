@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, 
 
 import { GlassLayer } from '@/components/liquid-glass/glass-layer'
 
-import { faseDeComanda, type Comanda as ComandaCocina } from '~/data/cocina'
+import { faseDeComanda, lineaDePieza, nombreDePieza, type Comanda as ComandaCocina, type Pieza } from '~/data/cocina'
 import { desgloseDe, nombreDelIva } from '~/data/iva'
 import { esDeLlevar, horaDe } from '~/data/llevar'
 import { CATEGORIAS, importeDe, MARCAS, opcionesDe, pideElegir, piezasDe, platillo as platilloDe, porCuanto, resumenDe, seElige, totalDe, type Categoria, type Como, type Linea, type Opciones, type Platillo } from '~/data/menu'
@@ -13,6 +13,7 @@ import { estadoVisual, type Mesa } from '~/data/salon'
 import { delPortal } from '~/portal/entrada'
 import { deQuienes } from '~/portal/pedido'
 import { enCarta, useCarta } from '~/site/carta'
+import { MOTOR } from '~/site/datos/encendido'
 import { useNav } from '~/site/nav'
 import { usePedidoDe } from '~/site/llevar'
 import { usePersona } from '~/site/persona'
@@ -436,7 +437,7 @@ function PiezasDeRonda({ c }: { c: ComandaCocina }) {
           <span className="mt-px min-w-6 text-[0.875rem] font-medium text-suave tabular-nums">{p.cantidad} ×</span>
           <span className="min-w-0">
             <span className="block text-[0.875rem] leading-snug text-suave text-pretty">
-              {platilloDe(p.platillo).nombre}
+              {nombreDePieza(p)}
               {p.hecha && (
                 <span className="a-cambia ml-1.5 inline-flex translate-y-[2px] text-bien">
                   <Ico icon={Tick02Icon} size={14} stroke={2} />
@@ -460,8 +461,12 @@ function PiezasDeRonda({ c }: { c: ComandaCocina }) {
 function Ronda({ id, c, lineas, mesa, color, raya, espera }: { id: string; c?: ComandaCocina; lineas: readonly Linea[]; mesa: number; color: boolean; raya: boolean; espera?: number }) {
   const caja = useRef<HTMLDivElement>(null)
   const estira = useEstirar(caja, c ? `${faseDeComanda(c)}${c.envio?.intento ?? ''}${c.yaEstaba ? 'y' : ''}` : 'abierta')
-  // Las líneas que cocina ya tachó (la pieza de una línea lleva su id: data/cocina.ts → piezasDeLineas).
-  const hechas = useMemo(() => new Set(c ? c.piezas.filter((p) => p.hecha).map((p) => p.id.slice(id.length + 1)) : []), [c, id])
+  // Las líneas que cocina ya tachó. Una que preparan dos estaciones, cuando acaban las dos.
+  const hechas = useMemo(() => {
+    const de = (cuales: readonly Pieza[]) => (c ? cuales.map((p) => lineaDePieza(c, p)) : [])
+    const falta = new Set(de(c?.piezas.filter((p) => !p.hecha && p.cantidad > 0) ?? []))
+    return new Set(de(c?.piezas.filter((p) => p.hecha) ?? []).filter((l) => !falta.has(l)))
+  }, [c])
   // Si no llegó, su cabecera queda a la vista con «Reintentar» (es de lo que quien la mandó acaba de hacer). Que
   // cocina termine otra ronda no mueve la lista: eso lo dicen su momento y, si no se ve, un aviso (cocina-avisa.ts).
   const fallo = !!c && faseDeComanda(c) === 'fallo'
@@ -759,15 +764,23 @@ function Comanda({ mesa, cifras, enMenu, espera, alEnviar }: { mesa: Mesa; cifra
             tono="fantasma"
             antes={Invoice01Icon}
             disabled={total === 0}
-            onClick={() => {
+            onClick={async () => {
               const antes = mesa
-              pedirCuenta(mesa.n)
+              const pedida = pedirCuenta(mesa.n)
+              // Con el motor se dice cuando ya quedó guardado.
+              if (MOTOR) await pedida
               avisar({
                 titulo: `${LaMesa(mesa.n)} pidió la cuenta`,
                 detalle: mxn(total),
                 tono: 'alerta',
                 icono: Invoice01Icon,
-                accion: { texto: 'Deshacer', alHacer: () => restaurarMesa(antes, 'cuenta') && momento('deshacer') },
+                accion: {
+                  texto: 'Deshacer',
+                  alHacer: async () => {
+                    const volvio = restaurarMesa(antes, 'cuenta')
+                    if ((MOTOR ? await volvio : volvio) !== false) momento('deshacer')
+                  },
+                },
               })
             }}
           >
@@ -912,9 +925,10 @@ function ConMesa() {
   // Las cifras de la comanda cambian cuando la gota cae, con la línea que trae (sin gota, al momento).
   const ahora = { piezas: piezasDe(lineas), porEnviar: piezasDe(nuevas), total, totalNuevas: totalDe(nuevas) }
   const cifras = useConLaGota(ahora, `${mesa.n}|${ahora.piezas}|${ahora.porEnviar}|${total}|${ahora.totalNuevas}`)
-  const [categoria, setCategoria] = useState<Categoria>('entradas')
+  const [elegida, setCategoria] = useState<Categoria>('entradas')
   // La carta es viva: cocina agota y repone, la dueña cambia precios (site/carta.ts).
   const carta = enCarta(useCarta(), llevar ? 'llevar' : 'orden')
+  const { id: categoria, nombre: seccion } = CATEGORIAS.find((c) => c.id === elegida) ?? CATEGORIAS[0] ?? { id: elegida, nombre: 'La carta' }
   // Buscar en toda la carta: la tira de categorías se vuelve el campo (`null`: cerrada).
   const [busca, setBusca] = useState<string | null>(null)
   const texto = sinAcentos(busca?.trim() ?? '')
@@ -1007,6 +1021,16 @@ function ConMesa() {
     return salio
   }
 
+  // Con el motor, mientras llegan las mesas no se dice que no hay nadie.
+  if (MOTOR && !s.mesas.length)
+    return (
+      <Suelta i={0} className="pt-4 pb-6 sm:pt-8 sm:pb-8">
+        <p className="a-etiqueta">Tomar orden</p>
+        <h1 className="mt-1.5 text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]" role="status">
+          Un momento
+        </h1>
+      </Suelta>
+    )
   if (!enServicio(mesa.estado))
     return (
       <>
@@ -1095,7 +1119,7 @@ function ConMesa() {
             id={idPanel}
             role={busca === null ? 'tabpanel' : 'region'}
             onPointerEnter={(e) => calentarGota(e.currentTarget)}
-            aria-label={busca === null ? CATEGORIAS.find((c) => c.id === categoria)!.nombre : 'Resultados de la búsqueda'}
+            aria-label={busca === null ? seccion : 'Resultados de la búsqueda'}
             className="mt-4"
           >
             {busca !== null && (

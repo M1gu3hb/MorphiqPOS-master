@@ -53,7 +53,7 @@ const suscribir = (o: () => void) => {
 /** La de este aparato; si ya no existe, todo. */
 export const miEstacion = () => (cocinaGuardada().estaciones.some((e) => e.id === mia.id) ? mia.id : TODO)
 /** ¿Esa estación se ve en papeles, con su pase? Sólo si así se dejó en Configuración → Cocina. La versión ligera, siempre en tarjetas. */
-export const enPapeles = (id = miEstacion()) => cocinaGuardada().porEstacion && id !== TODO && prefs().version !== 'ligera' && !MOTOR
+export const enPapeles = (id = miEstacion()) => cocinaGuardada().porEstacion && id !== TODO && prefs().version !== 'ligera'
 export function ponerMia(que: Partial<Mia>) {
   mia = { ...mia, ...que }
   guardar(mia)

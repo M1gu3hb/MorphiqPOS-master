@@ -62,6 +62,29 @@ describe('abrir', () => {
     expect(await cuentas()).toHaveLength(1);
   });
 
+  it('a quien llega tarde se le dice de quién es, y a quien la abrió, que ya es suya', async () => {
+    await abrir(1);
+    const tarde = (quien: 'Mesera' | 'Otro mesero') =>
+      s.como(quien).intenta(abrirMesa, { mesaId: s.mesa(1), personas: 2 });
+    expect(await tarde('Otro mesero')).toMatchObject({
+      ok: false,
+      error: { mensaje: 'La mesa 1 ya la abrió Mesera.' },
+    });
+    expect(await tarde('Mesera')).toMatchObject({
+      ok: false,
+      error: { mensaje: 'La mesa 1 ya está abierta a tu nombre.' },
+    });
+  });
+
+  it('se abre a nombre de otra persona del piso, no de la cocina', async () => {
+    const abrirDe = (quien: 'Cocinero' | 'Otro mesero') =>
+      s.como('Gerente').intenta(abrirMesa, { mesaId: s.mesa(1), personas: 2, meseroId: s.empleo(quien) });
+    expect(await abrirDe('Cocinero')).toMatchObject(regla('ACCESO_NO_ENCONTRADO'));
+    expect((await salon())[1]?.estado).toBe('libre');
+    expect(await abrirDe('Otro mesero')).toMatchObject({ ok: true });
+    expect((await salon())[1]?.atiende).toBe('Otro mesero');
+  });
+
   it('un doble toque abre una sola vez y contesta lo mismo', async () => {
     const mesera = s.como('Mesera', { clave: 'doble-toque-1' });
     const entrada = { mesaId: s.mesa(1), personas: 2 };
@@ -307,6 +330,26 @@ describe('cambiar de mesa y pasarla', () => {
     expect(mesas[1]).toMatchObject({ estado: 'limpieza', cuentaId: null, personas: 0 });
     expect(mesas[4]).toMatchObject({ estado: 'esperando_orden', cuentaId, personas: 3, atiende: 'Mesera' });
     expect(await cuentas()).toMatchObject([{ mesa_id: s.mesa(4) }]);
+  });
+
+  it('se deshace mientras nadie haya limpiado la que dejaron, y sólo hacia ésa', async () => {
+    const mesera = s.como('Mesera');
+    const { cuentaId } = await abrir(1, 3);
+    await mesera.hace(cambiarDeMesa, { cuentaId, mesaId: s.mesa(4) });
+    await mesera.hace(mesaPorLimpiar, { mesaId: s.mesa(5) });
+    const regresar = (numero: number) =>
+      mesera.intenta(cambiarDeMesa, { cuentaId, mesaId: s.mesa(numero), deshacer: true });
+    expect(await regresar(5)).toMatchObject(regla('MESA_NO_DISPONIBLE'));
+    expect(await regresar(1)).toMatchObject({ ok: true });
+    const mesas = await salon();
+    // La que probaron nadie la usó: queda libre, no por limpiar.
+    expect(mesas[4]).toMatchObject({ estado: 'libre', cuentaId: null });
+    expect(mesas[1]).toMatchObject({ estado: 'esperando_orden', cuentaId, personas: 3 });
+
+    await mesera.hace(cambiarDeMesa, { cuentaId, mesaId: s.mesa(2) });
+    await mesera.hace(liberarMesa, { mesaId: s.mesa(1) });
+    expect(await regresar(1)).toMatchObject(regla('MESA_NO_DISPONIBLE'));
+    expect((await salon())[2]?.cuentaId).toBe(cuentaId);
   });
 
   it('no a una ocupada, ni a una de otra sucursal, ni desde mesas unidas', async () => {

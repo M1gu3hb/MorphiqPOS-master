@@ -1,32 +1,38 @@
 import type { SesionEnPantalla } from '@morphiqpos/contracts'
 
+import { esDeLlevar } from '~/data/llevar'
 import { avisar } from '~/ui/aviso'
 
 import { alCambiarConexion, hayRed, ponerContesta } from '../idavuelta'
 import { personaActual, puerta, relevar, salir } from '../persona'
+import { rutaActual } from '../router'
 import { alCambiarEnOtraPestana, prepararAcceso } from './acceso-servidor'
 import { empezarCajas, noHayCajas, traerCajas } from './cajas-vivas'
+import { prepararAjustes } from './cocina-ajustes'
+import { empezarCocina, mandarToques, noHayComandas, traerCocina } from './cocina-viva'
+import { estado, sesion } from './estado'
 import { esDeGesto, olvidarGestos } from './gesto'
-import { hayDudas, recordarDudas, revisar, terminoLaSesion } from './intentos'
+import { hayDudas, hayQuePreguntar, recordarDudas, revisar, terminoLaSesion } from './intentos'
 import { ponerLugar, recordarLugar } from './lugar'
 import { empezarSalon, noHayMesas, pasoUnMinuto, traerMesas } from './mesas-vivas'
+import { empezarLlevar, traerPedidos } from './llevar-vivos'
 import { FalloMotor, pedir, SERVIDOR, SIN_RESPUESTA } from './motor'
+import { empezarOrdenes, hayPorGuardar, mandarLoFormado, traerOrdenes } from './ordenes-vivas'
 import { personaDeSesion } from './puestos'
 import { Todavia } from './todavia'
 
 // EL VIGÍA: con el motor encendido, mientras alguien está dentro, le pregunta al servidor qué cambió. Es lo que en la
 // demostración hace la cocina simulada (site/cocina-simulada.ts).
 //
-// · Cada pocos segundos, las mesas; la caja, más espaciado: cambia dos veces al día. Con la pestaña escondida, nada; al volver la pantalla o la red, de inmediato.
+// · Cada pocos segundos, las mesas y las comandas (Cocina, sólo sus comandas); la caja, más espaciado: cambia dos veces al día. Con la pestaña escondida, nada; al volver la pantalla o la red, de inmediato.
 // · Quién entró lo dice la cookie, no la pantalla: se pregunta al recargar, al volver y cuando otra pestaña entra o sale.
 //   Si ya no vale, la pantalla vuelve a la entrada; si es de otra persona, pasa a ser suya.
 // · Preguntar no es usar: si nadie ha tocado nada desde la vez pasada, se dice, y la sesión de gerencia vence a su hora
 //   aunque las mesas sigan a la vista. Tocar la pantalla sí cuenta, aunque lo tocado no le pida nada al servidor.
 // · Lo que llega no le arranca a nadie lo que está tocando: espera a que suelte.
 
-/** Cada cuánto se preguntan las mesas, y cada cuánto si la sesión sigue (cocina, que no ve mesas) (ms). */
+/** Cada cuánto se preguntan las mesas y las comandas (ms). */
 const CADA = 5000
-const CADA_COCINA = 60_000
 /** Cada cuánto, además, cómo están las cajas: así la que abrió otro aparato se ve aquí sin tocar nada (ms). */
 const CADA_CAJA = 15_000
 /** Si no contesta, cada vez se espera más, hasta esto (ms). */
@@ -44,11 +50,15 @@ const esperar = (ms: number) => new Promise<void>((listo) => window.setTimeout(l
 /** Antes de pintar: de qué restaurante es y, si alguien ya estaba dentro, sus mesas como las recuerda la pestaña. */
 export function prepararMotor() {
   prepararAcceso()
+  prepararAjustes()
   recordarLugar()
   const persona = personaActual()
   if (!persona) return
   empezarSalon(persona)
   empezarCajas(persona)
+  empezarOrdenes(persona)
+  empezarLlevar()
+  empezarCocina(persona)
   recordarDudas()
 }
 
@@ -65,6 +75,8 @@ export function arrancarMotor() {
   let yaDicho = ''
   /** Cuándo llegaron las cajas por última vez. */
   let cajas = -CADA_CAJA
+  /** Hasta cuándo no preguntar por las comandas: contestó que esta persona o este negocio no las ven. */
+  let sinCocina = 0
 
   // ── Lo que se está tocando ──
   let abajo = false
@@ -99,7 +111,7 @@ export function arrancarMotor() {
     if (fase === 'entrando') return programar(400)
     if (fase !== 'dentro' || !persona || preguntando) return
     preguntando = true
-    let sigue = persona.rol === 'cocina' ? CADA_COCINA : CADA
+    let sigue = CADA
     try {
       await preguntar()
       fallos = 0
@@ -119,7 +131,7 @@ export function arrancarMotor() {
     let persona = personaActual()!
     const van = toques
     const sola = van === toquesContados
-    if (quienEs || persona.rol === 'cocina') {
+    if (quienEs) {
       const { datos } = await pedir<SesionEnPantalla>('sesion', {}, { sola })
       if (!sigueSiendo(persona.id)) return
       quienEs = false
@@ -130,25 +142,53 @@ export function arrancarMotor() {
         relevar(real)
         empezarSalon(real)
         empezarCajas(real)
+        empezarOrdenes(real)
+        empezarLlevar()
+        empezarCocina(real)
         olvidarGestos()
         recordarDudas()
         cajas = -CADA_CAJA
+        sinCocina = 0
         persona = real
       }
     }
+    // La orden que se quedó formada, primero que nada: sale en el orden en que se tocó, y ella misma aclara lo que dejó en duda.
+    await mandarLoFormado()
     // Lo que se quedó sin respuesta va primero: hay alguien esperando a saber si pasó.
-    if (hayDudas()) await revisar().catch((e: unknown) => {
+    if (hayQuePreguntar() && !hayPorGuardar()) await revisar().catch((e: unknown) => {
       if (!esDeGesto(e)) throw e
     })
-    if (persona.rol !== 'cocina') {
+    // Lo que se tocó en Cocina sin red va antes de preguntar cómo está.
+    await mandarToques().catch((e: unknown) => {
+      // El servidor tropezó con uno: se repite en la siguiente vuelta, y mientras se sigue viendo lo demás.
+      if (!(e instanceof FalloMotor) || ![SERVIDOR, 'COMANDO_EN_CURSO'].includes(e.codigo)) throw e
+    })
+    if (persona.rol === 'cocina') await traerCocina(cuandoSuelte, sola)
+    else {
+      const comandas = performance.now() >= sinCocina ? lasComandas(sola) : undefined
       const antes = performance.now() - cajas >= CADA_CAJA ? lasCajas(sola) : undefined
       // Primero la caja y luego las mesas: Cobrar no alcanza a decir «Abrir caja» si ya hay una abierta.
       await traerMesas(async () => {
         await antes
         await cuandoSuelte()
       }, sola)
+      await comandas
+      // Y lo de la pantalla que se está viendo: la cuenta de la mesa, o las bolsas.
+      await traerOrdenes(cuandoSuelte, sola)
+      if (rutaActual() === 'para-llevar' || esDeLlevar(estado.mesa)) await traerPedidos({ cuando: cuandoSuelte, sola })
     }
     toquesContados = van // Ya llegó: esos toques el servidor los contó como uso.
+  }
+
+  /** Quien atiende también las ve, en sus mesas y en Cocina. Si no llegan, lo mismo le pasa a las mesas y ahí se atiende. */
+  async function lasComandas(sola: boolean) {
+    try {
+      await traerCocina(cuandoSuelte, sola)
+    } catch (e) {
+      if (!(e instanceof FalloMotor) || [SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO'].includes(e.codigo)) return
+      sinCocina = performance.now() + LO_MAS
+      noHayComandas(e.message)
+    }
   }
 
   /** Si no llegan, lo mismo le pasa a las mesas y ahí se atiende. Si contestó que no, se queda dicho donde se abre la caja. */
@@ -177,11 +217,13 @@ export function arrancarMotor() {
       return Math.min(LO_MAS, sigue * 2 ** fallos)
     }
     // Contestó que no (su puesto, su plan, su sucursal, el código del sitio): se dice una vez, con sus palabras.
-    const porque = e instanceof Error && e.message ? e.message : 'El servidor no dio las mesas.'
+    const enCocina = personaActual()?.rol === 'cocina'
+    const porque = e instanceof Error && e.message ? e.message : `El servidor no dio las ${enCocina ? 'comandas' : 'mesas'}.`
     if (porque !== yaDicho) {
       yaDicho = porque
-      noHayMesas(porque)
-      avisar({ titulo: 'No se pueden ver las mesas', detalle: porque, tono: 'alerta' })
+      if (enCocina) noHayComandas(porque)
+      else noHayMesas(porque)
+      avisar({ titulo: `No se pueden ver las ${enCocina ? 'comandas' : 'mesas'}`, detalle: porque, tono: 'alerta' })
     }
     return LO_MAS
   }
@@ -218,7 +260,7 @@ export function arrancarMotor() {
   const sinRed = alCambiarConexion(alaRed)
   const sinPestanas = alCambiarEnOtraPestana(() => yaMismo(true))
   recordarDudas()
-  programar(quienEs || hayDudas() ? 0 : CADA)
+  programar(quienEs || hayDudas() || !sesion().comandasDelMotor?.llegaron ? 0 : CADA)
   minuto()
 
   return () => {

@@ -6,7 +6,7 @@ import { CIFRAS_EJEMPLO, porMetodo, PROPINAS_PAGADAS, SIN_CIFRAS, type Metodo } 
 import { COCINA, SIN_NADIE } from '~/data/cierre'
 import type { Cliente } from '~/data/clientes'
 import { minutoDe, type Devolucion, type RenglonDeVenta } from '~/data/tickets'
-import { faseDeComanda, hechasDe, idDeRonda, pendiente, type Comanda } from '~/data/cocina'
+import { faseDeComanda, hechasDe, idDeRonda, pendiente, porHacerDe, type Comanda } from '~/data/cocina'
 import { conIva, type Iva } from '~/data/iva'
 import { bolsaDe, esDeLlevar } from '~/data/llevar'
 import { conCuenta, estaAbierta, leerMapa, libre, MAPA_DE_SIEMPRE, mismoMapa, puesta, zonasDe, type Mapa } from '~/data/mapa'
@@ -98,6 +98,8 @@ export type Sesion = EnCaja & {
   previo: Readonly<Record<number, number>>
   /** Las comandas de cocina: las que van en camino, las que se cocinan, las del pase y las ya servidas. Nunca se borran. */
   cocina: readonly Comanda[]
+  /** Con el motor: si ya llegaron las comandas y, si no se pueden ver, por qué. */
+  comandasDelMotor?: Readonly<{ llegaron: boolean; porque?: string }>
   /** Los pagos del día que se pueden ver: los últimos del ejemplo y lo cobrado desde que se abrió la página. */
   pagos: readonly Pago[]
   /** Cuál caja usa este aparato: `turno`, `movimientos` y lo demás son de ella. `null`: todas están en otros aparatos. */
@@ -152,17 +154,20 @@ export type Sesion = EnCaja & {
 /** Qué ronda le importa primero al mesero: la que no llegó, la que ya puede llevar, la que va en camino, y luego las demás. */
 const PRIMERO: Record<Fase, number> = { fallo: 0, listo: 1, enviando: 2, encurso: 3, recibido: 4 }
 
-function resumenDeCocina(cocina: readonly Comanda[], n: number): { cocina?: CocinaDeMesa; desde?: number } {
+/** Con el motor, la de una cuenta que ya se cobró sigue en el fuego: no es de quien se sentó después en esa mesa. */
+const esDeLaMesa = (c: Comanda, m: Pick<Mesa, 'n' | 'cuenta'> | undefined) => c.mesa === m?.n && (!c.cuenta || !m.cuenta || c.cuenta === m.cuenta)
+
+function resumenDeCocina(cocina: readonly Comanda[], mesa: Mesa): { cocina?: CocinaDeMesa; desde?: number } {
   let mejor: Comanda | undefined
   let desde: number | undefined
   for (const c of cocina) {
-    if (c.mesa !== n || !pendiente(c)) continue
+    if (!esDeLaMesa(c, mesa) || !pendiente(c)) continue
     if (desde === undefined || c.entro < desde) desde = c.entro
     if (!mejor || PRIMERO[faseDeComanda(c)] < PRIMERO[faseDeComanda(mejor)]) mejor = c
   }
   if (!mejor) return {}
   const fase = faseDeComanda(mejor)
-  return { desde, cocina: { ronda: mejor.id, fase, hechas: hechasDe(mejor), total: mejor.piezas.length, desde: fase === 'listo' ? mejor.salio! : mejor.entro } }
+  return { desde, cocina: { ronda: mejor.id, fase, hechas: hechasDe(mejor), total: porHacerDe(mejor), desde: fase === 'listo' ? mejor.salio! : mejor.entro } }
 }
 
 const mismaCocina = (a?: CocinaDeMesa, b?: CocinaDeMesa) => a === b || (!!a && !!b && a.ronda === b.ronda && a.fase === b.fase && a.hechas === b.hechas && a.total === b.total && a.desde === b.desde)
@@ -172,7 +177,7 @@ function conCocina(s: Sesion): Sesion {
   let cambio = false
   const ahora = Date.now()
   const mesas = s.mesas.map((m) => {
-    const r = resumenDeCocina(s.cocina, m.n)
+    const r = resumenDeCocina(s.cocina, m)
     const espera = subyacente(m) === 'esperando' && r.desde !== undefined ? Math.max(0, Math.floor((ahora - r.desde) / 60_000)) : m.espera
     if (mismaCocina(m.cocina, r.cocina) && espera === m.espera) return m
     cambio = true
@@ -364,12 +369,15 @@ export const consumoDe = (s: Sesion, n: number) => centavos(sinPagar(s, n) - ant
 /** El id que llevará la siguiente ronda de una mesa: lo por enviar ya es esa pieza en pantalla, antes de mandarla. */
 export function rondaAbierta(s: Sesion, n: number) {
   let k = s.cocina.filter((c) => c.mesa === n).length + 1
-  // Ese id puede traerlo una comanda que se fue a otra mesa, o que era de otra con ese número.
-  while (s.cocina.some((c) => c.id === idDeRonda(n, k))) k++
+  // Ese id puede traerlo una comanda que se fue a otra mesa, que era de otra con ese número, o que cocina ya soltó.
+  while (s.cocina.some((c) => c.id === idDeRonda(n, k)) || lineasDe(s, n).some((l) => l.ronda === idDeRonda(n, k))) k++
   return idDeRonda(n, k)
 }
 /** Las rondas de una mesa que el mesero todavía sigue (de la más vieja a la más nueva). */
-export const rondasDe = (s: Sesion, n: number) => s.cocina.filter((c) => c.mesa === n && pendiente(c))
+export const rondasDe = (s: Sesion, n: number) => {
+  const mesa = s.mesas.find((m) => m.n === n) ?? { n }
+  return s.cocina.filter((c) => esDeLaMesa(c, mesa) && pendiente(c))
+}
 /** Piezas que cocina ya tiene (o van en camino) y no han llegado a la mesa. Lo cancelado ya no se cuenta en su pieza. */
 export const faltanPorServir = (s: Sesion, n: number) => rondasDe(s, n).reduce((t, c) => t + c.piezas.reduce((k, p) => k + p.cantidad, 0), 0)
 

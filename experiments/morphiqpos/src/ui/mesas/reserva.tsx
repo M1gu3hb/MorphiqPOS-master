@@ -5,10 +5,11 @@ import { enHora, horaSensata, ventanaDe } from '~/data/horas'
 import { AHORA } from '~/data/restaurante'
 import type { Mesa } from '~/data/salon'
 import { momento } from '~/momentos'
+import { MOTOR } from '~/site/datos/encendido'
 import { estorbosEnLinea, useLibroEnLinea } from '~/site/libro-en-linea'
 import { negocio, useNegocio } from '~/site/negocio-vivo'
 import { laMesa } from '~/site/nombres'
-import { liberarMesa, nombreDeMesa, reservarMesa, sesion, useSesion } from '~/site/sesion'
+import { despues, liberarMesa, nombreDeMesa, reservarMesa, sesion, useGesto, useSesion } from '~/site/sesion'
 
 import { avisar } from '../aviso'
 import { Boton } from '../controles'
@@ -19,6 +20,9 @@ import { RelojRuleta } from '../reloj-ruleta'
 
 export const personas = (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`
 
+/** Con el motor, el horario del negocio todavía no llega del servidor: se aparta a cualquier hora del día. */
+const elHorario = ({ horario }: { horario: string }) => (MOTOR ? '' : horario)
+
 /**
  * Guardar una mesa para alguien: a nombre de quién, a qué hora, cuántos vienen y en cuál. La mesa sale ya puesta si
  * se abrió desde una libre; las que no alcanzan para el grupo se apagan. Al guardar, la mesa se puntea en el plano.
@@ -28,7 +32,7 @@ export function HojaReserva({ abierta, alCerrar, mesa: sugerida, alGuardar }: { 
   const id = useId()
   const [nombre, setNombre] = useState('')
   // Hoy, de lo que falta del turno: ni lo que ya pasó ni fuera del horario. Sin nada libre (ya cerró) no hay qué elegir.
-  const ventana = ventanaDe(useNegocio().horario, AHORA)
+  const ventana = ventanaDe(elHorario(useNegocio()), AHORA)
   const [hora, setHora] = useState<number | null>(() => horaSensata(ventana))
   const [vienen, setVienen] = useState(2)
   const [mesa, setMesa] = useState<number | null>(sugerida)
@@ -37,7 +41,7 @@ export function HojaReserva({ abierta, alCerrar, mesa: sugerida, alGuardar }: { 
   useEffect(() => {
     if (!abierta) return
     setNombre('')
-    setHora(horaSensata(ventanaDe(negocio().horario, AHORA)))
+    setHora(horaSensata(ventanaDe(elHorario(negocio()), AHORA)))
     setVez((v) => v + 1)
     setVienen(2)
     setMesa(sugerida)
@@ -61,25 +65,27 @@ export function HojaReserva({ abierta, alCerrar, mesa: sugerida, alGuardar }: { 
     caja?.querySelector<HTMLElement>('[aria-checked="true"], [aria-pressed="true"], [tabindex="0"], button:not(:disabled)')?.focus()
   }
 
+  const manda = useGesto('reservarMesa', String(mesa ?? ''))?.fase === 'enviando'
   const guardar = () => {
     if (falta) return irALoQueFalta()
     if (!elegida || hora === null) return
     const n = elegida.n
     const quien = nombre.trim()
-    if (!reservarMesa(n, { hora: enHora(hora), nombre: quien, personas: vienen })) return
-    momento('reserva')
-    alCerrar()
-    alGuardar?.(n)
-    avisar({
-      titulo: `${nombreDeMesa(n)} reservada a las ${enHora(hora)}`,
-      detalle: `${quien}, ${personas(vienen)}`,
-      icono: Calendar03Icon,
-      accion: {
-        texto: 'Deshacer',
-        alHacer: () => {
-          if (sesion().mesas.find((m) => m.n === n)?.estado === 'reservada') liberarMesa(n)
+    despues(reservarMesa(n, { hora: enHora(hora), nombre: quien, personas: vienen }), () => {
+      momento('reserva')
+      alCerrar()
+      alGuardar?.(n)
+      avisar({
+        titulo: `${nombreDeMesa(n)} reservada a las ${enHora(hora)}`,
+        detalle: `${quien}, ${personas(vienen)}`,
+        icono: Calendar03Icon,
+        accion: {
+          texto: 'Deshacer',
+          alHacer: () => {
+            if (sesion().mesas.find((m) => m.n === n)?.estado === 'reservada') liberarMesa(n)
+          },
         },
-      },
+      })
     })
   }
 
@@ -94,7 +100,7 @@ export function HojaReserva({ abierta, alCerrar, mesa: sugerida, alGuardar }: { 
           <Boton tono="fantasma" onClick={alCerrar}>
             Cancelar
           </Boton>
-          <Boton icono={Calendar03Icon} aria-disabled={!!falta} onClick={guardar} data-sonido="ninguno">
+          <Boton icono={Calendar03Icon} aria-disabled={!!falta} cargando={manda} onClick={guardar} data-sonido="ninguno">
             {falta ?? `Reservar ${laMesa(elegida!.n)}`}
           </Boton>
           <p className="sr-only" role="status">

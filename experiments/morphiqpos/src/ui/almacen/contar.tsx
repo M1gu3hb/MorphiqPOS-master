@@ -181,7 +181,7 @@ function SeTiro({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => void 
     <Hoja abierta={abierta} alCerrar={cierra} titulo={i?.nombre ?? p?.nombre ?? 'Qué se tiró'}>
       {que && (i || p) ? (
         <div key="cuanto" className="a-asoma">
-          <Salio que={que} nombre={i?.nombre ?? p!.nombre} unidad={i?.unidad ?? 'platillo'} alListo={cierra} />
+          <Salio que={que} nombre={i?.nombre ?? p!.nombre} unidad={i?.unidad ?? p?.peso?.unidad ?? 'platillo'} alListo={cierra} />
         </div>
       ) : (
         <div key="cual" className="a-asoma grid grid-cols-1 gap-4">
@@ -203,7 +203,7 @@ function SeTiro({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => void 
                 <button type="button" onClick={() => setQue({ platillo: x.id })} className="press flex min-h-14 w-full cursor-pointer items-center gap-3 text-left">
                   <span className="min-w-0 pl-1">
                     <span className="block truncate text-[0.9375rem] font-medium">{x.nombre}</span>
-                    <span className="a-etiqueta block">El platillo completo</span>
+                    <span className="a-etiqueta block">{x.peso ? 'Lo que pesaba' : 'El platillo completo'}</span>
                   </span>
                 </button>
               </li>

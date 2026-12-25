@@ -3,7 +3,7 @@ import { CLAVE_DE_VENTAS, leerVentas } from '~/data/ventas'
 
 import { leerEstilo } from '../estilos'
 import { cambiaCuenta, candadoDe, CANDADO_POS, claveDeCuenta, CLAVE_CONFIG, leeCuenta, leeJson, type Entorno } from './almacen'
-import { cartaDelMenu, precioDe, resumenDe } from './carta'
+import { cambioEnLaCarta, cartaDelMenu, precioDe, resumenDe } from './carta'
 import { abreCuenta, alDia, CLAVE_CODIGOS, leeCodigos } from './codigos'
 import { enCola, ESPERA, ponCola } from './cola'
 import { CASA, MESA_DE_LA_LAMINA, mesaDeLaLamina } from './ejemplo'
@@ -45,10 +45,11 @@ const enMano = (e: Estado, carta: readonly Platillo[], de: readonly Platillo[]):
     const hay = carta.find((y) => y.id === l.platillo)
     const p = hay ?? de.find((y) => y.id === l.platillo)
     const acabo = !l.ronda && (!hay || !!hay.agotado)
+    const cambio = !l.ronda && !acabo && !!hay && cambioEnLaCarta(hay, l.opciones)
     const precio = l.ronda || acabo || !hay ? l.precio : precioDe(hay, l.opciones)
     return {
       ...l, precio, cat: p?.categoria ?? 'brasa', nombre: p?.nombre ?? 'Platillo', resumen: p ? resumenDe(p, l.opciones, l.nota) : '',
-      lista: e.rondas.some((r) => r.id === l.ronda && r.hechas.includes(l.id)), ...(acabo && { acabo }), ...(precio !== l.precio && { antes: l.precio }),
+      lista: e.rondas.some((r) => r.id === l.ronda && r.hechas.includes(l.id)), ...(acabo && { acabo }), ...(cambio && { cambio }), ...(precio !== l.precio && { antes: l.precio }),
     }
   })
 

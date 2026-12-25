@@ -1,7 +1,7 @@
 import { estacionDe } from '~/site/estaciones'
 import type { Fase } from '~/site/idavuelta'
 
-import { cuentaDe, lineasDeCuenta, PEDIDOS } from './llevar'
+import { cuentaDe, lineasDeCuenta, PEDIDOS, type Pedido } from './llevar'
 import { COMANDA_EJEMPLO, MESA_EJEMPLO, opcionesDe, platillo, resumenDe, type Linea, type Opciones } from './menu'
 import { meseroDe } from './salon'
 
@@ -21,7 +21,24 @@ export type Pieza = {
   canceladas?: number
   /** En cocina ya vieron que se canceló: deja de estorbar. */
   enterada?: boolean
+  // ── Sólo con el motor: su carta no es la de aquí, así que el platillo llega con lo suyo. ──
+  nombre?: string
+  /** Los que dicen lo mismo se preparan juntos. Nulo: éste va solo. */
+  igualA?: string | null
+  /** Minutos que suele tardar. Nulo: no se sabe. */
+  tarda?: number | null
+  /** Quién lo quitó de la cuenta. */
+  quito?: string
+  /** Su estación ya lo tomó. */
+  empezada?: boolean
+  /** La línea de la comanda de la que salió, si la cuenta se está viendo aquí. */
+  linea?: string
 }
+
+/** Cómo se llama en la carta. */
+export const nombreDePieza = (p: Pick<Pieza, 'nombre' | 'platillo'>) => p.nombre ?? platillo(p.platillo).nombre
+/** Lo canceló quien atiende y en cocina nadie se ha dado por enterado. */
+export const porVer = (p: Pieza) => p.cantidad === 0 && !!p.canceladas && !p.enterada
 
 /** Por qué una comanda no llegó (o no se supo si llegó): este aparato no tiene red, o cocina no contestó a tiempo. */
 export type FalloEnvio = 'sinConexion' | 'sinRespuesta'
@@ -53,17 +70,34 @@ export type Comanda = {
   propia?: boolean
   /** Salió al cobrar: la mesa paga y se queda esperándola. Cocina la termina igual. */
   alCobrar?: true
+  // ── Sólo con el motor ──
+  /** El id de su cuenta: con él se mueven sus platillos. */
+  cuenta?: string
+  /** Quien la atiende, en corto. Cocina no recibe la lista del equipo. */
+  atiende?: string
+  /** Es para llevar: a nombre de quién y para qué hora. */
+  bolsa?: Pedido
+  /** No es de una mesa ni para llevar. */
+  lugar?: string
+  /** Ya estaba al abrir esta pantalla: no acaba de llegar. */
+  deAntes?: true
+  /** Salió, pero trae algo cancelado que nadie en cocina ha visto: ahí se queda hasta que lo vean. */
+  porVer?: true
 }
 
 /** La ida y vuelta de una comanda, como la ve quien la mandó (site/idavuelta.ts). */
 export const faseDeComanda = (c: Comanda): Fase => (c.envio ? c.envio.fase : c.salio ? 'listo' : c.vista ? 'encurso' : 'recibido')
 /** Está en cocina y no ha salido: lo que cuenta la pantalla de Cocina. */
-export const enCocina = (c: Comanda) => c.llego !== undefined && !c.salio
+export const enCocina = (c: Comanda) => c.llego !== undefined && (!c.salio || !!c.porVer)
 /** Llegó y nadie la ha tomado. */
 export const esNueva = (c: Comanda) => enCocina(c) && !c.vista
 /** Todavía le importa a quien la mandó: va en camino, se cocina o espera en el pase. */
 export const pendiente = (c: Comanda) => !c.servida
 export const hechasDe = (c: Comanda) => c.piezas.filter((p) => p.hecha).length
+/** De cuántas. Lo cancelado que nadie va a hacer no cuenta. */
+export const porHacerDe = (c: Comanda) => c.piezas.filter((p) => p.hecha || p.cantidad > 0).length
+/** De qué línea de la comanda es esa pieza. */
+export const lineaDePieza = (c: Comanda, p: Pieza) => p.linea ?? p.id.slice(c.id.length + 1)
 
 export type Urgencia = 'bien' | 'alerta' | 'mal'
 

@@ -1,13 +1,15 @@
 import { FilterHorizontalIcon, SmartPhone01Icon, VolumeHighIcon, VolumeOffIcon } from '@hugeicons/core-free-icons'
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ComponentProps, type ReactNode } from 'react'
 
 import type { Comanda } from '~/data/cocina'
 import { colgadas, montones } from '~/data/estacion'
 import { guardarEstaciones, laEstacion, useEstaciones } from '~/site/estaciones'
 import { useEnLinea } from '~/site/idavuelta'
+import { MOTOR } from '~/site/datos/encendido'
 import { direccionDe, ponerMia, useMia, type Modo } from '~/site/mi-estacion'
 import { setPersonal, usePrefs } from '~/site/prefs'
 import { decir } from '~/sonido/voz'
+import { avisar } from '~/ui/aviso'
 import { Ico, useMedia } from '~/ui/base'
 import { Boton, Segmentado } from '~/ui/controles'
 import { Deslizador, FilaInterruptor } from '~/ui/entradas'
@@ -50,15 +52,20 @@ function LaVoz() {
   )
 }
 
+/** Con el motor, un teléfono entra a su estación con un código de un solo uso, y esas rutas todavía no están abiertas. */
+const faltaElTelefono = () => avisar({ titulo: 'El teléfono todavía no se conecta', detalle: 'Falta conectarlo al servidor. Mientras, entra con tu PIN en ese aparato.', tono: 'alerta' })
+const BotonTelefono = ({ id, ...resto }: { id: string } & ComponentProps<'button'>) => (
+  <button type="button" className="a-menu-boton" data-redondo="" aria-label={`Abrir ${laEstacion(id).nombre} en un teléfono`} {...resto}>
+    <Ico icon={SmartPhone01Icon} />
+  </button>
+)
 function ConectarTelefono({ id }: { id: string }) {
   const [abierta, setAbierta] = useState(false)
   const { lado, d } = qrEnTrazo(direccionDe(id))
   const { nombre } = laEstacion(id)
   return (
     <>
-      <button type="button" className="a-menu-boton" data-redondo="" aria-haspopup="dialog" aria-label={`Abrir ${nombre} en un teléfono`} onClick={() => setAbierta(true)}>
-        <Ico icon={SmartPhone01Icon} />
-      </button>
+      <BotonTelefono id={id} aria-haspopup="dialog" onClick={() => setAbierta(true)} />
       <Hoja abierta={abierta} alCerrar={() => setAbierta(false)} titulo={`${nombre} en un teléfono`} nota="Escanéalo con la cámara del teléfono.">
         <svg className="et-qr" viewBox={`0 0 ${lado} ${lado}`} shapeRendering="crispEdges" role="img" aria-label={`Código para abrir ${nombre}`}>
           <path d={d} />
@@ -70,13 +77,13 @@ function ConectarTelefono({ id }: { id: string }) {
 
 export function Estacion({ id, cocina, ahora, opciones, compacto, alCambiar }: { id: string; cocina: readonly Comanda[]; ahora: number; opciones: readonly OpcionDeEstacion[]; /** Las estaciones no caben en botones. */ compacto: boolean; alCambiar: (id: string) => void }) {
   const { modo } = useMia()
-  const toques = useToques()
+  const toques = useToques(modo === 'comanda' ? id : undefined)
   const telefono = useMedia('(max-width: 699.98px)')
   const angosto = useMedia('(max-width: 359.98px)')
   const enLinea = useEnLinea()
   const { nombre } = laEstacion(id)
   const papeles = colgadas(cocina, id, toques.quedan)
-  useVistas(papeles)
+  const vistas = useVistas(papeles)
   const porPlatillo = modo === 'platillo' ? montones(papeles, id, toques.quedan) : []
   const riel = useRef<HTMLUListElement>(null)
   const estira = useEstirar(riel, (modo === 'platillo' ? porPlatillo.map((m) => m.platillo) : papeles.map((c) => c.id)).join(), { entra: false, base: `${id}${modo}` })
@@ -106,13 +113,13 @@ export function Estacion({ id, cocina, ahora, opciones, compacto, alCambiar }: {
         <span className="et-suyo">
           <Segmentado etiqueta="Cómo se ven" talla="md" opciones={telefono ? MODOS.map((m) => ({ ...m, label: m.label.slice(4).replace(/^./, (x) => x.toUpperCase()) })) : MODOS} valor={modo} alCambiar={(m) => ponerMia({ modo: m })} />
           <LaVoz />
-          {!telefono && <ConectarTelefono id={id} />}
+          {!telefono && (MOTOR ? <BotonTelefono id={id} onClick={faltaElTelefono} /> : <ConectarTelefono id={id} />)}
         </span>
       </Suelta>
       <Suelta i={1} className="et-riel">
         <i aria-hidden />
         <ul key={id} ref={riel} {...estira} aria-label={`Comandas de ${nombre}`}>
-          {modo === 'platillo' ? porPlatillo.map((m) => <PapelDeMonton key={m.platillo} m={m} ahora={ahora} toques={toques} />) : papeles.map((c) => <PapelDeComanda key={c.id} c={c} id={id} ahora={ahora} toques={toques} />)}
+          {modo === 'platillo' ? porPlatillo.map((m) => <PapelDeMonton key={m.platillo} m={m} ahora={ahora} toques={toques} />) : papeles.map((c) => <PapelDeComanda key={c.id} c={c} id={id} nueva={!c.vista && !vistas.has(c.id)} ahora={ahora} toques={toques} />)}
         </ul>
         {!papeles.length && (
           <p className="et-nada">

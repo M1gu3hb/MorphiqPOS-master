@@ -8,12 +8,25 @@ import { enServicio } from '~/data/restaurante'
 import { mesaDeMuestra } from '~/data/salon'
 
 import { MOTOR } from './datos/encendido'
-import { centavos, cobroAbierto, cobroPorSaberse, consumoDe, contarBolsas, estado, faltaDevolver, ivaDe, poner, porCancelar, useSesion, type Sesion } from './datos/estado'
+// Va antes que los comandos: ella es quien los arma, y si uno se lee primero los arma a medias.
 import { cancelarLinea, cancelarTicket } from './sesion'
+import { llevar } from './datos/comandos/llevar'
+import { centavos, cobroAbierto, cobroPorSaberse, consumoDe, contarBolsas, estado, faltaDevolver, ivaDe, poner, porCancelar, useSesion, type Sesion } from './datos/estado'
+import { conPin, pinEnMano } from './datos/gesto'
+import * as vivos from './datos/llevar-vivos'
+import { abrirBolsa } from './datos/ordenes-vivas'
 import { ivaDelNegocio } from './venta-guardada'
 
 // Los pedidos para llevar del día. Una bolsa es una cuenta sin mesa: se le toma la orden, se cocina y se cobra con las
 // mismas pantallas, y aquí sólo vive lo suyo (a nombre de quién, para qué hora, si paga al recoger).
+
+/** Lo que sólo existe con el motor. Se pregunta aquí mismo por `__MOTOR__`, para que al construir apagado se quede fuera (datos/encendido.ts). */
+const motor: () => ReturnType<typeof llevar> & typeof vivos & { abrirBolsa: typeof abrirBolsa } =
+  typeof __MOTOR__ !== 'undefined' && __MOTOR__
+    ? () => ({ ...llevar(), ...vivos, abrirBolsa })
+    : () => {
+        throw new Error('Sólo con el motor')
+      }
 
 // Con el motor los trae el servidor: mientras no estén conectados, no se enseñan unos inventados.
 let pedidos: readonly Pedido[] = MOTOR ? [] : [...PEDIDOS].sort((a, b) => a.para - b.para)
@@ -23,7 +36,8 @@ let ultimo = elMayor(pedidos)
 export const numeroNuevo = () => ultimo + 1
 const oyentes = new Set<() => void>()
 /** Los pedidos como se tomaron, sin lo que les suma la sesión: guardarles lo calculado los dejaría sin cambiar. */
-export function ponerPedidos(siguientes: readonly Pedido[]) {
+export function ponerPedidos(siguientes: readonly Pedido[], llegaron = true) {
+  yaLlegaron = llegaron
   pedidos = [...siguientes].sort((a, b) => a.para - b.para)
   ultimo = elMayor(pedidos, ultimo)
   oyentes.forEach((o) => o())
@@ -32,6 +46,9 @@ const suscribir = (o: () => void) => {
   oyentes.add(o)
   return () => void oyentes.delete(o)
 }
+/** Con el motor, `false` mientras no conteste: no se dice que no hay ninguno. */
+let yaLlegaron = !MOTOR
+export const useYaLlegaron = () => useSyncExternalStore(suscribir, () => yaLlegaron)
 export const pedidoDe = (mesa: number) => pedidos.find((p) => cuentaDe(p) === mesa)
 export const usePedidoDe = (mesa: number) => useSyncExternalStore(suscribir, () => pedidoDe(mesa))
 
@@ -64,7 +81,8 @@ function conSuCuenta(s: Sesion, p: Pedido): Pedido {
   return { total: pagado ? conIva(totalPedido(p), ivaDe(s, n)) : consumoDe(s, n), parte: (!pagado && cobroAbierto(s, n) !== undefined) || undefined, tarjeta: cobrando && (cobrando.vuelta.fase === 'fallo' ? 'sinSaberse' : 'enCamino'), ...p, ...pago, pagado, lineas: suyas.map((l) => ({ id: l.id, sinMandar: (!l.enviada && !pagado) || undefined, platillo: l.platillo, cantidad: l.cantidad, opciones: l.opciones, unitario: l.unitario, detalle: resumenDe(l) || undefined, lista: !!l.enviada && !enCurso.some((x) => x.id === `${l.ronda}-${l.id}` && !x.hecha) })) }
 }
 
-export const pedidosConSuCuenta = (s: Sesion): readonly Pedido[] => pedidos.map((p) => conSuCuenta(s, p))
+// Con el motor ya llegan con su cuenta (datos/llevar-vivos.ts).
+export const pedidosConSuCuenta = (s: Sesion): readonly Pedido[] => (MOTOR ? pedidos : pedidos.map((p) => conSuCuenta(s, p)))
 export function usePedidos(): readonly Pedido[] {
   const s = useSesion()
   useSyncExternalStore(suscribir, () => pedidos)
@@ -144,6 +162,71 @@ export function cancelarPedido(p: Pedido, datos: { motivo: string; quien: string
   return true
 }
 
+// ─── Con el motor ───────────────────────────────────────────────────────────
+// Lo hace el servidor: se espera con `await`, y si no se pudo lanza lo mismo que cualquier acción (datos/gesto.ts).
+
+/** El borrador que se está abriendo: qué bolsas había antes de su primer toque. Si se supo tarde que sí se abrió, el siguiente toque la encuentra. */
+let abriendo: Readonly<{ gesto: string; antes: ReadonlySet<string>; iba: Pick<Pedido, 'nombre' | 'telefono'> }> | undefined
+/** Abre la bolsa y la devuelve con el número que le dio el servidor. `gesto`: el de ese borrador (datos/comandos/llevar.ts). */
+export async function abrirBolsaNueva(gesto: string, datos: Pick<Pedido, 'nombre' | 'telefono' | 'para' | 'pagaAhora'>): Promise<Pedido | undefined> {
+  if (abriendo?.gesto !== gesto) abriendo = { gesto, antes: new Set(motor().lasQueHay().map((p) => p.id)), iba: datos }
+  const { antes, iba } = abriendo
+  await motor().abrir(gesto, datos)
+  // Otro aparato pudo abrir una al mismo tiempo: la nuestra es la que quedó a ese nombre.
+  const nuevas = motor().lasQueHay().filter((p) => !antes.has(p.id) && !p.lineas.length)
+  const deEse = (de: typeof iba) => nuevas.filter((p) => p.nombre === de.nombre && (p.telefono ?? '') === (de.telefono ?? '')).at(-1)
+  const suya = deEse(datos) ?? deEse(iba) ?? nuevas.at(-1)
+  if (suya && datos.pagaAhora) motor().seCobraAhora(suya.id)
+  return suya
+}
+export async function corregirBolsa(p: Pedido, datos: Pick<Pedido, 'nombre' | 'telefono' | 'para'>) {
+  const cambio = { ...(datos.nombre !== p.nombre && { nombre: datos.nombre }), ...((datos.telefono ?? '') !== (p.telefono ?? '') && { telefono: datos.telefono ?? '' }), ...(datos.para !== p.para && { para: datos.para }) }
+  if (Object.keys(cambio).length) await motor().cambiar(p, cambio)
+}
+/** Se la llevaron. Devuelve cómo quitarla de la repisa cuando termine su gesto. */
+export async function entregarBolsa(p: Pedido): Promise<() => void> {
+  const quitar = motor().despedir(p)
+  try {
+    await motor().entregar(p)
+  } catch (e) {
+    quitar()
+    throw e
+  }
+  if (atendida === p.id) atendida = undefined
+  return quitar
+}
+/**
+ * Se cancela entera, sin haberse cobrado: primero lo que ya salió a cocina, uno por uno y con su motivo, y al final la bolsa. Si algo
+ * se queda a la mitad, lo cancelado ya está cancelado y al repetir sigue con lo demás. `autoriza`: con el PIN de gerencia, si hace falta.
+ * Devuelve cómo quitarla de la repisa cuando termine su gesto, o `null` si se cerró la hoja.
+ */
+export async function cancelarBolsa(p: Pedido, autoriza: (hacer: () => Promise<void>) => Promise<boolean>, motivo: string): Promise<(() => void) | null> {
+  const quitar = motor().despedir(p)
+  try {
+    if (!(await autoriza(() => cancelarLoSuyo(p, motivo)))) return quitar(), null
+  } catch (e) {
+    quitar()
+    throw e
+  }
+  if (atendida === p.id) atendida = undefined
+  return quitar
+}
+function cancelarLoSuyo(p: Pedido, motivo: string): Promise<void> {
+  const n = cuentaDe(p)
+  const [primera, ...demas] = (estado.comandas[n] ?? []).filter((l) => l.enviada)
+  if (!primera) return motor().descartar(p)
+  // El mismo PIN sirve para todos: el primero ya lo comprobó.
+  const pin = pinEnMano()
+  const cancela = async (l: typeof primera) => {
+    const hacer = () => cancelarLinea(n, l.id, l.cantidad, { motivo, quien: '', autorizo: '' })
+    await (pin === undefined ? hacer() : conPin(pin, hacer))
+  }
+  return cancela(primera).then(async () => {
+    for (const l of demas) await cancela(l)
+    await motor().descartar(p)
+  })
+}
+
 /** «Bolsa nueva» desde otra pantalla: Para llevar abre ya con la etiqueta por escribir. */
 let porArmar = false
 export const armarOtra = () => void (porArmar = true)
@@ -163,6 +246,7 @@ export const traerAlFrente = (id: string) => void (atendida = id)
 export function atender(p: Pedido) {
   atendida = p.id
   const n = cuentaDe(p)
+  if (MOTOR) return motor().abrirBolsa(n)
   if (estado.mesas.some((m) => m.n === n)) return poner({ ...estado, mesa: n })
   const nueva = p.lineas.length === 0
   poner({ ...estado, mesa: n, mesas: [...estado.mesas, { ...mesaDeMuestra(nueva ? 'sentada' : p.pagado ? 'limpiar' : 'comiendo', n), comensales: 1, consumo: 0 }], comandas: { ...estado.comandas, [n]: lineasDeCuenta(p) }, ivas: { ...estado.ivas, [n]: ivaDelNegocio() } })

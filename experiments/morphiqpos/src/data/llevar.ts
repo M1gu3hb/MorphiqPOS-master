@@ -9,6 +9,8 @@ export type Pedido = {
   id: string
   /** El número del día: 1, 2, 3… Es lo que se grita si no hay nombre. */
   numero: number
+  /** Hay otra con su número, de otro día: cuántas van antes. */
+  vuelta?: number
   nombre: string
   telefono?: string
   /** La hora prometida, en minutos del día. */
@@ -38,7 +40,11 @@ export type Pedido = {
   deAyer?: boolean
 }
 
-export const MINUTO_AHORA = AHORA.hora * 60 + AHORA.minuto
+export let MINUTO_AHORA = AHORA.hora * 60 + AHORA.minuto
+/** Sólo con el motor: la hora del negocio, que la dice el servidor. En la demostración no se mueve. */
+export const ponerMinuto = (m: number) => {
+  MINUTO_AHORA = m
+}
 const DIA = 24 * 60
 export const horaDe = (m: number) => {
   const d = ((m % DIA) + DIA) % DIA
@@ -64,10 +70,12 @@ const PEDIDOS_EJEMPLO: readonly Pedido[] = [
 
 /** Una bolsa es una cuenta sin mesa. En la muestra usa un número que ninguna mesa puede tener. */
 const CUENTA = 1000
-export const cuentaDe = (p: Pick<Pedido, 'numero'>) => CUENTA + p.numero
+/** Sólo con el motor: la 3 de hoy y la 3 que nadie recogió ayer son dos cuentas. */
+const OTRA_VUELTA = 100_000
+export const cuentaDe = (p: Pick<Pedido, 'numero' | 'vuelta'>) => CUENTA + p.numero + (p.vuelta ?? 0) * OTRA_VUELTA
 export const esDeLlevar = (mesa: number) => mesa > CUENTA
 /** El número de la bolsa de esa cuenta. */
-export const bolsaDe = (mesa: number) => mesa - CUENTA
+export const bolsaDe = (mesa: number) => (mesa - CUENTA) % OTRA_VUELTA
 
 export const idDeLinea = (p: Pick<Pedido, 'id'>, i: number) => `${p.id}-${i}`
 /** Las líneas de su cuenta, ya mandadas a cocina: las mismas que se leen en Orden y en Cobrar. */
@@ -111,6 +119,6 @@ export const cuantoFalta = (para: number, ahora = MINUTO_AHORA) => {
 /** En qué se empaca cada sección: lo que se ve asomar de la bolsa. */
 export type Empaque = 'vaso' | 'caja' | 'tazon' | 'rollo'
 const EMPAQUE: Record<Categoria, Empaque> = { entradas: 'tazon', brasa: 'caja', mar: 'caja', tacos: 'rollo', postres: 'tazon', bebidas: 'vaso' }
-export const empaqueDe = (id: string) => EMPAQUE[platillo(id).categoria]
+export const empaqueDe = (id: string) => EMPAQUE[platillo(id).categoria] ?? 'caja'
 
 export const PEDIDOS = PEDIDOS_EJEMPLO
