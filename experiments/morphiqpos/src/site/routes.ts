@@ -234,6 +234,16 @@ export const RUTAS = {
     roles: ['duena'],
     carga: () => conHoja('aparatos', import('~/routes/apariencia')),
   },
+  arranque: {
+    titulo: 'Primer arranque',
+    corto: 'Arranque',
+    resumen: 'De un negocio vacío a la primera venta: nombre, carta, mesas, gente y una práctica.',
+    paleta: 'electrico',
+    icono: Store01Icon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => conHoja('aparatos', import('~/routes/arranque')),
+  },
   // Cómo se compra cada cosa, los motivos y con cuánto se avisa. Se entra desde Configuración.
   catalogo: {
     titulo: 'Catálogo e insumos',

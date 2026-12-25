@@ -1,3 +1,4 @@
-/* La hoja de «Apariencia»: sólo la baja quien la abre. */
+/* La hoja de «Apariencia» y del primer arranque: sólo la baja quien las abre. */
 @import './partes/portal-qr.css';
 @import './partes/apariencia.css';
+@import './partes/arranque.css';

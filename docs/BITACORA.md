@@ -2,6 +2,19 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 24 de diciembre de 2026 · P30, Abre tu restaurante
+
+Pantalla para un negocio que empieza de cero, en `/morphiqpos/arranque`. Al centro está el restaurante en miniatura, vacío; lo que se contesta cae en su lugar.
+
+- **Cinco pasos:** nombre, carta, mesas, gente y practicar. Se entra a cualquiera y se deja para después; al regresar abre donde iba.
+- **Carta:** se elige qué se vende y sale una carta corta con precios, que se corrige en el renglón.
+- **Mesas:** un número, o sólo mostrador. **Gente:** nombre y puesto; su PIN se le pone solo y no se ve hasta que se pide.
+- **Practicar** es una venta completa con esa carta: pedir, cocina, cobrar y ticket. No toma folio ni entra a la caja; el ticket dice PRÁCTICA.
+- Arriba se lee siempre qué falta. Con la carta ya se puede vender: las mesas y la gente no son obligatorias.
+- Es un negocio aparte: no toca el restaurante de muestra.
+- Pruebas: 10 de esta pantalla; con las de los archivos que toca, 51 de 51. Tipos y armado sin error.
+- **Falta:** que un negocio nuevo llegue solo a esta pantalla y que la práctica use Orden, Cocina y Cobrar de verdad, que necesitan el servidor; un teléfono de verdad, otros navegadores y lector de pantalla.
+
 ## 25 de diciembre de 2026 · Motor: la carta (P17), apagado
 
 El motor ya sabe editar la carta: platillos, precios, medidas, opciones, su orden y lo que se acabó. **La pantalla publicada todavía no lo llama.**

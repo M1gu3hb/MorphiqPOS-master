@@ -278,6 +278,11 @@ test('«500 g» en la nota son 500 gramos, no quinientas bolsas', async () => {
 test('si la compra ya no se puede deshacer, no regresa al borrador para anotarse dos veces', async () => {
   const v = await ventana()
   const p = v.abreCompras()
+  // Abre con quien pasa hoy, y a ése le puede faltar un precio: se toma el primero que ya esté completo.
+  for (const quien of ['Carnes El Roble', 'Mariscos Brisa', 'Bebidas Cordillera', 'Quesos San Isidro']) {
+    toca(p, new RegExp(`^${quien}`))
+    if (/Entró al almacén/.test(texto(p.arbol()))) break
+  }
   todo(p).find((e) => e.props.etiqueta === 'Cómo se pagó' && e.props.opciones).props.alCambiar('efectivo')
   toca(p, /^Entró al almacén/)
   const aviso = dicho.at(-1)

@@ -5,6 +5,7 @@ import { RESORTES } from '~/tokens'
 
 import { armar, type Vestido } from './escena'
 import { Muelle } from './muelle'
+import { pintaLetrero } from './pintado'
 import { PIDE_3D, pideTarjeta } from './tarjeta'
 import type { Taller } from './taller'
 
@@ -34,6 +35,10 @@ export type Viva = {
   medir: () => Record<string, Sitio>
   /** Las cuatro esquinas de lo que lleva letras, para pintarlas encima de la imagen en la versión ligera. */
   esquinas: () => Record<string, Esquinas>
+  /** Lo que todavía no está (P30): no se ve. Al salir de la lista, cae en su lugar. */
+  faltan: (ids: readonly string[]) => void
+  /** Cambia lo que dice el letrero sin armar nada otra vez. */
+  rotula: (v: Vestido) => void
   /** Sin resortes: cada cambio se ve de golpe (Calma). */
   quieta: (si: boolean) => void
   desmontar: () => void
@@ -51,6 +56,8 @@ const CERCA = 0.3
 /** Cuánto sube y cuánto crece lo que se levanta. */
 const SUBE = 0.75
 const CRECE = 0.42
+/** De qué tan arriba cae lo que llega. */
+const CAE = 1.5
 
 /** Las esquinas de lo que lleva letras (las telas con nombre), como las ve esa cámara. */
 export function esquinasDe(taller: Taller | null, camara: T.Camera) {
@@ -89,6 +96,7 @@ export function montar({ lienzo, alPerder }: Opciones): Viva {
   const camara = new T.PerspectiveCamera(LENTE, 1, 1, 120)
   const rayo = new T.Raycaster()
   const alturas = new Map<string, Muelle>()
+  const llegan = new Map<string, Muelle>()
   const zoom = new Muelle(RESORTES.firme)
   const foco = new T.Vector3().copy(CENTRO)
   let taller: Taller | null = null
@@ -100,10 +108,13 @@ export function montar({ lienzo, alPerder }: Opciones): Viva {
   const acomoda = () => {
     for (const [id, g] of taller?.grupos ?? []) {
       const k = alturas.get(id)?.valor ?? 0
-      g.position.y = g.userData.y + SUBE * k
+      const l = llegan.get(id)?.valor ?? 1
+      g.visible = l > 0.01
+      g.position.y = g.userData.y + SUBE * k + CAE * (1 - l)
       g.position.z = g.userData.z + (g.userData.y > 1 ? 0.35 * k : 0)
-      g.scale.setScalar(1 + CRECE * k)
+      g.scale.setScalar((1 + CRECE * k) * Math.max(l, 0.001))
     }
+    if (llegan.size) for (const o of taller?.escena.children ?? []) if (o.userData.de) o.visible = (llegan.get(o.userData.de as string)?.valor ?? 1) > 0.6
     const lejos = 1 + (CERCA - 1) * zoom.valor
     const mira = CENTRO.clone().lerp(foco, zoom.valor)
     camara.position.copy(DESDE).multiplyScalar(lejos).add(mira)
@@ -116,8 +127,8 @@ export function montar({ lienzo, alPerder }: Opciones): Viva {
     if (!taller) return
     const dt = antes ? Math.min(0.033, (ahora - antes) / 1000) : 0.016
     antes = ahora
-    const muelles = [zoom, ...alturas.values()]
-    const movidos = [...alturas.values()].some((m) => !m.quieto)
+    const muelles = [zoom, ...alturas.values(), ...llegan.values()]
+    const movidos = [...alturas.values(), ...llegan.values()].some((m) => !m.quieto)
     for (const m of muelles) {
       if (sinResorte) m.salta(m.meta)
       else m.paso(dt)
@@ -234,6 +245,27 @@ export function montar({ lienzo, alPerder }: Opciones): Viva {
       let o: T.Object3D | null = rayo.intersectObjects(taller.escena.children, true).find((i) => i.object.renderOrder === 0)?.object ?? null
       while (o && !o.userData.id) o = o.parent
       return o ? String(o.userData.id) : null
+    },
+    faltan(ids) {
+      for (const id of new Set([...llegan.keys(), ...ids])) {
+        const nuevo = !llegan.has(id)
+        const m = llegan.get(id) ?? new Muelle(RESORTES.vivo)
+        llegan.set(id, m)
+        if (nuevo) m.salta(1)
+        // Lo que se quita se va de golpe; lo que llega, cae.
+        if (ids.includes(id)) m.salta(0)
+        else m.meta = 1
+      }
+      dibujo.shadowMap.needsUpdate = true
+      pide()
+    },
+    rotula(v) {
+      taller?.repinta('letrero', (c, w, h) => {
+        c.fillStyle = v.tono.letrero
+        c.fillRect(0, 0, w, h)
+        pintaLetrero(c, w, h, v)
+      })
+      pide()
     },
     quieta(si) {
       sinResorte = si

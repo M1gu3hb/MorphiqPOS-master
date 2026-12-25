@@ -33,7 +33,7 @@ Pantalla nueva o cambio de distribución: primero la imagen, y se construye con 
 | P27 · La mesa pide desde su teléfono | [la que vio](pantallas/P27-pide-la-mesa/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
 | P28 · Códigos de las mesas | [la que vio](pantallas/P28-codigos/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | P14 · Apariencia | [la que vio](pantallas/P14-apariencia/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
-| P30 · Abre tu restaurante | [la que vio](pantallas/P30-arranque/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
+| P30 · Abre tu restaurante | [la que vio](pantallas/P30-arranque/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | P09 · Catálogo e insumos | [la que vio](pantallas/P09-catalogo/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | P11 · Avisos y sonido | [la que vio](pantallas/P11-avisos/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | P10 · Personas y permisos | [la que vio](pantallas/P10-personas/aprobada.jpg), [momentos](pantallas/P10-personas/momentos.jpg) | 24-12-2026 | «Va» (24-12-2026) | Sí, con su versión ligera |

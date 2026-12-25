@@ -1,0 +1,576 @@
+/* PRIMER ARRANQUE (P30). El acomodo y la tarjeta son los de «Portal QR» (partes/portal-qr.css); la maqueta, la de la portada. */
+.pa .pq-cabeza h1 {
+  max-width: 8ch;
+  margin-bottom: 12px;
+}
+.pa-falta {
+  max-width: 15rem;
+  min-height: 2.8em;
+  font-size: 1rem;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+/* ── Los pasos ── */
+.pa-pasos {
+  width: 236px;
+  margin: 18px 0 0 -14px;
+}
+.pa-pasos > [role='radiogroup'] {
+  width: 100%;
+  gap: 0;
+  padding: 0;
+  background: none;
+}
+.pa-pasos button {
+  height: auto;
+  min-height: 54px;
+  padding: 6px 14px;
+  border-radius: 18px;
+  color: var(--a-tinta-suave);
+}
+.pa-pasos button > span:not(.pa-lente) {
+  width: 100%;
+}
+.pa-pasos .pa-lente {
+  border-radius: 18px;
+  background: var(--a-cristal-fuerte);
+  box-shadow:
+    inset 0 1.5px 0 var(--a-brillo),
+    0 6px 14px -8px rgb(var(--a-sombra) / 0.34);
+}
+.pa-uno {
+  display: grid;
+  grid-template-columns: 1fr 20px;
+  align-items: center;
+  column-gap: 10px;
+  text-align: left;
+}
+.pa-uno b {
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+.pa-uno small {
+  grid-column: 1;
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pa-uno small:empty {
+  display: none;
+}
+.pa-uno svg {
+  grid-area: 1 / 2 / 3 / 3;
+}
+.pa-pasos :is(.pa-listo, [aria-checked='true']) {
+  color: var(--a-tinta);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pa-pasos button[aria-checked='false']:hover {
+    background: var(--a-cristal);
+  }
+}
+
+/* ── El restaurante que se llena ── */
+.pa-escena {
+  grid-area: 1 / 1;
+  position: relative;
+  align-self: center;
+  justify-self: end;
+  width: min(100% - 194px, (100dvh - 90px) * 1.39);
+  aspect-ratio: 1640 / 1180;
+  margin-right: -14px;
+}
+.pa-escena canvas,
+.pa-imagen,
+.pa-imagen img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pa-imagen img {
+  transition: opacity 0.4s ease-out;
+}
+.pa-escena .pa-letras {
+  inset: 0;
+  width: 100%;
+  opacity: 1;
+  transform: none;
+}
+/* Debajo, la imagen apagada; encima, cada cosa que ya está. */
+.pa-imagen > img:first-child {
+  opacity: 0.34;
+  filter: grayscale(1);
+}
+.pa-imagen > [data-falta] {
+  opacity: 0;
+}
+.pa-escena canvas {
+  opacity: 0;
+  transition: opacity 0.16s linear;
+}
+.pa-escena[data-lista] canvas {
+  opacity: 1;
+}
+.pa-escena[data-lista] .pa-imagen {
+  visibility: hidden;
+}
+
+/* ── La tarjeta ── */
+.pa .pq-lado {
+  align-self: center;
+  margin-top: 0;
+}
+.pa-panel {
+  padding: 24px 22px 20px;
+  gap: 24px;
+}
+.pa-dentro {
+  outline: none;
+}
+.pa-pregunta {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+.pa-pregunta > .a-boton {
+  justify-self: end;
+}
+.pa-pregunta > :is(h2, label:first-child),
+.pa-giros legend span {
+  font-size: 1.75rem;
+  font-weight: 300;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.pa-giros [role='radiogroup'] {
+  margin-top: 14px;
+}
+.pa-pregunta > p {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--a-tinta-suave);
+  text-wrap: pretty;
+}
+.pa-pregunta > .pq-guardado {
+  justify-self: start;
+}
+.pa-pregunta > .pa-mal {
+  color: var(--a-mal-texto);
+}
+.pa-grande {
+  width: 100%;
+  height: 64px;
+  padding-inline: 18px;
+  border-radius: 20px;
+  font-size: 1.5rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  background: var(--a-cristal-hundido);
+  box-shadow:
+    inset 0 0 0 1px var(--a-raya),
+    inset 0 1.5px 3px rgb(var(--a-sombra) / 0.12);
+}
+.pa-campo {
+  width: 100%;
+  height: 48px;
+  padding-inline: 16px;
+  border-radius: 16px;
+  font-size: 1rem;
+  background: var(--a-cristal-hundido);
+  box-shadow:
+    inset 0 0 0 1px var(--a-raya),
+    inset 0 1.5px 3px rgb(var(--a-sombra) / 0.12);
+}
+:is(.pa-grande, .pa-campo)::placeholder {
+  color: var(--a-tinta-suave);
+}
+:is(.pa-grande, .pa-campo):focus-visible {
+  outline: 2px solid var(--a-tinta);
+  outline-offset: 1px;
+}
+.pa-contador {
+  justify-self: start;
+}
+.pa-atajos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pa-atajos .a-pestana[data-puesto] {
+  box-shadow: inset 0 0 0 2px var(--a-tinta);
+}
+.pa-pie {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.pa-luego {
+  min-height: 48px;
+  padding-inline: 12px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.pa-pie .pa-luego {
+  margin-right: auto;
+  margin-left: -12px;
+}
+.pa-pregunta > .pa-luego {
+  justify-self: start;
+  margin-left: -12px;
+}
+
+/* La carta: la lista corre por dentro; el botón de seguir no se mueve. */
+.pa-carta {
+  display: grid;
+  grid-auto-rows: max-content;
+  max-height: min(44dvh, 402px);
+  margin-inline: -8px;
+  padding-inline: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pa-carta li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px 44px;
+  min-height: 52px;
+  align-items: center;
+}
+.pa-carta li + li {
+  border-top: 1px solid var(--a-raya);
+}
+.pa-carta small {
+  grid-column: 1 / -1;
+  padding-top: 12px;
+  font-size: 0.875rem;
+  color: var(--a-tinta-suave);
+}
+.pa-carta li > span:not(.pa-precio) {
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pa-precio {
+  display: flex;
+  height: 44px;
+  align-items: center;
+  padding-inline: 12px;
+  border-radius: 14px;
+  font-variant-numeric: tabular-nums;
+  background: var(--a-cristal-hundido);
+}
+.pa-precio:focus-within {
+  outline: 2px solid var(--a-tinta);
+  outline-offset: 1px;
+}
+.pa-precio i {
+  font-style: normal;
+  color: var(--a-tinta-suave);
+}
+.pa-precio input {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  text-align: right;
+  background: none;
+  outline: none;
+}
+.pa-quita {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  color: var(--a-tinta-suave);
+}
+.pa-otro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+/* La gente. */
+.pa-gente {
+  display: grid;
+  grid-auto-rows: max-content;
+  max-height: min(26dvh, 232px);
+  overflow-y: auto;
+}
+.pa-gente li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  min-height: 58px;
+  align-items: center;
+  gap: 12px;
+}
+.pa-gente li + li {
+  border-top: 1px solid var(--a-raya);
+}
+.pa-gente span {
+  display: grid;
+}
+.pa-gente b {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pa-gente small {
+  font-size: 0.875rem;
+  color: var(--a-tinta-suave);
+}
+.pa-alta {
+  display: grid;
+  gap: 16px;
+}
+.pa-alta .a-boton {
+  justify-self: start;
+}
+.pa-tu {
+  padding-top: 16px;
+  border-top: 1px solid var(--a-raya);
+}
+
+/* La práctica. */
+.pa-pide li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 62px;
+  align-items: center;
+  gap: 12px;
+}
+.pa-pide li + li {
+  border-top: 1px solid var(--a-raya);
+}
+.pa-pide li > span {
+  display: grid;
+  font-size: 1rem;
+}
+.pa-pide .a-contador-tecla {
+  z-index: 1;
+}
+.pa-pide small {
+  font-size: 0.875rem;
+  color: var(--a-tinta-suave);
+}
+.pa-comanda {
+  display: grid;
+  gap: 10px;
+  font-size: 1.25rem;
+}
+.pa-comanda b {
+  display: inline-block;
+  min-width: 1.6em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.pa-pregunta > .pa-cambio {
+  min-height: 1.3em;
+  font-size: 1.25rem;
+  color: var(--a-tinta);
+}
+.pa-papel {
+  display: grid;
+  gap: 4px;
+  padding: 22px 20px 24px;
+  font-family: var(--font-mono, 'Geist Mono', monospace);
+  font-size: 0.875rem;
+  color: #17131f;
+  background: #fffefa;
+  box-shadow: 0 1px 2px rgb(var(--a-sombra) / 0.2), 0 18px 26px -18px rgb(var(--a-sombra) / 0.5);
+  transform-origin: 50% 0;
+  animation: pa-sale 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes pa-sale {
+  from {
+    clip-path: inset(0 0 100%);
+    transform: translateY(-14px);
+  }
+}
+[data-movimiento='calma'] .pa-papel {
+  animation: none;
+}
+.pa-papel > * {
+  text-align: center;
+}
+.pa-papel > b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pa-papel > i {
+  font-style: normal;
+  letter-spacing: 0.12em;
+}
+.pa-papel dl {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+.pa-papel dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  text-align: left;
+}
+.pa-papel .pa-total {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed #17131f66;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+@media (max-width: 1240px) and (min-width: 1024px) {
+  .pa-escena {
+    width: 100%;
+    align-self: end;
+    opacity: 1;
+  }
+}
+@media (min-width: 700px) and (max-width: 1023px), (min-width: 700px) and (orientation: portrait) {
+  .pa .pq-cabeza {
+    grid-template-columns: 1fr;
+  }
+  .pa .pq-cabeza h1 {
+    max-width: none;
+  }
+  .pa-escena {
+    grid-area: 2 / 1;
+    width: 100%;
+    align-self: start;
+    margin: 60px 0 0;
+  }
+  .pa .pq-lado {
+    align-self: start;
+    margin-top: 22px;
+  }
+}
+@media (min-width: 700px) and (max-width: 1023px), (min-width: 700px) and (orientation: portrait), (max-width: 699px) {
+  .pa-falta {
+    max-width: none;
+    min-height: 0;
+  }
+  /* El aire de arriba y de abajo deja que la lente se estire sin cortarse. */
+  .pa-pasos {
+    position: relative;
+    width: auto;
+    margin: 0 -8px -10px;
+    padding-block: 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pa-pasos > [role='radiogroup'] {
+    width: max-content;
+    min-width: 100%;
+    gap: 2px;
+  }
+  .pa-pasos button {
+    flex: 1 0 auto;
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 999px;
+    /* En fila cruza lo más fuerte del fondo: letra llena. La elegida la dice la lente. */
+    color: var(--a-tinta);
+  }
+  .pa-pasos .pa-lente {
+    border-radius: 999px;
+  }
+  .pa-uno {
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+  }
+  .pa-uno b {
+    font-size: 0.9375rem;
+  }
+  .pa-uno small {
+    display: none;
+  }
+  .pa-uno svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+@media (max-width: 699px) {
+  .pa {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .pa .pq-cabeza {
+    display: block;
+  }
+  .pa .pq-cabeza h1 {
+    max-width: none;
+    margin: 2px 0 4px;
+    font-size: 2rem;
+  }
+  /* Entera en el lugar que le toca: ni debajo de los pasos ni detrás de la tarjeta. */
+  .pa-escena {
+    grid-area: 2 / 1;
+    width: auto;
+    height: 100%;
+    aspect-ratio: auto;
+    align-self: stretch;
+    justify-self: stretch;
+    margin: 0 -12px;
+    container-type: size;
+  }
+  .pa-escena canvas,
+  .pa-imagen {
+    inset: 50% auto auto 50%;
+    width: min(100cqw, 100cqh * 1.39);
+    height: auto;
+    aspect-ratio: 1640 / 1180;
+    transform: translate(-50%, -50%);
+  }
+  /* En un teléfono bajito y con la tarjeta llena ya no cabe: mejor nada que una astilla. */
+  @container (max-height: 64px) {
+    .pa-escena :is(canvas, .pa-imagen) {
+      visibility: hidden;
+    }
+  }
+  .pa-pasos button {
+    gap: 2px;
+    padding: 0 8px;
+  }
+  .pa-pasos b {
+    font-size: 0.9rem;
+  }
+  /* Abajo, lo que tapa la barra: el botón de seguir queda siempre encima de ella. */
+  .pa-panel {
+    height: auto;
+    max-height: 60dvh;
+    gap: 14px;
+    padding: 18px 16px 116px;
+  }
+  .pa-panel .pa-dentro {
+    margin-inline: -16px;
+    padding: 0 16px 4px;
+  }
+  .pa-pregunta {
+    gap: 12px;
+  }
+  .pa-pregunta > :is(h2, label:first-child),
+  .pa-giros legend span {
+    font-size: 1.5rem;
+  }
+  /* La práctica lleva su botón dentro: también se queda a la vista, y los platillos pasan por debajo. */
+  .pa-pregunta > .a-boton {
+    position: sticky;
+    bottom: 4px;
+    z-index: 2;
+  }
+  .pa-pide li {
+    min-height: 52px;
+  }
+  /* Aquí corre toda la tarjeta: una lista que corre dentro de otra atora el dedo. */
+  .pa-carta,
+  .pa-gente {
+    max-height: none;
+  }
+}

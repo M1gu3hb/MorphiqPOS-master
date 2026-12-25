@@ -67,6 +67,9 @@ const CONTACTOS: readonly (readonly [number, number, number, number, number, num
   [2.36, 1.17, -0.45, 1.05, 0.8, 0.42], [3.72, 1.17, -0.42, 1.35, 1.15, 0.42],
 ]
 
+/** De qué objeto es cada una: si el objeto no está, tampoco su sombra. */
+const DE_QUIEN: readonly (string | undefined)[] = ['salon', 'salon', 'portal', 'datos', 'apariencia', 'apariencia', undefined, undefined, undefined, undefined, 'avisos', 'cobro', 'aparatos', 'ticket']
+
 /** Las lámparas de noche: [x, y, z, fuerza, color]. */
 const LAMPARAS: readonly (readonly [number, number, number, number, string])[] = [
   [-2.3, 2.3, -2.6, 16, '#ffb469'], [-2.3, 3.4, 0.8, 26, '#ffcf96'], [2.8, 3.2, 0.3, 26, '#ffcf96'], [0.8, 3, 3, 12, '#ffcf96'],
@@ -107,7 +110,7 @@ export function armar(v: Vestido) {
   portal(t)
   datos(t)
   apariencia(t, v)
-  for (const c of CONTACTOS) t.sombra(...c)
+  CONTACTOS.forEach((c, i) => void (t.sombra(...c).userData.de = DE_QUIEN[i]))
   alumbra(t)
   return t
 }
