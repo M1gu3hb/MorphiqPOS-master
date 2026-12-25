@@ -1817,6 +1817,8 @@ html:has(.a-dialogo[open]) {
 @import './partes/graficas.css';
 @import './partes/construccion.css';
 @import './partes/mesas.css';
+@import '../portal/hojas/mesa.css';
+@import './partes/pide-la-mesa.css';
 @import './partes/piezas-controles.css';
 @import './partes/ruleta.css';
 @import './partes/regla-sin-fin.css';

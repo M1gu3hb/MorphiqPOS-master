@@ -10,6 +10,8 @@ import { CATEGORIAS, importeDe, MARCAS, opcionesDe, piezasDe, platillo as platil
 import { enDinero, enServicio, esperaCobro, MESEROS, mxn } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { estadoVisual, type Mesa } from '~/data/salon'
+import { delPortal } from '~/portal/entrada'
+import { deQuienes } from '~/portal/pedido'
 import { enCarta, useCarta } from '~/site/carta'
 import { useNav } from '~/site/nav'
 import { usePedidoDe } from '~/site/llevar'
@@ -18,7 +20,7 @@ import { navegar } from '~/site/router'
 import { seMueve, useEfectivo, usePrefs } from '~/site/prefs'
 import { puede } from '~/site/routes'
 import { LaMesa, mesaEnFrase } from '~/site/nombres'
-import { agregar, cambiarCantidad, cuentaDe, elegirMesa, enviarACocina, ivaDe, lineasDe, nombreDeMesa, pedirCuenta, porSalir, regresarLinea, reintentarEnvio, restaurarMesa, rondaAbierta, rondasDe, sesion, useSesion } from '~/site/sesion'
+import { agregar, cambiarCantidad, cuentaDe, elegirMesa, enviarACocina, hayDinero, ivaDe, lineasDe, nombreDeMesa, pedirCuenta, porSalir, regresarLinea, reintentarEnvio, restaurarMesa, rondaAbierta, rondasDe, sesion, useSesion } from '~/site/sesion'
 import { avisar } from '~/ui/aviso'
 import { cx, Ico, useMedia, vars } from '~/ui/base'
 import { Cifra } from '~/ui/cifra'
@@ -35,9 +37,11 @@ import { ElegirMesa } from '~/ui/elegir-mesa'
 import { PlatilloFoto, SombraSinFoto, useModoFoto } from '~/ui/platillo-foto'
 import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableNota, DesplegableTitulo } from '~/ui/menus'
 import { BolsaMini } from '~/ui/llevar/mini'
+import { DeQuienes } from '~/ui/mesas/pide-la-mesa'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
 import { cocinaEnCorto, mostrarRonda, RondaCocina, SelloCocina } from '~/ui/vuelta-cocina'
 import { SinMesas } from '~/ui/mesas/sin-mesas'
+import { YA_COBRADO } from '~/ui/mesas/ya-cobrado'
 
 // Tomar orden: la carta a la izquierda, la comanda a la derecha. Un toque agrega; el contador crece en
 // la ficha; lo que lleva opciones se personaliza en una hoja. Lo nuevo se manda a cocina de un golpe.
@@ -316,6 +320,7 @@ function LineaComanda({ l, mesa, marca, hecha }: { l: Linea; mesa: number; marca
   const resumen = resumenDe(l)
   const li = useRef<HTMLLIElement>(null)
   const abrir = useContext(AbrirLinea)
+  const de = l.enviada ? undefined : deQuienes(mesa).get(l.id)
   // Cocina lo agotó cuando ya estaba en la comanda, sin enviar: no puede salir.
   const agotado = !l.enviada && !!p.agotado
   const cambiar = (n: number) => {
@@ -338,6 +343,11 @@ function LineaComanda({ l, mesa, marca, hecha }: { l: Linea; mesa: number; marca
         {/* La línea se abre: por enviar se edita o se deja para después; ya en cocina se cancela o se vuelve cortesía. */}
         <button type="button" className="a-linea-abre" aria-haspopup="dialog" onClick={() => abrir(l)}>
           <span className={cx('block text-[0.875rem] leading-snug text-pretty', l.enviada ? 'text-suave' : 'font-medium')}>
+            {de && (
+              <span className="a-linea-de">
+                <DeQuienes gente={de} talla={22} />
+              </span>
+            )}
             {p.nombre}
             {/* Cocina ya la tachó: la mesera lo ve en su comanda. */}
             {hecha && (
@@ -357,7 +367,7 @@ function LineaComanda({ l, mesa, marca, hecha }: { l: Linea; mesa: number; marca
         )}
         {agotado && (
           <Estado tono="mal" className="a-cambia mt-1">
-            Se agotó: quítalo
+            {hayDinero(sesion(), mesa) ? YA_COBRADO : 'Se agotó: quítalo'}
           </Estado>
         )}
       </span>
@@ -461,7 +471,7 @@ function Ronda({ id, c, lineas, mesa, color, raya, espera }: { id: string; c?: C
         </div>
       ) : (
         <p data-e="abierta" data-porenviar="" className="a-etiqueta">
-          Por enviar
+          {lineas.some((l) => delPortal(mesa).has(l.id)) ? 'Lo pidió la mesa' : 'Por enviar'}
         </p>
       )}
       <div data-e="lineas">{lineas.length > 0 ? <Lineas lineas={lineas} mesa={mesa} color={color} hechas={hechas} /> : c && <PiezasDeRonda c={c} />}</div>
@@ -929,11 +939,12 @@ function ConMesa() {
 
   const cuantas = (id: string) => nuevas.reduce((t, l) => t + (l.platillo === id ? l.cantidad : 0), 0)
   const porCategoria = (c: Categoria) => nuevas.reduce((t, l) => t + (platilloDe(l.platillo).categoria === c ? l.cantidad : 0), 0)
-  // El contador de la ficha suma todas las variantes del platillo; al bajar, quita de la más reciente.
+  // El contador de la ficha suma todas las variantes del platillo; al bajar, quita de la más reciente, y antes de lo que anotó él que de lo que pidió la mesa.
   const cambiarEnFicha = (p: Platillo, n: number, origen: Element | null) => {
     const actual = cuantas(p.id)
     if (n > actual) return agregarConGota(p, opcionesDe(p), origen)
-    const ultima = [...nuevas].reverse().find((l) => l.platillo === p.id)
+    const suyas = nuevas.filter((l) => l.platillo === p.id).reverse()
+    const ultima = suyas.find((l) => !l.aparte) ?? suyas[0]
     if (!ultima) return
     // Subir suena cuando la gota llega; bajar, al momento.
     momento(ultima.cantidad <= 1 ? 'quitar' : 'cantidad', { desde: origen })

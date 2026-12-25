@@ -22,14 +22,14 @@ export const Plato = ({ cat, cantidad = 1, estado, className }: { cat: Categoria
 )
 
 /** Las sillas de una mesa larga, como en el mapa: mitad arriba, mitad abajo. */
-const sillas = (n: number) => {
+export const sillas = (n: number) => {
   const lado = Math.ceil(n / 2)
   return Array.from({ length: n }, (_, k) => {
     const abajo = k >= lado
     return { x: (((abajo ? k - lado : k) + 0.5) / lado) * 100, abajo }
   })
 }
-const en = (x: number, abajo: boolean): CSSProperties => ({ left: `${7 + x * 0.86}%`, top: abajo ? '94.5%' : '5.5%' })
+export const en = (x: number, abajo: boolean): CSSProperties => ({ left: `${7 + x * 0.86}%`, top: abajo ? '94.5%' : '5.5%' })
 
 /**
  * La mesa del comensal: la misma del mapa del mesero. Cada silla se enciende con el color de quien ya abrió el código, y lo

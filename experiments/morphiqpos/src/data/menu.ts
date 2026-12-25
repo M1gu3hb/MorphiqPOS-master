@@ -169,6 +169,8 @@ export type Linea = {
   ronda?: string
   /** «Va después»: no sale con lo demás; espera a que el mesero la mande (el fuerte tras la entrada, el postre al final). */
   despues?: boolean
+  /** La pidió la mesa desde sus teléfonos: va en su renglón, aunque el mesero anote otra igual. */
+  aparte?: true
   /** Cortesía de la casa: se sirve y no se cobra. Quién la autorizó queda anotado. */
   cortesia?: { motivo: string; autorizo: string }
   /** Lo que costaba una pieza con sus extras al mandarse a cocina o al cobrarse la primera parte, en centavos. Desde ahí ya no cambia con la carta. */

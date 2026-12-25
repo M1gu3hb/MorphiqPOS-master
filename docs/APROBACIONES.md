@@ -30,7 +30,7 @@ Pantalla nueva o cambio de distribución: primero la imagen, y se construye con 
 | P21 · Almacén: comprar | [la que vio](pantallas/P21-comprar/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | P22 · Almacén: por pagar | [la que vio](pantallas/P22-por-pagar/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | P08 · Portal QR, su configuración | [la que vio](pantallas/P08-portal-qr/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
-| P27 · La mesa pide desde su teléfono | [la que vio](pantallas/P27-pide-la-mesa/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | En construcción |
+| P27 · La mesa pide desde su teléfono | [la que vio](pantallas/P27-pide-la-mesa/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | P28 · Códigos de las mesas | [la que vio](pantallas/P28-codigos/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | P14 · Apariencia | [la que vio](pantallas/P14-apariencia/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |
 | P30 · Abre tu restaurante | [la que vio](pantallas/P30-arranque/aprobada.jpg) | 23-12-2026 | «Va todas, me gustan,niceee, bien» (23-12-2026) | Sí, con su versión ligera |

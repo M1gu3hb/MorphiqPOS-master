@@ -18,6 +18,8 @@ import { alCambiarSesion, bolsaPagada, brutoDe, cajaDe, cajaQueCobra, cambioElCa
 // siempre: al recargar vuelve al ejemplo. La otra salida, con los mismos nombres, es servidor.ts.
 
 const conMesa = (n: number, cambio: Partial<Mesa>) => estado.mesas.map((m) => (m.n === n ? { ...m, ...cambio } : m))
+/** Ya no hay nadie: libre, o apartada si su reserva sigue en pie. */
+const desocupada = (n: number): Partial<Mesa> => ({ ...LIMPIA, estado: estado.mesas.find((m) => m.n === n)?.reserva ? 'reservada' : 'libre' })
 
 /** Lo que una mesa deja atrás al cambiar de estado: nada de lo anterior se arrastra. */
 const LIMPIA: Partial<Mesa> = { comensales: 0, minutos: 0, consumo: 0, cuentaHace: undefined, espera: undefined, antes: undefined, llamada: undefined, unidaCon: undefined, motivo: undefined, cobrado: undefined, pagoHace: undefined }
@@ -65,14 +67,18 @@ function avanzar(m: Mesa, a: EstadoMesa, extra: Partial<Mesa> = {}): Mesa {
 const cambiarA = (n: number, a: EstadoMesa, extra?: Partial<Mesa>) => estado.mesas.map((m) => (m.n === n ? avanzar(m, a, extra) : m))
 
 /** Sienta gente en una mesa libre o reservada: queda «sentada», todavía sin pedir. */
-export function abrirMesa(n: number, comensales: number, mesero: number) {
-  poner({ ...estado, mesa: n, mesas: conMesa(n, { ...LIMPIA, estado: 'sentada', comensales, mesero, reserva: undefined }), ...sinComanda(n), ivas: { ...estado.ivas, [n]: ivaDelNegocio() } })
+/** `reserva`: la que sigue en pie, porque se sentaron otros. Al desocuparse, la mesa vuelve a estar apartada. */
+export function abrirMesa(n: number, comensales: number, mesero: number, reserva?: Mesa['reserva']) {
+  // De dos unidas, la que ya pagó abre otra cuenta: la otra sigue sola, como iba.
+  const sola = (x: Mesa): Mesa => ({ ...x, unidaCon: undefined, ...(x.estado === 'unida' ? { estado: x.antes ?? 'comiendo', antes: undefined } : x.antes === 'unida' && { antes: 'comiendo' }) })
+  poner({ ...estado, mesa: n, mesas: conMesa(n, { ...LIMPIA, estado: 'sentada', comensales, mesero, reserva }).map((x) => (x.unidaCon === n ? sola(x) : x)), ...sinComanda(n), ivas: { ...estado.ivas, [n]: ivaDelNegocio() } })
 }
 
 /** Devuelve `false` si no se puede: con una parte ya cobrada, la cuenta se cierra cobrándola o cancelando ese ticket. Con una tarjeta en la terminal, primero se sabe si pasó. */
 export function liberarMesa(n: number) {
   if (conDinero(n)) return false
-  poner({ ...estado, mesas: conMesa(n, { ...LIMPIA, estado: 'libre', reserva: undefined }), ...sinComanda(n) })
+  const m = estado.mesas.find((x) => x.n === n)
+  poner({ ...estado, mesas: conMesa(n, m && subyacente(m) !== 'reservada' ? desocupada(n) : { ...LIMPIA, estado: 'libre', reserva: undefined }), ...sinComanda(n) })
   return true
 }
 
@@ -126,11 +132,11 @@ export function cobrarMesa(n: number) {
   const falta = pareja && cuentaAbierta(estado, pareja.n) ? pareja.n : undefined
   const grupo = pareja && falta === undefined ? [n, pareja.n] : [n]
   const cobrado = cuentaDe(estado, n)
-  // Lo que quedara en cocina de una mesa que ya pagó se da por servido: no se queda esperando a nadie.
+  // Lo que quedara en cocina de una mesa que ya pagó se da por servido: no se queda esperando a nadie. Lo que se mandó al cobrar, no: apenas va.
   const ahora = Date.now()
   // Una bolsa para llevar no: pagada o no, cocina la termina y espera a su dueño con lo que lleva.
   const espera = esDeLlevar(n)
-  const cocina = espera ? estado.cocina : estado.cocina.map((c) => (grupo.includes(c.mesa) && pendiente(c) ? cerrada(c, ahora) : c))
+  const cocina = espera ? estado.cocina : estado.cocina.map((c) => (grupo.includes(c.mesa) && pendiente(c) && !(c.alCobrar && !c.salio) ? cerrada(c, ahora) : c))
   // Si la cuenta tenía cliente, esta visita ya cuenta: cuántas lleva, cuánto dejó y qué pidió.
   const quien = estado.clienteDe[n]
   const pedido = lineasDe(estado, n)
@@ -149,9 +155,12 @@ export function cobrarMesa(n: number) {
   poner({ ...estado, cocina, clientes, mesas: estado.mesas.map((x) => (grupo.includes(x.n) ? pagada(x) : queda(x))), ...sinComanda(...grupo), ...(espera && { comandas: estado.comandas }) })
 }
 
+/** Se fueron: lo que salió al cobrar y seguía en cocina ya no tiene a quién llevársele. Los que se sienten después no lo heredan. */
+const yaSeFueron = (n: number) => estado.cocina.map((c) => (c.mesa === n && c.alCobrar && pendiente(c) ? cerrada(c, Date.now()) : c))
+
 /** Ya la limpiaron: vuelve a estar libre. */
 export function limpiarMesa(n: number) {
-  poner({ ...estado, mesas: conMesa(n, { ...LIMPIA, estado: 'libre' }) })
+  poner({ ...estado, mesas: conMesa(n, desocupada(n)), cocina: yaSeFueron(n) })
 }
 
 /** Piden al mesero (o se pasó el tiempo): la mesa guarda lo que era para volver a eso. */
@@ -165,7 +174,9 @@ export function llamar(n: number, motivo: 'mesero' | 'tiempo' = 'mesero') {
 export function atender(n: number) {
   const m = estado.mesas.find((x) => x.n === n)
   if (m?.estado !== 'llamando') return
-  poner({ ...estado, mesas: conMesa(n, { estado: m.antes ?? 'comiendo', antes: undefined, llamada: undefined }) })
+  // De dos unidas, la que ya pagó sigue pagada: vuelve a estar por limpiar debajo.
+  const pagada = m.antes === 'unida' && m.cobrado !== undefined && !cuentaAbierta(estado, n)
+  poner({ ...estado, mesas: conMesa(n, { estado: m.antes ?? 'comiendo', antes: pagada ? 'limpiar' : undefined, llamada: undefined }) })
 }
 
 /** Une una mesa con gente a una libre: las dos quedan «unidas» y comparten la cuenta de la primera. */
@@ -203,11 +214,11 @@ export function separarMesas(n: number) {
 /** Una mesa libre o por limpiar sale de servicio, con su motivo. */
 export function ponerFuera(n: number, motivo: string) {
   if (conDinero(n)) return
-  poner({ ...estado, mesas: conMesa(n, { ...LIMPIA, estado: 'fuera', motivo }) })
+  poner({ ...estado, mesas: conMesa(n, { ...LIMPIA, estado: 'fuera', motivo }), cocina: yaSeFueron(n) })
 }
 
 export function quitarFuera(n: number) {
-  poner({ ...estado, mesas: conMesa(n, { ...LIMPIA, estado: 'libre' }) })
+  poner({ ...estado, mesas: conMesa(n, desocupada(n)) })
 }
 
 let serie = 0
@@ -217,11 +228,16 @@ const mismas = (a: Opciones, b: Opciones) => JSON.stringify(Object.entries(a).so
  * Agrega a la comanda. Si ya hay una línea igual sin enviar y al mismo precio, le suma; si no, abre una nueva. `unitario`: lo
  * que costaba en centavos, sólo si ya había salido a cocina y se está volviendo a poner.
  */
-export function agregar(n: number, platillo: string, opciones: Opciones, cantidad = 1, nota?: string, unitario?: number) {
+export const agregar = (n: number, platillo: string, opciones: Opciones, cantidad = 1, nota?: string, unitario?: number) => suma(n, platillo, opciones, cantidad, nota, unitario)
+
+/** Lo que pidió la mesa desde sus teléfonos: sólo se suma a uno de esos renglones (`con`), nunca a lo que anota el mesero. */
+export const agregarAparte = (n: number, platillo: string, opciones: Opciones, cantidad: number, nota: string | undefined, con: readonly string[], unitario?: number) => suma(n, platillo, opciones, cantidad, nota, unitario, con)
+
+function suma(n: number, platillo: string, opciones: Opciones, cantidad: number, nota?: string, unitario?: number, con?: readonly string[]) {
   const lineas = lineasDe(estado, n)
   const cuesta = unitario ?? unitarioDe({ platillo, opciones })
-  const igual = lineas.find((l) => !l.enviada && l.platillo === platillo && (l.nota ?? '') === (nota ?? '') && (l.unitario === unitario || l.unitario === cuesta) && mismas(l.opciones, opciones))
-  const siguientes = igual ? lineas.map((l) => (l === igual ? { ...l, cantidad: l.cantidad + cantidad } : l)) : [...lineas, { id: `n${++serie}`, platillo, cantidad, opciones, nota, enviada: false, unitario }]
+  const igual = lineas.find((l) => (con ? con.includes(l.id) : !l.aparte) && !l.enviada && l.platillo === platillo && (l.nota ?? '') === (nota ?? '') && (l.unitario === unitario || l.unitario === cuesta) && mismas(l.opciones, opciones))
+  const siguientes = igual ? lineas.map((l) => (l === igual ? { ...l, cantidad: l.cantidad + cantidad } : l)) : [...lineas, { id: `n${++serie}`, platillo, cantidad, opciones, nota, enviada: false, unitario, ...(con && { aparte: true as const }) }]
   poner({ ...estado, comandas: { ...estado.comandas, [n]: siguientes } })
 }
 
@@ -275,6 +291,9 @@ export function enviarACocina(n: number): { id: string; piezas: number } | null 
 
 const conComanda = (id: string, cambio: (c: Comanda) => Comanda) => estado.cocina.map((c) => (c.id === id ? cambio(c) : c))
 const cambiarComanda = (id: string, cambio: (c: Comanda) => Comanda) => poner({ ...estado, cocina: conComanda(id, cambio) })
+
+/** Esa comanda salió al cobrar: cocina la termina aunque la mesa ya haya pagado. */
+export const saleAlCobrar = (id: string) => cambiarComanda(id, (c) => ({ ...c, alCobrar: true }))
 
 /** Cocina contestó que la tiene. Si ya la tenía de un intento anterior (su respuesta se perdió), no se duplica. */
 export function llegoComanda(id: string) {

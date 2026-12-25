@@ -65,6 +65,8 @@ function loQueDice(d: Dice, f: Foto): string {
       return `Ya no hay ${nombres('ni')}. Lo demás sí va.`
     case 'precio':
       return `Cambió el precio de ${nombres()}. Vean su cuenta.`
+    case 'cobrada':
+      return `La cuenta ya se cobró y esto no alcanzó a entrar: ${nombres()}. No se lo cobraron ni va en camino. Llama a tu mesero.`
   }
 }
 

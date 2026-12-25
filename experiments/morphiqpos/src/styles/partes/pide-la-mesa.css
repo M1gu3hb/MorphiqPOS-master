@@ -1,0 +1,165 @@
+/* LO QUE PIDE LA MESA (P27): la mesa del plano con los platillos enfrente de quien los pidió, y su lista. */
+.pm {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+}
+.pm-mesa {
+  container-type: inline-size;
+  max-width: 21rem;
+  aspect-ratio: 16 / 8.8;
+  justify-self: center;
+}
+.pm-mesa .p-plato {
+  /* Con cuatro sillas o más por lado se achica: los platos de uno no tapan los del otro. */
+  width: min(12.6cqw, 40px, (78cqw / var(--lado) - 5px) / 2);
+}
+.pm-mas {
+  display: grid;
+  place-items: center;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #15161c;
+}
+/* Quién lo pidió: su inicial con el color de su silla. Si fueron varios, se enciman. */
+.pm-gente {
+  display: inline-flex;
+}
+.pm-inicial {
+  display: grid;
+  width: var(--t);
+  height: var(--t);
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--a-cat-tinta);
+  background: linear-gradient(150deg, var(--a-cat-de), var(--a-cat-a));
+  box-shadow: 0 0 0 2px var(--a-solido);
+  font-size: calc(var(--t) * 0.44);
+  font-weight: 600;
+  line-height: 1;
+}
+.pm-inicial + .pm-inicial {
+  margin-left: calc(var(--t) * -0.5);
+}
+/* Lo que hay que saber antes de abrirla o de mandar: que está apartada, o que también llaman. */
+.pm-ojo {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+/* Un nombre largo baja de renglón: no se sale de la tarjeta. */
+.pm-ojo .a-estado {
+  align-items: start;
+  white-space: normal;
+}
+.pm-alergia {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pm-lista li + li[data-nueva] {
+  border-top: 1px solid var(--a-raya);
+}
+.pm-renglon {
+  display: grid;
+  width: 100%;
+  min-height: 50px;
+  grid-template-columns: 28px 1.1rem minmax(0, 1fr) 26px;
+  align-items: center;
+  column-gap: 12px;
+  padding: 8px 2px;
+  text-align: left;
+}
+button.pm-renglon {
+  cursor: pointer;
+}
+.pm-cant {
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--a-tinta-suave);
+}
+.pm-que b {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.25;
+  text-wrap: pretty;
+}
+.pm-que small {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.8125rem;
+  color: var(--a-tinta-suave);
+}
+.pm-que small[data-mal] {
+  color: var(--a-mal-texto);
+}
+.pm-lista [aria-checked='false'] :is(.pm-que b, .pm-cant) {
+  color: var(--a-tinta-suave);
+}
+.pm-sale {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--a-tinta) 34%, transparent);
+  transition: background 0.16s, transform 0.16s;
+}
+.pm-si {
+  color: var(--a-solido);
+  background: var(--a-tinta);
+  box-shadow: none;
+}
+button.pm-renglon:active .pm-sale {
+  transform: scale(0.88);
+}
+/* En una fila si caben; si no, «Mandar» arriba y a todo lo ancho. */
+.pm-pie {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  gap: 10px;
+}
+.pm-pie > :first-child {
+  flex: 1 0 auto;
+}
+.pm-pie > :last-child {
+  flex: 100 0 auto;
+}
+/* Siempre en un renglón: al quitar un platillo, el botón no se mueve de su lugar. */
+.pm-pie[data-junto] {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.pm-pie[data-junto] > .a-boton {
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+/* En un teléfono bajito la mesa cede: los botones quedan a la vista. */
+@media (max-width: 699px) and (max-height: 720px) {
+  .pm {
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .pm-mesa {
+    max-width: 13.5rem;
+  }
+}
+/* En la orden: de quién es cada renglón que mandó la mesa. */
+.a-linea-de {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-top: -3px;
+  margin-right: 7px;
+}
+/* En hoja, su cabeza tapa lo que asome por arriba: el botón no sube y lo que se toca crece hacia abajo. */
+@media (max-width: 1279px) {
+  .a-menu-boton.pm-acciones {
+    margin-top: 0;
+  }
+}
+.a-menu-boton.pm-acciones[data-talla='chico']::after {
+  inset: -2px -2px -9px;
+}

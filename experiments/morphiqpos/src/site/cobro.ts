@@ -1,5 +1,6 @@
 import type { Metodo } from '~/data/caja'
-import { unitarioDe } from '~/data/menu'
+import { esDeLlevar } from '~/data/llevar'
+import { platillo, unitarioDe, type Linea } from '~/data/menu'
 import { consumoPorPersona, repartirSegun } from '~/ui/cuenta/repartir'
 
 import { lugarDe } from './nombres'
@@ -73,6 +74,20 @@ export function cobroDe(s: Sesion, n: number, elegido: Ajuste) {
   }
 }
 
+/**
+ * LO QUE NADIE HA MANDADO A COCINA y entra en este cobro: lo que la mesa pidió desde sus teléfonos o, en una bolsa, cualquier
+ * cosa. Cobrado, la cuenta se cierra y ya no le llega a nadie: primero se decide si sale o se quita. La parte de alguien que
+ * paga sólo lo suyo no espera por lo de los demás; la que cierra la cuenta responde por todo.
+ */
+export function porMandar(s: Sesion, n: number, { ultima, sigue, ajuste: { partes, modo, reparto } }: CobroDeMesa): readonly Linea[] {
+  const quedan = lineasDe(s, n).filter((l) => !l.enviada && (l.aparte || esDeLlevar(n)))
+  if (ultima || modo !== 'platillos') return quedan
+  const deOtro = (de: number | undefined) => de !== undefined && de < partes && de !== sigue
+  return quedan.filter((l) => !Array.from({ length: l.cantidad }, (_, k) => reparto[`${l.id}#${k}`]).every(deOtro))
+}
+/** Lo que se cobraría si esas líneas salen de la cuenta. */
+export const cobroSin = (s: Sesion, n: number, { ajuste }: CobroDeMesa, ids: readonly string[]) => cobroDe({ ...s, comandas: { ...s.comandas, [n]: lineasDe(s, n).filter((l) => !ids.includes(l.id)) } }, n, ajuste)
+
 /** La cuenta con el precio de cada línea puesto: lo que todavía seguía a la carta se queda en lo que dice ahora. */
 const conPrecios = (s: Sesion, n: number): Sesion => ({ ...s, comandas: { ...s.comandas, [n]: lineasDe(s, n).map((l) => ({ ...l, unitario: unitarioDe(l) })) } })
 
@@ -104,8 +119,8 @@ export function terminarCobro({ s, mesa, cobro, metodo, cliente }: Toma, n = ses
   const folio = cobrarParte(n, cobro, metodo, cliente, s.turno?.folio, lineasDe(s, mesa))
   const { falta, deMas } = cobroDe(sesion(), n, cobro.ajuste)
   const habia = new Map(lineasDe(s, mesa).map((l) => [l.id, l.cantidad]))
-  // Lo que entró y no cuesta tampoco se pierde: todavía hay que mandarlo a cocina.
-  const porEnviar = lineasDe(sesion(), n).some((l) => !l.enviada && l.cantidad > (habia.get(l.id) ?? 0))
+  // Lo que entró y no cuesta tampoco se pierde: todavía hay que mandarlo a cocina. Y lo que pidió la mesa nunca se cierra sin salir.
+  const porEnviar = lineasDe(sesion(), n).some((l) => !l.enviada && (l.cantidad > (habia.get(l.id) ?? 0) || (l.aparte && !platillo(l.platillo).agotado)))
   const abierta = !cobro.ultima || falta > 0 || porEnviar
   if (!abierta) cobrarMesa(n)
   return { folio, mesa: n, falta, deMas, abierta }

@@ -131,7 +131,7 @@ function avisado(x: unknown): { pidio: number; llego?: true } | null {
 }
 function dice(x: unknown): Dice | null {
   const d = objeto(x)
-  const [que, cuando] = [uno(d?.que, ['vacio', 'cambio', 'sin-confirmar', 'mudada', 'juntas', 'acabo', 'precio'] as const), entero(d?.cuando, 0, Number.MAX_SAFE_INTEGER)]
+  const [que, cuando] = [uno(d?.que, ['vacio', 'cambio', 'sin-confirmar', 'mudada', 'juntas', 'acabo', 'precio', 'cobrada'] as const), entero(d?.cuando, 0, Number.MAX_SAFE_INTEGER)]
   return d && que && cuando !== null ? { que, cuando, ...(Array.isArray(d.platillos) && { platillos: lista(d.platillos, TOPE.renglones, id) }) } : null
 }
 const delMesero = (x: unknown): DelMesero | null => {

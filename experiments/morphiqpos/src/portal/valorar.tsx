@@ -5,6 +5,7 @@ import { TOPE } from './datos/esquema'
 import type { Foto } from './datos/tipos'
 import { momento } from './momentos'
 import { PlatoDeTacos } from './plato'
+import { loQueCambio } from './textos'
 
 // ¿Cómo estuvo? Un plato: entre mejor estuvo, más vacío queda.
 
@@ -15,9 +16,16 @@ export function Valorar({ foto, pregunta, dicho, alEnviar, alVerCarta }: { foto:
   const [n, setN] = useState<number>(DE_ENTRADA)
   const [comentario, setComentario] = useState('')
   const ya = foto.toca === 'gracias' || !pregunta
+  // Pidieron justo cuando se cobraba: se queda dicho mientras sigan aquí.
+  const noEntro = foto.dice?.que === 'cobrada' ? loQueCambio(foto) : null
   return (
     <main className="p-vista" data-vista="valorar">
       <div className="p-vista-rollo p-valora">
+        {noEntro && (
+          <p className="p-no-entro" role="alert">
+            {noEntro}
+          </p>
+        )}
         <h2>{ya ? 'Gracias' : '¿Cómo estuvo?'}</h2>
         <PlatoDeTacos quedan={ya ? 0 : 5 - n} />
         {ya ? (

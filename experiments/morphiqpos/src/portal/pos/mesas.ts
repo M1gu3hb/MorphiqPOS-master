@@ -1,7 +1,7 @@
 import { CARTA_INICIAL, cartaViva } from '~/data/menu'
 import { enServicio } from '~/data/restaurante'
 import { subyacente, type Mesa } from '~/data/salon'
-import { brutoDe, lineasDe, type Sesion } from '~/site/sesion'
+import { brutoDe, cuentaAbierta, lineasDe, type Sesion } from '~/site/sesion'
 
 import { cambiaCuenta, leeCuenta, type Entorno } from '../datos/almacen'
 import { juntaCuentas, suelta, type Codigos } from '../datos/codigos'
@@ -11,7 +11,12 @@ import { avisa, caduco, termino } from '../datos/reglas'
 // mesas o cambia el mapa. Aquí se compara la sesión de antes con la de ahora, y el directorio (`codigos.ts`) queda al día.
 
 const mesaDe = (s: Sesion, n: number | undefined) => s.mesas.find((m) => m.n === n)
-export const tieneCuenta = (m: Mesa) => enServicio(subyacente(m))
+/**
+ * Ya pagó lo suyo y falta limpiarla. De dos unidas, la que pagó sigue «unida» hasta que pague la otra, y si llama se le borra que
+ * estaba por limpiar; lo cobrado no se le borra.
+ */
+const yaPago = (s: Sesion, m: Mesa) => subyacente(m) === 'limpiar' || (m.unidaCon !== undefined && m.cobrado !== undefined && !cuentaAbierta(s, m.n))
+export const tieneCuenta = (s: Sesion, m: Mesa) => enServicio(subyacente(m)) && !yaPago(s, m)
 
 /**
  * LA MESA QUE LLEVA LA CUENTA de la mesa `n`: ella misma, o la otra si está unida y se sumó sin cuenta propia. `con`: cuál la
@@ -22,8 +27,7 @@ export function titular(s: Sesion, n: number, con: Codigos['con']): number {
   const otra = m && mesaDe(s, m.unidaCon)
   if (!m || !otra || otra.unidaCon !== n) return n
   // Una de las dos ya pagó y la otra no: la que pagó se queda con lo suyo, y la que falta también.
-  if (subyacente(otra) === 'limpiar') return n
-  if (subyacente(m) === 'limpiar') return con[n] === otra.n ? otra.n : n
+  if (yaPago(s, otra) || yaPago(s, m)) return n
   if ((m.antes === 'libre') !== (otra.antes === 'libre')) return m.antes === 'libre' ? otra.n : n
   // Una llamada borra de dónde venía cada una: la lleva la que tiene algo que cobrar y, si ninguna, la que ya la llevaba.
   const [suyo, ajeno] = [brutoDe(s, n), brutoDe(s, otra.n)]
@@ -44,8 +48,8 @@ function renumeradas(antes: Sesion, s: Sesion): Paso['van'] {
  * misma comanda. Si no, pagar una y abrir otra de corrido llevaría a los que pagaron a la cuenta de otros.
  */
 function mudadas(antes: Sesion, s: Sesion): Paso['van'] {
-  const reciben = s.mesas.filter((m) => tieneCuenta(m) && !tieneCuenta(mesaDe(antes, m.n) ?? m))
-  const deja = (m: Mesa) => tieneCuenta(m) && [mesaDe(s, m.n), mesaDe(s, m.unidaCon)].every((x, i) => (i ? x?.cobrado === undefined : x?.estado === 'limpiar' && x.cobrado === undefined))
+  const reciben = s.mesas.filter((m) => tieneCuenta(s, m) && !tieneCuenta(antes, mesaDe(antes, m.n) ?? m))
+  const deja = (m: Mesa) => tieneCuenta(antes, m) && [mesaDe(s, m.n), mesaDe(s, m.unidaCon)].every((x, i) => (i ? x?.cobrado === undefined : x?.estado === 'limpiar' && x.cobrado === undefined))
   const esLaMisma = (era: Mesa, m: Mesa) => era.comensales === m.comensales && era.mesero === m.mesero && lineasDe(antes, era.n).every((l) => lineasDe(s, m.n).some((x) => x.id === l.id))
   return new Map(
     antes.mesas.filter(deja).flatMap((era) => {
@@ -61,7 +65,7 @@ export function pasoDe(antes: Sesion, s: Sesion, con: Codigos['con'] = {}): Paso
   const acaban = new Map<number, 'pagada' | 'cerrada'>()
   for (const m of antes.mesas) {
     const ahora = mesaDe(s, m.n)
-    if (van.has(m.n) || !ahora || !tieneCuenta(m) || tieneCuenta(ahora) || titular(antes, m.n, con) !== m.n || titular(s, m.n, con) !== m.n) continue
+    if (van.has(m.n) || !ahora || !tieneCuenta(antes, m) || tieneCuenta(s, ahora) || titular(antes, m.n, con) !== m.n || titular(s, m.n, con) !== m.n) continue
     // En un grupo, lo cobrado se anota en la mesa desde la que se cobró.
     acaban.set(m.n, [ahora, mesaDe(s, m.unidaCon)].some((x) => x && subyacente(x) === 'limpiar' && x.cobrado !== undefined) ? 'pagada' : 'cerrada')
   }
@@ -112,7 +116,7 @@ export async function acomoda(t: Entorno, antes: Codigos, pasos: readonly Paso[]
     const e = leeCuenta(t, c.de[n])
     const m = mesaDe(s, n)
     // La que se pagó se queda en su mesa hasta que la limpian: quien lea el código ve que ya pagaron.
-    if (!e || !m || (termino(e) && !(e.estado === 'pagada' && subyacente(m) === 'limpiar')) || caduco(e, t.ahora(), true)) {
+    if (!e || !m || (termino(e) && !(e.estado === 'pagada' && yaPago(s, m))) || caduco(e, t.ahora(), true)) {
       c = suelta(c, n, t.ahora())
       continue
     }

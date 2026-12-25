@@ -9,6 +9,22 @@ import { cx, Ico } from './base'
 // no se puede tocar sin escribir nada de eso a mano. En pantallas anchas es un cuadro centrado (o un
 // panel a la derecha con `lado`); en el teléfono sube desde abajo.
 
+/** Un doble toque en el botón que la cierra: el segundo cae en lo que quedó debajo, y no era para eso (ms y px). */
+const DOBLE_TOQUE = 350
+const MISMO_LUGAR = 30
+type Toque = { x: number; y: number; cuando: number }
+function sinSegundoToque({ x, y, cuando }: Toque) {
+  const queda = cuando + DOBLE_TOQUE - performance.now()
+  if (queda <= 0) return
+  const traga = (e: MouseEvent) => {
+    if (Math.hypot(e.clientX - x, e.clientY - y) > MISMO_LUGAR) return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  window.addEventListener('click', traga, true)
+  setTimeout(() => window.removeEventListener('click', traga, true), queda)
+}
+
 export function Hoja({
   abierta,
   alCerrar,
@@ -32,15 +48,18 @@ export function Hoja({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
+  const toque = useRef<Toque | null>(null)
 
   useEffect(() => {
     const d = ref.current
     if (!d) return
     if (abierta && !d.open) {
+      toque.current = null
       d.showModal()
       momento('abrir')
     } else if (!abierta && d.open) {
       d.close()
+      if (toque.current) sinSegundoToque(toque.current)
       momento('cerrar')
     }
   }, [abierta])
@@ -53,6 +72,7 @@ export function Hoja({
       aria-labelledby={`${id}-t`}
       aria-describedby={nota ? `${id}-n` : undefined}
       onClose={alCerrar}
+      onClickCapture={(e) => (toque.current = { x: e.clientX, y: e.clientY, cuando: performance.now() })}
       // Tocar fuera: el fondo oscurecido es el propio <dialog>; la caja lo llena por dentro.
       onClick={(e) => e.target === e.currentTarget && alCerrar()}
     >

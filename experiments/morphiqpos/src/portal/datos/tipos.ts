@@ -37,8 +37,8 @@ export type Propina = { modo: 'pct' | 'monto'; valor: number }
 export type DelMesero = { nombre: string; cantidad: number; importe: number }
 /** Lo que pasó del otro lado y hay que contarle a la mesa. Uno a la vez: el más nuevo. */
 export type Dice = {
-  /** El mesero lo quitó todo · lo corrigió · nadie lo confirmó a tiempo · cambiaron de mesa · juntaron dos mesas · se acabó algo que iba en camino · cambió lo que cuesta. */
-  que: 'vacio' | 'cambio' | 'sin-confirmar' | 'mudada' | 'juntas' | 'acabo' | 'precio'
+  /** El mesero lo quitó todo · lo corrigió · nadie lo confirmó a tiempo · cambiaron de mesa · juntaron dos mesas · se acabó algo que iba en camino · cambió lo que cuesta · pidieron cuando ya se cobraba, y no entró. */
+  que: 'vacio' | 'cambio' | 'sin-confirmar' | 'mudada' | 'juntas' | 'acabo' | 'precio' | 'cobrada'
   platillos?: readonly string[]
   cuando: number
 }

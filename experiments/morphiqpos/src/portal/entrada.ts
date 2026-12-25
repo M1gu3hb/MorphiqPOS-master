@@ -1,16 +1,16 @@
-import { cartaViva } from '~/data/menu'
+import { cartaViva, platillo, type Linea } from '~/data/menu'
 import { esperaCobro, MESEROS } from '~/data/restaurante'
 import { subyacente, type Mesa } from '~/data/salon'
 import { cobroDe } from '~/site/cobro'
 import { poner } from '~/site/datos/estado'
-import { alCambiarSesion, atender, brutoDe, cobroAbierto, descuentoDe, ivaDe, lineasDe, llamar, nombreDeMesa, partesPagadas, pedirCuenta, sesion } from '~/site/sesion'
+import { alCambiarSesion, atender, brutoDe, cambiarCantidad, cobroAbierto, descuentoDe, ivaDe, lineasDe, llamar, nombreDeMesa, partesPagadas, pedirCuenta, sesion } from '~/site/sesion'
 
 import { cambiaCuenta, CANDADO_POS, claveDeCuenta, CLAVE_CONFIG, entornoReal, leeCuenta, leeJson, type Entorno } from './datos/almacen'
 import { cambiaCodigos, CLAVE_CODIGOS, cuentaDelCodigo, leeCodigos, type Codigos } from './datos/codigos'
 import { leerAjustes } from './datos/esquema'
 import { avisa, termino, vence } from './datos/reglas'
 import type { Aviso, Estado } from './datos/tipos'
-import { faltaConfirmar, mesadaNueva, mete, paradaDe, ponAlergias, reparte, sumaMesada, type Mesada } from './pos/comanda'
+import { deja, faltaConfirmar, manda, mesadaNueva, type Falto, mete, paradaDe, ponAlergias, porVer, quitaAcabados, reparte, sumaMesada, type Mesada } from './pos/comanda'
 import { acomoda, pasoDe, tieneCuenta, type Paso } from './pos/mesas'
 import { avisaPropinas } from './pos/propina'
 
@@ -49,8 +49,8 @@ function avisosPara(m: Mesa, e: Estado, s: Mesada): readonly Aviso[] {
   const { n } = m
   const mesa = { que: 'mesa', n, nombre: nombreDeMesa(n), sillas: m.sillas, mesero: MESEROS[m.mesero]?.corto ?? '' } as const
   const atendida: readonly Aviso[] = s.sono && m.estado !== 'llamando' ? [{ que: 'atendida' }] : []
-  if (!tieneCuenta(m)) return [{ ...mesa, estado: 'sin-abrir' }, ...atendida]
-  const { quedan, demas } = reparte(n, s)
+  if (!tieneCuenta(sesion(), m)) return [{ ...mesa, estado: 'sin-abrir' }, ...atendida]
+  const { quedan, demas } = reparte(n, s, new Map(e.lineas.map((l) => [l.id, l.cantidad])))
   const mias = e.rondas.filter((r) => s.rondas.has(r.id))
   const lineas = e.lineas.filter((l) => l.ronda && s.rondas.has(l.ronda))
   const previo = sesion().previo[n] ?? 0
@@ -74,19 +74,40 @@ function avisosPara(m: Mesa, e: Estado, s: Mesada): readonly Aviso[] {
 function llama(n: number) {
   const m = mesaDe(n)
   if (!m || m.estado === 'llamando') return
-  if (tieneCuenta(m)) return llamar(n)
+  if (tieneCuenta(sesion(), m)) return llamar(n)
   poner({ ...sesion(), mesas: sesion().mesas.map((x) => (x.n === n ? { ...x, estado: 'llamando', antes: x.estado, llamada: { motivo: 'mesero', hace: 0 } } : x)) })
 }
+
+/** Ya no llama por el pedido. Si se le había pasado el tiempo, eso sigue. */
+function calma(n: number, s: Mesada) {
+  s.sono = false
+  if (mesaDe(n)?.llamada?.motivo !== 'tiempo') atender(n)
+}
+
+/** Las mesas que su mesero abrió desde el pedido: ya lo vio, así que entra y sale de una vez. */
+const alEntrar = new Set<number>()
+export const mandaAlEntrar = (n: number) => void alEntrar.add(n)
 
 /** Lo que la mesa hizo desde sus teléfonos, al punto de venta. Regresa lo que ya quedó recibido. */
 function recibe(m: Mesa, e: Estado, s: Mesada, directo: boolean): Aviso {
   const { n } = m
-  const abierta = tieneCuenta(m)
+  const abierta = tieneCuenta(sesion(), m)
   const nuevas = e.rondas.filter((r) => !(abierta ? s.rondas : s.vistas).has(r.id))
   // Sin abrir no entra nada: la mesa llama para que vayan, y entra cuando la abren.
-  const esperan = abierta ? nuevas.map((r) => mete(n, e, r, s, directo)).includes(false) : nuevas.some((r) => r.fase === 'enviando')
+  const confirmado = abierta && alEntrar.delete(n)
+  const salieron = () => lineasDe(sesion(), n).filter((l) => l.enviada && s.de.has(l.id)).length
+  // Su mesero mandó algo suyo, desde la mesa o desde la orden.
+  if (salieron() > s.salieron) deja(n, s)
+  // La sacaron de servicio, o acabó de pagar la otra del par, y lo que pidió sigue sin abrirse: vuelve a llamar, no se queda colgado.
+  const seQuedo = m.estado === 'fuera' || m.estado === 'limpiar'
+  const esperan = abierta ? nuevas.map((r) => mete(n, e, r, s, directo, confirmado)).includes(false) : (seQuedo ? e.rondas : nuevas).some((r) => r.fase === 'enviando')
   e.rondas.forEach((r) => s.vistas.add(r.id))
   if (abierta) ponAlergias(n, e, s)
+  // Sigue llamando mientras quede algo suyo por confirmar, aunque lo demás ya haya salido.
+  const falta = abierta && faltaConfirmar(n, s)
+  if (abierta && !falta) s.faltaron = []
+  if (salieron() > s.salieron && s.sono && !s.llaman && !e.llama && !falta) calma(n, s)
+  s.salieron = salieron()
   if (esperan || (e.llama && !s.llaman)) {
     llama(n)
     s.sono = true
@@ -94,10 +115,7 @@ function recibe(m: Mesa, e: Estado, s: Mesada, directo: boolean): Aviso {
   } else if (!e.llama && s.llaman) {
     // Se arrepintieron. Si además hay un pedido por confirmar, la mesa sigue llamando.
     s.llaman = false
-    if (s.sono && !faltaConfirmar(n, s)) {
-      s.sono = false
-      atender(n)
-    }
+    if (s.sono && !falta) calma(n, s)
   }
   if (abierta && e.cuenta && s.cuenta !== e.cuenta.pidio && !esperaCobro(subyacente(m))) pedirCuenta(n)
   s.cuenta = e.cuenta?.pidio ?? 0
@@ -114,7 +132,10 @@ async function pasaCuenta(t: Entorno, n: number, visita: string, cambio: () => b
   const s = suya(habia.visita)
   const avisos = avisosPara(m, habia, s)
   const e = await cambiaCuenta(t, visita, (x) => avisos.reduce((y, a) => avisa(y, a, t.ahora()), vence(x, t.ahora())))
-  if (avisos.some((a) => a.que === 'atendida')) s.sono = s.llaman = false
+  if (avisos.some((a) => a.que === 'atendida')) {
+    s.sono = s.llaman = false
+    s.faltaron = []
+  }
   const ahora = mesaDe(n)
   if (!e || !ahora || cambio()) return
   const recibido = recibe(ahora, e, s, saleDirecto(t))
@@ -122,11 +143,15 @@ async function pasaCuenta(t: Entorno, n: number, visita: string, cambio: () => b
 }
 
 let alRato = async () => {}
+let ahora = () => Date.now()
+/** La hora con que se vencen los pedidos que nadie confirma. */
+export const horaDelPortal = () => ahora()
 /** Lo que se revisa cada rato, aunque nadie toque nada. */
 export const unRato = () => alRato()
 
 function empieza(t: Entorno) {
   mesadas.clear()
+  ahora = t.ahora
   let antes = sesion()
   let carta = cartaViva()
   let pasos: Paso[] = []
@@ -197,12 +222,49 @@ export function arrancaEntrada(t: Entorno = entornoReal()): () => void {
   }
 }
 
-/** Los renglones de la comanda de esa mesa que llegaron de un teléfono, y de quién son (para confirmarlos y para dividir). */
-export function delPortal(n: number): ReadonlyMap<string, readonly { de: string; cantidad: number }[]> {
+/** La cuenta de los teléfonos de esa mesa, qué mesa la lleva y lo que pidieron y ya no había. `null`: nadie ha leído su código. */
+export function cuentaDeMesa(n: number): { visita: string; lleva: number; faltaron: readonly Falto[] } | null {
+  const visita = codigos && cuentaDelCodigo(codigos, n)
+  return visita ? { visita, lleva: codigos!.con[n] ?? n, faltaron: mesadas.get(visita)?.faltaron ?? [] } : null
+}
+
+/** Lo que se sabe de los teléfonos de esa mesa, y qué mesa lleva su cuenta. */
+function mesadaDe(n: number): { s: Mesada; lleva: number } | null {
   const visita = codigos && cuentaDelCodigo(codigos, n)
   const s = visita ? mesadas.get(visita) : undefined
-  if (!s) return new Map()
-  const lleva = codigos!.con[n] ?? n
+  return s ? { s, lleva: codigos!.con[n] ?? n } : null
+}
+
+/** Los renglones que su mesero todavía no decide. */
+export function porConfirmar(n: number): readonly Linea[] {
+  const x = mesadaDe(n)
+  return x ? lineasDe(sesion(), x.lleva).filter((l) => porVer(l, x.s)) : []
+}
+
+/** Su mesero lo vio y decidió: salen ésos, lo que se acabó se quita y lo despalomeado se queda para después. */
+export function resuelve(n: number, ids: readonly string[]) {
+  const x = mesadaDe(n)
+  if (!x) return null
+  quitaAcabados(x.lleva, x.s)
+  const salio = manda(x.lleva, ids)
+  deja(x.lleva, x.s)
+  return salio
+}
+
+/** Salen de la cuenta sin haber ido a cocina. Si fue porque ya no hay, el teléfono lo dice así. */
+export function quita(n: number, ids: readonly string[]) {
+  const s = mesadaDe(n)?.s
+  for (const l of lineasDe(sesion(), n).filter((x) => !x.enviada && ids.includes(x.id))) {
+    if (platillo(l.platillo).agotado) s?.de.get(l.id)?.forEach((x) => s.acabo.add(x.linea))
+    cambiarCantidad(n, l.id, 0)
+  }
+}
+
+/** Los renglones de la comanda de esa mesa que llegaron de un teléfono, y de quién son (para confirmarlos y para dividir). */
+export function delPortal(n: number): ReadonlyMap<string, readonly { de: string; cantidad: number }[]> {
+  const x = mesadaDe(n)
+  if (!x) return new Map()
+  const { s, lleva } = x
   const { quedan } = reparte(lleva, s)
   return new Map(
     lineasDe(sesion(), lleva)

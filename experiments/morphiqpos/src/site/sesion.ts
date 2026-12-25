@@ -31,6 +31,7 @@ export {
   cobroAbierto,
   cobroPorSaberse,
   cuentaAbierta,
+  hayDinero,
   consumoDe,
   cuentaDe,
   descuentoDe,
@@ -98,6 +99,7 @@ export const {
   unirMesas,
   // La comanda
   agregar,
+  agregarAparte,
   cambiarCantidad,
   cancelarLinea,
   editarLinea,
@@ -115,6 +117,7 @@ export const {
   regresarComanda,
   restaurarComanda,
   sacarComanda,
+  saleAlCobrar,
   servirComanda,
   terminarPiezas,
   tomarComanda,

@@ -16,7 +16,7 @@ import { Hoja } from '../hoja'
 import { SelectorMesa } from '../mesa'
 import { RelojRuleta } from '../reloj-ruleta'
 
-const personas = (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`
+export const personas = (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`
 
 /**
  * Guardar una mesa para alguien: a nombre de quién, a qué hora, cuántos vienen y en cuál. La mesa sale ya puesta si

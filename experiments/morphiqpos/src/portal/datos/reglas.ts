@@ -144,6 +144,13 @@ function hace(e: Estado, quien: string, g: Gesto, c: Contexto): Estado | No {
   }
 }
 
+/** Pidieron cuando la cuenta ya se cobraba: eso ni se cobró ni salió a cocina, y se les dice. */
+function noEntro(e: Estado, cuales: (l: LineaGuardada) => boolean, ahora: number, tampoco: readonly string[] = []): Estado {
+  const dichos = e.dice?.que === 'cobrada' ? (e.dice.platillos ?? []) : []
+  const platillos = [...new Set([...dichos, ...e.lineas.filter(cuales).map((l) => l.platillo), ...tampoco])]
+  return e.estado === 'pagada' && platillos.length ? { ...e, dice: { que: 'cobrada', platillos, cuando: ahora } } : e
+}
+
 /** El gesto de `quien` (lo dice la puerta). Repetido, ya quedó. */
 export function aplica(antes: Estado, quien: string | null, g: Gesto, c: Contexto): Paso {
   const e = vence(antes, c.ahora)
@@ -151,7 +158,7 @@ export function aplica(antes: Estado, quien: string | null, g: Gesto, c: Context
   if (e.intentos.includes(g.intento)) return { estado: e, no: null }
   if (!quien || !e.personas.some((p) => p.id === quien)) return { estado: e, no: termino(e) ? 'pagada' : 'mesa-llena' }
   const r = hace(e, quien, g, c)
-  return typeof r === 'string' ? { estado: e, no: r } : { estado: { ...mia(r, quien, { toco: c.ahora }), intentos: [...e.intentos, g.intento].slice(-TOPE.intentos), toco: c.ahora }, no: null }
+  return typeof r === 'string' ? { estado: r === 'pagada' && (g.que === 'pedir' || g.que === 'sumar') ? noEntro(e, (l) => !l.ronda, c.ahora, g.que === 'sumar' ? [g.platillo] : []) : e, no: r } : { estado: { ...mia(r, quien, { toco: c.ahora }), intentos: [...e.intentos, g.intento].slice(-TOPE.intentos), toco: c.ahora }, no: null }
 }
 
 // ─── Lo que dice el punto de venta ──────────────────────────────────────────
@@ -207,7 +214,10 @@ export function avisa(e: Estado, a: Aviso, ahora: number): Estado {
       const mesa = { n: a.n ?? e.mesa.n, nombre: a.nombre ?? e.mesa.nombre, sillas: a.sillas ?? e.mesa.sillas, mesero: a.mesero ?? e.mesa.mesero }
       if (a.estado === e.estado && JSON.stringify(mesa) === JSON.stringify(e.mesa)) return e
       const seFueron = mesa.n !== e.mesa.n && e.estado === 'abierta'
-      return { ...e, mesa, estado: a.estado, ...(termino(a) && { llama: null }), ...(seFueron && { dice: { que: 'mudada', cuando: ahora } }), toco: ahora }
+      const queda: Estado = { ...e, mesa, estado: a.estado, ...(termino(a) && { llama: null }), ...(seFueron && { dice: { que: 'mudada', cuando: ahora } }), toco: ahora }
+      // El punto de venta nunca lo tuvo: lo mandaron en el momento en que se cerraba la cuenta.
+      const enElAire = e.rondas.filter((r) => r.fase === 'enviando' && !r.llego).map((r) => r.id)
+      return noEntro(queda, (l) => !!l.ronda && enElAire.includes(l.ronda), ahora)
     }
     case 'llego': {
       const rondas = e.rondas.map((r) => yaLlego(r, a.rondas.includes(r.id)))
@@ -246,8 +256,9 @@ export function vence(e: Estado, ahora: number): Estado {
 const seFueron = (e: Estado, ahora: number) => e.personas.length > 0 && !vence(e, ahora).personas.length
 /** Algo salió de aquí hace rato y nadie lo ha recibido. */
 export const tarda = (e: Estado, ahora: number) => [e.llama, e.cuenta, ...e.rondas.filter((r) => r.fase === 'enviando')].some((x) => x && !x.llego && ahora - x.pidio > TOPE.tarda)
+const DURAN: readonly Dice['que'][] = ['vacio', 'sin-confirmar', 'cobrada']
 /** Lo que hay que decir todavía. Que se quedaron sin pedido se queda dicho hasta que pidan otra vez. */
-export const loDicho = (e: Estado, ahora: number): Dice | null => (e.dice && (e.dice.que === 'vacio' || e.dice.que === 'sin-confirmar' || ahora - e.dice.cuando < TOPE.dicho) ? e.dice : null)
+export const loDicho = (e: Estado, ahora: number): Dice | null => (e.dice && (DURAN.includes(e.dice.que) || ahora - e.dice.cuando < TOPE.dicho) ? e.dice : null)
 
 /**
  * La cuenta que ya nadie usa: el siguiente que lea el código estrena otra. Con el punto de venta abierto, él dice cuándo acaba

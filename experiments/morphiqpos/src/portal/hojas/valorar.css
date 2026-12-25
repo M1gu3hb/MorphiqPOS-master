@@ -10,6 +10,20 @@
 .p-valora > * {
   flex-shrink: 0;
 }
+/* Pidieron justo cuando se cobraba: se lee antes que nada. */
+.p .p-no-entro {
+  width: 100%;
+  margin-bottom: 26px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--a-alerta) 18%, var(--p-luz));
+  color: var(--a-tinta);
+  font-size: 1.0625rem;
+  line-height: 1.4;
+  text-align: left;
+  text-wrap: pretty;
+  animation: p-asoma 240ms ease both;
+}
 .p-valora h2 {
   font-size: calc(2.75rem * var(--p-titulo-escala, 1));
 }

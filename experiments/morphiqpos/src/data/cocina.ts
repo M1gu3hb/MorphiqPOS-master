@@ -51,6 +51,8 @@ export type Comanda = {
   servida?: number
   /** Se mandó desde este aparato: quien la mandó es quien la sigue y la sirve. */
   propia?: boolean
+  /** Salió al cobrar: la mesa paga y se queda esperándola. Cocina la termina igual. */
+  alCobrar?: true
 }
 
 /** La ida y vuelta de una comanda, como la ve quien la mandó (site/idavuelta.ts). */

@@ -2,6 +2,26 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 24 de diciembre de 2026 · P27, lo que pide la mesa
+
+Cuando una mesa pide desde sus teléfonos, su mesero lo confirma en **Mesas**. La mesa pulsa como siempre que llama; al tocarla se lee «Quieren pedir» y qué pidió cada quien.
+
+- **Cada platillo sale enfrente de quien lo pidió**, en la misma mesa vista desde arriba que ve el cliente.
+- **Un toque manda todo a la cocina.** La mesa sigue llamando mientras quede algo suyo por confirmar. Si se despalomea un platillo, se queda en la orden como «va después» y ya no cuenta como pedido nuevo.
+- **Cambiar** abre Orden con todo puesto; cada renglón lleva la inicial de quien lo pidió.
+- **Si nadie había abierto la mesa**, un solo botón la abre y manda. Si estaba apartada, la ficha dice la hora, el nombre y cuántos vienen, y la reserva no se pierde.
+- **Si además llamaron, la ficha lo dice**, y mandar el pedido no apaga esa llamada.
+- Las alergias salen arriba de todo. Lo que se acabó mientras pedían no sale ni se cobra, y se le dice al mesero y al cliente.
+- Lo que el mesero tenía a medias en Orden va en su renglón y no se va con lo de la mesa.
+- Con mesas unidas, el pedido llega a la que lleva la cuenta.
+- En el teléfono, el segundo toque sobre un botón que cierra una hoja ya no le pega a lo que queda debajo. Vale para todas las hojas.
+- **Antes de cobrar una cuenta con algo que la mesa pidió y nadie mandó, se pregunta:** «Mandarlo y cobrar» o «Quitarlo y cobrar», cada uno con su total. Igual en la bolsa para llevar. Lo que sale así sigue en Cocina aunque la mesa ya haya pagado.
+- Si piden justo mientras se cobra, el teléfono les dice que la cuenta ya se cobró y que llamen a su mesero.
+- Lo agotado no se quita solo si ya hay dinero de por medio: se queda a la vista, «Se acabó; ya está cobrado».
+- El teléfono enseña siempre lo mismo que cobra la caja, y de dos mesas unidas, la que ya pagó no le carga a la otra.
+- Pruebas: 72 nuevas, y 494 con las de los archivos que toca. Tipos y armado sin error.
+- **Falta:** dos aparatos distintos, que necesitan el servidor (hoy son dos pestañas del mismo navegador); avisarle al mesero en su aparato; que lo guardado para después no se mande solo al recargar el punto de venta; un teléfono de verdad y otros navegadores.
+
 ## 25 de diciembre de 2026 · Motor: vender gasta del almacén (P18 y P20), apagado
 
 Mandar un platillo a cocina ya saca del almacén lo que lleva su receta. **La pantalla publicada todavía no lo llama.**

@@ -307,6 +307,8 @@ export function cobroPorSaberse(s: Sesion, n: number): EnTerminal | undefined {
 }
 /** Su cuenta sigue abierta: pidió algo (aunque un descuento la deje en cero), ya pagó una parte, o tiene una tarjeta en la terminal. */
 export const cuentaAbierta = (s: Sesion, n: number) => brutoDe(s, n) > 0 || lineasDe(s, n).length > 0 || !!cobroAbierto(s, n) || !!cobroPorSaberse(s, n)
+/** Ya hay dinero de por medio: pagaron una parte, tienen una tarjeta en la terminal o se les está cobrando ahora mismo. */
+export const hayDinero = (s: Sesion, n: number) => !!cobroAbierto(s, n) || !!cobroPorSaberse(s, n) || s.cobrando?.mesa === n
 /** Las mesas con un cobro así, hecho en el turno que esta caja tiene abierto. */
 export const mesasPorSaberse = (s: Sesion): number[] => Object.keys(s.enTerminal ?? {}).map(Number).filter((n) => s.turno && cobroPorSaberse(s, n)?.toma.s.turno?.folio === s.turno.folio)
 /** La mesa que se está cobrando en partes con ese folio. */
