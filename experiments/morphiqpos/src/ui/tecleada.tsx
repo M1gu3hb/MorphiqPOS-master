@@ -6,6 +6,9 @@ export const vistoDe = (escrito: string) => {
   return `${Number(entero || 0).toLocaleString('es-MX')}${decimal !== undefined ? `.${decimal}` : ''}`
 }
 
+/** Una cantidad ya puesta, como si se hubiera tecleado: con sus dos decimales si lleva centavos. */
+export const paraTeclear = (pesos: number): string => (Number.isInteger(pesos) ? String(pesos) : pesos.toFixed(2))
+
 /**
  * Una cifra tecleada como la del efectivo de Cobrar: miles con coma, sin contar desde cero. Apagada mientras no se escribe.
  * Lo que se ve es `aria-hidden`; `anuncio` es lo que oye el lector de pantalla (el monto con su formato), en una región

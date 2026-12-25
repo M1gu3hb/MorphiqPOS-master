@@ -79,6 +79,16 @@ test('Abrir caja propone el monto fijo de esa caja, no el de todas ni lo que dej
   assert.doesNotMatch(texto(m.abrir()), /dejó/, 'nunca se ha usado: no dejó nada')
 })
 
+test('un fondo con centavos se lee completo: ni redondeado ni con un solo decimal', () => {
+  bien(m.ponerMontoDeCaja('barra', 150_050))
+  assert.deepEqual(opciones(m.corte(), 'Fondo de caja para mañana'), { son: ['$1,000', '$1,500.50', '$2,000'], puesta: ['$1,500.50'] })
+  m.ponerCajaDeEjemplo('cerrada')
+  const abrir = m.abrir()
+  assert.match(texto(abrir), /Barra abre con \$1,500\.50 /)
+  assert.deepEqual(opciones(abrir, 'Fondo de caja'), { son: ['$1,000', '$1,500.50', '$2,000', 'Otro'], puesta: ['$1,500.50'] })
+  assert.doesNotMatch(texto(abrir), /1,501|1,500\.5(?!0)/)
+})
+
 test('si el corte dejó otra cantidad, lo dice en una línea, y el turno todavía se puede reabrir', () => {
   m.ponerCajaDeEjemplo('cerrada')
   m.abrirTurno(2000, 'Ana Prueba')

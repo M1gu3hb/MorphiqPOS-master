@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 
 import { cuadra } from '~/data/caja'
 import { inicialesDe, montosDe, otroDia, type CajaDelNegocio } from '~/data/cajas'
-import { enDinero, mxn0 } from '~/data/restaurante'
+import { enDinero } from '~/data/restaurante'
 import type { Cajon, Escena } from '~/maqueta/cajones-pintado'
 import { momento } from '~/momentos'
 import { conCuantoAbre, useCajasDelNegocio } from '~/site/cajas'
@@ -21,7 +21,7 @@ import { Boton, Segmentado } from '~/ui/controles'
 import { Teclado, teclear } from '~/ui/entradas'
 import { Mostrador } from '~/ui/mostrador'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
-import { Tecleada, vistoDe } from '~/ui/tecleada'
+import { paraTeclear, Tecleada, vistoDe } from '~/ui/tecleada'
 
 // ABRIR CAJA. Una sola respuesta enorme por momento: con cuánto abre, quién la tiene, que ya está aquí, o que se quedó
 // abierta de otro día. El mostrador enseña lo mismo con sus cajones, y tocar un cajón es tocar su renglón.
@@ -35,7 +35,6 @@ type Paso = 'faltan' | 'elegir' | 'abierta' | 'ocupada' | 'traida' | 'ayer' | 'e
 type Dice = { antes: string; grande: ReactNode; letras?: string; despues?: readonly ReactNode[]; pie?: ReactNode; nota?: ReactNode; lee: string }
 
 const corto = (nombre: string) => nombre.split(' ')[0] ?? nombre
-const pesos = (n: number) => `$${n.toLocaleString('es-MX')}`
 /** Con cuánto abre una caja, en pesos: siempre lo fijo. */
 const loFijo = (id: string | null) => conCuantoAbre(id) / 100
 /** Las propinas que el último corte dejó en el cajón: no son parte del fondo. */
@@ -117,7 +116,7 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
   /** `null`: nadie ha tocado la cantidad, y es lo fijo de esa caja. */
   const [tecleado, setEscrito] = useState<string | null>(null)
   // Con el motor puede no haber nada fijado: entonces se escribe, nadie propone una cantidad.
-  const escrito = tecleado ?? (MOTOR && !loFijo(elegida) ? '' : String(loFijo(elegida)))
+  const escrito = tecleado ?? (MOTOR && !loFijo(elegida) ? '' : paraTeclear(loFijo(elegida)))
   const [teclado, setTeclado] = useState(false)
   // La primera tecla empieza una cantidad nueva; las demás la siguen.
   const [empieza, setEmpieza] = useState(true)
@@ -291,7 +290,7 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
         return {
           antes: `${nombre} abre con`,
           grande: <Tecleada texto={vistoDe(escrito)} apagada={!escrito} className="ac-cifra" />,
-          lee: `${nombre} abre con ${pesos(fondo)}`,
+          lee: `${nombre} abre con ${enDinero(fondo)}`,
           pie: (
             <>
               <div
@@ -300,13 +299,13 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
               >
                 <Segmentado
                   etiqueta="Fondo de caja"
-                  opciones={[...montos.map((m) => ({ value: String(m), label: mxn0(m) })), { value: 'otro', label: 'Otro' }]}
+                  opciones={[...montos.map((m) => ({ value: String(m), label: enDinero(m) })), { value: 'otro', label: 'Otro' }]}
                   valor={teclado || !montos.includes(fondo) ? 'otro' : String(fondo)}
                   alCambiar={(v) => {
                     if (v === 'otro') return teclea(true)
                     setTeclado(false)
                     otraCosa()
-                    setEscrito(v)
+                    setEscrito(paraTeclear(Number(v)))
                     setEmpieza(true)
                   }}
                 />
@@ -345,10 +344,10 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
         if (turno?.sinFondo) return { antes: `${nombre} ya está`, grande: 'Abierta', letras: 'Abierta', despues: [`${turno.quien}, ${turno.abrio}`], pie: listo, lee: `${nombre} ya está abierta` }
         return {
           antes: `${nombre} abrió con`,
-          grande: <Tecleada texto={vistoDe(String(turno?.fondo ?? 0))} className="ac-cifra" />,
+          grande: <Tecleada texto={vistoDe(paraTeclear(turno?.fondo ?? 0))} className="ac-cifra" />,
           despues: [`${turno?.quien}, ${turno?.abrio}`],
           pie: listo,
-          lee: `${nombre} abrió con ${pesos(turno?.fondo ?? 0)}`,
+          lee: `${nombre} abrió con ${enDinero(turno?.fondo ?? 0)}`,
         }
       case 'ocupada': {
         const mia = cajas.find((c) => c.id === s.aqui)

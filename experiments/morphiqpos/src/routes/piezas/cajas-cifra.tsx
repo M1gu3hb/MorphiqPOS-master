@@ -1,14 +1,14 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 
 import { montosDe } from '~/data/cajas'
-import { mxn0 } from '~/data/restaurante'
+import { enDinero } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { useEnLinea } from '~/site/idavuelta'
 import { cx, vars } from '~/ui/base'
 import { Boton, Segmentado } from '~/ui/controles'
 import { Deslizador, Teclado } from '~/ui/entradas'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
-import { Tecleada, vistoDe } from '~/ui/tecleada'
+import { paraTeclear, Tecleada, vistoDe } from '~/ui/tecleada'
 
 import type { Estado } from './cajas-estado'
 
@@ -20,7 +20,6 @@ const OTRO = { value: 'otro', label: 'Otro' } as const
 const CIFRA_LARGA = 100_000
 /** Desde aquí, y con «Siempre», en el teléfono ya no cabe «Guardado» a su derecha. */
 const CIFRA_ANCHA = 10_000
-export const conPesos = (n: number) => `$${n.toLocaleString('es-MX')}`
 export const Enlazado = ({ alTocar, children }: { alTocar: () => void; children: ReactNode }) => (
   <button type="button" className="ac-enlace" onClick={alTocar}>
     {children}
@@ -45,13 +44,13 @@ function deCuanto(e: Estado): Dice {
   const antes = quien ? `${quien} abre con` : 'Todas abren con'
   return {
     antes,
-    grande: <Tecleada texto={vistoDe(escrita?.texto ?? String(pesos))} apagada={escrita?.texto === ''} className="ac-cifra" />,
-    lee: `${antes} ${conPesos(Number(escrita?.texto ?? pesos))}`,
+    grande: <Tecleada texto={vistoDe(escrita?.texto ?? paraTeclear(pesos))} apagada={escrita?.texto === ''} className="ac-cifra" />,
+    lee: `${antes} ${enDinero(Number(escrita?.texto ?? pesos))}`,
     pie:
       suya && !sola ? (
         <Cantidades key="una" e={e} etiqueta={`Con cuánto abre ${suya.nombre}`} opciones={[{ value: 'todas', label: 'Como todas' }]} valor={suya.montoCentavos === undefined ? 'todas' : OTRO.value} alElegir={() => al.cantidad(null)} />
       ) : (
-        <Cantidades key="todas" e={e} etiqueta={antes} opciones={montosDe(pesos).map((m) => ({ value: String(m), label: mxn0(m) }))} valor={String(pesos)} alElegir={(v) => al.cantidad(Number(v))} />
+        <Cantidades key="todas" e={e} etiqueta={antes} opciones={montosDe(pesos).map((m) => ({ value: String(m), label: enDinero(m) }))} valor={String(pesos)} alElegir={(v) => al.cantidad(Number(v))} />
       ),
   }
 }
@@ -62,14 +61,14 @@ function deRetiros(e: Estado): Dice {
   const antes = siempre ? 'Los retiros piden PIN' : 'Los retiros piden PIN desde'
   return {
     antes,
-    grande: siempre ? 'Siempre' : <Tecleada texto={vistoDe(escrita?.texto ?? String(pesos))} apagada={escrita?.texto === ''} className="ac-cifra" />,
+    grande: siempre ? 'Siempre' : <Tecleada texto={vistoDe(escrita?.texto ?? paraTeclear(pesos))} apagada={escrita?.texto === ''} className="ac-cifra" />,
     letras: siempre ? 'Siempre' : undefined,
-    lee: `${antes} ${siempre ? 'siempre' : conPesos(Number(escrita?.texto ?? pesos))}`,
+    lee: `${antes} ${siempre ? 'siempre' : enDinero(Number(escrita?.texto ?? pesos))}`,
     pie: (
       <Cantidades
         e={e}
         etiqueta="Desde cuánto pide PIN un retiro"
-        opciones={RETIROS.map((m) => ({ value: String(m), label: m ? mxn0(m) : 'Siempre' }))}
+        opciones={RETIROS.map((m) => ({ value: String(m), label: m ? enDinero(m) : 'Siempre' }))}
         valor={(RETIROS as readonly number[]).includes(pesos) ? String(pesos) : OTRO.value}
         alElegir={(v) => al.cantidad(Number(v))}
       />

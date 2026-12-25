@@ -342,7 +342,7 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
   // Mañana abre con lo suyo, salvo que aquí se diga otra cosa.
   const { cajas } = useCajasDelNegocio()
   const suFondo = conCuantoAbre(s.aqui) / 100
-  const fondos = montosDe(suFondo).map((v) => ({ value: String(v), label: mxn0(v) }))
+  const fondos = montosDe(suFondo).map((v) => ({ value: String(v), label: enDinero(v) }))
   const [elegido, setFondo] = useState<number | null>(null)
   const fondo = elegido ?? suFondo
   const [cocina, setCocina] = useState(() => reglasDeCaja().cocina)
@@ -556,7 +556,7 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
           <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-[0.9375rem] text-suave">
             <span>
               <span className="font-medium text-tinta">{turno.quien}</span> · abrió <span className="font-medium text-tinta tabular-nums">{abrio}</span> con{' '}
-              <span className="font-medium text-tinta tabular-nums">{mxn0(turno.fondo)}</span>
+              <span className="font-medium text-tinta tabular-nums">{enDinero(turno.fondo)}</span>
               {quienCierra(turno.quien) !== turno.quien && (
                 <>
                   {' '}
@@ -700,8 +700,8 @@ function CorteDe({ turno, cierre, ponCierre, alVerCajas }: { turno: Turno; cierr
                 modos={[{ id: 'monto', nombre: 'Monto', unidad: 'pesos', tope: 20000, pasado: `Hasta ${mxn0(20000)}`, equivale: (v) => `al banco ${mxn(paraManana(v, contado, delEquipo).alBanco)}`, teclado: 'Fondo de caja para mañana' }]}
                 actual={{ modo: 'monto', valor: fondo }}
                 propia={fondoRapido === 'otro'}
-                etiqueta={fondoRapido === 'otro' ? mxn0(fondo) : 'Otro'}
-                nombre={fondoRapido === 'otro' ? `Fondo propio: ${mxn0(fondo)}. Cambiarlo` : 'Otro fondo de caja'}
+                etiqueta={fondoRapido === 'otro' ? enDinero(fondo) : 'Otro'}
+                nombre={fondoRapido === 'otro' ? `Fondo propio: ${enDinero(fondo)}. Cambiarlo` : 'Otro fondo de caja'}
                 accion="Dejar este fondo"
                 alUsar={(_, v) => setFondo(v)}
                 className="max-sm:w-full"

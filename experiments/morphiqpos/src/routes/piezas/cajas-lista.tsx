@@ -2,12 +2,13 @@ import { Add01Icon, ArrowRight01Icon, Delete02Icon, DragDropVerticalIcon } from 
 import { useRef, type CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 
+import { enDinero } from '~/data/restaurante'
 import { COLORES_DE_CAJA, nombreRepetido, type CajaViva } from '~/site/reglas-caja'
 import { Ico, teclasRadio, vars } from '~/ui/base'
 import { Boton } from '~/ui/controles'
 import { Tarjeta } from '~/ui/tarjeta'
 
-import { conPesos, Enlazado } from './cajas-cifra'
+import { Enlazado } from './cajas-cifra'
 import { enPesos, type Estado } from './cajas-estado'
 import { useOrden } from './cajas-orden'
 
@@ -94,7 +95,7 @@ function Renglon({ c, i, e, orden }: { c: CajaViva; i: number; e: Estado; orden:
         <button type="button" className="cj-fila" onClick={(x) => al.elegir(c.id, x.detail === 0)}>
           <Cajita color={c.color} />
           <strong translate="no">{c.nombre}</strong>
-          {c.montoCentavos !== undefined && !sola && <span>{conPesos(enPesos(c.montoCentavos))}</span>}
+          {c.montoCentavos !== undefined && !sola && <span>{enDinero(enPesos(c.montoCentavos))}</span>}
         </button>
       )}
       {!sola && (
@@ -130,7 +131,7 @@ export function Lista({ e }: { e: Estado }) {
                   ))}
                 </i>
                 <strong>Todas</strong>
-                {suya && <span>{conPesos(enPesos(e.montoCentavos))}</span>}
+                {suya && <span>{enDinero(enPesos(e.montoCentavos))}</span>}
               </button>
             </li>
           )}
