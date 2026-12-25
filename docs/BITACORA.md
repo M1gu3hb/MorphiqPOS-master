@@ -2,6 +2,18 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · El primer toque ya no se atora
+
+Con el navegador recién abierto, el primer toque se quedaba parado. Eran cinco esperas distintas, y ninguna era de dibujar.
+
+- El vidrio leía su propia foto para saber si algo cambió a su alrededor, y la pantalla se detenía hasta que la tarjeta de video acababa. Ahora le pregunta a la tarjeta y sigue.
+- El lienzo del vidrio crecía unos pixeles al levantarse la gota, y crecer también esperaba. Ahora tiene espacio de sobra desde el principio.
+- El audio se abría en el primer toque. Ahora se despierta un segundo después de entrar, sin sonar y sin pedir permiso.
+- En Día rodaban también las cifras que nadie ve, abajo de la pantalla. Ésas ya cambian sin rodar.
+- En el teléfono, una regla del mapa de mesas hacía recalcular la página entera en cada toque de cualquier pantalla. Se cambió por una marca en la barra.
+
+El vidrio se ve igual, no se quitó ninguna animación que se vea y la entrada con PIN no se tocó. Pruebas nuevas: `vistazo`, `despierta`, `a-la-vista` y `estilo-barato`.
+
 ## 25 de diciembre de 2026 · Reservas en línea
 
 Cada negocio puede tener su página de reservaciones: un enlace para sus redes, con su cara, donde la gente aparta. **Publicar viene apagado.** Hoy todo es de ejemplo y corre en el aparato de quien la abre: no hay ninguna ruta pública.

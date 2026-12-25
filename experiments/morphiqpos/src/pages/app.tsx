@@ -15,6 +15,7 @@ import { iniciarApp } from '~/site/pwa'
 import { cargar, claveDe, ponerRuta, useRuta } from '~/site/router'
 import { CASA, esRuta, puede, tituloDe } from '~/site/routes'
 import { escucharToques } from '~/sonido/clic'
+import { despertarAudio } from '~/sonido/despierta'
 import { escucharGestos } from '~/sonido/gestor'
 import { TIEMPOS, tokensCss } from '~/tokens'
 import { avisar } from '~/ui/aviso'
@@ -104,6 +105,8 @@ function App() {
     escucharGestos()
     escucharToques()
   }, [])
+  // Con alguien ya dentro (la pestaña se recargó) el audio se despierta antes, para que no detenga el primer toque.
+  useEffect(() => (fase === 'dentro' ? despertarAudio() : undefined), [fase])
   // Cada quien, sus pantallas: quien llega a una que no es de su rol (un enlace viejo, «atrás»), o la deja de tener, va a la suya.
   const ajena = useAjena(persona?.rol, k) && fase === 'dentro'
   useLayoutEffect(() => {

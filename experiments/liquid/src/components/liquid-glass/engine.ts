@@ -16,6 +16,9 @@
 // COPY THIS FILE VERBATIM. Do not rewrite or "simplify" the shader: the look comes
 // from the exact constants below. MIT — https://github.com/bilalgursen/liquid-glass
 
+import { trust } from './dom-snapshot'
+import { askDrawn, GLANCE, GLANCE_LEVEL } from './glance'
+
 export type Rgb = [number, number, number]
 export type Rgba = [number, number, number, number]
 
@@ -1698,6 +1701,8 @@ void main() {
  */
 function startEngine() {
   const glCanvas = document.createElement('canvas')
+  // Its size from the start: a canvas nothing was drawn on yet has nothing to wait for.
+  glCanvas.width = glCanvas.height = ROOM * 2
   const gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!gl) return null
   const compile = (type: number, src: string) => {
@@ -1879,8 +1884,10 @@ function createEngine(): GlassEngine | null {
    * two pictures mixed: `was`, what it held when that began, and `next`, the new one. `since`:
    * when it began (0 = it is not under way), `over`: how long it takes (ms), `even`: at an even
    * pace (`live` glass, whose pictures follow one another) and not as a breath, `dx`, `dy`:
-   * where `was` lies from the new picture, in its widths and heights. `glance`: the last picture
-   * taken, very small, to tell whether the next one shows anything new.
+   * where `was` lies from the new picture, in its widths and heights. `asked`: whether the picture
+   * just taken shows anything new, which the GPU is asked and answers a few frames later
+   * (glance.ts), and where and when it was taken. Until then it waits in `held`, and the glass goes
+   * on showing what it did.
    */
   type Mirrored = {
     pic: Picture
@@ -1891,7 +1898,8 @@ function createEngine(): GlassEngine | null {
     even: boolean
     dx: number
     dy: number
-    glance: Uint8ClampedArray | null
+    held: Picture
+    asked: { stop: () => void; left: number; top: number; at: number; over: number; even: boolean; anew?: boolean | null } | null
     w: number
     h: number
     at: number
@@ -1909,35 +1917,6 @@ function createEngine(): GlassEngine | null {
   const AROUND_SCALE = 0.5
   /** The views whose picture of the surroundings is going over to a new one: each is drawn on every frame until it has. */
   const turning = new Set<GlassView>()
-  /**
-   * A picture at a glance: a quarter of its size each way, which is still finer than the glass
-   * ever sees it (the rim reads it blurred over its reach). Two pictures alike at a glance, to
-   * within `GLANCE_APART` levels of 255, show the same on the rim: the new one starts no fade.
-   * The canvas only grows, and is read on the CPU (it is never drawn on the GPU).
-   */
-  const GLANCE = 0.25
-  const GLANCE_APART = 2
-  const glance = document.createElement('canvas')
-  const glanceCtx = glance.getContext('2d', { willReadFrequently: true })
-  const glanceOf = (from: HTMLCanvasElement) => {
-    if (!glanceCtx) return null
-    const w = Math.max(1, Math.round(from.width * GLANCE))
-    const h = Math.max(1, Math.round(from.height * GLANCE))
-    if (glance.width < w || glance.height < h) {
-      glance.width = Math.max(glance.width, w)
-      glance.height = Math.max(glance.height, h)
-    }
-    glanceCtx.globalCompositeOperation = 'copy'
-    glanceCtx.imageSmoothingQuality = 'high'
-    // ('copy' clears the whole canvas first: what is read is this picture alone.)
-    glanceCtx.drawImage(from, 0, 0, from.width, from.height, 0, 0, w, h)
-    return glanceCtx.getImageData(0, 0, w, h).data
-  }
-  const unlike = (a: Uint8ClampedArray, b: Uint8ClampedArray) => {
-    if (a.length !== b.length) return true
-    for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > GLANCE_APART) return true
-    return false
-  }
   /**
    * What mixes two pictures of the surroundings into a third (MIX), made when glass first takes
    * such a picture: a program of a few lines and the framebuffer it draws through. null = it could not be
@@ -1967,6 +1946,74 @@ function createEngine(): GlassEngine | null {
   const settle = (a: Mirrored) => {
     ;[a.pic, a.next] = [a.next, a.pic]
     a.since = 0
+  }
+  /** What compares two pictures of the surroundings (GLANCE), made with the mixer and drawn into a texture of its own, which only grows. */
+  let glancer: { program: WebGLProgram; fbo: WebGLFramebuffer; to: Picture; set: boolean } | null | undefined
+  const glancerOf = () => {
+    if (glancer !== undefined) return glancer
+    glancer = null
+    const shader = compile(gl.FRAGMENT_SHADER, GLANCE)
+    const glancing = gl.createProgram()
+    const fbo = gl.createFramebuffer()
+    if (!shader || !glancing || !fbo) return null
+    gl.attachShader(glancing, vs)
+    gl.attachShader(glancing, shader)
+    gl.bindAttribLocation(glancing, attr, 'a')
+    // (Whether it linked is not asked, the answer waits for the GPU: one that did not draws nothing, and new pictures start no fade.)
+    gl.linkProgram(glancing)
+    return (glancer = { program: glancing, fbo, to: { tex: null, w: 0, h: 0 }, set: false })
+  }
+  /** Draws wherever one picture shows something the other does not. */
+  const compare = (was: Picture, next: Picture, devW: number, devH: number) => {
+    const g = glancerOf()
+    if (!g) return
+    const w = Math.max(1, next.w >> GLANCE_LEVEL)
+    const h = Math.max(1, next.h >> GLANCE_LEVEL)
+    gl.activeTexture(gl.TEXTURE4)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, g.fbo)
+    if (g.to.w < w || g.to.h < h) {
+      room(g.to, Math.max(g.to.w, w), Math.max(g.to.h, h), false)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, g.to.tex, 0)
+    }
+    gl.bindTexture(gl.TEXTURE_2D, was.tex)
+    gl.activeTexture(gl.TEXTURE5)
+    gl.bindTexture(gl.TEXTURE_2D, next.tex)
+    gl.viewport(0, 0, w, h)
+    gl.useProgram(g.program)
+    if (!g.set) {
+      g.set = true
+      gl.uniform1i(gl.getUniformLocation(g.program, 'uWas'), 4)
+      gl.uniform1i(gl.getUniformLocation(g.program, 'uNext'), 5)
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.useProgram(program)
+    gl.viewport(0, 0, devW, devH)
+  }
+  /**
+   * What the picture in `held` shows is known: one that shows what the last one did takes its
+   * place (during a fade it is where that fade ends), and to one that shows something new the rim
+   * goes over from this frame on, from what it shows on it. Asked while the glass was out of
+   * sight, or answered late, the fade counts from when the picture was taken.
+   */
+  const answer = (a: Mirrored, now: number) => {
+    const told = a.asked
+    if (!told) return
+    a.asked = null
+    if (a.since && now - a.since >= a.over) settle(a)
+    if (told.anew) {
+      // What the glass read until now is where the fade starts from.
+      ;[a.pic, a.was] = [a.was, a.pic]
+      ;[a.next, a.held] = [a.held, a.next]
+      a.since = now - told.at > AROUND_EVERY ? told.at : now
+      a.over = told.over
+      a.even = told.even
+      a.dx = ((told.left - a.left) * AROUND_SCALE) / a.w
+      a.dy = (-(told.top - a.top) * AROUND_SCALE) / a.h
+    } else if (a.since) [a.next, a.held] = [a.held, a.next]
+    else [a.pic, a.held] = [a.held, a.pic]
+    a.left = told.left
+    a.top = told.top
   }
   /**
    * Draws the picture the glass reads as its two mixed, `share` of the new one in it, and leaves
@@ -2753,8 +2800,8 @@ function createEngine(): GlassEngine | null {
     }
     /** A picture of the surroundings taken on this frame, to upload. */
     let picture: Mirrored | undefined
-    /** That picture shows something new: the rim goes over to it from this frame on (MIRROR.fade). */
-    let begun = false
+    /** That picture is of the same place as the last: whether it shows anything new is asked first (`asked`). */
+    let asks: Mirrored['asked'] = null
     /** The surroundings this view has, and how much of the new picture is in them on this frame (-1 = all of it, as ever). */
     let seen: Mirrored | undefined
     let share = -1
@@ -2763,7 +2810,7 @@ function createEngine(): GlassEngine | null {
       if (!a) {
         // What mixes two pictures is made with the first picture, as the glass comes in, and
         // not on the frame a neighbour first changes colour.
-        if (MIRROR.fade > 0) mixerOf()
+        if (MIRROR.fade > 0 && mixerOf()) glancerOf()
         mirrored.set(
           v,
           (a = {
@@ -2775,7 +2822,8 @@ function createEngine(): GlassEngine | null {
             even: false,
             dx: 0,
             dy: 0,
-            glance: null,
+            held: { tex: null, w: 0, h: 0 },
+            asked: null,
             w: 0,
             h: 0,
             at: 0,
@@ -2794,8 +2842,14 @@ function createEngine(): GlassEngine | null {
       const aw = Math.max(2, Math.ceil((m.width + 2 * reach) * AROUND_SCALE))
       const ah = Math.max(2, Math.ceil((m.height + 2 * reach) * AROUND_SCALE))
       const now = performance.now()
+      if (a.asked && a.asked.anew !== undefined) {
+        answer(a, now)
+        fresh = false
+      }
       if (refresh || (f.live && repaint) || a.w !== aw || a.h !== ah || a.reach !== reach) a.due = true
-      if (a.due && a.w && v.around === 'moving' && !f.live) {
+      if (a.due && a.asked && a.w === aw && a.h === ah && a.reach === reach) {
+        // What the last one shows is not known yet: this one is taken as soon as it is.
+      } else if (a.due && a.w && v.around === 'moving' && !f.live) {
         // What surrounds it is still changing (see `around` on GlassView): the picture it has is
         // kept until that rests, and the one who said so says when.
       } else if (a.due && a.w && busy && !f.live && now - a.at < AROUND_WAIT) {
@@ -2825,27 +2879,21 @@ function createEngine(): GlassEngine | null {
         f.paint(c, reach)
         picture = a
         // A picture of the same place that shows something new does not take the old one's place
-        // at once (MIRROR.fade). One taken during a fade is where that fade now ends: the rim
-        // goes on from what it shows on this frame. `live` glass takes one picture after another,
-        // and goes from each to the next at an even pace, in the time between two.
-        if (a.since && now - a.since >= a.over) settle(a)
+        // at once (MIRROR.fade). `live` glass takes one picture after another, and goes from each
+        // to the next at an even pace, in the time between two.
         const over = Math.max(0, f.live ? Math.min(MIRROR.fade, AROUND_EVERY) : MIRROR.fade)
         const same = a.pic.tex !== null && a.w === aw && a.h === ah && a.reach === reach
-        const glanced = over > 0 ? glanceOf(around.canvas) : null
-        if (same && glanced && a.glance && unlike(glanced, a.glance) && mixerOf()) {
-          begun = true
-          a.since = now
-          a.over = over
-          a.even = !!f.live
-          a.dx = ((m.left - a.left) * AROUND_SCALE) / aw
-          a.dy = (-(m.top - a.top) * AROUND_SCALE) / ah
-        } else if (!same) a.since = 0
-        a.glance = glanced
+        a.asked?.stop()
+        a.asked = null
+        if (same && over > 0 && mixerOf()) asks = { stop: () => {}, left: m.left, top: m.top, at: now, over, even: !!f.live }
+        else {
+          if (!same) a.since = 0
+          a.left = m.left
+          a.top = m.top
+        }
         a.w = aw
         a.h = ah
         a.at = now
-        a.left = m.left
-        a.top = m.top
         a.reach = reach
         pictured.push(a)
         fresh = false
@@ -3015,11 +3063,11 @@ function createEngine(): GlassEngine | null {
     // The same layers and the same uniforms as the frame on the canvas: nothing to draw.
     if (fresh && on.sent.length === sent.length && sent.every((value, i) => value === on.sent[i])) return
     on.sent = sent.slice()
-    // The shared GL canvas only grows; each view is drawn into its bottom-left corner.
-    if (glCanvas.width < devW || glCanvas.height < devH) {
-      glCanvas.width = Math.max(glCanvas.width, devW)
-      glCanvas.height = Math.max(glCanvas.height, devH)
-    }
+    // The shared GL canvas only grows; each view is drawn into its bottom-left corner. It grows with
+    // room to spare: every change of size waits for the GPU to finish all it has been given, and a
+    // glass that lifts on a press is a few pixels larger than it was at rest.
+    if (glCanvas.width < devW) glCanvas.width = roomy(devW)
+    if (glCanvas.height < devH) glCanvas.height = roomy(devH)
     gl.viewport(0, 0, devW, devH)
     // What lies beneath, what rides on top and what surrounds the glass: the pictures taken on
     // this frame are uploaded, the others are the ones this view already has.
@@ -3029,16 +3077,24 @@ function createEngine(): GlassEngine | null {
     gl.activeTexture(gl.TEXTURE1)
     if (p && layers?.front && fronted) upload(p.front, layers.front.canvas, false)
     else gl.bindTexture(gl.TEXTURE_2D, (fronted && p?.front.tex) || blank.front)
-    // A new picture of the surroundings that shows what the last one did takes its place; one
-    // that shows something new is mixed into what the glass reads, a little more on every frame.
-    if (picture && begun) {
-      // What the glass read until now is where the fade starts from.
-      ;[picture.pic, picture.was] = [picture.was, picture.pic]
-      gl.activeTexture(gl.TEXTURE5)
-      upload(picture.next, around.canvas, true)
-    } else if (picture) {
-      gl.activeTexture(picture.since ? gl.TEXTURE5 : gl.TEXTURE2)
-      upload(picture.since ? picture.next : picture.pic, around.canvas, true)
+    // A new picture of the surroundings waits for the answer to whether it shows anything new
+    // (`asked`); the first one of a place is what the glass reads from this frame on.
+    if (picture) {
+      const taken = picture
+      gl.activeTexture(asks || taken.since ? gl.TEXTURE5 : gl.TEXTURE2)
+      upload(asks ? taken.held : taken.since ? taken.next : taken.pic, around.canvas, true)
+      if (asks) {
+        const asked = (taken.asked = asks)
+        asked.stop = askDrawn(
+          gl,
+          () => compare(taken.since ? taken.next : taken.pic, taken.held, devW, devH),
+          (anew) => {
+            asked.anew = anew
+            turning.add(v)
+            wake()
+          },
+        )
+      }
     }
     if (seen?.since) {
       if (share >= 1) settle(seen)
@@ -3534,6 +3590,7 @@ function createEngine(): GlassEngine | null {
   return {
     add: (v) => {
       views.add(v)
+      trust(v.canvas)
       meltsChanged = true
       wake()
     },
@@ -3562,9 +3619,11 @@ function createEngine(): GlassEngine | null {
         mirrored.delete(v)
         turning.delete(v)
         clearTimeout(a.timer)
+        a.asked?.stop()
         gl.deleteTexture(a.pic.tex)
         gl.deleteTexture(a.was.tex)
         gl.deleteTexture(a.next.tex)
+        gl.deleteTexture(a.held.tex)
       }
       const p = painted.get(v)
       if (!p) return
@@ -3590,6 +3649,10 @@ function createEngine(): GlassEngine | null {
 }
 
 let engine: GlassEngine | null | undefined
+/** The shared canvas grows by this much at a time (device px). */
+const ROOM = 256
+const roomy = (size: number) => Math.ceil(size / ROOM) * ROOM
+
 /** What prepareGlassEngine started, until the engine is made from it. */
 let started: ReturnType<typeof startEngine> = null
 

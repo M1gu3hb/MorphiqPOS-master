@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 import { GlassCounter } from '@/components/liquid-glass/glass-counter'
 import { usePrefs, type CambioCifras, type EstiloCifras } from '~/site/prefs'
 
+import { aLaVista, vigila } from './a-la-vista'
 import { cx, useAterrizo, useConteo } from './base'
 
 // La cifra del POS: enorme y delgada, con el signo, los decimales y la unidad más chicos.
@@ -73,14 +74,17 @@ function Relleno({ texto }: { texto: string }) {
 }
 
 function Rueda({ valor, formato, anima }: { valor: number; formato: Format; anima: boolean }) {
+  const caja = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => vigila(caja.current), [])
   return (
-    <span className="inline-grid">
+    <span ref={caja} className="inline-grid">
       <Relleno texto={new Intl.NumberFormat('es-MX', formato).format(valor)} />
       <NumberFlow
         value={valor}
         locales="es-MX"
         format={formato}
-        animated={anima}
+        // La que está fuera de la ventana cambia sin rodar: nadie la ve, y rodarla cuesta medir la página (a-la-vista.ts).
+        animated={anima && aLaVista(caja.current)}
         plugins={[continuous]}
         willChange
         spinTiming={GIRO}

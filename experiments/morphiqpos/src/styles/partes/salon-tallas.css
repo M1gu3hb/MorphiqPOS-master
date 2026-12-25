@@ -57,7 +57,7 @@
     font-size: 0.875rem;
   }
   /* La barra de abajo se guarda mientras se edita. */
-  body:has(.sl) .a-barra-flotante {
+  .a-barra-flotante[data-guardada] {
     display: none;
   }
 }

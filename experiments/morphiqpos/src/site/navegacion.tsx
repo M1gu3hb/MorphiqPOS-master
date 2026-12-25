@@ -17,7 +17,7 @@ import { useSucursal } from './negocio-vivo'
 import { BotonPantallaCompleta } from './pantalla-completa'
 import { usePersona } from './persona'
 import { useAnimacion, useEfectivo, usePrefs } from './prefs'
-import { Enlace, navegar, useRumbo } from './router'
+import { Enlace, navegar, useRumbo, useRuta } from './router'
 import { CASA, esRuta, GRUPOS_RUTA, ORDEN_RUTAS, puede, RUTAS, type RutaId } from './routes'
 import { useSalon } from './sesion'
 
@@ -108,6 +108,8 @@ export function Navegacion() {
   const sonSeis = resume && aLaVista.reduce((n, g) => n + g.paradas.length, 1) > 5
   const aquiEnMas = enMas.flatMap((g) => g.paradas).find((p) => p.id === rumbo)
   const mas = useRef<HTMLButtonElement>(null)
+  // En el teléfono, la barra se guarda mientras se edita el mapa (salon-tallas.css).
+  const editaElMapa = useRuta() === 'mapa-de-mesas'
   // Elegir una pantalla cierra el menú (una opción de radio, sola, lo dejaría abierto).
   const [masAbierto, setMasAbierto] = useState(false)
 
@@ -153,7 +155,7 @@ export function Navegacion() {
   return (
     // Fuera de la foto de página del kit (`data-glass-skip`): la foto pinta lo fijo al final, encima de todo, así que
     // el vidrio de un menú dentro de una hoja abierta mostraba los íconos de esta barra, que en pantalla quedan debajo.
-    <nav aria-label="Pantallas de MorphiqPOS" className={cx('a-nav', lateral ? 'a-barra-lateral' : 'a-barra-flotante')} data-nav="" data-forma={forma} data-muchas={cuantas > 5 && !resume ? '' : undefined} data-seis={sonSeis ? '' : undefined} data-glass-skip="">
+    <nav aria-label="Pantallas de MorphiqPOS" className={cx('a-nav', lateral ? 'a-barra-lateral' : 'a-barra-flotante')} data-nav="" data-forma={forma} data-muchas={cuantas > 5 && !resume ? '' : undefined} data-seis={sonSeis ? '' : undefined} data-guardada={editaElMapa ? '' : undefined} data-glass-skip="">
       {/* El vidrio: una placa detrás de todo. Antes de que el kit dibuje, y sin WebGL2, es el cristal lechoso del POS. */}
       <div aria-hidden className="a-nav-vidrio a-flotante" data-glass-host="" data-vidrio={vidrio ? '' : undefined}>
         {vidrio && <GlassLayer material="clear" live={barra === 'vivo'} blur={7} tint={0.22} swell={false} pull={false} />}

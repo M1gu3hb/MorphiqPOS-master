@@ -116,6 +116,14 @@ function isClean(source: Drawable, key = '') {
   return ok
 }
 
+/**
+ * A canvas of the kit's own, that never holds anything unsafe: it is not tried. Trying one that is
+ * drawn on the GPU reads it back, and the page stands still until the GPU gets to it.
+ */
+export function trust(canvas: HTMLCanvasElement) {
+  verdicts.set(canvas, { key: '', ok: true })
+}
+
 const waiting = new WeakMap<HTMLImageElement, Set<() => void>>()
 
 /** True once the image can be drawn. Until then `onStale` is called when it arrives. */
