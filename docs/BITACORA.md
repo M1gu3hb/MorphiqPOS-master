@@ -2,6 +2,13 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Una hora adelantada ya no borra sesiones de clientes
+
+Al pedir un código se quitan los teléfonos vencidos. Lo vencido se medía sólo con la hora del servidor; ahora también tiene que estar vencido según la base, que es la misma para todos.
+
+- Salió en la pasada completa: una prueba con la fecha en 2027 le borraba la sesión a otra que corría al mismo tiempo.
+- Prueba nueva en `publico/telefono.integracion.ts`: lo vigente se queda y lo vencido sí se borra.
+
 ## 25 de diciembre de 2026 · El fondo de caja se lee con sus centavos
 
 Con un fondo de $1,500.50, la cifra grande decía «$1,500.5» y su botón «$1,501». Se guardaba bien; sólo se leía mal.

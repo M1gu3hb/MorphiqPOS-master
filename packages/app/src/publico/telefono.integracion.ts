@@ -290,6 +290,24 @@ describe('comprobar el teléfono', () => {
     expect(await alla.pedir('tarjeta-mia')).toMatchObject({ estado: 401, ...no('sin-comprobar') });
   });
 
+  it('un servidor con el reloj adelantado no le quita su sesión a nadie, y lo vencido sí se borra', async () => {
+    const { comprobado } = await abiertas();
+    const suyo = await comprobado(TELEFONO);
+    const viejo = await comprobado('5598765432');
+    await sql`
+      update telefono_aparatos set created_at = now() - interval '31 days', vence_en = now() - interval '1 day'
+       where organizacion_id = ${s.negocio.organizacionId} and telefono = '5598765432'`.execute(obtenerDb());
+    const otro = await servicioDePrueba();
+    await encender(otro);
+    const adelantado = await paginasDe(otro, { reloj: () => new Date(Date.now() + 40 * DIA_EN_SEGUNDOS * 1_000) });
+    expect(await adelantado.celular().pedir('telefono-codigo', pide())).toMatchObject({ estado: 200 });
+    expect(await suyo.pedir('tarjeta-mia')).toMatchObject(no('no-encontrada'));
+    expect(await viejo.pedir('tarjeta-mia')).toMatchObject(no('sin-comprobar'));
+    const { rows } = await sql<{ telefono: string | null }>`
+      select telefono from telefono_aparatos where organizacion_id = ${s.negocio.organizacionId} order by vence_en`.execute(obtenerDb());
+    expect(rows).toEqual([{ telefono: null }, { telefono: TELEFONO }]);
+  });
+
   it('«este no es mi teléfono» lo olvida, y repetirlo también contesta que sí', async () => {
     const { comprobado } = await abiertas();
     const suyo = await comprobado(TELEFONO);

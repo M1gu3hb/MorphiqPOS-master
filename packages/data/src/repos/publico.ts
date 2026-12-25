@@ -258,12 +258,12 @@ export async function olvidarTelefono(
     .execute();
 }
 
-/** Quita los teléfonos que ya no hacen falta, unos cuantos cada vez. */
+/** Quita los teléfonos que ya no hacen falta, unos cuantos cada vez. Son de todos los negocios: también tienen que estar vencidos para la base. */
 export async function quitarTelefonosVencidos(tx: Transaccion, ahora: Date): Promise<void> {
   for (const tabla of ['telefono_codigos', 'telefono_aparatos'] as const) {
     await sql`
       update ${sql.table(tabla)} set telefono = null
-       where id in (select id from ${sql.table(tabla)} where telefono is not null and vence_en <= ${ahora}
+       where id in (select id from ${sql.table(tabla)} where telefono is not null and vence_en <= least(${ahora}::timestamptz, now())
                      order by vence_en limit 50 for update skip locked)
     `.execute(tx);
   }
