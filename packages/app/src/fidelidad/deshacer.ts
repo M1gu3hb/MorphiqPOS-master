@@ -11,6 +11,7 @@ import { exigirPermiso } from '../identidad/gerencia.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
 import { fronteraDelAmbito } from '../sucursal/frontera.ts';
+import { esDeAlguienDeAqui, esDeLaUnicaQueAutoriza } from './de-quien-es.ts';
 import { comoMovimiento, movimientosDe, revertir } from './en-la-mano.ts';
 import { noSuma } from './no-suma.ts';
 
@@ -42,11 +43,17 @@ export const deshacerDeTarjeta = definirComando({
     if (anulados(movimientos).has(uno.id)) throw noSuma('ya-deshecho');
     if (yaSeCanjeo(movimientos, uno.grupo)) throw noSuma('premio-usado');
 
-    const permiso = permisoParaDeshacer(rol, {
-      esCanje: uno.que === 'canje',
-      esSuyo: uno.empleadoId === empleoId,
-      hace: ahora.getTime() - uno.cuando.getTime(),
-    });
+    const esCanje = uno.que === 'canje';
+    const suya = esCanje && (await esDeLaUnicaQueAutoriza(ctx, tarjetaId));
+    // El premio vuelve a la tarjeta: tampoco eso lo responde su dueño.
+    if (esCanje && !suya) await esDeAlguienDeAqui(ctx, tarjetaId);
+    const permiso = suya
+      ? 'con_pin'
+      : permisoParaDeshacer(rol, {
+          esCanje,
+          esSuyo: uno.empleadoId === empleoId,
+          hace: ahora.getTime() - uno.cuando.getTime(),
+        });
     const responde = exigirPermiso(ctx, permiso);
     const { hoy } = await leerAjustes(tx, organizacionId, ahora);
     const autorizaId = permiso === 'libre' ? null : responde;
@@ -54,7 +61,7 @@ export const deshacerDeTarjeta = definirComando({
     const de = comoMovimiento(uno).de;
     const antes = suma(movimientos, de);
     const saldo = suma(await movimientosDe(tx, organizacionId, tarjetaId), de);
-    ctx.auditar({ entidadId: tarjetaId, payload: { deshace: uno.id, movimiento: hecho, saldo } });
+    ctx.auditar({ entidadId: tarjetaId, payload: { deshace: uno.id, movimiento: hecho, saldo, ...(suya && { enLaSuya: true }) } });
     return { movimiento: hecho, cuanto: saldo - antes, saldo, gano: [] };
   },
 });

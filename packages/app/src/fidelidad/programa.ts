@@ -1,6 +1,14 @@
-import { QUIEN_CANJEA, type ProgramaDeTarjeta, type ProgramaGuardado, type TarjetaEnServicio } from '@morphiqpos/contracts';
-import { repoFidelidad, type Transaccion } from '@morphiqpos/data';
-import type { Programa } from '@morphiqpos/domain/fidelidad';
+import {
+  CODIGOS_ERROR,
+  ErrorDominio,
+  QUIEN_CANJEA,
+  type CambiaLoJuntado,
+  type ProgramaDeTarjeta,
+  type ProgramaGuardado,
+  type TarjetaEnServicio,
+} from '@morphiqpos/contracts';
+import { repoFidelidad, repoFidelidadEnNumeros, type Transaccion } from '@morphiqpos/data';
+import { loQueCambia, type Programa } from '@morphiqpos/domain/fidelidad';
 import { z } from 'zod';
 
 import { idsEntrada } from '../carta/entradas.ts';
@@ -77,7 +85,11 @@ export async function leerPrograma(
   const fila = await repoFidelidad.leerPrograma(tx, organizacionId);
   const programa = programaEntrada.safeParse(fila?.programa).data ?? DE_FABRICA;
   return {
-    programa: { ...programa, caducaDesde: fila?.caducaDesde?.getTime() ?? null },
+    programa: {
+      ...programa,
+      caducaDesde: fila?.caducaDesde?.getTime() ?? null,
+      guardaDesde: fila?.guardaDesde?.getTime() ?? null,
+    },
     guardado: { programa, version: fila?.version ?? 0 },
   };
 }
@@ -104,21 +116,48 @@ export const verEnServicio = definirComando({
   },
 });
 
-/** Cambiar las reglas no toca lo ya ganado. Si cambia la caducidad, a nadie se le vence antes de 30 días. */
+/** Quien guarda sabe a cuántos les cambia lo que ya juntaron. */
+async function exigirEnterado(
+  { tx, ambito, ahora }: Contexto,
+  antes: Programa,
+  programa: ProgramaDeTarjeta,
+): Promise<void> {
+  const guardadas = await repoFidelidadEnNumeros.conSaldo(tx, ambito.organizacionId, antes.como);
+  const empezadas = guardadas.map(({ saldo, ultima }) => ({ saldo, ultima: ultima.getTime() }));
+  const { ganan, seAlejan } = loQueCambia(antes, programa, empezadas, ahora.getTime());
+  if (ganan + seAlejan === 0) return;
+  const detalles: CambiaLoJuntado = { porque: 'cambia-lo-juntado', ganan, seAlejan };
+  throw new ErrorDominio(
+    CODIGOS_ERROR.FIDELIDAD,
+    'Este cambio mueve lo que tus clientes ya juntaron. Míralo antes de guardar.',
+    { ...detalles },
+  );
+}
+
+/**
+ * Cambiar las reglas no toca lo ya ganado. Si cambia la caducidad, o se guardan los datos menos días, a nadie se le vence
+ * ni se le olvida antes de 30 días. `enterado`: ya vio a cuántos les cambia lo que juntaron.
+ */
 export const guardarPrograma = definirComando({
   nombre: 'fidelidad.guardar',
   entidad: 'programa_de_tarjeta',
   escribe: true,
   roles: DE_LA_DIRECCION,
-  entrada: z.object({ programa: programaEntrada, version: z.number().int().min(0) }),
-  ejecutar: async (ctx: Contexto, { programa, version }): Promise<ProgramaGuardado> => {
+  entrada: z.object({
+    programa: programaEntrada,
+    version: z.number().int().min(0),
+    enterado: z.boolean().optional(),
+  }),
+  ejecutar: async (ctx: Contexto, { programa, version, enterado = false }): Promise<ProgramaGuardado> => {
     const { tx, ambito, ahora } = ctx;
     const { organizacionId, empleoId } = ambito;
     const { programa: antes } = await leerPrograma(tx, organizacionId);
-    const suyo = antes.caducaDesde === null ? null : new Date(antes.caducaDesde);
+    if (!enterado) await exigirEnterado(ctx, antes, programa);
+    const desde = (cambia: boolean, suyo: number | null) => (cambia ? ahora : suyo === null ? null : new Date(suyo));
     const queda = await repoFidelidad.guardarPrograma(tx, organizacionId, {
       programa,
-      caducaDesde: programa.caduca === antes.caduca ? suyo : ahora,
+      caducaDesde: desde(programa.caduca !== antes.caduca, antes.caducaDesde),
+      guardaDesde: desde(programa.guardaDias < antes.guardaDias, antes.guardaDesde),
       version,
       empleadoId: empleoId,
       ahora,

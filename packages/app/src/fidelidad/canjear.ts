@@ -9,6 +9,7 @@ import { exigirPermiso } from '../identidad/gerencia.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
+import { esDeAlguienDeAqui, esDeLaUnicaQueAutoriza } from './de-quien-es.ts';
 import { comoQueda, escribir, tomarTarjeta, type EnLaMano } from './en-la-mano.ts';
 import { noSuma } from './no-suma.ts';
 
@@ -36,7 +37,8 @@ function loQueCanjea({ programa, movimientos, foto }: EnLaMano, premioId: string
 
 /**
  * Da un premio. Quien atiende lo hace con el código del cliente, leído por ella misma y sin gastar: un código, un
- * canje. Sin eso, o ya con muchos en el día, lo autoriza gerencia.
+ * canje. Sin eso, ya con muchos en el día, o en la tarjeta de alguien del equipo, lo autoriza gerencia. La
+ * dueña, si es la única de gerencia, canjea en la suya con su PIN, y queda anotado.
  */
 export const canjear = definirComando({
   nombre: 'fidelidad.canjear',
@@ -55,15 +57,19 @@ export const canjear = definirComando({
     const { tx, ambito, ahora } = ctx;
     const { organizacionId, empleoId, rol } = ambito;
     const mano = await tomarTarjeta(ctx, tarjeta, sucursalDe(ambito));
+    const suya = await esDeLaUnicaQueAutoriza(ctx, tarjeta);
+    const delEquipo = suya || (await esDeAlguienDeAqui(ctx, tarjeta));
     const canje = loQueCanjea(mano, premio, vio);
 
-    const suya = { tarjetaId: tarjeta, empleadoId: empleoId, ahora };
-    const leida = lectura === undefined ? null : await repoFidelidad.lecturaVigente(tx, suya, { id: lectura });
+    const deQuienLee = { tarjetaId: tarjeta, empleadoId: empleoId, ahora };
+    const leida = lectura === undefined ? null : await repoFidelidad.lecturaVigente(tx, deQuienLee, { id: lectura });
     const conCodigo = leida !== null && !leida.fijo;
     const permiso = permisoParaCanjear(rol, {
       canjea: mano.programa.canjea,
       conCodigo,
       canjesDeHoy: mano.deHoy.filter(({ que }) => que === 'canje').length,
+      delEquipo,
+      suya,
     });
     const responde = exigirPermiso(ctx, permiso);
     const [movimiento = ''] = await escribir(ctx, mano.donde, [canje], {
@@ -73,7 +79,7 @@ export const canjear = definirComando({
     if (canje.sobre != null) await repoFidelidad.usar(tx, organizacionId, canje.sobre, movimiento);
     if (conCodigo) await repoFidelidad.gastarLectura(tx, leida.id, movimiento);
     const { saldo } = await comoQueda(ctx, mano);
-    ctx.auditar({ entidadId: tarjeta, payload: { movimiento, cuanto: canje.cuanto, saldo } });
+    ctx.auditar({ entidadId: tarjeta, payload: { movimiento, cuanto: canje.cuanto, saldo, ...(suya && { enLaSuya: true }) } });
     return { movimiento, cuanto: canje.cuanto, saldo, gano: [] };
   },
 });

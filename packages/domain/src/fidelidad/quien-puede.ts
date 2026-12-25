@@ -15,33 +15,44 @@ export const TOPES = {
   mano: { visitas: { sola: 1, tope: 3 }, puntos: { sola: 50, tope: 500 }, porPersonaYDia: 5 },
 } as const;
 
+/** `delEquipo`: la tarjeta es de alguien que trabaja aquí. En ésas, lo que sume o se canjee lo autoriza gerencia. */
+export const permisoParaSumar = (rol: string, delEquipo: boolean): Permiso =>
+  delEquipo && !esDeGerencia(rol) ? 'con_pin' : 'libre';
+
 /** `enLaTarjeta` y `deEstaPersona`: cuántas veces se sumó a mano hoy. */
 export function permisoParaSumarAMano(
   rol: string,
-  { de, cuanto, enLaTarjeta, deEstaPersona }: {
+  { de, cuanto, enLaTarjeta, deEstaPersona, delEquipo }: {
     readonly de: Junta;
     readonly cuanto: number;
     readonly enLaTarjeta: number;
     readonly deEstaPersona: number;
+    readonly delEquipo: boolean;
   },
 ): Permiso {
   if (esDeGerencia(rol)) return 'libre';
   const poco = cuanto <= TOPES.mano[de].sola && enLaTarjeta === 0 && deEstaPersona < TOPES.mano.porPersonaYDia;
-  return rol === 'cajero' && poco ? 'libre' : 'con_pin';
+  return rol === 'cajero' && poco && !delEquipo ? 'libre' : 'con_pin';
 }
 
-/** `conCodigo`: el cliente enseñó el que cambia y se lo leyó esta misma persona. `canjesDeHoy`: los de esa tarjeta. */
+/**
+ * `conCodigo`: el cliente enseñó el que cambia y se lo leyó esta misma persona. `canjesDeHoy`: los de esa tarjeta.
+ * `suya`: es la de la dueña y no hay nadie más de gerencia. Siempre con su PIN.
+ */
 export function permisoParaCanjear(
   rol: string,
-  { canjea, conCodigo, canjesDeHoy }: {
+  { canjea, conCodigo, canjesDeHoy, delEquipo, suya }: {
     readonly canjea: Programa['canjea'];
     readonly conCodigo: boolean;
     readonly canjesDeHoy: number;
+    readonly delEquipo: boolean;
+    readonly suya: boolean;
   },
 ): Permiso {
+  if (suya) return 'con_pin';
   if (esDeGerencia(rol)) return 'libre';
   const leToca = canjea === 'piso' || (canjea === 'caja' && rol === 'cajero');
-  return leToca && conCodigo && canjesDeHoy < TOPES.canjesPorDia ? 'libre' : 'con_pin';
+  return leToca && conCodigo && canjesDeHoy < TOPES.canjesPorDia && !delEquipo ? 'libre' : 'con_pin';
 }
 
 /** Un canje, siempre con gerencia: lo que se dio ya se fue. */

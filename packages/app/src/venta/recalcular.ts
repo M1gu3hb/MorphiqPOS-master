@@ -24,18 +24,22 @@ export interface CuentaRecalculada {
   readonly totalCentavos: bigint;
   /** Por qué se quitó el descuento que traía, o nulo si sigue o no había. */
   readonly descuentoQuitado: PorqueSeQuita | null;
-  /** En cuánto se quedó el de porcentaje, si este cambio hizo que el tope de quien lo puso lo recortara. */
+  /** En cuánto se quedó, si este cambio hizo que el tope de quien lo puso lo recortara. */
   readonly descuentoTopadoCentavos: bigint | null;
 }
 
 type Descuento = repoCuentas.DescuentoDeCuenta;
 
-/** `nuevo`: el descuento que se acaba de autorizar para esta cuenta, o nulo para quitar el que tenía. */
+/**
+ * `nuevo`: el descuento que se acaba de autorizar para esta cuenta, o nulo para quitar el que tenía. `bajaron`: de los
+ * renglones que acaban de seguir a la carta, cuánto bajó cada pieza.
+ */
 export async function recalcularCuenta(
   ctx: EnServicio,
   cuenta: Pick<repoCuentas.CuentaApartada, 'id' | 'descuento' | 'iva'>,
   { impuestoSinAnotar, venta }: Ajustes,
   nuevo?: Descuento | null,
+  bajaron: ReadonlyMap<string, bigint> = new Map(),
 ): Promise<CuentaRecalculada> {
   const { tx, ahora } = ctx;
   const { organizacionId } = ctx.ambito;
@@ -48,7 +52,7 @@ export async function recalcularCuenta(
   const { importes, base } = loQueSuma(renglones);
   const { descuento, montoCentavos, quitado, recortado } =
     nuevo === undefined
-      ? await elQueTenia(tx, organizacionId, cuenta.descuento, base, venta)
+      ? await elQueTenia(tx, organizacionId, cuenta.descuento, { base, antes: base + loQueBajo(renglones, bajaron) }, venta)
       : { descuento: nuevo, montoCentavos: enCentavos(nuevo, base), quitado: null, recortado: false };
   const reparto = repartirDescuento(montoCentavos, importes);
 
@@ -213,16 +217,24 @@ interface DescuentoVigente {
   readonly recortado: boolean;
 }
 
+/** Lo que la carta le bajó a lo que sigue en la cuenta. Una cortesía suma cero: no cuenta. */
+const loQueBajo = (renglones: readonly repoRenglones.Renglon[], bajaron: ReadonlyMap<string, bigint>): bigint =>
+  renglones.reduce((suma, { id, cantidad, cortesia }) => {
+    const porPieza = cortesia === null ? bajaron.get(id) : undefined;
+    return porPieza === undefined ? suma : suma + porPieza * BigInt(Number(cantidad));
+  }, 0n);
+
 /**
- * Qué queda del descuento que ya tenía la cuenta después de un cambio. El de monto se conserva entero o se
- * quita. El de porcentaje sigue a la cuenta, pero sin pasar de lo que podía autorizar quien lo puso, el día que lo
- * puso: para más, se vuelve a pedir.
+ * Qué queda del descuento que ya tenía la cuenta después de un cambio. El de monto se conserva entero o se quita; sólo
+ * si dejó de caber porque la carta bajó (`antes`: lo que sumaría con los precios de antes), se topa. El de porcentaje
+ * sigue a la cuenta, pero sin pasar de lo que podía autorizar quien lo puso, el día que lo puso: para más, se vuelve a
+ * pedir.
  */
 async function elQueTenia(
   tx: Transaccion,
   organizacionId: string,
   descuento: repoCuentas.DescuentoPuesto | null,
-  base: bigint,
+  { base, antes }: { readonly base: bigint; readonly antes: bigint },
   venta: Ajustes['venta'],
 ): Promise<DescuentoVigente> {
   if (descuento === null) return { descuento, montoCentavos: 0n, quitado: null, recortado: false };
@@ -237,20 +249,25 @@ async function elQueTenia(
   const conSuTope = { ...descuento, tope };
   if (descuento.tipo === 'monto') {
     const quitado = porQueSeQuitaElDescuento(pedido, base, [tope]);
-    return quitado === null
-      ? { descuento: conSuTope, montoCentavos: pedido, quitado, recortado: false }
-      : quitarlo(quitado);
+    if (quitado === null) return { descuento: conSuTope, montoCentavos: pedido, quitado, recortado: false };
+    // Lo que ya se daba, que puede venir topado, ¿cabía con los precios de antes?
+    const cabia = porQueSeQuitaElDescuento(descuento.montoCentavos, antes, [tope]) === null;
+    if (!cabia || (tope !== null && loMasQuePuede(tope, base) >= base)) return quitarlo(quitado);
   }
   if (tope === null) return quitarlo('sin_quien_lo_respalde');
-  const enPorcentaje = aplicarPorcentaje(centavos(base), tope.topeBp);
-  const { topeCentavos } = tope;
-  const permitido = topeCentavos !== null && topeCentavos < enPorcentaje ? topeCentavos : enPorcentaje;
+  const permitido = loMasQuePuede(tope, base);
   if (pedido <= permitido) {
     return { descuento: conSuTope, montoCentavos: pedido, quitado: null, recortado: false };
   }
   if (permitido <= 0n) return quitarlo('ya_no_cabe_en_el_tope');
   const recortado = !estaTopado(descuento, descuento.baseCentavos, descuento.montoCentavos);
   return { descuento: conSuTope, montoCentavos: permitido, quitado: null, recortado };
+}
+
+/** Lo más que autoriza ese tope para una cuenta que suma eso. */
+function loMasQuePuede({ topeBp, topeCentavos }: NonNullable<Descuento['tope']>, base: bigint): bigint {
+  const enPorcentaje = aplicarPorcentaje(centavos(base), topeBp);
+  return topeCentavos !== null && topeCentavos < enPorcentaje ? topeCentavos : enPorcentaje;
 }
 
 /** ¿Se está dando menos de lo que dice? Sólo pasa si el tope de quien lo puso lo recortó. */

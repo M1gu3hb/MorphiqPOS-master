@@ -14,7 +14,8 @@ import { comoQuedo, recalcularCuenta } from '../venta/recalcular.ts';
 import { cambioEnLaCuenta } from '../venta/ver-cuenta.ts';
 import { exigirUnaPesada } from './cotizar.ts';
 import { comoSePidio, leerDeLaCarta, type Pide } from './lo-de-hoy.ts';
-import { conLoPactado, type LoQueVale } from './lo-pactado.ts';
+import { conLoPactado } from './lo-pactado.ts';
+import { comoEstaba, seguirLaCarta } from './seguir-la-carta.ts';
 
 const opcionesEntrada = z.array(id).max(40);
 const MAXIMO = 100;
@@ -47,7 +48,7 @@ export const lineaNoEncontrada = () =>
 
 /**
  * Lo que se va tomando de la orden, antes de mandarlo: agregar, cambiar y quitar en un solo viaje. El
- * precio sale de la carta, nunca de la petición, y se queda el del momento en que se pidió. Con algo ya pagado, ni
+ * precio sale de la carta, nunca de la petición, y la sigue hasta que se manda a cocina o se cobra algo: desde ahí, ni
  * cambiarle las opciones lo mueve.
  */
 export const guardarRenglones = definirComando({
@@ -67,7 +68,7 @@ export const guardarRenglones = definirComando({
     const { organizacionId } = ambito;
     const { cuentaId, agregar, cambiar, quitar } = entrada;
     const { cuenta, ajustes } = await apartarCuenta(ctx, cuentaId);
-    const renglones = await repoRenglones.leerRenglones(tx, organizacionId, cuentaId);
+    const { renglones, bajaron } = await seguirLaCarta(ctx, cuenta);
 
     const exigir = (que: CambioALaOrden, enviado: boolean) =>
       exigirPermiso(
@@ -162,7 +163,7 @@ export const guardarRenglones = definirComando({
       );
     }
 
-    const recalculada = await recalcularCuenta(ctx, cuenta, ajustes);
+    const recalculada = await recalcularCuenta(ctx, cuenta, ajustes, undefined, bajaron);
     await decirQueCambio(ctx, cuentaId, [
       ...renglones.filter((renglon) => porQuitar.includes(renglon.id)),
       ...porCambiar.flatMap(({ pedido, renglon }) => (seNota(pedido, renglon) ? [renglon] : [])),
@@ -180,14 +181,6 @@ type Cambio = z.output<typeof cambio>;
 /** Cambia lo que se pidió, y no sólo cuántos o su nota: vale lo que diga hoy la carta. */
 const seCotiza = ({ opciones, medidaId, peso }: Cambio): boolean =>
   opciones !== undefined || medidaId !== undefined || peso !== undefined;
-
-const comoEstaba = (renglon: repoRenglones.Renglon): LoQueVale => ({
-  medida: renglon.medida,
-  peso: renglon.peso && { ...renglon.peso, precioCentavos: renglon.precioPorUnidadCentavos ?? 0n },
-  elegidas: renglon.opciones ?? [],
-  precioCentavos: renglon.precioCentavos,
-  costoCentavos: renglon.costoCentavos,
-});
 
 /** ¿Quien lo pidió vería otra cosa? Que vaya después es asunto de la cocina. */
 const seNota = (pedido: Cambio, renglon: repoRenglones.Renglon): boolean =>

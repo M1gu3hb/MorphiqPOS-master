@@ -50,6 +50,18 @@ export interface ProgramaGuardado {
   readonly version: number;
 }
 
+/**
+ * Guardar unas reglas que cambian lo que la gente ya juntó contesta que no, con esto en `datos`. Se enseña y, si la
+ * dirección está de acuerdo, se vuelve a mandar con `enterado: true`.
+ */
+export interface CambiaLoJuntado {
+  readonly porque: 'cambia-lo-juntado';
+  /** Clientes que ya llevan las visitas nuevas: ganan un premio en la siguiente y empiezan otra tarjeta. */
+  readonly ganan: number;
+  /** Clientes que conservan lo que llevan, pero un premio les queda más lejos o se lo saltan. */
+  readonly seAlejan: number;
+}
+
 /** Lo que necesita saber quien atiende. */
 export type TarjetaEnServicio = Pick<ProgramaDeTarjeta, 'encendido' | 'enCobrar' | 'como' | 'canjea'>;
 
@@ -103,6 +115,8 @@ export interface TarjetaALaVista {
   readonly id: string;
   readonly nombre: string;
   readonly alta: string;
+  /** Es de alguien que trabaja aquí: sumarle y canjearle lo autoriza gerencia. */
+  readonly delEquipo: boolean;
   readonly avance: AvanceDeTarjeta;
   /** Cuándo se borra lo juntado si no vuelve. */
   readonly vence: string | null;
@@ -164,9 +178,14 @@ export interface ComoVaLaTarjeta {
   readonly regaladoCentavos: number;
   readonly consumidoCentavos: number;
   readonly porVencer: number;
-  /** `misma-tarjeta`: alguien le suma seguido a la misma, sin código · `a-mano`: suma mucho sin cuenta · `con-pin`: muchos canjes con permiso. */
+  /** Los códigos que se han mandado a teléfonos en un día: cada uno es un mensaje que se paga. */
+  readonly codigos: { readonly hoy: number; readonly alcanza: number; readonly sonMuchos: boolean };
+  /**
+   * `misma-tarjeta`: alguien le suma seguido a la misma, sin código · `con-ticket`: la misma se llena con tickets que
+   * sacó la misma persona · `a-mano`: suma mucho sin cuenta · `con-pin`: muchos canjes con permiso.
+   */
   readonly revisar: readonly {
-    readonly que: 'misma-tarjeta' | 'a-mano' | 'con-pin';
+    readonly que: 'misma-tarjeta' | 'con-ticket' | 'a-mano' | 'con-pin';
     readonly quien: string;
     readonly tarjeta: string | null;
     readonly veces: number;

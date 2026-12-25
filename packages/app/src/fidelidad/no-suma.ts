@@ -10,7 +10,7 @@ const DICE: Readonly<Record<PorqueNoSuma, string>> = {
   'no-cuenta': 'Lo de esa cuenta no suma en la tarjeta.',
   'no-llega': 'A esa cuenta le falta para sumar.',
   'tope-dia': 'Hoy ya sumó lo de un día.',
-  'es-tuya': 'Es la tarjeta de quien la suma: que lo haga alguien más.',
+  'es-tuya': 'Es la tarjeta de quien lo hace o de quien lo autoriza: que sea alguien más.',
   'sin-premio': 'Ese premio ya no está.',
   'ya-canjeado': 'Ese premio ya se canjeó.',
   'no-alcanza': 'Todavía no le alcanza.',

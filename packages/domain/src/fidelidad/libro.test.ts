@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   alReves, alSumar, foto, loQueCuenta, loQueFalta, loQueSuma, masMeses, yaSeCanjeo,
 } from './libro.ts';
+import { aQuienSeOlvida, loQueCambia } from './reglas-nuevas.ts';
 import type { CuentaPagada, Movimiento, PorEscribir, Programa } from './tipos.ts';
+import { avanceDe } from './vista.ts';
 
 const DIA = 86_400_000;
 const HOY = Date.UTC(2026, 5, 10, 18);
@@ -14,7 +16,7 @@ const PROGRAMA: Programa = {
   visitas: { cuantas: 8, minimo: 0, premios: [cafe, postre] },
   puntos: { porCada: 10_000, da: 10, premios: [{ ...cafe, en: 80 }] },
   fuera: [], conDescuento: true, paraLlevar: true, caduca: 12, caducaDesde: null,
-  canjea: 'piso', enCobrar: false, topes: { porDia: 1 }, guardaDias: 365,
+  canjea: 'piso', enCobrar: false, topes: { porDia: 1 }, guardaDias: 365, guardaDesde: null,
 };
 const EN_PUNTOS: Programa = { ...PROGRAMA, como: 'puntos' };
 const cuenta = (consumo: number, mas: Partial<CuentaPagada> = {}): CuentaPagada => ({
@@ -113,13 +115,68 @@ describe('las visitas', () => {
     expect(t.sumar().gano).toEqual([]);
   });
 
-  it('pedir menos visitas no le quita nada a quien ya llevaba más', () => {
+  it('pedir menos visitas: a quien ya las llevaba, un premio en la siguiente, y con ésa empieza otra', () => {
     const t = tarjeta({ ...PROGRAMA, visitas: { cuantas: 12, minimo: 0, premios: [cafe, { ...postre, en: 12 }] } });
     veces(8, () => t.sumar());
     t.cambiar({ ...PROGRAMA, visitas: { cuantas: 6, minimo: 0, premios: [cafe, { ...postre, en: 6 }] } });
     expect(t.foto().saldo).toBe(8);
+    expect(avanceDe({ ...PROGRAMA, visitas: { cuantas: 6, minimo: 0, premios: [cafe, { ...postre, en: 6 }] } }, t.foto()).sigue)
+      .toMatchObject({ premio: { id: 'postre' }, falta: 1 });
+    expect(t.sumar().gano).toEqual(['postre']);
+    expect(t.foto().saldo).toBe(1);
+    expect(veces(4, () => t.sumar()).map((uno) => (uno as { gano: string[] }).gano)).toEqual([[], [], ['cafe'], []]);
+    expect(t.sumar().gano).toEqual(['postre']);
+    expect(t.foto().saldo).toBe(0);
+  });
+
+  it('cancelar la visita que llenó la tarjeta no borra las que ya iban en la siguiente', () => {
+    const t = tarjeta();
+    const todas = veces(11, () => t.sumar()) as { id: string }[];
+    expect(t.foto().saldo).toBe(3);
+    t.revierte(todas[7]?.id ?? '', 'regresa');
+    // Quedan diez: con una más se llena, y pasan las tres que sobran.
+    const otra = t.sumar();
+    expect(otra.gano).toEqual(['postre']);
+    expect(t.foto().saldo).toBe(3);
+    // También si se cancela otra vez la que la llenó.
+    t.revierte(otra.id, 'regresa');
     expect(t.sumar().gano).toEqual(['postre']);
     expect(t.foto().saldo).toBe(3);
+    // Y si después ya se había llenado otra.
+    const w = tarjeta();
+    const veinte = veces(20, () => w.sumar()) as { id: string }[];
+    w.revierte(veinte[7]?.id ?? '', 'regresa');
+    expect(w.sumar().gano).toEqual(['postre']);
+    expect(w.foto().saldo).toBe(4);
+    // Ya en la otra tarjeta, un cambio de reglas vuelve a ser sólo eso.
+    w.cambiar({ ...PROGRAMA, visitas: { cuantas: 3, minimo: 0, premios: [{ ...postre, en: 3 }] } });
+    w.sumar();
+    expect(w.foto().saldo).toBe(1);
+    // Lo que pasa nunca llena otra tarjeta solo.
+    const u = tarjeta();
+    const varias = veces(15, () => u.sumar()) as { id: string }[];
+    u.revierte(varias[7]?.id ?? '', 'regresa');
+    u.cambiar({ ...PROGRAMA, visitas: { cuantas: 4, minimo: 0, premios: [{ ...postre, en: 4 }] } });
+    u.sumar();
+    expect(u.foto().saldo).toBe(3);
+  });
+
+  it('de veinte a tres, con diecinueve: un premio, no uno por visita', () => {
+    const t = tarjeta({ ...PROGRAMA, visitas: { cuantas: 20, minimo: 0, premios: [{ ...postre, en: 20 }] } });
+    veces(18, () => t.sumar());
+    // Cancelar una cualquiera no lo cambia.
+    t.revierte(t.sumar().id, 'regresa');
+    t.sumar();
+    t.cambiar({ ...PROGRAMA, visitas: { cuantas: 3, minimo: 0, premios: [{ ...postre, en: 3 }] } });
+    const ganados = veces(6, () => t.sumar()).map((uno) => (uno as { gano: string[] }).gano.length);
+    expect(ganados).toEqual([1, 0, 1, 0, 0, 1]);
+  });
+
+  it('lo que sobra al llenarla de varias a la vez pasa a la siguiente', () => {
+    const t = tarjeta();
+    veces(7, () => t.sumar());
+    expect(t.sumar(0, { que: 'mano', cuanto: 3 }).gano).toEqual(['postre']);
+    expect(t.foto().saldo).toBe(2);
   });
 
   it('un premio ya ganado se queda como se ganó aunque cambien las reglas', () => {
@@ -127,6 +184,65 @@ describe('las visitas', () => {
     veces(4, () => t.sumar());
     t.cambiar({ ...PROGRAMA, visitas: { cuantas: 8, minimo: 0, premios: [postre] } });
     expect(t.foto().ganados[0]?.premio).toEqual(cafe);
+  });
+});
+
+describe('a quién le cambia lo juntado una regla nueva', () => {
+  const con = (cuantas: number): Programa => ({ ...PROGRAMA, visitas: { ...PROGRAMA.visitas, cuantas } });
+  const hoy = { ultima: HOY };
+  const lleva = (...saldos: number[]) => saldos.map((saldo) => ({ saldo, ...hoy }));
+
+  it('menos visitas: ganan los que ya las llevan; más: a todos les queda más lejos', () => {
+    expect(loQueCambia(con(8), con(4), lleva(1, 3, 4, 7), HOY)).toEqual({ ganan: 2, seAlejan: 0 });
+    expect(loQueCambia(con(8), con(20), lleva(1, 7), HOY)).toEqual({ ganan: 0, seAlejan: 2 });
+    expect(loQueCambia(con(8), con(8), lleva(1, 7), HOY)).toEqual({ ganan: 0, seAlejan: 0 });
+  });
+
+  it('un premio de en medio que se salta o se aleja también cuenta; el que ya se ganó, no', () => {
+    const cada = (cafeEn: number, cuantas: number): Programa => ({
+      ...PROGRAMA, visitas: { cuantas, minimo: 0, premios: [{ ...cafe, en: cafeEn }, { ...postre, en: cuantas }] },
+    });
+    expect(loQueCambia(cada(4, 8), cada(2, 4), lleva(1, 3), HOY)).toEqual({ ganan: 0, seAlejan: 1 });
+    expect(loQueCambia(cada(4, 8), cada(7, 8), lleva(1, 3, 4, 6), HOY)).toEqual({ ganan: 0, seAlejan: 2 });
+    expect(loQueCambia(cada(4, 8), cada(3, 8), lleva(1, 2), HOY)).toEqual({ ganan: 0, seAlejan: 0 });
+    const sinCafe = { ...PROGRAMA, visitas: { cuantas: 8, minimo: 0, premios: [postre] } };
+    expect(loQueCambia(cada(4, 8), sinCafe, lleva(3, 5), HOY)).toEqual({ ganan: 0, seAlejan: 1 });
+    // El que era de en medio ahora llena la tarjeta: queda donde estaba.
+    const soloCafe = { ...PROGRAMA, visitas: { cuantas: 4, minimo: 0, premios: [cafe] } };
+    expect(loQueCambia(cada(4, 8), soloCafe, lleva(3, 5), HOY)).toEqual({ ganan: 1, seAlejan: 0 });
+  });
+
+  it('de visitas a puntos se aparta lo de todos; con puntos, el número de visitas no mueve nada', () => {
+    expect(loQueCambia(con(8), EN_PUNTOS, lleva(1, 7), HOY)).toEqual({ ganan: 0, seAlejan: 2 });
+    expect(loQueCambia({ ...con(8), como: 'puntos' }, { ...con(20), como: 'puntos' }, lleva(40), HOY)).toEqual({ ganan: 0, seAlejan: 0 });
+  });
+
+  it('lo que ya venció no cuenta', () => {
+    expect(loQueCambia(con(8), con(4), [{ saldo: 7, ultima: HOY - 400 * DIA }], HOY)).toEqual({ ganan: 0, seAlejan: 0 });
+  });
+});
+
+describe('a quién se olvida', () => {
+  const p = { guardaDias: 180, guardaDesde: null, caduca: 6, caducaDesde: null } as const;
+
+  it('a quien no viene en esos días; con algo juntado, hasta que venza', () => {
+    expect(aQuienSeOlvida(p, HOY)).toEqual({ sinVenir: HOY - 180 * DIA, vencido: masMeses(HOY, -6) });
+    expect(aQuienSeOlvida({ ...p, caduca: null }, HOY)).toEqual({ sinVenir: HOY - 180 * DIA, vencido: null });
+  });
+
+  it('un cambio de reglas avisa 30 días antes', () => {
+    expect(aQuienSeOlvida({ ...p, guardaDesde: HOY - 29 * DIA }, HOY)).toBeNull();
+    expect(aQuienSeOlvida({ ...p, guardaDesde: HOY - 30 * DIA }, HOY)).not.toBeNull();
+    expect(aQuienSeOlvida({ ...p, caducaDesde: HOY - 29 * DIA }, HOY)).toMatchObject({ vencido: null });
+  });
+
+  it('nunca da por vencido algo que todavía vale', () => {
+    for (let dia = 0; dia < 800; dia += 1) {
+      const ahora = HOY + dia * DIA;
+      const vencido = aQuienSeOlvida(p, ahora)?.vencido ?? 0;
+      expect(masMeses(vencido, 6)).toBeLessThanOrEqual(ahora);
+      expect(ahora - masMeses(vencido, 6)).toBeLessThan(4 * DIA);
+    }
   });
 });
 

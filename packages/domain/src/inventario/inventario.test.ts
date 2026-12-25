@@ -6,6 +6,7 @@ import {
   cabeDentro,
   costoDe,
   costoDeRenglon,
+  costoDeUno,
   costoPor,
   costoTrasComprar,
   cuantasComprar,
@@ -69,6 +70,15 @@ describe('lo que gasta una pieza como se pidió', () => {
     expect(gasta('taco', { peso: 250 })).toEqual({ carne: '37.5', queso: '7.5' });
     expect(gasta('salsa')).toEqual({ chile: '33.3333' });
     expect(gasta('salsa', { recetaPb: 30_000 })).toEqual({ chile: '100' });
+  });
+  it('el empaque va entero, pese lo que pese y sea la medida que sea; y así cuesta', () => {
+    const aLlevar = (como: object) => ({ ...pide, canal: 'llevar' as const, ...como });
+    expect(gasta('taco', aLlevar({ peso: 250 }))).toEqual({ carne: '37.5', queso: '7.5', caja: '1' });
+    expect(gasta('taco', aLlevar({ recetaPb: 15_000 }))).toEqual({ carne: '225', queso: '45', caja: '1' });
+    // 45 de comida y 1 de caja, a 10 centavos cada uno.
+    expect(costoDeUno(l, 'taco', aLlevar({ peso: 250 }))).toBe(460n);
+    expect(costoDeUno(l, 'taco', { ...pide, peso: 250 })).toBe(450n);
+    expect(costoDeUno(l, 'agua', pide)).toBeNull();
   });
   it('una opción pone o quita, y no devuelve más de lo que llevaba', () => {
     const con = (insumoId: string, cantidad: string) => gasta('taco', { opciones: [{ insumoId, cantidad }] });

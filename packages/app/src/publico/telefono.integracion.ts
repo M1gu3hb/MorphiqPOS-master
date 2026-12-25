@@ -1,13 +1,19 @@
 import { randomUUID } from 'node:crypto';
 
 import { cerrarDb, obtenerDb } from '@morphiqpos/data';
+import { TOPES_CODIGO } from '@morphiqpos/domain/publico';
 import { sql } from 'kysely';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { encender } from '../pruebas/fidelidad.ts';
+import { abrirCaja } from '../caja/abrir.ts';
+import { hacerPase } from '../fidelidad/pase.ts';
+import { verComoVa } from '../fidelidad/ver.ts';
+import { atender } from '../pruebas/atender.ts';
+import { cobrada, encender, SECRETO } from '../pruebas/fidelidad.ts';
 import { paginasDe, type OtrasPaginas } from '../pruebas/publico.ts';
 import { servicioDePrueba, type Servicio } from '../pruebas/servicio.ts';
 import { ponerEnlace } from './enlace.ts';
+import { NoSeMando } from './proveedores.ts';
 import { RUTAS_PUBLICAS } from './rutas.ts';
 
 /** La puerta de las páginas de los clientes, y comprobar que un teléfono es de quien lo escribe. */
@@ -19,6 +25,7 @@ beforeEach(async () => {
 afterAll(cerrarDb);
 
 const TELEFONO = '5541234567';
+const DIA_EN_SEGUNDOS = 86_400;
 const abiertas = async (mas: OtrasPaginas = {}) => {
   await encender(s);
   return paginasDe(s, mas);
@@ -181,13 +188,13 @@ describe('comprobar el teléfono', () => {
     expect(await celular().pedir('telefono-codigo', pide('5598765432'))).toMatchObject({ estado: 200 });
   });
 
-  it('si el mensaje no salió, lo dice, no gasta su turno y la misma petición lo vuelve a intentar', async () => {
+  it('si el proveedor dice que no lo mandó, lo dice y no gasta uno de los de la hora; a los treinta segundos se repite', async () => {
     let falla = true;
     const mandados: string[] = [];
-    const { celular } = await abiertas({
+    const { celular, otroRato } = await abiertas({
       proveedores: {
         mandar: async ({ texto }) => {
-          if (falla) throw new Error('sin saldo');
+          if (falla) throw new NoSeMando('sin saldo');
           mandados.push(texto);
         },
       },
@@ -195,10 +202,52 @@ describe('comprobar el teléfono', () => {
     const igual = pide();
     expect(await celular().pedir('telefono-codigo', igual)).toMatchObject({ estado: 503, ...no('fallo') });
     falla = false;
+    await otroRato(TELEFONO);
     const salio = await celular().pedir('telefono-codigo', igual);
     expect(salio).toMatchObject({ estado: 200 });
     const codigo = /\d{6}/.exec(mandados[0] ?? '')?.[0];
     expect(await celular().pedir('telefono-comprobar', { envio: envioDe(salio), codigo })).toMatchObject({ estado: 200 });
+  });
+
+  it('si el proveedor no contesta, ese mensaje cuenta como mandado: quizá sí llegó', async () => {
+    const mandados: string[] = [];
+    const { celular, otroRato } = await abiertas({
+      proveedores: {
+        mandar: async ({ texto }) => {
+          mandados.push(texto);
+          throw new DOMException('tardó', 'TimeoutError');
+        },
+      },
+    });
+    const salio = await celular().pedir('telefono-codigo', pide());
+    expect(salio).toMatchObject({ estado: 200 });
+    // Si llegó, sirve.
+    const codigo = /\d{6}/.exec(mandados[0] ?? '')?.[0];
+    expect(await celular().pedir('telefono-comprobar', { envio: envioDe(salio), codigo })).toMatchObject({ estado: 200 });
+    expect(await celular().pedir('telefono-codigo', pide())).toMatchObject({ estado: 429, ...no('espera') });
+    for (const estado of [200, 200, 429]) {
+      await otroRato(TELEFONO);
+      expect(await celular().pedir('telefono-codigo', pide())).toMatchObject({ estado });
+    }
+    expect(mandados).toHaveLength(3);
+  });
+
+  it('aunque el proveedor diga que no lo mandó, el medio minuto y lo del negocio sí cuentan', async () => {
+    const { celular, otroRato, llevan } = await abiertas({
+      proveedores: {
+        mandar: async () => {
+          throw new NoSeMando('sin saldo');
+        },
+      },
+    });
+    expect(await celular().pedir('telefono-codigo', pide())).toMatchObject({ estado: 503 });
+    expect(await celular().pedir('telefono-codigo', pide())).toMatchObject({ estado: 429 });
+    for (const _ of [1, 2, 3]) {
+      await otroRato(TELEFONO);
+      expect(await celular().pedir('telefono-codigo', pide())).toMatchObject({ estado: 503 });
+    }
+    expect(await llevan('negocio', DIA_EN_SEGUNDOS)).toBe(4);
+    expect(await llevan(`telefono:${TELEFONO}`, DIA_EN_SEGUNDOS)).toBe(0);
   });
 
   it('a un robot no se le manda; y si el que lo revisa no contesta, se sigue con la mitad', async () => {
@@ -250,6 +299,78 @@ describe('comprobar el teléfono', () => {
     for (const [nombre, valor] of deAntes) suyo.frasco.set(nombre, valor);
     expect(await suyo.pedir('tarjeta-mia')).toMatchObject(no('sin-comprobar'));
     expect(await suyo.pedir('telefono-olvidar')).toMatchObject({ cuerpo: { ok: true } });
+  });
+});
+
+describe('lo que se aparta para quien trae un ticket', () => {
+  const HORA_EN_SEGUNDOS = 3_600;
+  beforeEach(async () => {
+    await s.como('Cajero', { aparato: 'caja' }).hace(abrirCaja, { fondoCentavos: 0 });
+  });
+  const ticket = async (mesa = 1, de = s) => {
+    const cuentaId = await cobrada(de, mesa, [['Sopa']]);
+    return { cuentaId, ...(await de.como('Mesera').hace(hacerPase(SECRETO), { cuentaId })) };
+  };
+  let cual = 0;
+  const otro = () => `55${String(30_000_000 + (cual += 1))}`;
+
+  it('lleno lo de todos, quien trae su ticket todavía entra', async () => {
+    const { celular, gastar } = await abiertas();
+    const { pase } = await ticket();
+    await gastar('negocio', HORA_EN_SEGUNDOS, TOPES_CODIGO.porNegocioHora.sinTicket);
+    expect(await celular().pedir('telefono-codigo', pide(otro()))).toMatchObject({ estado: 429, ...no('espera') });
+    expect(await celular().pedir('telefono-codigo', { ...pide(otro()), pase })).toMatchObject({ estado: 200 });
+    await gastar('negocio-ticket', DIA_EN_SEGUNDOS, TOPES_CODIGO.porNegocioDia.conTicket);
+    expect(await celular().pedir('telefono-codigo', { ...pide(otro()), pase })).toMatchObject({ estado: 429 });
+  });
+
+  it('desde la red del restaurante, con ticket caben más y no le quitan lugar a los demás', async () => {
+    const { celular } = await abiertas();
+    const { pase } = await ticket();
+    const red = randomUUID();
+    expect(await celular(red).pedir('telefono-codigo', { ...pide(otro()), pase })).toMatchObject({ estado: 200 });
+    for (let van = 0; van < TOPES_CODIGO.porRedHora.sinTicket; van += 1) {
+      expect(await celular(red).pedir('telefono-codigo', pide(otro()))).toMatchObject({ estado: 200 });
+    }
+    expect(await celular(red).pedir('telefono-codigo', pide(otro()))).toMatchObject({ estado: 429 });
+    expect(await celular(red).pedir('telefono-codigo', { ...pide(otro()), pase })).toMatchObject({ estado: 200 });
+  });
+
+  it('un ticket sirve para eso unas cuantas veces, y sólo si es de una cuenta pagada, de aquí y sin sumar', async () => {
+    let ahora = new Date();
+    const { celular, gastar, comprobado } = await abiertas({ reloj: () => ahora });
+    const { pase } = await ticket();
+    const usado = await ticket(2);
+    const suyo = await comprobado(TELEFONO);
+    await suyo.pedir('tarjeta-alta', { nombre: 'Ana', aviso: '2026-12', pase: usado.pase });
+    const { id: abierta } = await atender(s, 3, [['Sopa']]);
+    const sinPagar = await s.como('Mesera').hace(hacerPase(SECRETO), { cuentaId: abierta });
+    const deOtro = await servicioDePrueba();
+    await encender(deOtro);
+    await deOtro.como('Cajero', { aparato: 'caja' }).hace(abrirCaja, { fondoCentavos: 0 });
+    const ajeno = await ticket(1, deOtro);
+    for (const cuentaId of [ajeno.cuentaId, randomUUID()]) {
+      expect(await s.como('Mesera').intenta(hacerPase(SECRETO), { cuentaId })).toMatchObject({ ok: false, error: { codigo: 'NO_ENCONTRADO' } });
+    }
+    await gastar('negocio', HORA_EN_SEGUNDOS, TOPES_CODIGO.porNegocioHora.sinTicket);
+    const con = async (suPase: string) => (await celular().pedir('telefono-codigo', { ...pide(otro()), pase: suPase })).estado;
+    for (const malo of ['inventado', usado.pase, sinPagar.pase, ajeno.pase]) expect([malo, await con(malo)]).toEqual([malo, 429]);
+    const veces = await Promise.all(Array.from({ length: TOPES_CODIGO.porTicketDia + 2 }, () => con(pase)));
+    expect(veces.filter((estado) => estado === 200)).toHaveLength(TOPES_CODIGO.porTicketDia);
+    const otroTicket = await ticket(4);
+    ahora = new Date(ahora.getTime() + 4 * DIA_EN_SEGUNDOS * 1_000);
+    expect(await con(otroTicket.pase)).toBe(429);
+  });
+
+  it('gerencia ve cuántos códigos van en el día, y si ya son muchos', async () => {
+    const { celular, enLaBase } = await abiertas();
+    const codigos = async () => (await s.como('Gerente').hace(verComoVa, {})).codigos;
+    const alcanza = TOPES_CODIGO.porNegocioDia.sinTicket + TOPES_CODIGO.porNegocioDia.conTicket;
+    expect(await codigos()).toEqual({ hoy: 0, alcanza, sonMuchos: false });
+    await celular().pedir('telefono-codigo', pide());
+    expect(await codigos()).toMatchObject({ hoy: 1, sonMuchos: false });
+    await enLaBase(TOPES_CODIGO.avisaDesde - 1);
+    expect(await codigos()).toMatchObject({ hoy: TOPES_CODIGO.avisaDesde, sonMuchos: true });
   });
 });
 

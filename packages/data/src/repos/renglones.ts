@@ -47,6 +47,8 @@ export interface Renglon {
   readonly enviado: boolean;
   /** De qué renglón del portal salió, o nulo si lo tomó el mesero. */
   readonly portalId: string | null;
+  /** Un premio que dio el motor viejo: vale lo que vale, no lo de la carta. */
+  readonly esPremio: boolean;
 }
 
 /** La medida de un renglón, de la cuenta o de la comanda. */
@@ -60,6 +62,12 @@ export const pesoDe = (tabla: 'l' | 'r' | 'i') =>
       'cuanto', round(${tabla}.cantidad_variable * case when ${tabla}.unidad_variable in ('kg', 'l') then 1000 else 1 end),
       'unidad', case when ${tabla}.unidad_variable in ('g', 'kg') then 'g' else 'ml' end) end`);
 
+/**
+ * El motor viejo guardaba lo de por peso como cantidad (0.35 kg, o 350 g) y al precio de un kilo o de un gramo. Aquí es una
+ * pesada: una pieza que vale y cuesta lo que pesó. Se lee así, y así queda si se cambia.
+ */
+const PESADA_VIEJA = sql.raw(`(l.cantidad_variable is not null and l.cantidad = l.cantidad_variable and l.cantidad <> 1)`);
+
 /** Los renglones de una cuenta en el orden en que se pidieron, también los cancelados. */
 export async function leerRenglones(
   tx: Transaccion,
@@ -67,14 +75,18 @@ export async function leerRenglones(
   cuentaId: string,
 ): Promise<readonly Renglon[]> {
   const { rows } = await sql<Renglon>`
-    select l.id, l.producto_id as "productoId", l.producto_nombre as nombre, l.cantidad::text,
-           l.tipo_venta as "tipoVenta", l.precio_unitario_centavos as "precioCentavos",
-           l.costo_unitario_centavos as "costoCentavos", l.subtotal_centavos as "subtotalCentavos",
+    select l.id, l.producto_id as "productoId", l.producto_nombre as nombre,
+           (case when ${PESADA_VIEJA} then 1 else l.cantidad end)::text as cantidad, l.tipo_venta as "tipoVenta",
+           case when ${PESADA_VIEJA} then l.subtotal_centavos else l.precio_unitario_centavos end as "precioCentavos",
+           case when ${PESADA_VIEJA} then round(l.costo_unitario_centavos * l.cantidad)::bigint
+                else l.costo_unitario_centavos end as "costoCentavos", l.subtotal_centavos as "subtotalCentavos",
            l.descuento_centavos as "descuentoCentavos", l.total_centavos as "totalCentavos",
            l.notas as nota, l.opciones, ${medidaDe('l', 'l.medida_id')} as medida, ${pesoDe('l')} as peso,
-           l.precio_por_unidad_centavos as "precioPorUnidadCentavos", l.para_llevar as "paraLlevar", l.area_preparacion_snapshot as area,
+           l.precio_por_unidad_centavos * case when ${PESADA_VIEJA} and l.unidad_variable in ('g', 'ml') then 1000 else 1 end
+             as "precioPorUnidadCentavos", l.para_llevar as "paraLlevar", l.area_preparacion_snapshot as area,
            l.estado_preparacion as "estadoPreparacion", l.marcha_estado as marcha,
            l.orden_visual as orden, l.anulada_en is not null as anulada, l.portal_renglon_id as "portalId",
+           l.tipo_linea = 'canje_lealtad' as "esPremio",
            case when l.cortesia_motivo is null then null
                 else json_build_object('motivo', l.cortesia_motivo,
                                        'autorizoId', l.cortesia_autoriza_id) end as cortesia,
@@ -139,6 +151,7 @@ function columnasDelRenglon(renglon: ContenidoDelRenglon) {
     producto_id: renglon.productoId,
     producto_nombre: renglon.nombre,
     cantidad: String(renglon.cantidad),
+    unidad: 'pieza',
     precio_unitario_centavos: renglon.precioCentavos,
     costo_unitario_centavos: renglon.costoCentavos,
     subtotal_centavos: renglon.subtotalCentavos,

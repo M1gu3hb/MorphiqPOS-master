@@ -1,4 +1,5 @@
 import { repoFidelidad, repoPublico, type Transaccion } from '@morphiqpos/data';
+import { GERENCIA } from '@morphiqpos/domain';
 import { z } from 'zod';
 
 import { definirComando } from '../definicion.ts';
@@ -35,7 +36,39 @@ export const borrarTarjeta = definirComando({
   },
 });
 
-/** Dice de quién del equipo es una tarjeta, para que no se la sume a sí mismo. Nulo: de nadie. */
+/**
+ * ¿La tarjeta es de alguien que trabaja aquí? Entonces lo que se haga con ella nunca lo responde su dueño: ni como quien
+ * lo hace, ni como quien lo autoriza.
+ */
+export async function esDeAlguienDeAqui(
+  { tx, ambito, autoriza }: Pick<Contexto, 'tx' | 'ambito' | 'autoriza'>,
+  tarjeta: string,
+): Promise<boolean> {
+  const { organizacionId, empleoId } = ambito;
+  if (!(await repoFidelidad.esDelEquipo(tx, organizacionId, tarjeta, null))) return false;
+  const quienes = [empleoId, ...(autoriza === null ? [] : [autoriza.empleoId])];
+  if (await repoFidelidad.esDelEquipo(tx, organizacionId, tarjeta, quienes)) throw noSuma('es-tuya');
+  return true;
+}
+
+/**
+ * ¿Es la de la dueña, y nadie más de gerencia trabaja aquí? Entonces no hay quien más se lo autorice: canjea con su PIN,
+ * también desde su sesión. Si lo hace otra persona, la tarjeta no puede ser también de ella.
+ */
+export async function esDeLaUnicaQueAutoriza(
+  { tx, ambito, autoriza, ahora }: Pick<Contexto, 'tx' | 'ambito' | 'autoriza' | 'ahora'>,
+  tarjeta: string,
+): Promise<boolean> {
+  const { organizacionId, empleoId, rol } = ambito;
+  const responde = autoriza ?? { empleoId, rol };
+  if (responde.rol !== 'dueno') return false;
+  const esDe = (quien: string) => repoFidelidad.esDelEquipo(tx, organizacionId, tarjeta, [quien]);
+  if (!(await esDe(responde.empleoId))) return false;
+  if (empleoId !== responde.empleoId && (await esDe(empleoId))) return false;
+  return repoFidelidad.esLaUnica(tx, organizacionId, { empleoId: responde.empleoId, puestos: GERENCIA, ahora });
+}
+
+/** Dice de quién del equipo es una tarjeta, para que gerencia autorice lo que se haga con ella. Nulo: de nadie. */
 export const ponerDelEquipo = definirComando({
   nombre: 'fidelidad.del_equipo',
   entidad: 'tarjeta_de_cliente',

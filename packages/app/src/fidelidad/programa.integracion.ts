@@ -92,6 +92,33 @@ describe('las reglas de la tarjeta', () => {
     }
   });
 
+  it('si una regla nueva cambia lo que la gente ya juntó, primero lo dice; enterada la dueña, se guarda', async () => {
+    const conVisitas = (cuantas: number) => ({
+      ...DE_FABRICA, encendido: true, visitas: { cuantas, minimo: 0, premios: [{ id: 'postre', nombre: 'Postre', en: cuantas, costo: 0 }] },
+    });
+    const { version } = await encender(s, conVisitas(8));
+    const [ana, beto] = [await ponerTarjeta(s), await ponerTarjeta(s, { nombre: 'Beto' })];
+    await ponerTarjeta(s, { nombre: 'Sin nada' });
+    const mano = (tarjeta: string, cuanto: number) =>
+      s.como('Gerente').hace(sumarAMano, { tarjeta, cuanto, motivo: 'Tarjeta de papel' });
+    for (const cuanto of [3, 2]) await mano(ana.id, cuanto);
+    await mano(beto.id, 1);
+    const guarda = (cuantas: number, mas: object = {}) =>
+      s.como('Dueña').intenta(guardarPrograma, { programa: conVisitas(cuantas), version, ...mas });
+    const aviso = (ganan: number, seAlejan: number) => ({
+      ok: false, error: { datos: { regla: 'FIDELIDAD', porque: 'cambia-lo-juntado', ganan, seAlejan } },
+    });
+    expect(await guarda(4)).toMatchObject(aviso(1, 0));
+    expect(await guarda(20)).toMatchObject(aviso(0, 2));
+    expect(await guarda(20, { enterado: false })).toMatchObject(aviso(0, 2));
+    expect((await enLaBase())?.version).toBe(version);
+    // Lo que no toca lo juntado se guarda sin preguntar.
+    expect(await guarda(8)).toMatchObject({ ok: true });
+    expect(await guarda(4, { enterado: true, version: version + 1 })).toMatchObject({ ok: true });
+    const saldo = async (tarjeta: string) => (await s.como('Mesera').hace(verTarjeta, { tarjeta })).avance.saldo;
+    expect([await saldo(ana.id), await saldo(beto.id)]).toEqual([5, 1]);
+  });
+
   it('unas guardadas que no se entienden valen como apagadas', async () => {
     await encender(s);
     await obtenerDb()

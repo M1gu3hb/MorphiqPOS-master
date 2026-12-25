@@ -1,4 +1,4 @@
-import { CODIGOS_ERROR, ErrorDominio, type CuentaEnPantalla } from '@morphiqpos/contracts';
+import { CODIGOS_ERROR, ErrorDominio, type CambioEnLaCuenta, type CuentaEnPantalla } from '@morphiqpos/contracts';
 import { repoCarta, repoCocina, repoCuentas, repoRenglones } from '@morphiqpos/data';
 import { permisoParaCambiar, porMandar } from '@morphiqpos/domain/cocina';
 import { z } from 'zod';
@@ -11,7 +11,9 @@ import { descontarLoMandado } from '../inventario/vender.ts';
 import { apartarCuenta, type Contexto, type CuentaConSusMesas, type EnServicio } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
 import { loQueNadieHaVisto } from '../portal/mandar.ts';
-import { cuentaEnPantalla } from '../venta/ver-cuenta.ts';
+import { comoQuedo, recalcularCuenta } from '../venta/recalcular.ts';
+import { cambioEnLaCuenta } from '../venta/ver-cuenta.ts';
+import { seguirLaCarta } from './seguir-la-carta.ts';
 
 export interface EnviadoACocina {
   /** Nula si no había nada nuevo que mandar. */
@@ -27,6 +29,8 @@ const areasDe = (area: string | null): readonly Area[] => {
   return area === 'cocina' || area === 'barra' ? [area] : [];
 };
 
+const SIGUE_IGUAL = { descuentoQuitado: null, descuentoTopadoCentavos: null };
+
 /** El estado de la mesa que todavía no pedía, o que ya había pedido la cuenta y volvió a pedir. */
 const VUELVE_A_PEDIR: readonly (string | undefined)[] = ['esperando_orden', 'cuenta_solicitada'];
 
@@ -41,7 +45,7 @@ export const enviarACocina = definirComando({
   roles: DEL_PISO,
   sucursal: { cuentaId: 'ordenes' },
   entrada: z.object({ cuentaId: id }),
-  ejecutar: async (ctx: Contexto, { cuentaId }): Promise<EnviadoACocina> => {
+  ejecutar: async (ctx: Contexto, { cuentaId }): Promise<EnviadoACocina & CambioEnLaCuenta> => {
     const apartada = await apartarCuenta(ctx, cuentaId);
     exigirPermiso(
       ctx,
@@ -51,6 +55,10 @@ export const enviarACocina = definirComando({
         esCortesia: false,
       }),
     );
+    // Aquí se queda el precio: el de la carta en este momento.
+    const { cambio, bajaron } = await seguirLaCarta(ctx, apartada.cuenta);
+    const { cuenta, ajustes } = apartada;
+    const recalculada = cambio ? await recalcularCuenta(ctx, cuenta, ajustes, undefined, bajaron) : null;
     // Lo que pidió la mesa desde su teléfono y nadie ha visto se queda: se confirma aparte.
     const sinVer = await loQueNadieHaVisto(ctx, apartada);
     const { ronda, piezas, renglones } = await mandarLoNuevo(
@@ -58,8 +66,8 @@ export const enviarACocina = definirComando({
       apartada,
       ({ portalId }) => !sinVer.has(portalId),
     );
-    ctx.auditar({ entidadId: cuentaId, payload: { ronda, piezas, renglones } });
-    return { ronda, piezas, cuenta: await cuentaEnPantalla(ctx, cuentaId, apartada.ajustes) };
+    ctx.auditar({ entidadId: cuentaId, payload: { ronda, piezas, renglones, ...(recalculada && comoQuedo(recalculada)) } });
+    return { ronda, piezas, ...(await cambioEnLaCuenta(ctx, cuentaId, ajustes, recalculada ?? SIGUE_IGUAL)) };
   },
 });
 

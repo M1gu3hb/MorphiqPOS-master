@@ -182,7 +182,8 @@ export interface CambioEnLaCuenta {
   /** El descuento ya no cabía después del cambio y se quitó: hay que avisarlo. */
   readonly descuentoQuitado: string | null;
   /**
-   * Con este cambio, el tope de quien puso el descuento en porcentaje lo recortó a este monto: hay que avisarlo.
+   * Con este cambio, el tope de quien puso el descuento lo recortó a este monto: hay que avisarlo. Pasa con uno en
+   * porcentaje si la cuenta creció, y con uno en pesos si la carta bajó.
    * Para darlo completo hay que volver a pedirlo, con el PIN de gerencia. Sale una vez; que siga así lo dice
    * `cuenta.descuento.topado`.
    */

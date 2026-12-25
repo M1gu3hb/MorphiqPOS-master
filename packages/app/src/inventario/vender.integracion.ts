@@ -2,7 +2,7 @@ import { cerrarDb, obtenerDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { abrirCaja } from '../caja/abrir.ts';
-import { guardarPlatillo } from '../carta/platillos.ts';
+import { archivarPlatillo, guardarPlatillo, volverPlatillo } from '../carta/platillos.ts';
 import { verFichaDePlatillo } from '../carta/ver.ts';
 import { moverPlatillos } from '../cocina/mover.ts';
 import { verCocina } from '../cocina/ver.ts';
@@ -59,13 +59,20 @@ const empezar = async () => {
   const platillos = comandas.flatMap((una) => una.platillos.map(({ id }) => id));
   await s.como('Cocinero').hace(moverPlatillos, { cuentaId, platillos, hacia: 'en_preparacion' });
 };
-const otraReceta = async (nombre: string, lleva: readonly (readonly [string, string])[]) => {
+type Lleva = readonly [insumoId: string, cantidad: string, cuando?: 'llevar'];
+const otraReceta = async (nombre: string, lleva: readonly Lleva[]) => {
   const de = { tipo: 'platillo' as const, id: s.platillo(nombre) };
   const { version } = await gerente().hace(verReceta, de);
-  const renglones = lleva.map(([id, cantidad]) => ({
-    de: { tipo: 'insumo' as const, id }, cantidad, mermaPb: 0, cuando: 'siempre' as const,
+  const renglones = lleva.map(([id, cantidad, cuando = 'siempre']) => ({
+    de: { tipo: 'insumo' as const, id }, cantidad, mermaPb: 0, cuando: cuando as 'siempre' | 'llevar',
   }));
   await gerente().hace(guardarReceta, { de, version, rinde: '1', renglones });
+};
+const venderPorPeso = async (nombre: string) => {
+  const id = s.platillo(nombre);
+  const { version } = await gerente().hace(verFichaDePlatillo, { id });
+  const vende = { tipo: 'peso' as const, unidad: 'g' as const, minimo: '100', sugeridas: [] };
+  await gerente().hace(guardarPlatillo, { id, version, cambio: { vende, precioCentavos: 42_000 } });
 };
 const gastaLaOpcion = (opcion: string, insumoId: string, cantidad: string) =>
   obtenerDb()
@@ -142,10 +149,7 @@ describe('mandar a cocina', () => {
   });
 
   it('por peso, la receta es de un kilo: gasta la parte que pesó, y al cancelarlo vuelve', async () => {
-    const id = s.platillo('Arrachera');
-    const { version } = await gerente().hace(verFichaDePlatillo, { id });
-    const vende = { tipo: 'peso' as const, unidad: 'g' as const, minimo: '100', sugeridas: [] };
-    await gerente().hace(guardarPlatillo, { id, version, cambio: { vende, precioCentavos: 64_050 } });
+    await venderPorPeso('Arrachera');
     await otraReceta('Arrachera', [[queso, '200']]);
     const lineaId = await mandar('Arrachera', 1, { peso: 350, opciones: [s.opcion('Término · Medio')] });
     expect(await hay()).toBe('930');
@@ -188,6 +192,73 @@ describe('mandar a cocina', () => {
     // Regresar el dinero no regresa la comida.
     await gerente().hace(cancelarCobro, { cuentaId: id, motivo: 'Se equivocó' });
     expect(await hay('Caja')).toBe('17');
+  });
+
+  it('el empaque va entero, pese lo que pese y sea la medida que sea', async () => {
+    const caja = await insumo(s, 'Caja', { unidad: 'pieza', hay: '20' });
+    await otraReceta('Arrachera', [[queso, '1000'], [caja, '1', 'llevar']]);
+    await otraReceta('Sopa', [[caja, '1', 'llevar']]);
+    await venderPorPeso('Arrachera');
+    const chica = crypto.randomUUID();
+    const comun = { producto_id: s.platillo('Sopa'), organizacion_id: s.negocio.organizacionId, precio_centavos: 5_000n };
+    await obtenerDb()
+      .insertInto('producto_medidas')
+      .values([{ ...comun, id: chica, nombre: 'Chica', receta_pb: 3_333, orden: 0 }, { ...comun, nombre: 'Grande', receta_pb: 15_000, orden: 1 }])
+      .execute();
+    await mandar('Arrachera', 1, { peso: 737, paraLlevar: true, opciones: [s.opcion('Término · Medio')] });
+    expect([await hay(), await hay('Caja')]).toEqual(['263', '19']);
+    const lineaId = await mandar('Sopa', 7, { medidaId: chica, paraLlevar: true });
+    expect(await hay('Caja')).toBe('12');
+    await cancelar(lineaId, 2);
+    expect(await hay('Caja')).toBe('14');
+  });
+
+  it('pedido sin medida, gasta la receta completa aunque después se las pongan', async () => {
+    await pedir('Tacos', 2);
+    const comun = { producto_id: s.platillo('Tacos'), organizacion_id: s.negocio.organizacionId, precio_centavos: 9_000n };
+    await obtenerDb()
+      .insertInto('producto_medidas')
+      .values([{ ...comun, nombre: 'Media', receta_pb: 5_000, orden: 0 }, { ...comun, nombre: 'Completa', receta_pb: 10_000, orden: 1 }])
+      .execute();
+    await enviar();
+    expect(await hay()).toBe('900');
+  });
+
+  it.each([
+    ['0.35', 'kg', 42_000n],
+    ['350', 'g', 42n],
+  ])('lo que dejó pedido el motor viejo, %s %s: gasta lo que pesó, y se le puede cambiar la nota', async (cantidad, unidad, porUnidad) => {
+    await otraReceta('Arrachera', [[queso, '1000']]);
+    await venderPorPeso('Arrachera');
+    const lineaId = await pedir('Arrachera', 1, { peso: 350, opciones: [s.opcion('Término · Medio')] });
+    await obtenerDb()
+      .updateTable('orden_lineas')
+      .set({
+        cantidad, unidad, cantidad_variable: cantidad, unidad_variable: unidad, precio_unitario_centavos: porUnidad,
+        precio_por_unidad_centavos: porUnidad, subtotal_centavos: 14_700n, total_centavos: 14_700n,
+      })
+      .where('id', '=', lineaId)
+      .execute();
+    // Fuera de la carta no hay de dónde volver a cotizarlo: vale lo que valía, y el kilo se dice por kilo.
+    await gerente().hace(archivarPlatillo, { id: s.platillo('Arrachera') });
+    const { cuenta } = await mesera().hace(guardarRenglones, { cuentaId, cambiar: [{ lineaId, nota: 'jugosa' }] });
+    const peso = { cuanto: 350, unidad: 'g' };
+    expect(cuenta.renglones).toMatchObject([
+      { nota: 'jugosa', cantidad: 1, precioCentavos: 14_700, importeCentavos: 14_700, peso },
+    ]);
+    // Ya es una pieza: el motor viejo tampoco la lee como un kilo.
+    const guardado = await obtenerDb()
+      .selectFrom('orden_lineas')
+      .select(['unidad', 'precio_por_unidad_centavos as porKilo'])
+      .where('id', '=', lineaId)
+      .executeTakeFirstOrThrow();
+    expect(guardado).toEqual({ unidad: 'pieza', porKilo: 42_000n });
+    await gerente().hace(volverPlatillo, { id: s.platillo('Arrachera') });
+    await enviar();
+    expect(await hay()).toBe('650');
+    await cancelar(lineaId);
+    expect(await hay()).toBe('1000');
+    expect(await noCuadra(s)).toEqual([]);
   });
 
   it('en la historia del insumo sale como venta', async () => {

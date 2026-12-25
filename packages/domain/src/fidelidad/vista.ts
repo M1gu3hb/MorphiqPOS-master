@@ -12,14 +12,18 @@ export function avanceDe(
   { saldo, ganados, deEstaVuelta }: Pick<Foto, 'saldo' | 'ganados' | 'deEstaVuelta'>,
 ): AvanceDeTarjeta {
   const { premios } = p[p.como];
-  const sigue = premios.find(({ id, en }) => en > saldo && !(p.como === 'visitas' && deEstaVuelta.includes(id)));
+  // Ya lleva las que se piden, porque el negocio las bajó: gana en la siguiente.
+  const llena = p.como === 'visitas' && saldo >= p.visitas.cuantas;
+  const sigue = llena
+    ? premios.at(-1)
+    : premios.find(({ id, en }) => en > saldo && !(p.como === 'visitas' && deEstaVuelta.includes(id)));
   return {
     como: p.como,
     saldo,
     cuantas: p.visitas.cuantas,
     premios: premios.map(aLaVista),
     ganados: ganados.map(({ id, premio }) => ({ id, premio: aLaVista(premio) })),
-    sigue: sigue === undefined ? null : { premio: aLaVista(sigue), falta: sigue.en - saldo },
+    sigue: sigue === undefined ? null : { premio: aLaVista(sigue), falta: llena ? 1 : sigue.en - saldo },
   };
 }
 

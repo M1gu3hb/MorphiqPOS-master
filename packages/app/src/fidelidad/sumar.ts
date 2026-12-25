@@ -4,6 +4,7 @@ import {
   esDeCuenta,
   loQueFalta,
   loQueSuma,
+  permisoParaSumar,
   permisoParaSumarAMano,
   TOPES,
   type CuentaPagada,
@@ -18,6 +19,7 @@ import { exigirPermiso } from '../identidad/gerencia.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
+import { esDeAlguienDeAqui } from './de-quien-es.ts';
 import { subir, tomarTarjeta, type EnLaMano, type QuienMueve } from './en-la-mano.ts';
 import { noSuma } from './no-suma.ts';
 import { leerPrograma } from './programa.ts';
@@ -64,7 +66,7 @@ export async function sumarCuenta(
   ctx: QuienMueve,
   mano: EnLaMano,
   cuentaId: string,
-  como: 'codigo' | 'fijo' | 'telefono' | 'ticket',
+  fue: { readonly como: 'codigo' | 'fijo' | 'telefono' | 'ticket'; readonly autorizaId?: string | null },
 ): Promise<MovimientoDeTarjeta> {
   const { organizacionId } = ctx.ambito;
   const { programa, deHoy, donde } = mano;
@@ -81,32 +83,35 @@ export async function sumarCuenta(
   // Pasó donde se cobró, aunque la sume alguien desde otra sucursal.
   const aqui = { ...mano, donde: { ...donde, sucursalId: cuenta.sucursalId } };
   const base = { que: programa.como === 'puntos' ? 'puntos' : 'visita', de: programa.como } as const;
-  const hecho = await subir(ctx, aqui, { ...base, cuanto, cuentaId, consumo, regla }, { como });
+  const hecho = await subir(ctx, aqui, { ...base, cuanto, cuentaId, consumo, regla }, fue);
   await repoFidelidad.usar(ctx.tx, organizacionId, cuentaId, hecho.movimiento);
   return hecho;
 }
 
-/** Suma una cuenta ya cobrada a la tarjeta de su cliente. */
+/** Suma una cuenta ya cobrada a la tarjeta de su cliente. En la de alguien del equipo, lo autoriza gerencia. */
 export const sumar = definirComando({
   nombre: 'fidelidad.sumar',
   entidad: 'tarjeta_de_cliente',
   escribe: true,
   roles: DEL_PISO,
+  pideGerencia: true,
   sucursal: { cuentaId: 'ordenes' },
   entrada: z.object({ tarjeta: id, cuentaId: id, lectura: id.optional() }),
   ejecutar: async (ctx: Contexto, { tarjeta, cuentaId, lectura }): Promise<MovimientoDeTarjeta> => {
     const { tx, ambito, ahora } = ctx;
-    const { organizacionId, empleoId } = ambito;
+    const { organizacionId, empleoId, rol } = ambito;
     await repoCuentas.apartarCuentas(tx, organizacionId, [cuentaId]);
     const mano = await tomarTarjeta(ctx, tarjeta, sucursalDe(ambito));
-    if (await repoFidelidad.esDelEquipo(tx, organizacionId, tarjeta, [empleoId])) throw noSuma('es-tuya');
+    const permiso = permisoParaSumar(rol, await esDeAlguienDeAqui(ctx, tarjeta));
+    const responde = exigirPermiso(ctx, permiso);
+    const autorizaId = permiso === 'libre' ? null : responde;
 
     const leida =
       lectura === undefined
         ? null
         : await repoFidelidad.lecturaVigente(tx, { tarjetaId: tarjeta, empleadoId: empleoId, ahora }, { id: lectura });
     const como = leida === null ? 'telefono' : leida.fijo ? 'fijo' : 'codigo';
-    const hecho = await ctx.paso('sumar', () => sumarCuenta(ctx, mano, cuentaId, como));
+    const hecho = await ctx.paso('sumar', () => sumarCuenta(ctx, mano, cuentaId, { como, autorizaId }));
     ctx.auditar({ entidadId: tarjeta, payload: { ...hecho } });
     return hecho;
   },
@@ -135,10 +140,9 @@ export const sumarAMano = definirComando({
       cuanto,
       enLaTarjeta: mano.deHoy.filter(({ que }) => que === 'mano').length,
       deEstaPersona: await repoFidelidad.vecesAMano(tx, organizacionId, empleoId, mano.donde.hoy),
+      delEquipo: await esDeAlguienDeAqui(ctx, tarjeta),
     });
     const responde = exigirPermiso(ctx, permiso);
-    // Ni a la propia, ni a la de quien lo autoriza.
-    if (await repoFidelidad.esDelEquipo(tx, organizacionId, tarjeta, [empleoId, responde])) throw noSuma('es-tuya');
     const autorizaId = permiso === 'libre' ? null : responde;
     const hecho = await subir(ctx, mano, { que: 'mano', de, cuanto }, { motivo, autorizaId });
     ctx.auditar({ entidadId: tarjeta, payload: { ...hecho } });

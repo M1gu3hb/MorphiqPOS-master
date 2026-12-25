@@ -37,7 +37,8 @@ export async function ponerTarjeta(
 /** Guarda las reglas de fábrica, encendidas y con esos cambios. */
 export async function encender(s: Servicio, cambios: Partial<ProgramaDeTarjeta> = {}): Promise<ProgramaGuardado> {
   const { version } = await s.como('Dueña').hace(verPrograma, {});
-  return s.como('Dueña').hace(guardarPrograma, { programa: { ...DE_FABRICA, encendido: true, ...cambios }, version });
+  const programa = { ...DE_FABRICA, encendido: true, ...cambios };
+  return s.como('Dueña').hace(guardarPrograma, { programa, version, enterado: true });
 }
 
 /** Lo que enseña su teléfono en ese momento. `lado`: cuántos códigos después. */

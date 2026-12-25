@@ -174,6 +174,7 @@ describe('cómo va el programa', () => {
     expect(await s.como('Gerente').hace(verComoVa, {})).toEqual({
       tarjetas: 2, nuevas: 1, volvieron: 1, semanas: [0, 0, 0, 0, 0, 0, 0, 2], canjes: 1, regaladoCentavos: 1_400,
       consumidoCentavos: SOPA * 2, porVencer: 0, revisar: [],
+      codigos: { hoy: 0, alcanza: 600, sonMuchos: false },
     });
   });
 

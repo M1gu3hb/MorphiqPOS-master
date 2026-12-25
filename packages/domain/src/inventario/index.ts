@@ -13,6 +13,7 @@ export {
   costoDe,
   costoDePreparacion,
   costoDeRenglon,
+  costoDeUno,
   daLaVuelta,
   gastaDe,
   gastaPreparacion,

@@ -1,6 +1,6 @@
 import type { TarjetaLeida } from '@morphiqpos/contracts';
 import { repoFidelidad } from '@morphiqpos/data';
-import { TOPES } from '@morphiqpos/domain/fidelidad';
+import { aQuienSeOlvida, TOPES } from '@morphiqpos/domain/fidelidad';
 import { z } from 'zod';
 
 import { definirComando } from '../definicion.ts';
@@ -12,14 +12,13 @@ import { entender, pasoDelCodigo, secretoDe } from './codigo.ts';
 import { noSuma } from './no-suma.ts';
 import { leerPrograma } from './programa.ts';
 
-const DIA = 86_400_000;
 const LAS_QUE_SE_OLVIDAN = 20;
 
 /**
  * Lee el código del cliente: por tres minutos, quien lo leyó tiene esa tarjeta en la mano. El que cambia se lee una sola
  * vez; repetirlo la misma persona contesta lo mismo.
  *
- * De paso borra los datos de quien ya no ha venido en lo que el negocio dijo que los guarda.
+ * De paso borra los datos de quien ya no ha venido en lo que el negocio dijo que los guarda, si no tiene nada vigente.
  */
 export const leerTarjeta = (secretoDeClientes: string | null) =>
   definirComando({
@@ -65,12 +64,18 @@ export const leerTarjeta = (secretoDeClientes: string | null) =>
         venceEn,
         ahora,
       });
-      const olvidadas = await repoFidelidad.olvidarTarjetas(tx, organizacionId, {
-        antes: new Date(ahora.getTime() - programa.guardaDias * DIA),
-        menos: tarjetaId,
-        cuantas: LAS_QUE_SE_OLVIDAN,
-        ahora,
-      });
+      const quien = aQuienSeOlvida(programa, ahora.getTime());
+      const olvidadas =
+        quien === null
+          ? []
+          : await repoFidelidad.olvidarTarjetas(tx, organizacionId, {
+              sinVenir: new Date(quien.sinVenir),
+              vencido: quien.vencido === null ? null : new Date(quien.vencido),
+              de: programa.como,
+              menos: tarjetaId,
+              cuantas: LAS_QUE_SE_OLVIDAN,
+              ahora,
+            });
       return contestar(lectura, venceEn, olvidadas);
     },
   });

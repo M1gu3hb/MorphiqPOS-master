@@ -41,6 +41,7 @@ export const unirInsumos = definirComando({
     const { tx, ambito, ahora } = ctx;
     const { organizacionId, empleoId } = ambito;
     if (seQueda === seVa) throw noSePuede('Es el mismo insumo.');
+    await repoInsumos.apartarUniones(tx, organizacionId, 'unir');
     await repoRecetas.apartarPreparaciones(tx, organizacionId);
     const apartados = await repoInsumos.apartarInsumos(tx, organizacionId, [seQueda, seVa]);
     const [queda, va] = [seQueda, seVa].map((cual) => apartados.find((uno) => uno.id === cual));

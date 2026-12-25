@@ -119,6 +119,7 @@ export const anotarConteo = definirComando({
     const { organizacionId, empleoId } = ambito;
     const sucursalId = sucursalDe(ambito);
     let contadoEn = cuandoPaso(ctx, hechoEn);
+    await repoInsumos.apartarUniones(tx, organizacionId, 'mover');
     const [insumo] = await repoInsumos.leerInsumos(tx, organizacionId, sucursalId, insumoId);
     if (!insumo?.activo) throw noSePuede('Ese insumo ya no está en el inventario.');
     if (insumo.existencia === null) throw noSePuede(`A ${insumo.nombre} no se le lleva cuenta.`);

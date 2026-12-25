@@ -13,6 +13,7 @@ import { insumo, receta } from '../pruebas/almacen.ts';
 import { regla } from '../pruebas/atender.ts';
 import { servicioDePrueba, type Servicio } from '../pruebas/servicio.ts';
 import { guardarReceta } from '../recetas/guardar.ts';
+import { verCuenta } from '../venta/ver-cuenta.ts';
 import { cancelarRenglon } from './cancelar.ts';
 import { enviarACocina } from './enviar.ts';
 import { guardarRenglones } from './guardar.ts';
@@ -108,7 +109,7 @@ describe('con medidas', () => {
     expect(await intenta({ cambiar: [{ lineaId, medidaId: randomUUID() }] })).toMatchObject(noVale);
   });
 
-  it('si la carta cambia después, la cuenta no', async () => {
+  it('si la carta ya no tiene su medida, vale lo que valía', async () => {
     await guardar({ agregar: [agua({ medidaId: grande })] });
     await cambiarCarta('Agua', { medidas: [] });
     expect(await guardar({ agregar: [agua()] })).toMatchObject([
@@ -155,7 +156,7 @@ describe('por peso', () => {
     expect(await intenta({ cambiar: [{ lineaId: renglon?.id, cantidad: 2 }] })).toMatchObject(noVale);
   });
 
-  it('se vuelve a pesar, y una nota no cambia lo que vale', async () => {
+  it('se vuelve a pesar, y mientras no se manda vale el kilo de hoy', async () => {
     const [renglon] = await guardar({ agregar: [carne(300)] });
     const lineaId = renglon?.id ?? '';
     expect(await guardar({ cambiar: [{ lineaId, peso: 1_000 }] })).toMatchObject([
@@ -163,7 +164,7 @@ describe('por peso', () => {
     ]);
     await cambiarCarta('Arrachera', { precioCentavos: 50_000 });
     expect(await guardar({ cambiar: [{ lineaId, nota: 'jugosa' }] })).toMatchObject([
-      { precioCentavos: KILO, nota: 'jugosa', peso: { cuanto: 1_000 } },
+      { precioCentavos: 50_000, nota: 'jugosa', peso: { cuanto: 1_000 } },
     ]);
   });
 });
@@ -241,9 +242,9 @@ describe('lo que cuesta', () => {
       rinde: '1',
       renglones: [{ de: { tipo: 'insumo', id: vaso }, cantidad: '1', mermaPb: 0, cuando: 'llevar' }],
     });
-    await guardar({ agregar: [agua(), agua({ paraLlevar: true })] });
-    // Lo que come aquí no gasta nada.
-    expect(await costos()).toEqual([0, 200]);
+    await guardar({ agregar: [agua(), agua({ paraLlevar: true }), agua({ medidaId: grande, paraLlevar: true })] });
+    // Lo que come aquí no gasta nada, y la grande lleva el mismo vaso.
+    expect(await costos()).toEqual([0, 200, 200]);
     await s.como('Cajero', { aparato: 'caja' }).hace(abrirCaja, { fondoCentavos: 0 });
     ({ id: cuentaId } = await s.como('Mesera').hace(abrirParaLlevar, {}));
     await guardar({ agregar: [agua()] });
@@ -261,7 +262,8 @@ describe('cuánto cuestan hoy unos renglones', () => {
       const cuestan = await loQueCuestanHoy(ctx, { sucursalId, paraLlevar: false }, renglones);
       return renglones.map(({ id }) => cuestan.get(id) ?? null);
     });
-  const loDeAntes = () => guardar({}).then((renglones) => renglones.map(({ precioCentavos }) => precioCentavos));
+  const loDeAntes = async () =>
+    (await s.como('Mesera').hace(verCuenta, { cuentaId })).renglones.map(({ precioCentavos }) => precioCentavos);
 
   it('con su medida, su peso y sus opciones, y sin escribir nada', async () => {
     const limon = await insumo(s, 'Limón', { hay: '1000', costoCentavos: 10_000 });
@@ -281,6 +283,9 @@ describe('cuánto cuestan hoy unos renglones', () => {
       { precioCentavos: 40_301n, peso: { cuanto: 735, precioCentavos: 50_001n } },
     ]);
     expect(await loDeAntes()).toEqual([8_907, 34_421]);
+    // Al tocar la cuenta sí se escribe.
+    await guardar({});
+    expect(await loDeAntes()).toEqual([9_907, 40_301]);
   });
 
   it('el que la carta ya no sabe cotizar no viene, y no estorba a los demás', async () => {

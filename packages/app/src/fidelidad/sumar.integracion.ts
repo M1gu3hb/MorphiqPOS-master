@@ -33,6 +33,7 @@ const suma = (cuentaId: string, { quien = 'Mesera', tarjeta = ana.id, lectura, .
 const saldoDe = async (tarjeta = ana.id) => (await s.como('Dueña').hace(verTarjeta, { tarjeta })).avance.saldo;
 const movimientos = (tarjeta = ana.id) =>
   obtenerDb().selectFrom('fidelidad_movimientos').selectAll().where('tarjeta_id', '=', tarjeta).orderBy('orden').execute();
+const PIN = { ok: false, error: { datos: { regla: 'PIN_DE_GERENCIA_REQUERIDO' } } };
 const visitas = (minimo: number) => ({ visitas: { ...DE_FABRICA.visitas, minimo } });
 
 describe('sumar una cuenta', () => {
@@ -141,12 +142,15 @@ describe('sumar una cuenta', () => {
     expect(await suma(otra, { ahora: new Date(Date.now() + DIA) })).toMatchObject({ datos: { saldo: 2 } });
   });
 
-  it('nadie se la suma a sí mismo: ni la que es suya, ni la de su teléfono', async () => {
+  it('la de alguien del equipo la autoriza gerencia, y nunca su dueño: ni la que es suya, ni la de su teléfono', async () => {
     await encender(s, { topes: { porDia: 5 } });
     const cuentaId = await cobrada(s, 1, [['Sopa']]);
     await s.como('Dueña').hace(ponerDelEquipo, { tarjeta: ana.id, empleadoId: s.empleo('Mesera') });
     expect(await suma(cuentaId)).toMatchObject(noPorque('es-tuya'));
-    expect(await suma(cuentaId, { quien: 'Otro mesero' })).toMatchObject({ ok: true });
+    expect(await suma(cuentaId, { autoriza: 'Gerente' })).toMatchObject(noPorque('es-tuya'));
+    expect(await suma(cuentaId, { quien: 'Otro mesero' })).toMatchObject(PIN);
+    expect(await suma(cuentaId, { quien: 'Otro mesero', autoriza: 'Gerente' })).toMatchObject({ ok: true });
+    expect(await movimientos()).toMatchObject([{ empleado_id: s.empleo('Otro mesero'), autoriza_id: s.empleo('Gerente') }]);
 
     const suya = await ponerTarjeta(s, { nombre: 'Con otro nombre' });
     const { persona_id } = await obtenerDb()
@@ -155,7 +159,8 @@ describe('sumar una cuenta', () => {
     await obtenerDb().updateTable('personas').set({ telefono: suTelefono }).where('id', '=', persona_id).execute();
     const otra = await cobrada(s, 2, [['Sopa']]);
     expect(await suma(otra, { quien: 'Otro mesero', tarjeta: suya.id })).toMatchObject(noPorque('es-tuya'));
-    expect(await suma(otra, { tarjeta: suya.id })).toMatchObject({ ok: true });
+    expect(await suma(otra, { tarjeta: suya.id })).toMatchObject(PIN);
+    expect(await suma(otra, { quien: 'Gerente', tarjeta: suya.id })).toMatchObject({ ok: true });
   });
 
   it('dice cómo se encontró la tarjeta, y la lectura de otra persona no vale', async () => {
@@ -224,7 +229,6 @@ describe('sumar una cuenta', () => {
 describe('sumar a mano', () => {
   const mano = (quien: Quien, cuanto = 1, { tarjeta = ana.id, ...senas }: OtrasSenas & { readonly tarjeta?: string } = {}) =>
     s.como(quien, senas).intenta(sumarAMano, { tarjeta, cuanto, motivo: 'No traía su teléfono' });
-  const PIN = { ok: false, error: { datos: { regla: 'PIN_DE_GERENCIA_REQUERIDO' } } };
 
   it('la caja sola, una y poco; lo demás con el PIN de gerencia; nadie más del tope', async () => {
     await encender(s);
@@ -253,6 +257,8 @@ describe('sumar a mano', () => {
     await encender(s);
     const de = (empleadoId: string) => s.como('Dueña').hace(ponerDelEquipo, { tarjeta: ana.id, empleadoId });
     await de(s.empleo('Gerente'));
+    // La caja sola no: es de alguien del equipo.
+    expect(await mano('Cajero')).toMatchObject(PIN);
     expect(await mano('Gerente')).toMatchObject(noPorque('es-tuya'));
     expect(await mano('Mesera', 1, { autoriza: 'Gerente' })).toMatchObject(noPorque('es-tuya'));
     expect(await mano('Mesera', 1, { autoriza: 'Dueña' })).toMatchObject({ ok: true });

@@ -1,9 +1,11 @@
 import { cerrarDb, obtenerDb } from '@morphiqpos/data';
+import { sql } from 'kysely';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { encender, leer, loQueEnsena, noPorque, ponerTarjeta, type TarjetaDePrueba } from '../pruebas/fidelidad.ts';
 import { servicioDePrueba, type OtrasSenas, type Quien, type Servicio } from '../pruebas/servicio.ts';
 import { canjear } from './canjear.ts';
+import { ponerDelEquipo } from './de-quien-es.ts';
 import { DE_FABRICA } from './programa.ts';
 import { sumarAMano } from './sumar.ts';
 import { verTarjeta } from './ver.ts';
@@ -51,6 +53,75 @@ describe('canjear un premio ganado', () => {
     expect(await canjes()).toMatchObject([
       { sobre_id: cafe, premio: { id: 'cafe', costo: 1_400 }, como: 'codigo', empleado_id: s.empleo('Mesera'), autoriza_id: null },
     ]);
+  });
+
+  it('en la tarjeta de alguien del equipo lo autoriza gerencia, aunque enseñe su código, y nunca su dueño', async () => {
+    const de = (empleadoId: string) => s.como('Dueña').hace(ponerDelEquipo, { tarjeta: ana.id, empleadoId });
+    await de(s.empleo('Otro mesero'));
+    expect((await s.como('Mesera').hace(verTarjeta, { tarjeta: ana.id })).delEquipo).toBe(true);
+    const suya = await lee('Otro mesero');
+    expect(await canjea(cafe, { quien: 'Otro mesero', lectura: suya })).toMatchObject(noPorque('es-tuya'));
+    expect(await canjea(cafe, { quien: 'Otro mesero', lectura: suya, autoriza: 'Gerente' })).toMatchObject(noPorque('es-tuya'));
+    const lectura = await lee('Mesera', 1);
+    expect(await canjea(cafe, { lectura })).toMatchObject(PIN);
+    await de(s.empleo('Gerente'));
+    expect(await canjea(cafe, { quien: 'Gerente' })).toMatchObject(noPorque('es-tuya'));
+    expect(await canjea(cafe, { lectura, autoriza: 'Gerente' })).toMatchObject(noPorque('es-tuya'));
+    expect(await canjea(cafe, { lectura, autoriza: 'Dueña' })).toMatchObject({ ok: true });
+    expect(await canjes()).toMatchObject([{ empleado_id: s.empleo('Mesera'), autoriza_id: s.empleo('Dueña') }]);
+  });
+
+  describe('la dueña, en la suya', () => {
+    const suya = () => s.como('Dueña').hace(ponerDelEquipo, { tarjeta: ana.id, empleadoId: s.empleo('Dueña') });
+    const yaNoTrabaja = (quien: Quien) =>
+      obtenerDb().updateTable('empleos').set({ activo: false }).where('id', '=', s.empleo(quien)).execute();
+
+    it('habiendo otra persona de gerencia, autoriza la otra', async () => {
+      await suya();
+      expect(await canjea(cafe, { quien: 'Dueña', autoriza: 'Dueña' })).toMatchObject(noPorque('es-tuya'));
+      expect(await canjea(cafe, { lectura: await lee(), autoriza: 'Dueña' })).toMatchObject(noPorque('es-tuya'));
+      expect(await canjea(cafe, { autoriza: 'Gerente' })).toMatchObject({ ok: true });
+    });
+
+    it('si es la única, canjea con su PIN, también desde su sesión, y queda anotado', async () => {
+      await suya();
+      await yaNoTrabaja('Gerente');
+      expect(await canjea(cafe, { quien: 'Dueña' })).toMatchObject(PIN);
+      expect(await canjea(cafe, { lectura: await lee() })).toMatchObject(PIN);
+      expect(await canjea(cafe, { quien: 'Dueña', autoriza: 'Dueña' })).toMatchObject({ ok: true });
+      expect(await canjes()).toMatchObject([{ empleado_id: s.empleo('Dueña'), autoriza_id: s.empleo('Dueña') }]);
+      const { payload } = await obtenerDb()
+        .selectFrom('auditoria')
+        .select('payload')
+        .where('organizacion_id', '=', s.negocio.organizacionId)
+        .where('accion', '=', 'fidelidad.canjear')
+        .where('entidad_id', '=', ana.id)
+        .executeTakeFirstOrThrow();
+      expect(payload).toMatchObject({ enLaSuya: true });
+    });
+
+    it('es sólo para canjear, y sólo para ella: nadie más canjea la suya con su PIN', async () => {
+      await suya();
+      await yaNoTrabaja('Gerente');
+      const sumar = { tarjeta: ana.id, cuanto: 1, motivo: 'Tarjeta de papel' };
+      expect(await s.como('Dueña', { autoriza: 'Dueña' }).intenta(sumarAMano, sumar)).toMatchObject(noPorque('es-tuya'));
+      await s.como('Dueña').hace(ponerDelEquipo, { tarjeta: ana.id, empleadoId: s.empleo('Mesera') });
+      const lectura = await lee();
+      expect(await canjea(cafe, { lectura, autoriza: 'Dueña' })).toMatchObject(noPorque('es-tuya'));
+      // Tampoco si además es el teléfono de la dueña.
+      await sql`update personas p set telefono = t.telefono from empleos e, fidelidad_tarjetas t
+                 where e.persona_id = p.id and e.id = ${s.empleo('Dueña')} and t.id = ${ana.id}`.execute(obtenerDb());
+      expect(await canjea(cafe, { lectura, autoriza: 'Dueña' })).toMatchObject(noPorque('es-tuya'));
+    });
+
+    it('un gerente en la suya no, aunque sea el único; y la de un cliente la canjea ella como siempre', async () => {
+      await s.como('Dueña').hace(ponerDelEquipo, { tarjeta: ana.id, empleadoId: s.empleo('Gerente') });
+      await yaNoTrabaja('Dueña');
+      expect(await canjea(cafe, { quien: 'Gerente', autoriza: 'Gerente' })).toMatchObject(noPorque('es-tuya'));
+      await obtenerDb().updateTable('empleos').set({ activo: true }).where('id', '=', s.empleo('Dueña')).execute();
+      await yaNoTrabaja('Gerente');
+      expect(await canjea(cafe, { quien: 'Dueña' })).toMatchObject({ ok: true });
+    });
   });
 
   it('una sola vez, también con dos aparatos en el mismo instante', async () => {

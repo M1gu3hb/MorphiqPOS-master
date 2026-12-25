@@ -31,6 +31,7 @@ async function losInsumosDe(
   { que, cantidad }: QueSale,
 ): Promise<ReadonlyMap<string, Cantidad>> {
   const { organizacionId } = ambito;
+  await repoInsumos.apartarUniones(tx, organizacionId, 'mover');
   if (que.tipo === 'insumo') {
     const [insumo] = await repoInsumos.leerInsumos(tx, organizacionId, sucursalDe(ambito), que.id);
     if (!insumo?.activo) throw noSePuede('Ese insumo ya no está en el inventario.');

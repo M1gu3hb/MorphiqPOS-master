@@ -110,6 +110,16 @@ export const cobrar = definirComando({
     if (!cuentaPorCobrar(cuenta.estado)) {
       throw new ErrorDominio(CODIGOS_ERROR.ORDEN_NO_EDITABLE, 'Esa cuenta ya se cobró o se canceló.');
     }
+    // La caja va antes que las existencias, como al comprar: si no, se detienen una a la otra.
+    const apartada = await apartarCaja(
+      ctx,
+      ajustes,
+      cuenta.sucursalId,
+      entrada.cajaId,
+      'cobrar',
+    );
+    exigirCajaDeHoy(apartada && comoCajaDelTurno(apartada), ahora, ajustes);
+
     // Quien paga antes de llevárselo: o queda pagado y sale a cocina, o ninguna de las dos.
     const esperaACocina = cuenta.paraLlevar && abono;
     if (cuenta.paraLlevar && !abono) await mandarLoNuevo(ctx, apartadaLaCuenta);
@@ -130,14 +140,6 @@ export const cobrar = definirComando({
       exigirCuentaCubierta(cuenta.totalCentavos, sumaDe(vigentes) + deAhora);
     }
 
-    const apartada = await apartarCaja(
-      ctx,
-      ajustes,
-      cuenta.sucursalId,
-      entrada.cajaId,
-      'cobrar',
-    );
-    exigirCajaDeHoy(apartada && comoCajaDelTurno(apartada), ahora, ajustes);
     const caja = exigirCaja(apartada);
     const tomarFolio = async () =>
       cuenta.folio ??

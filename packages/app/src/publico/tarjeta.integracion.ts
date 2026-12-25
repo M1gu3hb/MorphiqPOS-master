@@ -7,7 +7,7 @@ import { guardarCara, verCara } from '../fidelidad/cara.ts';
 import { hacerPase } from '../fidelidad/pase.ts';
 import { DE_FABRICA } from '../fidelidad/programa.ts';
 import { sumar } from '../fidelidad/sumar.ts';
-import { verTarjeta } from '../fidelidad/ver.ts';
+import { verComoVa, verTarjeta } from '../fidelidad/ver.ts';
 import { atender } from '../pruebas/atender.ts';
 import { cobrada, encender, leer, loQueEnsena, noPorque, ponerTarjeta, SECRETO } from '../pruebas/fidelidad.ts';
 import { paginasDe, type Celular, type Paginas } from '../pruebas/publico.ts';
@@ -221,7 +221,7 @@ describe('sumar su ticket', () => {
     expect(await suyo.pedir('tarjeta-ticket', { pase: suPase })).toMatchObject(no('ticket', { suma: 'cuenta-vieja' }));
   });
 
-  it('quien trabaja aquí no llena la suya con los tickets que dejan; quien ya se fue, sí', async () => {
+  it('la de quien trabaja aquí no suma con ticket; la de quien ya se fue, sí', async () => {
     const suyo = await conTarjeta();
     const { persona_id } = await obtenerDb()
       .selectFrom('empleos').select('persona_id').where('id', '=', s.empleo('Mesera')).executeTakeFirstOrThrow();
@@ -230,6 +230,37 @@ describe('sumar su ticket', () => {
     expect(await suyo.pedir('tarjeta-ticket', { pase: suPase })).toMatchObject(no('ticket', { suma: 'es-tuya' }));
     await obtenerDb().updateTable('empleos').set({ activo: false }).where('id', '=', s.empleo('Mesera')).execute();
     expect(await suyo.pedir('tarjeta-ticket', { pase: suPase })).toMatchObject({ estado: 200 });
+  });
+
+  it('queda quién sacó el código de cada ticket, y gerencia ve si se juntan muchos en una tarjeta', async () => {
+    const suyo = await conTarjeta();
+    const revisar = async () => (await s.como('Gerente').hace(verComoVa, {})).revisar;
+    for (const mesa of [1, 2, 3, 4]) {
+      const { pase: suPase } = await paseDeUna(mesa);
+      expect(await suyo.pedir('tarjeta-ticket', { pase: suPase })).toMatchObject({ estado: 200 });
+    }
+    expect(await revisar()).toEqual([]);
+    const { cuentaId, pase: ultimo } = await paseDeUna(5);
+    // Reimprimirlo no lo cuenta dos veces.
+    expect(await s.como('Mesera').hace(pase, { cuentaId })).toEqual({ pase: ultimo });
+    await s.como('Cajero').hace(pase, { cuentaId });
+    expect(await suyo.pedir('tarjeta-ticket', { pase: ultimo })).toMatchObject({ estado: 200 });
+    expect(await revisar()).toEqual([{ que: 'con-ticket', quien: 'Mesera', tarjeta: 'Ana Pérez', veces: 5 }]);
+    const { rows } = await sql<{ quien: string }>`
+      select empleado_id as quien from fidelidad_pases where cuenta_id = ${cuentaId} order by created_at`.execute(obtenerDb());
+    expect(rows.map(({ quien }) => quien)).toEqual([s.empleo('Mesera'), s.empleo('Cajero')]);
+  });
+
+  it('las que sumó sin código cuentan junto con las del ticket', async () => {
+    const suyo = await conTarjeta();
+    const { id } = miaDe(await suyo.pedir('tarjeta-mia'));
+    await suyo.pedir('tarjeta-ticket', { pase: (await paseDeUna(1)).pase });
+    for (const mesa of [2, 3, 4, 5]) {
+      await s.como('Mesera').hace(sumar, { tarjeta: id, cuentaId: await cobrada(s, mesa, [['Sopa']]) });
+    }
+    expect((await s.como('Gerente').hace(verComoVa, {})).revisar).toEqual([
+      { que: 'misma-tarjeta', quien: 'Mesera', tarjeta: 'Ana Pérez', veces: 5 },
+    ]);
   });
 
   it('el código del ticket no se hace con el programa apagado ni sin la llave en el servidor', async () => {

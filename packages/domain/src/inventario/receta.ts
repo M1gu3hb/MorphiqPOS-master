@@ -106,14 +106,21 @@ export interface ComoSePide {
 }
 const EN_UN_KILO = 1000;
 
+/** La comida sigue su medida y su peso. El empaque va entero: media orden también se lleva una caja. */
+function deUno(l: Libro, platillo: string, { canal, recetaPb, peso }: Omit<ComoSePide, 'opciones'>): Suma {
+  const parte: Fraccion = [BigInt(recetaPb) * BigInt(peso ?? EN_UN_KILO), BigInt(PUNTOS_BASE_100 * EN_UN_KILO)];
+  const receta = l.recetas[platillo] ?? [];
+  const comida = junta(l, receta.filter((r) => r.cuando !== 'llevar'), parte, canal, new Map(), 0);
+  return junta(l, receta.filter((r) => r.cuando === 'llevar'), UNO, canal, comida, 0);
+}
+
 /** Lo que gasta una pieza tal como se pidió. Quitarle algo no devuelve más de lo que llevaba. */
 export function gastaUno(
   l: Libro,
   platillo: string,
-  { canal, recetaPb, peso, opciones }: ComoSePide,
+  { opciones, ...como }: ComoSePide,
 ): ReadonlyMap<string, Cantidad> {
-  const parte: Fraccion = [BigInt(recetaPb) * BigInt(peso ?? EN_UN_KILO), BigInt(PUNTOS_BASE_100 * EN_UN_KILO)];
-  const suma = junta(l, l.recetas[platillo] ?? [], parte, canal, new Map(), 0);
+  const suma = deUno(l, platillo, como);
   for (const { insumoId, cantidad } of opciones) {
     suma.set(insumoId, mas(suma.get(insumoId) ?? [0n, 1n], [aDiezmilesimas(cantidad), 1n]));
   }
@@ -138,6 +145,9 @@ function cuesta(l: Libro, suma: Suma): Centavos | null {
 /** `null`: sin receta, o a alguno de sus insumos le falta costo. */
 export const costoDe = (l: Libro, platillo: string, canal: Canal = 'aqui'): Centavos | null =>
   l.recetas[platillo]?.length ? cuesta(l, junta(l, l.recetas[platillo], UNO, canal, new Map(), 0)) : null;
+/** El de una pieza tal como se pidió, sin contar lo que pongan o quiten sus opciones. */
+export const costoDeUno = (l: Libro, platillo: string, como: Omit<ComoSePide, 'opciones'>): Centavos | null =>
+  l.recetas[platillo]?.length ? cuesta(l, deUno(l, platillo, como)) : null;
 export const costoDeRenglon = (l: Libro, r: Renglon): Centavos | null =>
   cuesta(l, junta(l, [{ ...r, cuando: 'siempre' }], UNO, 'aqui', new Map(), 0));
 export const costoDePreparacion = (l: Libro, id: string): Centavos | null => cuesta(l, deTanda(l, id));

@@ -92,8 +92,8 @@ export type PorqueSeQuita =
  * Si la cuenta cambió, ¿su descuento se conserva? `null` es que sí; lo demás, por qué se quita.
  *
  * Un descuento se autoriza para UNA cuenta: $50 de $500 caben en el 10 %; los mismos $50, cuando ya
- * sólo quedan $84, no los autorizó nadie. Nunca se ajusta solo a otro monto: se conserva entero o se
- * quita, y quien cobra lo vuelve a pedir.
+ * sólo quedan $84, no los autorizó nadie. Se conserva entero o se quita, y quien cobra lo vuelve a pedir;
+ * sólo si fue la carta la que bajó, se queda en lo que ese tope deja (`recalcularCuenta`).
  *
  * `respaldo` son los topes de quienes lo autorizaron. Es una lista porque al unir cuentas se juntan
  * los de todas, y el descuento tiene que caber en CADA uno. Vacía, o con un `null` (ya no se sabe

@@ -1,11 +1,11 @@
 import { repoRecetas } from '@morphiqpos/data';
 import { redondear } from '@morphiqpos/domain/dinero';
-import { costoDe } from '@morphiqpos/domain/inventario';
+import { costoDeUno } from '@morphiqpos/domain/inventario';
 
 import { leerLibro } from '../inventario/libro.ts';
 import type { EnServicio } from '../mesas/apartar.ts';
 
-/** Lo que cuesta hacer uno: qué parte de la receta lleva y si se empaca. */
+/** Lo que cuesta hacer uno: qué parte de la receta lleva y si se empaca. El empaque va entero. */
 export interface QueLleva {
   /** De su medida: la receta completa, o cuánto de ella, en puntos base. */
   readonly recetaPb: number;
@@ -36,8 +36,9 @@ export async function leerCostos(
   const conReceta = ids.length > 0 && (await repoRecetas.leerRecetas(tx, organizacionId, ids)).size > 0;
   const libro = conReceta ? (await leerLibro(tx, organizacionId, sucursalId, ids)).libro : null;
   return ({ id, costoCentavos }, { recetaPb, peso, llevar }) => {
-    const entero = (libro && costoDe(libro, id, llevar ? 'llevar' : 'aqui')) ?? costoCentavos;
+    const deSuReceta = libro && costoDeUno(libro, id, { canal: llevar ? 'llevar' : 'aqui', recetaPb, peso });
+    if (deSuReceta !== null) return deSuReceta;
     const partes = BigInt(recetaPb) * (peso === null ? EN_UN_KILO : BigInt(peso));
-    return redondear(entero * partes, BigInt(RECETA_COMPLETA) * EN_UN_KILO);
+    return redondear(costoCentavos * partes, BigInt(RECETA_COMPLETA) * EN_UN_KILO);
   };
 }

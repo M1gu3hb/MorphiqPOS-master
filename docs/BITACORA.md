@@ -2,6 +2,28 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Motor de Orden: el precio sigue a la carta, y dos arreglos del almacén
+
+- Lo pedido vale lo que diga la carta hasta que se manda a cocina o se cobra algo. Ahí se queda, también lo que cuesta hacerlo. Lo que la carta ya no sabe cotizar vale lo que valía.
+- Se pone al día al tocar la cuenta y al mandarla, no cuando cambia la carta. Al cobrar no se mueve: se cobra lo que se vio.
+- Un descuento en pesos que ya no cabe en su tope sólo porque la carta bajó se queda en lo que ese tope deja, y se dice. Al mandar también.
+- Cobrar para llevar aparta la caja antes que el almacén, como una compra.
+- Juntar dos insumos espera a lo que se está vendiendo, contando o mermando, y al revés.
+- El empaque va entero por pieza o por pesada, en existencias y en costo. Lo de por kilo que dejó pedido el motor viejo se lee como una pesada.
+- Sin migración y apagado, como todo el motor.
+
+## 25 de diciembre de 2026 · Motor: arreglos de la tarjeta de cliente frecuente, apagada
+
+Las cinco observaciones de la revisión. Sigue apagada, sin páginas abiertas y sin mandar mensajes.
+
+- **Los datos de un cliente se guardan mientras tenga algo vigente.** Si el negocio baja los días que los guarda, nadie se olvida antes de 30.
+- **En la tarjeta de alguien del equipo, sumar y canjear lo autoriza gerencia,** y nunca su dueño. La dueña, si es la única de gerencia, canjea en la suya con su PIN y queda anotado. Deshacer un canje sigue la misma regla.
+- **Queda quién sacó el código de cada ticket,** y gerencia lo ve junto con lo demás que conviene revisar.
+- **Al pedir menos visitas,** quien ya las llevaba gana un premio en la siguiente y empieza otra tarjeta. Si un cambio mueve lo que la gente ya juntó, la dirección ve a cuántos antes de guardar.
+- **Un mensaje cuenta como mandado** salvo que el proveedor diga que no salió. Lo que cuida el gasto del negocio no se devuelve.
+- **Quien trae un ticket tiene su propio lugar** para comprobar su teléfono, y gerencia ve cuántos códigos van en el día.
+- **Migración 536.** Sólo agrega.
+
 ## 25 de diciembre de 2026 · Ventas: mesas unidas y cuentas que cambian después de un pago
 
 - **Por cobrar** ya enseña las mesas unidas, una vez, en la que lleva la cuenta. Antes desaparecían al unirlas; Corte sí las contaba.
@@ -75,7 +97,7 @@ El servidor ya sabe llevar la tarjeta: visitas o puntos, premios, canjes y su re
 - **La página del cliente entra por otra puerta,** con su propia lista: desde ahí no se llega a nada del punto de venta.
 - **Migraciones 530 y 531.** Sólo agregan.
 
-**Antes de encenderlo:** faltan los arreglos que pidió la revisión de dinero y seguridad. Mientras, sigue apagado y sin página abierta.
+Los arreglos que pidió la revisión de dinero y seguridad entraron ese mismo día. Sigue apagado y sin página abierta.
 
 ## 25 de diciembre de 2026 · Motor de Orden: lo pedido con abono conserva su precio
 

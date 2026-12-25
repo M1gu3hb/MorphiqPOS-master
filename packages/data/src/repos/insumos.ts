@@ -87,6 +87,15 @@ export interface InsumoApartado {
   readonly unidoCon: string | null;
 }
 
+/**
+ * Juntar dos insumos espera a lo que se está vendiendo, contando o mermando, y al revés: si no, se movería el que ya se
+ * fue, donde nadie lo ve. Va antes de leer los insumos.
+ */
+export async function apartarUniones(tx: Transaccion, organizacionId: string, para: 'mover' | 'unir'): Promise<void> {
+  const cual = sql`hashtext('morphiqpos.inventario.union'), hashtext(${organizacionId})`;
+  await (para === 'unir' ? sql`select pg_advisory_xact_lock(${cual})` : sql`select pg_advisory_xact_lock_shared(${cual})`).execute(tx);
+}
+
 /** Unos insumos, apartados en orden: nadie más les cambia el costo ni sus datos mientras tanto. */
 export async function apartarInsumos(
   tx: Transaccion,

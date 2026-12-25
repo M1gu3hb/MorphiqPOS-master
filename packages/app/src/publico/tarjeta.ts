@@ -156,9 +156,9 @@ async function sumarTicket(ctx: ContextoPublico, suPase: string): Promise<Movimi
       const mano = await tomarTarjeta(quien, suya.id, sucursalId);
       const ya = mano.deHoy.find((uno) => uno.cuentaId === cuentaId);
       if (ya !== undefined) return comoFue(mano.movimientos, ya.grupo, mano.foto.saldo);
-      // Con los tickets que la gente deja, cualquiera del equipo llenaría la suya.
+      // La de alguien del equipo no suma con ticket: eso lo autoriza gerencia en el punto de venta.
       if (await repoFidelidad.esDelEquipo(tx, organizacionId, suya.id, null)) throw noSuma('es-tuya');
-      const hecho = await sumarCuenta(quien, mano, cuentaId, 'ticket');
+      const hecho = await sumarCuenta(quien, mano, cuentaId, { como: 'ticket' });
       const { movimiento, cuanto } = hecho;
       await anotar(tx, ctx, {
         accion: 'fidelidad.ticket', entidad: 'tarjeta_de_cliente', entidadId: suya.id, payload: { movimiento, cuanto },

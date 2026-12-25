@@ -3,9 +3,11 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { encender, leer, loQueEnsena, noPorque, ponerTarjeta, type TarjetaDePrueba } from '../pruebas/fidelidad.ts';
 import { servicioDePrueba, type OtrasSenas, type Quien, type Servicio } from '../pruebas/servicio.ts';
+import { canjear } from './canjear.ts';
 import { borrarTarjeta } from './de-quien-es.ts';
 import { leerTarjeta } from './leer.ts';
 import { sumarAMano } from './sumar.ts';
+import { verTarjeta } from './ver.ts';
 
 const DIA = 86_400_000;
 let s: Servicio;
@@ -88,8 +90,7 @@ describe('olvidar a quien ya no viene', () => {
     obtenerDb().selectFrom('fidelidad_tarjetas').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
 
   it('al leer una, borra los datos de las que llevan más de lo que el negocio los guarda', async () => {
-    await encender(s, { guardaDias: 180 });
-    const alta = new Date(Date.now() - 200 * DIA);
+    const alta = new Date(Date.now() - 400 * DIA);
     const vieja = await ponerTarjeta(s, { nombre: 'Ya no viene', alta });
     const vino = await ponerTarjeta(s, { nombre: 'Vino hace poco', alta });
     const deVuelta = await ponerTarjeta(s, { nombre: 'Hoy volvió', alta });
@@ -98,5 +99,56 @@ describe('olvidar a quien ya no viene', () => {
     expect(await datos(vieja.id)).toMatchObject({ nombre: null, telefono: null, llave: null });
     expect((await datos(vieja.id)).borrada_en).not.toBeNull();
     for (const sigue of [ana, vino, deVuelta]) expect((await datos(sigue.id)).telefono).toBe(sigue.telefono);
+  });
+
+  const en = (dias: number) => ({ ahora: new Date(Date.now() + dias * DIA) });
+  const mano = (tarjeta: string, cuanto: number, dias = 0) =>
+    s.como('Gerente', en(dias)).hace(sumarAMano, { tarjeta, cuanto, motivo: 'Tarjeta de papel' });
+  /** Alguien lee otra tarjeta ese día: ahí se limpia. */
+  const seLimpia = async (dias: number) => {
+    const otra = await ponerTarjeta(s, { nombre: 'Otra', alta: en(dias).ahora });
+    expect(await lee(`MF1.${otra.llave}.A`, 'Mesera', en(dias))).toMatchObject({ ok: true });
+  };
+  const sigue = async (id: string) => (await datos(id)).borrada_en === null;
+
+  it('mientras algo de lo suyo siga vigente, no se le olvida', async () => {
+    await encender(s, { guardaDias: 180, caduca: 24 });
+    const conPremio = await ponerTarjeta(s, { nombre: 'Con premio' });
+    const sinNada = await ponerTarjeta(s, { nombre: 'Sin nada' });
+    await mano(conPremio.id, 3);
+    await mano(conPremio.id, 1);
+    await mano(ana.id, 1);
+    await seLimpia(181);
+    expect([await sigue(conPremio.id), await sigue(ana.id), await sigue(sinNada.id)]).toEqual([true, true, false]);
+    // El día que se le dijo que vencía, sigue; ya vencido, se olvida.
+    const { vence } = await s.como('Mesera', en(181)).hace(verTarjeta, { tarjeta: conPremio.id });
+    const dias = Math.floor((Date.parse(vence ?? '') - Date.now()) / DIA);
+    await seLimpia(dias);
+    expect(await sigue(conPremio.id)).toBe(true);
+    await seLimpia(dias + 5);
+    expect([await sigue(conPremio.id), await sigue(ana.id)]).toEqual([false, false]);
+  });
+
+  it('si el negocio dice que nada vence, tampoco; ya canjeado todo, sí', async () => {
+    await encender(s, { guardaDias: 180, caduca: null, visitas: { cuantas: 3, minimo: 0, premios: [{ id: 'cafe', nombre: 'Café', en: 3, costo: 0 }] } });
+    await mano(ana.id, 3);
+    await seLimpia(900);
+    expect(await sigue(ana.id)).toBe(true);
+    const { avance } = await s.como('Mesera').hace(verTarjeta, { tarjeta: ana.id });
+    await s.como('Gerente').hace(canjear, { tarjeta: ana.id, premio: avance.ganados[0]?.id ?? '', vio: { saldo: 0, en: 0 } });
+    await seLimpia(900);
+    expect(await sigue(ana.id)).toBe(false);
+  });
+
+  it('al bajar los días que se guardan, nadie se olvida antes de 30', async () => {
+    await encender(s, { guardaDias: 730 });
+    const vieja = await ponerTarjeta(s, { nombre: 'Vieja', alta: new Date(Date.now() - 400 * DIA) });
+    await encender(s, { guardaDias: 180 });
+    // Guardar otra cosa no mueve la fecha.
+    await encender(s, { guardaDias: 180, enCobrar: true });
+    await seLimpia(29);
+    expect(await sigue(vieja.id)).toBe(true);
+    await seLimpia(31);
+    expect(await sigue(vieja.id)).toBe(false);
   });
 });

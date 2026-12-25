@@ -96,21 +96,26 @@ export async function leerNumeros(
   return fila;
 }
 
-/** Con cuándo vino por última vez cada tarjeta que tiene algo juntado. */
-export async function conSaldo(tx: Transaccion, organizacionId: string, de: string): Promise<readonly Date[]> {
-  const { rows } = await sql<{ ultima: Date }>`
-    select max(m.created_at) filter (where m.que in ('visita', 'puntos', 'mano', 'canje') and ${VIVO}) as ultima
+/** Cada tarjeta que tiene algo juntado: cuánto, y cuándo vino por última vez. */
+export async function conSaldo(
+  tx: Transaccion,
+  organizacionId: string,
+  de: string,
+): Promise<readonly { readonly saldo: number; readonly ultima: Date }[]> {
+  const { rows } = await sql<{ saldo: number; ultima: Date }>`
+    select (sum(m.cuanto) filter (where m.de = ${de}))::int as saldo,
+           max(m.created_at) filter (where m.que in ('visita', 'puntos', 'mano', 'canje') and ${VIVO}) as ultima
       from fidelidad_movimientos m
       join fidelidad_tarjetas t on t.id = m.tarjeta_id and t.borrada_en is null
      where m.organizacion_id = ${organizacionId}
      group by m.tarjeta_id
     having sum(m.cuanto) filter (where m.de = ${de}) > 0
   `.execute(tx);
-  return rows.map(({ ultima }) => ultima);
+  return rows;
 }
 
 export interface PorRevisar {
-  readonly que: 'misma-tarjeta' | 'a-mano' | 'con-pin';
+  readonly que: 'misma-tarjeta' | 'con-ticket' | 'a-mano' | 'con-pin';
   readonly quien: string;
   readonly tarjeta: string | null;
   readonly veces: number;
@@ -126,22 +131,31 @@ export async function leerPorRevisar(
     with recientes as (
       select case when m.que = 'mano' then 'a-mano' when m.que = 'canje' then 'con-pin' else 'misma-tarjeta' end as que,
              m.empleado_id, case when m.que in ('visita', 'puntos') then t.nombre end as nombre,
-             case when m.que in ('visita', 'puntos') then m.tarjeta_id end as tarjeta_id
+             case when m.que in ('visita', 'puntos') then m.tarjeta_id end as tarjeta_id, false as con_ticket
         from fidelidad_movimientos m
         join fidelidad_tarjetas t on t.id = m.tarjeta_id
        where m.organizacion_id = ${organizacionId} and m.created_at >= ${desde} and m.empleado_id is not null
          and (${sucursalId}::uuid is null or m.sucursal_id = ${sucursalId}) and ${VIVO}
-         -- Sin el código del cliente enfrente: así se le suman a un amigo las cuentas de otros.
+         -- Sin el código del cliente enfrente.
          and (m.que = 'mano' or (m.que in ('visita', 'puntos') and m.como = 'telefono')
               or (m.que = 'canje' and m.autoriza_id is not null))
+      union all
+      -- Con ticket suma el cliente: cuenta para quien sacó su código.
+      select 'misma-tarjeta', s.empleado_id, t.nombre, m.tarjeta_id, true
+        from fidelidad_movimientos m
+        join fidelidad_tarjetas t on t.id = m.tarjeta_id
+        join fidelidad_pases s on s.cuenta_id = m.cuenta_id
+       where m.organizacion_id = ${organizacionId} and m.created_at >= ${desde} and m.como = 'ticket'
+         and (${sucursalId}::uuid is null or m.sucursal_id = ${sucursalId}) and ${VIVO}
     )
-    select r.que, p.nombre as quien, r.nombre as tarjeta, count(*)::int as veces
+    select case when bool_and(r.con_ticket) then 'con-ticket' else r.que end as que,
+           p.nombre as quien, r.nombre as tarjeta, count(*)::int as veces
       from recientes r
       join empleos e on e.id = r.empleado_id
       join personas p on p.id = e.persona_id
      group by r.que, r.empleado_id, p.nombre, r.tarjeta_id, r.nombre
     having count(*) >= ${veces}
-     order by veces desc, r.que, p.nombre
+     order by veces desc, 1, p.nombre
   `.execute(tx);
   return rows;
 }

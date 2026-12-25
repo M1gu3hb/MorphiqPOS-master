@@ -130,6 +130,15 @@ export async function guardarCodigo(
     .execute();
 }
 
+/** Cuántos se han mandado en ese negocio desde entonces. */
+export async function codigosDesde(tx: Transaccion, organizacionId: string, desde: Date): Promise<number> {
+  const { rows } = await sql<{ cuantos: number }>`
+    select count(*)::int as cuantos from telefono_codigos
+     where organizacion_id = ${organizacionId} and created_at >= ${desde}
+  `.execute(tx);
+  return rows[0]?.cuantos ?? 0;
+}
+
 /** No se pudo mandar: ese código no sirve, y la misma petición puede volver a intentarlo. */
 export async function matarCodigo(tx: Transaccion, codigoId: string, ahora: Date): Promise<void> {
   await tx

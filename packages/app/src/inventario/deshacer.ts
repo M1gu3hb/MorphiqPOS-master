@@ -62,6 +62,7 @@ export const deshacerOperacion = definirComando({
     }
     if (operacion.deshaceId !== null) throw noSePuede('Eso ya es lo que se deshizo. Vuelve a hacerlo.');
     if (operacion.deshecha) throw noSePuede('Eso ya se deshizo.');
+    await repoInsumos.apartarUniones(tx, ambito.organizacionId, operacion.tipo === 'union' ? 'unir' : 'mover');
     const esSuya = operacion.empleadoId === ambito.empleoId && deshaceSolo(operacion.llegoEn, ahora);
     exigirPermiso(ctx, esSuya || esDeGerencia(ambito.rol) ? 'libre' : 'con_pin');
     const esDeDinero = DE_DINERO.has(operacion.tipo);

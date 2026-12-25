@@ -872,6 +872,13 @@ export interface FidelidadMovimientos {
   created_at: Generated<Date>;
 }
 
+export interface FidelidadPases {
+  cuenta_id: string;
+  empleado_id: string;
+  organizacion_id: string;
+  created_at: Generated<Date>;
+}
+
 export interface FidelidadProgramas {
   organizacion_id: string;
   programa: unknown;
@@ -879,6 +886,7 @@ export interface FidelidadProgramas {
   version: Generated<number>;
   empleado_id: string;
   updated_at: Generated<Date>;
+  guarda_desde: Date | null;
 }
 
 export interface FidelidadTarjetas {
@@ -2729,6 +2737,7 @@ export interface Esquema {
   fidelidad_caras: FidelidadCaras;
   fidelidad_lecturas: FidelidadLecturas;
   fidelidad_movimientos: FidelidadMovimientos;
+  fidelidad_pases: FidelidadPases;
   fidelidad_programas: FidelidadProgramas;
   fidelidad_tarjetas: FidelidadTarjetas;
   fidelidad_usados: FidelidadUsados;

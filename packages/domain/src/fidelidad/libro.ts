@@ -122,8 +122,21 @@ export function loQueSuma(p: Programa, cuenta: CuentaPagada) {
 export const loQueFalta = (p: Programa, consumo: number): number =>
   (p.como === 'puntos' ? p.puntos.porCada : Math.max(1, p.visitas.minimo)) - consumo;
 
-/** Lo que pasa al subir: qué se gana y si se llena la tarjeta. Con puntos, nada: se cambian cuando se quiera. */
-function alSubir(p: Programa, { saldo, deEstaVuelta }: Foto, mas: number) {
+/** ¿En esta vuelta se canceló una visita que había llenado una tarjeta? Entonces lo que sobra se juntó de verdad. */
+function seCanceloUnaLlena(movimientos: readonly Movimiento[], de: Junta): boolean {
+  const empieza = movimientos.findLastIndex(({ que }) => que === 'caduca' || que === 'llena') + 1;
+  // De lo que corrige a otro, lo único que sube es regresar lo que se había bajado al llenarla.
+  return movimientos.slice(empieza).some((uno) => uno.de === de && uno.sobre !== null && uno.cuanto > 0);
+}
+
+/**
+ * Lo que pasa al subir: qué se gana y si se llena la tarjeta. Con puntos, nada: se cambian cuando se quiera.
+ *
+ * Llenarla da un premio y empieza otra. A la siguiente pasa sólo lo de hoy que sobró: quien ya llevaba más, porque el
+ * negocio bajó el número de visitas, también gana uno y empieza de nuevo. Si sobra porque `seCancelo` la que la había
+ * llenado, pasa todo, sin llegar a llenar otra.
+ */
+function alSubir(p: Programa, { saldo, deEstaVuelta }: Foto, mas: number, seCancelo: boolean) {
   if (p.como === 'puntos') return { gana: [], llena: null };
   const { cuantas, premios } = p.visitas;
   const llega = saldo + mas;
@@ -133,7 +146,8 @@ function alSubir(p: Programa, { saldo, deEstaVuelta }: Foto, mas: number) {
       ? llena
       : en > saldo && en <= llega && !deEstaVuelta.includes(id),
   );
-  return { gana, llena: llena ? cuantas : null };
+  const pasa = Math.min(llega - cuantas, seCancelo ? Math.max(mas, cuantas - 1) : mas);
+  return { gana, llena: llena ? llega - pasa : null };
 }
 
 /**
@@ -152,7 +166,7 @@ export function alSumar(
   return {
     vencido: vencio ? { que: 'caduca', de: p.como, cuanto: quedaba === 0 ? 0 : -quedaba } : null,
     nuevo: base,
-    ...alSubir(p, va, base.cuanto),
+    ...alSubir(p, va, base.cuanto, !vencio && seCanceloUnaLlena(movimientos, p.como)),
   };
 }
 

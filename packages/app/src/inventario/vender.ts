@@ -1,4 +1,4 @@
-import { repoExistencias, repoGastoVendido, type repoCuentas, type repoRenglones } from '@morphiqpos/data';
+import { repoExistencias, repoGastoVendido, repoInsumos, type repoCuentas, type repoRenglones } from '@morphiqpos/data';
 import { gastaUno, veces } from '@morphiqpos/domain/inventario';
 
 import type { Contexto } from '../mesas/apartar.ts';
@@ -31,6 +31,7 @@ export async function descontarLoMandado(
   const { organizacionId } = ambito;
   const productoIds = [...new Set(renglones.flatMap(({ productoId }) => productoId ?? []))];
   if (productoIds.length === 0) return;
+  await repoInsumos.apartarUniones(tx, organizacionId, 'mover');
   const { libro } = await leerLibro(tx, organizacionId, cuenta.sucursalId, productoIds);
   const llevanCuenta = new Set(libro.insumos.filter((uno) => uno.existencia !== null).map((uno) => uno.id));
   const opcionesDe = (renglon: repoRenglones.Renglon) =>
@@ -39,13 +40,11 @@ export async function descontarLoMandado(
     productoIds,
     opcionIds: renglones.flatMap(opcionesDe),
   });
-  // Sin decir cuál, es la primera: así se cotiza.
-  const medidaDe = ({ medida, productoId }: repoRenglones.Renglon) =>
-    medidas.find((una) => (medida === null ? una.activa && una.productoId === productoId : una.id === medida.id));
   const gastos = renglones.map((renglon): Gasto => {
     const una = gastaUno(libro, renglon.productoId ?? '', {
       canal: renglon.paraLlevar || cuenta.paraLlevar ? 'llevar' : 'aqui',
-      recetaPb: medidaDe(renglon)?.recetaPb ?? RECETA_COMPLETA,
+      // Sin medida se pidió cuando no las tenía: es la receta completa.
+      recetaPb: medidas.find(({ id }) => id === renglon.medida?.id)?.recetaPb ?? RECETA_COMPLETA,
       peso: renglon.peso?.cuanto ?? null,
       opciones: opcionesDe(renglon).flatMap((id) => opciones.get(id) ?? []),
     });
@@ -67,6 +66,7 @@ export async function descontarLoMandado(
 /** Se canceló sin que la cocina lo empezara: vuelve al almacén. */
 export async function regresarLoCancelado(ctx: EnServicio, cuenta: DeLaCuenta, renglon: DelRenglon): Promise<void> {
   const { organizacionId } = ctx.ambito;
+  await repoInsumos.apartarUniones(ctx.tx, organizacionId, 'mover');
   const { gasta, regresado } = await repoGastoVendido.leerGasto(ctx.tx, organizacionId, renglon.id);
   if (regresado || gasta.length === 0) return;
   await mover(ctx, cuenta, 'cancelacion', [{ ...renglon, gasta }]);
@@ -76,6 +76,7 @@ export async function regresarLoCancelado(ctx: EnServicio, cuenta: DeLaCuenta, r
 /** Se deshizo la cancelación: lo que había vuelto sale otra vez. */
 export async function volverADescontar(ctx: EnServicio, cuenta: DeLaCuenta, renglon: DelRenglon): Promise<void> {
   const { organizacionId } = ctx.ambito;
+  await repoInsumos.apartarUniones(ctx.tx, organizacionId, 'mover');
   const { gasta, regresado } = await repoGastoVendido.leerGasto(ctx.tx, organizacionId, renglon.id);
   if (!regresado) return;
   await mover(ctx, cuenta, 'salida_venta', [{ ...renglon, gasta }]);

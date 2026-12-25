@@ -84,7 +84,7 @@ describe('tomar la orden', () => {
     expect((await mesa())?.consumoCentavos).toBe(118999);
   });
 
-  it('cambia y quita lo que no se ha mandado, y conserva el precio con que se pidió', async () => {
+  it('cambia y quita lo que no se ha mandado, y vale lo que diga hoy la carta', async () => {
     const antes = await pedir(de('Sopa', 2), de('Agua', 2), de('Dulces'));
     const [sopa, agua, dulces] = antes.renglones.map((renglon) => renglon.id);
     await obtenerDb()
@@ -98,10 +98,10 @@ describe('tomar la orden', () => {
       quitar: [agua ?? ''],
     });
     expect(cuenta.renglones.map((r) => [r.id, r.cantidad, r.importeCentavos, r.nota])).toEqual([
-      [sopa, 3, 28899, 'caliente'],
+      [sopa, 3, 299997, 'caliente'],
       [dulces, 1, 1500, null],
     ]);
-    expect(cuenta.totalCentavos).toBe(30399);
+    expect(cuenta.totalCentavos).toBe(301497);
   });
 
   it('pide lo obligatorio y no acepta opciones de otro platillo, repetidas ni dos de una sola', async () => {

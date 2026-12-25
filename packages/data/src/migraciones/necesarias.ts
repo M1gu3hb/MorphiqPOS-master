@@ -31,6 +31,7 @@ export const NECESARIAS = [
   { version: 530, tabla: 'fidelidad_lecturas', columna: 'canje_id' },
   { version: 531, tabla: 'fidelidad_tarjetas', columna: 'aviso' },
   { version: 535, tabla: 'orden_lineas', columna: 'gasto' },
+  { version: 536, tabla: 'fidelidad_programas', columna: 'guarda_desde' },
   { version: 552, tabla: 'orden_lineas', columna: 'medida_id' },
 ] as const;
 

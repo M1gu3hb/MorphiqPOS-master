@@ -10,10 +10,15 @@ export const TOPES_CODIGO = {
   otroEn: 30,
   porTelefonoHora: 3,
   porTelefonoDia: 6,
-  porRedHora: 20,
-  porNegocioHora: 200,
-  /** El que cuida el gasto: cada código es un mensaje que alguien paga. */
-  porNegocioDia: 600,
+  /** Quien trae el ticket de una cuenta pagada lleva sus propias cuentas: lo de los demás no lo deja fuera. */
+  porTicketDia: 6,
+  /** Más con ticket: en el restaurante todos salen por la misma red. */
+  porRedHora: { sinTicket: 20, conTicket: 100 },
+  porNegocioHora: { sinTicket: 100, conTicket: 100 },
+  /** Los que cuidan el gasto: cada código es un mensaje que alguien paga. */
+  porNegocioDia: { sinTicket: 300, conTicket: 300 },
+  /** Con tantos en un día, gerencia lo ve en «cómo va». */
+  avisaDesde: 200,
   /** Lo que dura comprobado un aparato. */
   aparatoDura: 30 * 24 * 60 * MINUTO,
 } as const;

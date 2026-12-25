@@ -94,14 +94,33 @@ export async function paginasDe(s: Servicio, { entorno = {}, proveedores = {}, r
   };
   /** Como si ya hubiera pasado el medio minuto entre un código y otro: esa cuenta la lleva el reloj de la base. */
   const otroRato = async (telefono: string): Promise<void> => {
+    await sql`delete from limite_tasa where clave = ${claveDe(`telefono:${telefono}`, 30)}`.execute(obtenerDb());
+  };
+  const claveDe = (de: string, ventanaSegundos: number): string => {
     const { organizacionId } = s.negocio;
     const negocio = { organizacionId, sucursalId: '', nombre: '', direccion: null, telefono: null, zona: '' };
-    const [suya] = clavesDe({ secreto: SECRETO, negocio }, [
-      { de: `telefono:${telefono}`, intentos: 1, ventanaSegundos: 30 },
-    ]);
-    await sql`delete from limite_tasa where clave = ${suya?.clave ?? ''}`.execute(obtenerDb());
+    return clavesDe({ secreto: SECRETO, negocio }, [{ de, intentos: 1, ventanaSegundos }])[0]?.clave ?? '';
   };
-  return { enlace, recados, celular, elCodigo, comprobado, otroRato };
+  /** Cuántos van en esa cuenta. */
+  const llevan = async (de: string, ventanaSegundos: number): Promise<number> => {
+    const { rows } = await sql<{ intentos: number }>`
+      select intentos from limite_tasa where clave = ${claveDe(de, ventanaSegundos)}`.execute(obtenerDb());
+    return rows[0]?.intentos ?? 0;
+  };
+  /** Como si ya hubieran pasado tantos. */
+  const gastar = async (de: string, ventanaSegundos: number, cuantos: number): Promise<void> => {
+    await sql`
+      insert into limite_tasa (clave, ventana_en, intentos) values (${claveDe(de, ventanaSegundos)}, now(), ${cuantos})
+      on conflict (clave) do update set intentos = excluded.intentos`.execute(obtenerDb());
+  };
+  /** Tantos códigos mandados hoy, directo en la base. */
+  const enLaBase = async (cuantos: number): Promise<void> => {
+    await sql`
+      insert into telefono_codigos (organizacion_id, telefono_huella, codigo_huella, intento_huella, termina, vence_en)
+      select ${s.negocio.organizacionId}, repeat('a', 64), repeat('b', 64), encode(sha256(n::text::bytea), 'hex'), '00', now()
+        from generate_series(1, ${cuantos}::int) n`.execute(obtenerDb());
+  };
+  return { enlace, recados, celular, elCodigo, comprobado, otroRato, llevan, gastar, enLaBase };
 }
 
 export type Paginas = Awaited<ReturnType<typeof paginasDe>>;

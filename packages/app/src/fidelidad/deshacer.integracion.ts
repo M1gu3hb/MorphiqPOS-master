@@ -7,7 +7,7 @@ import { cobrada, encender, noPorque, ponerTarjeta, type TarjetaDePrueba } from 
 import { servicioDePrueba, type OtrasSenas, type Quien, type Servicio } from '../pruebas/servicio.ts';
 import { cancelarCobro } from '../venta/cancelar-cobro.ts';
 import { canjear } from './canjear.ts';
-import { borrarTarjeta } from './de-quien-es.ts';
+import { borrarTarjeta, ponerDelEquipo } from './de-quien-es.ts';
 import { deshacerDeTarjeta } from './deshacer.ts';
 import { sumar, sumarAMano } from './sumar.ts';
 import { verTarjeta } from './ver.ts';
@@ -73,6 +73,34 @@ describe('deshacer', () => {
     const otra = await canjeaElPrimero();
     expect(await deshace(otra.movimiento, 'Gerente')).toMatchObject({ ok: true });
     expect(await deshace(movimiento, 'Dueña')).toMatchObject({ datos: { cuanto: -1, saldo: 3 } });
+  });
+
+  it('el canje de una tarjeta del equipo no lo deshace su dueño; la dueña, si es la única, con su PIN', async () => {
+    const es = (quien: Quien) => s.como('Dueña').hace(ponerDelEquipo, { tarjeta: ana.id, empleadoId: s.empleo(quien) });
+    await mano(3);
+    await mano(1);
+    const canje = await canjeaElPrimero();
+    await es('Gerente');
+    expect(await deshace(canje.movimiento, 'Gerente')).toMatchObject(noPorque('es-tuya'));
+    expect(await deshace(canje.movimiento, 'Mesera', { autoriza: 'Gerente' })).toMatchObject(noPorque('es-tuya'));
+    expect(await deshace(canje.movimiento, 'Dueña')).toMatchObject({ ok: true });
+
+    await es('Dueña');
+    const otro = await canjeaElPrimero();
+    expect(await deshace(otro.movimiento, 'Dueña', { autoriza: 'Dueña' })).toMatchObject(noPorque('es-tuya'));
+    await obtenerDb().updateTable('empleos').set({ activo: false }).where('id', '=', s.empleo('Gerente')).execute();
+    expect(await deshace(otro.movimiento, 'Dueña')).toMatchObject(PIN);
+    expect(await deshace(otro.movimiento, 'Dueña', { autoriza: 'Dueña' })).toMatchObject({ ok: true });
+    const { payload } = await obtenerDb()
+      .selectFrom('auditoria')
+      .select('payload')
+      .where('organizacion_id', '=', s.negocio.organizacionId)
+      .where('accion', '=', 'fidelidad.deshacer')
+      .where('entidad_id', '=', ana.id)
+      .orderBy('created_at', 'desc')
+      .limit(1)
+      .executeTakeFirstOrThrow();
+    expect(payload).toMatchObject({ enLaSuya: true });
   });
 
   it('dos a la vez lo deshacen una vez', async () => {

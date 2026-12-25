@@ -7,6 +7,8 @@ export type Premio = PremioDeTarjeta;
 export interface Programa extends ProgramaDeTarjeta {
   /** Cuándo cambió la caducidad (ms): a nadie se le vence antes de 30 días de eso. */
   readonly caducaDesde: number | null;
+  /** Cuándo se bajaron los días que se guardan los datos (ms): nadie se olvida antes de 30 días de eso. */
+  readonly guardaDesde: number | null;
 }
 
 /** Una cuenta pagada, como está hoy. */

@@ -1,9 +1,22 @@
 import { expect, it } from 'vitest';
 
-import { permisoParaCanjear, permisoParaDeshacer, permisoParaSumarAMano } from './quien-puede.ts';
+import { permisoParaCanjear, permisoParaDeshacer, permisoParaSumar, permisoParaSumarAMano } from './quien-puede.ts';
+
+it('en la tarjeta de alguien del equipo, siempre gerencia', () => {
+  expect(permisoParaSumar('mesero', false)).toBe('libre');
+  expect(permisoParaSumar('mesero', true)).toBe('con_pin');
+  expect(permisoParaSumar('gerente', true)).toBe('libre');
+  const mano = { de: 'visitas', cuanto: 1, enLaTarjeta: 0, deEstaPersona: 0, delEquipo: true } as const;
+  expect(permisoParaSumarAMano('cajero', mano)).toBe('con_pin');
+  const canje = { canjea: 'piso', conCodigo: true, canjesDeHoy: 0, delEquipo: true, suya: false } as const;
+  expect(permisoParaCanjear('mesero', canje)).toBe('con_pin');
+  expect(permisoParaCanjear('dueno', canje)).toBe('libre');
+  // En la suya, también la dueña pone su PIN.
+  expect(permisoParaCanjear('dueno', { ...canje, suya: true })).toBe('con_pin');
+});
 
 it('a mano: la caja sola, poco y una vez por tarjeta; lo demás, con gerencia', () => {
-  const una = { de: 'visitas', cuanto: 1, enLaTarjeta: 0, deEstaPersona: 4 } as const;
+  const una = { de: 'visitas', cuanto: 1, enLaTarjeta: 0, deEstaPersona: 4, delEquipo: false } as const;
   expect(permisoParaSumarAMano('cajero', una)).toBe('libre');
   expect(permisoParaSumarAMano('cajero', { ...una, cuanto: 2 })).toBe('con_pin');
   expect(permisoParaSumarAMano('cajero', { ...una, enLaTarjeta: 1 })).toBe('con_pin');
@@ -15,14 +28,14 @@ it('a mano: la caja sola, poco y una vez por tarjeta; lo demás, con gerencia', 
 });
 
 it('canjear: quien diga el negocio, con el código enfrente y hasta tres al día', () => {
-  const si = { canjea: 'piso', conCodigo: true, canjesDeHoy: 2 } as const;
+  const si = { canjea: 'piso', conCodigo: true, canjesDeHoy: 2, delEquipo: false, suya: false } as const;
   expect(permisoParaCanjear('mesero', si)).toBe('libre');
   expect(permisoParaCanjear('mesero', { ...si, canjesDeHoy: 3 })).toBe('con_pin');
   expect(permisoParaCanjear('mesero', { ...si, conCodigo: false })).toBe('con_pin');
   expect(permisoParaCanjear('mesero', { ...si, canjea: 'caja' })).toBe('con_pin');
   expect(permisoParaCanjear('cajero', { ...si, canjea: 'caja' })).toBe('libre');
   expect(permisoParaCanjear('cajero', { ...si, canjea: 'gerencia' })).toBe('con_pin');
-  expect(permisoParaCanjear('dueno', { canjea: 'gerencia', conCodigo: false, canjesDeHoy: 9 })).toBe('libre');
+  expect(permisoParaCanjear('dueno', { canjea: 'gerencia', conCodigo: false, canjesDeHoy: 9, delEquipo: false, suya: false })).toBe('libre');
 });
 
 it('deshacer: lo suyo en cinco minutos; un canje, siempre gerencia', () => {

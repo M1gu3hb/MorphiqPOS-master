@@ -1,19 +1,21 @@
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
+import { empleoVigente } from './sesion.ts';
 
 /** La tarjeta de cliente frecuente: sus reglas, de quién es y lo que ha pasado con ella. */
 
 export interface ProgramaGuardado {
   readonly programa: unknown;
   readonly caducaDesde: Date | null;
+  readonly guardaDesde: Date | null;
   readonly version: number;
 }
 
 export async function leerPrograma(tx: Transaccion, organizacionId: string): Promise<ProgramaGuardado | null> {
   const fila = await tx
     .selectFrom('fidelidad_programas')
-    .select(['programa', 'caduca_desde as caducaDesde', 'version'])
+    .select(['programa', 'caduca_desde as caducaDesde', 'guarda_desde as guardaDesde', 'version'])
     .where('organizacion_id', '=', organizacionId)
     .executeTakeFirst();
   return fila ?? null;
@@ -23,9 +25,10 @@ export async function leerPrograma(tx: Transaccion, organizacionId: string): Pro
 export async function guardarPrograma(
   tx: Transaccion,
   organizacionId: string,
-  { programa, caducaDesde, version, empleadoId, ahora }: {
+  { programa, caducaDesde, guardaDesde, version, empleadoId, ahora }: {
     readonly programa: object;
     readonly caducaDesde: Date | null;
+    readonly guardaDesde: Date | null;
     readonly version: number;
     readonly empleadoId: string;
     readonly ahora: Date;
@@ -34,6 +37,7 @@ export async function guardarPrograma(
   const valores = {
     programa: JSON.stringify(programa),
     caduca_desde: caducaDesde,
+    guarda_desde: guardaDesde,
     version: version + 1,
     empleado_id: empleadoId,
     updated_at: ahora,
@@ -220,6 +224,24 @@ export async function esDelEquipo(
   return rows.length > 0;
 }
 
+/** ¿No trabaja aquí nadie más con uno de esos puestos? Cuenta a quien puede entrar, en cualquier sucursal. */
+export async function esLaUnica(
+  tx: Transaccion,
+  organizacionId: string,
+  { empleoId, puestos, ahora }: { readonly empleoId: string; readonly puestos: readonly string[]; readonly ahora: Date },
+): Promise<boolean> {
+  const { rows } = await sql`
+    select 1
+      from empleos e
+      join organizaciones o on o.id = e.organizacion_id
+      join identidades i on i.persona_id = e.persona_id
+     where e.organizacion_id = ${organizacionId} and e.rol = any(${puestos}::text[]) and ${empleoVigente(ahora)}
+       and e.persona_id is distinct from (select suyo.persona_id from empleos suyo where suyo.id = ${empleoId})
+     limit 1
+  `.execute(tx);
+  return rows.length === 0;
+}
+
 /** Contesta si seguía ahí. */
 export async function ponerDelEquipo(
   tx: Transaccion,
@@ -256,27 +278,44 @@ export async function borrarTarjeta(
   return numUpdatedRows > 0n;
 }
 
-/** Borra los datos de quien no ha venido desde `antes`, unas cuantas cada vez. Contesta de cuáles. */
+/**
+ * Borra los datos de quien no ha venido desde `sinVenir`, unas cuantas cada vez. Con saldo o premios que le valgan, sólo
+ * si tampoco vino desde `vencido` (nulo: a nadie le ha vencido). Contesta de cuáles.
+ */
 export async function olvidarTarjetas(
   tx: Transaccion,
   organizacionId: string,
-  { antes, menos, ahora, cuantas }: {
-    readonly antes: Date;
+  { sinVenir, vencido, de, menos, ahora, cuantas }: {
+    readonly sinVenir: Date;
+    readonly vencido: Date | null;
+    /** Lo que se junta hoy: visitas o puntos. */
+    readonly de: string;
     /** La de quien acaba de volver. */
     readonly menos: string;
     readonly ahora: Date;
     readonly cuantas: number;
   },
 ): Promise<readonly string[]> {
+  const vinoDesde = (cuando: Date) => sql`exists (
+    select 1 from fidelidad_movimientos m
+     where m.tarjeta_id = t.id and m.que in ('visita', 'puntos', 'mano', 'canje') and m.created_at >= ${cuando})`;
   const { rows } = await sql<{ id: string }>`
     update fidelidad_tarjetas
        set llave = null, nombre = null, telefono = null, empleado_id = null, paso = null, borrada_en = ${ahora}
      where id in (
        select t.id from fidelidad_tarjetas t
-        where t.organizacion_id = ${organizacionId} and t.borrada_en is null and t.created_at < ${antes} and t.id <> ${menos}
-          and not exists (select 1 from fidelidad_movimientos m
-                           where m.tarjeta_id = t.id and m.que in ('visita', 'puntos', 'mano', 'canje')
-                             and m.created_at >= ${antes})
+        where t.organizacion_id = ${organizacionId} and t.borrada_en is null and t.created_at < ${sinVenir} and t.id <> ${menos}
+          and not ${vinoDesde(sinVenir)}
+          and (${vencido === null ? sql`false` : sql`not ${vinoDesde(vencido)}`} or not (
+            coalesce((select sum(m.cuanto) from fidelidad_movimientos m where m.tarjeta_id = t.id and m.de = ${de}), 0) > 0
+            or exists (
+              select 1 from fidelidad_movimientos g
+               where g.tarjeta_id = t.id and g.que = 'gana'
+                 and not exists (select 1 from fidelidad_usados u where u.cosa_id = g.id)
+                 and not exists (select 1 from fidelidad_movimientos x
+                                  where x.sobre_id = g.id and x.que in ('regresa', 'deshace'))
+                 and not exists (select 1 from fidelidad_movimientos c
+                                  where c.tarjeta_id = t.id and c.que = 'caduca' and c.orden > g.orden))))
         order by t.created_at limit ${cuantas} for update skip locked)
     returning id
   `.execute(tx);
@@ -546,6 +585,23 @@ export async function anotarLectura(
     .returning('id')
     .executeTakeFirstOrThrow();
   return id;
+}
+
+/** Quién sacó el código de ese ticket. Repetirlo no lo anota otra vez. */
+export async function anotarPase(
+  tx: Transaccion,
+  { organizacionId, cuentaId, empleadoId, ahora }: {
+    readonly organizacionId: string;
+    readonly cuentaId: string;
+    readonly empleadoId: string;
+    readonly ahora: Date;
+  },
+): Promise<void> {
+  await tx
+    .insertInto('fidelidad_pases')
+    .values({ organizacion_id: organizacionId, cuenta_id: cuentaId, empleado_id: empleadoId, created_at: ahora })
+    .onConflict((ya) => ya.columns(['cuenta_id', 'empleado_id']).doNothing())
+    .execute();
 }
 
 export async function gastarLectura(tx: Transaccion, lecturaId: string, canjeId: string): Promise<void> {

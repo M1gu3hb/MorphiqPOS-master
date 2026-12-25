@@ -6,8 +6,9 @@ import type {
   TarjetaALaVista,
   TarjetaEncontrada,
 } from '@morphiqpos/contracts';
-import { repoFidelidad, repoFidelidadEnNumeros } from '@morphiqpos/data';
+import { repoFidelidad, repoFidelidadEnNumeros, repoPublico } from '@morphiqpos/data';
 import { avanceDe, cuandoVence, foto, historia, type Programa } from '@morphiqpos/domain/fidelidad';
+import { TOPES_CODIGO } from '@morphiqpos/domain/publico';
 import { z } from 'zod';
 
 import { definirComando } from '../definicion.ts';
@@ -83,6 +84,7 @@ export const verTarjeta = definirComando({
       id: suya.id,
       nombre: suya.nombre,
       alta: suya.alta.toISOString(),
+      delEquipo: await repoFidelidad.esDelEquipo(tx, ambito.organizacionId, tarjeta, null),
       avance: avanceDe(programa, va),
       vence: tieneAlgo && va.vence !== null ? new Date(va.vence).toISOString() : null,
       historia: historia(movimientos, 40),
@@ -135,7 +137,8 @@ export const verComoVa = definirComando({
     const enUnMes = (cuando: number) => cuando > ahora.getTime() && cuando - ahora.getTime() < 30 * DIA;
     const cuales = { sucursalId, ahora, desde: new Date(ahora.getTime() - 30 * DIA) };
     const numeros = await repoFidelidadEnNumeros.leerNumeros(tx, organizacionId, cuales);
-    const ultimas = await repoFidelidadEnNumeros.conSaldo(tx, organizacionId, programa.como);
+    const empezadas = await repoFidelidadEnNumeros.conSaldo(tx, organizacionId, programa.como);
+    const codigosDeHoy = await repoPublico.codigosDesde(tx, organizacionId, new Date(ahora.getTime() - DIA));
     const { tarjetas, nuevas, volvieron, canjes, regalado, consumido, semanas } = numeros;
     return {
       tarjetas,
@@ -145,7 +148,12 @@ export const verComoVa = definirComando({
       semanas: Array.from({ length: SEMANAS }, (_, lugar) => semanas[String(SEMANAS - 1 - lugar)] ?? 0),
       regaladoCentavos: aNumero(regalado),
       consumidoCentavos: aNumero(consumido),
-      porVencer: ultimas.filter((ultima) => enUnMes(cuandoVence(programa, ultima.getTime()) ?? 0)).length,
+      porVencer: empezadas.filter(({ ultima }) => enUnMes(cuandoVence(programa, ultima.getTime()) ?? 0)).length,
+      codigos: {
+        hoy: codigosDeHoy,
+        alcanza: TOPES_CODIGO.porNegocioDia.sinTicket + TOPES_CODIGO.porNegocioDia.conTicket,
+        sonMuchos: codigosDeHoy >= TOPES_CODIGO.avisaDesde,
+      },
       revisar: await repoFidelidadEnNumeros.leerPorRevisar(tx, organizacionId, { ...cuales, veces: 5 }),
     };
   },

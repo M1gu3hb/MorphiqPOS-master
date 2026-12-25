@@ -46,7 +46,8 @@ const idsDe = (elegidas: readonly OpcionesElegidas[]) =>
 
 /**
  * Cuánto cuestan hoy unos renglones tal como se pidieron, por su id: su medida o su peso, y sus opciones. No escribe
- * nada. El que la carta ya no sabe cotizar (se quitó el platillo, su medida o una opción) no viene: vale lo que valía.
+ * nada. El que la carta ya no sabe cotizar (se quitó el platillo, su medida o una opción, o le pusieron medidas) no viene:
+ * vale lo que valía.
  */
 export async function loQueCuestanHoy(
   ctx: EnServicio,
@@ -57,7 +58,10 @@ export async function loQueCuestanHoy(
   return new Map(
     renglones.flatMap((renglon) => {
       try {
-        return [[renglon.id, platillo(renglon.productoId ?? '').vale(comoSePidio(renglon))] as const];
+        const { deLaCarta, vale } = platillo(renglon.productoId ?? '');
+        // Se pidió antes de que tuviera medidas: no es ninguna de ellas.
+        if (renglon.medida === null && deLaCarta.medidas.length > 0) return [];
+        return [[renglon.id, vale(comoSePidio(renglon))] as const];
       } catch (error) {
         if (error instanceof ErrorDominio) return [];
         throw error;
