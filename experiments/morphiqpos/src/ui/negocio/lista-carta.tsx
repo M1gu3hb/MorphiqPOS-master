@@ -5,7 +5,8 @@ import { CATEGORIAS, kilos, porCuanto, type Categoria, type Platillo } from '~/d
 import { enDinero } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { useAlmacen } from '~/site/almacen'
-import { mover } from '~/site/carta'
+import { mover, useLoDeLaCarta } from '~/site/carta'
+import { MOTOR } from '~/site/datos/encendido'
 import { fotoDe } from '~/site/fotos-carta'
 
 import { cx, Ico, vars } from '../base'
@@ -14,6 +15,7 @@ import { Estado } from '../estado'
 import { alMantener } from '../mantener'
 import { cambiarPrecio } from './cambiar-precio'
 import { cuentasDe } from './cuentas'
+import { CabeceraDeSeccion, OtraSeccion, QuitarSeccion, quitarSeccion, type PorQuitar } from './secciones-carta'
 
 // La carta en lista: el precio se corrige en su renglón, el asa la acomoda y tocar el nombre abre su ficha. Al cambiar varios
 // precios a la vez, cada renglón enseña cómo quedaría antes de que quede.
@@ -22,6 +24,12 @@ import { cuentasDe } from './cuentas'
 const DEJA_POCO = 55
 
 export type EnLote = { nuevos: ReadonlyMap<string, number>; fuera: ReadonlySet<string>; alAlternar: (id: string) => void }
+
+/** El precio que se ve es el de la primera medida; las demás cambian igual. En la demostración sólo cambia esa. */
+function lasDemas({ medidas = [] }: Platillo) {
+  if (!MOTOR || medidas.length < 2) return ''
+  return medidas.length === 2 ? ' · y 1 medida más' : ` · y ${medidas.length - 1} medidas más`
+}
 
 /** Arrastrar por el asa (con el dedo, dejándolo quieto un momento): el renglón lo sigue y una raya dice dónde cae. Con el teclado, flechas. */
 function useAcomodar(suyos: readonly Platillo[], d: Deshacer) {
@@ -69,13 +77,14 @@ function useAcomodar(suyos: readonly Platillo[], d: Deshacer) {
   return { lista, va, asa }
 }
 
-function Seccion({ c, suyos, elegido, alElegir, lote, d }: { c: { id: Categoria; nombre: string }; suyos: readonly Platillo[]; elegido: string | null; alElegir: (id: string) => void; lote: EnLote | null; d: Deshacer }) {
+function Seccion({ c, suyos, vacia, elegido, alElegir, alQuitar, lote, d }: { c: { id: Categoria; nombre: string }; suyos: readonly Platillo[]; /** Se enseña aunque no tenga nada. */ vacia: boolean; elegido: string | null; alElegir: (id: string) => void; alQuitar: (c: { id: Categoria; nombre: string }) => void; lote: EnLote | null; d: Deshacer }) {
   const a = useAlmacen()
   const { lista, va, asa } = useAcomodar(suyos, d)
-  if (!suyos.length) return null
+  if (!suyos.length && !vacia) return null
   return (
     <section data-categoria={c.id}>
-      <h3 className="a-grupo-cab a-etiqueta">{c.nombre}</h3>
+      {MOTOR && !lote ? <CabeceraDeSeccion c={c} alQuitar={alQuitar} d={d} /> : <h3 className="a-grupo-cab a-etiqueta">{c.nombre}</h3>}
+      {!suyos.length && <p className="a-etiqueta py-2">Todavía no tiene platillos</p>}
       <ul ref={lista}>
         {suyos.map((p) => {
           const foto = fotoDe(p.id)
@@ -107,6 +116,7 @@ function Seccion({ c, suyos, elegido, alElegir, lote, d }: { c: { id: Categoria;
                   <span className="a-etiqueta block tabular-nums sm:truncate">
                     {!conReceta ? 'Sin receta' : margen === null ? 'Falta un costo' : <span className={cx(margen < DEJA_POCO && 'text-alerta')}>Deja {margen} %</span>}
                     {alcanza && !lote && ` · ${alcanza.platillos === 0 ? 'no alcanza' : `hay para ${alcanza.platillos}${kilos(p)}`}`}
+                    {lote && !lote.fuera.has(p.id) && lasDemas(p)}
                   </span>
                 </span>
               </button>
@@ -138,12 +148,16 @@ const PrecioEnFila = ({ p, d }: { p: Platillo; d: Deshacer }) => (
   </span>
 )
 
-export function ListaCarta({ carta, elegido, alElegir, lote, d }: { carta: readonly Platillo[]; elegido: string | null; alElegir: (id: string) => void; lote: EnLote | null; d: Deshacer }) {
+export function ListaCarta({ carta, seccion, elegido, alElegir, lote, d }: { carta: readonly Platillo[]; /** De cuál es lo que se ve. `todas` enseña también las vacías; nula es una lista de otra cosa. */ seccion: Categoria | 'todas' | null; elegido: string | null; alElegir: (id: string) => void; lote: EnLote | null; d: Deshacer }) {
+  const { llego } = useLoDeLaCarta()
+  const [porQuitar, setPorQuitar] = useState<PorQuitar | null>(null)
   return (
     <div className="mt-3 grid grid-cols-1 gap-4">
       {CATEGORIAS.map((c) => (
-        <Seccion key={c.id} c={c} suyos={carta.filter((p) => p.categoria === c.id)} elegido={elegido} alElegir={alElegir} lote={lote} d={d} />
+        <Seccion key={c.id} c={c} suyos={carta.filter((p) => p.categoria === c.id)} vacia={MOTOR && !lote && (seccion === 'todas' || seccion === c.id)} elegido={elegido} alElegir={alElegir} alQuitar={(x) => quitarSeccion(x, d, { alPreguntar: setPorQuitar })} lote={lote} d={d} />
       ))}
+      {MOTOR && llego && !lote && seccion === 'todas' && <OtraSeccion d={d} alPreguntar={setPorQuitar} />}
+      {MOTOR && <QuitarSeccion cual={porQuitar} alCerrar={() => setPorQuitar(null)} d={d} />}
     </div>
   )
 }

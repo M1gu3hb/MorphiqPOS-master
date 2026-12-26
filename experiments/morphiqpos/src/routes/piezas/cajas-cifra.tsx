@@ -5,6 +5,7 @@ import { enDinero } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { useEnLinea } from '~/site/idavuelta'
 import { cx, vars } from '~/ui/base'
+import { Cambia } from '~/ui/cambia'
 import { Boton, Segmentado } from '~/ui/controles'
 import { Deslizador, Teclado } from '~/ui/entradas'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
@@ -161,10 +162,12 @@ export function Cifra({ e }: { e: Estado }) {
         {dice.lee}
       </p>
       <p aria-hidden className="ac-antes">
-        {dice.antes}
+        <span key={dice.antes} className="a-cambia">
+          {dice.antes}
+        </span>
       </p>
       <div aria-hidden key={tiembla} data-tiembla={tiembla ? '' : undefined} data-larga={cuanto >= CIFRA_LARGA ? '' : undefined} data-ancha={ancha ? '' : undefined} className={cx('ac-grande', dice.letras && 'ac-palabra')} style={dice.letras ? vars({ '--letras': dice.letras.length }) : undefined}>
-        {dice.grande}
+        <Cambia key={dice.letras ?? 'cifra'}>{dice.grande}</Cambia>
       </div>
       <div className="ac-pie">{dice.pie}</div>
       <LaNota e={e} />

@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import type { FotosDeLaCarta } from '~/data/negocio'
 import { fotoDe, useFotos } from '~/site/fotos-carta'
-import { useNegocio } from '~/site/negocio-vivo'
+import { negocio, useNegocio } from '~/site/negocio-vivo'
 
 import { vars } from './base'
 
@@ -14,6 +14,35 @@ import { vars } from './base'
 /** Las que ya se vieron: al volver a Orden o cambiar de sección salen puestas, sin volver a aparecer. */
 const vistas = new Set<string>()
 const enCss = (u: string) => `url(${JSON.stringify(u)})`
+
+const JUEGO = (f: { chica: string; grande: string }) => `${f.chica} 480w, ${f.grande} 800w`
+
+/** Las que se pidieron antes de verse. Se guardan para que sigan en memoria al llegar su tarjeta. */
+const pedidas = new Map<string, HTMLImageElement[]>()
+const pide = (src: string, juego?: { srcset: string; sizes: string }) => Object.assign(new Image(), juego, { src })
+
+/** Pide las fotos de lo primero que se va a ver, para que la pantalla llegue con ellas puestas y no con su puro color. */
+export function adelantaFotos(ids: readonly string[], tallas: string) {
+  if (typeof Image === 'undefined') return
+  const noche = document.documentElement.dataset.theme === 'dark'
+  for (const id of ids) {
+    const f = fotoDe(id)
+    const modo = modoFoto(id, negocio().fotos)
+    if (!f || !modo || pedidas.has(f.chica)) continue
+    const mancha = pide(noche ? f.noche : f.dia)
+    if (modo === 'mancha') {
+      pedidas.set(f.chica, [mancha])
+      continue
+    }
+    const foto = pide(f.chica, { srcset: JUEGO(f), sizes: tallas })
+    pedidas.set(f.chica, [mancha, foto])
+    // Si no llega, la tarjeta la vuelve a pedir y se queda con sus colores, como siempre.
+    foto.decode().then(
+      () => vistas.add(f.chica),
+      () => pedidas.delete(f.chica),
+    )
+  }
+}
 
 export type ModoFoto = Exclude<FotosDeLaCarta, 'sin'>
 /** Cómo va la foto de un platillo, o `undefined` si el negocio no las usa o el platillo no tiene. */
@@ -38,7 +67,7 @@ export function PlatilloFoto({ id, modo, tallas }: { id: string; modo: ModoFoto;
       {modo === 'foto' && estado !== 'falla' && (
         <img
           src={f.chica}
-          srcSet={`${f.chica} 480w, ${f.grande} 800w`}
+          srcSet={JUEGO(f)}
           sizes={tallas}
           alt=""
           width={800}

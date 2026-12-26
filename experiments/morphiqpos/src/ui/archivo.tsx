@@ -4,11 +4,13 @@ import { CARPETA, pintaCarpeta, type Carpeta, type ConArchivo } from '~/maqueta/
 import { vars } from '~/ui/base'
 
 import { EnTresD } from './en-tres-d'
+import { enLaMesa } from './quieta'
 
 // La caja de archivo con sus carpetas. En la versión ligera, la misma de frente.
 
 const carga = () => import('~/maqueta/archivo-vivo').then((m) => m.montarArchivo)
-export const Archivo = ({ es }: { es: ConArchivo }) => <EnTresD carga={carga} que={es} deFrente={<DeFrente es={es} />} />
+const quieta = enLaMesa('archivo')
+export const Archivo = ({ es }: { es: ConArchivo }) => <EnTresD carga={carga} quieta={quieta} que={es} deFrente={<DeFrente es={es} />} />
 
 function DeFrenteUna({ es, i, de }: { es: Carpeta; i: number; de: number }) {
   const lienzo = useRef<HTMLCanvasElement>(null)

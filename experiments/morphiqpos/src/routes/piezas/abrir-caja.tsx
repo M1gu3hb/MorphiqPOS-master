@@ -6,6 +6,7 @@ import { inicialesDe, montosDe, otroDia, type CajaDelNegocio } from '~/data/caja
 import { enDinero } from '~/data/restaurante'
 import type { Cajon, Escena } from '~/maqueta/cajones-pintado'
 import { momento } from '~/momentos'
+import { cajaDeEsteAparato } from '~/site/aparatos'
 import { conCuantoAbre, useCajasDelNegocio } from '~/site/cajas'
 import { delMotor } from '~/site/datos/caja-del-motor'
 import { MOTOR } from '~/site/datos/encendido'
@@ -18,6 +19,7 @@ import { abrirTurno, cajaDe, cajaQueCobra, centavos, esDeGesto, exigir, gestos, 
 import { pedirAutorizacion } from '~/ui/autorizar'
 import { cx, Ico, vars } from '~/ui/base'
 import { HojaReabrir } from '~/ui/caja'
+import { Cambia } from '~/ui/cambia'
 import { Boton, Segmentado } from '~/ui/controles'
 import { Teclado, teclear } from '~/ui/entradas'
 import { useSinSegundoToque } from '~/ui/hoja'
@@ -107,7 +109,9 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
   const { cajas } = useCajasDelNegocio()
   // Se abre con lo que haya ahora, aunque se haya cambiado en otra ventana.
   useEffect(tomarCajasGuardadas, [])
-  const libre = cajas.find((c) => !cajaDe(s, c.id).turno)
+  const libres = cajas.filter((c) => !cajaDe(s, c.id).turno)
+  // Primero la que se le puso a este aparato en Configuración → Aparatos.
+  const libre = libres.find((c) => c.id === cajaDeEsteAparato()) ?? libres[0]
   const [tocada, setTocada] = useState(() => cajaQueCobra(s) ?? s.aqui ?? libre?.id ?? null)
   /** La que se tocó, mientras exista. */
   const elegida = cajas.some((c) => c.id === tocada) ? tocada : (cajaQueCobra(s) ?? s.aqui ?? libre?.id ?? null)
@@ -483,9 +487,13 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
         <p className="sr-only" role="status">
           {dice.lee}
         </p>
-        <p className="ac-antes">{dice.antes}</p>
+        <p className="ac-antes">
+          <span key={dice.antes} className="a-cambia">
+            {dice.antes}
+          </span>
+        </p>
         <div ref={cifra} data-larga={(turno?.fondo ?? fondo) >= CIFRA_LARGA ? '' : undefined} className={cx('ac-grande', dice.letras && 'ac-palabra')} style={dice.letras ? vars({ '--letras': dice.letras.length }) : undefined}>
-          {dice.grande}
+          <Cambia key={dice.letras ?? 'cifra'}>{dice.grande}</Cambia>
         </div>
         {dice.despues && (
           <p className="ac-despues">
@@ -495,9 +503,9 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
           </p>
         )}
         {dice.pie && (
-          <div key={paso} className="ac-pie" onClickCapture={alTocarElPie}>
+          <Cambia key={paso} className="ac-pie" onClickCapture={alTocarElPie}>
             {dice.pie}
-          </div>
+          </Cambia>
         )}
         {dice.nota && <p className="ac-nota">{dice.nota}</p>}
       </Suelta>

@@ -6,6 +6,7 @@ import type { Ajustes } from '../ajustes.ts';
 import type { EnServicio } from '../mesas/apartar.ts';
 import { leerCostos, RECETA_COMPLETA } from '../recetas/lo-que-cuesta.ts';
 import { recalcularCuenta, type CuentaRecalculada } from '../venta/recalcular.ts';
+import { apartarMedida } from './medida.ts';
 
 /** Un renglón de un teléfono, listo para entrar a la comanda. */
 export interface PorEntrar {
@@ -32,9 +33,9 @@ export async function ponerEnLaCuenta(
   const antes = await repoRenglones.leerRenglones(tx, organizacionId, cuenta.id);
   const ultimo = Math.max(0, ...antes.map(({ orden }) => orden));
   const cuesta = await leerCostos(ctx, cuenta.sucursalId, pedido.map(({ platillo }) => platillo.id));
-  for (const [i, { renglon, platillo, elegidas, precioCentavos }] of pedido.entries()) {
-    const [medida] = platillo.medidas;
-    const lleva = { recetaPb: medida?.recetaPb ?? RECETA_COMPLETA, peso: null, llevar: false };
+  for (const [i, { renglon, platillo, precioCentavos, ...eligio }] of pedido.entries()) {
+    const { medida, elegidas, recetaPb } = apartarMedida(platillo.medidas, eligio.elegidas);
+    const lleva = { recetaPb: recetaPb ?? RECETA_COMPLETA, peso: null, llevar: false };
     await repoRenglones.agregarRenglon(
       tx,
       organizacionId,
@@ -51,7 +52,7 @@ export async function ponerEnLaCuenta(
         nota: notaConAlergia(renglon.nota, alergias.get(renglon.lugarId) ?? null),
         vaDespues: false,
         elegidas,
-        medida: medida === undefined ? null : { id: medida.id, nombre: medida.nombre },
+        medida,
         peso: null,
         paraLlevar: false,
       },

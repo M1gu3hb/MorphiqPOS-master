@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 import { llaveDeRuta, mesaDeLlave } from '~/data/llaves'
 
+import { mesaDeLlaveEnElMotor } from './datos/codigos-del-motor'
 import { MOTOR } from './datos/encendido'
 import { sesion } from './sesion'
 
@@ -26,7 +27,7 @@ export function mesaDelCodigo(texto: string): number | null {
       const url = new URL(t, typeof location === 'undefined' ? 'https://morphiqpos-master.vercel.app' : location.origin)
       const m = url.searchParams.get('mesa')
       const llave = llaveDeRuta(url.pathname)
-      if (llave) n = mesaDeLlave(llave)
+      if (llave) n = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? mesaDeLlaveEnElMotor(llave) : mesaDeLlave(llave)
       else if (m && RUTAS_CON_MESA.test(url.pathname) && /^\d{1,3}$/.test(m)) n = Number(m)
     } catch {}
   }

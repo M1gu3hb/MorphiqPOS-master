@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 import type { Renglon } from '~/data/cuenta-de-cien'
 import { RESORTES } from '~/tokens'
@@ -8,7 +7,7 @@ import { armarMesa, type Mesa } from './cuenta'
 import { FORMAS_DE_VER, LUGARES, lugarDeMoneda, monedasDe, type Escena, type FormaDeVer, type Lugar, type Vista } from './cuenta-lugares'
 import { cabezaLista, Papel } from './cuenta-papel'
 import { Muelle } from './muelle'
-import { PIDE_3D, pideTarjeta } from './tarjeta'
+import { Tablero } from './tablero'
 
 // LA MESA VIVA (P03). Sólo dibuja cuando algo se mueve: el papel que se acomoda, las monedas que caen, lo que se quita de la
 // mesa. Quieta no gasta nada. De qué forma se ve lo dice la hoja de estilos, en el lienzo:
@@ -49,18 +48,8 @@ function loQueVa({ precio, gafete, formas = [], propina = 0 }: Escena, junta: nu
 }
 
 export async function montarMesa({ lienzo, logo, nombre, alPerder }: { lienzo: HTMLCanvasElement; logo: string | null; nombre: string; alPerder: () => void }): Promise<MesaViva> {
-  const context = pideTarjeta(lienzo)
-  if (!context) throw new Error('Sin tarjeta de video para la mesa')
   const papel = new Papel(await cabezaLista(logo, nombre))
-  const dibujo = new T.WebGLRenderer({ canvas: lienzo, context, ...PIDE_3D })
-  dibujo.toneMapping = T.NeutralToneMapping
-  dibujo.shadowMap.enabled = true
-  dibujo.shadowMap.type = T.VSMShadowMap
-  dibujo.shadowMap.autoUpdate = false
-  dibujo.debug.checkShaderErrors = false
-  const pmrem = new T.PMREMGenerator(dibujo)
-  const estudio = pmrem.fromScene(new RoomEnvironment(), 0.06)
-  pmrem.dispose()
+  const tablero = new Tablero(lienzo, alPerder, () => alCambiarTalla())
   const ojo = new T.PerspectiveCamera(17, 1, 1, 120)
 
   let hay: Mesa | null = null
@@ -102,8 +91,8 @@ export async function montarMesa({ lienzo, logo, nombre, alPerder }: { lienzo: H
     if (c) papel.pinta(c)
     hay.papel.needsUpdate = true
     coloca(hay)
-    dibujo.shadowMap.needsUpdate = true
-    dibujo.render(hay.taller.escena, ojo)
+    tablero.sombras = true
+    tablero.dibuja(hay.taller.escena, ojo)
   }
   const paso = (ahora: number) => {
     cuadro = 0
@@ -133,12 +122,11 @@ export async function montarMesa({ lienzo, logo, nombre, alPerder }: { lienzo: H
     cuadro ||= requestAnimationFrame(paso)
   }
   const mide = () => {
-    const { clientWidth: w, clientHeight: h } = lienzo
-    if (!w || !h) return
+    const talla = tablero.mide()
+    if (!talla) return
+    const { w, h } = talla
     const sangra = px('--sangra')
     const { vista }: { vista: Vista } = FORMAS_DE_VER[formaDeVer()]
-    dibujo.setPixelRatio(Math.min(devicePixelRatio, 2))
-    dibujo.setSize(w, h, false)
     const suyo = Math.min(w, lienzo.parentElement?.clientWidth ?? w) - sangra
     ojo.aspect = suyo / h
     const centro = new T.Vector3(...vista.centro)
@@ -181,9 +169,9 @@ export async function montarMesa({ lienzo, logo, nombre, alPerder }: { lienzo: H
     papel.viste(que.renglones, primera || calma)
     if (`${noche} ${forma}` === armada) return mueve(que.escena, forma, false)
     const nueva = armarMesa(noche, FORMAS_DE_VER[forma].mesa)
-    nueva.taller.escena.environment = estudio.texture
+    nueva.taller.escena.environment = tablero.luz
     nueva.taller.escena.environmentIntensity = noche ? 0.22 : 0.78
-    await dibujo.compileAsync(nueva.taller.escena, ojo)
+    await tablero.prepara(nueva.taller.escena, ojo)
     // Entretanto cambió otra vez: ésta ya no.
     if (mia !== vez) return nueva.taller.desmontar()
     hay?.taller.desmontar()
@@ -193,17 +181,11 @@ export async function montarMesa({ lienzo, logo, nombre, alPerder }: { lienzo: H
     mide()
   }
 
-  const orilla = new ResizeObserver(() => {
+  function alCambiarTalla() {
     mide()
     // Se volteó la tableta: la mesa es otra.
     if (puesta && armada && `${puesta.noche} ${formaDeVer()}` !== armada) vestir(puesta.que, puesta.noche).catch(alPerder)
-  })
-  orilla.observe(lienzo)
-  const perdido = (e: Event) => {
-    e.preventDefault()
-    alPerder()
   }
-  lienzo.addEventListener('webglcontextlost', perdido)
 
   return {
     vestir,
@@ -214,13 +196,9 @@ export async function montarMesa({ lienzo, logo, nombre, alPerder }: { lienzo: H
     desmontar() {
       vez++
       cancelAnimationFrame(cuadro)
-      orilla.disconnect()
-      lienzo.removeEventListener('webglcontextlost', perdido)
       hay?.taller.desmontar()
       hay = null
-      estudio.dispose()
-      dibujo.dispose()
-      if (!context.isContextLost()) dibujo.forceContextLoss()
+      tablero.suelta()
     },
   }
 }

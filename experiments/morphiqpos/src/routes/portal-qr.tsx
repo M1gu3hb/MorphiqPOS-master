@@ -1,5 +1,5 @@
 import { ArrowLeft01Icon, ArrowRight01Icon } from '@hugeicons/core-free-icons'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import type { Categoria } from '~/data/menu'
 import type { Parte } from '~/maqueta/telefono-vivo'
@@ -11,6 +11,9 @@ import { COLOR_DE_CASA } from '~/portal/disenos'
 import { cambiarDiseno, cambiarEstilo, cambiarVe, estiloDe, type DisenoId, type Guardado } from '~/portal/estilos'
 import { Portal } from '~/portal/portal'
 import { useCarta } from '~/site/carta'
+import { alVerElPortal } from '~/site/datos/al-ver-el-portal'
+import { MOTOR } from '~/site/datos/encendido'
+import { llegoElPuesto, porqueNoHayPuesto } from '~/site/datos/puesto-del-motor'
 import { useEnLinea } from '~/site/idavuelta'
 import { useNegocio } from '~/site/negocio-vivo'
 import { guardaPuesto, seccionesDeLaCarta, usePuesto, type Puesto } from '~/site/portal-qr'
@@ -18,6 +21,7 @@ import { usePrefs } from '~/site/prefs'
 import { Enlace, navegar } from '~/site/router'
 import { useVentaGuardada } from '~/site/venta-guardada'
 import { Ico, useMedia } from '~/ui/base'
+import { Cambia } from '~/ui/cambia'
 import { Segmentado } from '~/ui/controles'
 import { Interruptor } from '~/ui/entradas'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
@@ -115,6 +119,7 @@ export default function PortalQR() {
   const carta = useCarta()
   const { version, tema: luz } = usePrefs()
   const [caso] = useState(casoDe)
+  useEffect(alVerElPortal, [])
   const [pestana, setPestana] = useState<Pestana>('diseno')
   const [m, setM] = useState<Muestra>({ vista: 'carta', parte: 'arriba', vez: 0 })
   const ensena = (x: Hacia) => setM((p) => ({ ...p, seccion: undefined, parte: 'medio', ...x, vez: p.vez + 1 }))
@@ -124,9 +129,9 @@ export default function PortalQR() {
   const { guardado: g, puede, colores } = a
   const e = estiloDe(g)
   const secciones = useMemo(() => (caso === 'sin-carta' ? [] : seccionesDeLaCarta()), [carta, caso])
+  const cargando = caso === 'cargando' || (MOTOR && !llegoElPuesto())
   /** Sin platillos no hay qué enseñar: el portal espera apagado y dice por qué. */
-  const sinCarta = !secciones.length
-  const cargando = caso === 'cargando'
+  const sinCarta = !secciones.length && !cargando
   const encendido = puede.encendido && !sinCarta
   const movil = useMedia('(max-width: 699px)')
 
@@ -195,6 +200,11 @@ export default function PortalQR() {
           <Interruptor activo={encendido} alCambiar={enciende} etiqueta="Portal encendido" disabled={sinCarta} />
           <span>{encendido ? 'Encendido' : 'Apagado'}</span>
         </label>
+        {MOTOR && cargando && porqueNoHayPuesto() && (
+          <p className="pq-porque" role="status">
+            {porqueNoHayPuesto()}
+          </p>
+        )}
         {sinCarta && (
           <p className="pq-porque">
             Se enciende cuando tu carta tenga platillos.
@@ -205,7 +215,7 @@ export default function PortalQR() {
           </p>
         )}
       </Suelta>
-      <Muestrario viste={viste} m={m} tema={luz} nombre={n.nombre} />
+      <Muestrario key={cargando ? 'espera' : 'ya'} viste={viste} m={m} tema={luz} nombre={n.nombre} />
       <div className="pq-lado">
         <div className="pq-tapa" inert={!encendido || cargando} aria-busy={cargando}>
           <Tarjeta i={1} className="pq-panel">
@@ -217,7 +227,7 @@ export default function PortalQR() {
                 ))}
               </div>
             ) : (
-              <div key={pestana} className="pq-dentro">
+              <Cambia key={pestana} className="pq-dentro">
                 {pestana === 'diseno' && (
                   <PanelDiseno
                     g={g}
@@ -258,7 +268,7 @@ export default function PortalQR() {
                 {pestana === 'pedido' && <PanelPedido puede={puede} guardado={guardado} alPoner={puedeSi} />}
                 {pestana === 'cuenta' && <PanelCuenta puede={puede} propina={propina} califica={e.ve.calificar} guardado={guardado} alPoner={puedeSi} alCalificar={(si) => pinta('calificar', cambiarVe(g, 'calificar', si), DONDE[si ? 'valorar' : puede.cuenta ? 'cuenta' : 'muelle'])} />}
                 {movil && encendido && pies}
-              </div>
+              </Cambia>
             )}
           </Tarjeta>
         </div>

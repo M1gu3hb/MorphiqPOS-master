@@ -1,5 +1,5 @@
 import { Calendar03Icon, ChefHatIcon, Notification03Icon, Tick02Icon } from '@hugeicons/core-free-icons'
-import { useLayoutEffect, useRef, type MouseEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 
 import { platillo, piezasDe, resumenDe } from '~/data/menu'
 import type { Mesa } from '~/data/salon'
@@ -8,6 +8,7 @@ import type { Persona } from '~/portal/datos/tipos'
 import type { Pedido, Renglon } from '~/portal/pedido'
 import { en, Plato, sillas } from '~/portal/piezas'
 import { sinAlergia } from '~/portal/pos/comanda'
+import { MOTOR } from '~/site/datos/encendido'
 import { hayDinero, marcarDespues, sesion } from '~/site/sesion'
 import { cx, Ico, vars } from '~/ui/base'
 import { Boton } from '~/ui/controles'
@@ -59,7 +60,8 @@ function useAltoDeLista(clave: string) {
   return { lista, pie }
 }
 
-const agotada = (r: Renglon) => !!r.falto || !!platillo(r.linea.platillo).agotado
+const queEs = (r: Renglon) => r.es ?? platillo(r.linea.platillo)
+const agotada = (r: Renglon) => !!r.falto || (!r.es && !!platillo(r.linea.platillo).agotado)
 const sale = (r: Renglon) => !agotada(r) && !r.linea.despues
 /** La alergia que ya va dicha arriba no se repite. Si la nota dice cualquier otra cosa, se lee completa. */
 const detalleDe = ({ linea: l, de }: Renglon) => resumenDe({ ...l, nota: sinAlergia(l.nota ?? '', de.map((d) => d.quien.alergia ?? '')) || undefined })
@@ -87,7 +89,7 @@ export function MesaQuePide({ mesa, pedido: { gente, renglones } }: { mesa: Mesa
           return (
             <span key={g.id} className="p-lugar" data-lado={silla.abajo ? 'abajo' : 'arriba'} data-n={Math.min(todos.length, CABEN)} style={{ left: `${silla.x}%` }}>
               {suyos.map(({ r, cantidad }) => (
-                <Plato key={r.linea.id} cat={platillo(r.linea.platillo).categoria} cantidad={cantidad} estado={sale(r) ? 'listo' : 'pedido'} />
+                <Plato key={r.linea.id} cat={queEs(r).categoria} cantidad={cantidad} estado={sale(r) ? 'listo' : 'pedido'} />
               ))}
               {todos.length > CABEN && <span className="p-plato pm-mas">+{todos.length - suyos.length}</span>}
             </span>
@@ -105,10 +107,22 @@ type Props = {
   alMandar: (ids: readonly string[], desde: HTMLElement) => void
   /** Ver la orden para cambiarla; con la mesa sin abrir, sólo abrirla. */
   alOtra: (e: MouseEvent<HTMLButtonElement>) => void
+  /** Con el motor: va en camino y todavía no contesta. */
+  cargando?: boolean
 }
 
-export function PideLaMesa({ mesa, pedido, alMandar, alOtra }: Props) {
+export function PideLaMesa({ mesa, pedido: suyo, alMandar, alOtra, cargando }: Props) {
+  // Con el motor, lo que no sale todavía se decide aquí y se dice al mandar; en la demostración es un «va después» de la comanda.
+  const [esperan, setEsperan] = useState<ReadonlySet<string>>(new Set())
+  const pedido = esperan.size ? { ...suyo, renglones: suyo.renglones.map((r) => (esperan.has(r.linea.id) ? { ...r, linea: { ...r.linea, despues: true } } : r)) } : suyo
   const { gente, renglones, sinAbrir, alergias, llaman } = pedido
+  const deja = (id: string, espera: boolean) => {
+    if (!MOTOR) return marcarDespues(pedido.n, id, espera)
+    const quedan = new Set(esperan)
+    if (espera) quedan.add(id)
+    else quedan.delete(id)
+    setEsperan(quedan)
+  }
   const salen = renglones.filter(sale)
   const n = piezasDe(salen.map((r) => r.linea))
   const reserva = sinAbrir ? mesa.reserva : undefined
@@ -155,7 +169,7 @@ export function PideLaMesa({ mesa, pedido, alMandar, alOtra }: Props) {
               <span className="pm-quien">{otra && <DeQuienes gente={de.map((d) => d.quien)} talla={de.length > 1 ? 22 : 28} />}</span>
               <span className="pm-cant">{l.cantidad}</span>
               <span className="pm-que">
-                <b>{platillo(l.platillo).nombre}</b>
+                <b>{queEs(r).nombre}</b>
                 {falta ? <small data-mal="">{pagaron && !r.falto ? `${YA_COBRADO}.` : 'Se agotó. Avísale a la mesa.'}</small> : resumen && <small>{resumen}</small>}
               </span>
             </>
@@ -172,7 +186,7 @@ export function PideLaMesa({ mesa, pedido, alMandar, alOtra }: Props) {
                   aria-checked={va}
                   onClick={() => {
                     momento('opcion')
-                    marcarDespues(pedido.n, l.id, va)
+                    deja(l.id, va)
                   }}
                 >
                   {dice}
@@ -194,6 +208,7 @@ export function PideLaMesa({ mesa, pedido, alMandar, alOtra }: Props) {
         <Boton
           tono="primario"
           antes={nadaQueMandar ? undefined : ChefHatIcon}
+          cargando={cargando}
           data-sonido="ninguno"
           aria-disabled={n === 0 && !nadaQueMandar ? true : undefined}
           onClick={(e: MouseEvent<HTMLElement>) => (n > 0 || nadaQueMandar) && alMandar(salen.map((r) => r.linea.id), e.currentTarget)}

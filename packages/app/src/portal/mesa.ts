@@ -21,6 +21,7 @@ import {
 import type { Ajustes } from '../ajustes.ts';
 import { aNumero } from '../entradas.ts';
 import { ajustesDelPortal, type EnElPortal } from './correr.ts';
+import { conMedida } from './medida.ts';
 import { comoOpciones, cotizar, leerDelMenu, type PlatilloDelMenu } from './precio.ts';
 
 type Leida = repoPortalEnPantalla.MesaDelPortal;
@@ -147,7 +148,7 @@ function lasLineas(leida: Leida, menu: ReadonlyMap<string, PlatilloDelMenu>): Li
       platillo: renglon.productoId,
       nombre: renglon.nombre,
       cantidad: renglon.cantidad,
-      opciones: comoOpciones(renglon.opciones),
+      opciones: { ...conMedida(renglon.medidaId), ...comoOpciones(renglon.opciones) },
       // La que escribió el cliente. La de la comanda es entre el mesero y la cocina.
       nota: renglon.notaPedida,
       precio: renglon.precioCentavos,

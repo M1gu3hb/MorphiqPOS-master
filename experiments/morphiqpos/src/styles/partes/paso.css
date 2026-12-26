@@ -1,0 +1,224 @@
+/* MorphiqPOS · El paso de una pantalla a otra (site/paso.ts). La que se va es una foto que se cruza con la que llega, que ya
+   está viva debajo y se puede tocar. Cada sentido (site/sentido.ts) se mueve distinto; sólo transform, opacity y filter. */
+
+/* ── Qué se fotografía: la pantalla que se va, su título y la puerta que se tocó. Lo demás sigue vivo. ── */
+html[data-paso] {
+  view-transition-name: none;
+}
+/* Con una hoja abierta se va todo junto: la hoja vive encima de la página. */
+html[data-paso='todo'],
+html[data-paso] [data-paso-va] {
+  view-transition-name: paso-pantalla;
+}
+html[data-paso] [data-paso-titulo] {
+  view-transition-name: paso-titulo;
+}
+html[data-paso] [data-paso-puerta] {
+  view-transition-name: paso-puerta;
+}
+/* El título que llega lo trae el paso: su entrada de siempre no se repite, ni al terminar. */
+[data-paso-titulo] {
+  animation: none !important;
+}
+html[data-paso]::view-transition {
+  pointer-events: none;
+  clip-path: var(--paso-hueco, none);
+}
+
+/* ── Hacia dónde ── Las medidas viven en la foto y no en <html>: ahí las heredaría la página entera, y cambiar una la
+   volvería a calcular toda justo al tocar. ── */
+html::view-transition {
+  --paso-ms: 340ms;
+  --paso-x: 0px;
+  --paso-y: 0px;
+  --paso-escala: 1;
+}
+/* Otra sección: la pantalla se recorre como la barra. Con la barra de lado, a lo alto; con la cápsula abajo, a lo ancho. */
+html[data-paso='avanza']::view-transition {
+  --paso-y: calc(var(--a-mov-dist) * -1.4);
+}
+html[data-paso='retrocede']::view-transition {
+  --paso-y: calc(var(--a-mov-dist) * 1.4);
+}
+html[data-forma-nav='abajo'][data-paso='avanza']::view-transition {
+  --paso-x: calc(var(--a-mov-dist) * -2);
+  --paso-y: 0px;
+}
+html[data-forma-nav='abajo'][data-paso='retrocede']::view-transition {
+  --paso-x: calc(var(--a-mov-dist) * 2);
+  --paso-y: 0px;
+}
+/* Un ajuste: se entra hacia donde se tocó y, al regresar, se aleja. */
+html[data-paso='entra']::view-transition {
+  --paso-escala: 1.05;
+}
+html[data-paso='regresa']::view-transition {
+  --paso-escala: 0.955;
+}
+
+/* ── La que se va ── */
+html[data-paso]::view-transition-group(paso-pantalla),
+html[data-paso]::view-transition-group(paso-puerta) {
+  animation: none;
+}
+html[data-paso]::view-transition-old(paso-pantalla) {
+  transform-origin: var(--paso-ox, 50%) var(--paso-oy, 50%);
+  animation:
+    a-paso-se-va 340ms ease-in-out both,
+    a-paso-va var(--paso-ms) var(--ease-out) both;
+}
+html[data-paso]::view-transition-old(paso-puerta) {
+  animation:
+    a-paso-se-va 230ms ease-in-out both,
+    a-paso-abre var(--paso-ms) var(--ease-out) both;
+}
+/* Aguanta entera un momento: lo que llega alcanza a escribirse debajo antes de que ésta se deje de leer. */
+@keyframes a-paso-se-va {
+  24% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes a-paso-va {
+  to {
+    transform: translate3d(var(--paso-x), var(--paso-y), 0) scale(var(--paso-escala));
+    filter: blur(calc(var(--a-mov-blur) * 0.5));
+  }
+}
+@keyframes a-paso-abre {
+  to {
+    transform: scale(1.08);
+  }
+}
+
+/* ── El título, de uno a otro en su sitio ── */
+html[data-paso]::view-transition-group(paso-titulo) {
+  animation-duration: 320ms;
+  animation-timing-function: var(--ease-out);
+}
+html[data-paso]::view-transition-old(paso-titulo),
+html[data-paso]::view-transition-new(paso-titulo) {
+  width: auto;
+  height: 100%;
+  object-fit: none;
+  object-position: left top;
+  mix-blend-mode: normal;
+}
+html[data-paso]::view-transition-old(paso-titulo) {
+  animation: a-paso-letra-va 140ms ease both;
+}
+html[data-paso]::view-transition-new(paso-titulo) {
+  animation: a-paso-letra-llega 260ms var(--ease-out) 60ms both;
+}
+@keyframes a-paso-letra-va {
+  to {
+    opacity: 0;
+    transform: translate3d(calc(var(--paso-x) * 0.4), calc(var(--paso-y) * 0.4), 0);
+    filter: blur(calc(var(--a-mov-blur) * 0.4));
+  }
+}
+@keyframes a-paso-letra-llega {
+  from {
+    opacity: 0;
+    transform: translate3d(calc(var(--paso-x) * -0.4), calc(var(--paso-y) * -0.4), 0);
+    filter: blur(calc(var(--a-mov-blur) * 0.4));
+  }
+}
+
+/* ── La que llega: sus tarjetas entran como siempre, desde el lado que toca, y más seguidas que en la primera carga:
+   mientras se arma, la de antes todavía se ve encima. ── */
+[data-llega] {
+  --a-entra-base: 0ms;
+  --a-c-paso: calc(var(--a-mov-escalon, 55ms) * 0.4);
+  --a-c-adentro: 20ms;
+}
+/* Está en su lugar desde el primer cuadro: sus entradas nacen terminadas. */
+[data-llega='ya'] {
+  --a-entra-base: -3s;
+}
+[data-llega='avanza'] {
+  --a-viene-y: var(--a-mov-dist);
+}
+[data-llega='retrocede'] {
+  --a-viene-y: calc(var(--a-mov-dist) * -1);
+}
+[data-forma-nav='abajo'] [data-llega='avanza'] {
+  --a-viene-x: calc(var(--a-mov-dist) * 1.4);
+  --a-viene-y: 0px;
+}
+[data-forma-nav='abajo'] [data-llega='retrocede'] {
+  --a-viene-x: calc(var(--a-mov-dist) * -1.4);
+  --a-viene-y: 0px;
+}
+[data-llega='entra'] {
+  --a-viene-y: calc(var(--a-mov-dist) * 0.3);
+  --a-viene-casco: 0.965;
+}
+[data-llega='regresa'] {
+  --a-viene-y: 0px;
+  --a-viene-escala: 1.03;
+  --a-viene-casco: 1.025;
+}
+
+/* ── Atrás y adelante (site/paso.ts, `releva`): la nueva ya está puesta; la que se quitó se desvanece encima, en corto ── */
+[data-paso-atras] {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+  animation: a-se-va 180ms ease-out forwards;
+}
+[data-paso-atras] * {
+  animation: none !important;
+  pointer-events: none;
+  transition: none !important;
+}
+
+/* ── La imagen fija de un 3D mientras se arma (ui/quieta.ts): va debajo del suyo y llega con el cruce ── */
+:root canvas[data-quieta][data-quieta] {
+  opacity: 1;
+  transition: none;
+  pointer-events: none;
+  animation: a-quieta 220ms ease-out backwards;
+}
+@keyframes a-quieta {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ── Mientras llega el código de la que sigue: la de antes no se quita, se hace un poco atrás y respira ── */
+.a-principal {
+  transition: opacity 260ms ease;
+}
+[data-paso-espera] .a-principal {
+  animation: a-paso-espera 1100ms ease-in-out 260ms infinite alternate;
+  opacity: 0.88;
+}
+@keyframes a-paso-espera {
+  from {
+    opacity: 0.88;
+  }
+  to {
+    opacity: 0.74;
+  }
+}
+
+/* ── Calma: un fundido y nada se mueve ── */
+[data-movimiento='calma'][data-paso]::view-transition-old(*),
+[data-movimiento='calma'][data-paso]::view-transition-new(*) {
+  animation-duration: 180ms;
+  animation-delay: 0ms;
+}
+[data-movimiento='calma'][data-paso]::view-transition-group(*) {
+  animation: none;
+}
+[data-movimiento='calma'][data-paso]::view-transition {
+  --paso-escala: 1 !important;
+}
+[data-movimiento='calma'][data-paso-espera] .a-principal {
+  animation: none;
+}

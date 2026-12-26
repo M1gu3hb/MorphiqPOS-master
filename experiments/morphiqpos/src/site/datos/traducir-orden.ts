@@ -1,7 +1,8 @@
-import type { CartaEnPantalla, CuentaEnPantalla, GrupoEnPantalla, ParaLlevarEnPantalla, PedidoParaLlevar, PlatilloEnPantalla, RenglonEnPantalla } from '@morphiqpos/contracts'
+import type { CartaEnPantalla, CuentaEnPantalla, ParaLlevarEnPantalla, PedidoParaLlevar, PlatilloEnPantalla, RenglonEnPantalla } from '@morphiqpos/contracts'
 
 import type { Pedido } from '~/data/llevar'
 import { cartaViva, CATEGORIAS, GRUPOS, opcionesConRetiradas, pesoEnTexto, type Categoria, type Grupo, type GrupoId, type Linea, type Opciones, type Platillo } from '~/data/menu'
+import { grupoDe as grupoConDinero, seccionesDe, seLeeDe, type GrupoDelMotor } from '~/data/secciones'
 
 import { montoDescuento, type Descuento } from './estado'
 import { enCentavos, enPesos } from './traducir'
@@ -9,50 +10,10 @@ import { enCentavos, enPesos } from './traducir'
 // LA CARTA, LAS CUENTAS Y LOS PEDIDOS PARA LLEVAR DEL MOTOR, COMO LOS CONOCE LA PANTALLA. Lo que cuesta cada cosa lo dice siempre el
 // servidor: aquí sólo pasa de centavos a pesos. Nada de esto pide ni guarda nada (eso es carta-viva.ts y ordenes-vivas.ts).
 
-const parecido = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
-
 // ─── La carta ───────────────────────────────────────────────────────────────
 
-/** Las secciones que la pantalla ya conoce traen su color y su empaque: se reconocen por cómo se llaman. */
-const CONOCIDAS: readonly (readonly [Categoria, RegExp])[] = [
-  ['entradas', /^(entradas?|botanas?|antojitos|para (empezar|compartir))$/],
-  ['brasa', /^(de la |a la |las )?(brasas?|parrilla|carnes?|cortes)$/],
-  ['mar', /^(del )?(mar|mariscos|pescados?( y mariscos)?)$/],
-  ['tacos', /^tacos\b/],
-  ['postres', /^(postres?|dulces?)$/],
-  ['bebidas', /^(bebidas?|barra|cocteles|cervezas|vinos)\b/],
-]
-
-export function seccionesDe(suyas: readonly { id: string; nombre: string }[]): readonly Categoria[] {
-  const libres = new Map(CONOCIDAS)
-  const porNombre = suyas.map(({ nombre }) => {
-    const una = [...libres].find(([, suena]) => suena.test(parecido(nombre)))?.[0]
-    if (una) libres.delete(una)
-    return una
-  })
-  // Las demás toman un color que nadie esté usando (el de las bebidas no: es la que va en vaso) y, si se acaban, ninguno.
-  libres.delete('bebidas')
-  const sobran = [...libres.keys()]
-  return porNombre.map((una, i) => una ?? sobran.shift() ?? (suyas[i].id as Categoria))
-}
-
-const seLeeDe = (nombre: string): Grupo['seLee'] => {
-  const n = parecido(nombre)
-  if (/^(sin|quitar)\b/.test(n)) return 'sin'
-  if (/^(extras?|agrega|adicional)/.test(n)) return 'extras'
-  return /^(nivel de )?(picante|picor)/.test(n) ? 'picante' : undefined
-}
-
-export function grupoDe(g: Pick<GrupoEnPantalla, 'nombre' | 'tipo' | 'obligatorio' | 'minimo' | 'maximo'> & { opciones: readonly { id: string; nombre: string; precioCentavos: number }[] }): Grupo {
-  const seLee = seLeeDe(g.nombre)
-  const opciones = g.opciones.map((o) => ({ id: o.id, nombre: o.nombre, ...(o.precioCentavos !== 0 && { precio: enPesos(o.precioCentavos) }) }))
-  const comun = { nombre: g.nombre, opciones, ...(seLee && { seLee }) }
-  const pide = Math.max(g.minimo ?? 0, g.obligatorio ? 1 : 0)
-  const maximo = g.tipo === 'unica' ? 1 : (g.maximo ?? undefined)
-  if (g.tipo === 'unica' && pide) return { ...comun, modo: 'una' }
-  const minimo = Math.min(pide, maximo ?? Infinity)
-  return { ...comun, modo: 'varias', ...(minimo > 0 && { minimo }), ...(maximo !== undefined && { maximo }), ...(maximo === 1 && !minimo && { opcional: true as const }) }
-}
+export { seccionesDe }
+export const grupoDe = (g: GrupoDelMotor): Grupo => grupoConDinero(g, enPesos)
 
 const platilloDe = (p: PlatilloEnPantalla, categoria: Categoria): Platillo => ({
   id: p.id,
@@ -89,20 +50,30 @@ export const fueraDeCarta = (r: RenglonEnPantalla, antes?: Platillo): Platillo =
 
 export const sigueEnLaCuenta = (r: RenglonEnPantalla) => !r.cancelado && r.estado !== 'cancelado'
 
+const enUnRenglon = (partes: readonly string[]) => {
+  const t = partes.join(' · ')
+  return t && t[0].toUpperCase() + t.slice(1)
+}
+const opcionesYNota = (opciones: RenglonEnPantalla['opciones'], nota: string | null) => [
+  ...opciones.flatMap(({ grupo, opciones: suyas }) => {
+    const como = seLeeDe(grupo)
+    const antes = como ? { sin: 'sin ', extras: 'con ', picante: 'picante ' }[como] : ''
+    return suyas.map((o) => `${antes}${o.nombre.toLowerCase()}`)
+  }),
+  ...(nota ? [`«${nota}»`] : []),
+]
+/** «Término medio · sin cebolla · «bien caliente»». */
+export const opcionesEnPalabras = (opciones: RenglonEnPantalla['opciones'], nota: string | null) => enUnRenglon(opcionesYNota(opciones, nota))
+
 /** Lo que lee cocina, con las palabras con que se pidió: no cambia aunque luego cambie la carta. */
 function comoSeLee(r: RenglonEnPantalla, laDeSiempre: string | undefined, enBolsa: boolean) {
   const partes = [
     ...(r.paraLlevar && !enBolsa ? ['para llevar'] : []),
     ...(r.medida && r.medida.id !== laDeSiempre ? [r.medida.nombre.toLowerCase()] : []),
     ...(r.peso ? [pesoEnTexto(r.peso.cuanto, r.peso.unidad)] : []),
-    ...r.opciones.flatMap(({ grupo, opciones }) => {
-      const como = seLeeDe(grupo)
-      const antes = como ? { sin: 'sin ', extras: 'con ', picante: 'picante ' }[como] : ''
-      return opciones.map((o) => `${antes}${o.nombre.toLowerCase()}`)
-    }),
-    ...(r.nota ? [`«${r.nota}»`] : []),
-  ].join(' · ')
-  return partes && partes[0].toUpperCase() + partes.slice(1)
+    ...opcionesYNota(r.opciones, r.nota),
+  ]
+  return enUnRenglon(partes)
 }
 
 /** Las que todavía se pueden elegir: una que se quitó de la carta ya no se ofrece ni se vuelve a mandar. */

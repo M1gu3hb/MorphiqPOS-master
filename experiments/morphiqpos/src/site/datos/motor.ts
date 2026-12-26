@@ -5,7 +5,10 @@ import { hayRed, ponerContesta } from '../idavuelta'
 // Cómo se le pide algo al motor: siempre POST a /api/motor/<acción>, con JSON y del mismo sitio. La cookie de la sesión
 // viaja sola y la pantalla nunca la ve. El negocio y la sucursal no se mandan: los sabe el servidor.
 
-export type Accion = 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta | DeAlmacen | DePersonas | DeAvisos
+export type Accion = 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta | DeAlmacen | DePersonas | DelPortal | 'registros' | 'exportar-registros' | DeAvisos
+/** Lo que piden desde sus teléfonos, cómo es el portal y los códigos de las mesas (datos/pedido-del-motor.ts, puesto-del-motor.ts y codigos-del-motor.ts). */
+type DelPortal =
+  | 'mandar-lo-que-pidieron' | 'portal-del-negocio' | 'fijar-portal' | 'codigos' | 'fijar-diseno-de-codigos' | 'cambiar-codigo' | 'regresar-codigo' | 'codigos-impresos' | 'codigos-no-salieron'
 /** Mesas y su mapa (datos/comandos/mesas.ts). */
 type DeMesas =
   | 'equipo' | 'mapa' | 'guardar-mapa' | 'abrir-mesa' | 'liberar-mesa' | 'unir-mesas' | 'separar-mesas' | 'cambiar-mesa' | 'pasar-mesa'
@@ -31,7 +34,8 @@ type DeAvisos = 'ajustes-de-avisos' | 'fijar-avisos'
 /** La carta que se edita (datos/carta-editada.ts). */
 type DeCarta =
   | 'carta-para-editar' | 'ficha-de-platillo' | 'crear-platillo' | 'guardar-platillo' | 'archivar-platillo' | 'volver-platillo'
-  | 'ordenar-carta' | 'cambiar-precios' | 'guardar-grupo' | 'agotar' | 'deshacer-operacion'
+  | 'ordenar-carta' | 'cambiar-precios' | 'guardar-grupo' | 'quitar-grupo' | 'volver-grupo' | 'agotar' | 'deshacer-operacion'
+  | 'guardar-seccion' | 'ordenar-secciones' | 'quitar-seccion' | 'volver-seccion'
 /** El almacén, lo que se compra y se debe, y las recetas (datos/almacen-vivo.ts y almacen-editado.ts). */
 type DeAlmacen =
   | 'inventario' | 'movimientos-de-insumo' | 'guardar-insumo' | 'poner-costo' | 'por-atender' | 'motivos-de-merma' | 'registrar-merma' | 'registrar-consumo' | 'registrar-entrada' | 'anotar-conteo'
@@ -118,9 +122,10 @@ export async function pedir<T>(accion: Accion, cuerpo: object = {}, { sola = fal
   if (c?.ok && clave) oyen.get(accion)?.(c.datos)
   if (c?.ok) return { datos: c.datos, hora: Date.parse(r.headers.get('date') ?? '') || Date.now() }
   if (!c?.error || r.status >= 500) throw new FalloMotor(SERVIDOR)
-  const { esperaSegundos, regla: cual, motivo, fueraDeHorario, quedoAnotado } = c.error.datos ?? {}
-  // Una nota o un gasto que ya está trae además por qué: «folio_repetido». Es lo que se pregunta.
-  const regla = motivo ?? cual
+  const { esperaSegundos, regla: cual, motivo, fueraDeHorario, quedoAnotado, enLaCarta } = c.error.datos ?? {}
+  // Una nota o un gasto que ya está trae además por qué: «folio_repetido». Es lo que se pregunta. Y la sección que se quiere
+  // quitar, cuántos platillos tiene: falta decir a cuál pasan.
+  const regla = motivo ?? (typeof enLaCarta === 'number' ? 'FALTA_A_CUAL' : cual)
   throw new FalloMotor(c.error.codigo, c.error.mensaje, { ...(typeof esperaSegundos === 'number' && { esperaSegundos }), ...(typeof regla === 'string' && { regla }), ...(fueraDeHorario === true && { fueraDeHorario }), ...(quedoAnotado === true && { quedoAnotado }) })
 }
 

@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { pintaCara, type CodigoMesa, type DisenoCodigo } from '~/data/codigos'
 import type { Pinta } from '~/maqueta/acrilicos'
-import type { Acrilicos, EncuadreAcrilicos } from '~/maqueta/acrilicos-vivos'
-import { pideTarjeta } from '~/maqueta/tarjeta'
+import type { EncuadreAcrilicos } from '~/maqueta/acrilicos-vivos'
 import { usePrefs } from '~/site/prefs'
 import { TONOS_MAQUETA } from '~/tokens'
 
 import { cx, useMedia } from './base'
+import { centroDe, useViva } from './viva'
 
 // Los acrílicos de «Códigos de las mesas». Completa: todos, en 3D, con el elegido al frente. Ligera o sin tarjeta de video:
 // el elegido de frente y los demás en fila, dibujados con el mismo código.
@@ -44,54 +44,24 @@ export function AcrilicosDeMesas(p: Props) {
 
 function EnTresD({ mesas, elegida, diseno, negocio, invita, suceso, alElegir, alFallar }: Props & { alFallar: () => void }) {
   const { tema, paleta, movimiento } = usePrefs()
-  const lienzo = useRef<HTMLCanvasElement>(null)
   const guia = useRef<HTMLSpanElement>(null)
-  const [vivo, setVivo] = useState<Acrilicos | null>(null)
-  const [lista, setLista] = useState(false)
-  const falla = useRef(alFallar)
+  const { lienzo, viva: vivo, lista, viste } = useViva(async (con) => {
+    const [{ montarAcrilicos }] = await Promise.all([import('~/maqueta/acrilicos-vivos'), document.fonts.load("300 60px 'Geist'"), document.fonts.load("500 60px 'Geist'")])
+    return montarAcrilicos({ ...con, centro: () => centroDe(guia.current, con.lienzo) })
+  }, alFallar)
   const encuadre = useEncuadre()
   const caras = useMemo(() => carasDe({ mesas, diseno, negocio, invita }), [mesas, diseno, negocio, invita])
   const ahora = useRef({ mesas, caras, elegida })
   ahora.current = { mesas, caras, elegida }
-  useEffect(() => {
-    let sigue = true
-    let mio: Acrilicos | null = null
-    const cae = () => sigue && falla.current()
-    const tarjeta = lienzo.current && pideTarjeta(lienzo.current)
-    if (!tarjeta) return cae() || undefined
-    Promise.all([import('~/maqueta/acrilicos-vivos'), document.fonts.load("300 60px 'Geist'"), document.fonts.load("500 60px 'Geist'")])
-      .then(([{ montarAcrilicos }]) => {
-        if (!sigue || !lienzo.current) return
-        const centro = () => {
-          const [g, l] = [guia.current!, lienzo.current!].map((e) => e.getBoundingClientRect()) as [DOMRect, DOMRect]
-          return { x: g.left + g.width / 2 - l.left - l.width / 2, ancho: g.width }
-        }
-        mio = montarAcrilicos({ lienzo: lienzo.current, alPerder: cae, centro })
-        setVivo(mio)
-      })
-      .catch(cae)
-    return () => {
-      sigue = false
-      if (mio) mio.desmontar()
-      else tarjeta.getExtension('WEBGL_lose_context')?.loseContext()
-    }
-  }, [])
   useEffect(() => vivo?.quieta(movimiento === 'calma'), [vivo, movimiento])
   useEffect(() => vivo?.encuadrar(encuadre), [vivo, encuadre])
   // Se arma otra vez sólo si cambian la luz, los colores o cuáles mesas hay; lo demás se repinta.
   const cuales = mesas.map((m) => `${m.n}${m.viejo ? 'v' : ''}`).join()
   useEffect(() => {
     if (!vivo) return
-    let sigue = true
     const { mesas, caras, elegida } = ahora.current
-    vivo
-      .vestir({ noche: tema === 'dark', tono: TONOS_MAQUETA[paleta ?? 'electrico'], acrilicos: mesas.map((m, i) => ({ n: m.n, vacio: m.vacio, viejo: m.viejo, pinta: caras[i]!.pinta })) }, elegida)
-      .then(() => sigue && setLista(true))
-      .catch(() => sigue && falla.current())
-    return () => {
-      sigue = false
-    }
-  }, [vivo, tema, paleta, cuales])
+    return viste(vivo.vestir({ noche: tema === 'dark', tono: TONOS_MAQUETA[paleta ?? 'electrico'], acrilicos: mesas.map((m, i) => ({ n: m.n, vacio: m.vacio, viejo: m.viejo, pinta: caras[i]!.pinta })) }, elegida))
+  }, [vivo, viste, tema, paleta, cuales])
   useEffect(() => vivo?.elegir(elegida), [vivo, elegida])
   useEffect(() => {
     if (lista) vivo?.repinta(ahora.current.caras)

@@ -1,17 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { NEGOCIO_DE_FABRICA, type Negocio } from '~/data/negocio'
 import { NEGOCIO } from '~/data/restaurante'
 import type { Vestido } from '~/maqueta/escena'
 import { CANTO, LETRERO, PAPEL, pintaCanto, pintaInclinado, pintaLetrero, pintaPapel } from '~/maqueta/pintado'
 import { ESQUINAS, SITIOS } from '~/maqueta/sitios'
-import { pideTarjeta } from '~/maqueta/tarjeta'
+import { apartaTarjeta } from '~/maqueta/tarjeta'
 import type { Lugar, Viva } from '~/maqueta/viva'
-import { useNegocio } from '~/site/negocio-vivo'
+import { negocio, useNegocio } from '~/site/negocio-vivo'
+import { porLlegar, trasElPaso } from '~/site/por-llegar'
 import { usePrefs } from '~/site/prefs'
 import { imagenMaqueta, imagenMaquetaEnBlanco, TONOS_MAQUETA } from '~/tokens'
 
+import { adelanta3D } from './adelanto-3d'
 import { useRotulos } from './rotulos'
+import { guardaUltima, otroCuadro, ponUltima } from './ultima'
 
 // La maqueta del negocio en la pantalla. Primero se ve su imagen (una por color, de día y de noche); la viva se carga
 // aparte y, cuando ya dibujó, toma su lugar sin que se note: las dos salen del mismo código. Lo que la dueña puso en «El
@@ -47,7 +50,7 @@ function Pintadas({ v }: { v: Vestido }) {
   return <canvas ref={lienzo} className="cf-pintadas" width={1640} height={1180} />
 }
 
-/** Lo que tarda la pantalla en entrar (ms): hasta entonces no se le quita nada. */
+/** Lo que tarda la pantalla en entrar (ms): si hay que estrenar el 3D, hasta entonces no se le quita nada. */
 const ENTRADA = 450
 /** Con un poco de aire: en la imagen se toca con el dedo y el objeto no se levanta para avisar. */
 const AIRE = 0.012
@@ -68,29 +71,48 @@ export function Maqueta({ levantado, cerca, regresa, sePuede, alSenalar, alTocar
   const ligera = version === 'ligera'
   /** Al regresar se empieza de cerca y sin la imagen, salvo que la viva no pueda. */
   const [sinImagen, setSinImagen] = useState(regresa !== null && !ligera)
+  /** Se ve como se dejó al entrar a esa sección, mientras llega la viva. */
+  const [comoEstaba, setComoEstaba] = useState(false)
+  /** Lo que se ve ya es la viva. */
+  const puesta = lista && !comoEstaba
+  const seFue = useRef<(v: Viva, lienzo: HTMLCanvasElement) => void>(() => {})
+  const clave = (id: string) => JSON.stringify(['maqueta', negocio(), noche, tono, id])
+  useLayoutEffect(() => {
+    seFue.current = (v, lienzo) => {
+      if (!cerca || !puesta) return
+      v.asienta(cerca)
+      guardaUltima(clave(cerca), lienzo)
+    }
+  })
 
-  useEffect(() => {
+  const llego = useRef(() => {})
+  useLayoutEffect(() => {
     if (ligera) return
     let sigue = true
-    let tarjeta: WebGL2RenderingContext | null = null
     let mia: Viva | null = null
     const soltar = () => {
-      if (mia) mia.desmontar()
-      // Se salió antes de que llegara el 3D: la tarjeta ya pedida se devuelve.
-      else tarjeta?.getExtension('WEBGL_lose_context')?.loseContext()
-      tarjeta = null
+      mia?.desmontar()
       mia = null
       setViva(null)
       setLista(false)
       setSinImagen(false)
+      setComoEstaba(false)
     }
-    // De regreso va enseguida (se empieza de cerca); si no, cuando la pantalla ya terminó de entrar.
-    const turno = new Promise<void>((va) => (porRegresar.current ? va() : setTimeout(va, ENTRADA)))
+    // Su lugar ya está ocupado por la imagen, que es igual, o por cómo se dejó: nadie la espera. Sólo si se regresa y no hay con
+    // qué ocuparlo va enseguida, y el paso le da un momento.
+    const suLienzo = lienzo.current!
+    const de = porRegresar.current
+    const estaba = de !== null && ponUltima(clave(de), suLienzo)
+    if (estaba) {
+      setComoEstaba(true)
+      setLista(true)
+    } else if (de !== null) llego.current = porLlegar()
+    // Armarla detiene la página: con su lugar ocupado, espera a que las dos pantallas acaben de cruzarse.
+    const turno = estaba ? trasElPaso().then(otroCuadro) : de !== null ? Promise.resolve() : new Promise<void>((va) => setTimeout(va, ENTRADA))
     turno
       .then(() => {
         if (!sigue || !lienzo.current) return null
-        tarjeta = pideTarjeta(lienzo.current)
-        if (!tarjeta) throw new Error('Sin tarjeta de video para la maqueta')
+        if (!apartaTarjeta()) throw new Error('Sin tarjeta de video para la maqueta')
         return import('~/maqueta/viva')
       })
       .then((modulo) => {
@@ -100,9 +122,14 @@ export function Maqueta({ levantado, cerca, regresa, sePuede, alSenalar, alTocar
         setViva(mia)
       })
       // Sin tarjeta de video o sin red: se queda la imagen.
-      .catch(() => sigue && setSinImagen(false))
+      .catch(() => {
+        llego.current()
+        if (sigue) soltar()
+      })
     return () => {
       sigue = false
+      llego.current()
+      if (mia) seFue.current(mia, suLienzo)
       soltar()
     }
   }, [ligera])
@@ -117,8 +144,16 @@ export function Maqueta({ levantado, cerca, regresa, sePuede, alSenalar, alTocar
         if (porRegresar.current) viva.desdeCerca(porRegresar.current)
         porRegresar.current = null
         setLista(true)
+        setComoEstaba(false)
+        llego.current()
+        adelanta3D()
       })
-      .catch(() => sigue && setSinImagen(false))
+      .catch(() => {
+        if (!sigue) return
+        setLista(false)
+        setSinImagen(false)
+        setComoEstaba(false)
+      })
     return () => {
       sigue = false
     }
@@ -127,17 +162,17 @@ export function Maqueta({ levantado, cerca, regresa, sePuede, alSenalar, alTocar
   useEffect(() => viva?.quieta(movimiento === 'calma'), [viva, movimiento])
   const id = levantado?.id ?? null
   useEffect(() => {
-    if (viva && lista) setLugar(viva.levantar(id))
-  }, [viva, lista, id])
+    if (viva && puesta) setLugar(viva.levantar(id))
+  }, [viva, puesta, id])
   useEffect(() => {
-    if (viva && lista) viva.acercar(cerca)
-  }, [viva, lista, cerca])
+    if (viva && puesta) viva.acercar(cerca)
+  }, [viva, puesta, cerca])
 
   const hay = (e: { clientX: number; clientY: number; currentTarget: Element }) => {
     const r = e.currentTarget.getBoundingClientRect()
     const x = (e.clientX - r.left) / r.width
     const y = (e.clientY - r.top) / r.height
-    if (viva && lista) {
+    if (viva && puesta) {
       const o = viva.senalado(e.clientX, e.clientY)
       if (o && sePuede(o)) return o
       // Al levantarse se sale de debajo del cursor: mientras siga sobre su lugar, sigue siendo ese.
@@ -145,9 +180,9 @@ export function Maqueta({ levantado, cerca, regresa, sePuede, alSenalar, alTocar
     }
     return Object.keys(SITIOS).find((o) => sePuede(o) && dentro(SITIOS[o]!.caja, x, y)) ?? null
   }
-  const rotulo = lista ? lugar : levantado && SITIOS[levantado.id]?.rotulo
+  const rotulo = puesta ? lugar : levantado && SITIOS[levantado.id]?.rotulo
   return (
-    <figure aria-hidden className="cf-escena" data-lista={lista ? '' : undefined} data-cerca={cerca ? '' : undefined} data-regresa={sinImagen ? '' : undefined}>
+    <figure aria-hidden className="cf-escena" data-lista={lista ? '' : undefined} data-cerca={cerca ? '' : undefined} data-regresa={sinImagen ? '' : undefined} data-como-estaba={comoEstaba ? '' : undefined}>
       <img src={muestra ? imagenMaqueta(paleta, tema) : imagenMaquetaEnBlanco(paleta, tema)} alt="" width={1640} height={1180} draggable={false} />
       {!muestra && v && <Pintadas v={v} />}
       {/* Al desmontar la viva, su lienzo ya no sirve para otra: cada versión estrena el suyo. */}

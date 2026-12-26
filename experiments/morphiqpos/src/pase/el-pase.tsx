@@ -2,12 +2,14 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 
 import type { Categoria } from '~/data/menu'
 import { usePrefs } from '~/site/prefs'
+import { dePaseDe } from '~/ui/quieta'
+import { useViva } from '~/ui/viva'
 
 import { PaseDeFrente } from './de-frente'
-import type { PaseVivo, Vestido } from './pase-viva'
+import type { Vestido } from './pase-viva'
 
 // El pase. Completo: el 3D vivo; se toca un carril para elegirlo y un platillo se lleva con el dedo a otro. Ligera:
-// las mismas comandas y los platillos ya dibujados, de frente.
+// las mismas comandas y los platillos ya dibujados, de frente; también sin tarjeta de video.
 
 type Props = { vestido: Vestido; alElegir: (id: string) => void; alMover: (c: Categoria, id: string) => void }
 /** Menos que esto es un toque, no un arrastre. */
@@ -15,40 +17,17 @@ const HOLGURA = 7
 
 export function ElPase(p: Props) {
   const { version } = usePrefs()
-  return version === 'ligera' ? <PaseDeFrente {...p} /> : <EnTresD {...p} />
+  const [sin3D, setSin3D] = useState(false)
+  if (version === 'ligera' || sin3D) return <PaseDeFrente {...p} />
+  return <EnTresD {...p} alFallar={() => setSin3D(true)} />
 }
 
-function EnTresD({ vestido, alElegir, alMover }: Props) {
+function EnTresD({ vestido, alElegir, alMover, alFallar }: Props & { alFallar: () => void }) {
   const { tema, movimiento } = usePrefs()
-  const lienzo = useRef<HTMLCanvasElement>(null)
-  const [vivo, setVivo] = useState<PaseVivo | null>(null)
-  const [lista, setLista] = useState(false)
+  const { lienzo, viva: vivo, lista, viste } = useViva((con) => import('./pase-viva').then(({ montarPase }) => montarPase(con)), alFallar, () => ['pase', tema, vestido], () => (vestido.parte === 'estaciones' ? dePaseDe(vestido.cocina) : null))
   const lleva = useRef<{ c: Categoria | null; x: number; y: number; va: boolean; estacion: string | null } | null>(null)
-  useEffect(() => {
-    let sigue = true
-    let mio: PaseVivo | null = null
-    import('./pase-viva')
-      .then(({ montarPase }) => montarPase({ lienzo: lienzo.current!, alPerder: () => {} }))
-      .then((m) => {
-        if (!sigue) return m.desmontar()
-        mio = m
-        setVivo(m)
-      })
-      .catch((e) => console.error('pase', e))
-    return () => {
-      sigue = false
-      mio?.desmontar()
-    }
-  }, [])
   useEffect(() => vivo?.quieto(movimiento === 'calma'), [vivo, movimiento])
-  useEffect(() => {
-    if (!vivo) return
-    let sigue = true
-    vivo.vestir(vestido, tema === 'dark').then(() => sigue && setLista(true), (e) => console.error('pase', e))
-    return () => {
-      sigue = false
-    }
-  }, [vivo, vestido, tema])
+  useEffect(() => (vivo ? viste(vivo.vestir(vestido, tema === 'dark')) : undefined), [vivo, viste, vestido, tema])
 
   const baja = (e: PointerEvent<HTMLCanvasElement>) => {
     if (!vivo || vestido.parte === 'tiempos') return

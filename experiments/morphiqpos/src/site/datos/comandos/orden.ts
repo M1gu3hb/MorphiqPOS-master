@@ -31,7 +31,7 @@ export const orden = () => {
       unica: true,
       ruta: 'enviar-cocina',
       nombre: 'orden.enviar',
-      arma: (cuentaId: string, sobre: string, _nada: object, dice: string) => ({ sobre, cuerpo: { cuentaId }, si: `La comanda de ${dice} llegó a cocina`, no: `La comanda de ${dice} no salió` }),
+      arma: (cuentaId: string, sobre: string, vistos: object, dice: string) => ({ sobre, cuerpo: { cuentaId, ...vistos }, si: `La comanda de ${dice} llegó a cocina`, no: `La comanda de ${dice} no salió` }),
       luego: () => void cocinaYa(), // Sin esperarla: quien la mandó ya sabe que llegó.
     }),
   })
@@ -84,7 +84,7 @@ export const orden = () => {
       },
       luego: () => releer({ sinAviso: true }),
     }),
-    // Lo que pide la mesa desde sus teléfonos ya llega en su cuenta; confirmarlo desde aquí va con el portal.
+    // Lo que pide la mesa desde sus teléfonos llega ya en su cuenta: no lo agrega este aparato.
     ...porConectar('agregarAparte'),
   }
 }

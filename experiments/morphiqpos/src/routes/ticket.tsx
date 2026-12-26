@@ -13,9 +13,11 @@ import { Enlace } from '~/site/router'
 import { numeroDeCorte, numeroDeFolio, useSesion } from '~/site/sesion'
 import { avisar } from '~/ui/aviso'
 import { Ico } from '~/ui/base'
+import { antesDeCambiar } from '~/ui/cambia'
 import { Boton, Segmentado } from '~/ui/controles'
 import { CAMPO, Contador } from '~/ui/entradas'
 import { Hoja as Impresa } from '~/ui/escpos'
+import { useEstirar } from '~/ui/estirar'
 import { Hoja } from '~/ui/hoja'
 import { FALLOS } from '~/ui/impresion'
 import { Impresora3D } from '~/ui/impresora-3d'
@@ -87,18 +89,60 @@ function Ruedas({ valor, etiqueta, alSubir }: { valor: number; etiqueta: string;
   )
 }
 
+/** Lo que se elige de cada papel. Al cambiar de papel, lo que ese no lleva se pliega y lo demás se acomoda. */
+function Opciones({ papel, rollo, folio, corte }: { papel: PapelId; rollo: Papel; folio: number; corte: number }) {
+  const ajustes = useAjustesPapel()
+  /** El gerente de turno ve lo que es del negocio; no lo cambia. */
+  const soloVe = useSoloLaVe()
+  const lista = useRef<HTMLDivElement>(null)
+  const conMensaje = papel === 'ticket' || papel === 'precuenta'
+  const estira = useEstirar(lista, `${papel !== 'comanda'}${conMensaje}`)
+  return (
+    <div ref={lista} {...estira} className="tk-opciones">
+      <div data-e="rollo" className="tk-fila">
+        <span>Rollo</span>
+        <Segmentado etiqueta="Ancho del rollo" opciones={ROLLOS} valor={rollo} alCambiar={setPapel} deshabilitado={soloVe} talla="sm" />
+      </div>
+      <div data-e="copias" className="tk-fila">
+        <span>Copias</span>
+        <Contador valor={ajustes.copias[papel]} alCambiar={(n) => setCopias(papel, n)} min={1} max={MAX_COPIAS} etiqueta="Copias" />
+      </div>
+      {/* Con el motor los folios los pone el servidor, de corrido entre todas las cajas. */}
+      {!MOTOR && papel !== 'comanda' && (
+        <div data-e="folio">
+          {papel === 'corte' ? (
+            <Ruedas valor={corte} etiqueta="Siguiente corte" alSubir={(n) => adelantarFolio('corteDesde', corte + n)} />
+          ) : (
+            <Ruedas valor={folio} etiqueta="Siguiente folio" alSubir={(n) => adelantarFolio('folioDesde', folio + n)} />
+          )}
+        </div>
+      )}
+      {conMensaje && (
+        <label data-e="mensaje" className="tk-mensaje">
+          <span>Mensaje al final</span>
+          <input className={soloVe ? `${CAMPO} text-suave` : CAMPO} readOnly={soloVe} value={ajustes.mensaje} maxLength={LARGO_MENSAJE} onChange={(e) => setMensaje(e.target.value)} />
+        </label>
+      )}
+      {MOTOR && (
+        <p data-e="de-quien" className="a-etiqueta">
+          {soloVe ? `${conMensaje ? 'El rollo y el mensaje los' : 'El rollo lo'} cambia ${LA_CAMBIAN}` : `${conMensaje ? 'El rollo y el mensaje son' : 'El rollo es'} de todo el negocio`}. Lo demás, de este aparato.
+        </p>
+      )}
+    </div>
+  )
+}
+
 export default function Ticket() {
   const ajustes = useAjustesPapel()
   const turno = useSesion()
   const rollo = usePapel()
-  /** El gerente de turno ve lo que es del negocio; no lo cambia. */
-  const soloVe = useSoloLaVe()
   const impresora = useImpresora()
   const [papel, elegir] = useState<PapelId>(tomarPapel)
   const [k, setK] = useState(escala)
   const [abierta, setAbierta] = useState(false)
   const raiz = useRef<HTMLDivElement>(null)
   const seguir = useRef<string | null>(null)
+  const fueraDelPapel = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
     const mide = () => setK(escala())
@@ -124,6 +168,8 @@ export default function Ticket() {
   const fuera = ajustes.fuera[papel]
   const todas = useMemo(() => muestra(papel, folio, corte, true), [papel, folio, corte, ajustes])
   const tiras = [...new Set(todas.flatMap((p) => (p.clave && fuera.includes(p.clave) ? [p.clave] : [])))]
+
+  const estiraTiras = useEstirar(fueraDelPapel, `${papel}:${tiras.join()}`, { entra: false })
 
   const conTeclado = () => !!document.activeElement?.matches(':focus-visible')
   const quitar = (r: RenglonPapel) => {
@@ -161,32 +207,7 @@ export default function Ticket() {
       <b>{fallo.titulo}.</b> {fallo.detalle}
     </p>
   )
-  const conMensaje = papel === 'ticket' || papel === 'precuenta'
-  const opciones = (
-    <div className="tk-opciones">
-      <div className="tk-fila">
-        <span>Rollo</span>
-        <Segmentado etiqueta="Ancho del rollo" opciones={ROLLOS} valor={rollo} alCambiar={setPapel} deshabilitado={soloVe} talla="sm" />
-      </div>
-      <div className="tk-fila">
-        <span>Copias</span>
-        <Contador valor={ajustes.copias[papel]} alCambiar={(n) => setCopias(papel, n)} min={1} max={MAX_COPIAS} etiqueta="Copias" />
-      </div>
-      {/* Con el motor los folios los pone el servidor, de corrido entre todas las cajas. */}
-      {MOTOR ? null : papel === 'corte' ? (
-        <Ruedas valor={corte} etiqueta="Siguiente corte" alSubir={(n) => adelantarFolio('corteDesde', corte + n)} />
-      ) : (
-        papel !== 'comanda' && <Ruedas valor={folio} etiqueta="Siguiente folio" alSubir={(n) => adelantarFolio('folioDesde', folio + n)} />
-      )}
-      {conMensaje && (
-        <label className="tk-mensaje">
-          <span>Mensaje al final</span>
-          <input className={soloVe ? `${CAMPO} text-suave` : CAMPO} readOnly={soloVe} value={ajustes.mensaje} maxLength={LARGO_MENSAJE} onChange={(e) => setMensaje(e.target.value)} />
-        </label>
-      )}
-      {MOTOR && <p className="a-etiqueta">{soloVe ? `${conMensaje ? 'El rollo y el mensaje los' : 'El rollo lo'} cambia ${LA_CAMBIAN}` : `${conMensaje ? 'El rollo y el mensaje son' : 'El rollo es'} de todo el negocio`}. Lo demás, de este aparato.</p>}
-    </div>
-  )
+  const opciones = <Opciones papel={papel} rollo={rollo} folio={folio} corte={corte} />
   return (
     <div ref={raiz} className="tk" data-papel={rollo} style={{ '--k': k } as CSSProperties}>
       <Suelta i={0} className="tk-cabeza">
@@ -199,22 +220,22 @@ export default function Ticket() {
         </h1>
         <div className="tk-papeles" role="group" aria-label="Qué papel">
           {PAPELES.map((p) => (
-            <button key={p.id} type="button" aria-pressed={papel === p.id} disabled={impresora.ocupada} onClick={() => elegir(p.id)}>
+            <button key={p.id} type="button" aria-pressed={papel === p.id} disabled={impresora.ocupada} onClick={() => (antesDeCambiar(), elegir(p.id))}>
               <i style={{ height: p.largo }} aria-hidden />
               {p.nombre}
             </button>
           ))}
         </div>
       </Suelta>
-      <div className="tk-tiras" role="group" aria-label="Fuera del papel">
+      <div ref={fueraDelPapel} {...estiraTiras} className="tk-tiras" role="group" aria-label="Fuera del papel">
         {tiras.map((r, i) => (
-          <button key={`${papel}-${r}`} type="button" data-tira={r} style={{ '--giro': `${((i * 7 + r.length * 5) % 9) - 4}deg` } as CSSProperties} aria-label={`Poner en el papel: ${RENGLONES[r]}`} onClick={() => poner(r)}>
+          <button key={`${papel}-${r}`} type="button" data-e={`${papel}-${r}`} data-tira={r} style={{ '--giro': `${((i * 7 + r.length * 5) % 9) - 4}deg` } as CSSProperties} aria-label={`Poner en el papel: ${RENGLONES[r]}`} onClick={() => poner(r)}>
             {RENGLONES[r]}
           </button>
         ))}
       </div>
-      <Impresora3D control={impresora} rollo={rollo}>
-        <PapelEditable key={papel} partes={todas} fuera={fuera} alQuitar={quitar} />
+      <Impresora3D control={impresora} rollo={rollo} cual={papel}>
+        <PapelEditable partes={todas} fuera={fuera} alQuitar={quitar} />
       </Impresora3D>
       <Tarjeta i={2} hueco="tk-ajustes" className="tk-panel">
         {opciones}

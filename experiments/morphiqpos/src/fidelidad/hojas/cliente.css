@@ -1,0 +1,833 @@
+/* LA TARJETA EN EL TELÉFONO DEL CLIENTE. Una sola pantalla con el carácter de la tarjeta: su pared, su letra y su botón (cara/cuarto.tsx
+   dice los colores, en `--cu-*`). Arriba la tarjeta, en medio lo que falta y los premios en su repisa, abajo lo que se toca. */
+.tc,
+.tc-cerrada {
+  --pu-tinta: var(--cu-tinta);
+  --pu-suave: var(--cu-suave);
+  --pu-papel: color-mix(in oklab, var(--cu-en) 58%, #fff);
+  --pu-filo: color-mix(in oklab, var(--cu-tinta) 46%, var(--cu-en));
+  --pu-boton: var(--cu-boton);
+  --pu-boton-tinta: var(--cu-sobre);
+  --pu-mal: #97150c;
+  --pu-radio: 18px;
+  font-family: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+.tc {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-height: 100dvh;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow-x: clip;
+  padding: max(16px, env(safe-area-inset-top)) 16px 0;
+  color: var(--cu-tinta);
+  background: var(--cu-en);
+}
+.tc[data-oscuro] {
+  --pu-papel: color-mix(in oklab, var(--cu-en) 84%, #000);
+  --pu-mal: var(--cu-tinta);
+}
+/* Las esquinas de lo que se toca son las del material. */
+.tc[data-material='papel'] {
+  --pu-radio: 10px;
+  --pu-radio-boton: 14px;
+}
+.tc[data-material='metal'] {
+  --pu-radio: 8px;
+  --pu-radio-boton: 10px;
+}
+.tc-cerrada {
+  display: grid;
+  min-height: 100dvh;
+  place-content: center;
+  padding: 24px;
+  text-align: center;
+}
+.tc-cerrada h1 {
+  font-size: 1.75rem;
+}
+.tc button {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ── La pared ── */
+.cu {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  background: var(--cu-en);
+}
+.cu-pared,
+.cu-foto,
+.cu-luz {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.cu-foto {
+  object-fit: cover;
+  filter: blur(34px) saturate(1.3);
+  opacity: 0.42;
+  transform: scale(1.25);
+}
+/* Un reflector sobre la tarjeta, y la pared que se apaga hacia abajo. */
+.cu-luz {
+  background: radial-gradient(120% 44% at 50% 8%, rgb(255 255 255 / 0.5), transparent 70%), linear-gradient(transparent 16%, color-mix(in oklab, var(--cu-en) 80%, transparent) 31%, var(--cu-en) 74%);
+}
+[data-oscuro] > .cu-luz {
+  background: radial-gradient(110% 42% at 50% 6%, rgb(255 255 255 / 0.17), transparent 72%), linear-gradient(transparent 16%, color-mix(in oklab, var(--cu-en) 78%, transparent) 31%, color-mix(in oklab, var(--cu-en) 88%, #000) 100%);
+}
+.cu[data-acomodo='cristal'] .cu-luz {
+  background: radial-gradient(90% 40% at 92% 2%, rgb(from var(--cu-vivo) r g b / 0.5), transparent 74%), radial-gradient(80% 44% at -6% 60%, rgb(from var(--cu-vivo) r g b / 0.2), transparent 72%), linear-gradient(transparent 60%, color-mix(in oklab, var(--cu-en) 80%, #000));
+}
+
+/* ── La tarjeta ── */
+.tc-sitio {
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.tc-tarjeta {
+  width: min(100%, 420px, (100dvh - 438px) * 1.586);
+  min-width: 250px;
+  pointer-events: auto;
+  transform-origin: 50% 50%;
+  transform: translate3d(var(--tx, 0), var(--ty, 0), 0) scale(var(--k, 1)) rotate(var(--parada, 0deg));
+  transition: transform 0.62s cubic-bezier(0.22, 0.9, 0.24, 1), opacity 0.2s;
+}
+/* En el alta la tarjeta cede un poco: los dos campos y el botón se ven sin recorrer. */
+.tc[data-paso='entra'] .tc-tarjeta {
+  width: min(100%, 420px, (100dvh - 462px) * 1.586);
+}
+.tc-abajo {
+  /* Encima de la sombra de la tarjeta: si no, le apaga la frase. */
+  z-index: 4;
+  display: flex;
+  width: min(100%, 420px);
+  flex-direction: column;
+  justify-self: center;
+  container-type: inline-size;
+  padding-top: 26px;
+  transition: opacity 0.3s;
+}
+.tc-abajo[inert] {
+  opacity: 0;
+}
+/* Lo grande, en la letra de la tarjeta y tan grande como quepa. */
+.tc-grande {
+  font-family: var(--letra);
+  font-size: min(2.75rem * var(--letra-escala), 100cqw / (var(--letras) * var(--letra-ancho)));
+  font-weight: var(--letra-peso);
+  line-height: max(1, var(--letra-renglon));
+  letter-spacing: var(--letra-aire);
+  text-transform: var(--letra-caja);
+  text-wrap: balance;
+  /* Los números altos: en la letra clásica, el 1 bajo parece una i. */
+  font-variant-numeric: lining-nums;
+  animation: tc-frase 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes tc-frase {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.tc-paso {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  animation: tc-llega 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes tc-llega {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+}
+.tc-chico {
+  color: var(--cu-tinta);
+  text-wrap: pretty;
+}
+
+/* ── Darse de alta: el rótulo vive dentro del campo ── */
+/* Lo que se gana, con su antojo al lado: llena lo que sobre entre la tarjeta y los campos. */
+.tc-promesa {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-height: 128px;
+  max-height: 330px;
+  container-type: size;
+}
+.tc-promesa > div {
+  z-index: 1;
+  width: 57%;
+}
+.tc-promesa .tc-grande {
+  font-size: min(2.125rem * var(--letra-escala), 57cqw / (var(--letras) * var(--letra-ancho)) * 2, 100cqh / 5);
+}
+.tc-promesa .tc-chico {
+  padding-top: 8px;
+}
+.tc-antojo {
+  position: absolute;
+  right: -4px;
+  bottom: 50%;
+  width: min(47cqw, 100cqh);
+  transform: translateY(50%);
+}
+.tc-antojo svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  animation: tc-antojo 0.9s 0.35s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+}
+@keyframes tc-antojo {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.72);
+  }
+}
+.tc-paso > form {
+  display: flex;
+  flex-direction: column;
+  padding-top: 10px;
+}
+.tc-paso {
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+.tc-paso .pu-boton {
+  margin-top: auto;
+}
+.tc .pu-grupo:has(.pu-campo) {
+  position: relative;
+}
+.tc .pu-grupo:has(.pu-campo) .pu-rotulo {
+  position: absolute;
+  z-index: 1;
+  top: 9px;
+  left: 18px;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--pu-suave);
+  pointer-events: none;
+}
+.tc .pu-campo :is(.pu-entrada, .pu-pais) {
+  padding-top: 21px;
+  font-size: 1.1875rem;
+}
+.tc #tc-nombre {
+  padding-left: 18px;
+}
+.tc-paso .pu-mal:empty {
+  min-height: 0;
+  margin-bottom: -10px;
+}
+.tc-paso .pu-aviso {
+  align-self: flex-start;
+}
+
+/* ── Cómo vas ── */
+.tc-mio {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  animation: tc-llega 0.6s 0.1s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+/* Una frase de un renglón o de dos ocupan lo mismo: la repisa no brinca. */
+.tc-mio .tc-grande {
+  display: grid;
+  height: 3.6rem;
+  align-content: end;
+  font-size: min(3.75rem * var(--letra-escala), 3.6rem / max(1, var(--letra-renglon)), 100cqw / (var(--letras) * var(--letra-ancho)));
+}
+.tc-mio .tc-grande[data-larga] {
+  font-size: min(1.78rem / max(1, var(--letra-renglon)), 100cqw / (var(--letras) * var(--letra-ancho)));
+}
+.tc-dice p {
+  padding-top: 4px;
+  font-size: 1.1875rem;
+  line-height: 1.3;
+  text-wrap: balance;
+  animation: tc-frase 0.45s 0.05s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.tc-dice .tc-vence {
+  font-size: 0.9375rem;
+  color: var(--cu-suave);
+}
+
+/* ── La repisa ── */
+.rp {
+  --pie: 78px;
+  --alto: 16px;
+  position: relative;
+  /* La base va aquí y no en `min-height`: con ella los premios se miden contra cero. */
+  flex: 1 0 190px;
+  max-height: 420px;
+  margin-top: 8px;
+  container-type: size;
+}
+.rp-premios {
+  position: absolute;
+  inset: 0 0 var(--pie);
+}
+.rp-premios > li {
+  --g: min(100cqh - var(--pie) - 6px, 58cqw);
+  position: absolute;
+  bottom: 0;
+  left: var(--x);
+  width: var(--g);
+  margin-left: calc(var(--g) / -2);
+}
+.rp[data-cuantos='3'] li {
+  --g: min(100cqh - var(--pie) - 6px, 43cqw);
+}
+.rp:is([data-cuantos='4'], [data-cuantos='5']) li {
+  --g: min(100cqh - var(--pie) - 6px, 31cqw);
+}
+.rp-cosa {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  /* El dibujo trae su sombra: se para sobre la tabla. */
+  margin-bottom: calc(var(--g) * -0.085);
+  transform: scale(0.45);
+  transform-origin: 50% 92%;
+  transition: transform 0.7s cubic-bezier(0.3, 1.3, 0.5, 1), opacity 0.4s, filter 0.4s;
+}
+[data-grande] > .rp-cosa {
+  transform: none;
+}
+.rp-cosa svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+[data-estado='dado'] > .rp-cosa {
+  opacity: 0.3;
+  filter: grayscale(0.7);
+}
+/* Ya es suyo: le pega la luz por atrás, sólo hasta la tabla, y se mueve tantito. */
+.rp-luz {
+  position: absolute;
+  inset: -34% -34% 8.5%;
+  overflow: hidden;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 66.7%, rgb(from var(--cu-vivo) r g b / 0.5), transparent 58%);
+  -webkit-mask: linear-gradient(#000 70%, rgb(0 0 0 / 0.5));
+  mask: linear-gradient(#000 70%, rgb(0 0 0 / 0.5));
+  transition: opacity 0.6s;
+}
+.rp-rayos {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  background: repeating-conic-gradient(rgb(from var(--cu-vivo) r g b / 0.42) 0 5deg, transparent 8deg 15deg, rgb(from var(--cu-vivo) r g b / 0.42) 18deg);
+  -webkit-mask: radial-gradient(closest-side, #000 22%, transparent 92%);
+  mask: radial-gradient(closest-side, #000 22%, transparent 92%);
+}
+[data-estado='ya'][data-grande] .rp-luz {
+  opacity: 1;
+}
+[data-estado='ya'][data-grande] .rp-rayos {
+  animation: rp-gira 26s linear infinite;
+}
+@keyframes rp-gira {
+  to {
+    transform: rotate(360deg);
+  }
+}
+[data-estado='ya'][data-grande] .rp-cosa svg {
+  transform-origin: 50% 92%;
+  animation: rp-antoja 2.6s ease-in-out infinite;
+}
+@keyframes rp-antoja {
+  0%,
+  62%,
+  100% {
+    transform: none;
+  }
+  70% {
+    transform: rotate(-3.4deg) scale(1.03);
+  }
+  80% {
+    transform: rotate(2.6deg) scale(1.03);
+  }
+  90% {
+    transform: rotate(-1.2deg);
+  }
+}
+.pr-vapor path {
+  animation: pr-vapor 3.4s ease-in-out infinite;
+}
+.pr-vapor path:nth-child(2) {
+  animation-delay: -1.3s;
+}
+.pr-vapor path:nth-child(3) {
+  animation-delay: -2.2s;
+}
+@keyframes pr-vapor {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scaleY(0.8);
+  }
+  45% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-9px) scaleY(1.12);
+  }
+}
+.rp-dice {
+  position: absolute;
+  top: calc(100% + var(--alto) + 8px);
+  left: 50%;
+  display: grid;
+  width: calc(100cqw / 2 - 10px);
+  font-size: 0.875rem;
+  line-height: 1.25;
+  text-align: center;
+  transform: translateX(-50%);
+}
+.rp[data-cuantos='3'] .rp-dice {
+  width: calc(100cqw / 3 - 2px);
+  font-size: 0.8125rem;
+}
+.rp:is([data-cuantos='4'], [data-cuantos='5']) .rp-dice {
+  width: calc(100cqw / 5 - 4px);
+  font-size: 0.75rem;
+}
+.rp-dice b {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: 500;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.rp-dice span {
+  color: var(--cu-suave);
+  font-variant-numeric: tabular-nums;
+}
+[data-estado='ya'] .rp-dice span {
+  font-weight: 600;
+  color: var(--cu-tinta);
+}
+/* La tabla va de orilla a orilla; encima, una clavija por visita. */
+.rp-tabla {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--pie) - var(--alto));
+  left: 0;
+  height: var(--alto);
+}
+.rp-tabla::before {
+  content: '';
+  position: absolute;
+  inset: 0 -50vw;
+  background: linear-gradient(color-mix(in oklab, var(--cu-en) 66%, #fff), color-mix(in oklab, var(--cu-en) 88%, var(--cu-tinta)) 16%, color-mix(in oklab, var(--cu-en) 80%, #000));
+  box-shadow: 0 12px 18px -8px rgb(0 0 0 / 0.42), 0 1px 0 rgb(0 0 0 / 0.3);
+}
+.rp-tabla i {
+  position: absolute;
+  display: block;
+}
+.rp-va {
+  top: 5px;
+  left: -50vw;
+  width: calc(50vw + 100% * var(--va));
+  height: 6px;
+  border-radius: 0 6px 6px 0;
+  background: var(--cu-vivo);
+  transition: width 0.9s cubic-bezier(0.22, 0.9, 0.24, 1);
+}
+.rp-va.rp-delgado {
+  top: 7px;
+  height: 2px;
+}
+.rp-paso {
+  top: 3px;
+  left: var(--x);
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--cu-en) 70%, #000);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.5), 0 1px 0 rgb(255 255 255 / 0.22);
+}
+.rp-paso[data-lleno] {
+  background: radial-gradient(circle at 36% 30%, color-mix(in oklab, var(--cu-vivo) 40%, #fff), var(--cu-vivo) 56%);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+  animation: rp-prende 0.4s var(--turno) cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
+}
+@keyframes rp-prende {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+
+/* ── Lo que se toca ── */
+.tc-muelle {
+  z-index: 5;
+  width: min(100%, 420px);
+  justify-self: center;
+  padding-block: 8px calc(16px + env(safe-area-inset-bottom));
+  animation: tc-llega 0.6s 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.tc-quietos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  transition: opacity 0.25s;
+}
+.tc-quietos[inert] {
+  opacity: 0;
+}
+.tc-quietos button {
+  display: flex;
+  height: 50px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--pu-radio-boton, 999px);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--cu-tinta);
+  background: color-mix(in oklab, var(--cu-en) 45%, #fff);
+  box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgb(from var(--cu-tinta) r g b / 0.16), 0 1px 2px rgb(from var(--cu-tinta) r g b / 0.1);
+  transition: transform 0.2s;
+}
+/* En lo oscuro son vidrio hundido: más oscuros que la pared, con su filo de luz. */
+[data-oscuro] .tc-quietos button {
+  background: color-mix(in oklab, var(--cu-en) 80%, #000);
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.3), inset 0 0 0 1px rgb(255 255 255 / 0.2), 0 1px 0 rgb(255 255 255 / 0.08);
+}
+.tc-quietos button:active {
+  transform: scale(0.97);
+}
+.tc .tc-boton {
+  transition: transform 0.16s, background-color 0.35s, color 0.35s;
+}
+.tc[data-esta='cartera'] {
+  --pu-boton: #fff;
+  --pu-boton-tinta: #101014;
+  --pu-foco: #fff;
+}
+.tc .tc-boton span {
+  display: inline-block;
+}
+.tc :focus-visible:not(.pu-entrada, .pu-codigo, .fi) {
+  outline: 2px solid var(--pu-foco, var(--cu-tinta));
+  outline-offset: 3px;
+}
+
+/* ── Enseñar el código: su reverso blanco casi llena el teléfono; alrededor queda la pared de su diseño ── */
+.tc-ensena,
+.tc-cartera {
+  position: fixed;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 14px 14px calc(92px + env(safe-area-inset-bottom));
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.4s, visibility 0s 0.4s;
+}
+.tc-cartera {
+  gap: 20px;
+  color: #f4f4f6;
+  background: #101014;
+}
+:is(.tc-ensena, .tc-cartera)[data-ve] {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
+}
+.tc-hueco {
+  width: min(100%, 560px);
+  aspect-ratio: 1.586;
+}
+.tc-cartera .fi-pase {
+  /* Como en la cartera de verdad: casi de orilla a orilla, mientras quepa a lo alto. */
+  --pase: min(100vw - 32px, 372px, (100dvh - 244px) * var(--pase-razon, 0.58));
+  position: relative;
+}
+.tc-cartera .fi-pase:not([data-cual='google']) {
+  --pase-razon: 0.8;
+}
+.tc-cartera p {
+  max-width: 19rem;
+  text-align: center;
+  font-size: 0.9375rem;
+  color: #c9c9d1;
+}
+.tc[data-esta='cartera'] .fi-sombra {
+  opacity: 0;
+}
+
+/* ── La hoja del historial ── */
+.tc-hoja p {
+  color: var(--cu-suave);
+}
+.tc-hoja h2 {
+  font-family: var(--letra);
+  font-weight: var(--letra-peso);
+  letter-spacing: var(--letra-aire);
+  text-transform: var(--letra-caja);
+}
+.tc-historia li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 3.2rem;
+  align-items: baseline;
+  gap: 12px;
+  padding-block: 12px;
+}
+.tc-historia li + li {
+  box-shadow: 0 -1px 0 color-mix(in oklab, var(--cu-tinta) 16%, transparent);
+}
+.tc-historia time {
+  font-size: 0.9375rem;
+  color: var(--cu-suave);
+}
+.tc-historia b {
+  text-align: right;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.tc-pie {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 18px;
+}
+.tc-borrar {
+  display: grid;
+  flex-basis: 100%;
+  gap: 4px;
+  animation: tc-frase 0.3s ease-out;
+}
+.tc-borrar > div {
+  display: flex;
+  justify-content: space-between;
+}
+.tc .tc-mal {
+  color: var(--pu-mal);
+}
+
+/* ── En el teléfono, para enseñar el código la tarjeta se pone de pie ── */
+@media (max-width: 699px) and (orientation: portrait) {
+  .tc-hueco {
+    width: min(100vw - 28px, (100dvh - 122px) / 1.586);
+    aspect-ratio: 1 / 1.586;
+  }
+  /* De pie sólo se enseña: arrastrarla de lado la voltearía de cabeza. */
+  .tc[data-esta='codigo'] .tc-tarjeta {
+    pointer-events: none;
+  }
+  .tc .fi-sombra {
+    transition: transform 0.62s;
+  }
+  .tc[data-esta='codigo'] .fi-sombra {
+    transform: translate(3cqw, 0);
+  }
+  /* Su reverso está escrito a lo alto. */
+  .tc .fi-reverso {
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    width: 63.05cqw;
+    height: 100cqw;
+    transform: translate(-50%, -50%) rotate(-90deg);
+  }
+  .tc .fi-reverso-lado {
+    display: grid;
+    inset: 63cqw 6.4cqw 7cqw;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    align-items: center;
+    gap: 0.6cqw 4cqw;
+  }
+  .tc .fi[data-acomodo='placa'] .fi-reverso-lado {
+    right: 19cqw;
+  }
+  .tc .fi-reverso-de {
+    font-family: var(--letra);
+    font-size: calc(var(--talla) * 1cqw);
+    font-weight: var(--letra-peso);
+    line-height: max(1.02, var(--letra-renglon));
+    letter-spacing: var(--letra-aire);
+    text-transform: var(--letra-caja);
+  }
+  .tc .fi-reverso-de > span {
+    display: block;
+    white-space: nowrap;
+  }
+  .tc .fi-reverso-cliente {
+    font-size: 4cqw;
+  }
+  .tc .fi-reloj {
+    grid-area: 1 / 2 / 3 / 3;
+    width: 11cqw;
+    margin: 0;
+  }
+}
+
+
+/* Quieta, sin perspectiva. */
+.tc[data-posada] .fi-escena {
+  perspective: none;
+}
+
+/* ── Pantallas bajitas: así se ve casi todo teléfono con las barras del navegador puestas ── */
+@media (max-height: 740px) and (max-width: 899px) {
+  .tc {
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
+  .tc-abajo {
+    padding-top: 14px;
+  }
+  .tc-mio .tc-grande {
+    height: 3rem;
+    font-size: min(3.25rem * var(--letra-escala), 3rem / max(1, var(--letra-renglon)), 100cqw / (var(--letras) * var(--letra-ancho)));
+  }
+  .tc-mio .tc-grande[data-larga] {
+    font-size: min(1.48rem / max(1, var(--letra-renglon)), 100cqw / (var(--letras) * var(--letra-ancho)));
+  }
+  .tc-dice p {
+    padding-top: 2px;
+    font-size: 1.0625rem;
+  }
+  .rp {
+    --pie: 64px;
+    --alto: 14px;
+    flex-basis: 164px;
+    margin-top: 4px;
+  }
+  .rp[data-largo] {
+    --pie: 78px;
+  }
+  .rp-dice {
+    top: calc(100% + var(--alto) + 6px);
+  }
+  .tc-muelle {
+    padding-block: 6px calc(12px + env(safe-area-inset-bottom));
+  }
+  .tc .tc-quietos button {
+    height: 44px;
+  }
+}
+@media (max-height: 600px) and (max-width: 899px) {
+  .tc-tarjeta {
+    width: min(100%, 420px, (100dvh - 388px) * 1.586);
+  }
+  .rp {
+    flex-basis: 142px;
+  }
+  .rp[data-largo] {
+    flex-basis: 132px;
+  }
+  /* En el alta manda el botón: lo del premio de en medio se lee en la tarjeta. */
+  .tc[data-paso='entra'] .tc-tarjeta {
+    min-width: 220px;
+  }
+  .tc-promesa {
+    min-height: 104px;
+  }
+  .tc-promesa .tc-chico {
+    display: none;
+  }
+}
+/* ── En la tablet parada: lo mismo, más grande ── */
+@media (min-width: 700px) and (max-width: 899px) and (min-height: 900px) {
+  .tc-tarjeta,
+  .tc-abajo,
+  .tc-muelle {
+    width: min(100%, 560px);
+  }
+}
+/* ── En una pantalla ancha: la tarjeta a un lado y lo demás al otro ── */
+@media (min-width: 900px) {
+  .tc {
+    grid-template: 'tarjeta abajo' minmax(0, 1fr) 'tarjeta muelle' auto / minmax(0, 1.2fr) minmax(0, 1fr);
+    column-gap: 5vw;
+    padding: 0 6vw;
+  }
+  .tc-sitio {
+    grid-area: tarjeta;
+  }
+  .tc-tarjeta {
+    width: min(100%, 600px);
+  }
+  .tc-abajo,
+  .tc-muelle {
+    width: min(100%, 460px);
+    justify-self: start;
+  }
+  .tc-abajo {
+    grid-area: abajo;
+    justify-content: center;
+    padding-block: 7dvh 20px;
+  }
+  .tc-paso {
+    flex: none;
+  }
+  .tc-paso .pu-boton {
+    margin-top: 6px;
+  }
+  .tc-mio {
+    flex: 0 1 540px;
+  }
+  /* La luz viene del lado de la tarjeta; donde se lee, la pared se calma. */
+  .cu-luz,
+  [data-oscuro] > .cu-luz {
+    background: radial-gradient(46vw 60vh at 28% 34%, rgb(255 255 255 / 0.16), transparent 72%), linear-gradient(90deg, transparent 12%, color-mix(in oklab, var(--cu-en) 88%, transparent) 50%, var(--cu-en) 84%);
+  }
+  .rp-tabla::before {
+    inset: 0 -50vw 0 -30px;
+    border-radius: 6px 0 0 6px;
+  }
+  .rp-va {
+    left: -30px;
+    width: calc(30px + 100% * var(--va));
+  }
+  .tc-muelle {
+    grid-area: muelle;
+    padding-bottom: 7dvh;
+  }
+  .tc:is([data-esta='codigo'], [data-esta='cartera']) .tc-muelle {
+    position: fixed;
+    bottom: 0;
+    left: 50%;
+    width: 340px;
+    transform: translateX(-50%);
+    animation: none;
+  }
+}
+[data-version='ligera'] .tc :is(.tc-tarjeta, .tc-abajo, .rp-cosa, .rp-va),
+[data-movimiento='calma'] .tc :is(.tc-tarjeta, .tc-abajo, .rp-cosa, .rp-va) {
+  transition: none;
+}
+:is([data-version='ligera'], [data-movimiento='calma']) .tc :is(.tc-paso, .tc-mio, .tc-grande, .tc-dice p, .tc-muelle, .tc-borrar, .tc-antojo svg, .rp-paso, .rp-rayos, .rp-cosa svg, .pr-vapor path) {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tc :is(.tc-tarjeta, .tc-abajo, .tc-paso, .tc-mio, .tc-grande, .tc-dice p, .tc-muelle, .tc-borrar, .rp-cosa, .rp-cosa svg, .rp-va, .rp-paso, .rp-rayos, .pr-vapor path) {
+    transition: none;
+    animation: none;
+  }
+}

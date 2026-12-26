@@ -4,6 +4,7 @@ import { cuentaDe, enPorciento, pesos } from '~/data/cuenta-de-cien'
 import { useEnLinea } from '~/site/idavuelta'
 import type { Iva } from '~/site/ventas'
 import { cx, vars } from '~/ui/base'
+import { Cambia } from '~/ui/cambia'
 import { Boton, Segmentado } from '~/ui/controles'
 import { Deslizador } from '~/ui/entradas'
 import { Selector } from '~/ui/menus'
@@ -162,10 +163,12 @@ export function Cifra({ e }: { e: Estado }) {
         {lee}
       </p>
       <p aria-hidden className="ac-antes">
-        {antes}
+        <span key={antes} className="a-cambia">
+          {antes}
+        </span>
       </p>
       <div aria-hidden className={cx('ac-grande', letras !== undefined && 'ac-palabra')} style={letras ? vars({ '--letras': letras }) : undefined}>
-        {grande}
+        <Cambia key={letras === undefined ? 'cifra' : lee}>{grande}</Cambia>
       </div>
       {pie && <div className="ac-pie">{pie}</div>}
       <LaNota e={e} />

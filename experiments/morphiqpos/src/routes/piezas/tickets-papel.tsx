@@ -1,39 +1,44 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { mxn } from '~/data/restaurante'
 import { devueltoDe, quedanDe, type Venta } from '~/data/tickets'
 import { seMueve } from '~/site/prefs'
-import { vars } from '~/ui/base'
 import { useEstirar } from '~/ui/estirar'
 import { partesDePrecuenta, partesDeTicket, type Parte } from '~/ui/papeles'
 import { PapelImpreso } from '~/ui/ticket'
 
 import { papelDe, quedaCobrado, type Devolviendo } from './tickets-estado'
 
-// El ticket de verdad: las mismas partes que salen de la impresora. Es siempre la misma hoja: al elegir otra venta corre hacia
-// donde está su renglón y cambia de largo. Al devolver, sus renglones se tocan y pasan al papel de al lado.
+// El ticket de verdad: las mismas partes que salen de la impresora. Es siempre la misma hoja: al elegir otra venta lo suyo se
+// imprime a partir de su renglón, donde el papel se une con la tira, y la hoja cambia de largo. Al devolver, sus renglones se tocan y pasan al papel de al lado.
 
 const monto = (n: number) => mxn(n).replace('$', '')
 
 type DelTicket = {
   v: Venta
-  /** Su lugar en la tira: dice hacia dónde corre el papel. */
-  lugar: number
   devolviendo?: Devolviendo
 }
-export function TicketDeVenta({ v, lugar, devolviendo }: DelTicket) {
+export function TicketDeVenta({ v, devolviendo }: DelTicket) {
   const papel = useRef<HTMLDivElement>(null)
-  const [va, setVa] = useState<{ v: Venta; lugar: number; antes?: Venta; hacia: number }>({ v, lugar, hacia: 0 })
-  if (va.v !== v || va.lugar !== lugar) setVa(va.v.id === v.id ? { ...va, v, lugar } : { v, lugar, antes: seMueve() ? va.v : undefined, hacia: seMueve() ? Math.sign(lugar - va.lugar) || 1 : 0 })
+  const hoja = useRef<HTMLDivElement>(null)
+  const [va, setVa] = useState<{ v: Venta; antes?: Venta }>({ v })
+  if (va.v !== v) setVa(va.v.id === v.id ? { ...va, v } : { v, antes: seMueve() ? va.v : undefined })
   // El papel se alarga o se acorta con lo que trae.
   const estira = useEstirar(papel, JSON.stringify([v.id, v.estado, v.devoluciones.length, devolviendo?.piezas, Boolean(devolviendo?.monto)]), { entra: false })
+  // A qué altura de la hoja está el renglón que se tocó: de ahí sale lo suyo.
+  useLayoutEffect(() => {
+    const suya = hoja.current!.getBoundingClientRect()
+    const renglon = document.querySelector(`[data-venta="${CSS.escape(v.id)}"]`)?.getBoundingClientRect()
+    const alto = renglon?.height ? renglon.top + renglon.height / 2 - suya.top : 0
+    hoja.current!.style.setProperty('--de', `${Math.max(0, Math.min(suya.height, alto))}px`)
+  }, [v.id])
   useEffect(() => {
     papel.current?.closest('.ve-derecha')?.scrollTo({ top: 0, behavior: seMueve() ? 'smooth' : 'auto' })
   }, [v.id])
   return (
     <div className="s-recibo-caja s-recibo-sombra ve-ticket" data-papel="80">
-      <div ref={papel} {...estira} className="s-recibo" data-devolviendo={devolviendo ? '' : undefined} style={vars({ '--hacia': va.hacia })}>
-        <div key={v.id} className="ve-hoja" data-llega={va.hacia ? '' : undefined}>
+      <div ref={papel} {...estira} className="s-recibo" data-devolviendo={devolviendo ? '' : undefined}>
+        <div key={v.id} ref={hoja} className="ve-hoja" data-llega={va.antes ? '' : undefined}>
           <Impreso v={v} devolviendo={devolviendo} />
         </div>
         {va.antes && (

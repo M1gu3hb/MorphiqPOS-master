@@ -64,3 +64,23 @@ test('el motor tampoco contesta sin el código del sitio', async () => {
   assert.equal(await llama(cookie.replace(/=(\d+)/, (_, n) => `=${Number(n) + 1}`)), 403)
   assert.equal(await llama(cookie), 404) // ya adentro, contesta el motor: esa acción no existe
 })
+
+test('el teléfono del comensal entra sin el código del sitio sólo con PORTAL_ABIERTO=1, y sólo a lo suyo', async () => {
+  await empaquetarMotor()
+  const { default: motor } = await import('../../../api/motor/[accion].js')
+  const llama = async (accion) => {
+    const r = { statusCode: 200, setHeader: () => {}, end: () => {} }
+    // Con GET contesta el motor antes de tocar la base: 405 quiere decir que la puerta lo dejó pasar.
+    await motor({ method: 'GET', query: { accion }, headers: {}, body: {} }, r)
+    return r.statusCode
+  }
+  const SUYAS = ['sentarse', 'mesa-del-comensal', 'carta-del-comensal', 'gesto-del-comensal']
+  for (const accion of SUYAS) assert.equal(await llama(accion), 403, accion)
+  process.env.PORTAL_ABIERTO = '1'
+  try {
+    for (const accion of SUYAS) assert.notEqual(await llama(accion), 403, accion)
+    for (const accion of ['entrar', 'mesas', 'codigos', 'portal-del-negocio', 'mandar-lo-que-pidieron', 'cobrar', undefined, ['sentarse', 'mesas']]) assert.equal(await llama(accion), 403, String(accion))
+  } finally {
+    delete process.env.PORTAL_ABIERTO
+  }
+})

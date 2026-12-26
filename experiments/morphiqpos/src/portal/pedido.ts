@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react'
 
-import { cartaViva, platillo, type Linea } from '~/data/menu'
+import { cartaViva, platillo, type Linea, type Platillo } from '~/data/menu'
 import type { Mesa } from '~/data/salon'
 import { useCarta } from '~/site/carta'
+import { confirmaEnElMotor, deQuienesDelMotor, pedidoDelMotor, pidieronDelMotor, yaLesAvise } from '~/site/datos/pedido-del-motor'
 import { abrirMesa, atender, hayDinero, lineasDe, llamar, ponerFuera, saleAlCobrar, sesion } from '~/site/sesion'
 
 import { claveDeCuenta, leeCuenta } from './datos/almacen'
@@ -15,9 +16,12 @@ import { oyePropinas } from './pos/propina'
 
 // LO QUE PIDIÓ LA MESA, para que su mesero lo confirme (P27): quién está, qué pidió cada quien y qué ya se acabó. Se lee de
 // la comanda, no del teléfono: si el mesero le cambió algo, aquí ya está cambiado.
+//
+// Con el motor lo dice el servidor (site/datos/pedido-del-motor.ts). Se pregunta por `__MOTOR__` en cada función: así, al construir
+// apagado, lo del servidor se queda fuera del archivo.
 
 export type DeQuien = { quien: PersonaGuardada; cantidad: number }
-export type Renglon = { linea: Linea; /** Lo igual va en un renglón: puede ser de varios. */ de: readonly DeQuien[]; /** Se acabó mientras lo pedían: no entró. */ falto?: true }
+export type Renglon = { linea: Linea; /** Lo igual va en un renglón: puede ser de varios. */ de: readonly DeQuien[]; /** Se acabó mientras lo pedían: no entró. */ falto?: true; /** Con el motor: cómo se llama. La carta de este aparato puede no haber llegado. */ es?: Pick<Platillo, 'nombre' | 'categoria'> }
 export type Pedido = {
   /** La mesa que lleva la cuenta: en un grupo puede ser la otra. */
   n: number
@@ -45,6 +49,7 @@ const pedidas = (e: Estado) => e.lineas.filter((l) => e.rondas.some((r) => r.id 
 /** ¿Llama porque pidió? Se sabe de la comanda; no hay otra señal. */
 export function quierenPedir(m: Mesa): boolean {
   if (m.estado !== 'llamando') return false
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return pidieronDelMotor(m.n)
   if (!tieneCuenta(sesion(), m)) {
     const e = estadoDe(m.n)
     return !!e && pedidas(e).length > 0
@@ -53,6 +58,7 @@ export function quierenPedir(m: Mesa): boolean {
 }
 
 export function pedidoDe(m: Mesa): Pedido | null {
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return m.estado === 'llamando' ? pedidoDelMotor(m) : null
   const e = quierenPedir(m) ? estadoDe(m.n) : null
   if (!e) return null
   const de = (id: string, cantidad: number): readonly DeQuien[] => {
@@ -80,6 +86,8 @@ export function pedidoDe(m: Mesa): Pedido | null {
 /** El pedido al día: con la mesa sin abrir, lo que suman desde el teléfono todavía no pasa por la comanda. */
 export function usePedidoDe(m: Mesa): Pedido | null {
   const guardada = () => {
+    // Con el motor, lo nuevo llega dentro de la mesa.
+    if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return null
     const c = cuentaDeMesa(m.n)
     return c && localStorage.getItem(claveDeCuenta(c.visita))
   }
@@ -90,7 +98,8 @@ export function usePedidoDe(m: Mesa): Pedido | null {
 }
 
 /** Salen esos renglones; los demás se quedan en su orden, para después. La mesa se calma, si no llamaba por otra cosa. */
-export function confirma(n: number, ids: readonly string[]) {
+export function confirma(n: number, ids: readonly string[]): unknown {
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return ids.length ? confirmaEnElMotor(n, ids, 0) : yaLesAvise(n)
   const m = mesaDe(n)
   const llaman = m && pedidoDe(m)?.llaman
   const salio = resuelve(n, ids)
@@ -118,15 +127,18 @@ export const mandaAlCobrar = (n: number, ids: readonly string[]) =>
 export const quitaAlCobrar = (n: number, ids: readonly string[]) => decide(n, () => quita(n, ids))
 
 /** Se abre desde el pedido: su reserva sigue en pie (pueden no ser ellos) y, si además llamaban, siguen llamando. */
-export function abreLaMesa(n: number, personas: number, mesero: number) {
+export function abreLaMesa(n: number, personas: number, mesero: number): unknown {
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return abrirMesa(n, Math.max(1, personas), mesero)
   const m = mesaDe(n)
   const llaman = m && pedidoDe(m)?.llaman
   abrirMesa(n, personas, mesero, m?.reserva)
   if (llaman) llamar(n, llaman)
+  return undefined
 }
 
-/** Se abre para los que pidieron y sale todo, en un solo toque. `false`: el pedido se venció mientras lo miraban; no se abre nada. */
-export function abreYManda(n: number, personas: number, mesero: number): boolean {
+/** Se abre para los que pidieron y sale todo (con el motor, `ids`), en un solo toque. `false`: el pedido se venció mientras lo miraban; no se abre nada. */
+export function abreYManda(n: number, personas: number, mesero: number, ids: readonly string[]): boolean | Promise<unknown> {
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return ids.length ? confirmaEnElMotor(n, ids, personas) : Promise.resolve(abrirMesa(n, Math.max(1, personas), mesero))
   const m = mesaDe(n)
   if (!m || !pedidoDe(m)?.sinAbrir) {
     void unRato()
@@ -148,6 +160,7 @@ export function sacaDeServicio(n: number, motivo: string): boolean | Promise<unk
 
 /** De quién es cada renglón de la comanda que todavía no sale, para verlo en Orden. */
 export function deQuienes(n: number): ReadonlyMap<string, readonly PersonaGuardada[]> {
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return deQuienesDelMotor(n)
   const suyos = delPortal(n)
   if (!suyos.size) return new Map()
   const personas = estadoDe(n)?.personas ?? []

@@ -2,6 +2,101 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 26 de diciembre de 2026 · El comensal pide desde su teléfono, con el motor
+
+Sólo se nota al construir con `MOTOR=1`. El portal nace apagado y se enciende en Portal QR. Para que un teléfono entre sin el código del sitio hace falta `PORTAL_ABIERTO=1`; viene cerrado.
+
+- **Códigos de las mesas** enseña, imprime y cambia el código que guarda el servidor. Al cambiarlo, el anterior deja de abrir.
+- **El teléfono** abre la carta de ese negocio con su diseño, precios, medidas, opciones y agotados. Pide, ve cómo va, llama al mesero, pide la cuenta con su propina y califica al pagar.
+- **En Mesas** sale «Quieren pedir», con lo que eligió cada persona. Se abre la mesa y se manda a la cocina de un toque, o entra solo si así se puso.
+- **Las medidas** ya se eligen desde el teléfono, y se cobra la que se eligió.
+- **Si un precio subió**, no sale nada hasta que el comensal lo acepta.
+- **Doble toque, sin internet y recargar** no duplican el pedido.
+- **El comensal ve sólo su mesa**: ni costos ni otras cuentas. Del personal, sólo el nombre de quien lo atiende.
+- Pruebas nuevas: `conexion-portal`, `conexion-portal-negocio`, `medida` y `medida.integracion`.
+
+## 25 de diciembre de 2026 · Tarjetas de cliente frecuente
+
+Cada negocio arma su propia tarjeta y sus clientes la traen en el teléfono. **Sale apagada**: mientras no se encienda, nadie la ve ni suma nada.
+
+- **La tarjeta** (Configuración → Cliente frecuente): **veinte diseños en cinco familias** (de la casa, México, cocina y barra, de papel y con estilo). Cada uno cuenta a su modo: papel picado que se cuelga, cartas de lotería que se voltean, el trompo que se llena, carbones que se prenden, la marea que sube, el coctel que se sirve. En el panel quedan los cuatro de su familia y «Ver los 20» abre todos en grande; en el teléfono se recorre toda la página y la tarjeta se queda arriba, a la vista. Todos se siguen personalizando: material, colores, logo, frase, letra, sello y lo que pasa al sellar. Ahí mismo se sella, se llena, se canjea y se voltea. Los colores se ajustan solos para que siempre se lea.
+- **Las reglas:** por visitas o por puntos, con el ejemplo en pesos al lado y lo que cuesta en dinero. Qué cuenta y qué no, cuándo vence y quién entrega los premios. Cambiarlas no le quita nada a nadie.
+- **Cómo va:** cuántos volvieron, cuánto se regaló, el registro completo y lo que conviene revisar.
+- **El cliente** (hecho de nuevo): una sola pantalla que toma el carácter de su tarjeta. Su tarjeta, cuánto le falta y sus premios dibujados en una repisa. La hace con su nombre, su teléfono y un código. Para enseñarlo, la tarjeta se voltea y su reverso blanco casi llena el teléfono. El código cambia cada 30 segundos.
+- El nombre del negocio se lee completo aunque sea largo, y las tarjetas aguantan hasta 20 visitas. El premio que no tiene dibujo sale servido bajo una campana o como regalo.
+- **En la cartera:** cada diseño tiene su imagen a la medida de Google Wallet y de Apple Wallet, y sale la del teléfono que trae el cliente.
+- **El personal** (Tarjetas): lee el código o busca por teléfono, suma la cuenta y entrega el premio. Todo se deshace.
+- **Al cobrar**, si el negocio quiere: el botón «Su tarjeta» junto al ticket, y el código del ticket suma esa cuenta. Cobrar sigue siendo un toque.
+- Una cuenta pagada suma una sola vez, completa aunque traiga anticipo. Si se cancela o se devuelve en Ventas, lo que sumó regresa solo; si la devolución se deshace, vuelve.
+
+**Falta:** en la demostración todo vive en el aparato y guardar la tarjeta en Google o Apple es una muestra. Lo de verdad necesita el servidor, las cuentas de Google y Apple y quién manda los mensajes con el código.
+
+## 25 de diciembre de 2026 · Cobrar: agregar, varias formas de pago y el cambio de propina
+
+**Cobrar** se ve igual y hace tres cosas más.
+
+- **Agregar:** un café o un postre sin salir de Cobrar. Entra a la cuenta al mandarlo a cocina.
+- **Con varias:** mil con tarjeta y lo demás en efectivo. La cuenta sigue abierta hasta que suma completa, y el recibo dice cuánto fue con cada forma.
+- **Dejarlo de propina:** si no quieren su cambio, un toque lo pasa a la propina.
+- Pruebas: un archivo nuevo, `cobro-varias-formas`: dos, tres y cuatro pagos con centavos y propina, con anticipo, con la tarjeta en camino y al cancelar el ticket.
+- Con `MOTOR=1`, «Con varias» se guarda como abonos de la misma cuenta y «Agregar» manda a cocina sólo lo que se agregó. Prueba nueva: `conexion-varias-formas`.
+- **Falta:** probarlo con una terminal de verdad.
+
+## 25 de diciembre de 2026 · Sin cortes, de una pantalla a otra y adentro de cada una
+
+Pasar de una pantalla a otra, entrar a un ajuste o cambiar de opción ya no deja nada vacío ni parpadea.
+
+- La pantalla que se va se queda a la vista hasta que la nueva está puesta, y entonces se cruzan. Entrar, regresar y brincar de sección se mueven distinto.
+- La primera vez que se entra a un ajuste, su pieza en 3D ya está ahí como imagen fija, y la viva se funde encima.
+- Atrás y adelante contestan igual de rápido que antes, ahora sin pasar por vacío.
+- El dedo manda: al tocar o deslizar a medio cruce, el cruce se acaba en ese instante.
+- En Ventas, el ticket nuevo se imprime a la altura del renglón que se tocó. En el teléfono, el renglón crece hasta ser su ticket y al volver se guarda en su lugar.
+- En Ticket, el papel anterior se corta y se va mientras sale el nuevo.
+- En Orden, al cambiar de categoría siempre hay platillos a la vista, y la comanda del teléfono crece desde su botón.
+- En Mesas, los pisos se cruzan sin que lo demás parpadee.
+- Una regla de estilo, la del color al seleccionar texto, hacía recalcular la página entera en cada cruce. Ya no.
+- El color del fondo ya no brinca al cambiar de pantalla: el rato en que la página se detiene a montarla no cuenta para su fundido.
+- Recién abierta, mientras el vidrio se prepara, los menús salían un cuadro enteros, se borraban y volvían a aparecer. Ahora aparecen una vez.
+- Siguen las transiciones «líquida» y «gradiente», los momentos de sonido y la entrada con PIN.
+- Ocho pruebas nuevas: `sentido`, `paso`, `cambia`, `ultima`, `por-llegar`, `quieta`, `tickets-paso` y `fondo-tiron`.
+
+## 25 de diciembre de 2026 · P13, Aparatos
+
+En **Configuración → Aparatos** están las computadoras, tabletas, teléfonos y terminales de tarjetas del negocio: cuál está en línea, quién la trae, qué caja usa y su impresora.
+
+- **Se escoge en el riel de vidrio.** Cada uno lleva su luz: verde si está en línea, hueca si no. El que se cortó con alguien adentro va adelante. El aparato de la mesa cambia de forma hasta ser el elegido; nada aparece de golpe.
+- **Agregar** son tres toques: qué es, cuál y «Listo». Una tableta o un teléfono se da de alta escaneando un código o escribiendo seis cifras. Las impresoras y las terminales salen en una lista y se tocan.
+- **Se ve cómo entra:** el nuevo es de vidrio y está ladeado, porque todavía no es del negocio. Cuando contesta, el líquido cruza el tubo, lo llena, y se endereza ya con su material.
+- **Probar** manda el líquido por el tubo y sale el papel. Si algo falla, el líquido se queda donde se atoró y se dice qué hacer: «Se quedó sin papel. Ponle un rollo nuevo».
+- **¿Se perdió?** Se quita con autorización y nadie puede volver a entrar desde ahí. Antes dice lo que se pierde. Se puede deshacer.
+- **Cada aparato lleva su caja:** al abrir el turno en él, ya viene propuesta.
+- Tiene su versión ligera, de noche y en teléfono.
+- Pruebas: 14 de esta pantalla; con las de los archivos que toca, 30 de 30. Tipos y armado sin error.
+- **Falta:** el servidor de «Agregar», y que las apps de Windows y Android busquen impresoras; una impresora, un cajón y una terminal de verdad. Los otros cinco aparatos son de muestra.
+
+## 26 de diciembre de 2026 · Registros
+
+En **Registros** la dueña ve qué pasó, quién lo hizo y a qué hora. Arriba, el día dibujado por cuartos de hora; abajo, cada cosa como se diría: «Itzel abrió la mesa 16».
+
+- **Tocar un hecho** enciende los que son de lo mismo y al lado cuenta su historia. De ahí se abre su ticket en Ventas.
+- **Filtrar y buscar** por mesa, persona, platillo, folio o monto, y **bajar en Excel** lo que se está viendo.
+- **Para mirar**: lo que conviene revisar primero y por qué.
+- Se llega desde el menú, en Administración. Nada se borra ni se edita desde aquí, y nunca enseña un PIN.
+- **Con `MOTOR=1`** enseña lo que anotó el servidor, hoy y ayer, y lo nuevo entra solo. Bajar la hoja queda anotado. Sin red se queda lo que había.
+- **Clientes** sigue sólo en la demostración: falta su parte en el servidor.
+- Pruebas: `registros.test.mjs` y `conexion-registros.test.mjs`.
+
+## Conexión 7, segunda parte: lo que le faltaba a Catálogo (sólo con MOTOR=1)
+
+- Las secciones se administran donde se leen. El nombre se corrige en su cabecera; su menú la sube, la baja o la quita; al final de la lista está «Otra sección». Todo con Deshacer.
+- Quitar una sección con platillos pregunta a cuál pasan, con las palabras del servidor. Al regresarla vuelven los suyos, menos los que alguien ya movió, y dice cuáles.
+- Quitar una pregunta dice antes qué platillos la usan. Se quita de todos y se puede regresar.
+- «Fuera de la carta» también guarda las secciones y las preguntas quitadas.
+- «Para llevar» es el tercer lugar donde se ve un platillo. Quien atiende una bolsa ve la carta de para llevar; quien atiende una mesa, la de siempre. Cada una se recuerda aparte.
+- Al cambiar varios precios, el platillo con medidas dice cuántas más cambian («y 2 medidas más»).
+- Dos personas a la vez no se pisan: a la segunda se le dice y ve cómo quedó. Sin conexión nada se queda pintado como guardado.
+- Sin MOTOR=1 nada cambia.
+
 ## 26 de diciembre de 2026 · Avisos y Cada sonido con el motor
 
 Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor. Ningún sonido cambió.

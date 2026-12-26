@@ -9,7 +9,12 @@ import { cuando, DE_LA_ORDEN, dichoEn, servidorConCuentas } from './conexion-ord
 const PINES = { '0901': { id: 'd', quien: 'Dora Prueba', rol: 'dueno' }, '0903': { id: 'm', quien: 'Memo Prueba', rol: 'mesero' } }
 const [DUENA, MESERO] = Object.keys(PINES)
 let pantalla, srv, a, m
-before(async () => void (pantalla = await pantallaConMotor(DE_LA_ORDEN)))
+before(
+  async () =>
+    void (pantalla = await pantallaConMotor(`${DE_LA_ORDEN}
+    export { enCarta } from '~/site/carta'
+    export { traerCarta } from '~/site/datos/carta-viva'`)),
+)
 after(() => pantalla.cerrar())
 beforeEach(async () => {
   srv = servidorConCuentas({ ...PINES })
@@ -191,3 +196,58 @@ for (const [que, red] of [
     assert.equal(srv.numero, 2, 'otra bolsa es otro gesto, aunque sea para la misma persona')
   })
 }
+
+test('en la bolsa se ofrece lo de para llevar y en la mesa lo de la mesa, también al recargar y sin red', async () => {
+  const suya = srv.carta.categorias
+  const sin = (id) => ({ categorias: suya.map((c) => ({ ...c, platillos: c.platillos.filter((p) => p.id !== id) })).filter((c) => c.platillos.length) })
+  srv.paraLlevar = sin('p-mezcal')
+  srv.carta = sin('p-cabrito')
+  const ofrece = (donde) => m.enCarta(m.cartaViva(), donde).map((p) => p.id)
+  const donde = () => a.mandadas('carta').map((x) => x.cuerpo.donde)
+  // Hasta aquí sólo se vio la repisa.
+  assert.deepEqual([...new Set(donde())], ['llevar'])
+  const n = m.paraLlevar.cuentaDe(await abre())
+  m.ponerRuta('orden')
+  await m.traerOrdenes()
+  await m.traerCarta()
+  assert.equal(donde().at(-1), 'llevar')
+  await m.traerPedidos()
+  m.elegirMesa(1)
+  await m.traerOrdenes()
+  assert.equal(donde().at(-1), 'orden')
+  assert.ok(ofrece('orden').includes('p-mezcal'))
+  assert.ok(!ofrece('orden').includes('p-cabrito'))
+  // De regreso a la bolsa la suya ya se conoce: se pone de inmediato, aunque no haya red.
+  srv.paraLlevar = sin('p-refresco')
+  a.red.todo = 'noLlega'
+  m.elegirMesa(n)
+  assert.ok(ofrece('llevar').includes('p-cabrito'))
+  assert.ok(!ofrece('llevar').includes('p-mezcal'))
+  a.red = {}
+  // Al recargar en una mesa no aparece la de la bolsa.
+  m.elegirMesa(1)
+  await m.traerOrdenes()
+  const otra = await pantalla.abrir(a)
+  const { persona } = await otra.puerta.probarPin(MESERO)
+  otra.entrar(persona)
+  otra.asentar()
+  assert.ok(otra.enCarta(otra.cartaViva()).some((p) => p.id === 'p-mezcal'))
+})
+
+test('la carta de la mesa que llega tarde no se le pone a la bolsa', async () => {
+  const suya = srv.carta
+  srv.paraLlevar = { categorias: suya.categorias.map((c) => ({ ...c, platillos: c.platillos.filter((p) => p.id !== 'p-mezcal') })) }
+  const n = m.paraLlevar.cuentaDe(await abre())
+  m.ponerRuta('orden')
+  m.elegirMesa(1)
+  let suelta
+  a.red.carta = { espera: new Promise((r) => (suelta = r)) }
+  const pide = m.traerOrdenes()
+  a.red = {}
+  m.elegirMesa(n)
+  await m.traerCarta()
+  suelta()
+  await pide.catch(() => undefined)
+  assert.ok(!m.enCarta(m.cartaViva(), 'llevar').some((p) => p.id === 'p-mezcal'))
+  assert.ok(m.enCarta(m.cartaViva(), 'llevar').some((p) => p.id === 'p-sopa'))
+})

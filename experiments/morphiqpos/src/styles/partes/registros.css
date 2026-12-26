@@ -1,0 +1,441 @@
+/* REGISTROS (P16): el día dibujado, lo que pasó hora por hora y el hilo de lo que se toca. */
+.ac.re {
+  grid-template-columns: minmax(0, 1fr) 372px;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0 48px;
+}
+.re-cabeza {
+  grid-column: 1 / -1;
+  padding-top: 20px;
+}
+.re-titulo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+}
+.re h1 {
+  font-size: 3rem;
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+/* ── El dibujo del día ── */
+/* Un carril hundido, y adentro cada cuarto de hora es una cápsula de vidrio con el color de la paleta. */
+.re-carril {
+  min-height: 60px;
+  margin: 12px 0 16px;
+  padding: 0 18px 4px;
+  border-radius: 28px;
+}
+.re-dibujo {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  height: 148px;
+}
+.re-dibujo button {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 24px;
+  align-items: end;
+  padding-top: 44px;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.re-dibujo button:disabled {
+  cursor: default;
+}
+.re-barras {
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  padding-right: 3px;
+}
+.re-barras > span {
+  position: relative;
+  height: 100%;
+}
+.re-barras i {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(calc((1 - var(--alto)) * 100%) 0 0 round 7px 7px 3px 3px);
+  background:
+    linear-gradient(90deg, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.08) 42%, transparent 70%, rgb(255 255 255 / 0.3)),
+    linear-gradient(to top, color-mix(in oklab, var(--a-acento) 42%, var(--a-papel)), var(--a-acento) 85%);
+  transition: clip-path 0.45s cubic-bezier(0.3, 1.2, 0.5, 1), opacity 0.25s;
+}
+/* Ahí hay algo para mirar: una gota roja encima de su cápsula. */
+.re-barras b {
+  position: absolute;
+  bottom: calc(var(--alto) * 100% + 5px);
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, #ffb3a6 8%, #d8232b 55%, #a3121d);
+  box-shadow: 0 2px 5px -1px rgb(120 10 20 / 0.55);
+}
+.re[data-elegido] .re-barras i {
+  opacity: 0.32;
+}
+@media (hover: hover) {
+  .re-dibujo button:not(:disabled):hover .re-barras i {
+    opacity: 1;
+    filter: saturate(1.25) brightness(1.06);
+  }
+}
+.re-dibujo button:not(:disabled):active .re-barras {
+  transform: scaleY(0.96);
+  transform-origin: bottom;
+}
+.re-hilo {
+  position: absolute;
+  inset: 0 0 24px;
+  width: 100%;
+  height: calc(100% - 24px);
+  overflow: visible;
+  pointer-events: none;
+}
+.re-hilo path {
+  fill: none;
+  stroke: var(--a-tinta);
+  stroke-width: 2.25px;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+  animation: re-traza 0.5s ease-out backwards;
+}
+.re-hilo path:nth-child(2) {
+  animation-delay: 0.25s;
+}
+@keyframes re-traza {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+.re-punto {
+  position: absolute;
+  bottom: 20px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: var(--a-tinta);
+  pointer-events: none;
+}
+.re-filtros {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.re-busca {
+  height: 48px;
+  margin: 0;
+  border-radius: 18px;
+}
+.re-busca input {
+  font-size: 1.0625rem;
+}
+
+/* ── Hora por hora ── */
+.re-lista {
+  min-height: 0;
+  padding-bottom: 60px;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 44px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 44px), transparent);
+}
+.re-lista section {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  scroll-margin-top: 0;
+}
+/* La hora se queda a la vista mientras se lee lo suyo. */
+.re-lista h2 {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  font-size: 4rem;
+  font-weight: 200;
+  line-height: 0.95;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+.re-lista section + section {
+  margin-top: 18px;
+}
+/* Cada cosa que pasó es una ficha de la casa, como las ventas en Ventas. */
+.re-lista ol {
+  display: grid;
+  gap: 6px;
+  padding: 2px 6px 6px;
+}
+.re-hecho {
+  --s-anillo: inset 0 0 0 1px var(--a-filo), var(--a-m-brillo-linea, inset 0 1.5px 0 0 var(--a-brillo)), var(--a-m-borde-sombra, 0 0 #0000);
+  --s-baja: inset 0 2px 5px rgb(var(--a-sombra) / 0.16);
+  --s-alta: 0 1px 2px rgb(var(--a-sombra) / 0.1), 0 8px 16px -8px rgb(var(--a-sombra) / 0.3);
+  width: 100%;
+  min-height: 52px;
+  display: grid;
+  grid-template-columns: 2.6rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 10px;
+  position: relative;
+  padding: 10px 16px;
+  text-align: left;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  box-shadow: var(--s-sombra, 0 1px 1px rgb(var(--a-sombra) / 0.08), 0 3px 8px -5px rgb(var(--a-sombra) / 0.26)), var(--s-anillo);
+  outline-offset: -3px;
+}
+.re-hecho time {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.re-hecho strong,
+.re-suyo strong {
+  font-weight: 600;
+}
+.re-hecho small,
+.re-suyo small,
+.re-mirar small {
+  display: block;
+  font-size: 0.9375rem;
+  color: var(--a-tinta-suave);
+}
+.re em {
+  display: block;
+  font-style: normal;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--a-mal-texto);
+}
+.re-pesos {
+  font-variant-numeric: tabular-nums;
+}
+/* Con una elegida, las de su historia se levantan y las demás se bajan al fondo: se siguen leyendo y se siguen tocando. */
+.re-lista li[data-suyo='no'] .re-hecho {
+  --s-sombra: 0 0 #0000;
+  color: var(--a-tinta-suave);
+  background: transparent;
+}
+.re-lista li[data-suyo='si'] .re-hecho {
+  --s-sombra: var(--s-alta);
+  background: var(--a-cristal-fuerte);
+}
+.re-lista li[data-nuevo] {
+  animation: re-llega 0.6s cubic-bezier(0.3, 1.2, 0.5, 1) backwards;
+}
+@keyframes re-llega {
+  from {
+    margin-top: -52px;
+    opacity: 0;
+  }
+}
+[data-movimiento='calma'] .re-lista li,
+[data-movimiento='calma'] .re-hilo path {
+  animation: none;
+}
+[data-movimiento='calma'] .re-barras i {
+  transition: none;
+}
+
+/* ── A un lado ── */
+.re-lado {
+  align-self: start;
+  max-height: 100%;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+.re-suyo h2,
+.re-mirar h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  font-size: 1.75rem;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+}
+.re-suyo ol {
+  margin: 12px 0 14px;
+}
+.re-suyo li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.4rem minmax(0, 1fr);
+  gap: 0 12px;
+  padding-bottom: 16px;
+  line-height: 1.35;
+}
+.re-suyo time,
+.re-mirar time {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.re-paso {
+  grid-column: 2;
+  margin: -6px 0 10px;
+  font-size: 0.875rem;
+  color: var(--a-tinta-suave);
+}
+.re-suyo li[data-este] p,
+.re-suyo li[data-este] time {
+  font-weight: 600;
+}
+.re-suyo li[data-este] small {
+  font-weight: 400;
+}
+.re-duro {
+  margin-bottom: 14px;
+}
+.re-mirar ul {
+  margin-top: 8px;
+}
+.re-mirar li button {
+  width: 100%;
+  min-height: 56px;
+  display: grid;
+  grid-template-columns: 3.4rem minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 0;
+  text-align: left;
+  border-top: 1px solid var(--a-raya);
+  cursor: pointer;
+}
+.re-mirar li:first-child button {
+  border-top: 0;
+}
+
+/* ── Tallas ── */
+@media (min-width: 900px) and (max-width: 1279px) {
+  .ac.re {
+    grid-template-columns: minmax(0, 1fr) 316px;
+    gap: 0 28px;
+  }
+  .re-lista section {
+    grid-template-columns: 70px minmax(0, 1fr);
+  }
+  .re-lista h2 {
+    font-size: 3rem;
+  }
+}
+@media (min-width: 900px) and (max-height: 830px) {
+  .re-cabeza {
+    padding-top: 10px;
+  }
+  .re h1 {
+    font-size: 2.25rem;
+  }
+  .re-dibujo {
+    height: 112px;
+  }
+  .re-carril {
+    margin-block: 10px 12px;
+  }
+  .re-dibujo button {
+    padding-top: 30px;
+  }
+}
+@media (max-width: 899px) {
+  .ac.re {
+    display: block;
+    height: auto;
+    margin-bottom: 0;
+  }
+  .re-cabeza {
+    padding-top: 4px;
+  }
+  .re h1 {
+    font-size: 2.25rem;
+  }
+  .re-dibujo {
+    height: 108px;
+  }
+  .re-carril {
+    margin-bottom: 12px;
+    padding-inline: 12px;
+  }
+  .re-dibujo button {
+    padding-top: 30px;
+    font-size: 0.75rem;
+  }
+  .re-barras {
+    gap: 1.5px;
+    padding-right: 1.5px;
+  }
+  .re-filtros {
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin-bottom: 16px;
+  }
+  .re-filtros > :first-child,
+  .re-ojos {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .re-lista {
+    padding-bottom: 110px;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .re-lista section {
+    grid-template-columns: 50px minmax(0, 1fr);
+    scroll-margin-top: 70px;
+  }
+  .re-lista h2 {
+    top: 72px;
+    font-size: 2.25rem;
+  }
+  .re-hecho {
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+    gap: 6px;
+    padding-inline: 10px;
+    font-size: 1rem;
+  }
+}
+/* El buscador en su propio renglón, y abajo los dos botones, juntos si caben. */
+@media (max-width: 480px) {
+  .re-filtros {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .re-filtros > :first-child {
+    max-width: 100%;
+  }
+  .re-busca {
+    flex: 1 0 100%;
+  }
+  .re-filtros .a-boton {
+    padding-inline: 14px;
+    font-size: 0.9375rem;
+  }
+  /* Las cinco pestañas caben en su renglón, también en el más angosto. */
+  .re-filtros .a-segmentado button {
+    padding-inline: clamp(5px, 10vw - 26.5px, 18px);
+  }
+}
+@media (max-width: 359px) {
+  .re-filtros .a-segmentado button {
+    font-size: 0.8125rem;
+  }
+  /* El dinero va abajo: lo que pasó se lee completo. */
+  .re-hecho {
+    grid-template-columns: 2rem minmax(0, 1fr);
+  }
+  .re-pesos {
+    grid-column: 2;
+    font-weight: 500;
+  }
+}

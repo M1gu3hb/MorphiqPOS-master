@@ -1,4 +1,4 @@
-import { ArchiveIcon, CalendarCheckIn01Icon, CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, IdentityCardIcon, Invoice01Icon, NoteEditIcon, Notification01Icon, PackageIcon, PaintBucketIcon, QrCodeIcon, ReceiptDollarIcon, ReceiptTextIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon, WeightScale01Icon } from '@hugeicons/core-free-icons'
+import { ArchiveIcon, CalendarCheckIn01Icon, CashierIcon, ChartHistogramIcon, ChefHatIcon, CreditCardIcon, GeometricShapes01Icon, Home01Icon, IdentityCardIcon, Invoice01Icon, LoyaltyCardIcon, NoteEditIcon, Notification01Icon, PackageIcon, PaintBucketIcon, QrCodeIcon, ReceiptDollarIcon, ReceiptTextIcon, Settings01Icon, ShoppingBag01Icon, Store01Icon, Table01Icon, Tablet01Icon, TransactionHistoryIcon, WeightScale01Icon } from '@hugeicons/core-free-icons'
 import type { ComponentType } from 'react'
 
 import type { Rol } from '~/data/personal'
@@ -6,6 +6,7 @@ import type { PaletaId } from '~/tokens'
 
 import { conectada, MOTOR } from './datos/encendido'
 import { conHoja } from './hoja-de-ruta'
+import { hayFrecuentes } from './frecuentes'
 import { ventaGuardada } from './venta-guardada'
 
 // Las pantallas de MorphiqPOS. Cada una trae su paleta: al navegar, el gradiente se funde hacia la siguiente.
@@ -117,6 +118,16 @@ export const RUTAS = {
     grupo: 'caja',
     roles: ['duena', 'caja'],
     carga: () => import('~/routes/ventas'),
+  },
+  registros: {
+    titulo: 'Registros',
+    corto: 'Registros',
+    resumen: 'Qué pasó en el día, quién lo hizo y a qué hora.',
+    paleta: 'humo',
+    icono: TransactionHistoryIcon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => import('~/routes/registros'),
   },
   corte: {
     titulo: 'Corte de caja',
@@ -234,6 +245,28 @@ export const RUTAS = {
     roles: ['duena'],
     carga: () => conHoja('portal-qr', import('~/routes/portal-qr')),
   },
+  // La tarjeta de cliente frecuente: cómo se ve, sus reglas y cómo va. Se entra desde Configuración.
+  frecuentes: {
+    titulo: 'Cliente frecuente',
+    corto: 'Frecuentes',
+    resumen: 'La tarjeta de tus clientes: cómo se ve, qué se ganan y cuántos vuelven.',
+    paleta: 'electrico',
+    icono: LoyaltyCardIcon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => conHoja('frecuentes', import('~/routes/frecuentes')),
+  },
+  // Con ella encendida: leer el código de un cliente, sumarle su cuenta y entregarle su premio.
+  tarjetas: {
+    titulo: 'Tarjetas',
+    corto: 'Tarjetas',
+    resumen: 'Suma la visita de un cliente frecuente o entrégale su premio.',
+    paleta: 'brasa',
+    icono: LoyaltyCardIcon,
+    grupo: 'caja',
+    roles: ['duena', 'caja', 'mesero'],
+    carga: () => conHoja('frecuentes', import('~/routes/tarjetas')),
+  },
   // Cómo aparta la gente desde su teléfono. Se entra desde Configuración.
   'reservas-en-linea': {
     titulo: 'Reservas en línea',
@@ -254,6 +287,16 @@ export const RUTAS = {
     grupo: 'admin',
     roles: ['duena'],
     carga: () => conHoja('aparatos', import('~/routes/apariencia')),
+  },
+  aparatos: {
+    titulo: 'Aparatos',
+    corto: 'Aparatos',
+    resumen: 'Los aparatos del negocio: quién los trae, su caja y lo que tienen conectado.',
+    paleta: 'electrico',
+    icono: Tablet01Icon,
+    grupo: 'admin',
+    roles: ['duena'],
+    carga: () => conHoja('aparatos', import('~/routes/aparatos')),
   },
   arranque: {
     titulo: 'Primer arranque',
@@ -337,13 +380,13 @@ export type RutaId = keyof typeof RUTAS
 export const esRuta = (k: string): k is RutaId => k in RUTAS
 
 /** El orden de la navegación: el del turno (servicio, caja, administración), no el de la lista. */
-export const ORDEN_RUTAS: readonly RutaId[] = ['mesas', 'orden', 'cocina', 'para-llevar', 'cobrar', 'corte', 'dashboard', 'negocio', 'almacen', '', 'componentes']
+export const ORDEN_RUTAS: readonly RutaId[] = ['mesas', 'orden', 'cocina', 'para-llevar', 'cobrar', 'tarjetas', 'corte', 'dashboard', 'registros', 'negocio', 'almacen', '', 'componentes']
 
 /** A dónde llega cada rol al entrar. Con el motor, por ahora, a las mesas: «El día» y «Cobrar» todavía son de ejemplo. */
 export const CASA: Record<Rol, RutaId> = MOTOR ? { duena: 'mesas', caja: 'mesas', mesero: 'mesas', cocina: 'cocina' } : { duena: 'dashboard', caja: 'cobrar', mesero: 'mesas', cocina: 'cocina' }
 
-/** Si el negocio dijo que sólo cobra la caja (Ventas y cobro), el mesero no llega a Cobrar. */
-const leToca = (rol: Rol, k: RutaId) => !(k === 'cobrar' && rol === 'mesero' && ventaGuardada().cobran === 'caja')
+/** Si el negocio dijo que sólo cobra la caja (Ventas y cobro), el mesero no llega a Cobrar. Sin tarjeta de cliente frecuente, Tarjetas no sale. */
+const leToca = (rol: Rol, k: RutaId) => !(k === 'cobrar' && rol === 'mesero' && ventaGuardada().cobran === 'caja') && !(k === 'tarjetas' && !hayFrecuentes().si)
 export const puede = (rol: Rol, k: RutaId) => conectada(k) && leToca(rol, k) && (RUTAS[k].roles as readonly Rol[]).includes(rol)
 /** Las pantallas de un rol, en el orden del turno. */
 export const rutasDe = (rol: Rol) => ORDEN_RUTAS.filter((k) => puede(rol, k))

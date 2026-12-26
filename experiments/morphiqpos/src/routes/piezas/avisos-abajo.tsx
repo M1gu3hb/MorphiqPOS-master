@@ -6,6 +6,7 @@ import { PERFILES_SONIDO, setPersonal, usePrefs, type PerfilSonido } from '~/sit
 import { oirMomento } from '~/sonido/gestor'
 import { FAMILIA_IDS, FAMILIAS } from '~/sonido/mapa'
 import { vars } from '~/ui/base'
+import { Cambia } from '~/ui/cambia'
 import { Boton, Segmentado } from '~/ui/controles'
 import { Interruptor } from '~/ui/entradas'
 import { Selector } from '~/ui/menus'
@@ -59,10 +60,12 @@ function Quien({ e }: { e: Estado }) {
     <>
       <p className="sr-only" role="status">{`${antes}: ${quien}`}</p>
       <p aria-hidden className="ac-antes">
-        {antes}
+        <span key={antes} className="a-cambia">
+          {antes}
+        </span>
       </p>
       <div aria-hidden className="ac-grande ac-palabra" style={vars({ '--letras': 11 })}>
-        {quien}
+        <Cambia key={quien}>{quien}</Cambia>
       </div>
       <div className="ac-pie av-pie">
         <Segmentado etiqueta="Quién se entera" opciones={quienes.map((q) => ({ value: q, label: QUIENES[q].nombre }))} valor={regla.a} alCambiar={al.aQuien} />
@@ -87,7 +90,7 @@ function Voz({ e }: { e: Estado }) {
         Los avisos suenan a
       </p>
       <div aria-hidden className="ac-grande ac-palabra" style={vars({ '--letras': Math.max(9, FAMILIAS[familia].nombre.length) })}>
-        {FAMILIAS[familia].nombre}
+        <Cambia key={familia}>{FAMILIAS[familia].nombre}</Cambia>
       </div>
       <div className="ac-pie">
         <Segmentado etiqueta="A qué suenan los avisos" opciones={VOCES} valor={familia} alCambiar={e.al.familia} />

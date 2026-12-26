@@ -1,15 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 
 import { DISENO_CODIGO, MEDIDAS, type CodigoMesa, type DisenoCodigo } from '~/data/codigos'
 import { CLAVE_CODIGOS, esLlave, LARGO_LLAVE, llaveNueva } from '~/data/llaves'
 
+import { cambiaLlaveEnElMotor, codigosDelMotor, noSalieronDelMotor, oyeCodigos, ponDisenoEnElMotor, quedanImpresosEnElMotor, regresaLlaveEnElMotor } from './datos/codigos-del-motor'
 import { CLAVE_DEL_MAPA } from './datos/estado'
+import { idDeMesa } from './datos/mesas-vivas'
 import { enEsteAparato } from './en-este-aparato'
 import { nombreDeMesa, sesion } from './sesion'
 
 // LOS CÓDIGOS QUE TIENE EL NEGOCIO: la llave de cada mesa, qué se imprimió ya y con qué nombre, y el diseño, que es uno para
 // todas. Una mesa nueva recibe su llave sola: no hay nada que generar. Cada código es de una mesa del mapa, no de su número:
-// si a la 5 le ponen 30, el suyo abre la 30.
+// si a la 5 le ponen 30, el suyo abre la 30. Con el motor todo esto lo tiene el servidor (datos/codigos-del-motor.ts).
 
 type Suyo = Omit<CodigoMesa, 'n'>
 export type Codigos = {
@@ -68,7 +70,12 @@ function completa(ns: readonly number[]) {
   guardado.guarda((g) => ({ ...g, mesas: { ...Object.fromEntries(faltan.map((id) => [id, { llave: llaveNueva() }])), ...g.mesas } }))
 }
 
-export function useCodigos(ns: readonly number[]): { diseno: DisenoCodigo; salio: DisenoCodigo | null; codigos: readonly CodigoMesa[] } {
+type EnPantalla = { diseno: DisenoCodigo; salio: DisenoCodigo | null; codigos: readonly CodigoMesa[]; /** Con el motor: todavía no llegan, o por qué no se pueden ver. */ espera?: string }
+function useDelMotor(ns: readonly number[]): EnPantalla {
+  const v = useSyncExternalStore(oyeCodigos, codigosDelMotor, codigosDelMotor)
+  return useMemo(() => ({ diseno: v.diseno, salio: v.salio, espera: v.espera, codigos: ns.flatMap((n) => { const suyo = v.de.get(idDeMesa(n) ?? ''); return suyo ? [{ n, ...suyo }] : [] }) }), [v, ns])
+}
+function useDeEsteAparato(ns: readonly number[]): EnPantalla {
   const ids = ns.map(idDe)
   const cuales = ids.join()
   const [listas, setListas] = useState('')
@@ -80,12 +87,16 @@ export function useCodigos(ns: readonly number[]): { diseno: DisenoCodigo; salio
   return useMemo(() => ({ diseno: g.diseno, salio: g.salio, codigos: ns.flatMap((n, i) => (g.mesas[ids[i]!] ? [{ n, ...g.mesas[ids[i]!]! }] : [])) }), [g, cuales, ns])
 }
 
-export const ponDiseno = (si: Partial<DisenoCodigo>) => guardado.guarda((g) => ({ ...g, diseno: { ...g.diseno, ...si } }))
+export const useCodigos: (ns: readonly number[]) => EnPantalla = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? useDelMotor : useDeEsteAparato
+
+/** Si quedó guardado. Con el motor se sabe cuando contesta. */
+export type Quedo = boolean | Promise<boolean>
+export const ponDiseno = (si: Partial<DisenoCodigo>): Quedo => typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? ponDisenoEnElMotor(si) : guardado.guarda((g) => ({ ...g, diseno: { ...g.diseno, ...si } }))
 /** Otra llave: la de antes deja de abrir en ese momento. */
-export const cambiaLlave = (n: number) => guardado.guarda((g) => ({ ...g, mesas: { ...g.mesas, [idDe(n)]: { ...g.mesas[idDe(n)], llave: llaveNueva() } } }))
+export const cambiaLlave = (n: number): Quedo => typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? cambiaLlaveEnElMotor(n) : guardado.guarda((g) => ({ ...g, mesas: { ...g.mesas, [idDe(n)]: { ...g.mesas[idDe(n)], llave: llaveNueva() } } }))
 /** Deshacer: esas mesas vuelven a como estaban. */
-export const regresa = (antes: readonly CodigoMesa[], salio?: DisenoCodigo | null) =>
-  guardado.guarda((g) => ({ ...g, ...(salio !== undefined && { salio }), mesas: { ...g.mesas, ...Object.fromEntries(antes.map(({ n, ...suyo }) => [idDe(n), suyo])) } }))
+export const regresa = (antes: readonly CodigoMesa[], salio?: DisenoCodigo | null): Quedo =>
+  typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? (salio !== undefined ? noSalieronDelMotor() : regresaLlaveEnElMotor(antes.map((c) => c.n))) : guardado.guarda((g) => ({ ...g, ...(salio !== undefined && { salio }), mesas: { ...g.mesas, ...Object.fromEntries(antes.map(({ n, ...suyo }) => [idDe(n), suyo])) } }))
 /** Salieron de la impresora, con la llave y el nombre que llevaba cada papel. */
-export const quedanImpresos = (papeles: readonly Papel[], conCual?: DisenoCodigo) =>
-  guardado.guarda((g) => ({ ...g, ...(conCual && { salio: conCual }), mesas: { ...g.mesas, ...Object.fromEntries(papeles.map(({ n, llave, nombre }) => [idDe(n), { ...(g.mesas[idDe(n)] ?? { llave }), impreso: { llave, nombre } }])) } }))
+export const quedanImpresos = (papeles: readonly Papel[], conCual: DisenoCodigo | undefined, puesto: DisenoCodigo): Quedo =>
+  typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? quedanImpresosEnElMotor(papeles, puesto) : guardado.guarda((g) => ({ ...g, ...(conCual && { salio: conCual }), mesas: { ...g.mesas, ...Object.fromEntries(papeles.map(({ n, llave, nombre }) => [idDe(n), { ...(g.mesas[idDe(n)] ?? { llave }), impreso: { llave, nombre } }])) } }))

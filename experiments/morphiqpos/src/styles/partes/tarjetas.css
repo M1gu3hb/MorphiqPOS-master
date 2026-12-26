@@ -1,0 +1,438 @@
+/* TARJETAS: el mostrador. La tarjeta del cliente en grande y, junto, lo que se toca (abajo, en el teléfono). */
+.tj-mesa {
+  grid-area: 1 / 1;
+  display: grid;
+  min-height: 0;
+  place-items: center;
+}
+.tj-lugar {
+  grid-area: 1 / 1;
+  width: min(600px, 82%, 62dvh);
+  animation: tj-llega 0.7s cubic-bezier(0.2, 1.05, 0.3, 1) backwards;
+  transition: opacity 0.3s, transform 0.5s cubic-bezier(0.5, 0, 0.75, 0.3), visibility 0s 0.5s;
+}
+.tj-lugar[data-fuera] {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(70px) scale(0.95);
+}
+.tj-casa {
+  opacity: 0.5;
+  animation: none;
+  transition: opacity 0.35s 0.15s;
+}
+.tj[data-con] .tj-casa {
+  opacity: 0;
+}
+@keyframes tj-llega {
+  from {
+    opacity: 0;
+    transform: translateY(46px) rotate(-3.5deg) scale(0.94);
+  }
+}
+.tj .pq-cabeza {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 8px;
+}
+.tj-titulo {
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: tj-titulo 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes tj-titulo {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.tj .pq-cabeza > .tj-suelta {
+  flex: none;
+  margin-bottom: 12px;
+}
+.tj .pq-lado {
+  align-self: center;
+  margin-top: 0;
+}
+.tj-panel {
+  gap: 16px;
+}
+.tj-busca,
+.tj-mano,
+.tj-paso,
+.tj-apagada {
+  display: grid;
+  gap: 14px;
+}
+.tj-campo.tj-campo {
+  height: 56px;
+  font-size: 1.125rem;
+  border-radius: 20px;
+}
+:is(.tj, .tj-cobro) .tj-grande {
+  width: 100%;
+  height: 60px;
+  font-size: 1.0625rem;
+}
+.tj-hay {
+  display: grid;
+  align-content: start;
+  min-height: 0;
+  transition: min-height 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.tj-hay[data-hay] {
+  min-height: 172px;
+}
+.tj-hay button,
+.tj-cuentas button {
+  display: flex;
+  width: 100%;
+  min-height: 54px;
+  align-items: center;
+  gap: 12px;
+  padding-inline: 14px;
+  border-radius: 18px;
+  text-align: left;
+}
+.tj-hay b,
+.tj-cuentas b,
+.tj-quien b {
+  font-weight: 500;
+}
+.tj-hay b {
+  flex: 1;
+}
+.tj-hay span,
+.tj-cuentas span,
+.tj-quien small,
+.tj-nota {
+  font-size: 0.875rem;
+  color: var(--a-tinta-suave);
+}
+.tj-hay :is(button:hover, button:focus-visible) {
+  background: var(--a-cristal-hundido);
+}
+.tj-nota {
+  padding: 8px 14px;
+  text-wrap: balance;
+}
+.tj-error {
+  padding-inline: 14px;
+  font-size: 0.9375rem;
+  color: var(--a-mal-texto);
+}
+.tj-quien {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-left: 6px;
+}
+.tj-quien > span {
+  flex: 1;
+  min-width: 0;
+}
+.tj-quien b {
+  display: block;
+  overflow: hidden;
+  font-size: 1.375rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tj-suelta {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--a-tinta-suave);
+}
+/* Entregar un premio se confirma en el mismo lugar: uno se va y el otro llega. */
+.tj-pasos {
+  display: grid;
+}
+.tj-paso {
+  grid-area: 1 / 1;
+  align-content: end;
+  transition: opacity 0.24s, transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s 0.24s;
+}
+.tj-paso[inert] {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-12px) scale(0.985);
+}
+.tj-confirma[inert] {
+  transform: translateY(18px);
+}
+.tj-paso:not([inert]) {
+  transition-delay: 0.05s, 0.03s, 0s;
+}
+.tj-confirma {
+  align-content: center;
+  text-align: center;
+}
+.tj-confirma > p {
+  font-size: 1.5rem;
+  font-weight: 300;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.tj-premios {
+  display: grid;
+  gap: 8px;
+}
+.tj-premios .a-boton {
+  width: 100%;
+  height: 54px;
+  justify-content: flex-start;
+  padding-inline: 18px;
+}
+.tj-premios .a-boton span {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tj-premios small {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--a-tinta-suave);
+}
+.tj-cuentas {
+  display: grid;
+  padding: 5px;
+  border-radius: 24px;
+  background: var(--a-cristal-hundido);
+}
+.tj-cuentas button {
+  min-height: 50px;
+}
+.tj-una-cuenta.tj-una-cuenta {
+  display: none;
+}
+.tj-cuentas span {
+  flex: 1;
+}
+.tj-cuentas strong {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.tj-cuentas [aria-checked='true'] {
+  background: var(--a-cristal-fuerte);
+  box-shadow: inset 0 0 0 1px var(--a-filo), var(--a-sombra-control);
+}
+.tj-abajo {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-inline: 6px;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+.tj-abajo > span {
+  flex: 1;
+  text-wrap: balance;
+  color: var(--a-tinta-suave);
+}
+.tj-abajo > span[role='alert'] {
+  color: var(--a-mal-texto);
+}
+.tj-abajo button {
+  min-height: 44px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.tj-amano {
+  display: grid;
+  gap: 20px;
+  justify-items: center;
+}
+.tj-amano > label {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  font-size: 0.9375rem;
+}
+.tj-amano b {
+  font-weight: 500;
+}
+.tj-amano small {
+  font-size: 0.875rem;
+  color: var(--a-tinta-suave);
+}
+.tj-motivos {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.tj-motivos button {
+  min-height: 44px;
+  padding-inline: 16px;
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  background: var(--a-cristal-hundido);
+}
+.tj-motivos [aria-pressed='true'] {
+  background: var(--a-cristal-fuerte);
+  box-shadow: inset 0 0 0 1.5px var(--a-tinta);
+}
+.tj-apagada {
+  justify-items: start;
+  padding: 8px 6px;
+  font-size: 1.0625rem;
+}
+.tj-apagada .tj-nota {
+  padding: 0;
+}
+.tj-sin {
+  min-height: 44px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--a-tinta-suave);
+}
+.tj-qr {
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+}
+.tj-qr svg {
+  width: min(15rem, 62vw);
+  padding: 18px;
+  border-radius: 26px;
+  fill: #111;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(var(--a-sombra) / 0.14), 0 22px 40px -22px rgb(var(--a-sombra) / 0.5);
+}
+.tj-qr figcaption {
+  max-width: 20rem;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 0.9375rem;
+  color: var(--a-tinta-suave);
+}
+.tj-invita {
+  display: grid;
+  gap: 24px;
+}
+.tj-invita > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.tj-cobro {
+  display: grid;
+  gap: 22px;
+}
+.tj-cobro .tj-qr svg {
+  width: 11.5rem;
+}
+.tj-cobro-tarjeta {
+  width: min(100%, 24rem);
+  justify-self: center;
+  padding: 10px 6px 14px;
+  animation: tj-llega 0.6s cubic-bezier(0.2, 1.05, 0.3, 1) backwards;
+}
+@media (min-width: 700px) and (max-width: 1023px), (min-width: 700px) and (orientation: portrait) {
+  .tj {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(18rem, 1fr) auto;
+  }
+  .tj-lugar {
+    width: min(540px, 76%, 62dvh);
+  }
+  .tj-mesa {
+    grid-area: 2 / 1;
+  }
+  .tj .pq-lado {
+    grid-area: 3 / 1;
+    width: min(100%, 34rem);
+    /* Arriba de la barra, que flota. */
+    margin: 0 auto calc(74px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 699px) {
+  .tj.tj {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .tj-mesa {
+    grid-area: 2 / 1;
+  }
+  /* Lo que se toca manda; la tarjeta ocupa lo que quede, siempre completa. */
+  .tj-mesa {
+    container-type: size;
+  }
+  .tj-lugar {
+    width: min(100cqw - 24px, (100cqh - 18px) * 1.586);
+  }
+  .tj .pq-cabeza {
+    justify-self: stretch;
+    justify-content: space-between;
+  }
+  .tj .pq-panel {
+    height: auto;
+    padding: 14px 14px calc(114px + env(safe-area-inset-bottom));
+  }
+  .tj .pq-lado {
+    align-self: end;
+  }
+}
+/* Casi todo teléfono, con las barras del navegador puestas: el panel se encoge para que la tarjeta quepa entera. */
+@media (max-width: 699px) and (max-height: 760px) {
+  .tj.tj {
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, auto);
+  }
+  .tj .pq-lado {
+    max-height: 100%;
+    overflow-y: auto;
+    border-radius: 28px 28px 0 0;
+  }
+  .tj .pq-panel {
+    gap: 10px;
+    padding: 12px 12px calc(96px + env(safe-area-inset-bottom));
+  }
+  .tj .pq-cabeza :is(h1, .tj-suelta) {
+    margin-block: 0 4px;
+  }
+  .tj .tj-cuentas {
+    display: none;
+  }
+  .tj .tj-una-cuenta.tj-una-cuenta {
+    display: flex;
+    width: 100%;
+    height: 50px;
+  }
+  .tj :is(.tj-busca, .tj-paso) {
+    gap: 9px;
+  }
+  .tj .tj-hay[data-hay] {
+    min-height: 112px;
+  }
+  /* Al preguntar, el aviso de lo que se acaba de sumar sube y deja libres los botones. */
+  .a-avisos-pila {
+    transition: translate 0.5s cubic-bezier(0.2, 1.05, 0.3, 1), height var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+  }
+  :root[data-canje] .a-avisos-pila {
+    translate: -50% calc(var(--a-avisos-suelo, 96px) + var(--a-avisos-alto, 0px) + 10px + env(safe-area-inset-top) - 100dvh);
+  }
+  .tj .tj-premios .a-boton {
+    height: 48px;
+  }
+  .tj .tj-grande {
+    height: 54px;
+  }
+}
+.tj[data-version='ligera'] :is(.tj-lugar, .tj-titulo, .tj-paso, .tj-hay, .tj-cobro-tarjeta),
+[data-movimiento='calma'] :is(.tj-lugar, .tj-titulo, .tj-paso, .tj-hay, .tj-cobro-tarjeta) {
+  animation: none;
+  transition: none;
+}

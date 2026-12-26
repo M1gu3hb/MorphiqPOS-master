@@ -26,6 +26,7 @@ import { CAMPO } from '~/ui/entradas'
 import { Bolsa } from '~/ui/llevar/bolsa'
 import { DatosDeLaBolsa, horaQueSePuede, type Borrador } from '~/ui/llevar/datos'
 import { CancelarBolsa, FichaDeBolsa } from '~/ui/llevar/ficha'
+import { Cambia } from '~/ui/cambia'
 import { Trayendo } from '~/ui/llevar/trayendo'
 import { Suelta } from '~/ui/tarjeta'
 
@@ -399,14 +400,18 @@ export default function ParaLlevar() {
           {/* La bolsa llega y se va con su propio movimiento: suelta aquí, el de entrada de la pantalla se lo quitaba. */}
           <div>
             {nueva ? (
-              <Bolsa key="nueva" pedido={{ ...EN_BLANCO, id: 'nueva' }} ancho={grande} nueva>
-                <EtiquetaGrande numero={siguiente} nombre={nueva.nombre} para={horaDe(nueva.para)} pie={nueva.paga === 'ahora' ? 'Paga ahora' : 'Paga al recoger'} escribe />
-              </Bolsa>
+              <Cambia key="nueva" como="solo">
+                <Bolsa pedido={{ ...EN_BLANCO, id: 'nueva' }} ancho={grande} nueva>
+                  <EtiquetaGrande numero={siguiente} nombre={nueva.nombre} para={horaDe(nueva.para)} pie={nueva.paga === 'ahora' ? 'Paga ahora' : 'Paga al recoger'} escribe />
+                </Bolsa>
+              </Cambia>
             ) : (
               p && (
-                <Bolsa key={p.id} pedido={p} ancho={grande} className={cx('b-llega', seVa?.id === p.id && (seVa.como === 'entregada' ? 'b-se-va' : 'b-se-quita'))}>
-                  <EtiquetaGrande numero={p.numero} nombre={corrige?.nombre ?? comoSeLlama(p)} para={horaDe(corrige?.para ?? p.para)} pie={`${cuantas.toLocaleString('es-MX')} ${cuantas === 1 ? 'pieza' : 'piezas'}`} escribe={!!corrige} />
-                </Bolsa>
+                <Cambia key={p.id} como="solo">
+                  <Bolsa pedido={p} ancho={grande} className={cx('b-llega', seVa?.id === p.id && (seVa.como === 'entregada' ? 'b-se-va' : 'b-se-quita'))}>
+                    <EtiquetaGrande numero={p.numero} nombre={corrige?.nombre ?? comoSeLlama(p)} para={horaDe(corrige?.para ?? p.para)} pie={`${cuantas.toLocaleString('es-MX')} ${cuantas === 1 ? 'pieza' : 'piezas'}`} escribe={!!corrige} />
+                  </Bolsa>
+                </Cambia>
               )
             )}
           </div>

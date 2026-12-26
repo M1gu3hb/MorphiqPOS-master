@@ -20,7 +20,7 @@ const disco = new Map()
 let dir, m, motor
 
 const arma = async (nombre, conMotor) => {
-  const contents = `export { leerNegocio, negocio, ponerNegocio, NEGOCIO_DE_FABRICA } from '~/data/negocio'; export { cambiarNegocio, comoEsta, deshacerNegocio } from '~/site/negocio-vivo'; export { CARTA_INICIAL } from '~/data/menu'; export { fotoDe } from '~/portal/datos/fotos'; import { llevaSombra, modoFoto, PlatilloFoto } from '~/ui/platillo-foto'; export { llevaSombra, modoFoto }; import { renderToStaticMarkup } from 'react-dom/server'; import { createElement } from 'react'; export const pinta = (id, modo) => renderToStaticMarkup(createElement(PlatilloFoto, { id, modo, tallas: '17rem' }))`
+  const contents = `export { leerNegocio, negocio, ponerNegocio, NEGOCIO_DE_FABRICA } from '~/data/negocio'; export { cambiarNegocio, comoEsta, deshacerNegocio } from '~/site/negocio-vivo'; export { CARTA_INICIAL } from '~/data/menu'; export { fotoDe } from '~/portal/datos/fotos'; import { adelantaFotos, llevaSombra, modoFoto, PlatilloFoto } from '~/ui/platillo-foto'; export { adelantaFotos, llevaSombra, modoFoto }; import { renderToStaticMarkup } from 'react-dom/server'; import { createElement } from 'react'; export const pinta = (id, modo) => renderToStaticMarkup(createElement(PlatilloFoto, { id, modo, tallas: '17rem' }))`
   const outfile = path.join(dir, `${nombre}.mjs`)
   await build({ stdin: { contents, resolveDir: SRC, loader: 'tsx' }, bundle: true, format: 'esm', platform: 'node', outfile, alias: { '~': SRC }, jsx: 'automatic', loader: { '.png': 'dataurl', '.webp': 'dataurl' }, define: { __MOTOR__: String(conMotor) }, banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" }, logLevel: 'silent' })
   return import(pathToFileURL(outfile).href)
@@ -71,6 +71,33 @@ test('con foto va la foto sobre su mancha; con desenfoque, sólo la mancha', () 
   const mancha = m.pinta('queso', 'mancha')
   assert.doesNotMatch(mancha, /<img/)
   assert.match(mancha, /queso-dia\.webp/)
+})
+test('las fotos se piden antes de abrir la pantalla: la tarjeta sale con la suya puesta, y sin fotos no se baja nada', async () => {
+  const pedidas = []
+  globalThis.document = { documentElement: { dataset: { theme: 'light' } } }
+  globalThis.Image = class {
+    set src(u) {
+      pedidas.push(path.basename(u))
+    }
+    decode = () => Promise.resolve()
+  }
+  try {
+    m.ponerNegocio({ ...m.NEGOCIO_DE_FABRICA, fotos: 'sin' })
+    m.adelantaFotos(['queso'], '17rem')
+    assert.deepEqual(pedidas, [])
+    m.ponerNegocio({ ...m.NEGOCIO_DE_FABRICA, fotos: 'mancha' })
+    m.adelantaFotos(['sopa'], '17rem')
+    assert.deepEqual(pedidas.splice(0), ['sopa-dia.webp'], 'sólo sus colores: la foto no se baja')
+    m.ponerNegocio(m.NEGOCIO_DE_FABRICA)
+    assert.doesNotMatch(m.pinta('guacamole', 'foto'), /data-lista/)
+    m.adelantaFotos(['guacamole', 'no-tiene'], '17rem')
+    assert.deepEqual(pedidas, ['guacamole-dia.webp', 'guacamole-480.webp'])
+    await espera(0)
+    assert.match(m.pinta('guacamole', 'foto'), /data-lista/)
+  } finally {
+    delete globalThis.document
+    delete globalThis.Image
+  }
 })
 test('la sombra del que no tiene foto sólo existe con foto, y no se pone en el ::after de la tarjeta', async () => {
   assert.deepEqual(['foto', 'mancha', 'sin'].map(m.llevaSombra), [true, false, false])

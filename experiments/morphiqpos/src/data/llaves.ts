@@ -15,12 +15,15 @@ export function llaveNueva(): string {
   return s.length === LARGO_LLAVE ? s : llaveNueva()
 }
 
-const ORIGEN = 'https://morphiqpos-master.vercel.app'
+/** Con el motor, el código abre en el mismo sitio desde donde se imprime, y su llave la hizo el servidor. */
+const CON_MOTOR = typeof __MOTOR__ !== 'undefined' && !!__MOTOR__
+const ORIGEN = CON_MOTOR && typeof location !== 'undefined' ? location.origin : 'https://morphiqpos-master.vercel.app'
+const SUENA = CON_MOTOR ? /^[\w-]{8,64}$/ : FORMA
 export const direccionDeLlave = (llave: string) => `${ORIGEN}/m/${llave}`
 /** La llave que trae una dirección (`/m/…`), o `null`. */
 export const llaveDeRuta = (ruta: string) => {
   const x = /^\/m\/([^/]+)\/?$/.exec(ruta)?.[1]
-  return esLlave(x) ? x : null
+  return x && SUENA.test(x) ? x : null
 }
 
 /** Donde la demostración guarda los códigos (site/codigos-mesas.ts) y el mapa (site/datos/estado.ts). */

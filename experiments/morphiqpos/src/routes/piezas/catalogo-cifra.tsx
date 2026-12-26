@@ -4,6 +4,7 @@ import { comoSeDice, enCorto } from '~/data/medidas'
 import type { ParaQue } from '~/site/catalogo'
 import { useEnLinea } from '~/site/idavuelta'
 import { cx, vars } from '~/ui/base'
+import { Cambia } from '~/ui/cambia'
 import { Segmentado } from '~/ui/controles'
 import { Suelta } from '~/ui/tarjeta'
 import { Tecleada } from '~/ui/tecleada'
@@ -86,10 +87,12 @@ export function Cifra({ e }: { e: Estado }) {
         {lee}
       </p>
       <p aria-hidden className="ac-antes">
-        {antes}
+        <span key={antes} className="a-cambia">
+          {antes}
+        </span>
       </p>
       <div aria-hidden className={cx('ac-grande', letras !== undefined && 'ac-palabra')} style={letras ? vars({ '--letras': letras }) : undefined}>
-        {grande}
+        <Cambia key={letras === undefined ? 'cifra' : lee}>{grande}</Cambia>
       </div>
       {pie && <div className="ac-pie">{pie}</div>}
       <LaNota e={e} />

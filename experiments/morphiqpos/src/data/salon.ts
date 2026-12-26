@@ -59,7 +59,7 @@ export type Mesa = {
   /** Lo que la mesa era antes de «llamando» o «unida»: a eso vuelve al atender o al separar. */
   antes?: EstadoMesa
   /** Llamando: por qué y desde hace cuánto. */
-  llamada?: { motivo: 'mesero' | 'tiempo'; hace: number }
+  llamada?: { motivo: 'mesero' | 'tiempo'; hace: number; /** Con el motor: la seña de lo que pidieron desde sus teléfonos. Si cambia, cambió el pedido (site/datos/pedido-del-motor.ts). */ pide?: string }
   /** Unida: la mesa que lleva la cuenta (y la que la lleva, a la primera que se le sumó). */
   unidaCon?: number
   /** Unida: todas las del grupo, primero la que lleva la cuenta (data/grupos.ts). */

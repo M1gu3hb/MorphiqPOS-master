@@ -3,13 +3,15 @@ import { useEffect, useRef } from 'react'
 import { ETIQUETA, PANTALLA, pintaEtiqueta, pintaPantalla, type EnLaBascula } from '~/maqueta/bascula-pintada'
 
 import { EnTresD } from './en-tres-d'
+import { enLaMesa } from './quieta'
 
 // La báscula con lo que se eligió. En la versión ligera, la misma de frente.
 
 type Props = { es: EnLaBascula }
 const carga = () => import('~/maqueta/bascula-viva').then((m) => m.montarBascula)
+const quieta = enLaMesa('bascula')
 
-export const BasculaConAlgo = ({ es }: Props) => <EnTresD carga={carga} que={es} deFrente={<DeFrente es={es} />} />
+export const BasculaConAlgo = ({ es }: Props) => <EnTresD carga={carga} quieta={quieta} que={es} deFrente={<DeFrente es={es} />} />
 
 const BORDE = '#17131f'
 /** Lo que se pesa, de frente. Todo se apoya en y = 0. */

@@ -1,4 +1,4 @@
-import { ArchiveIcon, CalendarCheckIn01Icon, CashierIcon, IdentityCardIcon, Invoice03Icon, KitchenUtensilsIcon, PaintBucketIcon, QrCodeIcon, ReceiptDollarIcon, Store01Icon, Table01Icon, VolumeHighIcon, WeightScale01Icon } from '@hugeicons/core-free-icons'
+import { ArchiveIcon, CalendarCheckIn01Icon, CashierIcon, IdentityCardIcon, Invoice03Icon, KitchenUtensilsIcon, LoyaltyCardIcon, PaintBucketIcon, QrCodeIcon, ReceiptDollarIcon, Store01Icon, Table01Icon, Tablet01Icon, VolumeHighIcon, WeightScale01Icon } from '@hugeicons/core-free-icons'
 
 import type { Rol } from '~/data/personal'
 
@@ -36,9 +36,11 @@ export const SECCIONES: readonly Seccion[] = [
   { id: 'ticket', nombre: 'Ticket y folios', icono: Invoice03Icon, pantalla: 'ticket', abrir: () => navegar('ticket') },
   { id: 'cajas', nombre: 'Cajas', icono: CashierIcon, pantalla: 'cajas', abrir: () => navegar('cajas') },
   { id: 'portal', nombre: 'Portal QR', icono: QrCodeIcon, pantalla: 'portal-qr', abrir: () => navegar('portal-qr') },
+  { id: 'frecuentes', nombre: 'Cliente frecuente', icono: LoyaltyCardIcon, pantalla: 'frecuentes', abrir: () => navegar('frecuentes') },
   { id: 'reservas', nombre: 'Reservas en línea', icono: CalendarCheckIn01Icon, pantalla: 'reservas-en-linea', abrir: () => navegar('reservas-en-linea') },
   { id: 'personas', nombre: 'Personas y permisos', icono: IdentityCardIcon, pantalla: 'personas', deLaDireccion: true, abrir: () => navegar('personas') },
   { id: 'insumos', nombre: 'Catálogo e insumos', icono: WeightScale01Icon, pantalla: 'catalogo', abrir: () => navegar('catalogo') },
+  { id: 'aparatos', nombre: 'Aparatos', icono: Tablet01Icon, pantalla: 'aparatos', abrir: () => navegar('aparatos') },
   { id: 'apariencia', nombre: 'Apariencia', icono: PaintBucketIcon, soloPortada: true, pantalla: 'apariencia', abrir: () => navegar('apariencia') },
   { id: 'avisos', nombre: 'Avisos y sonido', icono: VolumeHighIcon, pantalla: 'avisos', abrir: () => navegar('avisos') },
   { id: 'datos', nombre: 'Datos', icono: ArchiveIcon, soloPortada: true, pantalla: 'datos', abrir: () => navegar('datos') },

@@ -1,4 +1,4 @@
-import type { CajasEnPantalla, EstadoDeMesa, FormaDeMesa, MesaDelSalon, ReglasDeCaja, Salon, ZonaDelSalon } from '@morphiqpos/contracts'
+import type { CajasEnPantalla, EstadoDeMesa, FormaDeMesa, LlamadaDeMesa, MesaDelSalon, ReglasDeCaja, Salon, ZonaDelSalon } from '@morphiqpos/contracts'
 
 import { COLORES_DE_CAJA, diaDe, type CajaDelNegocio, type Reglas } from '~/data/cajas'
 import { deCorto, nombreLimpio } from '~/data/personal'
@@ -7,6 +7,7 @@ import { TAMANO, type Forma, type Mesa, type Zona, type Zonas } from '~/data/sal
 
 import { acomodar, type Pieza } from './acomodo'
 import type { OtraCaja, Turno } from './estado'
+import { huella } from './huella'
 
 // LAS MESAS Y LAS CAJAS DEL MOTOR, COMO LAS CONOCE LA PANTALLA. Todo lo que cambia de un lado al otro está aquí: el id por el número,
 // los diez estados por los once, las zonas del negocio por los tres lugares del plano, y quién atiende por su lugar en la
@@ -207,8 +208,7 @@ export function traducirSalon(salon: Salon, { ahora, yo, meseros: antes = [] }: 
       sillas: Math.max(1, m.capacidad),
       ...lugares.get(m.numero)!,
       ...como,
-      // Lo que piden desde sus teléfonos se confirma en otra entrega: mientras, también es que alguien tiene que ir.
-      ...(m.llamada && suyo !== 'fuera' && { estado: 'llamando' as const, antes: como.antes ?? suyo, llamada: { motivo: 'mesero' as const, hace: minutosDesde(m.llamada.desde, ahora) } }),
+      ...(m.llamada && suyo !== 'fuera' && { estado: 'llamando' as const, antes: como.antes ?? suyo, llamada: { motivo: 'mesero' as const, hace: minutosDesde(m.llamada.desde, ahora), ...senaDelPedido(m.llamada) } }),
       mesero: quien,
       comensales: sola ? 0 : m.personas,
       minutos: sola ? 0 : minutosDesde(m.ocupadaDesde, ahora),
@@ -222,6 +222,10 @@ export function traducirSalon(salon: Salon, { ahora, yo, meseros: antes = [] }: 
 }
 
 // ─── Mesas (entrega 2) ──────────────────────────────────────────────────────
+
+/** Lo que pidieron y nadie ha mandado, en una seña: con ella la pantalla se entera de que cambió, sin cargar con el pedido. */
+const senaDelPedido = ({ motivo, hasta, sinAbrir, renglones, comensales }: LlamadaDeMesa) =>
+  motivo === 'pedido' && { pide: huella(JSON.stringify([hasta, sinAbrir, renglones, comensales])) }
 
 /** Con tres o más unidas hace falta la lista, primero la que lleva la cuenta: cada una sólo señala a otra (data/grupos.ts). */
 function grupoCon(salon: Salon, m: MesaDelSalon): Pick<Mesa, 'grupo'> {

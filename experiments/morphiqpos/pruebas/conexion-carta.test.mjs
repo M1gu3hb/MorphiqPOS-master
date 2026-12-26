@@ -15,19 +15,23 @@ function cartaDeMentira(srv) {
     estaciones: [{ id: 'e-brasa', nombre: 'Parrilla' }, { id: 'e-barra', nombre: 'Barra' }],
     grupos: [{ id: 'g-salsa', nombre: 'Salsa', minimo: 1, maximo: 1, version: 1, opciones: [{ id: 'o-1', nombre: 'Verde', precioCentavos: 0, agotada: false, gasta: [{ insumoId: 'i1', cantidad: '20' }] }, { id: 'o-2', nombre: 'Roja', precioCentavos: 0, agotada: false, gasta: [] }] }],
     platillos: [],
+    quitadas: [],
+    gruposQuitados: [],
     ops: new Map(),
     serie: 0,
   }
-  const pon = (id, nombre, seccionId, precioCentavos, mas = {}) => c.platillos.push({ id, nombre, seccionId, precioCentavos, descripcion: null, estacionId: null, medidas: [], grupoIds: [], seVe: { puntoDeVenta: true, portal: true }, agotado: false, activo: true, version: 1, vende: { tipo: 'pieza' }, ...mas })
+  const pon = (id, nombre, seccionId, precioCentavos, mas = {}) => c.platillos.push({ id, nombre, seccionId, precioCentavos, descripcion: null, estacionId: null, medidas: [], grupoIds: [], seVe: { puntoDeVenta: true, portal: true, paraLlevar: true }, agotado: false, activo: true, version: 1, vende: { tipo: 'pieza' }, ...mas })
   pon('p-ribeye', 'Taco de ribeye', 's-tacos', 9_500, { descripcion: 'Con guacamole', grupoIds: ['g-salsa'] })
   pon('p-pastor', 'Taco al pastor', 's-tacos', 3_800)
-  pon('p-hongos', 'Taco de hongos', 's-tacos', 4_200, { seVe: { puntoDeVenta: false, portal: true } })
+  pon('p-hongos', 'Taco de hongos', 's-tacos', 4_200, { seVe: { puntoDeVenta: false, portal: true, paraLlevar: false } })
   pon('p-huevos', 'Huevos al gusto', 's-desayunos', 9_000)
   pon('p-mezcal', 'Mezcal', 's-beb', 12_000, { medidas: [{ id: 'm-1', nombre: 'Copa', precioCentavos: 12_000, recetaPb: 10_000 }, { id: 'm-2', nombre: 'Doble', precioCentavos: 22_000, recetaPb: 20_000 }] })
   pon('p-viejo', 'Taco de temporada', 's-tacos', 5_000, { activo: false })
-  const no = (mensaje, regla = 'CATALOGO_INVALIDO') => {
-    throw Object.assign(new Error(mensaje), { regla })
+  const no = (mensaje, regla = 'CATALOGO_INVALIDO', datos) => {
+    throw Object.assign(new Error(mensaje), { regla, datos })
   }
+  const suSeccion = (id) => c.secciones.find((s) => s.id === id) ?? no('Esa sección ya no está en la carta.')
+  const otroNombre = (nombre, menos) => c.secciones.some((s) => s.id !== menos && s.nombre.toLowerCase() === nombre.toLowerCase()) && no(`Ya hay otra sección que se llama ${nombre}.`)
   const de = (id) => c.platillos.find((p) => p.id === id && p.activo) ?? no('Ese platillo ya no está en la carta.')
   const enCarta = (p) => ({ id: p.id, nombre: p.nombre, precioCentavos: p.precioCentavos, agotado: p.agotado, seVe: p.seVe, costoCentavos: p.id === 'p-pastor' ? 1_140 : null, falta: p.id === 'p-pastor' ? null : 'receta', alcanzaPara: p.id === 'p-pastor' ? 14 : null })
   const ficha = (p) => structuredClone({ ...enCarta(p), descripcion: p.descripcion, seccionId: p.seccionId, estacionId: p.estacionId, vende: p.vende, medidas: p.medidas, grupoIds: p.grupoIds, marcas: [], vendidosEnTreintaDias: 0, precioAnterior: null, version: p.version })
@@ -35,8 +39,58 @@ function cartaDeMentira(srv) {
   const GERENCIA = ['dueno', 'administrador', 'gerente']
   const PISO = [...GERENCIA, 'cajero', 'mesero']
   srv.temas = {
-    carta: { roles: PISO, hace: () => ({ categorias: c.secciones.map((s) => ({ id: s.id, nombre: s.nombre, platillos: c.platillos.filter((p) => p.activo && p.seccionId === s.id && p.seVe.puntoDeVenta).map((p) => ({ id: p.id, nombre: p.nombre, descripcion: p.descripcion, precioCentavos: p.precioCentavos, agotado: p.agotado, vende: p.vende, medidas: p.medidas, grupos: p.grupoIds.map((id) => c.grupos.find((g) => g.id === id)).map((g) => ({ ...g, tipo: g.maximo === 1 ? 'unica' : 'multiple', obligatorio: g.minimo > 0 })) })) })) }) },
-    'carta-para-editar': { roles: GERENCIA, hace: () => structuredClone({ fotos: 'sin', secciones: c.secciones.map((s) => ({ ...s, platillos: c.platillos.filter((p) => p.activo && p.seccionId === s.id).map(enCarta) })), grupos: c.grupos.map(grupo), estaciones: c.estaciones, archivados: c.platillos.filter((p) => !p.activo).map((p) => ({ id: p.id, nombre: p.nombre, seccion: c.secciones.find((s) => s.id === p.seccionId).nombre, precioCentavos: p.precioCentavos })) }) },
+    carta: { roles: PISO, hace: ({ donde }) => ({ categorias: c.secciones.map((s) => ({ id: s.id, nombre: s.nombre, platillos: c.platillos.filter((p) => p.activo && p.seccionId === s.id && p.seVe[donde === 'llevar' ? 'paraLlevar' : 'puntoDeVenta']).map((p) => ({ id: p.id, nombre: p.nombre, descripcion: p.descripcion, precioCentavos: p.precioCentavos, agotado: p.agotado, vende: p.vende, medidas: p.medidas, grupos: p.grupoIds.flatMap((id) => c.grupos.find((g) => g.id === id) ?? []).map((g) => ({ ...g, tipo: g.maximo === 1 ? 'unica' : 'multiple', obligatorio: g.minimo > 0 })) })) })).filter((s) => s.platillos.length) }) },
+    'carta-para-editar': { roles: GERENCIA, hace: () => structuredClone({ fotos: 'sin', secciones: c.secciones.map((s) => ({ ...s, platillos: c.platillos.filter((p) => p.activo && p.seccionId === s.id).map(enCarta) })), grupos: c.grupos.map(grupo), estaciones: c.estaciones, archivados: c.platillos.filter((p) => !p.activo).map((p) => ({ id: p.id, nombre: p.nombre, seccion: c.secciones.find((s) => s.id === p.seccionId).nombre, precioCentavos: p.precioCentavos })), seccionesQuitadas: c.quitadas.map(({ id, nombre }) => ({ id, nombre })), gruposQuitados: c.gruposQuitados.map(({ id, nombre }) => ({ id, nombre })) }) },
+    'guardar-seccion': { nombre: 'carta.guardar_seccion', roles: GERENCIA, hace({ id, nombre, antes }) {
+      const era = id && suSeccion(id)
+      if (era && antes !== undefined && antes !== era.nombre) no(`Alguien más le cambió el nombre: ahora se llama ${era.nombre}.`, 'CONFLICTO_ESTADO')
+      otroNombre(nombre, id)
+      if (era) return { ...Object.assign(era, { nombre }) }
+      const nueva = { id: `s-${++c.serie}`, nombre, estacionId: 'e-brasa' }
+      c.secciones.push(nueva)
+      return { ...nueva }
+    } },
+    'ordenar-secciones': { nombre: 'carta.ordenar_secciones', roles: GERENCIA, hace({ seccionIds, antes }) {
+      const son = c.secciones.map((s) => s.id)
+      if ([...son].sort().join() !== [...seccionIds].sort().join() || antes.join() !== son.join()) no('Las secciones de la carta cambiaron mientras las acomodabas.', 'CONFLICTO_ESTADO')
+      c.secciones = seccionIds.map(suSeccion)
+      return { seccionIds }
+    } },
+    'quitar-seccion': { nombre: 'carta.quitar_seccion', roles: GERENCIA, hace({ id, pasarA }) {
+      const de = suSeccion(id)
+      const suyos = c.platillos.filter((p) => p.seccionId === id)
+      if (suyos.length && !pasarA) no(`${de.nombre} tiene ${suyos.length} platillos. Di a qué otra sección pasan.`, undefined, { platillos: suyos.length, enLaCarta: suyos.filter((p) => p.activo).length })
+      if (suyos.length) for (const p of suyos) Object.assign(p, { seccionId: suSeccion(pasarA).id, version: p.version + 1 })
+      c.quitadas.unshift({ ...de, lugar: c.secciones.indexOf(de), pasaronA: suyos.length ? pasarA : null, platillos: suyos.map((p) => p.id) })
+      c.secciones = c.secciones.filter((s) => s !== de)
+      return { id, pasaronA: suyos.length ? pasarA : null, platillos: suyos.length }
+    } },
+    'volver-seccion': { nombre: 'carta.volver_seccion', roles: GERENCIA, hace({ id }) {
+      const era = c.quitadas.find((s) => s.id === id) ?? no('Esa sección no se ha quitado de la carta.')
+      otroNombre(era.nombre, id)
+      c.quitadas = c.quitadas.filter((s) => s !== era)
+      c.secciones.splice(era.lugar, 0, { id, nombre: era.nombre, estacionId: era.estacionId })
+      const vuelven = era.platillos.filter((p) => c.de(p).seccionId === era.pasaronA)
+      for (const p of vuelven) c.de(p).seccionId = id
+      return { id, nombre: era.nombre, estacionId: era.estacionId, platillos: vuelven.length, seQuedaron: era.platillos.filter((p) => !vuelven.includes(p)).map((p) => ({ id: p, nombre: c.de(p).nombre })) }
+    } },
+    'quitar-grupo': { nombre: 'carta.quitar_grupo', roles: GERENCIA, hace({ id, version, loUsan }) {
+      const suyo = c.grupos.find((g) => g.id === id) ?? no('Esas opciones ya no están en la biblioteca.')
+      if (suyo.version !== version) no(`Alguien más cambió ${suyo.nombre} mientras lo editabas.`, 'CONFLICTO_ESTADO')
+      const usan = grupo(suyo).loUsan
+      if (usan.map((p) => p.id).sort().join() !== [...loUsan].sort().join()) no(`${suyo.nombre}: ahora lo usan ${usan.map((p) => p.nombre).join(' y ')}. Revisa y vuelve a quitarlo.`, 'CONFLICTO_ESTADO')
+      c.gruposQuitados.unshift({ ...suyo, usaban: loUsan })
+      c.grupos = c.grupos.filter((g) => g !== suyo)
+      for (const p of c.platillos) p.grupoIds = p.grupoIds.filter((g) => g !== id)
+      return { id, nombre: suyo.nombre, loUsaban: usan }
+    } },
+    'volver-grupo': { nombre: 'carta.volver_grupo', roles: GERENCIA, hace({ id }) {
+      const { usaban, ...era } = c.gruposQuitados.find((g) => g.id === id) ?? no('Esas opciones no se han quitado de la biblioteca.')
+      c.gruposQuitados = c.gruposQuitados.filter((g) => g.id !== id)
+      c.grupos.push(era)
+      for (const p of usaban) c.de(p).grupoIds.push(id)
+      return grupo(era)
+    } },
     'ficha-de-platillo': { roles: GERENCIA, hace: ({ id }) => ficha(de(id)) },
     'guardar-platillo': { nombre: 'carta.guardar_platillo', roles: GERENCIA, hace({ id, version, cambio }) {
       const p = de(id)
@@ -120,6 +174,13 @@ before(async () => {
     export const pintaNegocio = () => renderToStaticMarkup(createElement(Negocio))
     import { FichaViva } from '~/ui/negocio/ficha-viva'
     import { platillo as uno } from '~/data/menu'
+    import { ListaCarta } from '~/ui/negocio/lista-carta'
+    import { FueraDeLaCarta } from '~/ui/negocio/fuera-de-la-carta'
+    import { fueraDeLaCarta, enCarta } from '~/site/carta'
+    import { cartaViva as viva } from '~/data/menu'
+    const d0 = { anota() {}, hay: false, deshace() {} }
+    export const pintaLista = (lote = null) => renderToStaticMarkup(createElement(ListaCarta, { carta: viva().filter((p) => !p.baja), seccion: 'todas', elegido: null, alElegir() {}, lote, d: d0 }))
+    export const pintaFuera = () => renderToStaticMarkup(createElement(FueraDeLaCarta, { bajas: fueraDeLaCarta(viva()) }))
     export const pintaFicha = (id) => renderToStaticMarkup(createElement(FichaViva, { p: uno(id), d: { anota() {}, hay: false, deshace() {} }, alVoltear() {}, alCerrar() {} }))`)
 })
 after(() => pantalla.cerrar())
@@ -164,7 +225,7 @@ test('se ve la carta del servidor, con lo que no se vende y lo que se quitó', (
   assert.equal(m.conectada('negocio'), true)
   assert.deepEqual(m.CATEGORIAS.map((x) => x.nombre), ['Tacos', 'Desayunos', 'Bebidas'])
   assert.deepEqual(enSeccion('tacos'), ['p-ribeye', 'p-pastor', 'p-hongos'])
-  assert.deepEqual(el('p-hongos').oculto, ['orden'])
+  assert.deepEqual(el('p-hongos').oculto, ['orden', 'llevar'])
   assert.deepEqual(m.laCarta.fueraDeLaCarta(m.cartaViva()).map((p) => p.nombre), ['Taco de temporada'])
   assert.equal(el('p-ribeye').nota, 'Con guacamole')
   assert.deepEqual(el('p-ribeye').grupos, ['g-salsa'])
@@ -298,7 +359,7 @@ test('sección, estación, dónde se ve, lo que lleva y lo que se le pide llegan
   const cambios = [{ categoria: 'bebidas' }, { estacion: 'e-brasa' }, { oculto: ['mesa', 'orden'] }, { nota: '' }, { grupos: undefined }, { grupos: ['g-salsa'] }]
   for (const x of cambios) assert.equal(await m.laCarta.editar('p-ribeye', x).listo, true, JSON.stringify(x))
   assert.deepEqual(a.mandadas('guardar-platillo').map((x) => x.cuerpo.cambio), [
-    { seccionId: 's-beb' }, { estacionId: 'e-brasa' }, { seVe: { puntoDeVenta: false, portal: false } }, { descripcion: null }, { grupoIds: [] }, { grupoIds: ['g-salsa'] },
+    { seccionId: 's-beb' }, { estacionId: 'e-brasa' }, { seVe: { puntoDeVenta: false, portal: false, paraLlevar: true } }, { descripcion: null }, { grupoIds: [] }, { grupoIds: ['g-salsa'] },
   ])
 })
 
@@ -416,7 +477,7 @@ test('una pregunta nueva nace en su platillo, y los grupos de ejemplo no se ofre
   assert.deepEqual([c.grupos[1].nombre, c.grupos[1].minimo, c.grupos[1].maximo], ['Tortilla', 1, 1])
   const html = texto(m.pintaFicha('p-pastor'))
   assert.match(html, /Salsa/)
-  assert.doesNotMatch(html, /Término|Guarnición|Para llevar/)
+  assert.doesNotMatch(html, /Término|Guarnición/)
 })
 
 test('nada sale con la sesión de otra persona, ni le toca lo que no se pudo', async () => {
@@ -611,4 +672,189 @@ test('en Cocina «Agotados» sale solo si a ese puesto le toca la carta, y no es
   suelta()
   await pasan()
   pantalla.usar(a)
+})
+
+// ─── Las secciones ──────────────────────────────────────────────────────────
+
+const nombres = (con = m) => con.CATEGORIAS.map((x) => x.nombre)
+const cual = (nombre, con = m) => con.CATEGORIAS.find((x) => x.nombre === nombre)?.id
+const motor = () => m.laCarta.editorDelMotor()
+
+test('una sección cambia de nombre al instante, conserva su color y se deshace', async () => {
+  const [tacos, desayunos] = [cual('Tacos'), cual('Desayunos')]
+  const v = motor().nombrarSeccion(tacos, 'Del comal')
+  assert.deepEqual(nombres(), ['Del comal', 'Desayunos', 'Bebidas'])
+  assert.equal(await v.listo, true)
+  assert.deepEqual(a.mandadas('guardar-seccion').map((x) => x.cuerpo), [{ id: 's-tacos', nombre: 'Del comal', antes: 'Tacos' }])
+  assert.deepEqual([cual('Del comal'), cual('Desayunos')], [tacos, desayunos])
+  assert.deepEqual(enSeccion(tacos), ['p-ribeye', 'p-pastor', 'p-hongos'])
+  v()
+  await pasan()
+  assert.deepEqual(c.secciones.map((s) => s.nombre), ['Tacos', 'Desayunos', 'Bebidas'])
+  assert.deepEqual(nombres(), ['Tacos', 'Desayunos', 'Bebidas'])
+})
+
+test('dos personas y una sección: el nombre no se pisa, lo que no se guardó no se queda pintado y el repetido se dice', async () => {
+  await otra((n) => motorDe(n).nombrarSeccion(cual('Tacos', n), 'Taquitos').listo)
+  assert.equal(await motor().nombrarSeccion(cual('Tacos'), 'Del comal').listo, false)
+  assert.equal(c.secciones[0].nombre, 'Taquitos')
+  assert.match(avisos(), /Alguien más lo cambió/)
+  await pasan()
+  assert.deepEqual(nombres(), ['Taquitos', 'Desayunos', 'Bebidas'])
+  assert.equal(await motor().nombrarSeccion(cual('Taquitos'), 'bebidas').listo, false)
+  assert.match(avisos(), /Ya hay otra sección que se llama bebidas/)
+  a.red.todo = 'noLlega'
+  const v = motor().nombrarSeccion(cual('Taquitos'), 'Tacos')
+  assert.equal(nombres()[0], 'Tacos')
+  assert.equal(await v.listo, false)
+  assert.equal(nombres()[0], 'Taquitos')
+})
+const motorDe = (n) => n.laCarta.editorDelMotor()
+
+test('dos nombres seguidos van en orden, y un platillo cae en la sección que se veía al tocarlo', async () => {
+  const tacos = cual('Tacos')
+  const uno = motor().nombrarSeccion(tacos, 'Del comal')
+  const dos = motor().nombrarSeccion(tacos, 'Comal')
+  const tres = m.laCarta.editar('p-huevos', { categoria: tacos })
+  assert.deepEqual(await Promise.all([uno.listo, dos.listo, tres.listo]), [true, true, true])
+  assert.deepEqual(a.mandadas('guardar-seccion').map((x) => x.cuerpo.antes), ['Tacos', 'Del comal'])
+  assert.equal(c.de('p-huevos').seccionId, 's-tacos')
+  assert.equal(nombres()[0], 'Comal')
+})
+
+test('las secciones se acomodan, y si otra persona las movió no se le pasa por encima', async () => {
+  const v = motor().moverSeccion(cual('Bebidas'), cual('Desayunos'))
+  assert.deepEqual(nombres(), ['Tacos', 'Bebidas', 'Desayunos'])
+  assert.equal(await v.listo, true)
+  assert.deepEqual(a.mandadas('ordenar-secciones')[0].cuerpo, { seccionIds: ['s-tacos', 's-beb', 's-desayunos'], antes: ['s-tacos', 's-desayunos', 's-beb'] })
+  v()
+  await pasan()
+  assert.deepEqual(c.secciones.map((s) => s.id), ['s-tacos', 's-desayunos', 's-beb'])
+  await otra((n) => motorDe(n).moverSeccion(cual('Desayunos', n), cual('Tacos', n)).listo)
+  assert.equal(await motor().moverSeccion(cual('Bebidas'), cual('Tacos')).listo, false)
+  await pasan()
+  assert.deepEqual(nombres(), ['Desayunos', 'Tacos', 'Bebidas'])
+  assert.match(avisos(), /cambiaron mientras las acomodabas/)
+})
+
+test('una sección nueva nace al final, una sola vez aunque se pierda la respuesta, y vacía se quita sin preguntar', async () => {
+  a.red['guardar-seccion'] = 'pierde'
+  const nueva = await motor().seccionNueva('Sopas')
+  a.red = {}
+  assert.equal(c.secciones.length, 4)
+  assert.deepEqual([cual('Sopas'), nombres().at(-1)], [nueva, 'Sopas'])
+  assert.equal(await motor().seccionNueva('sopas'), false)
+  assert.match(avisos(), /Ya hay otra sección que se llama sopas/)
+  assert.equal(c.secciones.length, 4)
+  // Se ve en la lista para ponerle nombre, aunque todavía no tenga nada.
+  assert.match(texto(m.pintaLista()), /Todavía no tiene platillos/)
+  // En Orden no sale: no hay nada que pedir.
+  await m.traerCarta()
+  assert.ok(!nombres().includes('Sopas'))
+  m.laCarta.mirarCarta(null)
+  await pasan()
+  const r = await motor().quitarSeccion(cual('Sopas'))
+  assert.equal(r.quitada, c.quitadas[0].id)
+  assert.ok(!nombres().includes('Sopas'))
+})
+
+test('con platillos pregunta a cuál pasan con lo que dice el servidor, los pasa y se regresa', async () => {
+  const [tacos, bebidas] = [cual('Tacos'), cual('Bebidas')]
+  assert.deepEqual(await motor().quitarSeccion(tacos), { pregunta: 'Tacos tiene 4 platillos. Di a qué otra sección pasan.' })
+  assert.equal(c.secciones.length, 3)
+  assert.doesNotMatch(avisos(), /No se quitó/)
+  const r = await motor().quitarSeccion(tacos, bebidas)
+  assert.deepEqual(r, { quitada: 's-tacos' })
+  assert.deepEqual(a.mandadas('quitar-seccion').map((x) => x.cuerpo), [{ id: 's-tacos', pasarA: null }, { id: 's-tacos', pasarA: 's-beb' }])
+  assert.deepEqual(nombres(), ['Desayunos', 'Bebidas'])
+  assert.equal(cual('Bebidas'), bebidas)
+  assert.deepEqual(enSeccion(bebidas), ['p-ribeye', 'p-pastor', 'p-hongos', 'p-mezcal'])
+  assert.match(texto(m.pintaFuera()), /Tacos Sección/)
+  // Alguien ya acomodó uno en otra parte: ése se queda, y se dice.
+  await otra((n) => n.laCarta.editar('p-pastor', { categoria: cual('Desayunos', n) }).listo)
+  assert.equal(await motor().volverSeccion(r.quitada, 'Tacos'), true)
+  assert.deepEqual(nombres(), ['Tacos', 'Desayunos', 'Bebidas'])
+  assert.deepEqual(enSeccion(cual('Tacos')), ['p-ribeye', 'p-hongos'])
+  assert.match(avisos(), /Se quedó donde está: Taco al pastor/)
+})
+
+test('quitar una sección que ya se llama de otro modo no la quita, y sin conexión tampoco', async () => {
+  await otra((n) => motorDe(n).nombrarSeccion(cual('Tacos', n), 'Taquitos').listo)
+  assert.equal(await motor().quitarSeccion(cual('Tacos'), cual('Bebidas')), false)
+  assert.equal(c.secciones.length, 3)
+  await pasan()
+  a.red.todo = 'noLlega'
+  assert.equal(await motor().quitarSeccion(cual('Taquitos')), false)
+  assert.match(avisos(), /No se quitó: Taquitos No hay conexión/)
+  assert.equal(nombres().length, 3)
+})
+
+test('lo que se iba a cambiar en una sección no sale con la sesión de otra persona', async () => {
+  let suelta
+  a.red['carta-para-editar'] = { espera: new Promise((r) => (suelta = r)) }
+  const v = motor().nombrarSeccion(cual('Tacos'), 'Del comal')
+  await entra(m, GERENTE)
+  suelta()
+  a.red = {}
+  assert.equal(await v.listo, false)
+  assert.equal(a.mandadas('guardar-seccion').length, 0)
+  m.laCarta.mirarCarta(null)
+  await pasan()
+  assert.equal(nombres()[0], 'Tacos')
+  // En el aparato no quedan ni nombres de secciones ni de preguntas.
+  a.red = { 'guardar-seccion': 'pierde', intento: 'noLlega' }
+  assert.equal(await motor().nombrarSeccion(cual('Tacos'), 'Secreta').listo, false)
+  assert.doesNotMatch([...a.local.values(), a.deLaPestana.get('morphiqpos-intentos')].join(), /Secreta|Tacos/)
+})
+
+// ─── Quitar una pregunta ────────────────────────────────────────────────────
+
+test('una pregunta dice quién la usa, se quita en todos y regresa', async () => {
+  assert.deepEqual(motor().losQueUsan('g-salsa').map((p) => p.nombre), ['Taco de ribeye'])
+  await otra((n) => n.laCarta.editar('p-pastor', { grupos: ['g-salsa'] }).listo)
+  // La usa uno más de los que se veían: no se quita sin decirlo.
+  assert.equal(await motor().quitarGrupo('g-salsa'), false)
+  assert.match(avisos(), /No se quitó: Salsa.*ahora lo usan Taco de ribeye y Taco al pastor/)
+  await pasan()
+  assert.deepEqual(motor().losQueUsan('g-salsa').map((p) => p.nombre), ['Taco de ribeye', 'Taco al pastor'])
+  assert.equal(await motor().quitarGrupo('g-salsa'), true)
+  assert.deepEqual(a.mandadas('quitar-grupo').at(-1).cuerpo, { id: 'g-salsa', version: 1, loUsan: ['p-ribeye', 'p-pastor'] })
+  assert.equal(el('p-ribeye').grupos, undefined)
+  assert.doesNotMatch(texto(m.pintaFicha('p-ribeye')), /Salsa/)
+  assert.match(texto(m.pintaFuera()), /Salsa Pregunta/)
+  assert.equal(await motor().volverGrupo('g-salsa', 'Salsa'), true)
+  assert.deepEqual(el('p-pastor').grupos, ['g-salsa'])
+  // Si alguien la cambió y aquí no se ha visto, tampoco.
+  await otra((n) => n.laCarta.ponerGrupo('g-salsa', { ...n.GRUPOS['g-salsa'], nombre: 'Salsas' }).listo)
+  assert.equal(await motor().quitarGrupo('g-salsa'), false)
+  assert.equal(c.grupos.length, 1)
+})
+
+// ─── Dónde se ve ────────────────────────────────────────────────────────────
+
+test('para llevar es un lugar aparte: se enciende y se apaga sin tocar los otros dos', async () => {
+  assert.deepEqual(el('p-hongos').oculto, ['orden', 'llevar'])
+  assert.match(texto(m.pintaFicha('p-pastor')), /Se ve en Tomar orden Menú de la mesa Para llevar/)
+  const v = m.laCarta.verEn('p-hongos', 'llevar', true)
+  assert.equal(await v.listo, true)
+  assert.deepEqual(a.mandadas('guardar-platillo')[0].cuerpo.cambio, { seVe: { puntoDeVenta: false, portal: true, paraLlevar: true } })
+  assert.deepEqual(el('p-hongos').oculto, ['orden'])
+  v()
+  await pasan()
+  assert.equal(c.de('p-hongos').seVe.paraLlevar, false)
+})
+
+// ─── Varios precios, con medidas ────────────────────────────────────────────
+
+test('al cambiar varios precios, el que tiene medidas dice cuántas más cambian, también si no sale en Orden', async () => {
+  const lote = { nuevos: new Map(), fuera: new Set(['p-huevos']), alAlternar() {} }
+  assert.match(texto(m.pintaLista(lote)), /Mezcal Sin receta · y 1 medida más/)
+  assert.doesNotMatch(texto(m.pintaLista()), /medida/)
+  await otra((n) => n.laCarta.editar('p-hongos', { medidas: [{ id: 'n-1', nombre: 'Chico' }, { id: 'n-2', nombre: 'Mediano', precio: 50 }, { id: 'n-3', nombre: 'Grande', precio: 60 }] }).listo)
+  await otra((n) => n.laCarta.editar('p-mezcal', { precio: 99 }).listo)
+  assert.doesNotMatch(texto(m.pintaLista(lote)), /2 medidas más/)
+  await motor().verMedidas()
+  assert.match(texto(m.pintaLista(lote)), /Taco de hongos Sin receta · y 2 medidas más/)
+  // Y los precios que se van a cambiar son los de ahora.
+  assert.equal(el('p-mezcal').precio, 99)
 })

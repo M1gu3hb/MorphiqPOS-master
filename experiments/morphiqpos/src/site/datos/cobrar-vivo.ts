@@ -3,7 +3,7 @@ import { cuentaPorCobrar } from '@morphiqpos/domain/cocina'
 
 import { mxn } from '~/data/restaurante'
 
-import { cobroDe, porMandar, type CobroDeMesa, type terminarCobro, type Toma } from '../cobro'
+import { cobroDe, pagaSolo, porMandar, type CobroDeMesa, type terminarCobro, type Toma } from '../cobro'
 import { laMesa } from '../nombres'
 import { loQueEntro, recordarBilletes, type EnElCajon } from './billetes-vivos'
 import type { EnElMotor } from './cobro-vivo'
@@ -24,8 +24,9 @@ import { enCentavos } from './traducir'
 type PagoPorMandar = Readonly<{ metodo: FormaDePago; montoCentavos: number; propinaCentavos: number; recibidoCentavos?: number; billetes?: EnElCajon; referencia?: string }>
 /** `totalCentavos`: lo que la pantalla dijo que faltaba, sin propina. `abono`: se paga sólo una parte de eso, y la cuenta sigue abierta. */
 export type CuerpoDeCobro = Readonly<{ cuentaId: string; totalCentavos: number; pagos: readonly PagoPorMandar[]; parte?: number; abono?: true; cajaId?: string }>
-/** Cómo quedó. `cuenta`: la que contestó el servidor; sin ella, se cobró pero todavía no se pudo leer cómo quedó. */
-export type Queda = ReturnType<typeof terminarCobro> & Readonly<{ cuenta?: CuentaEnPantalla }>
+type DeMuestra = ReturnType<typeof terminarCobro>
+/** Cómo quedó. `cuenta`: la que contestó el servidor; sin ella, se cobró pero todavía no se pudo leer cómo quedó. `pase`: el de la tarjeta de cliente frecuente, que con el motor todavía no va. */
+export type Queda = Omit<DeMuestra, 'pase'> & Readonly<{ pase?: DeMuestra['pase']; cuenta?: CuentaEnPantalla }>
 
 const NO = 'No se cobró'
 /** Al abrir Cobrar: la cuenta de esa mesa, recién leída. */
@@ -53,7 +54,9 @@ async function comoEstaAhora({ cobro, mesa }: Toma): Promise<EnElMotor> {
   if (!ahora?.motor) throw new NoSePudo(NO, 'La cuenta se movió de lugar. Vuelve a abrirla y cóbrala.', 'ORDEN_NO_EDITABLE')
   // La pantalla todavía no sabía que había algo sin mandar, y no lo preguntó.
   if (!cobro.motor && porMandar(estado, n!, ahora).length) throw new NoSePudo(NO, 'Hay algo que nadie mandó a cocina. Vuelve a tocar y decide si se manda.', 'ORDEN_NO_EDITABLE')
-  if (loQueSePide(ahora, !!cobro.motor) !== loQueSePide(cobro, !!cobro.motor)) throw new NoSePudo('El total cambió', `Ahora son ${mxn(ahora.aPagar)}. Revísalo con el cliente antes de cobrar.`, 'TOTAL_DESACTUALIZADO')
+  // Con varias formas se cobra sólo una parte: se compara contra esa misma parte.
+  const pide = pagaSolo(ahora, cobro.queda === undefined ? null : cobro.aPagar)
+  if (loQueSePide(pide, !!cobro.motor) !== loQueSePide(cobro, !!cobro.motor)) throw new NoSePudo('El total cambió', `Ahora son ${mxn(ahora.aPagar)}. Revísalo con el cliente antes de cobrar.`, 'TOTAL_DESACTUALIZADO')
   return ahora.motor
 }
 

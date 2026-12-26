@@ -5,6 +5,7 @@ import { platillo, unitarioDe, type Linea } from '~/data/menu'
 import { consumoPorPersona, repartirSegun } from '~/ui/cuenta/repartir'
 
 import { cobroVivo, type EnElMotor } from './datos/cobro-vivo'
+import { cuentaPagada } from './frecuentes-cobro'
 import { lugarDe } from './nombres'
 import { anticipoUsado, centavos, cobrarMesa, cobroAbierto, cuentaDe, empezarCobro, folioNuevo, lineasDe, partesPagadas, porcentajeDe, registrarPago, sesion, type CobroAbierto, type Propina, type Sesion } from './sesion'
 
@@ -29,7 +30,8 @@ function montosDe(total: number, falta: number, pesos: readonly number[], pagaro
   return { montos: pesos.map((_, i) => (pagaron.includes(i) ? pagado[pagaron.indexOf(i)] : suyo[deben.indexOf(i)])), recalculada: true }
 }
 
-export type CobroDeMesa = ReturnType<typeof cobroDeMuestra> & Readonly<{ motor?: EnElMotor }>
+/** `queda`: ahora sólo pagan una parte de lo suyo; esto falta por cobrar, con otra forma. */
+export type CobroDeMesa = ReturnType<typeof cobroDeMuestra> & Readonly<{ motor?: EnElMotor; queda?: number }>
 
 /** Con el motor, de la cuenta que contestó el servidor (datos/cobro-vivo.ts). Mientras no llega, de lo que se alcanza a ver. */
 export function cobroDe(s: Sesion, n: number, elegido: Ajuste): CobroDeMesa {
@@ -91,6 +93,17 @@ function cobroDeMuestra(s: Sesion, n: number, elegido: Ajuste) {
 }
 
 /**
+ * CON VARIAS FORMAS: de lo que toca ahora, sólo `monto` va con esta forma de pago. La cuenta sigue abierta y lo que queda es una
+ * parte más, igual que cuando entra algo después de cobrar; por eso sólo se puede con el último que debe.
+ */
+export function pagaSolo(c: CobroDeMesa, monto: number | null): CobroDeMesa {
+  if (monto === null || !c.ultima || !(monto > 0 && monto < c.aPagar)) return c
+  // Una sola cuenta con dos formas no es «cada quien lo suyo».
+  const modo = c.ajuste.partes === 1 ? 'iguales' : c.ajuste.modo
+  return { ...c, ajuste: { ...c.ajuste, modo }, aPagar: monto, suConsumo: centavos((monto * c.suConsumo) / c.aPagar), queda: centavos(c.aPagar - monto), ultima: false }
+}
+
+/**
  * LO QUE NADIE HA MANDADO A COCINA y entra en este cobro: lo que la mesa pidió desde sus teléfonos o, en una bolsa, cualquier
  * cosa. Cobrado, la cuenta se cierra y ya no le llega a nadie: primero se decide si sale o se quita. La parte de alguien que
  * paga sólo lo suyo no espera por lo de los demás; la que cierra la cuenta responde por todo. Con el motor, con algo sin mandar no
@@ -144,6 +157,7 @@ export function terminarCobro({ s, mesa, cobro, metodo, cliente, billetes }: Tom
   // Lo que entró y no cuesta tampoco se pierde: todavía hay que mandarlo a cocina. Y lo que pidió la mesa nunca se cierra sin salir.
   const porEnviar = lineasDe(sesion(), n).some((l) => !l.enviada && (l.cantidad > (habia.get(l.id) ?? 0) || (l.aparte && !platillo(l.platillo).agotado)))
   const abierta = !cobro.ultima || falta > 0 || porEnviar
+  const pase = abierta ? undefined : cuentaPagada(sesion(), n, folio)
   if (!abierta) cobrarMesa(n)
-  return { folio, mesa: n, falta, deMas, sobra: abierta ? 0 : sobra, abierta }
+  return { folio, mesa: n, falta, deMas, sobra: abierta ? 0 : sobra, abierta, pase }
 }

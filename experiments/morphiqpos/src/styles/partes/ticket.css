@@ -76,7 +76,8 @@
   z-index: 2;
   width: calc(var(--pw) + 60px);
   padding: 14px 30px 0;
-  overflow: clip;
+  /* Sólo tapa por abajo, en la ranura: el papel que se llevan sale por arriba aunque el nuevo sea más corto. */
+  clip-path: inset(-200vh -60px 0);
   display: grid;
   justify-items: center;
 }
@@ -88,6 +89,14 @@
   -webkit-mask: radial-gradient(circle var(--p) at 50% 0, #0000 97%, #000) 0 0 / 20px 100% repeat-x;
   mask: radial-gradient(circle var(--p) at 50% 0, #0000 97%, #000) 0 0 / 20px 100% repeat-x;
   background: linear-gradient(to top, rgb(40 44 70 / 0.42), rgb(40 44 70 / 0.1) 12px, transparent 46px), linear-gradient(90deg, rgb(40 50 90 / 0.05), transparent 14% 86%, rgb(40 50 90 / 0.07)), var(--a-solido);
+}
+/* Ya cortado, no lleva la sombra de la ranura. */
+.tk-papel > [data-se-fue] > .tk-hoja.s-recibo {
+  background: linear-gradient(90deg, rgb(40 50 90 / 0.05), transparent 14% 86%, rgb(40 50 90 / 0.07)), var(--a-solido);
+}
+/* La luz avisa que está sacando papel, como al imprimir. */
+.tk-ventana:has([data-se-fue]) ~ .tk-figura .tk-luz {
+  background: #ffc46b;
 }
 .tk[data-papel='58'] .tk-hoja.s-recibo {
   width: 238px;
@@ -153,6 +162,7 @@
   height: 2.6%;
   border-radius: 99px;
   background: #8df0a8;
+  transition: background-color 0.16s;
 }
 .tk-escena:is([data-fase='enviando'], [data-fase='imprimiendo']) .tk-luz {
   background: #ffc46b;

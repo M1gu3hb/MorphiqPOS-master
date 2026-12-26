@@ -10,10 +10,16 @@ import { fueraDeCarta, suPlatillo, traducirCarta } from './traducir-orden'
 // medidas, lo que hay que elegir y lo agotado. Cuándo se pide lo decide datos/ordenes-vivas.ts. La última se guarda en la
 // pestaña: al recargar, la comanda se lee completa desde el primer cuadro.
 
-const CLAVE = 'morphiqpos-carta'
+/** En una bolsa se ofrece una carta y en una mesa otra. */
+type Donde = 'orden' | 'llevar'
+const CLAVE: Readonly<Record<Donde, string>> = { orden: 'morphiqpos-carta', llevar: 'morphiqpos-carta-llevar' }
+const DE_NADIE = { orden: { llego: -Infinity }, llevar: { llego: -Infinity } } as const
+/** Lo último que se supo de cada una. */
+let sabidas: Readonly<Record<Donde, { readonly llego: number; readonly datos?: CartaEnPantalla }>> = DE_NADIE
+/** Cuál se está usando. */
+let donde: Donde = 'orden'
 
 let puesta = ''
-let llego = -Infinity
 /** La que se pidió primero y contesta al último ya no es la de ahora. */
 let pedidas = 0
 let puestas = 0
@@ -28,7 +34,7 @@ export const alEmpezarCarta = (hacer: () => void) => {
 /** En la pantalla quedó la carta de Negocio, con lo que no se vende: al pedir ésta se pone, aunque sea la misma de antes. */
 export const pusieronOtraCarta = () => {
   puesta = ''
-  llego = -Infinity
+  sabidas = DE_NADIE
 }
 
 /** La que está puesta es la de Orden: a ésa le falta lo que no se vende. */
@@ -37,37 +43,51 @@ export const estaLaDeOrden = () => puesta !== ''
 export function empezarCarta() {
   alEmpezar()
   puesta = ''
-  llego = -Infinity
+  donde = 'orden'
+  sabidas = { orden: { llego: -Infinity, datos: recordada('orden') }, llevar: { llego: -Infinity, datos: recordada('llevar') } }
   fuera = new Map()
   ponerCartaDelMotor([]) // Nunca se enseña la carta de ejemplo.
-  let recordada: CartaEnPantalla = { categorias: [] }
+  ponerLlegada(sabidas.orden.datos ?? { categorias: [] })
+}
+/** La de antes de recargar. Si lo guardado no se entiende, se espera a lo que conteste el servidor. */
+function recordada(de: Donde): CartaEnPantalla | undefined {
   try {
-    recordada = (JSON.parse(sessionStorage.getItem(CLAVE) ?? 'null') as CartaEnPantalla | null) ?? recordada
-    ponerLlegada(recordada)
+    const datos = JSON.parse(sessionStorage.getItem(CLAVE[de]) ?? 'null') as CartaEnPantalla
+    traducirCarta(datos)
+    return datos
   } catch {
-    ponerLlegada({ categorias: [] }) // Lo guardado no se entiende: se espera a lo que conteste el servidor.
+    return undefined
   }
+}
+/** Se empieza a atender una bolsa, o se vuelve a una mesa: se pone la suya, si ya se conocía. */
+export function cartaPara(otra: Donde) {
+  if (otra === donde) return
+  donde = otra
+  const { datos } = sabidas[otra]
+  if (datos) ponerLlegada(datos)
 }
 export function olvidarCarta() {
   alEmpezar()
   puesta = ''
   try {
-    sessionStorage.removeItem(CLAVE)
+    for (const una of Object.values(CLAVE)) sessionStorage.removeItem(una)
   } catch {}
 }
 
 /** Hace cuánto llegó (ms). */
-export const cartaDeHace = () => performance.now() - llego
+export const cartaDeHace = () => performance.now() - sabidas[donde].llego
 
 export async function traerCarta(sola = false) {
   const turno = ++pedidas
-  const { datos } = await pedir<CartaEnPantalla>('carta', {}, { sola })
+  const de = donde
+  const { datos } = await pedir<CartaEnPantalla>('carta', { donde: de }, { sola })
   if (turno < puestas) return
   puestas = turno
-  llego = performance.now()
-  if (!ponerLlegada(datos)) return
+  sabidas = { ...sabidas, [de]: { llego: performance.now(), datos } }
+  // Mientras venía se pasó a la otra: ésta se pone cuando se regrese.
+  if (de === donde && !ponerLlegada(datos)) return
   try {
-    sessionStorage.setItem(CLAVE, JSON.stringify(datos))
+    sessionStorage.setItem(CLAVE[de], JSON.stringify(datos))
   } catch {
     // Sin almacenamiento: al recargar se espera la respuesta.
   }

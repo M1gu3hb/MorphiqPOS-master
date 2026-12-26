@@ -12,6 +12,7 @@ import { PALETA_IDS, PALETAS, type Movimiento, type PaletaId, type Tema } from '
 import { AparatosEn3D } from '~/ui/aparatos-3d'
 import { Ico, teclasRadio, useMedia } from '~/ui/base'
 import { Cifra } from '~/ui/cifra'
+import { Cambia } from '~/ui/cambia'
 import { Segmentado } from '~/ui/controles'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
 
@@ -151,12 +152,12 @@ export default function Apariencia() {
       <div className="pq-lado">
         <Tarjeta i={1} className="pq-panel">
           <Segmentado etiqueta="Qué cambiar" opciones={PESTANAS} valor={pestana} alCambiar={setPestana} className="pq-temas" />
-          <div key={pestana} className="pq-dentro">
+          <Cambia key={pestana} className="pq-dentro">
             {pestana === 'estilo' && <Estilo p={p} vista={vista} guardado={guardado} pon={pon} alVer={setVista} />}
             {pestana === 'fondo' && <Vidrio p={p} tema={tema} vista={vista} guardado={guardado} pon={pon} />}
             {pestana === 'numeros' && <Numeros p={p} guardado={guardado} pon={pon} />}
             {pestana === 'movimiento' && <Animacion p={p} guardado={guardado} pon={(que, c) => (pon(que, c), setVez((v) => v + 1))} />}
-          </div>
+          </Cambia>
         </Tarjeta>
         <div className="pq-pies">
           {!mismo(p, FABRICA) && (

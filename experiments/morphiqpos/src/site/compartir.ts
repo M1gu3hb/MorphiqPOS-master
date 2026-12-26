@@ -20,7 +20,8 @@ export function textoDeTicket(t: DatosTicket): string {
       if (p.tipo === 'platillo') return [`${p.cant} ${p.nombre}: $${p.importe}`]
       if (p.tipo === 'suma' || p.tipo === 'total') return [`${p.nombre}: ${p.valor}`]
       if (p.tipo === 'pieza') return [`${p.cant} ${p.nombre}`, ...(p.nota ? [p.nota] : [])]
-      return p.tipo === 'qr' ? [] : [p.texto]
+      if (p.tipo === 'qr') return t.tarjeta ? [t.tarjeta] : []
+      return [p.texto]
     })
     .join('\n')
 }

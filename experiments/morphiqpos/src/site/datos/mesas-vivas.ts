@@ -86,8 +86,11 @@ export function olvidarSalon() {
   } catch {}
 }
 
-/** A nombre de quién está una reserva no se queda en el aparato: al recargar se ve la hora, y el nombre llega con la respuesta. */
-const sinNombres = (k: string, v: unknown) => (k === 'reserva' && v ? { ...v, nombre: '' } : k === 'enLinea' ? undefined : v)
+/**
+ * A nombre de quién está una reserva, y quién está en la mesa con su teléfono, no se queda en el aparato: al recargar se ve la hora
+ * y que llaman; lo demás llega con la respuesta.
+ */
+const sinNombres = (k: string, v: unknown) => (k === 'reserva' && v ? { ...v, nombre: '' } : k === 'llamada' && v ? { ...v, motivo: 'mesero', comensales: [], renglones: [] } : k === 'enLinea' ? undefined : v)
 
 /** Las de una sección que alguien usa o espera, por su número: lo último que dijo el servidor. */
 export function lasEnUso(zona: string): readonly Readonly<{ n: number; porque: 'gente' | 'reserva'; hora?: string }>[] {

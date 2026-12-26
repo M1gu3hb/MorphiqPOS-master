@@ -10,6 +10,7 @@ import { Continuo } from '../continuo'
 import { Segmentado } from '../controles'
 import { NumeroEnSuLugar, TextoEnSuLugar, type Deshacer } from '../en-su-lugar'
 import { nombreLibre } from './nombre-libre'
+import { QuitarPregunta } from './quitar-pregunta'
 
 // Las opciones de un grupo (los extras, el término, lo que se quita). Son las mismas en todos los platillos que lo usan: se
 // dice en cuántos, y se cambian una vez.
@@ -76,6 +77,7 @@ export function OpcionesDelGrupo({ id, usan, abierto, alAbrir, d }: { id: GrupoI
             <button type="button" onClick={() => pon([...g.opciones, MOTOR ? { id: crypto.randomUUID(), nombre: nombreLibre('Nueva', g.opciones.map((o) => o.nombre)) } : { id: `op-${++serie}`, nombre: 'Nueva', ...(conPrecio && { precio: 20 }) }])} className="press flex min-h-11 cursor-pointer items-center gap-2 text-[0.875rem] font-medium">
               <Ico icon={Add01Icon} size={16} /> Otra opción
             </button>
+            {MOTOR && <QuitarPregunta id={id} d={d} />}
           </div>
         )}
       </Continuo>

@@ -7,7 +7,10 @@ import { esDeLlevar } from '~/data/llevar'
 import { momento } from '~/momentos'
 import type { Hex } from '~/portal/colores'
 import { COLOR_DE_CASA } from '~/portal/disenos'
-import { cambiaLlave, ponDiseno, quedanImpresos, regresa, useCodigos } from '~/site/codigos-mesas'
+import { cambiaLlave, ponDiseno, quedanImpresos, regresa, useCodigos, type Quedo } from '~/site/codigos-mesas'
+import { MOTOR } from '~/site/datos/encendido'
+import { llegoElPuesto } from '~/site/datos/puesto-del-motor'
+import { alVerElPortal } from '~/site/datos/al-ver-el-portal'
 import { useEnLinea } from '~/site/idavuelta'
 import { imprimeHojas, type Hoja } from '~/site/imprime-hojas'
 import { useNegocio } from '~/site/negocio-vivo'
@@ -59,7 +62,7 @@ const queDice = (m: MesaConCodigo) => {
 }
 
 /** Lo último que se hizo, para deshacerlo. */
-type Toque = { que: string; bien: boolean; diseno?: DisenoCodigo; mesas?: readonly CodigoMesa[]; salio?: DisenoCodigo | null }
+type Toque = { que: string; /** Nulo: el servidor todavía no contesta. */ bien: boolean | null; diseno?: DisenoCodigo; mesas?: readonly CodigoMesa[]; salio?: DisenoCodigo | null }
 type Impresion = 'no' | 'va' | 'falla'
 
 export default function Codigos() {
@@ -70,13 +73,14 @@ export default function Codigos() {
   const [caso] = useState(casoDe)
   const enElMapa = useSesion().mesas
   const ns = useMemo(() => deCaso(caso, enElMapa.map((m) => m.n).filter((n) => !esDeLlevar(n)).sort((a, b) => a - b)), [caso, enElMapa])
-  const { diseno: d, salio, codigos } = useCodigos(ns)
+  const { diseno: d, salio, codigos, espera } = useCodigos(ns)
   const [tocada, setTocada] = useState<number | null>(null)
   const [toque, setToque] = useState<Toque | null>(null)
   const [suceso, setSuceso] = useState<Suceso | null>(null)
   const [imprime, setImprime] = useState<Impresion>('no')
   const [abre, setAbre] = useState<boolean | null>(null)
   const vivo = useRef(true)
+  useEffect(alVerElPortal, [])
   useEffect(() => {
     vivo.current = true
     return () => void (vivo.current = false)
@@ -113,10 +117,15 @@ export default function Codigos() {
     setTocada(n)
   }
   const pasa = (que: Suceso['que'], cuales: readonly number[]) => setSuceso((s) => ({ que, ns: cuales, vez: (s?.vez ?? 0) + 1 }))
+  /** Se dice que quedó cuando se sabe. */
+  const anota = (quedo: Quedo, como: (t: Toque | null) => Omit<Toque, 'bien'>) => {
+    let mio: Toque | null = null
+    setToque((t) => (mio = { ...como(t), bien: quedo instanceof Promise ? null : quedo }))
+    if (quedo instanceof Promise) void quedo.then((bien) => vivo.current && setToque((t) => (t === mio && t ? { ...t, bien } : t)))
+  }
   const cambia = (que: string, si: Partial<DisenoCodigo>) => {
     momento('opcion')
-    const bien = ponDiseno(si)
-    setToque((t) => ({ que, bien, diseno: t?.que === que ? t.diseno : d }))
+    anota(ponDiseno(si), (t) => ({ que, diseno: t?.que === que ? t.diseno : d }))
   }
   const deshacer = () => {
     if (!toque) return
@@ -129,18 +138,20 @@ export default function Codigos() {
   const guardado = (que: string): ReactNode =>
     toque?.que === que && (
       <span className="pq-guardado">
-        {toque.bien ? <span>{enLinea ? 'Guardado' : 'Se guarda al volver'}</span> : <b role="alert">No se guardó</b>}
-        <button type="button" onClick={deshacer}>
-          Deshacer
-        </button>
+        {toque.bien === null ? <span>Guardando</span> : toque.bien ? <span>{enLinea ? 'Guardado' : 'Se guarda al volver'}</span> : <b role="alert">No se guardó</b>}
+        {toque.bien !== null && !(MOTOR && !toque.bien) && (
+          <button type="button" onClick={deshacer}>
+            Deshacer
+          </button>
+        )}
       </span>
     )
   const cambiarCodigo = () => {
     if (!m) return
     momento('quitar')
     setTocada(m.n)
-    const bien = cambiaLlave(m.n)
-    setToque({ que: 'codigo', bien, mesas: codigos.filter((c) => c.n === m.n) })
+    const mesas = codigos.filter((c) => c.n === m.n)
+    anota(cambiaLlave(m.n), () => ({ que: 'codigo', mesas }))
     pasa('rompe', [m.n])
   }
   const imprimir = async (cuales: readonly MesaConCodigo[]) => {
@@ -167,9 +178,9 @@ export default function Codigos() {
     // Aunque se vaya a otra pantalla, lo impreso queda anotado.
     window.setTimeout(
       () => {
-        const bien = quedanImpresos(papeles, papeles.length === mesas.length || !salio ? d : undefined)
+        const quedo = quedanImpresos(papeles, papeles.length === mesas.length || !salio ? d : undefined, d)
         if (!vivo.current) return
-        setToque({ que: 'impreso', bien, mesas: antes, salio })
+        anota(quedo, () => ({ que: 'impreso', mesas: antes, salio }))
         setImprime('no')
       },
       IMPRIME.empieza + IMPRIME.cada * suyas.length + IMPRIME.acaba,
@@ -184,7 +195,11 @@ export default function Codigos() {
           Portal QR
         </Enlace>
         <h1>Códigos</h1>
-        {!m ? (
+        {!m && espera && ns.length > 0 ? (
+          <p className="pq-porque" role="status">
+            {espera}
+          </p>
+        ) : !m ? (
           <div className="pq-porque cm-sin">
             <p>Cada mesa trae su código. Primero pon las mesas.</p>
             <Boton icono={ArrowRight01Icon} onClick={() => navegar('mapa-de-mesas')}>
@@ -192,7 +207,7 @@ export default function Codigos() {
             </Boton>
           </div>
         ) : (
-          !puede.encendido && (
+          !puede.encendido && (!MOTOR || llegoElPuesto()) && (
             <p className="pq-porque">
               El portal está apagado: hoy no abren la carta.
               <button type="button" onClick={() => navegar('portal-qr')}>

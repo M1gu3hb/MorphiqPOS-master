@@ -8,7 +8,7 @@ import { vars } from './base'
 import { Buscar } from './buscar'
 import type { Hex, Tema } from './colores'
 import { Cuenta } from './cuenta'
-import { faltaElegir, opcionesDe } from './datos/carta'
+import { faltaElegir, opcionesDe, sePregunta } from './datos/carta'
 import { porPedir } from './datos/cuenta'
 import type { Foto, Platillo, Puerta } from './datos/tipos'
 import type { Seccion } from './de-carta'
@@ -94,7 +94,7 @@ export function Portal({ puerta, tema, colorNegocio, lleva }: { puerta: Puerta; 
   }
   const suma = async (p: Platillo, desde: Element) => {
     // El término siempre se pregunta; lo obligatorio que no trae nada de fábrica, y lo que se pesa, también se abren.
-    if (p.peso || p.grupos?.some((g) => g.id === 'termino') || faltaElegir(p, opcionesDe(p)).length) return abre(p)
+    if (p.peso || sePregunta(p) || faltaElegir(p, opcionesDe(p)).length) return abre(p)
     vuela(raiz.current, p.categoria, desde)
     await hace.sumar(p, { opciones: opcionesDe(p), cantidad: 1, nota: '' })
   }

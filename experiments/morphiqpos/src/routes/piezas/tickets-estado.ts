@@ -6,8 +6,9 @@ import { otroDia } from '~/data/cajas'
 import { desgloseDe, SIN_IVA } from '~/data/iva'
 import { fechaDePapel, horaDelTurno, mxn } from '~/data/restaurante'
 import { consumoDeVenta, devueltoDe, formasDe, porDondeSale, propinaDeVenta, propinaQueQueda, todoLoQueQueda, totalDeVenta, valeDevolver, type Venta } from '~/data/tickets'
-import { cifrasDelTurno, corregirPago, deshacerDevolucion, devolverVenta, nombreDeMesa, propinaDada, useSesion } from '~/site/sesion'
+import { cifrasDelTurno, corregirPago, nombreDeMesa, propinaDada, useSesion } from '~/site/sesion'
 import { nombreDeCaja } from '~/site/cajas'
+import { deshacer, devolver } from '~/site/devolucion'
 import { personaActual } from '~/site/persona'
 import { pagoDe, turnoCerrado } from '~/site/tickets'
 import { pedirAutorizacion, quienFirma } from '~/ui/autorizar'
@@ -139,10 +140,10 @@ function useDevolverAqui(v: Venta, alTerminar: (h: Hecho | null) => void) {
     const quien = await pedirAutorizacion({ que: `Devolver ${mxn(monto)} · ${v.folio}` })
     setPidiendo(false)
     if (!quien) return
-    const d: Parameters<typeof devolverVenta>[0] = { folio: v.folio, piezas, consumo, propina, por, ...(efectivo > 0 && { caja: nombreDeCaja(s.aqui) }), motivo, quien: quienFirma(), autorizo: quien.corto }
-    const id = devolverVenta(d, v)
+    const d: Parameters<typeof devolver>[0] = { folio: v.folio, piezas, consumo, propina, por, ...(efectivo > 0 && { caja: nombreDeCaja(s.aqui) }), motivo, quien: quienFirma(), autorizo: quien.corto }
+    const id = devolver(d, v)
     if (id === null) return
-    alTerminar({ que: delAnticipo > 0 ? `Se devolvieron ${mxn(monto)}: ${mxn(delAnticipo)} eran de su anticipo y los resuelve gerencia.` : `Se devolvieron ${mxn(monto)}.`, deshacer: () => void (deshacerDevolucion(id) || avisar({ titulo: 'Ya no se puede deshacer', detalle: 'Su turno ya hizo el corte.', tono: 'alerta', icono: Invoice01Icon })) })
+    alTerminar({ que: delAnticipo > 0 ? `Se devolvieron ${mxn(monto)}: ${mxn(delAnticipo)} eran de su anticipo y los resuelve gerencia.` : `Se devolvieron ${mxn(monto)}.`, deshacer: () => void (deshacer(id, v) || avisar({ titulo: 'Ya no se puede deshacer', detalle: 'Su turno ya hizo el corte.', tono: 'alerta', icono: Invoice01Icon })) })
   }
   return { piezas, mover, vaciar, ponerTodo, esTodo, consumo, propina, hayPropina: propinaQueQueda(v), conPropina, setConPropina, yaDada, monto, por, delAnticipo, no, enCaja, caja: s.aqui ? nombreDeCaja(s.aqui) : undefined, motivo, setMotivo, confirmar, pidiendo }
 }

@@ -1,0 +1,54 @@
+/* Cobrar: el cambio que se deja de propina, y agregar sin salir. */
+/* Debajo del cambio, en el hueco que ya había: no mueve nada. Se lee como texto y se toca como botón (44 de alto, hacia arriba). */
+.a-deja-cambio {
+  position: absolute;
+  top: calc(100% - 4px);
+  right: 0;
+  color: var(--a-tinta);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  transition:
+    opacity 180ms var(--ease-out),
+    visibility 180ms;
+}
+.a-deja-cambio::before {
+  position: absolute;
+  inset: -24px -8px -4px -12px;
+  content: '';
+}
+.a-deja-cambio:disabled {
+  visibility: hidden;
+  opacity: 0;
+}
+/* En el teléfono más angosto «Con varias» cabe junto a «Forma de pago», sin bajar lo demás. */
+@media (width < 340px) {
+  .a-menu-boton.a-con-varias[data-talla='chico'] {
+    padding-inline: 0.625rem;
+  }
+  .a-menu-boton.a-con-varias svg {
+    display: none;
+  }
+}
+/* Un renglón entero que se toca. */
+.a-agrega {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 2px;
+  font-size: 0.9375rem;
+  text-align: left;
+  transition: transform 140ms var(--ease-out);
+}
+.a-agrega:not([aria-disabled='true']):active {
+  transform: scale(0.985);
+}
+.a-agrega[aria-disabled='true'] {
+  color: var(--a-tinta-suave);
+  cursor: default;
+}

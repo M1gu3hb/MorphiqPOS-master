@@ -32,8 +32,7 @@ import { OpcionesDelGrupo } from './opciones-grupo'
 const DONDE: readonly { id: DondeSeVe; nombre: string }[] = [
   { id: 'orden', nombre: 'Tomar orden' },
   { id: 'mesa', nombre: 'Menú de la mesa' },
-  // El servidor todavía no los distingue: lo de para llevar se pide en «Tomar orden».
-  ...(MOTOR ? [] : [{ id: 'llevar', nombre: 'Para llevar' } as const]),
+  { id: 'llevar', nombre: 'Para llevar' },
 ]
 
 /** «Cuesta $62 · deja 84 % · hay para 14». Lo que no se sabe se dice, no se inventa. */

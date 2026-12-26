@@ -1,12 +1,11 @@
 import * as T from 'three'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 import { RESORTES } from '~/tokens'
 
 import { AL_FRENTE, armarAcrilicos, TELA, type Lugar, type Pinta, type VestidoAcrilicos } from './acrilicos'
 import { Muelle } from './muelle'
 import type { Taller } from './taller'
-import { PIDE_3D, pideTarjeta } from './tarjeta'
+import { Tablero } from './tablero'
 
 // LOS ACRÍLICOS VIVOS. Tocar uno lo trae al frente y el otro vuelve a su lugar; cambiar un código parte el de ahora y deja
 // caer el nuevo; imprimir los va llenando, uno tras otro. Sólo dibuja cuando algo se mueve.
@@ -38,17 +37,7 @@ const PALIDO = 0.42
 type Vuelo = { o: T.Object3D; v: T.Vector3; g: T.Vector3 }
 
 export function montarAcrilicos({ lienzo, alPerder, centro }: { lienzo: HTMLCanvasElement; alPerder: () => void; centro: () => { x: number; ancho: number } }): Acrilicos {
-  const context = pideTarjeta(lienzo)
-  if (!context) throw new Error('Sin tarjeta de video para los acrílicos')
-  const dibujo = new T.WebGLRenderer({ canvas: lienzo, context, ...PIDE_3D })
-  dibujo.toneMapping = T.NeutralToneMapping
-  dibujo.shadowMap.enabled = true
-  dibujo.shadowMap.type = T.VSMShadowMap
-  dibujo.shadowMap.autoUpdate = false
-  dibujo.debug.checkShaderErrors = false
-  const pmrem = new T.PMREMGenerator(dibujo)
-  const estudio = pmrem.fromScene(new RoomEnvironment(), 0.06)
-  pmrem.dispose()
+  const tablero = new Tablero(lienzo, alPerder, () => mide())
   const camara = new T.PerspectiveCamera(LENTE, 1, 1, 200)
   const rayo = new T.Raycaster()
   const pasos = new Map<number, Muelle>()
@@ -128,8 +117,8 @@ export function montarAcrilicos({ lienzo, alPerder, centro }: { lienzo: HTMLCanv
     }
     if (vuelos.length) vuela(dt)
     acomoda()
-    dibujo.shadowMap.needsUpdate = true
-    dibujo.render(taller.escena, camara)
+    tablero.sombras = true
+    tablero.dibuja(taller.escena, camara)
     if (vuelos.length || todos.some((m) => !m.quieto)) pide()
     else antes = 0
   }
@@ -137,27 +126,17 @@ export function montarAcrilicos({ lienzo, alPerder, centro }: { lienzo: HTMLCanv
     if (!cuadro) cuadro = requestAnimationFrame(pinta)
   }
   const mide = () => {
-    const { clientWidth: w, clientHeight: h } = lienzo
-    if (!w || !h) return
+    if (!tablero.mide()) return
     columna = centro()
-    dibujo.setPixelRatio(Math.min(devicePixelRatio, 2))
-    dibujo.setSize(w, h, false)
     cancelAnimationFrame(cuadro)
     pinta(performance.now())
   }
-  const orilla = new ResizeObserver(mide)
-  orilla.observe(lienzo)
-  const perdido = (e: Event) => {
-    e.preventDefault()
-    alPerder()
-  }
-  lienzo.addEventListener('webglcontextlost', perdido)
 
   return {
     async vestir(v, n) {
       const mia = ++vez
       const nuevo = armarAcrilicos(v)
-      nuevo.escena.environment = estudio.texture
+      nuevo.escena.environment = tablero.luz
       nuevo.escena.environmentIntensity = v.noche ? 0.2 : 0.75
       elegido = n
       pasos.clear()
@@ -167,7 +146,7 @@ export function montarAcrilicos({ lienzo, alPerder, centro }: { lienzo: HTMLCanv
       taller = nuevo
       acomoda()
       taller = viejo
-      await dibujo.compileAsync(nuevo.escena, camara)
+      await tablero.prepara(nuevo.escena, camara)
       if (mia !== vez) return nuevo.desmontar()
       viejo?.desmontar()
       taller = nuevo
@@ -267,12 +246,8 @@ export function montarAcrilicos({ lienzo, alPerder, centro }: { lienzo: HTMLCanv
       relojes.forEach(clearTimeout)
       relojes = []
       cancelAnimationFrame(cuadro)
-      orilla.disconnect()
-      lienzo.removeEventListener('webglcontextlost', perdido)
       taller?.desmontar()
-      estudio.dispose()
-      dibujo.dispose()
-      dibujo.forceContextLoss()
+      tablero.suelta()
     },
   }
 }

@@ -47,6 +47,8 @@ export interface MesaDelPortal {
     readonly enviado: boolean;
     /** La que escribió el comensal. */
     readonly notaPedida: string | null;
+    /** La medida que lleva, si en el teléfono se eligió. */
+    readonly medidaId: string | null;
   })[];
   /** Lo demás de la comanda: lo que anotó el mesero y lo de los teléfonos que ya sacaron. */
   readonly delMesero: readonly { readonly nombre: string; readonly cantidad: number; readonly importe: number }[];
@@ -130,6 +132,7 @@ export async function leerMesaDelPortal(
                           'id', c.id, 'de', r.lugar_id, 'rondaId', r.ronda_id,
                           'productoId', c.producto_id, 'nombre', c.producto_nombre, 'cantidad', c.cantidad,
                           'opciones', coalesce(c.opciones, '[]'::jsonb), 'nota', c.notas, 'notaPedida', r.nota,
+                          'medidaId', case when r.opciones @> '[{"grupoId":"medida"}]' then c.medida_id end,
                           'precioCentavos', c.precio_unitario_centavos, 'estado', c.estado_preparacion,
                           'enviado', c.estado_preparacion <> 'pendiente' or exists (
                             select 1 from comanda_items i where i.orden_linea_id = c.id)

@@ -4,6 +4,7 @@ import { valeDesde } from '@morphiqpos/domain/portal';
 
 import { aNumero } from '../entradas.ts';
 import { ajustesDelPortal, correr, type EnElPortal, type Telefono } from './correr.ts';
+import { conSusMedidas } from './medida.ts';
 import { conVersion } from './mesa.ts';
 
 type Secciones = CartaDelComensal['secciones'];
@@ -38,7 +39,8 @@ async function lasSecciones(
   const { fuera } = guardado.cambios;
   const platillos = await repoPortalCarta.leerMenu(tx, ambito.organizacionId, ahora, fuera);
   const secciones = new Map<string, { id: string; nombre: string; platillos: PlatilloDelPortal[] }>();
-  for (const { id, nombre, descripcion, foto, precioCentavos, agotado, grupos, ...suya } of platillos) {
+  for (const platillo of platillos) {
+    const { id, nombre, descripcion, foto, precioCentavos, agotado, grupos, ...suya } = conSusMedidas(platillo);
     const seccion = secciones.get(suya.seccionId) ?? {
       id: suya.seccionId,
       nombre: suya.seccion,

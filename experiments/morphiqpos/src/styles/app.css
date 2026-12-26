@@ -92,7 +92,8 @@
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
-  ::selection {
+  /* No en la raíz: con ella, cada cruce de vista vuelve a calcular la página entera, al empezar y al acabar. */
+  body *::selection {
     background: color-mix(in srgb, var(--a-acento) 38%, transparent);
   }
   :focus-visible {
@@ -355,7 +356,7 @@ html:is([data-ahorro='2'], [data-ahorro='3'], [data-ahorro='4']) {
 @keyframes a-entra {
   from {
     opacity: 0;
-    transform: translate3d(0, var(--a-mov-dist), 0) scale(var(--a-mov-escala));
+    transform: translate3d(var(--a-viene-x, 0px), var(--a-viene-y, var(--a-mov-dist)), 0) scale(var(--a-viene-escala, var(--a-mov-escala)));
     filter: blur(var(--a-mov-blur));
   }
 }
@@ -1875,9 +1876,13 @@ html:has(.a-dialogo[open]) {
 @import './partes/catalogo.css';
 @import './partes/estacion.css';
 @import './partes/idavuelta.css';
+@import './partes/registros.css';
 @import './partes/guia.css';
 @import './partes/gerencia.css';
+@import './partes/cobro-varias.css';
 /* PWA */
 @import './partes/aparato.css';
 @import './partes/entrada.css';
 @import './partes/nav.css';
+@import './partes/paso.css';
+@import './partes/cambia.css';

@@ -8,14 +8,16 @@ import { PALETAS, TIEMPOS, type PaletaId } from '~/tokens'
 import { preguntaAntes } from './antes-de-salir'
 import { conectada } from './datos/encendido'
 import { Todavia } from './datos/todavia'
+import { llegaDe, pasa, releva, sabePasar } from './paso'
 import { efectivo, seMueve } from './prefs'
-import { esRuta, RUTAS, tituloDe, type RutaId } from './routes'
+import { esRuta, ORDEN_RUTAS, RUTAS, tituloDe, type RutaId } from './routes'
+import { sentidoDe } from './sentido'
 
 // El enrutador de MorphiqPOS: una sola página que sirve /morphiqpos y /morphiqpos/<sección> (reescritura en vercel.json).
 //
-// Cambiar de pantalla es una coreografía, no un corte: las tarjetas de la pantalla que se va salen
-// rápido, el gradiente empieza a fundirse hacia la paleta de la que llega en ese mismo instante, y
-// la pantalla nueva entra escalonada sobre el gradiente ya en camino. Con la transición «líquida»,
+// Cambiar de pantalla es una coreografía, no un corte: el gradiente empieza a fundirse hacia la paleta de la que llega en ese
+// mismo instante, la que se va se queda a la vista hasta que la nueva ya se puede ver, y entonces se cruzan (site/paso.ts):
+// una se va hacia un lado mientras la otra entra escalonada desde el contrario (site/sentido.ts). Con la transición «líquida»,
 // el cambio lo hace un giro de página del kit Liquid Glass (experimento 002) teñido con la paleta nueva.
 
 export const BASE = '/morphiqpos'
@@ -41,6 +43,7 @@ let paletaPantalla: PaletaId = RUTAS[clave].paleta
 let rumbo: RutaId = clave
 /** Una paleta que se asoma un momento (al pasar sobre una pantalla del índice) sin cambiar de pantalla. */
 let asomo: PaletaId | null = null
+/** Hay un giro líquido a medias: hasta que asienta no se acepta otro destino (queda pendiente). */
 let enCamino = false
 /** De qué pantalla se viene. */
 let anterior: RutaId | null = null
@@ -67,9 +70,10 @@ export function usePaletaPantalla(): PaletaId {
   return useSyncExternalStore(suscribir, paletaVista, paletaVista)
 }
 
-const paletaRuta = () => paletaPantalla
+const paletaRuta = () => RUTAS[clave].paleta
 
-/** La paleta de la pantalla sin lo que se asoma: la del vidrio, el acento y los bordes (`data-paleta`). */
+/** La paleta de la pantalla que está puesta: la del vidrio, el acento y los bordes (`data-paleta`). Mientras se va a otra, la de
+ * antes sigue a la vista y no cambia de color; el fondo sí empieza a fundirse desde el toque. */
 export function usePaletaRuta(): PaletaId {
   return useSyncExternalStore(suscribir, paletaRuta, paletaRuta)
 }
@@ -98,6 +102,8 @@ export function precargar(k: RutaId): Promise<void> {
 let vuelo = 0
 let urlEnVuelo = false
 let pendiente: RutaId | null = null
+/** Desde dónde se abrió cada una: regresar ahí es salir de ella. */
+const abiertaDesde = new Map<RutaId, RutaId>()
 /** Dónde estaba el scroll en cada pantalla al irse: atrás lo recupera, ir hacia delante empieza arriba. */
 const posiciones = new Map<RutaId, number>()
 if (typeof history !== 'undefined' && 'scrollRestoration' in history) history.scrollRestoration = 'manual'
@@ -123,6 +129,7 @@ function asentar(k: RutaId, v: number, atras = false) {
   const d = document.documentElement
   d.removeAttribute('data-primera')
   d.removeAttribute('data-saliendo')
+  d.removeAttribute('data-paso-espera')
   if (k !== clave) anterior = clave
   flushSync(() => {
     clave = k
@@ -138,6 +145,71 @@ function asentar(k: RutaId, v: number, atras = false) {
   window.scrollTo(0, atras ? (posiciones.get(k) ?? 0) : 0)
   // El foco no se queda en un enlace que ya no existe: va al contenido de la pantalla nueva.
   document.querySelector<HTMLElement>('main')?.focus({ preventScroll: true })
+}
+
+/** Mientras llega el código, la de antes se queda; si tarda más que esto, se hace un poco atrás y respira. */
+const TARDA = 90
+
+/**
+ * La de antes sigue viva mientras llega la otra: si en ese rato se empezó algo que pide preguntar (una tarjeta en la
+ * terminal), no se quita. Se queda, y se va cuando contesten que sí.
+ */
+function frena(k: RutaId, atras: boolean): boolean {
+  if (!preguntaAntes(() => (atras ? history.back() : navegar(k)))) return false
+  if (atras) history.pushState(null, '', hrefDe(clave))
+  quedarse()
+  return true
+}
+
+/** Con el código ya aquí, cruza la pantalla de ahora con la nueva. Tocar otra cosa a medio camino sólo cambia el destino. */
+async function cruzar(k: RutaId, v: number, { desde, puerta, conHoja, atras = false }: { desde?: Element | null; puerta?: HTMLElement | null; conHoja?: boolean; atras?: boolean }) {
+  const lenta = window.setTimeout(() => v === vuelo && document.documentElement.setAttribute('data-paso-espera', ''), TARDA)
+  await precargar(k)
+  clearTimeout(lenta)
+  if (v !== vuelo) return
+  if (frena(k, atras)) return
+  const de = clave
+  const sentido = sentidoDe(de, k, ORDEN_RUTAS, abiertaDesde.get(de))
+  const cambia = () => {
+    if (v === vuelo && !frena(k, atras)) asentar(k, v, atras)
+  }
+  if (sentido === 'entra') abiertaDesde.set(k, de)
+  if (document.visibilityState !== 'visible') return cambia()
+  if (atras) return releva(sentido, cambia)
+  if (sabePasar()) return pasa({ sentido, desde, puerta, conHoja, cambia })
+  // Un navegador que no sabe cruzarlas: salen las tarjetas de una y entran las de la otra.
+  if (!seMueve()) return cambia()
+  if (puerta) abrirPuerta(puerta)
+  document.documentElement.setAttribute('data-saliendo', '')
+  await esperar(TIEMPOS.salida)
+  if (v === vuelo) llegaDe(sentido)
+  cambia()
+}
+
+/** Sin animar nada: ya se vio. */
+function ponerYa(k: RutaId, v: number) {
+  llegaDe('ya')
+  asentar(k, v, true)
+}
+
+/** Se pidió otra pantalla y, antes de llegar, la misma en la que se está: no se va a ningún lado. */
+function quedarse() {
+  vuelo++
+  if (urlEnVuelo) history.replaceState(null, '', hrefDe(clave))
+  urlEnVuelo = false
+  rumbo = clave
+  paletaPantalla = RUTAS[clave].paleta
+  document.documentElement.removeAttribute('data-paso-espera')
+  document.documentElement.removeAttribute('data-saliendo')
+  avisar()
+}
+
+/** La puerta que se tocó no se va con las demás: se abre, un paso hacia el centro (app.css, `a-se-abre`). */
+function abrirPuerta(puerta: HTMLElement) {
+  const r = puerta.getBoundingClientRect()
+  puerta.style.setProperty('--a-abre-x', `${((window.innerWidth / 2 - (r.left + r.width / 2)) * 0.14).toFixed(1)}px`)
+  puerta.style.setProperty('--a-abre-y', `${((window.innerHeight / 2 - (r.top + r.height / 2)) * 0.14).toFixed(1)}px`)
+  puerta.setAttribute('data-se-abre', '')
 }
 
 const esperar = (ms: number) => new Promise<void>((listo) => window.setTimeout(listo, ms))
@@ -161,13 +233,14 @@ export function ponerRuta(k: RutaId) {
   asomo = null
   paletaPantalla = RUTAS[k].paleta
   document.documentElement.removeAttribute('data-saliendo')
+  document.documentElement.removeAttribute('data-paso-espera')
   avisar()
 }
 
 /** Va a otra pantalla. `desde` es el control presionado: de ahí nace el giro de la transición líquida. */
 export function navegar(k: RutaId, desde?: Element | null) {
   if (!conectada(k)) throw new Todavia(k, `«${RUTAS[k].titulo}» todavía no está lista`, 'Aún no trabaja con el servidor. Lo que hiciste hasta aquí sigue igual.')
-  // Con una transición a medias, el último destino pedido se guarda y se va ahí al terminar (no se pierde ni se apila).
+  // Con un giro líquido a medias, el último destino pedido se guarda y se va ahí al terminar (no se pierde ni se apila).
   if (enCamino) {
     if (k === rumbo) return
     pendiente = k
@@ -176,12 +249,12 @@ export function navegar(k: RutaId, desde?: Element | null) {
     return
   }
   if (k === clave) {
-    if (rumbo !== clave) {
-      rumbo = clave
-      avisar()
-    }
+    // Se arrepintió antes de llegar: se queda donde está.
+    if (rumbo !== clave) quedarse()
     return
   }
+  // Ya se va para allá.
+  if (urlEnVuelo && k === rumbo) return
   if (preguntaAntes(() => navegar(k, desde))) return
   posiciones.set(clave, window.scrollY)
   momento('pantalla', { desde })
@@ -195,7 +268,6 @@ export function navegar(k: RutaId, desde?: Element | null) {
   // La puerta de una pantalla (una tarjeta de Inicio, `data-abre`): la transición nace de la tarjeta entera.
   const puerta = desde?.hasAttribute('data-abre') ? (desde.closest('.a-hueco')?.querySelector<HTMLElement>(':scope > .a-cristal') ?? null) : null
   const origen = hoja ? document.querySelector(`[data-nav] a[href="${hrefDe(k)}"]`) : (puerta ?? desde)
-  const codigo = precargar(k)
   const empujar = () => {
     if (urlEnVuelo) history.replaceState(null, '', hrefDe(k))
     else history.pushState(null, '', hrefDe(k))
@@ -204,10 +276,14 @@ export function navegar(k: RutaId, desde?: Element | null) {
   rumbo = k
   asomo = null
   avisar()
-  if (!seMueve()) {
+  if (transicion !== 'liquida' || !origen?.isConnected || !seMueve()) {
+    // El fondo empieza a fundirse ya.
+    paletaPantalla = RUTAS[k].paleta
+    avisar()
     empujar()
-    return void codigo.then(() => asentar(k, v))
+    return void cruzar(k, v, { desde: origen, puerta, conHoja: !!hoja })
   }
+  const codigo = precargar(k)
   enCamino = true
   const fin = () => {
     enCamino = false
@@ -220,56 +296,42 @@ export function navegar(k: RutaId, desde?: Element | null) {
       avisar()
     }
   }
-  if (transicion === 'liquida' && origen?.isConnected) {
-    const colores = PALETAS[paleta ?? RUTAS[k].paleta][tema].malla
-    import('@/originals/fx').then(
-      ({ turn }) => {
-        empujar()
-        // El giro dura varios cientos de ms: hasta que asienta no se acepta otro destino (queda pendiente).
-        turn(origen, {
-          tone: 'marca',
-          colors: [colores[1], colores[2], colores[4], colores[3]],
-          work: codigo,
-          change: () => {
-            // La pantalla nueva se monta con el giro a medias: su construcción por secciones espera un poco (`data-giro`,
-            // partes/construccion.css) para verse mientras la ola la destapa y no debajo de la foto de la anterior.
-            document.documentElement.setAttribute('data-giro', '')
-            window.setTimeout(() => document.documentElement.removeAttribute('data-giro'), 1500)
-            asentar(k, v)
-            fin()
-          },
-        })
-        // Si el giro no pudo ni empezar y `work` falló, `change` nunca corre: no dejar la navegación colgada.
-        void codigo.then(() => esperar(2500)).then(() => enCamino && v === vuelo && fin())
-      },
-      () => {
-        empujar()
-        codigo.then(() => asentar(k, v)).finally(fin)
-      },
-    )
-    return
-  }
-  // Gradiente: el fondo empieza a fundirse ya; las tarjetas salen y, con el código listo, entra la pantalla nueva.
-  // La puerta que se tocó no se va con las demás: se abre, un paso hacia el centro (app.css, `a-se-abre`).
-  if (puerta) {
-    const r = puerta.getBoundingClientRect()
-    puerta.style.setProperty('--a-abre-x', `${((window.innerWidth / 2 - (r.left + r.width / 2)) * 0.14).toFixed(1)}px`)
-    puerta.style.setProperty('--a-abre-y', `${((window.innerHeight / 2 - (r.top + r.height / 2)) * 0.14).toFixed(1)}px`)
-    puerta.setAttribute('data-se-abre', '')
-  }
-  document.documentElement.setAttribute('data-saliendo', '')
-  paletaPantalla = RUTAS[k].paleta
-  avisar()
-  empujar()
-  Promise.all([codigo, esperar(TIEMPOS.salida)])
-    .then(() => asentar(k, v))
-    .finally(fin)
+  const colores = PALETAS[paleta ?? RUTAS[k].paleta][tema].malla
+  import('@/originals/fx').then(
+    ({ turn }) => {
+      empujar()
+      // El giro dura varios cientos de ms: hasta que asienta no se acepta otro destino (queda pendiente).
+      turn(origen, {
+        tone: 'marca',
+        colors: [colores[1], colores[2], colores[4], colores[3]],
+        work: codigo,
+        change: () => {
+          // La pantalla nueva se monta con el giro a medias: su construcción por secciones espera un poco (`data-giro`,
+          // partes/construccion.css) para verse mientras la ola la destapa y no debajo de la foto de la anterior.
+          document.documentElement.setAttribute('data-giro', '')
+          window.setTimeout(() => document.documentElement.removeAttribute('data-giro'), 1500)
+          llegaDe()
+          asentar(k, v)
+          fin()
+        },
+      })
+      // Si el giro no pudo ni empezar y `work` falló, `change` nunca corre: no dejar la navegación colgada.
+      void codigo.then(() => esperar(2500)).then(() => enCamino && v === vuelo && fin())
+    },
+    () => {
+      empujar()
+      codigo.then(() => asentar(k, v)).finally(fin)
+    },
+  )
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('popstate', () => {
+  window.addEventListener('popstate', (e) => {
     const k = claveDe(location.pathname)
-    if (k === clave && !enCamino) return
+    if (k === clave) {
+      if (rumbo !== clave) quedarse()
+      return
+    }
     // «Atrás» ya cambió la dirección: se regresa a la de esta pantalla mientras contestan.
     if (!enCamino && preguntaAntes(() => history.back())) return history.pushState(null, '', hrefDe(clave))
     posiciones.set(clave, window.scrollY)
@@ -278,8 +340,11 @@ if (typeof window !== 'undefined') {
     pendiente = null
     urlEnVuelo = false
     rumbo = k
+    paletaPantalla = RUTAS[k].paleta
     avisar()
-    void precargar(k).then(() => asentar(k, v, true))
+    // El teléfono ya enseñó la de atrás al deslizar desde la orilla: animarla otra vez sería verla dos veces.
+    if ((e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition) return void precargar(k).then(() => v === vuelo && !frena(k, true) && ponerYa(k, v))
+    void cruzar(k, v, { atras: true })
   })
 }
 

@@ -1,0 +1,81 @@
+/* MorphiqPOS · Cambiar de opción sin cortar (ui/cambia.tsx): lo que se quitó se va un instante después, mientras lo nuevo llega
+   en su lugar. `--lado`: 1 si se va hacia adelante, −1 hacia atrás, 0 si se queda en su sitio. */
+[data-se-fue],
+[data-se-fue] * {
+  pointer-events: none;
+}
+/* Ya entró una vez: lo de adentro no vuelve a entrar. */
+[data-se-fue] * {
+  animation: none !important;
+}
+[data-se-fue] {
+  animation: a-se-fue 200ms ease-out forwards !important;
+}
+@keyframes a-se-fue {
+  to {
+    opacity: 0;
+    translate: calc(var(--lado, 0) * var(--a-mov-dist) * -1) 0;
+  }
+}
+/* Lo nuevo llega del lado contrario (las tarjetas y lo suelto lo toman en su entrada: app.css y construccion.css). */
+[data-nueva='de-lado'] {
+  --a-viene-x: calc(var(--lado) * var(--a-mov-dist) * 1.4);
+  --a-viene-y: 0px;
+}
+[data-cambia='funde'][data-nueva] {
+  animation: a-llega-nueva 280ms var(--ease-out) backwards;
+}
+@keyframes a-llega-nueva {
+  from {
+    opacity: 0;
+    translate: calc(var(--lado, 0) * var(--a-mov-dist)) 0;
+  }
+}
+/* Donde ya había una tarjeta igual, el vidrio se queda (la de antes se funde encima) y llega sólo lo que trae. */
+:root:not([data-saliendo]) .a-hueco[data-releva][data-releva] > .a-cristal {
+  animation: none;
+}
+:root:not([data-saliendo]) .a-hueco[data-releva][data-releva] > .a-cristal > :not(.a-despega, canvas, style) {
+  animation: a-llega-nueva 260ms var(--ease-out) backwards;
+  animation-delay: calc(var(--k, 0) * 20ms);
+}
+
+/* Un papel (Ticket y folios): al anterior lo cortan y se lo llevan; el nuevo sale de la ranura a paso de impresora. */
+[data-cambia='papel'][data-nueva] {
+  animation: a-papel-sale 620ms steps(34) backwards;
+}
+@keyframes a-papel-sale {
+  from {
+    translate: 0 100%;
+  }
+}
+[data-cambia='papel'][data-se-fue] {
+  animation: a-papel-se-va 480ms var(--ease-out) forwards !important;
+}
+@keyframes a-papel-se-va {
+  /* La cuchilla: un tirón corto, y ya está suelto. */
+  12% {
+    opacity: 1;
+    translate: 0 -5px;
+    rotate: 0.4deg;
+    animation-timing-function: ease-in-out;
+  }
+  to {
+    opacity: 0;
+    translate: 0 -110px;
+    rotate: 2.5deg;
+  }
+}
+
+[data-movimiento='calma'] [data-cambia][data-nueva] {
+  animation: a-aparece 180ms ease backwards;
+}
+[data-movimiento='calma'] [data-se-fue] {
+  animation: a-se-va 180ms ease forwards !important;
+}
+
+/* Mientras se pinta el primer cuadro del cambio (ui/cambia.tsx). */
+:root [data-espera][data-espera],
+:root [data-espera][data-espera] * {
+  animation-play-state: paused !important;
+}

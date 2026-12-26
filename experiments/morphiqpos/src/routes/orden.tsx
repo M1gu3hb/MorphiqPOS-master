@@ -6,7 +6,7 @@ import { GlassLayer } from '@/components/liquid-glass/glass-layer'
 import { faseDeComanda, lineaDePieza, nombreDePieza, type Comanda as ComandaCocina, type Pieza } from '~/data/cocina'
 import { desgloseDe, nombreDelIva } from '~/data/iva'
 import { esDeLlevar, horaDe } from '~/data/llevar'
-import { CATEGORIAS, importeDe, MARCAS, opcionesDe, pideElegir, piezasDe, platillo as platilloDe, porCuanto, resumenDe, seElige, totalDe, type Categoria, type Como, type Linea, type Opciones, type Platillo } from '~/data/menu'
+import { cartaViva, CATEGORIAS, importeDe, MARCAS, opcionesDe, pideElegir, piezasDe, platillo as platilloDe, porCuanto, resumenDe, seElige, totalDe, type Categoria, type Como, type Linea, type Opciones, type Platillo } from '~/data/menu'
 import { enDinero, enServicio, esperaCobro, MESEROS, mxn } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { estadoVisual, type Mesa } from '~/data/salon'
@@ -24,6 +24,7 @@ import { LaMesa, mesaEnFrase } from '~/site/nombres'
 import { agregar, cambiarCantidad, cuentaDe, elegirMesa, enviarACocina, faltanPorServir, hayDinero, ivaDe, lineasDe, nombreDeMesa, pedirCuenta, porSalir, regresarLinea, reintentarEnvio, restaurarMesa, rondaAbierta, rondasDe, sesion, useSesion } from '~/site/sesion'
 import { avisar } from '~/ui/aviso'
 import { cx, Ico, useMedia, vars } from '~/ui/base'
+import { antesDeCambiar, Cambia } from '~/ui/cambia'
 import { Cifra } from '~/ui/cifra'
 import { BotonElegido, Grupos, useEleccion, type Eleccion } from '~/ui/comanda/eleccion'
 import { HojaLinea } from '~/ui/comanda/hoja-linea'
@@ -35,7 +36,7 @@ import { useConstruye } from '~/ui/construir'
 import { retrasarEntradas, useConLaGota, useEstirar } from '~/ui/estirar'
 import { calentarGota, soltarGota, type Destino } from '~/ui/gota'
 import { ElegirMesa } from '~/ui/elegir-mesa'
-import { PlatilloFoto, SombraSinFoto, useModoFoto } from '~/ui/platillo-foto'
+import { adelantaFotos, PlatilloFoto, SombraSinFoto, useModoFoto } from '~/ui/platillo-foto'
 import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableNota, DesplegableTitulo } from '~/ui/menus'
 import { BolsaMini } from '~/ui/llevar/mini'
 import { DeQuienes } from '~/ui/mesas/pide-la-mesa'
@@ -56,6 +57,12 @@ const sinAcentos = (t: string) =>
     .toLowerCase()
 
 // ─── La carta ───────────────────────────────────────────────────────────────
+
+const TALLAS = '(min-width: 640px) 17rem, 12rem'
+// Las de la primera sección, desde que se baja esta pantalla: al acercarse a su enlace o al tocarlo.
+adelantaFotos(cartaViva().filter((p) => p.categoria === CATEGORIAS[0].id).slice(0, 8).map((p) => p.id), TALLAS)
+
+const lugarDe = (c: Categoria) => CATEGORIAS.findIndex((x) => x.id === c)
 
 function Pestanas({ valor, alCambiar, cuenta, idPanel }: { valor: Categoria; alCambiar: (c: Categoria) => void; cuenta: (c: Categoria) => number; idPanel: string }) {
   const tecla = (e: KeyboardEvent) => {
@@ -172,7 +179,7 @@ function Ficha({
   return (
     <li className="a-hueco" data-foto={foto} data-construye={construye ? '' : undefined} style={vars({ '--i': i })}>
       <article ref={ficha} data-ficha={p.id} className="a-cristal a-entra a-platillo flex min-h-[10.75rem] flex-col p-4" data-talla="ficha" data-categoria={p.categoria} data-tiene={cantidad > 0 ? '' : undefined} data-agotado={p.agotado ? '' : undefined}>
-        {foto ? <PlatilloFoto id={p.id} modo={foto} tallas="(min-width: 640px) 17rem, 12rem" /> : <SombraSinFoto />}
+        {foto ? <PlatilloFoto id={p.id} modo={foto} tallas={TALLAS} /> : <SombraSinFoto />}
         {/* Las marcas son meta en texto, no fichas de color: lo que manda en la ficha es el nombre. */}
         {p.marcas && (
           <p className="mb-2 flex flex-wrap items-baseline gap-x-2.5 text-[0.75rem] leading-tight font-medium text-suave">
@@ -484,7 +491,7 @@ function Ronda({ id, c, lineas, mesa, color, raya, espera }: { id: string; c?: C
         </div>
       ) : (
         <p data-e="abierta" data-porenviar="" className="a-etiqueta">
-          {lineas.some((l) => delPortal(mesa).has(l.id)) ? 'Lo pidió la mesa' : 'Por enviar'}
+          {lineas.some((l) => (MOTOR ? l.aparte : delPortal(mesa).has(l.id))) ? 'Lo pidió la mesa' : 'Por enviar'}
         </p>
       )}
       <div data-e="lineas">{lineas.length > 0 ? <Lineas lineas={lineas} mesa={mesa} color={color} hechas={hechas} /> : c && <PiezasDeRonda c={c} />}</div>
@@ -1087,7 +1094,7 @@ function ConMesa() {
             <div className="flex items-center gap-2">
               <div key={busca === null ? 'tira' : 'campo'} className="a-cambia min-w-0 flex-1">
                 {busca === null ? (
-                  <Pestanas valor={categoria} alCambiar={setCategoria} cuenta={porCategoria} idPanel={idPanel} />
+                  <Pestanas valor={categoria} alCambiar={(c) => (antesDeCambiar(lugarDe(c) - lugarDe(categoria)), setCategoria(c))} cuenta={porCategoria} idPanel={idPanel} />
                 ) : (
                   <input
                     type="search"
@@ -1114,7 +1121,8 @@ function ConMesa() {
             </div>
           </Suelta>
           {/* El panel es un div y adentro va la lista: con role en el <ul> los platillos perdían su «lista, N elementos». */}
-          <div
+          <Cambia
+            como="solo"
             key={busca === null ? categoria : 'busca'}
             id={idPanel}
             role={busca === null ? 'tabpanel' : 'region'}
@@ -1147,7 +1155,7 @@ function ConMesa() {
                 </div>
               )
             )}
-          </div>
+          </Cambia>
         </div>
 
         {/* En pantalla ancha la comanda va al lado de la carta; en el teléfono y la tableta, en el menú de la píldora. */}

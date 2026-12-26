@@ -26,14 +26,15 @@ let dir, m, serie = 0, enTelefono = false
 before(async () => {
   globalThis.document = globalThis.window = nada
   globalThis.history = { state: null, replaceState() {}, pushState() {} }
+  globalThis.location = { origin: 'https://negocio.test', href: 'https://negocio.test/', pathname: '/', search: '', hash: '' }
   globalThis.matchMedia = (consulta) => ({ matches: enTelefono && consulta.includes('max-width'), addEventListener() {}, removeEventListener() {} })
   globalThis.localStorage = { getItem: (k) => cajon.get(k) ?? null, setItem: (k, v) => void cajon.set(k, String(v)), removeItem: (k) => void cajon.delete(k) }
   dir = await mkdtemp(path.join(os.tmpdir(), 'buscador-'))
   const contents = `export * from '~/site/buscar-ajustes'; export { SECCIONES } from '~/site/configuracion'; export { RUTAS } from '~/site/routes'; export { ponerRuta } from '~/site/router'
     export { pedirLugar } from '~/site/lugar'; export { PAPEL_TIENE } from '~/data/papel'; export { SECCIONES as DEL_PANEL } from '~/site/panel/secciones'; export { cajasVivas } from '~/site/reglas-caja'
-    export { LUGARES as DE_CAJAS } from '~/routes/piezas/cajas-estado'; export { LUGARES as DEL_MAPA } from '~/routes/piezas/salon-estado'; export { LUGARES as DE_COCINA } from '~/routes/piezas/estaciones-inicio'; export { LUGARES as DE_VENTAS } from '~/routes/piezas/ventas-estado'; export { LUGARES as DE_PERSONAS } from '~/routes/piezas/personas-estado'; export { LUGARES as DE_DATOS } from '~/routes/piezas/datos-estado'; export { LUGARES as DE_AVISOS } from '~/routes/piezas/avisos-estado'; export { LUGARES as DE_CATALOGO } from '~/routes/piezas/catalogo-estado'; export { LUGARES as DE_APARIENCIA } from '~/routes/piezas/apariencia-lugares'
-    import { createElement } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import Cajas from '~/routes/cajas'; import Mapa from '~/routes/salon'; import Estaciones from '~/routes/estaciones'; import Ventas from '~/routes/ventas-y-cobro'; import Personas from '~/routes/personas'; import Datos from '~/routes/datos'; import Avisos from '~/routes/avisos'; import Catalogo from '~/routes/catalogo'; import Apariencia from '~/routes/apariencia'
-    export const PANTALLAS = { cajas: () => renderToStaticMarkup(createElement(Cajas)), 'mapa-de-mesas': () => renderToStaticMarkup(createElement(Mapa)), estaciones: () => renderToStaticMarkup(createElement(Estaciones)), 'ventas-y-cobro': () => renderToStaticMarkup(createElement(Ventas)), personas: () => renderToStaticMarkup(createElement(Personas)), datos: () => renderToStaticMarkup(createElement(Datos)), avisos: () => renderToStaticMarkup(createElement(Avisos)), catalogo: () => renderToStaticMarkup(createElement(Catalogo)), apariencia: () => renderToStaticMarkup(createElement(Apariencia)) }`
+    export { LUGARES as DE_CAJAS } from '~/routes/piezas/cajas-estado'; export { LUGARES as DEL_MAPA } from '~/routes/piezas/salon-estado'; export { LUGARES as DE_COCINA } from '~/routes/piezas/estaciones-inicio'; export { LUGARES as DE_VENTAS } from '~/routes/piezas/ventas-estado'; export { LUGARES as DE_PERSONAS } from '~/routes/piezas/personas-estado'; export { LUGARES as DE_DATOS } from '~/routes/piezas/datos-estado'; export { LUGARES as DE_AVISOS } from '~/routes/piezas/avisos-estado'; export { LUGARES as DE_CATALOGO } from '~/routes/piezas/catalogo-estado'; export { LUGARES as DE_APARIENCIA } from '~/routes/piezas/apariencia-lugares'; export { LUGARES as DE_FRECUENTES } from '~/routes/piezas/frecuentes-lugares'
+    import { createElement } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import Cajas from '~/routes/cajas'; import Mapa from '~/routes/salon'; import Estaciones from '~/routes/estaciones'; import Ventas from '~/routes/ventas-y-cobro'; import Personas from '~/routes/personas'; import Datos from '~/routes/datos'; import Avisos from '~/routes/avisos'; import Catalogo from '~/routes/catalogo'; import Apariencia from '~/routes/apariencia'; import Frecuentes from '~/routes/frecuentes'; import { equipo } from '~/data/personal'; import { entrar } from '~/site/persona'
+    export const PANTALLAS = { cajas: () => renderToStaticMarkup(createElement(Cajas)), 'mapa-de-mesas': () => renderToStaticMarkup(createElement(Mapa)), estaciones: () => renderToStaticMarkup(createElement(Estaciones)), 'ventas-y-cobro': () => renderToStaticMarkup(createElement(Ventas)), personas: () => renderToStaticMarkup(createElement(Personas)), datos: () => renderToStaticMarkup(createElement(Datos)), avisos: () => renderToStaticMarkup(createElement(Avisos)), catalogo: () => renderToStaticMarkup(createElement(Catalogo)), apariencia: () => renderToStaticMarkup(createElement(Apariencia)), frecuentes: () => (entrar(equipo().find((p) => p.rol === 'duena')!), renderToStaticMarkup(createElement(Frecuentes))) }`
   await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: path.join(dir, 'm.mjs'), alias: { '~': SRC }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, plugins: [enTexto], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as traer } from 'node:module'; const require = traer(import.meta.url);" } })
 })
 after(() => rm(dir, { recursive: true, force: true }))
@@ -83,7 +84,10 @@ function halla(html, selector) {
   const busca = (n) => (opciones.some((o) => cumple(n, o)) ? n : n.hijos.reduce((ya, h) => ya ?? busca(h), undefined))
   return busca(arbol(html))
 }
-const seLlama = (n) => n && (n.at['aria-label'] ?? n.texto)
+const raizDe = (n) => (n.madre ? raizDe(n.madre) : n)
+const conId = (n, id) => (n.at?.id === id ? n : n.hijos.reduce((ya, h) => ya ?? conId(h, id), undefined))
+/** Su nombre: el suyo, lo que dice o, si no dice nada, el texto que lo nombra. */
+const seLlama = (n) => n && (n.at['aria-label'] ?? (n.texto || (n.at['aria-labelledby'] && conId(raizDe(n), n.at['aria-labelledby'])?.texto) || ''))
 
 /** Buscar, tocar el resultado y ver la pantalla a la que se llega. */
 function llega(lugar, pantalla, de = 'configuracion') {
@@ -93,7 +97,7 @@ function llega(lugar, pantalla, de = 'configuracion') {
   return m.PANTALLAS[pantalla]()
 }
 const pantallaDe = (a) => m.SECCIONES.find((s) => s.id === a.seccion).pantalla
-const lugaresDe = (pantalla) => ({ cajas: m.DE_CAJAS, 'mapa-de-mesas': m.DEL_MAPA, estaciones: m.DE_COCINA, 'ventas-y-cobro': m.DE_VENTAS, personas: m.DE_PERSONAS, datos: m.DE_DATOS, avisos: m.DE_AVISOS, catalogo: m.DE_CATALOGO, apariencia: m.DE_APARIENCIA })[pantalla]
+const lugaresDe = (pantalla) => ({ cajas: m.DE_CAJAS, 'mapa-de-mesas': m.DEL_MAPA, estaciones: m.DE_COCINA, 'ventas-y-cobro': m.DE_VENTAS, personas: m.DE_PERSONAS, datos: m.DE_DATOS, avisos: m.DE_AVISOS, catalogo: m.DE_CATALOGO, apariencia: m.DE_APARIENCIA, frecuentes: m.DE_FRECUENTES })[pantalla]
 const focoDe = (pantalla, lugar) => (pantalla === 'mapa-de-mesas' ? m.DEL_MAPA[lugar] : lugaresDe(pantalla)[lugar].foco)
 const titulo = (html) => halla(html, 'h1').texto
 
@@ -108,6 +112,7 @@ const HAY = {
   'persona-nueva': '¿Cómo se llama?', puesto: /^Maydana Herrera/, pin: /^Maydana Herrera/,
   propina: '10 %', ofrecidas: 'Propina de 10 por ciento', elige: 'Quién elige la propina', descuento: 'Hasta cuánto descuenta el mesero sin PIN', cobran: 'Sí, en su nombre', formas: 'Efectivo', billetes: 'Anotar billetes al cobrar', dividir: 'Cómo empieza al dividir la cuenta', iva: 'Tus cuentas llevan IVA',
   paleta: 'Cada pantalla con el suyo', tarjetas: 'Vidrio', fondo: 'Malla', numeros: 'Delgada', movimiento: 'Normal',
+  'frecuente-cara': /Cristal$/, 'frecuente-reglas': 'Por visitas', 'frecuente-cobrar': 'Ofrecerla al cobrar', 'frecuente-va': 'Lo que ha pasado',
 }
 
 test('todo lo del buscador existe: su sección, su papel, su renglón, su parte del panel y su lugar', () => {
@@ -219,6 +224,10 @@ test('se encuentran con las palabras de la gente', () => {
     cifras: ['números', 'letra', 'estilo de las cifras'],
     movimiento: ['movimiento', 'animaciones', 'calma'],
     'vista-cocina': ['vista por estación', 'vista de cocina', 'comandas en papel'],
+    frecuente: ['cliente frecuente', 'lealtad', 'tarjeta de sellos', 'wallet'],
+    'frecuente-reglas': ['visitas', 'puntos', 'premios', 'canjear'],
+    'frecuente-cobrar': ['sumar puntos', 'tarjeta al cobrar'],
+    'frecuente-va': ['clientes vuelven', 'regresan'],
   }
   assert.deepEqual(Object.keys(PIDEN).sort(), m.AJUSTES.filter((a) => a.lugar).map((a) => a.id).sort())
   for (const [id, pedidos] of Object.entries(PIDEN)) for (const q of pedidos) assert.ok(da(q).includes(id), `«${q}» da ${da(q).join(', ') || 'nada'}`)

@@ -1,4 +1,5 @@
 import { cartaViva, GRUPOS, MARCAS, type Categoria, type Opciones, type Platillo as DelMenu } from '~/data/menu'
+import { parecido } from '~/data/secciones'
 
 import { fotoDe } from './fotos'
 import type { Grupo, Platillo } from './tipos'
@@ -28,6 +29,9 @@ export function opcionesLimpias(p: Platillo, o: Opciones): Opciones {
 /** Los grupos obligatorios a los que les falta algo por elegir. */
 export const faltaElegir = (p: Platillo, o: Opciones) => (p.grupos ?? []).filter((g) => (o[g.id]?.length ?? 0) < (g.minimo ?? 0)).map((g) => g.id)
 
+/** El término siempre se pregunta, y también lo que hay que elegir y el negocio no dijo cuál es el de siempre. */
+export const sePregunta = (p: Platillo) => !!p.grupos?.some((g) => g.id === 'termino' || (g.modo === 'una' && !g.defecto) || parecido(g.nombre) === 'termino')
+
 /** Lo que se juntó antes de que cambiara la carta: ahora hay que elegirle algo, o se cobra por lo que pesa. Así no sale; no se elige por nadie. */
 export const cambioEnLaCarta = (p: Platillo, o: Opciones) =>
   !!p.peso || (p.grupos ?? []).some((g) => g.opciones.filter((x) => o[g.id]?.includes(x.id)).length < (g.modo === 'varias' ? (g.minimo ?? 0) : 1))
@@ -42,9 +46,10 @@ export function resumenDe(p: Platillo, o: Opciones, nota?: string) {
     for (const x of g.opciones) {
       if (!o[g.id]?.includes(x.id)) continue
       const dice = x.nombre.toLowerCase()
-      if (g.id === 'sin') partes.push(`sin ${dice}`)
-      else if (g.id === 'extras') partes.push(`con ${dice}`)
-      else if (g.id === 'picante') x.id !== g.defecto && partes.push(`picante ${dice}`)
+      const como = g.seLee ?? g.id
+      if (como === 'sin') partes.push(`sin ${dice}`)
+      else if (como === 'extras') partes.push(`con ${dice}`)
+      else if (como === 'picante') x.id !== g.defecto && partes.push(`picante ${dice}`)
       else partes.push(dice)
     }
   if (nota) partes.push(`«${nota}»`)

@@ -5,6 +5,7 @@ import { opcionesDelTelefono } from '@morphiqpos/domain/portal';
 import type { Ajustes } from '../ajustes.ts';
 import { elegirOpciones, precioConOpciones } from '../orden/opciones.ts';
 import type { EnElPortal } from './correr.ts';
+import { conSusMedidas } from './medida.ts';
 
 /** El precio sale siempre de la carta. Uno que venga del teléfono ni se lee. */
 
@@ -20,7 +21,7 @@ export async function leerDelMenu(
   const menu = await repoPortalCarta.leerMenu(tx, ambito.organizacionId, ahora, fuera, [
     ...new Set(ids),
   ]);
-  return new Map(menu.map((platillo) => [platillo.id, platillo]));
+  return new Map(menu.map((platillo) => [platillo.id, conSusMedidas(platillo)]));
 }
 
 /** De cada grupo, los ids de lo elegido. */

@@ -1,0 +1,842 @@
+/* CLIENTE FRECUENTE: la tarjeta viva en su escenario y, a la derecha, un solo panel de vidrio (el del Portal QR). */
+.fe-mesa {
+  grid-area: 1 / 1;
+  position: relative;
+  display: grid;
+  min-height: 0;
+  place-items: center;
+  --ancho: min(560px, 80%, 58dvh);
+}
+/* Apagada, el lugar de «Ver su código» se guarda: al encender llega y no empuja nada. */
+.fe-prende {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 20px;
+}
+.fe-codigo {
+  min-height: 44px;
+  font-size: 1rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-10px);
+  transition: opacity 0.24s, transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s 0.24s;
+}
+.fe-codigo[data-ve] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0.1s, 0.06s, 0s;
+}
+/* Su lugar en cada pestaña: la tarjeta no se quita, se recorre. */
+.fe-lugar {
+  --y: 0px;
+  z-index: 2;
+  grid-area: 1 / 1;
+  width: var(--ancho);
+  transform: translate3d(var(--tx, 0), calc(var(--ty, 0px) + var(--y)), 0) scale(var(--k, var(--talla, 1)));
+  transition: transform 0.62s cubic-bezier(0.22, 0.9, 0.24, 1);
+}
+.fe-mesa:not([data-cartera]) .fe-lugar {
+  --y: -2dvh;
+}
+.fe-mesa:is([data-pestana='reglas'], [data-pestana='va']) .fe-lugar {
+  --y: -13dvh;
+  --talla: 0.74;
+}
+/* En la cartera va plana: es una imagen. */
+.fe-mesa .fi-sombra {
+  transition: opacity 0.3s;
+}
+.fe-mesa[data-cartera] .fi-sombra {
+  opacity: 0;
+}
+.fe-mesa > .fi-pase {
+  z-index: 1;
+  grid-area: 1 / 1;
+  margin-bottom: 8dvh;
+}
+/* Entre el título y los botones: nunca los tapa. */
+@media (min-width: 1024px) and (orientation: landscape) {
+  .fe-mesa > .fi-pase {
+    --z: 1;
+    align-self: end;
+    margin-bottom: calc((3.4dvh + 68px) / var(--z));
+    zoom: var(--z);
+  }
+}
+@media (min-width: 1024px) and (orientation: landscape) and (max-height: 880px) {
+  .fe-mesa > .fi-pase {
+    --z: 0.9;
+  }
+  .fe-mesa > .fi-pase:not([data-cual='google']) {
+    --z: 1;
+  }
+}
+@media (min-width: 1024px) and (orientation: landscape) and (max-height: 840px) {
+  .fe-mesa > .fi-pase {
+    --z: 0.8;
+  }
+  .fe-mesa > .fi-pase:not([data-cual='google']) {
+    --z: 1;
+  }
+}
+@media (min-width: 1024px) and (orientation: landscape) and (max-height: 800px) {
+  .fe-mesa > .fi-pase {
+    --z: 0.7;
+  }
+  .fe-mesa > .fi-pase:not([data-cual='google']) {
+    --z: 0.95;
+  }
+}
+@media (min-width: 1024px) and (orientation: landscape) and (max-height: 750px) {
+  .fe-mesa > .fi-pase {
+    --z: 0.62;
+  }
+  .fe-mesa > .fi-pase:not([data-cual='google']) {
+    --z: 0.84;
+  }
+}
+.fe-pie {
+  z-index: 3;
+  position: absolute;
+  bottom: 3.4dvh;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 22px;
+  max-width: 100%;
+}
+.fe-pie .a-selector {
+  min-width: 13.5rem;
+}
+.fe-prueba {
+  display: flex;
+  gap: 8px;
+}
+.fe-pie .fe-voltea {
+  width: 48px;
+  padding: 0;
+}
+:is(.fe-pie, .fe-dice) {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(14px);
+  transition: opacity 0.22s, transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s 0.3s;
+}
+:is(.fe-pie, .fe-dice)[data-ve] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0.12s, 0.08s, 0s;
+}
+.fe-dice {
+  position: absolute;
+  top: calc(50% + 6dvh);
+  display: grid;
+  gap: 8px;
+  width: min(38rem, 90%);
+  justify-items: center;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 1.0625rem;
+  line-height: 1.4;
+}
+.fe-dice p:nth-of-type(n + 3) {
+  color: var(--a-tinta-suave);
+}
+.fe-dice [data-mucho] {
+  color: var(--a-alerta-texto);
+  font-weight: 500;
+}
+.fe-grande {
+  margin-bottom: 6px;
+  font-size: clamp(1.9rem, 3vw, 2.9rem);
+  font-weight: 300;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  animation: fe-llega 0.4s ease-out;
+}
+@keyframes fe-llega {
+  from {
+    opacity: 0.2;
+  }
+}
+.fe-numeros > [role='img'] {
+  width: min(20rem, 80%);
+  margin-top: 14px;
+}
+.fe-semanas {
+  display: flex;
+  justify-content: space-between;
+  width: min(20rem, 80%);
+  font-size: 0.8125rem;
+}
+
+/* ── El panel ── */
+.fe .pq-panel {
+  gap: 18px;
+}
+.fe :is(.pq-panel, .pq-dentro) {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* «Guardado · Deshacer» baja de renglón si no cabe: antes ensanchaba todo el panel en el teléfono. */
+.fe .pq-mas {
+  flex-wrap: wrap;
+}
+.fe-catalogo {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 14px;
+}
+.fe-disenos {
+  display: contents;
+}
+.fe-disenos > button,
+.fe-abanico,
+.fe-grandes {
+  animation: fe-familia 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Los demás diseños, asomados en el lugar de dos. */
+.fe-abanico {
+  display: grid;
+  grid-column: span 2;
+  gap: 7px;
+  font-size: 0.8125rem;
+  color: var(--a-tinta);
+}
+.fe-asoman {
+  display: grid;
+}
+/* Cada una mide lo que las del panel. */
+.fe-asoman > .fe-mini {
+  grid-area: 1 / 1;
+  justify-self: center;
+  width: calc(50% - 7px);
+  transform-origin: 50% 140%;
+}
+.fe-asoman > :first-child {
+  justify-self: start;
+  transform: rotate(-3deg);
+}
+.fe-asoman > :last-child {
+  justify-self: end;
+  transform: rotate(3deg);
+}
+.fe-abanico:hover .fe-asoman > :first-child {
+  transform: rotate(-7deg);
+}
+.fe-abanico:hover .fe-asoman > :last-child {
+  transform: rotate(7deg);
+}
+@keyframes fe-familia {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+/* En grande: la familia arriba, siempre a la mano, y sus cuatro tarjetas. */
+.a-dialogo.fe-galeria {
+  /* Las cuatro de la familia caben enteras: el ancho sale del alto. */
+  width: min(100vw - 32px, 980px, max(620px, (min(100dvh - 48px, 46rem) - 284px) * 1.586 + 84px));
+  max-width: none;
+}
+.fe-familias {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  gap: 4px;
+  margin: 0 -28px 18px;
+  padding: 2px 28px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--a-solido);
+}
+.fe-familias > button {
+  flex: none;
+  min-height: 44px;
+  padding-inline: 16px;
+  border-radius: 999px;
+  color: var(--a-tinta-suave);
+  transition: color 0.2s, background-color 0.2s;
+}
+.fe-familias > [aria-checked='true'] {
+  font-weight: 500;
+  color: var(--a-tinta);
+  background: rgb(var(--a-sombra) / 0.1);
+}
+.fe-grandes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 26px 28px;
+  padding: 4px 4px 8px;
+}
+.fe-grandes > button {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  color: var(--a-tinta-suave);
+}
+.fe-grandes > [aria-checked='true'] {
+  font-weight: 500;
+  color: var(--a-tinta);
+}
+.fe-grandes .fe-mini {
+  border-radius: 16px;
+}
+.fe-grandes > button:active .fe-mini {
+  transform: scale(0.98);
+}
+.fe-grandes > [aria-checked='true'] .fe-mini {
+  outline-color: var(--a-tinta);
+}
+@media (max-width: 699px) {
+  .a-dialogo.fe-galeria {
+    width: 100%;
+  }
+  .fe-familias {
+    margin-inline: -24px;
+    padding-inline: 20px;
+  }
+  .fe-grandes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+}
+:is([data-version='ligera'], [data-movimiento='calma']) :is(.fe-disenos > button, .fe-abanico, .fe-grandes) {
+  animation: none;
+}
+.fe-disenos > button {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-size: 0.8125rem;
+  color: var(--a-tinta-suave);
+}
+.fe-disenos > button[aria-checked='true'] {
+  font-weight: 500;
+  color: var(--a-tinta);
+}
+.fe-mini {
+  display: block;
+  border-radius: 6px;
+  outline: 2.5px solid transparent;
+  outline-offset: 3px;
+  transition: outline-color 0.2s, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.fe-disenos > button:active .fe-mini {
+  transform: scale(0.96);
+}
+.fe-disenos > [aria-checked='true'] .fe-mini {
+  outline-color: var(--a-tinta);
+}
+.fe-renglon {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fe-renglon > .pq-muestras {
+  flex: 1;
+}
+.fe-renglon > .a-selector {
+  flex: none;
+  width: 9.6rem;
+}
+.fe-materiales i {
+  position: relative;
+  background: linear-gradient(135deg, rgb(255 255 255 / 0.55), transparent 42%, rgb(0 0 0 / 0.16)), color-mix(in srgb, var(--de) 78%, #fff);
+}
+.fe-materiales i[data-de='papel'] {
+  background: repeating-linear-gradient(24deg, rgb(0 0 0 / 0.035) 0 1px, transparent 1px 4px), repeating-linear-gradient(-38deg, rgb(255 255 255 / 0.2) 0 1px, transparent 1px 5px), color-mix(in srgb, var(--de) 88%, #fff);
+}
+.fe-materiales i[data-de='metal'] {
+  background: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.1) 0 1px, transparent 1px 3px), linear-gradient(105deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.62) 38%, rgb(0 0 0 / 0.14) 58%, rgb(255 255 255 / 0.4)), color-mix(in srgb, var(--de) 70%, #a9a39a);
+}
+.fe-materiales i[data-de='foto'] {
+  background: var(--foto) center / cover;
+}
+.fe-pareja {
+  background: linear-gradient(135deg, var(--uno) 50%, var(--dos) 50.6%);
+}
+.fe .a-menu-boton.fe-forma {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+}
+.fe-forma svg {
+  width: 24px;
+}
+.fe-muestrita {
+  color: var(--tinta);
+  background: var(--fondo);
+}
+.pq-muestras .fe-muestrita svg {
+  width: 26px;
+}
+.fe-muestrita[data-de='gota'] svg {
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.35)) drop-shadow(0 -0.6px 0 rgb(255 255 255 / 0.7));
+}
+.fe-muestrita[data-de='tinta'] svg {
+  opacity: 0.86;
+  transform: rotate(-9deg);
+}
+.fe-muestrita[data-de='perfora'] {
+  color: var(--a-solido);
+}
+.fe-muestrita[data-de='perfora'] svg {
+  filter: drop-shadow(0 -1px 0 rgb(0 0 0 / 0.45));
+}
+.fe-muestrita[data-de='estampa'] {
+  color: color-mix(in srgb, var(--tinta) 72%, #fff);
+}
+.fe-muestrita[data-de='estampa'] svg {
+  filter: drop-shadow(1px 1px 0 color-mix(in srgb, var(--tinta) 60%, #000)) drop-shadow(-0.6px -0.6px 0 #fff);
+}
+.a-desplegable:is(.fe-caja-formas, .fe-caja-premio) {
+  --a-ancho: 19rem;
+  gap: 14px;
+}
+.a-desplegable.fe-caja-mas {
+  --a-ancho: 23.5rem;
+  gap: 12px;
+}
+.fe-formas {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+}
+.fe-formas svg {
+  width: 28px;
+}
+.fe-formas [aria-checked='true'] {
+  background: var(--a-cristal-fuerte);
+}
+.fe-campo {
+  display: grid;
+  gap: 8px;
+  padding-inline: 4px;
+}
+.fe-campo b,
+.fe-ajuste b {
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.fe-nota {
+  padding-inline: 4px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--a-tinta-suave);
+}
+
+/* ── Las reglas ── */
+.fe-junta {
+  display: grid;
+  gap: 8px;
+}
+.fe-ajuste {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-inline: 4px;
+}
+.fe-ajuste > span:first-child {
+  display: grid;
+}
+.fe-ajuste b {
+  white-space: nowrap;
+}
+.fe-numero,
+.fe-cambio {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9375rem;
+}
+.fe-numero {
+  position: relative;
+}
+.fe-numero input {
+  width: 6.2rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.fe-numero > span:first-child {
+  position: absolute;
+  left: 14px;
+  color: var(--a-tinta-suave);
+}
+.fe-cambio .fe-numero:last-child input {
+  width: 5rem;
+}
+.fe-premios {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin-inline: -6px;
+}
+.fe .a-menu-boton.fe-premio {
+  width: 100%;
+  height: auto;
+  min-height: 52px;
+  padding: 6px 12px;
+  border-radius: 18px;
+}
+.fe-premio .a-menu-boton-texto {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+}
+/* El nombre largo baja de renglón: lo que cuesta nunca se sale. */
+.fe-premio .a-menu-boton-texto > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.fe-premio small {
+  flex: none;
+  display: grid;
+  text-align: right;
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+.fe-premio em {
+  font-style: normal;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--a-tinta-suave);
+}
+.fe-premio em[data-falta] {
+  color: var(--a-alerta-texto);
+}
+.fe-otro-premio {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 12px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+/* ── Cómo va ── */
+.fe-revisar {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  background: var(--a-cristal-hundido);
+}
+.fe-revisar b {
+  margin-right: 0.35em;
+  font-weight: 500;
+}
+.fe-registro {
+  max-height: min(27rem, 50dvh);
+  margin-inline: -8px;
+  padding-inline: 12px;
+  overflow-y: auto;
+  mask-image: linear-gradient(transparent, #000 14px calc(100% - 26px), transparent);
+  scrollbar-width: none;
+}
+.fe-registro h2 {
+  padding-block: 14px 4px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--a-tinta-suave);
+}
+.fe-registro h2::first-letter {
+  text-transform: uppercase;
+}
+.fe-registro li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 9px;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+.fe-registro li + li {
+  box-shadow: 0 -1px 0 var(--a-raya);
+}
+.fe-registro b {
+  font-weight: 500;
+}
+.fe-registro em {
+  display: block;
+  font-style: normal;
+  color: var(--a-tinta-suave);
+}
+.fe-registro small {
+  flex: none;
+  display: grid;
+  text-align: right;
+  font-size: 0.8125rem;
+  color: var(--a-tinta-suave);
+  font-variant-numeric: tabular-nums;
+}
+.fe-ir {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ── Terminal: menos alto ── */
+@media (min-width: 1024px) and (max-height: 800px) {
+  .fe-mesa {
+    --ancho: min(470px, 80%, 58dvh);
+  }
+  .fe .pq-panel {
+    gap: 11px;
+  }
+  .fe-catalogo {
+    gap: 8px 18px;
+    padding-inline: 10px;
+  }
+  .fe-disenos > button {
+    gap: 4px;
+  }
+  .fe .pq-grupo {
+    gap: 5px;
+  }
+}
+/* ── La tablet de pie ── */
+@media (min-width: 700px) and (max-width: 1023px), (min-width: 700px) and (orientation: portrait) {
+  .fe {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(25rem, 1fr) auto;
+    transition: grid-template-rows 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .fe:has(> .fe-mesa[data-cartera]) {
+    grid-template-rows: auto minmax(33rem, 1fr) auto;
+  }
+  .fe-mesa:not([data-cartera], [data-pestana='reglas'], [data-pestana='va']) .fe-lugar {
+    --y: -34px;
+  }
+  .fe-mesa {
+    grid-area: 2 / 1;
+    --ancho: min(480px, 70%, 34dvh);
+  }
+  .fe .pq-lado {
+    grid-area: 3 / 1;
+    width: min(100%, 34rem);
+    margin: 0 auto 12px;
+  }
+  .fe-mesa:is([data-pestana='reglas'], [data-pestana='va']) .fe-lugar {
+    --y: -8dvh;
+    --talla: 0.62;
+  }
+  .fe-dice {
+    top: calc(50% + 3dvh);
+  }
+  .fe-mesa > .fi-pase {
+    --z: 0.72;
+    margin-bottom: calc((3.4dvh + 58px) / var(--z));
+    zoom: var(--z);
+  }
+  .fe-mesa > .fi-pase:not([data-cual='google']) {
+    --z: 1;
+  }
+}
+/* ── El teléfono: la tarjeta arriba, siempre a la vista; abajo, lo que se toca ── */
+@media (max-width: 699px) {
+  .fe-prende {
+    flex-direction: column;
+    align-items: flex-end;
+    margin-bottom: -18px;
+  }
+  /* Se recorre toda la página, desde donde sea, y la tarjeta se queda pegada arriba: siempre se ve lo que se cambia. */
+  .pq.fe {
+    --mesa: clamp(212px, 100dvh - 575px, 300px);
+    height: auto;
+    grid-template-rows: auto var(--mesa) auto;
+    transition: grid-template-rows 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  /* En la cartera el pase es alto: se le abre lugar mientras se ve. */
+  .pq.fe:has(> .fe-mesa[data-cartera]) {
+    --mesa: clamp(318px, 100dvh - 420px, 430px);
+  }
+  .fe-mesa {
+    --ancho: min(78%, 30dvh);
+    grid-area: 2 / 1 / 4 / 2;
+    align-self: start;
+    position: sticky;
+    z-index: 4;
+    top: 6px;
+    height: var(--mesa);
+    transition: height 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  /* Pegada arriba, lo que pasa por detrás se esmerila. */
+  .fe-mesa::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -6px -16px -30px;
+    opacity: 0;
+    backdrop-filter: blur(20px) saturate(1.2);
+    mask-image: linear-gradient(#000 calc(100% - 30px), transparent);
+    transition: opacity 0.25s;
+  }
+  .fe-mesa[data-pegada]::before {
+    opacity: 1;
+  }
+  /* Su vidrio enseñaba, dobladas, las letras que pasan por debajo: pegada, se vuelve sólido. */
+  .fe-pie .a-selector {
+    position: relative;
+  }
+  .fe-pie .a-selector::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--a-solido);
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+  .fe-mesa[data-pegada] .fe-pie .a-selector::after {
+    opacity: 1;
+  }
+  .fe-pie .a-selector > :is(.a-menu-boton-texto, .a-menu-flecha) {
+    position: relative;
+    z-index: 1;
+  }
+  .fe .pq-dentro {
+    overflow: visible;
+  }
+  .fe-mesa:not([data-cartera]) .fe-lugar {
+    --y: -22px;
+  }
+  .fe-mesa:is([data-pestana='reglas'], [data-pestana='va']) .fe-lugar {
+    --y: -58px;
+    --talla: 0.52;
+  }
+  .fe-pie {
+    bottom: 10px;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .fe-pie .a-selector {
+    min-width: 0;
+    width: 9.6rem;
+  }
+  .fe-prueba {
+    gap: 6px;
+  }
+  .fe-pie .a-boton {
+    height: 44px;
+    min-width: 44px;
+    padding-inline: 12px;
+    font-size: 0.875rem;
+  }
+  .fe-pie .a-boton:not(.fe-voltea) svg {
+    display: none;
+  }
+  .fe-pie .fe-voltea {
+    width: 44px;
+  }
+  .fe-dice {
+    top: auto;
+    bottom: 14px;
+    gap: 2px;
+    width: 100%;
+    font-size: 0.875rem;
+  }
+  .fe-grande {
+    margin-bottom: 2px;
+    font-size: 1.35rem;
+  }
+  .fe-numeros > :is([role='img'], .fe-semanas) {
+    display: none;
+  }
+  .fe-mesa > .fi-pase {
+    --z: 0.6;
+    margin-bottom: calc(66px / var(--z));
+    zoom: var(--z);
+  }
+  .fe-mesa > .fi-pase:not([data-cual='google']) {
+    --z: 0.82;
+  }
+  .fe-registro {
+    max-height: none;
+    overflow: visible;
+    mask-image: none;
+  }
+}
+@media (max-width: 699px) and (max-height: 760px) {
+  .fe-mesa {
+    --ancho: min(78%, 34dvh);
+  }
+  .fe-mesa > .fi-pase {
+    --z: 0.44;
+  }
+  .fe-mesa > .fi-pase:not([data-cual='google']) {
+    --z: 0.62;
+  }
+}
+@media (max-width: 699px) and (max-height: 600px) {
+  .pq.fe {
+    --mesa: 186px;
+  }
+  .pq.fe:has(> .fe-mesa[data-cartera]) {
+    --mesa: 250px;
+  }
+  .fe-mesa {
+    --ancho: min(78%, 29dvh);
+  }
+  .fe-mesa > .fi-pase {
+    --z: 0.3;
+  }
+  .fe-mesa > .fi-pase:not([data-cual='google']) {
+    --z: 0.42;
+  }
+}
+@media (max-width: 379px) {
+  .pq.fe .pq-cabeza h1 {
+    white-space: normal;
+  }
+  .fe-pie .a-selector {
+    width: 7.6rem;
+  }
+  .fe-pie .a-boton {
+    padding-inline: 9px;
+  }
+  .fe-renglon > .a-selector {
+    width: 7.4rem;
+  }
+}
+.fe[data-version='ligera'],
+.fe[data-version='ligera'] :is(.fe-mesa, .fe-lugar, .fe-pie, .fe-dice),
+[data-movimiento='calma'] :is(.fe, .fe-mesa, .fe-lugar, .fe-pie, .fe-dice) {
+  transition: none;
+}
+.fe[data-version='ligera'] .fe-grande,
+[data-movimiento='calma'] .fe-grande {
+  animation: none;
+}
+@media (max-width: 359px) {
+  .fe-numero input {
+    width: 4.9rem;
+  }
+  .fe-cambio .fe-numero:last-child input {
+    width: 3.8rem;
+  }
+}
+/* En el teléfono se recorre una sola cosa: la página. */
+@media (max-width: 699px) {
+  .fe-registro {
+    max-height: none;
+    overflow: visible;
+    mask-image: none;
+  }
+}

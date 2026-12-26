@@ -27,8 +27,8 @@
 @keyframes a-c-casco {
   from {
     opacity: 0;
-    translate: 0 calc(var(--a-mov-dist, 18px) * 0.45);
-    scale: 0.985;
+    translate: calc(var(--a-viene-x, 0px) * 0.45) calc(var(--a-viene-y, var(--a-mov-dist, 18px)) * 0.45);
+    scale: var(--a-viene-casco, 0.985);
   }
 }
 @keyframes a-c-adentro {

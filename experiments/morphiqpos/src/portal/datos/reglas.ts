@@ -1,8 +1,9 @@
-import type { Categoria, Opciones } from '~/data/menu'
+import type { Opciones } from '~/data/menu'
 
 import { cambioEnLaCarta, faltaElegir, opcionesLimpias, precioDe } from './carta'
 import { cuentaDe } from './cuenta'
 import { inicialDe, TOPE } from './esquema'
+import { COLORES } from './gente'
 import type { Ajustes, Aviso, Dice, Estado, Gesto, LineaGuardada, No, PersonaGuardada, Platillo, Ronda } from './tipos'
 
 // LAS REGLAS DE LA MESA: cómo estaba + un gesto = cómo queda. No guardan ni dibujan nada, así que el día que conteste el
@@ -19,8 +20,6 @@ export const termino = (e: Pick<Estado, 'estado'>) => e.estado === 'pagada' || e
 
 // ─── Quién se sienta ────────────────────────────────────────────────────────
 
-/** Los colores, por orden de llegada: los seis de la carta. */
-const COLORES: readonly Categoria[] = ['mar', 'brasa', 'postres', 'bebidas', 'entradas', 'tacos']
 /** Las sillas, por orden de llegada: primero repartidas y luego los huecos. */
 const SILLAS = [4, 0, 2, 3, 1, 5]
 

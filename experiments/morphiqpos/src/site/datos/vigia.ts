@@ -23,6 +23,7 @@ import { hayDudas, hayQuePreguntar, recordarDudas, revisar, terminoLaSesion } fr
 import { olvidarLoTocado, ponerLugar, recordarLugar } from './lugar'
 import { hayDelNegocio, prepararNegocio, traerNegocio } from './negocio-del-motor'
 import { traerEspera } from './espera-viva'
+import { traerElPortal, tocaElPortal } from './al-ver-el-portal'
 import { dedo } from './dedo'
 import { menuQueDetiene } from './menu-abierto'
 import { empezarSalon, noHayMesas, pasoUnMinuto, traerMesas } from './mesas-vivas'
@@ -30,6 +31,7 @@ import { empezarLlevar, traerPedidos } from './llevar-vivos'
 import { FalloMotor, pedir, SERVIDOR, SIN_RESPUESTA } from './motor'
 import { cartaAlDia, empezarOrdenes, hayPorGuardar, mandarLoFormado, traerOrdenes } from './ordenes-vivas'
 import { empezarPersonas, meLlamoDeOtroModo, traerPersonas } from './personas-vivas'
+import { traerRegistros } from './registros-vivos'
 import { personaDeSesion } from './puestos'
 import { anotarLoAprobado } from './tarjeta-viva'
 import { Todavia } from './todavia'
@@ -232,6 +234,8 @@ export function arrancarMotor() {
       if (CON_CORTE.has(rutaActual())) await elCorte(sola)
       if (rutaActual() === 'ventas') await lasVentas(sola)
       if (rutaActual() === 'personas') await lasPersonas(sola)
+      if (rutaActual() === 'registros') await losRegistros(sola)
+      if (tocaElPortal(rutaActual())) await traerElPortal(rutaActual(), sola)
       // Y lo de la pantalla que se está viendo: la cuenta de la mesa, o las bolsas.
       await traerOrdenes(cuandoSuelte, sola)
       if (rutaActual() === 'para-llevar' || esDeLlevar(estado.mesa)) await traerPedidos({ cuando: cuandoSuelte, sola })
@@ -313,6 +317,15 @@ export function arrancarMotor() {
   async function lasVentas(sola: boolean) {
     try {
       await ponerAlDiaLasVentas(cuandoSuelte, sola)
+    } catch (e) {
+      if (!(e instanceof FalloMotor)) throw e
+    }
+  }
+
+  /** Lo que ha pasado, mientras se ve. Si no llega se sigue viendo lo de antes. */
+  async function losRegistros(sola: boolean) {
+    try {
+      await traerRegistros(cuandoSuelte, sola)
     } catch (e) {
       if (!(e instanceof FalloMotor)) throw e
     }

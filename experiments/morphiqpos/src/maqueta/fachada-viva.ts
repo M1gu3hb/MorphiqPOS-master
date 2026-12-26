@@ -1,9 +1,8 @@
 import * as T from 'three'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 import { armarFachada, repinta, type VestidoFachada } from './fachada'
 import type { Taller } from './taller'
-import { PIDE_3D, pideTarjeta } from './tarjeta'
+import { Tablero } from './tablero'
 import { esquinasDe, type Esquinas } from './viva'
 
 // LA FACHADA VIVA. Se carga aparte y sólo dibuja cuando cambia lo que dice: quieta no gasta nada. Con cada letra se
@@ -28,18 +27,7 @@ const mismoArmado = (a: VestidoFachada | null, b: VestidoFachada) => !!a && a.no
 
 /** Lanza un error si el equipo no tiene con qué dibujarla: ahí va la ligera. */
 export function montarFachada({ lienzo, alPerder, frente = false }: Opciones): Fachada {
-  const context = pideTarjeta(lienzo)
-  if (!context) throw new Error('Sin tarjeta de video para la fachada')
-  const dibujo = new T.WebGLRenderer({ canvas: lienzo, context, ...PIDE_3D })
-  dibujo.toneMapping = T.NeutralToneMapping
-  dibujo.shadowMap.enabled = true
-  dibujo.shadowMap.type = T.VSMShadowMap
-  dibujo.shadowMap.autoUpdate = false
-  // Preguntarle a la tarjeta por cada programa detiene la pantalla hasta que contesta.
-  dibujo.debug.checkShaderErrors = false
-  const pmrem = new T.PMREMGenerator(dibujo)
-  const estudio = pmrem.fromScene(new RoomEnvironment(), 0.06)
-  pmrem.dispose()
+  const tablero = new Tablero(lienzo, alPerder, () => mide())
   const camara = frente ? new T.OrthographicCamera(-1, 1, 1, -1, 1, 120) : new T.PerspectiveCamera(17, 1, 1, 120)
   let taller: Taller | null = null
   let puesto: VestidoFachada | null = null
@@ -64,35 +52,27 @@ export function montarFachada({ lienzo, alPerder, frente = false }: Opciones): F
   const pinta = () => {
     cancelAnimationFrame(cuadro)
     cuadro = 0
-    if (taller) dibujo.render(taller.escena, camara)
+    if (taller) tablero.dibuja(taller.escena, camara)
   }
   const pide = () => {
     if (!cuadro) cuadro = requestAnimationFrame(pinta)
   }
   const mide = () => {
-    const { clientWidth: w, clientHeight: h } = lienzo
-    if (!w || !h) return
-    dibujo.setPixelRatio(Math.min(devicePixelRatio, 2))
-    dibujo.setSize(w, h, false)
+    const talla = tablero.mide()
+    if (!talla) return
+    const { w, h } = talla
     acomoda(w, h)
     // Cambiar de tamaño borra el lienzo: se repinta en el mismo turno para que no parpadee.
     pinta()
   }
-  const orilla = new ResizeObserver(mide)
-  orilla.observe(lienzo)
-  const perdido = (e: Event) => {
-    e.preventDefault()
-    alPerder()
-  }
-  lienzo.addEventListener('webglcontextlost', perdido)
 
   const arma = async (v: VestidoFachada) => {
     const mia = ++vez
     const nuevo = armarFachada(v)
-    nuevo.escena.environment = estudio.texture
+    nuevo.escena.environment = tablero.luz
     nuevo.escena.environmentIntensity = v.noche ? 0.16 : v.prendida ? 0.3 : 0.75
     // Los programas de la tarjeta se preparan aparte, sin congelar la pantalla.
-    await dibujo.compileAsync(nuevo.escena, camara)
+    await tablero.prepara(nuevo.escena, camara)
     // Mientras, pudo cambiar otra vez o cerrarse la pantalla.
     if (mia !== vez) return nuevo.desmontar()
     taller?.desmontar()
@@ -100,7 +80,7 @@ export function montarFachada({ lienzo, alPerder, frente = false }: Opciones): F
     puesto = armando?.v ?? v
     armando = null
     if (puesto !== v) repinta(nuevo, puesto)
-    dibujo.shadowMap.needsUpdate = true
+    tablero.sombras = true
     mide()
   }
 
@@ -126,13 +106,9 @@ export function montarFachada({ lienzo, alPerder, frente = false }: Opciones): F
     desmontar() {
       vez++
       cancelAnimationFrame(cuadro)
-      orilla.disconnect()
-      lienzo.removeEventListener('webglcontextlost', perdido)
       taller?.desmontar()
       taller = null
-      estudio.dispose()
-      dibujo.dispose()
-      if (!context.isContextLost()) dibujo.forceContextLoss()
+      tablero.suelta()
     },
   }
 }

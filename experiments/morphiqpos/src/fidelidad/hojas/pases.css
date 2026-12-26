@@ -1,0 +1,168 @@
+/* La tarjeta en la cartera del teléfono: fondo liso, la letra del aparato y su imagen a la medida. */
+.fi-pase {
+  position: absolute;
+  width: min(var(--pase, 316px), 100%);
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 26px;
+  font-family: Roboto, system-ui, sans-serif;
+  color: var(--fi-tinta);
+  background: var(--fi-base);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 2px 4px rgb(var(--a-sombra, 30 20 10) / 0.16), 0 34px 60px -24px rgb(var(--a-sombra, 30 20 10) / 0.5);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(26px) scale(0.965);
+  transition: opacity 0.26s ease-out, transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s 0.4s, background-color 0.4s;
+}
+.fi-pase[data-ve] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0.06s, 0s, 0s, 0s;
+}
+.fi-pase header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 0.9375rem;
+}
+.fi-pase header > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fi-pase-logo {
+  flex: none;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  object-fit: contain;
+  font-weight: 600;
+  color: var(--fi-sobre);
+  background: var(--fi-sello);
+}
+.fi-pase-titulo {
+  font-size: 1.375rem;
+  font-weight: 500;
+  line-height: 1.15;
+}
+/* Los datos miden lo suyo; lo largo se parte, nunca se sale. */
+.fi-pase dl {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.fi-pase dt {
+  font-size: 0.75rem;
+  color: var(--fi-suave);
+}
+.fi-pase dd {
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.fi-pase-datos {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+}
+.fi-pase-qr {
+  justify-self: center;
+  width: 122px;
+  padding: 9px;
+  border-radius: 14px;
+  background: #fff;
+}
+.fi-pase-qr svg {
+  display: block;
+  width: 100%;
+  fill: #111;
+}
+.fi-pase-imagen {
+  display: block;
+  margin-inline: -18px;
+}
+.fi-pase-imagen svg {
+  display: block;
+  width: 100%;
+}
+.fi-pase:is([data-cual='apple'], [data-cual='cartel']) {
+  border-radius: 16px;
+  font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+}
+.fi-pase:is([data-cual='apple'], [data-cual='cartel']) .fi-pase-logo {
+  border-radius: 8px;
+}
+.fi-pase:is([data-cual='apple'], [data-cual='cartel']) dt {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.fi-pase header dl {
+  text-align: right;
+}
+.fi-pase header dd {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+/* El de iOS 27: la imagen es la tarjeta; el nombre arriba y los datos abajo, sobre su propio material. */
+.fi-pase[data-cual='cartel'] {
+  aspect-ratio: 358 / 448;
+  align-content: space-between;
+  overflow: hidden;
+}
+.fi-pase[data-cual='cartel'] .fi-pase-imagen {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  margin: 0;
+}
+.fi-pase-hueco {
+  position: absolute;
+  inset: 13% 2% auto;
+  aspect-ratio: 1.586;
+}
+.fi-pase[data-cual='cartel'] {
+  isolation: isolate;
+}
+.fi-pase[data-cual='cartel']::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 82px;
+  background: linear-gradient(var(--fi-base) 40%, transparent);
+}
+.fi-pase-abajo {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  margin: 0 -18px -18px;
+  padding: 14px 18px 18px;
+  background: rgb(from var(--fi-base) r g b / 0.9);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+.fi-pase-abajo > div {
+  display: grid;
+  gap: 12px;
+}
+/* La tarjeta llega a su imagen y ahí se funde. */
+:is(.fe-mesa[data-cartera] > .fe-lugar, .tc[data-esta='cartera'] .tc-tarjeta) {
+  opacity: 0;
+  transition: transform 0.62s cubic-bezier(0.22, 0.9, 0.24, 1), opacity 0.26s linear 0.3s;
+}
+[data-version='ligera'] .fi-pase,
+[data-movimiento='calma'] .fi-pase {
+  transform: none;
+  transition: none;
+}

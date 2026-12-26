@@ -53,12 +53,16 @@ function Pagina() {
   const tema = useSyncExternalStore(oyeTema, temaDelTelefono)
   const { mesa, negocio } = useSyncExternalStore(puerta.alCambiar, puerta.foto)
   r.dataset.theme = tema
-  document.title = `${mesa.nombre} · ${negocio.nombre}`
+  document.title = [mesa.nombre, negocio.nombre].filter(Boolean).join(' · ') || 'La carta'
   return <Portal puerta={puerta} tema={tema} />
 }
 
 // El diseño del negocio llega antes del primer cuadro, para no enseñar uno y cambiarlo; si tarda, se empieza con el de fábrica.
 const TARDA = 1500
-const { diseno } = puerta.foto().guardado
-const listo = cartaYa(diseno) ? Promise.resolve() : Promise.race([traeDiseno(diseno), new Promise((si) => setTimeout(si, TARDA))])
-void listo.then(() => createRoot(document.getElementById('portal')!).render(<Pagina />))
+const yaEsHora = () => new Promise((si) => setTimeout(si, TARDA))
+async function preparada() {
+  if (puerta.espera) await Promise.race([puerta.espera, yaEsHora()])
+  const { diseno } = puerta.foto().guardado
+  if (!cartaYa(diseno)) await Promise.race([traeDiseno(diseno), yaEsHora()])
+}
+void preparada().then(() => createRoot(document.getElementById('portal')!).render(<Pagina />))

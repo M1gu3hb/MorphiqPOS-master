@@ -1,12 +1,11 @@
 import * as T from 'three'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 import { RESORTES } from '~/tokens'
 
 import { armarAparatos, PANTALLAS, SALE, type Tipo, type VestidoAparatos } from './aparatos'
 import { Muelle } from './muelle'
+import { Tablero } from './tablero'
 import type { Taller } from './taller'
-import { PIDE_3D, pideTarjeta } from './tarjeta'
 
 // LOS APARATOS VIVOS (P13 y P14). Sólo dibuja cuando algo se mueve. La prueba se ve pasar: sale del aparato, viaja por el
 // cable y, si llega, la impresora saca papel o se abre el cajón; si no, se queda donde se atoró. Con cada cuadro entrega la
@@ -46,17 +45,7 @@ const VIAJE = 0.75
 const SE_QUEDA = 2.6
 
 export function montarAparatos({ lienzo, alPerder, alAcomodar, conPantalla = [], centro }: Opciones): Aparatos3D {
-  const context = pideTarjeta(lienzo)
-  if (!context) throw new Error('Sin tarjeta de video para los aparatos')
-  const dibujo = new T.WebGLRenderer({ canvas: lienzo, context, ...PIDE_3D })
-  dibujo.toneMapping = T.NeutralToneMapping
-  dibujo.shadowMap.enabled = true
-  dibujo.shadowMap.type = T.VSMShadowMap
-  dibujo.shadowMap.autoUpdate = false
-  dibujo.debug.checkShaderErrors = false
-  const pmrem = new T.PMREMGenerator(dibujo)
-  const estudio = pmrem.fromScene(new RoomEnvironment(), 0.06)
-  pmrem.dispose()
+  const tablero = new Tablero(lienzo, alPerder, () => mide())
   const camara = new T.PerspectiveCamera(LENTE, 1, 1, 260)
   const rayo = new T.Raycaster()
   let encuadre: Encuadre = { alto: 12, x: 0, y: 0 }
@@ -146,8 +135,8 @@ export function montarAparatos({ lienzo, alPerder, alAcomodar, conPantalla = [],
     if (c) c.position.z = SALE.cajon * cajon.valor
     if (p) p.position.y = SALE.papel * papel.valor
     acomoda()
-    if (mueve) dibujo.shadowMap.needsUpdate = true
-    dibujo.render(taller.escena, camara)
+    if (mueve) tablero.sombras = true
+    tablero.dibuja(taller.escena, camara)
     ponPantallas()
     if (va || muelles.some((m) => !m.quieto)) pide()
     else antes = 0
@@ -157,37 +146,27 @@ export function montarAparatos({ lienzo, alPerder, alAcomodar, conPantalla = [],
     if (!cuadro) cuadro = requestAnimationFrame(pinta)
   }
   const mide = () => {
-    const { clientWidth: w, clientHeight: h } = lienzo
-    if (!w || !h) return
+    if (!tablero.mide()) return
     if (centro) columna = centro()
-    dibujo.setPixelRatio(Math.min(devicePixelRatio, 2))
-    dibujo.setSize(w, h, false)
     cancelAnimationFrame(cuadro)
     pinta(performance.now())
   }
-  const orilla = new ResizeObserver(mide)
-  orilla.observe(lienzo)
-  const perdido = (e: Event) => {
-    e.preventDefault()
-    alPerder()
-  }
-  lienzo.addEventListener('webglcontextlost', perdido)
 
   return {
     async vestir(v) {
       const mia = ++vez
       const nuevo = armarAparatos(v)
-      nuevo.escena.environment = estudio.texture
+      nuevo.escena.environment = tablero.luz
       nuevo.escena.environmentIntensity = v.noche ? 0.2 : 0.75
       acomoda()
-      await dibujo.compileAsync(nuevo.escena, camara)
+      await tablero.prepara(nuevo.escena, camara)
       if (mia !== vez) return nuevo.desmontar()
       taller?.desmontar()
       taller = nuevo
       suben.clear()
       for (const p of v.lista) suben.set(p.id, new Muelle(RESORTES.vivo))
       if (elegido) suben.get(elegido)?.salta(1)
-      dibujo.shadowMap.needsUpdate = true
+      tablero.sombras = true
       mide()
     },
     encuadrar(e) {
@@ -236,13 +215,9 @@ export function montarAparatos({ lienzo, alPerder, alAcomodar, conPantalla = [],
     desmontar() {
       vez++
       cancelAnimationFrame(cuadro)
-      orilla.disconnect()
-      lienzo.removeEventListener('webglcontextlost', perdido)
       taller?.desmontar()
       taller = null
-      estudio.dispose()
-      dibujo.dispose()
-      if (!context.isContextLost()) dibujo.forceContextLoss()
+      tablero.suelta()
     },
   }
 }

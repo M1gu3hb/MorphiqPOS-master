@@ -1,11 +1,10 @@
 import * as T from 'three'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 import { RESORTES } from '~/tokens'
 
 import { Muelle } from './muelle'
 import type { Taller } from './taller'
-import { PIDE_3D, pideTarjeta } from './tarjeta'
+import { Tablero } from './tablero'
 import { armarTelefono, PANTALLA, POSE, type VestidoTelefono } from './telefono'
 
 // EL TELÉFONO VIVO. Sólo dibuja cuando algo cambia. Con cada cuadro entrega la matriz que acomoda el portal (HTML) justo
@@ -40,17 +39,7 @@ const INCLINA: Record<Parte, number> = { arriba: 0.045, medio: 0, abajo: -0.045 
 const CORRE: Record<Parte, number> = { arriba: 1, medio: 0, abajo: -1 }
 
 export function montarTelefono({ lienzo, alPerder, alAcomodar, centro }: Opciones): Telefono {
-  const context = pideTarjeta(lienzo)
-  if (!context) throw new Error('Sin tarjeta de video para el teléfono')
-  const dibujo = new T.WebGLRenderer({ canvas: lienzo, context, ...PIDE_3D })
-  dibujo.toneMapping = T.NeutralToneMapping
-  dibujo.shadowMap.enabled = true
-  dibujo.shadowMap.type = T.VSMShadowMap
-  dibujo.shadowMap.autoUpdate = false
-  dibujo.debug.checkShaderErrors = false
-  const pmrem = new T.PMREMGenerator(dibujo)
-  const estudio = pmrem.fromScene(new RoomEnvironment(), 0.06)
-  pmrem.dispose()
+  const tablero = new Tablero(lienzo, alPerder, () => mide())
   const camara = new T.PerspectiveCamera(LENTE, 1, 1, 200)
   const rayo = new T.Raycaster()
   const inclina = new Muelle(RESORTES.suave)
@@ -116,8 +105,8 @@ export function montarTelefono({ lienzo, alPerder, alAcomodar, centro }: Opcione
       else m.paso(dt)
     }
     acomoda()
-    if (mueve) dibujo.shadowMap.needsUpdate = true
-    dibujo.render(taller.escena, camara)
+    if (mueve) tablero.sombras = true
+    tablero.dibuja(taller.escena, camara)
     ponPortal()
     if (muelles.some((m) => !m.quieto)) pide()
     else antes = 0
@@ -126,34 +115,24 @@ export function montarTelefono({ lienzo, alPerder, alAcomodar, centro }: Opcione
     if (!cuadro) cuadro = requestAnimationFrame(pinta)
   }
   const mide = () => {
-    const { clientWidth: w, clientHeight: h } = lienzo
-    if (!w || !h) return
+    if (!tablero.mide()) return
     if (centro) columna = centro()
-    dibujo.setPixelRatio(Math.min(devicePixelRatio, 2))
-    dibujo.setSize(w, h, false)
     cancelAnimationFrame(cuadro)
     pinta(performance.now())
   }
-  const orilla = new ResizeObserver(mide)
-  orilla.observe(lienzo)
-  const perdido = (e: Event) => {
-    e.preventDefault()
-    alPerder()
-  }
-  lienzo.addEventListener('webglcontextlost', perdido)
 
   return {
     async vestir(v) {
       const mia = ++vez
       const nuevo = armarTelefono(v)
-      nuevo.escena.environment = estudio.texture
+      nuevo.escena.environment = tablero.luz
       nuevo.escena.environmentIntensity = v.noche ? 0.2 : 0.75
       acomoda()
-      await dibujo.compileAsync(nuevo.escena, camara)
+      await tablero.prepara(nuevo.escena, camara)
       if (mia !== vez) return nuevo.desmontar()
       taller?.desmontar()
       taller = nuevo
-      dibujo.shadowMap.needsUpdate = true
+      tablero.sombras = true
       mide()
     },
     encuadrar(e) {
@@ -197,13 +176,9 @@ export function montarTelefono({ lienzo, alPerder, alAcomodar, centro }: Opcione
       vez++
       clearTimeout(vuelve)
       cancelAnimationFrame(cuadro)
-      orilla.disconnect()
-      lienzo.removeEventListener('webglcontextlost', perdido)
       taller?.desmontar()
       taller = null
-      estudio.dispose()
-      dibujo.dispose()
-      if (!context.isContextLost()) dibujo.forceContextLoss()
+      tablero.suelta()
     },
   }
 }

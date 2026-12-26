@@ -84,6 +84,8 @@ export type DatosTicket = Readonly<{
   descuento?: { nombre: string; monto: number }
   /** A nombre de quién va la cuenta, si se le puso cliente. */
   cliente?: string
+  /** Con la tarjeta de cliente frecuente encendida: a dónde lleva su código. Al abrirlo, esa cuenta le suma a quien lo escanea. */
+  tarjeta?: string
 }>
 
 type Opciones = {
@@ -165,9 +167,11 @@ function cuenta(t: DatosTicket): Parte[] {
 }
 
 /** El final: el código y el mensaje del negocio. */
-function pie(): Parte[] {
+function pie(tarjeta?: string): Parte[] {
   const { mensaje } = ajustesPapel()
-  const p: Parte[] = [{ tipo: 'guiones' }, { tipo: 'qr', dato: NEGOCIO.qr, clave: 'qr' }]
+  const p: Parte[] = [{ tipo: 'guiones' }]
+  if (tarjeta) p.push({ tipo: 'centro', texto: 'Suma esta cuenta a tu tarjeta de cliente frecuente', clave: 'qr' })
+  p.push({ tipo: 'qr', dato: tarjeta ?? NEGOCIO.qr, clave: 'qr' })
   if (mensaje.trim()) p.push({ tipo: 'centro', texto: mensaje.trim(), clave: 'mensaje' })
   return p
 }
@@ -177,7 +181,7 @@ export function partesDeTicket(t: DatosTicket, { copia = false, todo, suyo }: Op
   if (t.pago?.partes) p.push({ tipo: 'suma', nombre: 'Pago', valor: t.pago.partes, clave: 'pago' }, { tipo: 'suma', nombre: 'La última', valor: t.pago.metodo, clave: 'pago' })
   else if (t.pago) p.push({ tipo: 'suma', nombre: 'Pago', valor: t.pago.metodo, clave: 'pago' })
   if (t.cambio) p.push({ tipo: 'suma', nombre: 'Cambio', valor: monto(t.cambio) })
-  return quedan('ticket', [...p, ...pie()], todo)
+  return quedan('ticket', [...p, ...pie(t.tarjeta)], todo)
 }
 
 /** La cuenta que se lleva a la mesa antes de cobrar: dice que lo es, y no trae pago ni cambio. */

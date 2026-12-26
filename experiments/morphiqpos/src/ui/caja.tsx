@@ -8,6 +8,7 @@ import { momento } from '~/momentos'
 import { nombreDeCaja } from '~/site/cajas'
 import { delMotor } from '~/site/datos/caja-del-motor'
 import { enCentavos } from '~/site/datos/traducir'
+import { cuentaCancelada } from '~/site/frecuentes-cobro'
 import { conGerencia } from '~/site/gerencia'
 import { personaActual } from '~/site/persona'
 import { conLimite, llevaRetirado, pideSalida } from '~/site/reglas-caja'
@@ -305,6 +306,7 @@ function FilaTicket({ t, caja, no, faltan, devuelto, otras, partes, abierto, alA
     if (!motivo) return
     const g = await pedirAutorizacion({ que: `Cancelar el ticket ${t.folio}, ${t.lugar ?? `mesa ${t.mesa}`}`, cifra: -total, motivo })
     if (!g || !cancelarTicket(t.folio, { motivo, quien: quienFirma(), autorizo: g.corto })) return
+    cuentaCancelada(t.folio)
     momento('cancelado', { desde: boton })
     alAbrir(null)
     avisar({ titulo: `Ticket ${t.folio} cancelado`, detalle: `${motivo} · autorizó ${g.corto}`, tono: 'alerta', icono: Cancel01Icon })

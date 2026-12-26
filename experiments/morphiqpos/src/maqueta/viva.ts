@@ -1,12 +1,11 @@
 import * as T from 'three'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 import { RESORTES } from '~/tokens'
 
 import { armar, type Vestido } from './escena'
 import { Muelle } from './muelle'
 import { pintaLetrero } from './pintado'
-import { PIDE_3D, pideTarjeta } from './tarjeta'
+import { Tablero } from './tablero'
 import type { Taller } from './taller'
 
 // LA MAQUETA VIVA. Se carga aparte (es lo único de la app que trae three.js) y sólo dibuja cuando algo cambia: al
@@ -29,6 +28,8 @@ export type Viva = {
   acercar: (id: string | null) => void
   /** Empieza de cerca: para cuando se vuelve de una sección. */
   desdeCerca: (id: string) => void
+  /** Ya, de cerca y quieta en ese objeto: así se guarda para cuando se regrese de ahí. */
+  asienta: (id: string) => void
   /** Qué objeto hay en ese punto de la ventana. */
   senalado: (x: number, y: number) => string | null
   /** Dónde queda cada objeto en su lugar. Con esto se hace `sitios.ts` (scripts/imagenes-maqueta.mjs). */
@@ -75,24 +76,7 @@ export function esquinasDe(taller: Taller | null, camara: T.Camera) {
 
 /** Lanza un error si el equipo no tiene con qué dibujarla (sin tarjeta de video iría a tirones): ahí se queda la imagen. */
 export function montar({ lienzo, alPerder }: Opciones): Viva {
-  // No se le deja a three: sin tarjeta insiste sin condiciones y deja un contexto lento ocupado.
-  const context = pideTarjeta(lienzo)
-  if (!context) throw new Error('Sin tarjeta de video para la maqueta')
-  const dibujo = new T.WebGLRenderer({ canvas: lienzo, context, ...PIDE_3D })
-  dibujo.toneMapping = T.NeutralToneMapping
-  dibujo.shadowMap.enabled = true
-  dibujo.shadowMap.type = T.VSMShadowMap
-  dibujo.shadowMap.autoUpdate = false
-  // Preguntarle a la tarjeta por cada programa detiene la pantalla hasta que contesta.
-  dibujo.debug.checkShaderErrors = false
-  let estudio: T.WebGLRenderTarget | null = null
-  const prendeEstudio = () => {
-    const pmrem = new T.PMREMGenerator(dibujo)
-    const luz = pmrem.fromScene(new RoomEnvironment(), 0.06)
-    pmrem.dispose()
-    return luz
-  }
-
+  const tablero = new Tablero(lienzo, alPerder, () => mide())
   const camara = new T.PerspectiveCamera(LENTE, 1, 1, 120)
   const rayo = new T.Raycaster()
   const alturas = new Map<string, Muelle>()
@@ -134,8 +118,8 @@ export function montar({ lienzo, alPerder }: Opciones): Viva {
       else m.paso(dt)
     }
     acomoda()
-    if (movidos) dibujo.shadowMap.needsUpdate = true
-    dibujo.render(taller.escena, camara)
+    if (movidos) tablero.sombras = true
+    tablero.dibuja(taller.escena, camara)
     if (muelles.some((m) => !m.quieto)) pide()
     else antes = 0
   }
@@ -144,23 +128,14 @@ export function montar({ lienzo, alPerder }: Opciones): Viva {
   }
 
   const mide = () => {
-    const { clientWidth: w, clientHeight: h } = lienzo
-    if (!w || !h) return
-    dibujo.setPixelRatio(Math.min(devicePixelRatio, 2))
-    dibujo.setSize(w, h, false)
-    camara.aspect = w / h
+    const talla = tablero.mide()
+    if (!talla) return
+    camara.aspect = talla.w / talla.h
     camara.updateProjectionMatrix()
     // Cambiar de tamaño borra el lienzo: se repinta en el mismo turno para que no parpadee.
     cancelAnimationFrame(cuadro)
     pinta(performance.now())
   }
-  const orilla = new ResizeObserver(mide)
-  orilla.observe(lienzo)
-  const perdido = (e: Event) => {
-    e.preventDefault()
-    alPerder()
-  }
-  lienzo.addEventListener('webglcontextlost', perdido)
 
   /** El recuadro que ocupa un objeto visto desde lejos. */
   const recuadro = (g: T.Object3D) => {
@@ -185,27 +160,38 @@ export function montar({ lienzo, alPerder }: Opciones): Viva {
     const g = taller?.grupos.get(id)
     if (g) foco.set(g.position.x, g.userData.y + SUBE + 0.6, g.userData.z)
   }
+  const ponDeCerca = (id: string) => {
+    enfoca(id)
+    for (const m of alturas.values()) m.salta(0)
+    zoom.salta(1)
+    muelleDe(id).salta(1)
+    tablero.sombras = true
+  }
 
   return {
     async vestir(v) {
       const mia = ++vez
-      // Por partes, y soltando la pantalla entre una y otra, para que nada se sienta trabado mientras se arma.
-      await respira()
-      if (mia !== vez) return
-      estudio ??= prendeEstudio()
-      await respira()
-      if (mia !== vez) return
+      // La primera vez, por partes y soltando la pantalla entre una y otra, para que nada se sienta trabado mientras se
+      // arma. Con la tarjeta ya lista no hace falta: se arma y se ve en el mismo cuadro.
+      const estreno = !tablero.conLuz
+      if (estreno) {
+        await respira()
+        if (mia !== vez) return
+        void tablero.luz
+        await respira()
+        if (mia !== vez) return
+      }
       const nuevo = armar(v)
-      nuevo.escena.environment = estudio.texture
+      nuevo.escena.environment = tablero.luz
       nuevo.escena.environmentIntensity = v.noche ? 0.16 : 0.75
       // Los programas de la tarjeta se preparan aparte, sin congelar la pantalla.
-      await dibujo.compileAsync(nuevo.escena, camara)
-      await respira()
+      await tablero.prepara(nuevo.escena, camara)
+      if (estreno) await respira()
       // Mientras, pudo cambiar otra vez de color o cerrarse la pantalla.
       if (mia !== vez) return nuevo.desmontar()
       taller?.desmontar()
       taller = nuevo
-      dibujo.shadowMap.needsUpdate = true
+      tablero.sombras = true
       mide()
     },
     levantar(id) {
@@ -230,13 +216,15 @@ export function montar({ lienzo, alPerder }: Opciones): Viva {
       pide()
     },
     desdeCerca(id) {
-      enfoca(id)
-      zoom.salta(1)
-      muelleDe(id).salta(1)
-      dibujo.shadowMap.needsUpdate = true
+      ponDeCerca(id)
       zoom.meta = 0
       muelleDe(id).meta = 0
       pide()
+    },
+    asienta(id) {
+      ponDeCerca(id)
+      cancelAnimationFrame(cuadro)
+      pinta(performance.now())
     },
     senalado(x, y) {
       if (!taller) return null
@@ -256,7 +244,7 @@ export function montar({ lienzo, alPerder }: Opciones): Viva {
         if (ids.includes(id)) m.salta(0)
         else m.meta = 1
       }
-      dibujo.shadowMap.needsUpdate = true
+      tablero.sombras = true
       pide()
     },
     rotula(v) {
@@ -273,13 +261,9 @@ export function montar({ lienzo, alPerder }: Opciones): Viva {
     desmontar() {
       vez++
       cancelAnimationFrame(cuadro)
-      orilla.disconnect()
-      lienzo.removeEventListener('webglcontextlost', perdido)
       taller?.desmontar()
       taller = null
-      estudio?.dispose()
-      dibujo.dispose()
-      if (!context.isContextLost()) dibujo.forceContextLoss()
+      tablero.suelta()
     },
   }
 }

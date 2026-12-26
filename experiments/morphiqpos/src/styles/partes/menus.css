@@ -256,10 +256,21 @@
   background: color-mix(in srgb, var(--a-solido) 46%, transparent);
   pointer-events: none;
   opacity: 0;
-  transition: opacity 180ms var(--ease-out) var(--a-asienta, 260ms);
 }
+/* Animado y no en transición: la caja nace ya abierta, y una transición no corre en su primer cuadro. El velo salía entero de
+   golpe, del tamaño de la caja, y el vidrio crecía adentro. */
 .a-menu-superficie[data-velo][data-open]::after {
   opacity: 1;
+  animation: a-velo 180ms var(--ease-out) var(--a-asienta, 260ms) backwards;
+}
+@keyframes a-velo {
+  from {
+    opacity: 0;
+  }
+}
+/* En cristal sencillo no hay nada que esperar: llega con su caja. */
+.a-menu-superficie[data-velo][data-glass-off]::after {
+  animation: none;
 }
 /* Las cuentas (la comanda, la cuenta de Cobrar) son columnas de letra chica y cifras: detrás no debe leerse
    nada, ni el total enorme ni otra tarjeta. Su velo es más denso; el vidrio sigue en los bordes (ronda 4). */
@@ -291,6 +302,10 @@
 .a-menu-superficie.a-menu-superficie[data-glass-off]:is([data-starting-style], [data-ending-style]) {
   opacity: 0;
   scale: 0.96;
+}
+/* Nace así, no llega ahí: con transición, la caja salía entera un cuadro, se desvanecía y volvía a aparecer. */
+.a-menu-superficie.a-menu-superficie[data-glass-off][data-starting-style] {
+  transition: none;
 }
 .a-menu-superficie.a-menu-superficie[data-glass-off][data-ending-style] {
   transition-duration: 120ms;

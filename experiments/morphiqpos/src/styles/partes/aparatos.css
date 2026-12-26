@@ -1,0 +1,374 @@
+/* APARATOS (P13). El título, los renglones y «Guardado» son los de «Portal QR» (partes/portal-qr.css). */
+.at {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 396px;
+  align-items: start;
+  gap: 18px 20px;
+}
+.at > :is(.pq-cabeza, .at-elige) {
+  grid-area: auto / 1 / auto / -1;
+  min-width: 0;
+}
+.at .pq-cabeza h1 {
+  margin-bottom: 0;
+}
+
+/* ── El riel: todos a la vista, y la lente de vidrio en el elegido ── */
+.at-elige {
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.at-agrega {
+  flex-shrink: 0;
+}
+/* El aire de arriba y de abajo deja que la lente se estire sin cortarse. */
+.at-riel {
+  position: relative;
+  min-width: 0;
+  margin: -14px;
+  padding: 14px;
+  scrollbar-width: none;
+}
+.at-riel .a-segmentado {
+  width: max-content;
+  border-radius: 28px;
+  -webkit-backdrop-filter: blur(var(--a-blur-flotante)) saturate(var(--a-sat-cristal));
+  backdrop-filter: blur(var(--a-blur-flotante)) saturate(var(--a-sat-cristal));
+}
+.at-riel .a-segmentado button {
+  height: 60px;
+  gap: 12px;
+  max-width: 22rem;
+  padding-inline: 16px 20px;
+  border-radius: 24px;
+}
+/* El que regresa se abre en su lugar. */
+.at-riel .a-segmentado button:has([data-regresa]) {
+  transition:
+    max-width 0.32s var(--ease-out),
+    padding 0.32s var(--ease-out),
+    opacity 0.24s;
+}
+@starting-style {
+  .at-riel .a-segmentado button:has([data-regresa]) {
+    max-width: 0;
+    padding-inline: 0;
+    opacity: 0;
+  }
+}
+/* El que se quita se pliega en su lugar (`SE_PLIEGA`, routes/aparatos.tsx). */
+.at-riel .a-segmentado button:has([data-se-va]) {
+  max-width: 0;
+  margin-inline-start: -4px;
+  padding-inline: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition:
+    max-width 0.28s var(--ease-out),
+    padding 0.28s var(--ease-out),
+    margin 0.28s var(--ease-out),
+    opacity 0.16s;
+}
+/* La luz de cada uno: verde si está en línea; hueca si no. */
+.at-luz {
+  position: relative;
+  display: flex;
+}
+.at-luz::after {
+  content: '';
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--a-tinta-suave);
+  border-radius: 50%;
+  background: var(--a-solido);
+  transition: background-color 0.3s, border-color 0.3s, box-shadow 0.3s;
+}
+.at-luz[data-en-linea]::after {
+  border-color: rgb(255 255 255 / 0.7);
+  background: radial-gradient(circle at 34% 28%, rgb(255 255 255 / 0.9), transparent 42%), #22b566;
+  box-shadow: 0 0 7px rgb(34 181 102 / 0.75);
+}
+.at-de-menu {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.at-uno {
+  display: grid;
+  gap: 1px;
+  text-align: left;
+}
+.at-uno b {
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.at-uno small {
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.at-elige .a-menu-boton.at-cual {
+  max-width: 100%;
+  height: 48px;
+  padding-inline: 16px 12px;
+  font-size: 1.0625rem;
+}
+.at-menu [role='menuitemradio'] {
+  min-height: 54px;
+}
+/* Con muchos, el menú no pasa de la ventana: se desliza por dentro. */
+.at-menu [role='group'] {
+  max-height: calc(var(--available-height) - 1.5rem);
+}
+
+/* ── Lo que cambia de contenido: lo de antes se va mientras llega lo nuevo (routes/piezas/aparatos-cambia.tsx) ── */
+.at-cambia {
+  position: relative;
+  display: block;
+  animation: a-vuelta-dice 240ms var(--ease-out) both;
+}
+.at-cambia > span {
+  display: block;
+}
+.at-cambia > .at-cambia-sale {
+  position: absolute;
+  inset: 0 0 auto;
+  animation: at-cambia-sale 0.2s ease-in both;
+}
+.at-cambia[data-movio] > span:not(.at-cambia-sale) {
+  animation: at-cambia-entra 0.32s var(--ease-out) 0.08s backwards;
+}
+@keyframes at-cambia-sale {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes at-cambia-entra {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+[data-movimiento='calma'] .at-cambia {
+  animation-name: a-vuelta-funde;
+}
+[data-movimiento='calma'] .at-cambia > span {
+  animation-name: none;
+}
+[data-movimiento='calma'] .at-cambia > .at-cambia-sale {
+  display: none;
+}
+
+/* ── La mesa: el aparato, el tubo y la impresora ── */
+.at-mesa {
+  display: grid;
+  gap: 14px;
+  padding: 34px 28px 24px;
+}
+/* ── Los pasos y cómo salió ── */
+.at-pasos ol {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  transition: opacity 0.3s;
+}
+.at-pasos[data-sola] ol {
+  opacity: 0;
+}
+.at-pasos li {
+  padding-inline: 4px;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  color: var(--a-tinta-suave);
+  text-align: center;
+  text-wrap: balance;
+  transition: color 0.2s;
+}
+.at-pasos li.bien {
+  color: var(--a-tinta);
+}
+.at-pasos li.mal {
+  font-weight: 500;
+  color: var(--a-mal-texto);
+}
+.at-pasos p {
+  min-height: 2.7em;
+  margin-top: 14px;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+}
+.at-pasos p b {
+  font-weight: 500;
+}
+.at-acciones {
+  display: flex;
+  justify-content: center;
+}
+/* El que no toca se pliega y los otros ocupan su lugar. */
+.at-abre {
+  display: grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-columns 0.36s var(--ease-out),
+    padding 0.36s var(--ease-out),
+    opacity 0.14s,
+    visibility 0.36s;
+}
+.at-abre[data-hay] {
+  grid-template-columns: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s, 0s, 0.12s, 0s;
+}
+.at-abre[data-hay] ~ .at-abre[data-hay] {
+  padding-left: 10px;
+}
+/* Mientras se cierra no se asoma, y abierto no se le corta la sombra. */
+.at-abre > span {
+  min-width: 0;
+  overflow: clip;
+  overflow-clip-margin: 28px;
+}
+
+/* ── La tarjeta ── */
+.at-panel {
+  padding: 16px 20px 20px;
+}
+.at-ficha {
+  display: grid;
+  gap: 16px;
+}
+.at-raya {
+  padding-top: 16px;
+  border-top: 1px solid var(--a-raya);
+}
+.at-ficha .pq-guardado {
+  animation: at-cambia-entra 0.28s var(--ease-out) backwards;
+}
+.at-nombre {
+  display: grid;
+  gap: 2px;
+}
+.at-nombre input {
+  width: calc(100% + 16px);
+  height: 52px;
+  margin-inline: -8px;
+  padding-inline: 12px;
+  border-radius: 16px;
+  font-size: 1.625rem;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  background: none;
+  transition: background 0.2s;
+}
+.at-nombre input:is(:hover, :focus) {
+  background: var(--a-cristal-hundido);
+}
+.at-nombre > span {
+  padding-inline: 4px;
+}
+.at-nombre [role='alert'] {
+  font-size: 0.875rem;
+  color: var(--a-mal-texto);
+}
+.at-renglon {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.at-renglon > p {
+  grid-column: 1 / -1;
+}
+.at-estado {
+  margin-top: 4px;
+  padding-inline: 4px;
+}
+.at-dato {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-inline: 4px;
+}
+.at-dato > p {
+  flex: 1;
+  min-width: 0;
+}
+.at-dato b {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.at-dato small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.875rem;
+  color: var(--a-tinta-suave);
+  text-wrap: pretty;
+}
+.at-dato > .a-boton,
+.at-dato .a-menu-boton {
+  flex-shrink: 0;
+  height: 44px;
+}
+.a-desplegable.at-caja-cierra {
+  --a-ancho: 20rem;
+  gap: 10px;
+}
+.at-confirma {
+  margin-top: 6px;
+}
+
+@media (max-width: 1180px) {
+  .at {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+}
+@media (max-width: 1023px), (orientation: portrait) {
+  .at {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 699px) {
+  .at {
+    gap: 14px;
+  }
+  .at-mesa {
+    gap: 10px;
+    padding: 22px 16px 16px;
+  }
+  .at-pasos li {
+    font-size: 0.8125rem;
+  }
+  .at-pasos p {
+    margin-top: 10px;
+    font-size: 1rem;
+  }
+  .at-abre[data-hay] {
+    flex: 1 1 auto;
+  }
+  .at-abre .a-boton {
+    width: 100%;
+  }
+  /* Junto al nombre del elegido, «Agregar» es sólo su signo. */
+  .at-elige {
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .at-agrega {
+    width: 48px;
+    height: 48px;
+    padding: 0;
+  }
+  .at-agrega .a-boton-contenido > span:last-child {
+    display: none;
+  }
+}

@@ -97,12 +97,12 @@ export default function Ventas() {
         </div>
         <Tira lista={lista} busca={texto} buscando={Boolean(texto) || filtro !== 'todas'} elegida={elegida?.id} alElegir={elegir} vacia={vacia} />
       </Suelta>
-      {elegida && <LaVenta v={elegida} lugar={lista.lugar(elegida)} alVolver={() => abrir(null)} />}
+      {elegida && <LaVenta v={elegida} alVolver={() => abrir(null)} />}
     </div>
   )
 }
 
-function LaVenta({ v, lugar, alVolver }: { v: Venta; lugar: number; alVolver: () => void }) {
+function LaVenta({ v, alVolver }: { v: Venta; alVolver: () => void }) {
   const nada = { id: v.id, devuelve: false, hecho: null as Hecho | null }
   const [va, setVa] = useState(nada)
   // Con otra venta, lo que iba a medias se queda sin hacer.
@@ -125,9 +125,14 @@ function LaVenta({ v, lugar, alVolver }: { v: Venta; lugar: number; alVolver: ()
       <Boton tono="secundario" talla="chico" antes={ArrowLeft01Icon} className="ve-volver" onClick={alVolver}>
         Ventas
       </Boton>
-      <TicketDeVenta v={v} lugar={lugar} devolviendo={va.devuelve ? { ...d, mover } : undefined} />
+      <TicketDeVenta v={v} devolviendo={va.devuelve ? { ...d, mover } : undefined} />
       <Relevo clave={va.devuelve ? 'devolver' : v.estado === 'abierta' || v.estado === 'cancelada' ? v.estado : 'cobrada'}>
-        {va.devuelve ? <PapelDeDevolucion v={v} d={{ ...d, mover }} alSalir={() => setVa(nada)} /> : <AlLado key={v.id} v={v} hecho={va.hecho} alHacer={termina} alDeshacer={() => setVa(nada)} alDevolver={devolver} />}
+        {va.devuelve ? <PapelDeDevolucion v={v} d={{ ...d, mover }} alSalir={() => setVa(nada)} /> : (
+          <div className="ve-lado">
+            <AlLado key={v.id} v={v} hecho={va.hecho} alHacer={termina} alDeshacer={() => setVa(nada)} alDevolver={devolver} />
+            {!MOTOR && <Historia key={`historia ${v.id}`} v={v} />}
+          </div>
+        )}
       </Relevo>
     </Suelta>
   )
@@ -148,7 +153,7 @@ function AlLado({ v, hecho: acaba, alHacer, alDeshacer, alDevolver }: { v: Venta
   const [pagos, setPagos] = useState(false)
   const trabaja = impresora.fase === 'enviando' || impresora.fase === 'imprimiendo'
   return (
-    <div className="ve-lado">
+    <>
       {abierta ? (
         <>
           <BotonLiquido onClick={() => cobrarla(v)}>Cobrar {lugarDeVenta(v)}</BotonLiquido>
@@ -214,8 +219,8 @@ function AlLado({ v, hecho: acaba, alHacer, alDeshacer, alDevolver }: { v: Venta
           </Boton>
         </div>
       )}
-      {MOTOR ? <Pasos {...t} /> : <Historia v={v} />}
-    </div>
+      {MOTOR && <Pasos {...t} />}
+    </>
   )
 }
 
@@ -242,7 +247,7 @@ function PorWhatsapp({ v, listo }: { v: Venta; listo: boolean }) {
 function Pasos({ pasos, regresada }: ElTicket) {
   if (!pasos.length) return null
   return (
-    <ol className="ve-historia">
+    <ol className="ve-historia a-cambia">
       {pasos.map(({ id, hora, dice, falta }) => (
         <li key={id}>
           <time>{hora}</time>
@@ -267,7 +272,7 @@ function Pasos({ pasos, regresada }: ElTicket) {
 function Historia({ v }: { v: Venta }) {
   if (!v.folio) return null
   return (
-    <ol className="ve-historia">
+    <ol className="ve-historia a-cambia">
       <li>
         <time>{v.hora}</time>
         <span>{v.cobro ? `${v.cobro} la cobró` : 'Se cobró'}</span>

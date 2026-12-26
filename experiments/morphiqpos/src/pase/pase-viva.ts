@@ -1,9 +1,8 @@
 import * as T from 'three'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 import type { Categoria } from '~/data/menu'
 import { Muelle } from '~/maqueta/muelle'
-import { PIDE_3D, pideTarjeta } from '~/maqueta/tarjeta'
+import { Tablero } from '~/maqueta/tablero'
 import { RESORTES } from '~/tokens'
 
 import { comoVa, LAS_CATEGORIAS, loDe, REGLA, type Cocina, type Parte } from '~/data/estaciones'
@@ -31,18 +30,8 @@ type PlatoVivo = { de: T.Vector3; a: T.Vector3; t: Muelle; k: Muelle; espera: nu
 const suave = () => new Muelle(RESORTES.suave)
 
 export async function montarPase({ lienzo, alPerder }: { lienzo: HTMLCanvasElement; alPerder: () => void }): Promise<PaseVivo> {
-  const context = pideTarjeta(lienzo)
-  if (!context) throw new Error('Sin tarjeta de video para el pase')
   await letrasListas()
-  const dibujo = new T.WebGLRenderer({ canvas: lienzo, context, ...PIDE_3D })
-  dibujo.toneMapping = T.NeutralToneMapping
-  dibujo.shadowMap.enabled = true
-  dibujo.shadowMap.type = T.VSMShadowMap
-  dibujo.shadowMap.autoUpdate = false
-  dibujo.debug.checkShaderErrors = false
-  const pmrem = new T.PMREMGenerator(dibujo)
-  const estudio = pmrem.fromScene(new RoomEnvironment(), 0.06)
-  pmrem.dispose()
+  const tablero = new Tablero(lienzo, alPerder, () => mide())
   const ojo = new T.PerspectiveCamera(17, 1, 1, 160)
 
   let hay: Pase | null = null
@@ -151,8 +140,8 @@ export async function montarPase({ lienzo, alPerder }: { lienzo: HTMLCanvasEleme
     if (!hay) return
     coloca()
     enfoca()
-    dibujo.shadowMap.needsUpdate = true
-    dibujo.render(hay.taller.escena, ojo)
+    tablero.sombras = true
+    tablero.dibuja(hay.taller.escena, ojo)
   }
   const paso = (ahora: number) => {
     cuadro = 0
@@ -227,21 +216,11 @@ export async function montarPase({ lienzo, alPerder }: { lienzo: HTMLCanvasEleme
     enfoca()
   }
   const mide = () => {
-    const { clientWidth: w, clientHeight: h } = lienzo
-    if (!w || !h) return
-    dibujo.setPixelRatio(Math.min(devicePixelRatio, 2))
-    dibujo.setSize(w, h, false)
+    if (!tablero.mide()) return
     encuadra(true)
     avisaRegla()
     pinta()
   }
-  const orilla = new ResizeObserver(mide)
-  orilla.observe(lienzo)
-  const perdido = (e: Event) => {
-    e.preventDefault()
-    alPerder()
-  }
-  lienzo.addEventListener('webglcontextlost', perdido)
 
   const ponHoja = (id: string, x: number, k: number, escrita: Escrita, sale: number, edad: number, primera: boolean, espera: number) => {
     let h = hojas.get(id)
@@ -361,7 +340,7 @@ export async function montarPase({ lienzo, alPerder }: { lienzo: HTMLCanvasEleme
       const suyo = String(noche)
       if (suyo !== armado) {
         const otro = armarPase(noche)
-        otro.taller.escena.environment = estudio.texture
+        otro.taller.escena.environment = tablero.luz
         otro.taller.escena.environmentIntensity = noche ? 0.24 : 0.8
         const primera = hay === null
         const viejo = hay
@@ -370,7 +349,7 @@ export async function montarPase({ lienzo, alPerder }: { lienzo: HTMLCanvasEleme
         for (const h of hojas.values()) h.pintada = ''
         mueve(primera)
         coloca()
-        await dibujo.compileAsync(otro.taller.escena, ojo)
+        await tablero.prepara(otro.taller.escena, ojo)
         viejo?.taller.desmontar()
         if (mia !== vez && hay !== otro) return
         mide()
@@ -414,13 +393,9 @@ export async function montarPase({ lienzo, alPerder }: { lienzo: HTMLCanvasEleme
     desmontar() {
       vez++
       cancelAnimationFrame(cuadro)
-      orilla.disconnect()
-      lienzo.removeEventListener('webglcontextlost', perdido)
       hay?.taller.desmontar()
       hay = null
-      estudio.dispose()
-      dibujo.dispose()
-      if (!context.isContextLost()) dibujo.forceContextLoss()
+      tablero.suelta()
     },
   }
 }

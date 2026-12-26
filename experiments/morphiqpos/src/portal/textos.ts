@@ -26,6 +26,9 @@ export const NO: Record<No, string> = {
   'no-se-puede': 'Desde el teléfono no se puede. Dile a tu mesero.',
   'sin-red': 'Sin internet no podemos avisar. Hazle una seña a tu mesero.',
   fallo: 'No alcanzó a salir. Intenta otra vez.',
+  subio: 'Algo cambió de precio y no salió nada. Revísalo y pídelo otra vez.',
+  'sin-confirmar': 'Falta que tu mesero confirme lo que pidieron. En cuanto lo haga, pide la cuenta.',
+  'clave-usada': 'No alcanzó a salir. Intenta otra vez.',
 }
 
 /** En qué va el pedido: título y detalle. */
@@ -88,4 +91,5 @@ export const PARADAS = {
   'codigo-viejo': ['Este código ya se cambió', 'Pide el de tu mesa.'],
   pagada: ['Esta mesa ya pagó', 'Si apenas te sentaste, dile a tu mesero que la abra y lee otra vez el código.'],
   cerrada: ['Esta cuenta ya se cerró', 'Lee otra vez el código de tu mesa.'],
+  llena: ['Ya hay muchos teléfonos en esta mesa', 'Pide desde el de alguien más.'],
 } as const

@@ -1,0 +1,9 @@
+/* La hoja de «Cliente frecuente» y de «Tarjetas»: sólo la baja quien las abre. */
+@import '../fidelidad/hojas/tarjeta.css';
+@import '../fidelidad/hojas/sellos.css';
+@import '../fidelidad/hojas/frentes.css';
+@import '../fidelidad/hojas/escenas.css';
+@import '../fidelidad/hojas/pases.css';
+@import './partes/portal-qr.css';
+@import './partes/frecuentes.css';
+@import './partes/tarjetas.css';

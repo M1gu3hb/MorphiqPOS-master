@@ -427,6 +427,8 @@ export type Malla = {
 
 /** Lo que dura un pulso, en ms, si no se dice otra cosa: la luz sube rápido y se va despacio. */
 const PULSO_MS = 1900
+/** Lo más que avanza un color entre un cuadro y el siguiente (ms): lo que dura un cuadro del fondo. */
+const AVANCE = 1000 / FONDO.fps
 
 type PulsoVivo = { x: number; y: number; t0: number; fuerza: number; dura: number; alcance: number; color: RGB | null }
 const QUIETO: PulsoVivo = { x: 0.5, y: 0.5, t0: 0, fuerza: 0, dura: PULSO_MS, alcance: 0.9, color: null }
@@ -482,6 +484,8 @@ export function crearMalla(canvas: HTMLCanvasElement, inicial: EstiloFondo = 'fl
   let amp = 1
   let oscuro = 0
   let pintado = 0
+  /** El último cuadro que hubo, o cuándo se pidió el primero. */
+  let visto = 0
   // Colores: de dónde viene, a dónde va y cuánto lleva.
   let desde: RGB[] = []
   let hacia: RGB[] = []
@@ -636,9 +640,21 @@ export function crearMalla(canvas: HTMLCanvasElement, inicial: EstiloFondo = 'fl
 
   const activo = () => ritmo > 0 || cambio.ms > 0 || rev.ms > 0 || fundido.ms > 0 || pul[0].fuerza > 0 || pul[1].fuerza > 0
 
+  /**
+   * Al montar una pantalla la página se detiene un momento. Ese rato no cuenta para el color ni la luz que van llegando: si
+   * contara, aparecerían casi puestos, de un cuadro a otro. El velo de la entrada sí va con el reloj: se arma a su hora.
+   */
+  const sinElTiron = (t: number) => {
+    const perdido = t - visto - AVANCE
+    visto = t
+    if (perdido <= 0) return
+    for (const c of [cambio, fundido, ...pul]) if (c.t0) c.t0 += Math.max(0, Math.min(perdido, t - c.t0))
+  }
+
   const paso = (t: number) => {
     cuadro = 0
     if (!vivo) return
+    sinElTiron(t)
     // Mientras el velo viaja se pinta en cada cuadro: es lo que se está mirando.
     if (urgente || rev.ms > 0 || t - pintado >= 1000 / FONDO.fps - 3) {
       urgente = false
@@ -651,7 +667,9 @@ export function crearMalla(canvas: HTMLCanvasElement, inicial: EstiloFondo = 'fl
     else pintado = 0
   }
   function pedir() {
-    if (vivo && !cuadro) cuadro = requestAnimationFrame(paso)
+    if (!vivo || cuadro) return
+    visto = performance.now()
+    cuadro = requestAnimationFrame(paso)
   }
   const visible = () => {
     pintado = 0

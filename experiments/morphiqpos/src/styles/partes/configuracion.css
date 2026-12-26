@@ -66,14 +66,19 @@
 .cf-escena canvas[data-toca] {
   cursor: pointer;
 }
-/* Al acercarse, lo de alrededor se va: queda el objeto y entra su pantalla. */
+/* Al acercarse, lo de alrededor se va y queda el objeto: su pantalla lo releva al cruzarse (partes/paso.css). */
 .cf-escena[data-cerca] canvas:not(.cf-pintadas) {
   --cf-orilla: 30%;
-  opacity: 0;
-  transition: opacity 180ms ease-in 80ms, --cf-orilla 160ms ease-out;
+  transition: --cf-orilla 160ms ease-out;
 }
 .cf-escena[data-regresa][data-lista] canvas:not(.cf-pintadas) {
   animation: cf-aleja 520ms ease-out backwards;
+}
+/* Todavía es como se dejó: de cerca y quieta, con su orilla desvanecida desde el primer cuadro. Se aleja cuando ya puede. */
+.cf-escena[data-como-estaba] canvas:not(.cf-pintadas) {
+  --cf-orilla: 30%;
+  transition: none;
+  animation: none !important;
 }
 @keyframes cf-aleja {
   from {

@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 import { RESORTES } from '~/tokens'
 
@@ -7,7 +6,7 @@ import { armarMostrador, coloca, type Mostrador } from './cajones'
 import { poses, VISTA, type Pose } from './cajones-lugares'
 import { billetesDe, type Escena } from './cajones-pintado'
 import { Muelle } from './muelle'
-import { PIDE_3D, pideTarjeta } from './tarjeta'
+import { Tablero } from './tablero'
 
 // EL MOSTRADOR VIVO. Se carga aparte y sólo dibuja cuando algo se mueve: el cajón que se abre y se llena, la caja que se
 // levanta, las que cambian de lugar. Quieto no gasta nada.
@@ -53,18 +52,7 @@ function poseAhora({ de, a, va, sale }: Viaje): Pose {
 
 /** Lanza un error si el equipo no tiene con qué dibujarlo: ahí va el de la versión ligera. */
 export function montarMostrador({ lienzo, alPerder }: { lienzo: HTMLCanvasElement; alPerder: () => void }): MostradorVivo {
-  const context = pideTarjeta(lienzo)
-  if (!context) throw new Error('Sin tarjeta de video para el mostrador')
-  const dibujo = new T.WebGLRenderer({ canvas: lienzo, context, ...PIDE_3D })
-  dibujo.toneMapping = T.NeutralToneMapping
-  dibujo.shadowMap.enabled = true
-  dibujo.shadowMap.type = T.VSMShadowMap
-  dibujo.shadowMap.autoUpdate = false
-  // Preguntarle a la tarjeta por cada programa detiene la pantalla hasta que contesta.
-  dibujo.debug.checkShaderErrors = false
-  const pmrem = new T.PMREMGenerator(dibujo)
-  const estudio = pmrem.fromScene(new RoomEnvironment(), 0.06)
-  pmrem.dispose()
+  const tablero = new Tablero(lienzo, alPerder, () => mide())
   const ojo = new T.PerspectiveCamera(17, 1, 1, 120)
   const centro = new T.Vector3(...VISTA.centro)
   const rayo = new T.Raycaster()
@@ -96,8 +84,8 @@ export function montarMostrador({ lienzo, alPerder }: { lienzo: HTMLCanvasElemen
     hay.pantalla.position.y = alto.valor + salto * ARCO.pantalla
     hay.billetes?.(Math.max(0, Math.round(billetes.valor)))
     hay.propina?.(cocina.valor)
-    dibujo.shadowMap.needsUpdate = true
-    dibujo.render(hay.taller.escena, ojo)
+    tablero.sombras = true
+    tablero.dibuja(hay.taller.escena, ojo)
   }
   const muelles = () => [alto, fondo, billetes, cocina, ...[...viajes.values()].flatMap((v) => [v.va, v.sale])]
   const paso = (ahora: number) => {
@@ -116,14 +104,13 @@ export function montarMostrador({ lienzo, alPerder }: { lienzo: HTMLCanvasElemen
   }
 
   const mide = () => {
-    const { clientWidth: w, clientHeight: h } = lienzo
-    if (!w || !h) return
+    const talla = tablero.mide()
+    if (!talla) return
+    const { w, h } = talla
     // El lienzo puede salirse de su hueco, por la izquierda (`--sangra`) y por la derecha, sin que la escena se agrande.
     const estilo = getComputedStyle(lienzo)
     const de = (cual: string) => parseFloat(estilo.getPropertyValue(cual)) || 0
     const sangra = de('--sangra')
-    dibujo.setPixelRatio(Math.min(devicePixelRatio, 2))
-    dibujo.setSize(w, h, false)
     const suyo = Math.min(w, lienzo.parentElement?.clientWidth ?? w) - sangra
     ojo.aspect = suyo / h
     ojo.position.set(...VISTA.desde).multiplyScalar(Math.max(1, VISTA.cabe / ojo.aspect)).add(centro)
@@ -134,13 +121,6 @@ export function montarMostrador({ lienzo, alPerder }: { lienzo: HTMLCanvasElemen
     // Cambiar de tamaño borra el lienzo: se repinta en el mismo turno para que no parpadee.
     pinta()
   }
-  const orilla = new ResizeObserver(mide)
-  orilla.observe(lienzo)
-  const perdido = (e: Event) => {
-    e.preventDefault()
-    alPerder()
-  }
-  lienzo.addEventListener('webglcontextlost', perdido)
 
   /** Manda cada cosa a su lugar desde donde esté. */
   const mueve = (e: Escena, primera: boolean) => {
@@ -188,10 +168,10 @@ export function montarMostrador({ lienzo, alPerder }: { lienzo: HTMLCanvasElemen
       const suyo = armadoDe(e, noche)
       if (suyo !== armado) {
         const nuevo = armarMostrador(e, noche)
-        nuevo.taller.escena.environment = estudio.texture
+        nuevo.taller.escena.environment = tablero.luz
         nuevo.taller.escena.environmentIntensity = noche ? 0.2 : 0.75
         // Los programas de la tarjeta se preparan aparte, sin congelar la pantalla.
-        await dibujo.compileAsync(nuevo.taller.escena, ojo)
+        await tablero.prepara(nuevo.taller.escena, ojo)
         // Mientras, pudo cambiar otra vez o cerrarse la pantalla.
         if (mia !== vez) return nuevo.taller.desmontar()
         const primera = hay === null
@@ -220,13 +200,9 @@ export function montarMostrador({ lienzo, alPerder }: { lienzo: HTMLCanvasElemen
     desmontar() {
       vez++
       cancelAnimationFrame(cuadro)
-      orilla.disconnect()
-      lienzo.removeEventListener('webglcontextlost', perdido)
       hay?.taller.desmontar()
       hay = null
-      estudio.dispose()
-      dibujo.dispose()
-      if (!context.isContextLost()) dibujo.forceContextLoss()
+      tablero.suelta()
     },
   }
 }

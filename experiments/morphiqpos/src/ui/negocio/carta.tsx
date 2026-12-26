@@ -1,10 +1,10 @@
-import { Add01Icon, PercentIcon, Undo02Icon } from '@hugeicons/core-free-icons'
+import { Add01Icon, PercentIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useState } from 'react'
 
 import { precioDelMotor, precioNuevo, type CambioDePrecios } from '~/data/carta-editar'
 import { CATEGORIAS, type Categoria, type Platillo } from '~/data/menu'
 import { momento } from '~/momentos'
-import { darDeAlta, darDeBaja, fueraDeLaCarta, mirarCarta, ponerPrecios, useCarta, useLoDeLaCarta } from '~/site/carta'
+import { darDeAlta, darDeBaja, editorDelMotor, fueraDeLaCarta, mirarCarta, ponerPrecios, useCarta, useLoDeLaCarta } from '~/site/carta'
 import { MOTOR } from '~/site/datos/encendido'
 import { despues } from '~/site/datos/gesto'
 import { useFotos } from '~/site/fotos-carta'
@@ -19,6 +19,7 @@ import { Tarjeta } from '../tarjeta'
 import { DESDE_AHORA } from './cambiar-precio'
 import { BotonDeshacer, FichaViva } from './ficha-viva'
 import { FotosDeCarta } from './fotos-carta'
+import { FueraDeLaCarta } from './fuera-de-la-carta'
 import { ListaCarta } from './lista-carta'
 import { PlatilloNuevo } from './platillo-nuevo'
 import { PreciosEnLote } from './precios-lote'
@@ -32,43 +33,15 @@ const filtros = (): readonly { id: Filtro; nombre: string }[] => [{ id: 'todo', 
 const pasa = (p: Platillo, f: Filtro) => f === 'todo' || (f === 'agotados' ? Boolean(p.agotado) : p.categoria === f)
 const DE_ENTRADA: CambioDePrecios = { cuanto: 5, en: 'porcentaje', cierra: 5 }
 
-/** Lo que se quitó, por si vuelve la temporada. Sin nada guardado no ocupa lugar. */
-function FueraDeLaCarta({ bajas }: { bajas: readonly Platillo[] }) {
-  if (!bajas.length) return null
-  return (
-    <Tarjeta i={4} className="p-6 sm:p-7">
-      <h2 className="a-etiqueta">Fuera de la carta</h2>
-      <ul className="mt-2 divide-y divide-raya">
-        {bajas.map((p) => (
-          <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
-            <span className="min-w-0 truncate text-[0.9375rem]">{p.nombre}</span>
-            <Boton
-              tono="secundario"
-              talla="chico"
-              antes={Undo02Icon}
-              onClick={() => {
-                void darDeBaja(p.id, false)
-                momento('agregar')
-              }}
-              data-sonido="ninguno"
-              aria-label={`Volver a poner ${p.nombre} en la carta`}
-            >
-              Volver
-            </Boton>
-          </li>
-        ))}
-      </ul>
-    </Tarjeta>
-  )
-}
-
 export function Carta() {
   const toda = useCarta()
   useFotos()
   const ancha = useMedia('(min-width: 1024px)')
   const viva = toda.filter((p) => !p.baja)
   const agotados = viva.filter((p) => p.agotado).length
-  const [filtro, setFiltro] = useState<Filtro>('todo')
+  const [puesto, setFiltro] = useState<Filtro>('todo')
+  // La sección que se estaba viendo pudo quitarse.
+  const filtro = !MOTOR || puesto === 'agotados' || filtros().some((f) => f.id === puesto) ? puesto : 'todo'
   const carta = viva.filter((p) => pasa(p, filtro))
   const [elegido, setElegido] = useState<string | null>(null)
   const [lado, setLado] = useState<'ficha' | 'receta'>('ficha')
@@ -118,7 +91,10 @@ export function Carta() {
             </p>
             {!lote && (
               <div key="teclas" className="flex flex-wrap items-center gap-2">
-                <Boton tono="secundario" antes={PercentIcon} onClick={() => setLote({ c: DE_ENTRADA, fuera: new Set() })}>
+                <Boton tono="secundario" antes={PercentIcon} onClick={() => {
+                    setLote({ c: DE_ENTRADA, fuera: new Set() })
+                    if (MOTOR) void editorDelMotor().verMedidas()
+                  }}>
                   Cambiar precios
                 </Boton>
                 <Boton antes={Add01Icon} onClick={() => setAlta(true)} aria-haspopup="dialog">
@@ -137,6 +113,7 @@ export function Carta() {
           </div>
           <ListaCarta
             carta={carta}
+            seccion={filtro === 'todo' ? 'todas' : filtro === 'agotados' ? null : filtro}
             elegido={ancha ? (p?.id ?? null) : null}
             alElegir={elegir}
             d={d}

@@ -5,6 +5,7 @@ import { Enlace } from '~/site/router'
 import { usePrefs } from '~/site/prefs'
 import type { RutaId } from '~/site/routes'
 
+import { antesDeCambiar } from './cambia'
 import { cx, Ico, type IconoDe } from './base'
 import { useCalma } from './superficies-base'
 
@@ -194,12 +195,17 @@ export function Segmentado<T extends string>({
   deshabilitado?: boolean
   className?: string
 }) {
+  const cambia = (v: T) => {
+    const lugar = (x: T) => opciones.findIndex((o) => o.value === x)
+    antesDeCambiar(lugar(v) - lugar(valor))
+    alCambiar(v)
+  }
   const tabs = (
     <GlassTabs
       aria-label={etiqueta}
       options={opciones}
       value={valor}
-      onValueChange={deshabilitado ? nada : alCambiar}
+      onValueChange={deshabilitado ? nada : cambia}
       size={talla}
       highlightClassName="bg-white shadow-[0_1px_2px_rgb(var(--a-sombra)/0.14),0_4px_10px_-4px_rgb(var(--a-sombra)/0.2)] dark:bg-[#5a473b] dark:shadow-none"
       className={cx('a-segmentado', className)}

@@ -63,20 +63,37 @@ export type EditorDelMotor = Readonly<{
   ponerGrupo: (id: GrupoId, g: Grupo) => Vuelve
   /** Sólo con el motor. `false`: no se pudo. */
   grupoNuevo: (platillo: string) => Promise<GrupoId | false>
+  /** Quiénes la preguntan, con los que no salen en la lista. */
+  losQueUsan: (id: GrupoId) => readonly Llamado[]
+  quitarGrupo: (id: GrupoId) => Promise<boolean>
+  volverGrupo: (id: string, nombre: string) => Promise<boolean>
+  nombrarSeccion: (cual: Categoria, nombre: string) => Vuelve
+  /** Antes de otra, o al final. */
+  moverSeccion: (cual: Categoria, antesDe: Categoria | null) => Vuelve
+  seccionNueva: (nombre: string) => Promise<Categoria | false>
+  /** `pregunta`: tiene platillos y falta decir a cuál pasan. `quitada`: con qué regresarla. */
+  quitarSeccion: (cual: Categoria, pasarA?: Categoria) => Promise<{ pregunta: string } | { quitada: string } | false>
+  volverSeccion: (id: string, nombre: string) => Promise<boolean>
+  /** Las medidas de todos, como están ahora: van a cambiar sus precios. */
+  verMedidas: () => Promise<void>
   darDeAlta: (p: { nombre: string; categoria: Categoria; precio: number }) => Promise<string | false>
   mirar: (ficha: string | null) => () => void
 }>
+export type Llamado = Readonly<{ id: string; nombre: string }>
 let editor: EditorDelMotor | null = null
 export const conEditorDelMotor = (e: EditorDelMotor) => {
   editor = e
 }
+/** Lo que sólo se hace con el motor: sin él no se ofrece. */
+export const editorDelMotor = (): EditorDelMotor => editor!
 /** Se está viendo la carta para editarla, y la ficha de cuál. Devuelve cómo dejar de verla. */
 export const mirarCarta = (ficha: string | null) => editor?.mirar(ficha)
 export const agregarGrupo = (platillo: string): Promise<GrupoId | false> | false => editor?.grupoNuevo(platillo) ?? false
 
 /** Lo que además de los platillos dice el servidor de la carta. En la demostración no se usa. */
-export type LoDeLaCarta = Readonly<{ llego: boolean; /** Por qué no se puede ver. */ porque?: string; grupos: readonly GrupoId[]; estaciones: readonly { id: string; nombre: string }[]; /** Qué estación prepara cada sección. */ de: Readonly<Record<string, string>> }>
-let suyo: LoDeLaCarta = { llego: false, grupos: [], estaciones: [], de: {} }
+export type LoDeLaCarta = Readonly<{ llego: boolean; /** Por qué no se puede ver. */ porque?: string; grupos: readonly GrupoId[]; estaciones: readonly { id: string; nombre: string }[]; /** Qué estación prepara cada sección. */ de: Readonly<Record<string, string>>; /** Lo que se quitó y puede volver, lo último primero. */ quitadas: Readonly<{ secciones: readonly Llamado[]; grupos: readonly Llamado[] }> }>
+export const NO_HA_LLEGADO: LoDeLaCarta = { llego: false, grupos: [], estaciones: [], de: {}, quitadas: { secciones: [], grupos: [] } }
+let suyo = NO_HA_LLEGADO
 export const ponerLoDeLaCarta = (x: LoDeLaCarta) => {
   suyo = x
   oyentes.forEach((o) => o())

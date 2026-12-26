@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 
 import { usePuerta } from '~/site/persona'
 import { ahorro, setAhorro, prefs, useAhorro, useEfectivo, usePrefs, type Ahorro } from '~/site/prefs'
-import { usePaletaPantalla, usePaletaRuta, useRuta } from '~/site/router'
+import { usePaletaPantalla, usePaletaRuta, useRumbo, useRuta } from '~/site/router'
 import { FONDO, MOVIMIENTOS, PALETAS, TIEMPOS, type Paleta } from '~/tokens'
 
 import { ajustarColores, crearMalla, mallaCss, mezclarColor, type Colores, type EstiloFondo, type Malla, type Pulso, type Velo } from './malla'
@@ -203,6 +203,7 @@ export function Fondo() {
   const pantalla = usePaletaPantalla()
   const deRuta = usePaletaRuta()
   const ruta = useRuta()
+  const enCamino = useRumbo() !== ruta
   const tinte = useTinte()
   const lento = useEstadoLento()
   // El vidrio, el acento y los bordes van con la pantalla (o con la paleta fija); el fondo, además, con lo que se
@@ -262,10 +263,12 @@ export function Fondo() {
     document.documentElement.setAttribute('data-paleta', material)
   }, [material])
   // La misma malla, en CSS, como fondo fijo de <body> (ver .a-fondo en app.css): nadie la ve, la tapa el fondo
-  // de verdad, pero es lo que el vidrio del kit refracta en su foto de la página, debajo de las tarjetas.
+  // de verdad, pero es lo que el vidrio del kit refracta en su foto de la página, debajo de las tarjetas. De camino a
+  // otra pantalla espera a que esté puesta: el kit volvería a fotografiar la que se va, y su vidrio saltaría de color.
   useLayoutEffect(() => {
+    if (enCamino && modo === 'webgl') return
     document.documentElement.style.setProperty('--a-malla', mallaCss(ajustados, fondoEstilo))
-  }, [ajustados, fondoEstilo])
+  }, [ajustados, fondoEstilo, enCamino, modo])
   useLayoutEffect(() => {
     // `auto`: llegó aquí por lenta, se queda quieta. `elegido`: lo pidió el visitante, deriva despacio.
     if (modo === 'css') document.documentElement.setAttribute('data-ligero', auto ? 'auto' : 'elegido')

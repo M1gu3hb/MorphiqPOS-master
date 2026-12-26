@@ -284,29 +284,45 @@
 .ve-ticket {
   width: 340px;
 }
-/* Siempre es la misma hoja: lo impreso corre hacia donde queda el renglón que se eligió, y lo de antes se va por el otro lado. */
+/* Siempre es la misma hoja: lo nuevo la va cubriendo desde la altura del renglón que se tocó (`--de`), hacia arriba y hacia abajo.
+   Lo de antes no se mueve ni se aclara: nunca se leen los dos encimados, y lo que es igual en los dos (el logo) ni se nota. */
 .ve-ticket .s-recibo {
   position: relative;
 }
 .ve-hoja[data-llega] {
-  animation: ve-llega var(--a-resorte-firme-ms) var(--a-resorte-firme) backwards;
+  position: relative;
+  z-index: 1;
+  background: var(--a-solido);
+  animation: ve-llega 0.36s var(--ease-out) backwards;
+}
+/* Si el de antes era más largo, también cubre lo que le sobraba. */
+.ve-hoja[data-llega]::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 100vh;
+  background: inherit;
+}
+.ve-ticket .s-recibo:has(> [data-se-va]) {
+  overflow: clip;
 }
 .ve-hoja[data-se-va] {
   position: absolute;
   inset: 30px 23px auto;
   pointer-events: none;
-  animation: ve-se-va 0.24s var(--ease-out) both;
+  animation: ve-se-va 0.36s both;
 }
 @keyframes ve-llega {
   from {
-    transform: translateY(calc(var(--hacia) * 72px));
-    opacity: 0;
+    clip-path: inset(var(--de, 0) 0 calc(100% - var(--de, 0px)));
+  }
+  to {
+    clip-path: inset(0 0 -100vh);
   }
 }
 @keyframes ve-se-va {
   to {
-    transform: translateY(calc(var(--hacia) * -72px));
-    opacity: 0;
+    visibility: hidden;
   }
 }
 .ve-renglones {
@@ -701,9 +717,18 @@ html[data-ve-pasa]::view-transition-group(*) {
   animation-duration: 0.44s;
   animation-timing-function: cubic-bezier(0.22, 0.9, 0.28, 1);
 }
-html[data-ve-pasa]::view-transition-old(root),
+/* Lo que se va no se desvanece: se queda abajo, entero, y lo que llega aparece encima. Así nunca queda la pantalla vacía. */
+html[data-ve-pasa]::view-transition-old(*),
+html[data-ve-pasa]::view-transition-new(*) {
+  animation: none;
+  mix-blend-mode: normal;
+}
 html[data-ve-pasa]::view-transition-new(root) {
-  animation-duration: 0.26s;
+  animation: ve-aparece 0.28s linear backwards;
+}
+/* Al abrir, la lista espera a que el papel ya la vaya tapando. */
+html[data-ve-pasa='abre']::view-transition-new(root) {
+  animation-delay: 0.08s;
 }
 /* No se estira: crece, y lo impreso se releva desde arriba. */
 html[data-ve-pasa]::view-transition-old(ve-papel),
@@ -712,7 +737,30 @@ html[data-ve-pasa]::view-transition-new(ve-papel) {
   object-fit: none;
   object-position: top;
   overflow: clip;
-  animation-duration: 0.26s;
+}
+html[data-ve-pasa='abre']::view-transition-new(ve-papel) {
+  animation: ve-aparece 0.14s linear;
+}
+/* Al volver, el papel se guarda y ya chico deja ver su renglón. */
+html[data-ve-pasa='vuelve']::view-transition-old(ve-papel) {
+  animation: ve-aparece 0.16s 0.2s linear reverse both;
+}
+html[data-ve-pasa='vuelve']::view-transition-new(ve-papel) {
+  animation: ve-aparece 0.16s 0.2s linear both;
+}
+@keyframes ve-aparece {
+  from {
+    opacity: 0;
+  }
+}
+/* La barra de abajo y la cabecera son las mismas: sólo una de sus dos fotos, para que no se vean dobles. */
+html[data-ve-pasa]::view-transition-old(ve-nav),
+html[data-ve-pasa]::view-transition-old(ve-cabeza) {
+  opacity: 0;
+}
+/* La lista venía corrida y el ticket empieza arriba: la cabecera viaja con la página. */
+html[data-ve-pasa] .a-marco-cab {
+  view-transition-name: ve-cabeza;
 }
 /* La barra de abajo se queda encima del papel que viaja. */
 html[data-ve-pasa] .a-nav {

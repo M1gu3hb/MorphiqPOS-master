@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Vestido } from '~/maqueta/escena'
 import { LETRERO, pintaInclinado, pintaLetrero } from '~/maqueta/pintado'
 import { ESQUINAS, SITIOS } from '~/maqueta/sitios'
-import { pideTarjeta } from '~/maqueta/tarjeta'
+import { apartaTarjeta } from '~/maqueta/tarjeta'
 import type { Viva } from '~/maqueta/viva'
 import { usePrefs } from '~/site/prefs'
 import { imagenMaquetaEnBlanco, TONOS_MAQUETA } from '~/tokens'
@@ -54,16 +54,14 @@ export function MaquetaDelArranque({ nombre, mesas, faltan, arriba }: { nombre: 
     if (ligera) return
     let sigue = true
     let mia: Viva | null = null
-    let tarjeta: WebGL2RenderingContext | null = null
     const suelta = () => {
-      if (mia) mia.desmontar()
-      else tarjeta?.getExtension('WEBGL_lose_context')?.loseContext()
-      mia = tarjeta = null
+      mia?.desmontar()
+      mia = null
       setViva(null)
       setLista(false)
     }
-    tarjeta = lienzo.current && pideTarjeta(lienzo.current)
-    if (!tarjeta) return
+    // La misma tarjeta de video que todo el 3D (maqueta/tablero.ts): si el equipo no tiene, se queda la imagen.
+    if (!apartaTarjeta()) return
     Promise.all([import('~/maqueta/viva'), document.fonts.load("500 60px 'Geist'")])
       .then(([{ montar }]) => {
         if (!sigue || !lienzo.current) return

@@ -22,11 +22,11 @@ export const porPedir = <T extends Pick<LineaVista, 'ronda' | 'acabo' | 'cambio'
 
 export type Renglon = { nombre: string; cantidad: number; importe: number }
 /** La cuenta como va en el papel: lo que el punto de venta ya tiene, y nada más. Lo mismo, junto. Con una parte pagada, falta lo que diga la caja. */
-export function cuentaDe(e: Pick<Foto, 'rondas' | 'delMesero' | 'rebaja' | 'ivaAparte' | 'pagado' | 'dejan'> & { lineas: readonly Linea[]; mesa: { abierta: boolean } }, yo: string | null, propina: Propina | null, carta: readonly Platillo[] = cartaDelMenu()) {
+export function cuentaDe(e: Pick<Foto, 'rondas' | 'delMesero' | 'rebaja' | 'ivaAparte' | 'pagado' | 'dejan'> & { lineas: readonly (Linea & Partial<Pick<LineaVista, 'nombre' | 'aparte'>>)[]; mesa: { abierta: boolean } }, yo: string | null, propina: Propina | null, carta: readonly Platillo[] = cartaDelMenu()) {
   const recibidas = new Set(e.mesa.abierta ? e.rondas.filter((r) => r.llego).map((r) => r.id) : [])
-  const pedidas = e.lineas.filter((l) => l.ronda && recibidas.has(l.ronda))
+  const pedidas = e.lineas.filter((l) => l.ronda && recibidas.has(l.ronda) && !l.aparte)
   const juntos = new Map<string, Renglon>()
-  for (const x of [...pedidas.map((l) => ({ nombre: carta.find((p) => p.id === l.platillo)?.nombre ?? l.platillo, cantidad: l.cantidad, importe: l.precio * l.cantidad })), ...e.delMesero]) {
+  for (const x of [...pedidas.map((l) => ({ nombre: carta.find((p) => p.id === l.platillo)?.nombre ?? l.nombre ?? l.platillo, cantidad: l.cantidad, importe: l.precio * l.cantidad })), ...e.delMesero]) {
     const va = juntos.get(x.nombre)
     juntos.set(x.nombre, va ? { ...va, cantidad: va.cantidad + x.cantidad, importe: va.importe + x.importe } : x)
   }

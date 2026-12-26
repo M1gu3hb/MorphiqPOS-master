@@ -1,4 +1,4 @@
-import type { ComandaDeEstacion, CuentaEnPantalla, EstadoDelPlatillo } from '@morphiqpos/contracts'
+import type { ComandaDeEstacion, ComensalEnPiso, CuentaEnPantalla, EstadoDelPlatillo } from '@morphiqpos/contracts'
 
 import { piezasDeLineas, type Comanda } from '~/data/cocina'
 import { esDeLlevar } from '~/data/llevar'
@@ -10,7 +10,7 @@ import { avisar } from '~/ui/aviso'
 import { idDeTrabajo } from '../idavuelta'
 import { laMesa, mesaEnFrase } from '../nombres'
 import { alCambiarRuta, rutaActual } from '../router'
-import { cartaDeHace, conocer, empezarCarta, olvidarCarta, traerCarta } from './carta-viva'
+import { cartaDeHace, cartaPara, conocer, empezarCarta, olvidarCarta, traerCarta } from './carta-viva'
 import { pedidoDe, type Conocida } from './cocina-traducir'
 import { cambioLoDeOrden, cocinaDeAhora, conOrden } from './cocina-viva'
 import { alCambiarSesion, estado, lineasDe, loPagadoEn, nombreDeMesa, poner, porSalir, rondaAbierta, type Anticipo, type CobroAbierto, type CuentaViva, type Descuento, type Sesion } from './estado'
@@ -377,7 +377,7 @@ function reconocer(c: Cuenta, { renglones }: CuentaEnPantalla) {
   for (const p of c.fila) {
     if (!p.hecho) continue
     if (p.que === 'agregar') {
-      const nuevos = renglones.filter((r) => !c.conocidos.has(r.id) && !c.alias.has(r.id) && r.productoId === p.linea.platillo && (r.peso?.cuanto ?? undefined) === p.linea.peso)
+      const nuevos = renglones.filter((r) => !r.portal && !c.conocidos.has(r.id) && !c.alias.has(r.id) && r.productoId === p.linea.platillo && (r.peso?.cuanto ?? undefined) === p.linea.peso)
       const [pedido] = (p.cuerpo as { agregar: readonly ReturnType<typeof comoSePide>[] }).agregar
       const suyas = [...pedido.opciones].sort().join()
       const elMismo = nuevos.filter((r) => (pedido.medidaId === null || r.medida?.id === pedido.medidaId) && r.paraLlevar === pedido.paraLlevar && (r.nota ?? null) === pedido.nota && r.opciones.flatMap((g) => g.opciones.map((o) => o.id)).sort().join() === suyas)
@@ -508,12 +508,18 @@ async function seLeyo(c: Cuenta, sola: boolean, cuando?: () => Promise<void>) {
   }
 }
 
+/** De lo que sale, lo que pidió la mesa desde sus teléfonos: quien lo manda desde la Orden ya lo vio, y se dice. Sin eso, el servidor lo deja esperando. */
+function loVistoDelPortal(c: Cuenta, lineas: readonly string[]): { vistos?: readonly string[] } {
+  const vistos = lineas.flatMap((l) => c.de?.renglones.find((r) => r.id === idEnServidor(c, l))?.portal?.renglonId ?? [])
+  return vistos.length ? { vistos } : {}
+}
+
 function cuerpoDe(c: Cuenta, p: Paso): Readonly<{ sobre: string; cuerpo: object; dice: string }> {
   const nombre = (id: string) => platillo(c.vista?.lineas.find((l) => l.id === id)?.platillo ?? '')?.nombre ?? 'El platillo'
   const renglones = { agregar: [], cambiar: [], quitar: [] }
   if (p.que === 'agregar') return { sobre: `${c.id} ${p.id}`, cuerpo: p.cuerpo ?? { ...renglones, agregar: [comoSePide(p.linea)] }, dice: platillo(p.linea.platillo)?.nombre ?? 'El platillo' }
   // La clave es de esta comanda: la siguiente lleva otros platillos y al servidor se le pide con lo mismo.
-  if (p.que === 'enviar') return { sobre: p.sobre, cuerpo: p.cuerpo ?? {}, dice: laMesa(c.n) }
+  if (p.que === 'enviar') return { sobre: p.sobre, cuerpo: p.cuerpo ?? loVistoDelPortal(c, p.lineas), dice: laMesa(c.n) }
   const lineaId = idEnServidor(c, p.id)!
   const suyo = c.de!.renglones.find((r) => r.id === lineaId)!
   return { sobre: lineaId, cuerpo: p.cuerpo ?? { ...renglones, ...(p.que === 'quitar' ? { quitar: [lineaId] } : { cambiar: [{ lineaId, ...comoSeCambia(suyo.productoId ?? '', p.cambio) }] }) }, dice: p.que === 'quitar' ? suyo.nombre : nombre(p.id) }
@@ -609,9 +615,10 @@ function conFila(c: Cuenta, fila: Fila | null) {
 const suLinea = (n: number, id: string) => lineasDe(estado, n).find((l) => l.id === id)
 const ALGO = 'No se guardó'
 
-export function agregarRenglon(n: number, linea: Omit<Linea, 'id' | 'enviada'>) {
+/** `sola`: en su propio renglón, aunque haya otro igual esperando. */
+export function agregarRenglon(n: number, linea: Omit<Linea, 'id' | 'enviada'>, sola = false) {
   const c = cuentaPara(n, `${platillo(linea.platillo)?.nombre ?? 'El platillo'} no se agregó`)
-  conFila(c, conOtra(c.fila, c.vista?.lineas ?? [], { ...linea, id: idDeTrabajo('n'), enviada: false }, (id) => c.mias.has(id) || c.fila.some((p) => p.que === 'agregar' && p.id === id)))
+  conFila(c, conOtra(c.fila, c.vista?.lineas ?? [], { ...linea, id: idDeTrabajo('n'), enviada: false }, (id) => !sola && (c.mias.has(id) || c.fila.some((p) => p.que === 'agregar' && p.id === id))))
 }
 export function cambiarRenglon(n: number, id: string, cambio: Cambio) {
   const l = suLinea(n, id)
@@ -649,6 +656,18 @@ export function reintentarComanda(ronda: string) {
     if (p?.que !== 'enviar') continue
     conFila(c, cambiarPaso(c.fila, p.n, { comanda: { ...p.comanda, envio: { fase: 'enviando', intento: (p.comanda.envio?.intento ?? 1) + 1 } } }))
   }
+}
+
+/** Quién de la mesa pidió cada renglón que todavía no sale, por cómo se conoce aquí. */
+export function quienPidioCada(n: number): ReadonlyMap<string, ComensalEnPiso> {
+  const c = [...cuentas.values()].find((x) => x.n === n)
+  const { renglones = [], comensales = [] } = c?.de ?? {}
+  return new Map(
+    renglones.flatMap((r) => {
+      const quien = !r.enviado && r.portal && comensales.find((q) => q.id === r.portal!.de)
+      return quien ? [[c!.alias.get(r.id) ?? r.id, quien] as const] : []
+    }),
+  )
 }
 
 /** Con qué ids conoce el servidor esa cuenta y ese renglón, para lo que se pide aparte de la fila (cancelar, cortesía, descuento). */
@@ -735,6 +754,7 @@ export async function mandarLoFormado() {
 /** Lo de la mesa que se está atendiendo: su cuenta y la carta. */
 export async function traerOrdenes(cuando?: () => Promise<void>, sola = false) {
   if (!CON_CUENTA.includes(rutaActual())) return
+  laQueToca()
   const id = esDeLlevar(estado.mesa) ? undefined : cuentaDeLaMesa(estado, estado.mesa)
   if (id && !cuentas.has(id)) cuentas.set(id, nueva(id, estado.mesa))
   const c = [...cuentas.values()].find((x) => x.n === estado.mesa)
@@ -743,6 +763,8 @@ export async function traerOrdenes(cuando?: () => Promise<void>, sola = false) {
   if (cartaDeHace() === Infinity) await carta
   await Promise.all([carta, c && leerla(c, sola, cuando)])
 }
+/** En la repisa y en la cuenta de una bolsa, lo que se ofrece para llevar. */
+const laQueToca = () => cartaPara(rutaActual() === 'para-llevar' || (CON_CUENTA.includes(rutaActual()) && esDeLlevar(estado.mesa)) ? 'llevar' : 'orden')
 const ponerseAlDia = async (sola: boolean) => {
   await traerCarta(sola)
   refrescarTodas()
@@ -756,5 +778,6 @@ export function leerla(c: Pick<Cuenta, 'id'>, sola = false, cuando?: () => Promi
 
 /** Se está usando la carta para algo que no es una mesa (armar una bolsa). */
 export const cartaAlDia = async (sola = false) => {
+  laQueToca()
   if (cartaDeHace() > CADA_CARTA) await ponerseAlDia(sola)
 }

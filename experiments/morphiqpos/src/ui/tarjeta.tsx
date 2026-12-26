@@ -6,6 +6,7 @@ import { GlassLayer, type GlassOptics } from '@/components/liquid-glass'
 import { JALAR } from '~/tokens'
 
 import { cx, Ico, Orden, vars } from './base'
+import { useSeccion } from './cambia'
 import { useConstruye } from './construir'
 
 // La tarjeta de cristal lechoso. Dos capas: el «hueco» (su lugar en la retícula, que nunca se anima al
@@ -125,6 +126,7 @@ export type TarjetaProps = {
 
 export function Tarjeta({ i = 0, hueco, className, talla = 'tarjeta', material = 'cristal', silueta = true, despega, destacada = Boolean(despega), nombre, vidrio = false, children }: TarjetaProps) {
   const ref = useRef<HTMLDivElement>(null)
+  useSeccion(ref)
   const { activo, alternar } = useContext(HeroeCtx)
   const flota = despega !== undefined && activo === despega
   // «Pantalla por secciones»: el cristal llega y luego se revela lo de adentro (ver ui/construir.ts).
@@ -193,9 +195,11 @@ function VidrioTarjeta() {
 
 /** Algo suelto sobre el gradiente (un título, una fila de controles) que entra en el mismo orden que las tarjetas. */
 export function Suelta({ i = 0, className, children }: { i?: number; className?: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useSeccion(ref)
   const construye = useConstruye()
   return (
-    <div className={cx('a-suelta a-entra', className)} data-construye={construye ? '' : undefined} style={vars({ '--i': i })}>
+    <div ref={ref} className={cx('a-suelta a-entra', className)} data-construye={construye ? '' : undefined} style={vars({ '--i': i })}>
       <Orden.Provider value={i}>{children}</Orden.Provider>
     </div>
   )

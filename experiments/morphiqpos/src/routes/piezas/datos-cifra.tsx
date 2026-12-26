@@ -2,6 +2,7 @@ import { Download04Icon, Upload04Icon } from '@hugeicons/core-free-icons'
 
 import { elNombre } from '~/site/datos-del-negocio'
 import { Ico, vars } from '~/ui/base'
+import { Cambia } from '~/ui/cambia'
 import { Boton, Segmentado } from '~/ui/controles'
 import { Suelta } from '~/ui/tarjeta'
 
@@ -32,10 +33,12 @@ function Dice({ antes, grande, letras }: { antes: string; grande: string; letras
     <>
       <p className="sr-only" role="status">{`${antes} ${grande}`}</p>
       <p aria-hidden className="ac-antes">
-        {antes}
+        <span key={antes} className="a-cambia">
+          {antes}
+        </span>
       </p>
       <div aria-hidden className="ac-grande ac-palabra" style={vars({ '--letras': letras })}>
-        {grande}
+        <Cambia key={grande}>{grande}</Cambia>
       </div>
     </>
   )

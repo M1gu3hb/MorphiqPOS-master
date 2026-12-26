@@ -14,8 +14,9 @@ export type LugarDeCatalogo = 'compra' | 'merma' | 'cancelar' | 'rebaja' | 'avis
 export type LugarDeApariencia = 'paleta' | 'tarjetas' | 'fondo' | 'numeros' | 'movimiento'
 export type LugarDeAvisos = 'mesa-llama' | 'platillo-listo' | 'insumo-acaba' | 'corte-falta' | 'como-suena' | 'sonido-del-cliente' | 'cada-sonido' | 'mis-sonidos'
 export type LugarDeDatos = 'exportar' | 'respaldo' | 'importar' | 'ceros'
+export type LugarDeFrecuentes = 'frecuente-cara' | 'frecuente-reglas' | 'frecuente-cobrar' | 'frecuente-va'
 export type LugarDePersonas = 'persona-nueva' | 'puesto' | 'pin'
-export type Lugar = LugarDeCajas | LugarDelMapa | LugarDeVentas | LugarDeCocina | LugarDePersonas | LugarDeDatos | LugarDeAvisos | LugarDeCatalogo | LugarDeApariencia
+export type Lugar = LugarDeCajas | LugarDelMapa | LugarDeVentas | LugarDeCocina | LugarDePersonas | LugarDeDatos | LugarDeAvisos | LugarDeCatalogo | LugarDeApariencia | LugarDeFrecuentes
 
 /** Quien pide un lugar: el buscador, y Personas, que lleva a la regla de cada puesto. */
 const DESDE: readonly (RutaId | null | undefined)[] = ['configuracion', 'personas']

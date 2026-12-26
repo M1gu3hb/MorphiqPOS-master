@@ -27,10 +27,13 @@ const LLEVAN: readonly [id: string, de: string, platillo: string, cantidad: numb
 
 export function mesaDeLaLamina({ ahora, visita }: { ahora: number; visita: string }): Estado {
   const carta = cartaDelMenu()
-  const lineas = LLEVAN.map(([id, de, platillo, cantidad, o = {}]): LineaGuardada => {
-    const p = carta.find((x) => x.id === platillo)!
+  // En la carta de un negocio no están los de la lámina: cada quien pide de la suya.
+  const hay = carta.filter((p) => !p.agotado && !p.peso)
+  const lineas = LLEVAN.flatMap(([id, de, platillo, cantidad, o = {}], i): LineaGuardada[] => {
+    const p = carta.find((x) => x.id === platillo) ?? hay[i % hay.length]
+    if (!p) return []
     const opciones = opcionesLimpias(p, o)
-    return { id, de, platillo, cantidad, opciones, precio: precioDe(p, opciones) }
+    return [{ id, de, platillo: p.id, cantidad, opciones, precio: precioDe(p, opciones) }]
   })
   return { ...mesaNueva({ n: MESA_DE_LA_LAMINA, ahora, visita, sillas: 6, mesero: 'Itzel' }), personas: GENTE.map((p) => ({ ...p, toco: ahora })), lineas }
 }

@@ -12,6 +12,7 @@ import { LaMesa, laMesa } from '~/site/nombres'
 import { personaActual, usePersona } from '~/site/persona'
 import { capacidades, hayCamara } from '~/site/capacidades'
 import { MOTOR } from '~/site/datos/encendido'
+import { sobreDelPedido } from '~/site/datos/pedido-del-motor'
 import { seMueve, usePrefs } from '~/site/prefs'
 import { mesaDelCodigo, tomarMesaPedida, useMesaPedida } from '~/site/qr'
 import { hrefDe, navegar } from '~/site/router'
@@ -24,6 +25,7 @@ import { Cifra, Matriz } from '~/ui/cifra'
 import { Boton, BotonEnlace, BotonLiquido, Segmentado } from '~/ui/controles'
 import { Contador } from '~/ui/entradas'
 import { Estado, type TonoEstado } from '~/ui/estado'
+import { Cambia } from '~/ui/cambia'
 import { useEstirar } from '~/ui/estirar'
 import { AnilloMesas } from '~/ui/graficas'
 import { Hoja } from '~/ui/hoja'
@@ -93,46 +95,52 @@ function Plano({ mesas, suelo, filtro, resalta, elegida, puede, alElegir, consum
   const juntas = useMemo(() => conPuente(mesas), [mesas])
   const plano = useRef<HTMLDivElement>(null)
   const { va, alBajar } = useUnirArrastrando({ mesas, consumo, plano, alUnir })
+  const filas = suelo.secciones.filter(({ id }) => filtro === 'todo' || id === filtro)
+  const enFilas = useRef<HTMLDivElement>(null)
+  const estira = useEstirar(enFilas, filas.map((x) => x.id).join())
+  const hueco = useRef<HTMLDivElement>(null)
+  const estiraHueco = useEstirar(hueco, suelo.piso ?? '')
   const recibe = (m: Mesa) => (va?.encima?.n === m.n ? (va.encima.union.ok ? 'si' : 'no') : undefined)
   return (
     <>
       {/* De tablet para arriba: el plano, con cada mesa en su lugar. */}
-      <div className="relative pt-7 max-sm:hidden">
+      <div ref={hueco} {...estiraHueco} className="relative pt-7 max-sm:hidden">
         <div style={altoDelPlano(suelo.alto)}>
           {/* Con el motor sólo están las zonas que el negocio tiene, con su nombre (site/datos/traducir.ts). */}
-          <div ref={plano} className="a-plano" data-uniendo={va ? '' : undefined} onPointerDown={alBajar}>
-            <Suelo
-              {...suelo}
-              rotulo={(x, style, className) => (
-                <p key={x.id} aria-hidden className={cx('a-etiqueta absolute', className)} style={style}>
-                  {x.nombre}
-                </p>
-              )}
-            />
-            <Unidas mesas={mesas} apagadas={(resalta !== null && resalta !== 'unida') || puede !== undefined} />
-            {mesas.map((m) => (
-              <MesaObjeto key={m.n} mesa={m} enPlano conPuente={juntas.has(m.n)} elegida={m.n === elegida} apagada={fuera(m)} noRecibe={puede !== undefined && !puede(m)} recibe={recibe(m)} alElegir={alElegir} />
-            ))}
-            <DiceUnion encima={va?.encima} mesas={mesas} />
-          </div>
+          {/* Otro piso es otro plano: llega del lado de su pestaña mientras el de antes se va. */}
+          <Cambia key={suelo.piso}>
+            <div ref={plano} className="a-plano" data-uniendo={va ? '' : undefined} onPointerDown={alBajar}>
+              <Suelo
+                {...suelo}
+                rotulo={(x, style, className) => (
+                  <p key={x.id} aria-hidden className={cx('a-etiqueta absolute', className)} style={style}>
+                    {x.nombre}
+                  </p>
+                )}
+              />
+              <Unidas mesas={mesas} apagadas={(resalta !== null && resalta !== 'unida') || puede !== undefined} />
+              {mesas.map((m) => (
+                <MesaObjeto key={m.n} mesa={m} enPlano conPuente={juntas.has(m.n)} elegida={m.n === elegida} apagada={fuera(m)} noRecibe={puede !== undefined && !puede(m)} recibe={recibe(m)} alElegir={alElegir} />
+              ))}
+              <DiceUnion encima={va?.encima} mesas={mesas} />
+            </div>
+          </Cambia>
         </div>
       </div>
       {/* En el teléfono no cabe un plano que se pueda tocar: las mismas mesas, en filas por zona. */}
-      <div className="grid gap-6 sm:hidden">
-        {suelo.secciones
-          .filter(({ id }) => filtro === 'todo' || id === filtro)
-          .map(({ id, nombre }) => (
-            <div key={id}>
-              <p className="a-etiqueta">{nombre}</p>
-              <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-3">
-                {mesas
-                  .filter((m) => m.zona === id)
-                  .map((m) => (
-                    <MesaObjeto key={m.n} mesa={m} elegida={m.n === elegida} apagada={tenue(m)} noRecibe={puede !== undefined && !puede(m)} alElegir={alElegir} />
-                  ))}
-              </div>
+      <div ref={enFilas} {...estira} className="grid gap-6 sm:hidden">
+        {filas.map(({ id, nombre }) => (
+          <div key={id} data-e={id}>
+            <p className="a-etiqueta">{nombre}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-3">
+              {mesas
+                .filter((m) => m.zona === id)
+                .map((m) => (
+                  <MesaObjeto key={m.n} mesa={m} elegida={m.n === elegida} apagada={tenue(m)} noRecibe={puede !== undefined && !puede(m)} alElegir={alElegir} />
+                ))}
             </div>
-          ))}
+          </div>
+        ))}
       </div>
     </>
   )
@@ -694,6 +702,7 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
   const mesero = escogido ?? (soloYo || MESEROS[mesa.mesero]?.nadie ? (quien?.mesero ?? 0) : mesa.mesero)
   // Con el motor, mientras el servidor contesta su botón gira y no se toca dos veces.
   const [abre, limpia, regresa, pide, lleva, atiende, cancela] = GESTOS.map((g) => useGesto(g, String(mesa.n))?.fase === 'enviando')
+  const confirmando = useGesto('confirmarPedido', typeof __MOTOR__ !== 'undefined' && __MOTOR__ && pedido ? sobreDelPedido(mesa.n) : '')?.fase === 'enviando'
   const v = estadoVisual(mesa)
   const p = TONO[mesa.estado]
   const consumo = consumoDe(s, mesa.n)
@@ -732,19 +741,21 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
           mesa={mesa}
           pedido={pedido}
           alMandar={(ids, desde) => {
-            if (!pedido.sinAbrir) confirma(mesa.n, ids)
-            else if (!abreYManda(mesa.n, pedido.gente.length, mesero)) {
+            const salio = () => {
+              momento(ids.length ? 'enviar' : pedido.sinAbrir ? 'abrirMesa' : 'opcion', { desde })
               alTerminar?.()
-              return avisar({ titulo: 'Ese pedido ya se borró', detalle: 'Pasó mucho tiempo sin confirmarse. Pídeles que lo manden otra vez.', tono: 'alerta', icono: Clock01Icon })
             }
-            momento(ids.length ? 'enviar' : pedido.sinAbrir ? 'abrirMesa' : 'opcion', { desde })
-            alTerminar?.()
+            if (!pedido.sinAbrir) return void despues(confirma(mesa.n, ids), salio)
+            despues(abreYManda(mesa.n, pedido.gente.length, mesero, ids), salio, () => {
+              alTerminar?.()
+              avisar({ titulo: 'Ese pedido ya se borró', detalle: 'Pasó mucho tiempo sin confirmarse. Pídeles que lo manden otra vez.', tono: 'alerta', icono: Clock01Icon })
+            })
           }}
           alOtra={(e) => {
             if (!pedido.sinAbrir) return orden(e)
-            abreLaMesa(mesa.n, pedido.gente.length, mesero)
-            momento('abrirMesa')
+            despues(abreLaMesa(mesa.n, pedido.gente.length, mesero), () => momento('abrirMesa'))
           }}
+          cargando={confirmando || abre || atiende}
         />
       </div>
     )

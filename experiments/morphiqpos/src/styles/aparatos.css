@@ -1,4 +1,7 @@
-/* La hoja de «Apariencia» y del primer arranque: sólo la baja quien las abre. */
+/* La hoja de «Apariencia», del primer arranque y de «Aparatos»: sólo la baja quien las abre. */
 @import './partes/portal-qr.css';
 @import './partes/apariencia.css';
 @import './partes/arranque.css';
+@import './partes/aparatos.css';
+@import './partes/aparatos-cuerpos.css';
+@import './partes/aparatos-alta.css';

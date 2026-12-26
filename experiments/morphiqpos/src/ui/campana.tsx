@@ -3,11 +3,13 @@ import { useEffect, useRef } from 'react'
 import { GAFETE_GRANDE, pintaGafeteGrande, type ConCampana, type GafeteGrande } from '~/maqueta/campana-pintada'
 
 import { EnTresD } from './en-tres-d'
+import { enLaMesa } from './quieta'
 
 // La campana de recepción con el gafete de quien se entera. En la versión ligera, la misma de frente.
 
 const carga = () => import('~/maqueta/campana-viva').then((m) => m.montarCampana)
-export const Campana = ({ es }: { es: ConCampana }) => <EnTresD carga={carga} que={es} deFrente={<DeFrente es={es} />} />
+const quieta = enLaMesa('campana')
+export const Campana = ({ es }: { es: ConCampana }) => <EnTresD carga={carga} quieta={quieta} que={es} deFrente={<DeFrente es={es} />} />
 
 function Gafete({ es, cual }: { es: GafeteGrande; cual: string }) {
   const lienzo = useRef<HTMLCanvasElement>(null)

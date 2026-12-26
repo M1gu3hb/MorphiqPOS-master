@@ -25,3 +25,9 @@ test('la revisión sí las encuentra, y deja pasar las que sólo se miran a sí 
   assert.equal(halla('html:has(.a-dialogo[open]) {'), 0)
   assert.equal(halla("html[data-estados='canto'] .a-cristal:not(:has(.a-cristal)):has(.a-estado) {"), 0)
 })
+
+// Medido en Mesas: 1,119 piezas de nuevo al empezar cada cruce y otras tantas al acabar. Colgado de <body>, 10.
+test('el color de lo seleccionado no cuelga de la raíz: cada cruce volvería a calcular la página entera', () => {
+  const sueltas = hojas.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/^\s*(?:(?:html|:root|\*)\s*)?::selection\s*\{/gm)].map(() => path.basename(f)))
+  assert.deepEqual(sueltas, [])
+})

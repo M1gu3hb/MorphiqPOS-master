@@ -11,6 +11,7 @@ import { ponerMia } from '~/site/mi-estacion'
 import { seMueve, usePrefs } from '~/site/prefs'
 import { Enlace, navegar } from '~/site/router'
 import { Ico, teclasRadio, vars } from '~/ui/base'
+import { Cambia } from '~/ui/cambia'
 import { Boton, Segmentado } from '~/ui/controles'
 import { useDeLado } from '~/ui/de-lado'
 import { Interruptor } from '~/ui/entradas'
@@ -109,7 +110,11 @@ function Prepara({ e }: { e: Estado }) {
   return (
     <div className="es-abajo">
       <Tarjeta i={2} className="es-prepara">
-        <h2>{suya.nombre} prepara</h2>
+        <h2>
+          <span key={suya.id} className="a-cambia">
+            {suya.nombre} prepara
+          </span>
+        </h2>
         <ul>
           {partes.map(({ id: c, nombre }) => {
             const quien = deQuien(cocina.de[c]!)
@@ -248,7 +253,9 @@ function Voz({ e }: { e: Estado }) {
     <>
       <Suelta i={1} className="es-suya es-voz">
         <p className="ac-antes">Al llegar una comanda, este aparato</p>
-        <div className="ac-grande ac-palabra es-palabra">{cocina.lee ? 'la lee' : 'no suena'}</div>
+        <div className="ac-grande ac-palabra es-palabra">
+          <Cambia key={String(cocina.lee)}>{cocina.lee ? 'la lee' : 'no suena'}</Cambia>
+        </div>
         <Segmentado
           etiqueta="Leer las comandas"
           opciones={[
@@ -290,7 +297,9 @@ function Vista({ e }: { e: Estado }) {
     <>
       <Suelta i={1} className="es-suya es-voz">
         <p className="ac-antes">La vista por estación está</p>
-        <div className="ac-grande ac-palabra es-palabra">{cocina.porEstacion ? 'prendida' : 'apagada'}</div>
+        <div className="ac-grande ac-palabra es-palabra">
+          <Cambia key={String(cocina.porEstacion)}>{cocina.porEstacion ? 'prendida' : 'apagada'}</Cambia>
+        </div>
         <Segmentado
           etiqueta="Vista por estación"
           opciones={[
@@ -363,7 +372,7 @@ export default function Estaciones() {
           )}
           {parte === 'estaciones' && (
             <>
-              <LaSuya e={e} />
+              <LaSuya key={suya.id} e={e} />
               <Prepara e={e} />
             </>
           )}

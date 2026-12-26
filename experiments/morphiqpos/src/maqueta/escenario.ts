@@ -1,9 +1,8 @@
 import * as T from 'three'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 import { FORMAS_DE_VER, type FormaDeVer, type Vista } from './cuenta-lugares'
 import type { Muelle } from './muelle'
-import { PIDE_3D, pideTarjeta } from './tarjeta'
+import { Tablero } from './tablero'
 import type { Taller } from './taller'
 
 // EL ESCENARIO: lo que toda mesa viva necesita. La cámara, la luz del cuarto, medir el lienzo y dibujar sólo cuando algo se
@@ -32,17 +31,8 @@ type Pieza<Hay extends ConTaller, Que> = Readonly<{
 export type Tablas = { calma: boolean; pide: () => void }
 
 export async function montarEscenario<Hay extends ConTaller, Que>(lienzo: HTMLCanvasElement, letras: readonly string[], alPerder: () => void, pieza: (t: Tablas) => Pieza<Hay, Que>): Promise<Viva<Que>> {
-  const context = pideTarjeta(lienzo)
-  if (!context) throw new Error('Sin tarjeta de video')
   await Promise.all(letras.map((l) => document.fonts.load(l)))
-  const dibujo = new T.WebGLRenderer({ canvas: lienzo, context, ...PIDE_3D })
-  dibujo.toneMapping = T.NeutralToneMapping
-  dibujo.shadowMap.enabled = true
-  dibujo.shadowMap.type = T.VSMShadowMap
-  dibujo.debug.checkShaderErrors = false
-  const pmrem = new T.PMREMGenerator(dibujo)
-  const estudio = pmrem.fromScene(new RoomEnvironment(), 0.06)
-  pmrem.dispose()
+  const tablero = new Tablero(lienzo, alPerder, () => alCambiarTalla())
   const ojo = new T.PerspectiveCamera(17, 1, 1, 120)
 
   let hay: Hay | null = null
@@ -68,7 +58,8 @@ export async function montarEscenario<Hay extends ConTaller, Que>(lienzo: HTMLCa
   const pinta = () => {
     if (!hay) return
     suya.coloca(hay)
-    dibujo.render(hay.taller.escena, ojo)
+    tablero.sombras = true
+    tablero.dibuja(hay.taller.escena, ojo)
   }
   function avanza(ahora: number) {
     cuadro = 0
@@ -84,12 +75,11 @@ export async function montarEscenario<Hay extends ConTaller, Que>(lienzo: HTMLCa
     else antes = 0
   }
   const mide = () => {
-    const { clientWidth: w, clientHeight: h } = lienzo
-    if (!w || !h) return
+    const talla = tablero.mide()
+    if (!talla) return
+    const { w, h } = talla
     const sangra = px('--sangra')
     const { vista }: { vista: Vista } = FORMAS_DE_VER[formaDeVer()]
-    dibujo.setPixelRatio(Math.min(devicePixelRatio, 2))
-    dibujo.setSize(w, h, false)
     const suyo = Math.min(w, lienzo.parentElement?.clientWidth ?? w) - sangra
     ojo.aspect = suyo / h
     const centro = new T.Vector3(...vista.centro)
@@ -109,9 +99,9 @@ export async function montarEscenario<Hay extends ConTaller, Que>(lienzo: HTMLCa
       return tablas.pide()
     }
     const nueva = suya.armar(noche, forma)
-    nueva.taller.escena.environment = estudio.texture
+    nueva.taller.escena.environment = tablero.luz
     nueva.taller.escena.environmentIntensity = noche ? 0.22 : 0.78
-    await dibujo.compileAsync(nueva.taller.escena, ojo)
+    await tablero.prepara(nueva.taller.escena, ojo)
     // Entretanto cambió otra vez: ésta ya no.
     if (mia !== vez) return nueva.taller.desmontar()
     const primera = hay === null
@@ -124,17 +114,11 @@ export async function montarEscenario<Hay extends ConTaller, Que>(lienzo: HTMLCa
     tablas.pide()
   }
 
-  const orilla = new ResizeObserver(() => {
+  function alCambiarTalla() {
     mide()
     // Se volteó la tableta: la mesa es otra.
     if (puesta && armada && `${puesta.noche} ${formaDeVer()}` !== armada) vestir(puesta.que, puesta.noche).catch(alPerder)
-  })
-  orilla.observe(lienzo)
-  const perdido = (e: Event) => {
-    e.preventDefault()
-    alPerder()
   }
-  lienzo.addEventListener('webglcontextlost', perdido)
 
   return {
     vestir,
@@ -145,14 +129,10 @@ export async function montarEscenario<Hay extends ConTaller, Que>(lienzo: HTMLCa
     desmontar() {
       vez++
       cancelAnimationFrame(cuadro)
-      orilla.disconnect()
-      lienzo.removeEventListener('webglcontextlost', perdido)
       suya.suelta?.()
       hay?.taller.desmontar()
       hay = null
-      estudio.dispose()
-      dibujo.dispose()
-      if (!context.isContextLost()) dibujo.forceContextLoss()
+      tablero.suelta()
     },
   }
 }

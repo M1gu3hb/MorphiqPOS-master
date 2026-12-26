@@ -21,15 +21,16 @@ export type Elegido = { opciones: Opciones; cantidad: number; nota: string }
 /** Lo mismo en los cuatro diseños: una se elige; varias se prenden y se apagan. */
 function UnGrupo({ g, elegidas, precios, alTocar }: { g: Grupo; elegidas: readonly string[]; precios: boolean; alTocar: (id: string) => void }) {
   const una = g.modo === 'una'
-  const nombre = g.id === 'sin' ? 'Toca lo que no quieras' : g.minimo || g.maximo ? `${g.nombre} · ${cuantasSeEligen(g.id).toLowerCase()}` : g.nombre
+  const quita = (g.seLee ?? g.id) === 'sin'
+  const nombre = quita ? 'Toca lo que no quieras' : g.minimo || g.maximo ? `${g.nombre} · ${cuantasSeEligen(g.id).toLowerCase()}` : g.nombre
   return (
     <fieldset className="p-grupo" data-g={g.id}>
       <legend>{nombre}</legend>
-      <div className={una ? 'p-seg' : g.id === 'sin' ? 'p-sin' : 'p-extras'} role={una ? 'radiogroup' : 'group'} aria-label={nombre}>
+      <div className={una ? 'p-seg' : quita ? 'p-sin' : 'p-extras'} role={una ? 'radiogroup' : 'group'} aria-label={nombre}>
         {g.opciones.map((x) => {
           const si = elegidas.includes(x.id)
           return (
-            <button key={x.id} type="button" role={una ? 'radio' : 'checkbox'} aria-checked={si} aria-disabled={(!una && !si && elegidas.length >= (g.maximo ?? Infinity)) || undefined} aria-label={g.id === 'sin' ? `Sin ${x.nombre.toLowerCase()}` : undefined} tabIndex={una && !si ? -1 : undefined} onKeyDown={una ? flechas : undefined} onClick={() => alTocar(x.id)}>
+            <button key={x.id} type="button" role={una ? 'radio' : 'checkbox'} aria-checked={si} aria-disabled={(!una && !si && elegidas.length >= (g.maximo ?? Infinity)) || undefined} aria-label={quita ? `Sin ${x.nombre.toLowerCase()}` : undefined} tabIndex={una && !si ? -1 : undefined} onKeyDown={una ? flechas : undefined} onClick={() => alTocar(x.id)}>
               <span>{x.nombre}</span>
               {x.precio && precios ? <small>+{pesos(x.precio)}</small> : null}
             </button>

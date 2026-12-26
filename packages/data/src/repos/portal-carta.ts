@@ -11,7 +11,6 @@ export interface PlatilloDelMenu {
   readonly foto: string | null;
   readonly precioCentavos: bigint;
   readonly costoCentavos: bigint;
-  /** Desde el teléfono se pide siempre la primera. */
   readonly medidas: readonly MedidaGuardada[];
   readonly area: string;
   readonly agotado: boolean;

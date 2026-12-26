@@ -1,0 +1,331 @@
+/* LA TARJETA DE CLIENTE FRECUENTE. Todo se mide contra su propio ancho (cqw): se ve igual a 160 px que a 640. Cada material dice de
+   qué color es, cómo le pega la luz y cómo es su canto; los colores ya vienen acomodados para que se lean (cara/colores.ts). */
+@property --n {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@property --revela {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+.fi {
+  --grueso: 0.9;
+  --redondo: 4.6cqw;
+  --rx: 0deg;
+  --ry: 0deg;
+  --lx: 0;
+  --ly: 0;
+  --cos: 1;
+  position: relative;
+  width: 100%;
+  container-type: inline-size;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+  text-align: left;
+  font-kerning: normal;
+}
+.fi[role='button'] {
+  cursor: grab;
+}
+.fi[data-agarrada] {
+  cursor: grabbing;
+}
+.fi i {
+  display: block;
+  font-style: normal;
+}
+.fi-luces {
+  position: absolute;
+}
+.fi-escena {
+  position: relative;
+  aspect-ratio: 1.586;
+  perspective: 240cqw;
+}
+.fi-cuerpo,
+.fi-cara,
+.fi-hoja,
+.fi-material,
+.fi-material > *,
+.fi-frente,
+.fi-reverso,
+.fi-lustre,
+.fi-filo,
+.fi-marco {
+  position: absolute;
+  inset: 0;
+}
+.fi-cuerpo {
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+}
+.fi-cara {
+  border-radius: var(--redondo);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform: translateZ(calc(var(--grueso) * 0.5cqw + 0.02cqw));
+}
+.fi-cara-atras {
+  transform: rotateY(180deg) translateZ(calc(var(--grueso) * 0.5cqw + 0.02cqw));
+}
+.fi-hoja {
+  overflow: hidden;
+  border-radius: inherit;
+  color: var(--fi-tinta);
+  background: var(--fi-base);
+  -webkit-mask: var(--hoyos) center / 100% 100% no-repeat;
+  mask: var(--hoyos) center / 100% 100% no-repeat;
+}
+.fi-cara-atras .fi-hoja {
+  -webkit-mask-image: var(--hoyos-atras);
+  mask-image: var(--hoyos-atras);
+}
+/* El canto: rebanadas del mismo material. De frente no se notan; al girarla son su grueso. */
+.fi-canto {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--redondo);
+  background: var(--fi-canto, var(--fi-bajo));
+  -webkit-mask: var(--hoyos) center / 100% 100% no-repeat;
+  mask: var(--hoyos) center / 100% 100% no-repeat;
+  transform: translateZ(calc(var(--z) * var(--grueso) * 1cqw));
+}
+/* La sombra se queda en la mesa: se angosta cuando la tarjeta se pone de canto. */
+.fi-sombra {
+  position: absolute;
+  inset: 5% 3.5% -3%;
+  border-radius: 7cqw;
+  background: rgb(from var(--fi-bajo) r g b / 0.42);
+  filter: blur(4.2cqw);
+  transform: translate(calc(var(--lx) * -2.4cqw), calc(3cqw + var(--ly) * 1.6cqw)) scaleX(var(--cos));
+}
+:root[data-theme='dark'] .fi-sombra {
+  background: rgb(0 0 0 / 0.62);
+}
+.fi:focus-visible .fi-cuerpo::after {
+  content: '';
+  position: absolute;
+  inset: -1.6cqw;
+  border: 2px solid var(--a-anillo, currentColor);
+  border-radius: calc(var(--redondo) + 1.6cqw);
+}
+
+/* ── La luz ─────────────────────────────────────────────────────────────── */
+/* El lustre corre por encima de todo; el filo es la orilla que la agarra. */
+.fi-lustre {
+  background: linear-gradient(112deg, transparent 36%, rgb(255 255 255 / var(--fi-brillo, 0.16)) 47%, rgb(255 255 255 / calc(var(--fi-brillo, 0.16) * 0.3)) 53%, transparent 62%);
+  transform: translateX(calc((var(--lx) * 0.9 + 0.62) * 100%));
+  pointer-events: none;
+}
+.fi-filo {
+  padding: 0.34cqw;
+  border-radius: inherit;
+  background: conic-gradient(
+    from calc(268deg + var(--lx) * 74deg + var(--ly) * 30deg),
+    rgb(255 255 255 / 0.95),
+    rgb(255 255 255 / 0.28) 13%,
+    rgb(255 255 255 / 0.05) 34%,
+    rgb(255 255 255 / 0.5) 50%,
+    rgb(255 255 255 / 0.1) 60%,
+    rgb(255 255 255 / 0.04) 82%,
+    rgb(255 255 255 / 0.95)
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: var(--fi-filo, 1);
+  pointer-events: none;
+}
+/* Al ganar, la luz cruza una vez de lado a lado. */
+.fi:is([data-momento='llena'], [data-momento='gana']) .fi-lustre {
+  animation: fi-cruza 1.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+@keyframes fi-cruza {
+  from {
+    transform: translateX(-80%);
+  }
+  to {
+    transform: translateX(90%);
+  }
+}
+
+/* ── Vidrio ─────────────────────────────────────────────────────────────── */
+.fi[data-material='vidrio'] {
+  --grueso: 1.7;
+  --fi-canto: color-mix(in oklab, var(--fi-alto) 72%, #fff);
+}
+.fi[data-material='vidrio'] .fi-hoja {
+  background: radial-gradient(62cqw 34cqw at 92% 104%, var(--fi-tenue), transparent 74%), radial-gradient(54cqw 26cqw at 12% -6%, var(--fi-tenue), transparent 76%), linear-gradient(158deg, var(--fi-alto), var(--fi-base) 42%, var(--fi-bajo));
+}
+/* El grueso visto de frente: la luz entra por arriba, rebota abajo. */
+.fi[data-material='vidrio'] .fi-fibra {
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0.5cqw 0.7cqw rgb(255 255 255 / 0.3),
+    inset 0 -1.5cqw 2.6cqw rgb(0 0 0 / 0.26),
+    inset 0 -0.45cqw 0.5cqw rgb(255 255 255 / 0.2),
+    inset 1.2cqw 0 2.4cqw rgb(255 255 255 / 0.07),
+    inset -1.2cqw 0 2.4cqw rgb(255 255 255 / 0.07);
+}
+.fi[data-material='vidrio'] .fi-material {
+  border-radius: inherit;
+}
+.fi[data-material='vidrio'] .fi-reflejo {
+  background: linear-gradient(118deg, rgb(255 255 255 / 0.13), rgb(255 255 255 / 0.03) 26%, transparent 26.4%);
+  transform: translateX(calc(var(--lx) * 14%));
+}
+.fi[data-acabado='esmerilado'] .fi-material::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--fi-grano) 0 0 / 180px;
+  opacity: 0.34;
+  mix-blend-mode: soft-light;
+}
+.fi[data-acabado='esmerilado'] {
+  --fi-brillo: 0.05;
+}
+.fi[data-acabado='esmerilado'] .fi-reflejo {
+  background: radial-gradient(60cqw 40cqw at 30% 0%, rgb(255 255 255 / 0.09), transparent);
+}
+/* Una película que descompone la luz según de dónde se vea. */
+.fi[data-acabado='tornasol'] .fi-reflejo {
+  inset: 0 -60%;
+  background: linear-gradient(104deg, #ff7a9c, #ffc46b 14%, #b8f59a 28%, #6fe3ff 42%, #9d9bff 56%, #ff8fe0 70%, #ffb27a 84%, #ff7a9c);
+  opacity: 0.4;
+  mix-blend-mode: color;
+  transform: translateX(calc(var(--lx) * 34%));
+}
+
+/* ── Papel ──────────────────────────────────────────────────────────────── */
+.fi[data-material='papel'] {
+  --grueso: 0.95;
+  --redondo: 2.4cqw;
+  --fi-brillo: 0.05;
+  --fi-filo: 0.35;
+  /* La orilla va pintada del color de los sellos. */
+  --fi-canto: var(--fi-sello);
+}
+.fi[data-material='papel'] .fi-hoja {
+  background: linear-gradient(150deg, var(--fi-alto), var(--fi-base) 50%, var(--fi-bajo));
+}
+.fi[data-material='papel'] .fi-fibra {
+  background: var(--fi-papel) 0 0 / 300px;
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+}
+/* En papel oscuro la fibra también oscurece: si aclara, la tarjeta se ve lavada y la letra deja de leerse. */
+.fi[data-material='papel'][data-oscura] .fi-fibra {
+  opacity: 0.8;
+}
+.fi[data-material='papel'][data-acabado='liso'] .fi-fibra {
+  background: var(--fi-grano) 0 0 / 220px;
+  opacity: 0.16;
+}
+.fi[data-acabado='liso'] {
+  --fi-brillo: 0.12;
+}
+
+/* ── Metal ──────────────────────────────────────────────────────────────── */
+.fi[data-material='metal'] {
+  --grueso: 1.15;
+  --redondo: 4cqw;
+  --fi-brillo: 0.2;
+  --fi-canto: linear-gradient(90deg, var(--fi-bajo), var(--fi-alto) 30%, var(--fi-base) 60%, var(--fi-alto));
+}
+.fi[data-material='metal'] .fi-hoja {
+  background: var(--fi-base);
+}
+.fi[data-material='metal'] .fi-reflejo {
+  inset: 0 -50%;
+  background: linear-gradient(97deg, var(--fi-bajo) 4%, var(--fi-base) 18%, var(--fi-alto) 33%, var(--fi-base) 43%, var(--fi-bajo) 55%, var(--fi-base) 66%, var(--fi-alto) 78%, var(--fi-bajo) 96%);
+  transform: translateX(calc(var(--lx) * 24%));
+}
+.fi[data-material='metal'] .fi-fibra {
+  z-index: 1;
+  background: var(--fi-cepillo) 0 0 / 420px 210px;
+  mix-blend-mode: soft-light;
+  opacity: 0.75;
+}
+.fi[data-acabado='pulido'] {
+  --fi-brillo: 0.3;
+}
+.fi[data-acabado='pulido'] .fi-fibra {
+  display: none;
+}
+.fi[data-acabado='pulido'] .fi-reflejo {
+  background: linear-gradient(104deg, var(--fi-bajo) 8%, var(--fi-alto) 26%, var(--fi-alto) 30%, var(--fi-bajo) 44%, var(--fi-base) 47%, var(--fi-alto) 62%, var(--fi-base) 74%, var(--fi-bajo) 92%);
+}
+.fi[data-material='metal'] .fi-filo {
+  padding: 0.5cqw;
+}
+
+/* ── Foto ───────────────────────────────────────────────────────────────── */
+.fi[data-material='foto'] {
+  --grueso: 0.8;
+  --redondo: 3.6cqw;
+  --fi-brillo: 0.24;
+  --fi-canto: #fff;
+}
+.fi-foto {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.fi-foto-color {
+  filter: saturate(1.14) contrast(1.03);
+}
+.fi-foto-gris {
+  filter: grayscale(1) contrast(0.92) brightness(0.86);
+}
+/* El color entra de izquierda a derecha, en diagonal, con la orilla suave. */
+.fi-foto-color[data-revela] {
+  --aqui: calc(var(--revela) * 130% - 15%);
+  -webkit-mask-image: linear-gradient(102deg, #000 calc(var(--aqui) - 9%), transparent calc(var(--aqui) + 9%));
+  mask-image: linear-gradient(102deg, #000 calc(var(--aqui) - 9%), transparent calc(var(--aqui) + 9%));
+}
+.fi[data-material='foto'] {
+  transition: --revela 0.9s cubic-bezier(0.3, 0, 0.1, 1);
+}
+.fi-velo {
+  --v: rgb(from var(--fi-base) r g b / var(--fi-velo));
+  background: linear-gradient(to top, var(--v) 44%, transparent 76%);
+}
+.fi[data-acabado='mate'] {
+  --fi-brillo: 0.04;
+}
+.fi[data-acabado='mate'] .fi-fibra {
+  background: var(--fi-grano) 0 0 / 180px;
+  mix-blend-mode: overlay;
+  opacity: 0.3;
+}
+
+/* ── Sin movimiento ─────────────────────────────────────────────────────── */
+/* Versión ligera o calma: no gira; una cara se funde en la otra. */
+.fi[data-quieta] .fi-cuerpo {
+  transform: none;
+}
+.fi[data-quieta] .fi-cara {
+  transition: opacity 0.22s linear;
+}
+.fi[data-quieta] .fi-cara-atras {
+  transform: translateZ(calc(var(--grueso) * 0.5cqw + 0.06cqw));
+}
+.fi[data-quieta]:not([data-lado='atras']) .fi-cara-atras,
+.fi[data-quieta][data-lado='atras']:has(.fi-cara-atras) .fi-cara-frente {
+  opacity: 0;
+}
+.fi[data-quieta] :is(.fi-canto, .fi-reflejo:not(.fi[data-material='metal'] *)) {
+  display: none;
+}
+
+/* Las texturas: un dibujo chico que se repite. */
+.fi {
+  --fi-grano: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23g)'/%3E%3C/svg%3E");
+  --fi-papel: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='p' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.045 .06' numOctaves='5' seed='4' stitchTiles='stitch' result='t'/%3E%3CfeDiffuseLighting in='t' surfaceScale='1.5' diffuseConstant='1.02' lighting-color='%23fff'%3E%3CfeDistantLight azimuth='225' elevation='62'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23p)'/%3E%3C/svg%3E");
+  --fi-cepillo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='210'%3E%3Cfilter id='c' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .62' numOctaves='3' seed='8' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 1.6 0 0 0 -.32'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='420' height='210' fill='%23fff' filter='url(%23c)'/%3E%3C/svg%3E");
+}

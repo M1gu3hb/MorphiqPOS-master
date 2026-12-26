@@ -19,6 +19,7 @@ import { despertarAudio } from '~/sonido/despierta'
 import { escucharGestos } from '~/sonido/gestor'
 import { TIEMPOS, tokensCss } from '~/tokens'
 import { avisar } from '~/ui/aviso'
+import { instalarCambia } from '~/ui/cambia'
 import { instalarCanto } from '~/ui/canto'
 import { instalarDesliza } from '~/ui/desliza'
 import { traerLogo } from '~/ui/logo'
@@ -156,6 +157,7 @@ if (esRuta(k)) document.title = quien ? tituloDe(k) : 'Entrar · MorphiqPOS'
 
 // Sin StrictMode, como Liquid: el motor del vidrio vive fuera de React y no se monta dos veces.
 instalarCanto()
+instalarCambia()
 instalarDesliza()
 createRoot(document.getElementById('app')!).render(<App />)
 // La app instalable: el service worker (fuera del .exe y del .apk) y el aviso de instalación (site/pwa.ts).

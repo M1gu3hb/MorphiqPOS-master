@@ -2,14 +2,15 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { encode } from 'uqr'
 
-import type { Encuadre, Parte, Telefono } from '~/maqueta/telefono-vivo'
-import { pideTarjeta } from '~/maqueta/tarjeta'
+import type { Encuadre, Parte } from '~/maqueta/telefono-vivo'
 import { momento } from '~/momentos'
 import { usePrefs } from '~/site/prefs'
 import { direccionDeMesa } from '~/site/qr'
 import { TONOS_MAQUETA } from '~/tokens'
 
 import { useMedia } from './base'
+import { deTelefono } from './quieta'
+import { centroDe, useViva } from './viva'
 
 // El teléfono de «Portal QR». Completa: el 3D vivo con el portal de verdad (HTML) acomodado sobre su pantalla. Ligera, sin
 // tarjeta de video o si algo falla: el mismo teléfono de frente, dibujado con CSS, con el mismo portal adentro.
@@ -51,50 +52,17 @@ function Pantalla({ apagado, children }: { apagado: boolean; children: ReactNode
 
 function EnTresD({ negocio, apagado, parte, vez, diseno, alCodigo, alFallar, children }: Props & { alFallar: () => void }) {
   const { tema, paleta, movimiento } = usePrefs()
-  const lienzo = useRef<HTMLCanvasElement>(null)
   const pantalla = useRef<HTMLDivElement>(null)
   const guia = useRef<HTMLSpanElement>(null)
-  const [vivo, setVivo] = useState<Telefono | null>(null)
-  const [lista, setLista] = useState(false)
-  const falla = useRef(alFallar)
   const encuadre = useEncuadre()
+  const { lienzo, viva: vivo, lista, viste } = useViva(async (con) => {
+    const [{ montarTelefono }] = await Promise.all([import('~/maqueta/telefono-vivo'), document.fonts.load("300 60px 'Geist'")])
+    return montarTelefono({ ...con, centro: () => centroDe(guia.current, con.lienzo), alAcomodar: (m) => pantalla.current && (pantalla.current.style.transform = m) })
+  }, alFallar, undefined, () => deTelefono(paleta ?? 'electrico', encuadre, (l) => centroDe(guia.current, l)))
   const v = useMemo(() => ({ noche: tema === 'dark', tono: TONOS_MAQUETA[paleta ?? 'electrico'], negocio, mesa: MESA, codigo: codigoDe() }), [tema, paleta, negocio])
-  useEffect(() => {
-    let sigue = true
-    let mio: Telefono | null = null
-    const cae = () => sigue && falla.current()
-    const tarjeta = lienzo.current && pideTarjeta(lienzo.current)
-    if (!tarjeta) return cae() || undefined
-    Promise.all([import('~/maqueta/telefono-vivo'), document.fonts.load("300 60px 'Geist'")])
-      .then(([{ montarTelefono }]) => {
-        if (!sigue || !lienzo.current) return
-        const centro = () => {
-          const [g, l] = [guia.current!, lienzo.current!].map((e) => e.getBoundingClientRect()) as [DOMRect, DOMRect]
-          return { x: g.left + g.width / 2 - l.left - l.width / 2, ancho: g.width }
-        }
-        mio = montarTelefono({ lienzo: lienzo.current, alPerder: cae, centro, alAcomodar: (m) => pantalla.current && (pantalla.current.style.transform = m) })
-        setVivo(mio)
-      })
-      .catch(cae)
-    return () => {
-      sigue = false
-      if (mio) mio.desmontar()
-      else tarjeta.getExtension('WEBGL_lose_context')?.loseContext()
-    }
-  }, [])
   useEffect(() => vivo?.quieta(movimiento === 'calma'), [vivo, movimiento])
   useEffect(() => vivo?.encuadrar(encuadre), [vivo, encuadre])
-  useEffect(() => {
-    if (!vivo) return
-    let sigue = true
-    vivo
-      .vestir(v)
-      .then(() => sigue && setLista(true))
-      .catch(() => sigue && falla.current())
-    return () => {
-      sigue = false
-    }
-  }, [vivo, v])
+  useEffect(() => (vivo ? viste(vivo.vestir(v)) : undefined), [vivo, viste, v])
   useEffect(() => {
     if (vez) vivo?.ensena(parte)
   }, [vivo, parte, vez])

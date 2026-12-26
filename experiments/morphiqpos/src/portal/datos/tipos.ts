@@ -9,7 +9,7 @@ import type { Guardado } from '../estilos'
 
 // ─── La carta ───────────────────────────────────────────────────────────────
 
-export type Grupo = { id: GrupoId; nombre: string; /** `una`: se elige exactamente una. */ modo: 'una' | 'varias'; minimo?: number; maximo?: number; opciones: readonly { id: string; nombre: string; precio?: number }[]; defecto?: string }
+export type Grupo = { id: GrupoId; nombre: string; /** `una`: se elige exactamente una. */ modo: 'una' | 'varias'; minimo?: number; maximo?: number; opciones: readonly { id: string; nombre: string; precio?: number }[]; defecto?: string; /** Máximo una, y puede no ser ninguna. */ opcional?: true; /** Cómo se dice lo elegido, si el id del grupo no lo dice: «sin cebolla», «con queso». */ seLee?: 'sin' | 'extras' | 'picante' }
 /** La foto de un platillo: dos tamaños y su mancha, la misma foto muy desenfocada, que se ve mientras llega. */
 export type FotoPlatillo = { chica: string; grande: string; dia: string; noche: string; credito?: { autor: string; licencia: string; fuente: string } }
 export type Platillo = { id: string; nombre: string; categoria: Categoria; precio: number; nota: string; marcas?: readonly Marca[]; grupos?: readonly Grupo[]; /** Se cobra por lo que pesa: `precio` es el del kilo (o litro). Se ve, pero lo pide el mesero. */ peso?: 'g' | 'ml'; agotado?: boolean; foto?: FotoPlatillo }
@@ -92,6 +92,8 @@ export type Gesto = Pide & { intento: string }
 
 /** Por qué no se pudo. */
 export type No = 'datos' | 'no-existe' | 'agotado' | 'cambio' | 'lleno' | 'mesa-llena' | 'no-es-tuyo' | 'ya-salio' | 'vacio' | 'pagada' | 'no-se-puede' | 'sin-red' | 'fallo'
+  /** Sólo con servidor: algo subió de precio y no salió nada · piden la cuenta y falta que el mesero mande algo · esa clave era de otra cosa. */
+  | 'subio' | 'sin-confirmar' | 'clave-usada'
 
 /** Lo que dice el punto de venta. */
 export type Aviso =
@@ -122,10 +124,10 @@ export type Ajustes = {
 }
 export const DE_FABRICA: Ajustes = { encendido: true, pide: true, llamar: true, cuenta: true, propina: true, porcentajes: [10, 15, 20], confirma: 'mesero' }
 
-export type LineaVista = Linea & { cat: Categoria; nombre: string; resumen: string; lista: boolean; /** Ya no hay: no sale con lo demás. */ acabo?: boolean; /** Sí hay, pero la carta cambió y hay que elegirlo otra vez: tampoco sale. */ cambio?: boolean; /** Lo que costaba cuando la sumaron, si cambió. */ antes?: number }
+export type LineaVista = Linea & { cat: Categoria; nombre: string; resumen: string; lista: boolean; /** Ya no hay: no sale con lo demás. */ acabo?: boolean; /** Sí hay, pero la carta cambió y hay que elegirlo otra vez: tampoco sale. */ cambio?: boolean; /** Lo que costaba cuando la sumaron, si cambió. */ antes?: number; /** Se pidió con la cuenta ya pedida: no está en ella hasta que el mesero lo acepte. */ aparte?: true }
 export type Foto = {
-  /** `cerrada`: la cuenta de este teléfono ya no sigue. Para sentarse otra vez hay que leer el código. */
-  parada: 'apagado' | 'codigo-viejo' | 'pagada' | 'cerrada' | null
+  /** `cerrada`: la cuenta de este teléfono ya no sigue. Para sentarse otra vez hay que leer el código. `llena`: ya no cabe otro teléfono. */
+  parada: 'apagado' | 'codigo-viejo' | 'pagada' | 'cerrada' | 'llena' | null
   /** La mesa ya pagó y a este teléfono le toca decir cómo estuvo. */
   toca: 'calificar' | 'gracias' | null
   trayendo: boolean
@@ -171,4 +173,6 @@ export type Puerta = {
   alCambiar: (f: () => void) => () => void
   /** `null`: quedó. */
   hacer: (g: Pide & { intento?: string }) => Promise<No | null>
+  /** Cuando ya hay qué enseñar. Sin esto, desde el principio. */
+  espera?: Promise<void>
 }

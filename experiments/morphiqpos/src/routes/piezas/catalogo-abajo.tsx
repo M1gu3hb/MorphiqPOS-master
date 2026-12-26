@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { enCorto } from '~/data/medidas'
 import type { Compra, MotivoDelNegocio } from '~/site/catalogo'
 import { Ico } from '~/ui/base'
+import { useSeccion } from '~/ui/cambia'
 import { Boton } from '~/ui/controles'
 import { Interruptor } from '~/ui/entradas'
 import { Tarjeta } from '~/ui/tarjeta'
@@ -145,14 +146,19 @@ function DeMotivo({ e, de }: { e: Estado; de: MotivoDelNegocio }) {
     </li>
   )
 }
-const Motivos = ({ e }: { e: Estado }) => (
-  <ul key={e.para}>
-    <Nueva e={e} etiqueta="Añadir motivo" ejemplo="Añadir motivo" alAnadir={e.al.anadirMotivo} />
-    {e.k.motivos[e.para].map((de) => (
-      <DeMotivo key={de.id} e={e} de={de} />
-    ))}
-  </ul>
-)
+function LosDe({ e }: { e: Estado }) {
+  const lista = useRef<HTMLUListElement>(null)
+  useSeccion(lista)
+  return (
+    <ul ref={lista} data-cambia="funde">
+      <Nueva e={e} etiqueta="Añadir motivo" ejemplo="Añadir motivo" alAnadir={e.al.anadirMotivo} />
+      {e.k.motivos[e.para].map((de) => (
+        <DeMotivo key={de.id} e={e} de={de} />
+      ))}
+    </ul>
+  )
+}
+const Motivos = ({ e }: { e: Estado }) => <LosDe key={e.para} e={e} />
 const Avisos = ({ e: { k, al } }: { e: Estado }) => (
   <div data-regla="agotado">
     <span aria-hidden>Lo que se acaba sale de la carta</span>

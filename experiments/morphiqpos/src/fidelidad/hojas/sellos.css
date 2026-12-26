@@ -1,0 +1,312 @@
+/* LOS SELLOS. El lugar vacío es del material (un hueco en el vidrio, un contorno impreso, una marca grabada) y el sello es lo que se
+   pone: cae como gota, se entinta, se perfora o se estampa. */
+.fi-sello,
+.fi-pedazo {
+  position: absolute;
+  left: calc((var(--x) - var(--r)) * 1cqw);
+  top: calc((var(--y) - var(--r)) * 1cqw);
+  width: calc(var(--r) * 2cqw);
+  height: calc(var(--r) * 2cqw);
+}
+.fi-sello svg,
+.fi-pedazo svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.fi-hueco path {
+  fill: rgb(from var(--fi-tinta) r g b / 0.09);
+  stroke: rgb(from var(--fi-tinta) r g b / 0.34);
+  stroke-width: 2.4;
+}
+/* El que trae premio se distingue antes de ganarlo. */
+.fi-hueco .fi-marca {
+  fill: var(--fi-suave);
+  stroke: none;
+  transition: opacity 0.3s ease-out;
+}
+.fi-sello[data-lleno] .fi-marca {
+  opacity: 0;
+}
+.fi-pieza {
+  opacity: 0;
+  transform: rotate(var(--gira)) scale(0.6);
+  transition:
+    opacity 0.32s ease-out,
+    transform 0.42s cubic-bezier(0.3, 0, 0.6, 1);
+}
+.fi-sello[data-lleno] .fi-pieza {
+  opacity: 1;
+  transform: translate(calc(var(--dx) * 100%), calc(var(--dy) * 100%)) rotate(var(--gira));
+}
+.fi-sello[data-cae] .fi-pieza {
+  animation: 0.62s var(--turno) backwards;
+}
+
+/* Gota: en el vidrio, un hueco pulido; cae estirada, se aplasta y se acomoda. */
+.fi[data-sellar='gota'] .fi-hueco path:not(.fi-marca) {
+  fill: color-mix(in oklab, var(--fi-bajo), #000 20%);
+  stroke: rgb(255 255 255 / 0.3);
+  stroke-width: 2;
+  filter: drop-shadow(0 0.3cqw 0.1cqw rgb(255 255 255 / 0.2));
+}
+.fi[data-sellar='gota']:not([data-oscura]) .fi-hueco path:not(.fi-marca) {
+  fill: rgb(from var(--fi-tinta) r g b / 0.12);
+  stroke: rgb(from var(--fi-tinta) r g b / 0.2);
+}
+.fi[data-sellar='gota'] .fi-pieza {
+  filter: drop-shadow(0 0.55cqw 0.6cqw rgb(from var(--fi-bajo) r g b / 0.6));
+}
+.fi[data-sellar='gota'] .fi-sello[data-cae] .fi-pieza {
+  animation-name: fi-gotea;
+  animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+}
+@keyframes fi-gotea {
+  0% {
+    opacity: 0;
+    transform: translateY(-190%) scale(0.62, 1.05);
+  }
+  18% {
+    opacity: 1;
+  }
+  48% {
+    transform: translateY(0) scale(0.8, 1.22);
+    animation-timing-function: ease-out;
+  }
+  60% {
+    transform: scale(1.24, 0.78);
+    animation-timing-function: ease-in-out;
+  }
+  76% {
+    transform: scale(0.93, 1.08);
+    animation-timing-function: ease-in-out;
+  }
+  90% {
+    transform: scale(1.03, 0.98);
+  }
+}
+.fi-onda {
+  position: absolute;
+  inset: 0;
+  border: 0.3cqw solid var(--fi-sello);
+  border-radius: 50%;
+  opacity: 0;
+  animation: fi-onda 0.62s calc(var(--turno) + 0.3s) cubic-bezier(0.1, 0.7, 0.3, 1);
+}
+@keyframes fi-onda {
+  from {
+    opacity: 0.7;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+/* Tinta: el sello de goma baja de golpe y deja su marca. */
+.fi[data-sellar='tinta'] .fi-hueco path:not(.fi-marca) {
+  fill: none;
+  stroke: rgb(from var(--fi-tinta) r g b / 0.42);
+  stroke-width: 2;
+  stroke-dasharray: 5 5;
+}
+.fi[data-sellar='tinta']:not([data-oscura]) .fi-pieza {
+  mix-blend-mode: multiply;
+}
+.fi[data-sellar='tinta'] .fi-sello[data-cae] .fi-pieza {
+  animation-name: fi-entinta;
+}
+@keyframes fi-entinta {
+  0% {
+    opacity: 0;
+    transform: rotate(calc(var(--gira) - 9deg)) scale(2.3);
+    animation-timing-function: cubic-bezier(0.6, 0, 1, 0.7);
+  }
+  30% {
+    opacity: 0.5;
+  }
+  47% {
+    opacity: 1;
+    transform: rotate(var(--gira)) scale(0.93);
+    animation-timing-function: ease-out;
+  }
+  70% {
+    transform: rotate(var(--gira)) scale(1.015);
+  }
+}
+
+/* Perforar: la marca grabada y, cuando se hace el hoyo, su orilla. El pedazo cae. */
+.fi[data-sellar='perfora'] .fi-hueco path:not(.fi-marca) {
+  fill: rgb(from var(--fi-tinta) r g b / 0.07);
+  stroke: rgb(from var(--fi-tinta) r g b / 0.55);
+  stroke-width: 2.4;
+  filter: drop-shadow(0 0.16cqw 0 rgb(255 255 255 / 0.36));
+}
+.fi[data-sellar='perfora'] .fi-sello[data-lleno] .fi-hueco path:not(.fi-marca) {
+  fill: none;
+  stroke: rgb(from var(--fi-bajo) r g b / 0.85);
+  stroke-width: 7;
+}
+.fi-pedazo {
+  transform: translateZ(calc(var(--grueso) * 0.55cqw));
+  animation: fi-perfora 0.95s calc(var(--turno) + 0.16s) both;
+}
+.fi-pedazo path {
+  fill: var(--fi-base);
+  stroke: rgb(from var(--fi-tinta) r g b / 0.45);
+  stroke-width: 3;
+}
+@keyframes fi-perfora {
+  0% {
+    transform: translateZ(1cqw);
+    animation-timing-function: cubic-bezier(0.7, 0, 1, 0.5);
+  }
+  15% {
+    transform: translateZ(1cqw) scale(0.92);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.95, 0.6);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--hacia) * 26cqw), 58cqw, 12cqw) rotateX(520deg) rotateZ(calc(var(--hacia) * 300deg));
+  }
+}
+
+/* Estampar: una hoja metálica que se prensa y brilla al soltarla. */
+.fi[data-sellar='estampa'] .fi-hueco path:not(.fi-marca) {
+  fill: rgb(from var(--fi-tinta) r g b / 0.08);
+  stroke: rgb(from var(--fi-tinta) r g b / 0.4);
+}
+.fi[data-sellar='estampa'] .fi-sello[data-cae] .fi-pieza {
+  animation-name: fi-estampa;
+}
+@keyframes fi-estampa {
+  0% {
+    opacity: 0;
+    transform: scale(1.5);
+    animation-timing-function: cubic-bezier(0.6, 0, 1, 0.7);
+  }
+  46% {
+    opacity: 1;
+    transform: scale(0.94);
+    filter: brightness(1);
+    animation-timing-function: ease-out;
+  }
+  58% {
+    filter: brightness(1.9);
+  }
+  100% {
+    filter: brightness(1);
+  }
+}
+
+/* Llena: el gusto pasa de sello en sello. */
+.fi[data-momento='llena'] .fi-sello {
+  animation: fi-ola 0.7s calc(var(--i) * 55ms) cubic-bezier(0.3, 0, 0.3, 1);
+}
+@keyframes fi-ola {
+  40% {
+    transform: translateY(-0.9cqw) scale(1.12);
+  }
+}
+
+/* ── La raya ────────────────────────────────────────────────────────────── */
+.fi-raya {
+  position: absolute;
+  left: calc(var(--x) * 1cqw);
+  top: calc(var(--y) * 1cqw);
+  width: calc(var(--ancho) * 1cqw);
+  height: calc(var(--alto) * 1cqw);
+  border-radius: 99px;
+  background: rgb(from var(--fi-bajo) r g b / 0.6);
+  box-shadow:
+    inset 0 0.35cqw 0.6cqw rgb(0 0 0 / 0.28),
+    0 0.16cqw 0 rgb(255 255 255 / 0.2);
+  transition: --n 0.9s cubic-bezier(0.3, 0, 0.1, 1);
+}
+.fi:not([data-oscura]) .fi-raya {
+  background: rgb(from var(--fi-tinta) r g b / 0.13);
+}
+.fi-raya-lleno {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  clip-path: inset(0 calc((1 - var(--n)) * 100%) 0 0 round 99px);
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--fi-sello), #fff 34%), var(--fi-sello) 38%, color-mix(in oklab, var(--fi-sello), #000 20%));
+}
+.fi-raya-lleno::after {
+  content: '';
+  position: absolute;
+  inset: 14% 1.2cqw 56%;
+  border-radius: 99px;
+  background: linear-gradient(to bottom, rgb(255 255 255 / 0.62), rgb(255 255 255 / 0.04));
+}
+.fi-raya-premio {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--en) * 100% - var(--en) * var(--alto) * 1cqw);
+  width: calc(var(--alto) * 1cqw);
+  height: calc(var(--alto) * 1cqw);
+  background: var(--fi-suave);
+  clip-path: polygon(50% 18%, 59% 40%, 82% 41%, 64% 56%, 70% 79%, 50% 66%, 30% 79%, 36% 56%, 18% 41%, 41% 40%);
+  transform: translateY(-50%);
+  transition: background-color 0.4s ease-out;
+}
+.fi-raya-premio[data-ya] {
+  background: var(--fi-sobre);
+}
+.fi-raya[data-modo='tinta'],
+.fi-raya[data-modo='estampa'] {
+  box-shadow: none;
+}
+.fi-raya[data-modo='tinta'] {
+  background: none;
+  border: 0.24cqw solid rgb(from var(--fi-tinta) r g b / 0.45);
+}
+.fi-raya[data-modo='tinta'] .fi-raya-lleno {
+  background: var(--fi-sello);
+}
+.fi-raya[data-modo='tinta'] .fi-raya-lleno::after {
+  display: none;
+}
+/* Perforada: una fila de hoyitos. Los que faltan están marcados. */
+.fi .fi-raya[data-modo='perfora'][data-modo] {
+  border-radius: 0;
+  background: radial-gradient(circle at center, rgb(from var(--fi-tinta) r g b / 0.4) 0 calc(var(--ancho) / 25 * 0.3cqw), transparent calc(var(--ancho) / 25 * 0.33cqw)) 0 center / 4% 100%;
+  box-shadow: none;
+}
+.fi-raya[data-modo='perfora'] :is(.fi-raya-lleno, .fi-raya-premio[data-ya]) {
+  display: none;
+}
+.fi-raya[data-modo='perfora'] .fi-raya-premio {
+  top: calc(100% + 1.4cqw);
+  width: 3cqw;
+  height: 3cqw;
+  transform: none;
+}
+
+:root:is([data-version='ligera'], [data-movimiento='calma']) :is(.fi-sello, .fi-pieza, .fi-onda, .fi-lustre) {
+  animation: none !important;
+}
+:root:is([data-version='ligera'], [data-movimiento='calma']) .fi-pedazo {
+  animation: fi-sale 0.3s linear both;
+}
+@keyframes fi-sale {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fi :is(.fi-sello, .fi-pieza, .fi-onda, .fi-lustre) {
+    animation: none !important;
+  }
+  .fi-pedazo {
+    animation: fi-sale 0.3s linear both;
+  }
+}

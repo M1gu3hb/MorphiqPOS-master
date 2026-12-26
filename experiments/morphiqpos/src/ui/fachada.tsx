@@ -2,14 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { NEGOCIO } from '~/data/restaurante'
 import type { VestidoFachada } from '~/maqueta/fachada'
-import type { Fachada as Viva } from '~/maqueta/fachada-viva'
 import { CANTO_CALLE, CARTEL, LETRA_CANTO, LETRERO, PLACA, pintaCanto, pintaCartel, pintaLetrero, pintaPlaca } from '~/maqueta/pintado'
 import { FRENTE } from '~/maqueta/sitios'
-import { pideTarjeta } from '~/maqueta/tarjeta'
+import { negocio } from '~/site/negocio-vivo'
 import { usePrefs } from '~/site/prefs'
 import { imagenFachada, TONOS_MAQUETA } from '~/tokens'
 
+import { deFachada } from './quieta'
 import { useRotulos } from './rotulos'
+import { useViva } from './viva'
 
 // La fachada del negocio en la pantalla. Completa: el 3D vivo, que se repinta con cada letra. Ligera, sin tarjeta de video
 // o si algo falla: la misma fachada de frente, ya dibujada, con las mismas letras pintadas encima.
@@ -23,47 +24,12 @@ export function Fachada({ prendida }: { prendida: boolean }) {
   const tono = TONOS_MAQUETA[paleta ?? 'morphiq']
   const v = useMemo<VestidoFachada | null>(() => rotulos && { ...rotulos, noche, prendida, tono, mesas: NEGOCIO.mesas }, [rotulos, noche, prendida, tono])
   if (version === 'ligera' || sin3D) return <DeFrente v={v} />
-  return <EnTresD v={v} alFallar={() => setSin3D(true)} />
+  return <EnTresD v={v} paleta={paleta ?? 'morphiq'} como={() => ['fachada', negocio(), noche, prendida, tono]} alFallar={() => setSin3D(true)} />
 }
 
-function EnTresD({ v, alFallar }: { v: VestidoFachada | null; alFallar: () => void }) {
-  const lienzo = useRef<HTMLCanvasElement>(null)
-  const [viva, setViva] = useState<Viva | null>(null)
-  const [lista, setLista] = useState(false)
-  const falla = useRef(alFallar)
-  useEffect(() => {
-    let sigue = true
-    let mia: Viva | null = null
-    const cae = () => sigue && falla.current()
-    // Sin tarjeta de video ni se baja: va la de frente.
-    const tarjeta = lienzo.current && pideTarjeta(lienzo.current)
-    if (!tarjeta) return cae() || undefined
-    import('~/maqueta/fachada-viva')
-      .then(({ montarFachada }) => {
-        if (!sigue || !lienzo.current) return
-        mia = montarFachada({ lienzo: lienzo.current, alPerder: cae })
-        setViva(mia)
-      })
-      // Sin red, también.
-      .catch(cae)
-    return () => {
-      sigue = false
-      if (mia) mia.desmontar()
-      // Se salió antes de que llegara el 3D: la tarjeta ya pedida se devuelve.
-      else tarjeta.getExtension('WEBGL_lose_context')?.loseContext()
-    }
-  }, [])
-  useEffect(() => {
-    if (!viva || !v) return
-    let sigue = true
-    viva
-      .vestir(v)
-      .then(() => sigue && setLista(true))
-      .catch(() => sigue && falla.current())
-    return () => {
-      sigue = false
-    }
-  }, [viva, v])
+function EnTresD({ v, paleta, como, alFallar }: { v: VestidoFachada | null; paleta: string; como: () => unknown; alFallar: () => void }) {
+  const { lienzo, viva, lista, viste } = useViva((con) => import('~/maqueta/fachada-viva').then(({ montarFachada }) => montarFachada(con)), alFallar, como, () => deFachada(paleta))
+  useEffect(() => (viva && v ? viste(viva.vestir(v)) : undefined), [viva, viste, v])
   return <canvas ref={lienzo} aria-hidden data-lista={lista ? '' : undefined} />
 }
 

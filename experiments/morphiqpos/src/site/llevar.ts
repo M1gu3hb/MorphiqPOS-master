@@ -15,6 +15,7 @@ import { centavos, cobroAbierto, cobroPorSaberse, consumoDe, contarBolsas, estad
 import { conPin, pinEnMano } from './datos/gesto'
 import * as vivos from './datos/llevar-vivos'
 import { abrirBolsa } from './datos/ordenes-vivas'
+import { cuentaCancelada } from './frecuentes-cobro'
 import { ivaDelNegocio } from './venta-guardada'
 
 // Los pedidos para llevar del día. Una bolsa es una cuenta sin mesa: se le toma la orden, se cocina y se cobra con las
@@ -150,6 +151,7 @@ export function cancelarPedido(p: Pedido, datos: { motivo: string; quien: string
     // El dinero sale por donde sale el de cualquier ticket: así lo sabe el corte.
     // Completo o nada: lo que se cobró en otra caja se cancela allá primero.
     if (p.folio && (dondeSeCobro(estado, p.folio) !== 'aqui' || !cancelarTicket(p.folio, datos))) return false
+    if (p.folio) cuentaCancelada(p.folio)
     ponerPedidos(pedidos.map((x) => (x.id === p.id ? { ...x, pagado: p.pagado, total: p.total, propina: p.propina, devuelto: true, lineas: p.lineas } : x)))
     return true
   }

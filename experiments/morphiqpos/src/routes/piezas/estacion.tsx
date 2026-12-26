@@ -11,6 +11,7 @@ import { setPersonal, usePrefs } from '~/site/prefs'
 import { decir } from '~/sonido/voz'
 import { avisar } from '~/ui/aviso'
 import { Ico, useMedia } from '~/ui/base'
+import { useSeccion } from '~/ui/cambia'
 import { Boton, Segmentado } from '~/ui/controles'
 import { Deslizador, FilaInterruptor } from '~/ui/entradas'
 import { useEstirar } from '~/ui/estirar'
@@ -75,6 +76,18 @@ function ConectarTelefono({ id }: { id: string }) {
   )
 }
 
+/** Con otra estación, o vista de otro modo, éste se va con sus papeles y llega el otro. */
+function Riel({ nombre, van, children }: { nombre: string; van: readonly string[]; children: ReactNode }) {
+  const riel = useRef<HTMLUListElement>(null)
+  useSeccion(riel)
+  const estira = useEstirar(riel, van.join(), { entra: false })
+  return (
+    <ul ref={riel} {...estira} data-cambia="funde" aria-label={`Comandas de ${nombre}`}>
+      {children}
+    </ul>
+  )
+}
+
 export function Estacion({ id, cocina, ahora, opciones, compacto, alCambiar }: { id: string; cocina: readonly Comanda[]; ahora: number; opciones: readonly OpcionDeEstacion[]; /** Las estaciones no caben en botones. */ compacto: boolean; alCambiar: (id: string) => void }) {
   const { modo } = useMia()
   const toques = useToques(modo === 'comanda' ? id : undefined)
@@ -85,8 +98,6 @@ export function Estacion({ id, cocina, ahora, opciones, compacto, alCambiar }: {
   const papeles = colgadas(cocina, id, toques.quedan)
   const vistas = useVistas(papeles)
   const porPlatillo = modo === 'platillo' ? montones(papeles, id, toques.quedan) : []
-  const riel = useRef<HTMLUListElement>(null)
-  const estira = useEstirar(riel, (modo === 'platillo' ? porPlatillo.map((m) => m.platillo) : papeles.map((c) => c.id)).join(), { entra: false, base: `${id}${modo}` })
   return (
     <div className="ac et" data-modo={modo}>
       <Suelta i={0} className="et-cabeza">
@@ -118,9 +129,9 @@ export function Estacion({ id, cocina, ahora, opciones, compacto, alCambiar }: {
       </Suelta>
       <Suelta i={1} className="et-riel">
         <i aria-hidden />
-        <ul key={id} ref={riel} {...estira} aria-label={`Comandas de ${nombre}`}>
+        <Riel key={`${id}${modo}`} nombre={nombre} van={modo === 'platillo' ? porPlatillo.map((m) => m.platillo) : papeles.map((c) => c.id)}>
           {modo === 'platillo' ? porPlatillo.map((m) => <PapelDeMonton key={m.platillo} m={m} ahora={ahora} toques={toques} />) : papeles.map((c) => <PapelDeComanda key={c.id} c={c} id={id} nueva={!c.vista && !vistas.has(c.id)} ahora={ahora} toques={toques} />)}
-        </ul>
+        </Riel>
         {!papeles.length && (
           <p className="et-nada">
             <strong>{nombre} al corriente</strong>

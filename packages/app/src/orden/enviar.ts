@@ -45,8 +45,12 @@ export const enviarACocina = definirComando({
   escribe: true,
   roles: DEL_PISO,
   sucursal: { cuentaId: 'ordenes' },
-  entrada: z.object({ cuentaId: id }),
-  ejecutar: async (ctx: Contexto, { cuentaId }): Promise<EnviadoACocina & CambioEnLaCuenta> => {
+  entrada: z.object({
+    cuentaId: id,
+    /** De lo que pidió la mesa desde sus teléfonos, lo que tiene a la vista quien manda (su `renglonId`): eso también sale. */
+    vistos: z.array(id).max(240).default([]),
+  }),
+  ejecutar: async (ctx: Contexto, { cuentaId, vistos }): Promise<EnviadoACocina & CambioEnLaCuenta> => {
     const apartada = await apartarCuenta(ctx, cuentaId);
     exigirPermiso(
       ctx,
@@ -60,12 +64,12 @@ export const enviarACocina = definirComando({
     const { cambio, bajaron } = await seguirLaCarta(ctx, apartada.cuenta);
     const { cuenta, ajustes } = apartada;
     const recalculada = cambio ? await recalcularCuenta(ctx, cuenta, ajustes, undefined, bajaron) : null;
-    // Lo que pidió la mesa desde su teléfono y nadie ha visto se queda: se confirma aparte.
+    // Lo que pidió la mesa desde su teléfono y nadie ha visto se queda: puede haber llegado mientras se tocaba el botón.
     const sinVer = await loQueNadieHaVisto(ctx, apartada);
     const { ronda, piezas, renglones } = await mandarLoNuevo(
       ctx,
       apartada,
-      ({ portalId }) => !sinVer.has(portalId),
+      ({ portalId }) => !sinVer.has(portalId) || (portalId !== null && vistos.includes(portalId)),
     );
     ctx.auditar({ entidadId: cuentaId, payload: { ronda, piezas, renglones, ...(recalculada && comoQuedo(recalculada)) } });
     return { ronda, piezas, ...(await cambioEnLaCuenta(ctx, cuentaId, ajustes, recalculada ?? SIGUE_IGUAL)) };

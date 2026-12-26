@@ -14,7 +14,7 @@ export function Parado({ foto, por, alVerCarta }: { foto: Foto; por: NonNullable
       <MesaViva mesa={foto.mesa} gente={[]} yo={null} lineas={[]} className="p-parado-mesa" />
       <h1>{titulo}</h1>
       <p>{detalle}</p>
-      {(por === 'pagada' || por === 'cerrada') && (
+      {(por === 'pagada' || por === 'cerrada') && foto.carta.length > 0 && (
         <Boton tono="secundario" className="p-ancho" onClick={alVerCarta}>
           Ver la carta mientras
         </Boton>

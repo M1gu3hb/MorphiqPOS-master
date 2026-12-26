@@ -4,22 +4,26 @@ import impresora58 from '~/imagenes/impresora-58.webp'
 import impresora80 from '~/imagenes/impresora-80.webp'
 import { momento } from '~/momentos'
 
+import { Cambia, useSeccion } from './cambia'
 import type { ControlImpresora, Papel } from './impresora'
 
 // La impresora con su papel afuera. La figura ya viene dibujada (una por rollo) y el papel es el de verdad, asomando por
 // la ranura. Sigue a `useImpresora` sin adelantarse: al mandar la prueba se llevan el papel que estaba, sale el nuevo a
-// paso de impresora y, si algo falla, su luz cambia y el papel vuelve a quedar a la vista.
+// paso de impresora y, si algo falla, su luz cambia y el papel vuelve a quedar a la vista. Al elegir otro papel (`cual`) pasa
+// lo mismo en corto: corta el que estaba y sale el otro. Si el nuevo es más corto, la impresora llega a su lugar, no brinca.
 
 type Vista = 'quieta' | 'arrancada' | 'sale'
 /** Lo que tarda en salir cuando la impresora sólo avisa al terminar (la de la app). */
 const SIN_AVISO = 900
 
-export function Impresora3D({ control, rollo, children }: { control: ControlImpresora; rollo: Papel; children: ReactNode }) {
+export function Impresora3D({ control, rollo, cual, children }: { control: ControlImpresora; rollo: Papel; /** Qué papel tiene puesto. */ cual: string; children: ReactNode }) {
   const { fase, trabajo, intento, vistaTermino } = control
   const [vista, setVista] = useState<Vista>('quieta')
   const [ms, setMs] = useState(SIN_AVISO)
   const empezo = useRef(0)
   const hoja = useRef<HTMLDivElement>(null)
+  const escena = useRef<HTMLDivElement>(null)
+  useSeccion(escena)
   const termino = useRef(vistaTermino)
   termino.current = vistaTermino
 
@@ -58,10 +62,12 @@ export function Impresora3D({ control, rollo, children }: { control: ControlImpr
   }, [fase, trabajo, intento])
 
   return (
-    <div className="tk-escena" data-fase={fase} data-vista={vista} style={{ '--ms': `${ms}ms` } as CSSProperties}>
+    <div ref={escena} className="tk-escena" data-fase={fase} data-vista={vista} style={{ '--ms': `${ms}ms` } as CSSProperties}>
       <div className="tk-ventana">
         <div ref={hoja} key={vista === 'sale' ? `${trabajo?.id}-${intento}` : 'papel'} className="tk-papel s-recibo-sombra">
-          {children}
+          <Cambia key={cual} como="papel">
+            {children}
+          </Cambia>
         </div>
       </div>
       <span className="tk-suelo" aria-hidden />

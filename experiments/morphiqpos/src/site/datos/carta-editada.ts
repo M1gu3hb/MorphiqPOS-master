@@ -1,10 +1,10 @@
-import type { CartaEnPantalla, CartaParaEditar, FichaDePlatillo, PreciosCambiados } from '@morphiqpos/contracts'
+import type { CartaEnPantalla, CartaParaEditar, FichaDePlatillo, PreciosCambiados, SeccionDeCarta, SeccionDeVuelta } from '@morphiqpos/contracts'
 
 import { acomodar, type CambioDePrecios } from '~/data/carta-editar'
-import { cartaViva, GRUPOS, ponerCategorias, ponerGrupos, ponerOpciones, type Grupo, type GrupoId, type Platillo } from '~/data/menu'
+import { CATEGORIAS, cartaViva, GRUPOS, ponerCategorias, ponerGrupos, ponerOpciones, type Categoria, type Grupo, type GrupoId, type Platillo } from '~/data/menu'
 import { avisar } from '~/ui/aviso'
 
-import { cartaDelServidor, conEditorDelMotor, esDeUnaCuenta, ponerCartaDelMotor, ponerLoDeLaCarta, porEncima, quitarLoDeEncima, type Cambio, type EditorDelMotor, type Vuelve } from '../carta'
+import { cartaDelServidor, conEditorDelMotor, esDeUnaCuenta, NO_HA_LLEGADO, ponerCartaDelMotor, ponerLoDeLaCarta, porEncima, quitarLoDeEncima, type Cambio, type EditorDelMotor, type Vuelve } from '../carta'
 import { idDeTrabajo } from '../idavuelta'
 import { personaActual } from '../persona'
 import { alEmpezarCarta, estaLaDeOrden, pusieronOtraCarta, traerCarta } from './carta-viva'
@@ -15,7 +15,7 @@ import { huella } from './huella'
 import { claveDe } from './intentos'
 import { alContestar, FalloMotor, pedir } from './motor'
 import { enCentavos } from './traducir'
-import { cambioParaElMotor, detalleDeFicha, detallesDeOrden, grupoDeBiblioteca, grupoParaElMotor, igual, platilloDeFicha, traducirParaEditar, type CartaEditable, type Detalle } from './traducir-carta'
+import { cambioParaElMotor, detalleDeFicha, detallesDeOrden, DONDE, grupoDeBiblioteca, grupoParaElMotor, igual, platilloDeFicha, traducirParaEditar, type CartaEditable, type Detalle } from './traducir-carta'
 
 // NEGOCIO → CARTA, GUARDADA EN EL MOTOR. La pantalla cambia lo suyo al instante (site/carta.ts) y aquí se manda, de uno en uno y en
 // orden. Antes de guardar se mira cómo está el platillo en el servidor: si lo que se va a cambiar ya no es lo que veía quien lo
@@ -42,7 +42,7 @@ let alDiaCon = 0
 
 function colocar() {
   if (!leida) return
-  editable = traducirParaEditar(leida, detalles)
+  editable = traducirParaEditar(leida, detalles, editable)
   ponerCategorias(editable.categorias)
   ponerGrupos(editable.grupos)
   // Lo que sólo conoce una cuenta abierta se conserva: sin eso no habría cómo nombrarlo.
@@ -85,7 +85,7 @@ async function buscar(sola = false) {
   } catch (e) {
     if (!(e instanceof FalloMotor)) throw e
     // Con una ya puesta se sigue viendo ésa. Sin ninguna, se dice por qué.
-    if (!leida) ponerLoDeLaCarta({ llego: false, porque: porQueNoLlega(e), grupos: [], estaciones: [], de: {} })
+    if (!leida) ponerLoDeLaCarta({ ...NO_HA_LLEGADO, porque: porQueNoLlega(e) })
   }
 }
 
@@ -99,14 +99,20 @@ export async function alDiaLaCarta() {
 
 function soltar() {
   soltarFila()
-  // Las opciones no viven en la lista: sin esto, quien entra vería las que no se guardaron.
-  if (editable) ponerGrupos(editable.grupos)
+  // Sin esto, quien entra vería lo que no se guardó.
+  comoLoDijo()
   leida = null
   editable = null
   detalles = new Map()
   llego = -Infinity
   quitarLoDeEncima()
-  ponerLoDeLaCarta({ llego: false, grupos: [], estaciones: [], de: {} })
+  ponerLoDeLaCarta(NO_HA_LLEGADO)
+}
+/** Las opciones y las secciones no viven en la lista: se ponen otra vez como las dijo el servidor. */
+function comoLoDijo() {
+  if (!editable) return
+  ponerGrupos(editable.grupos)
+  if (!estaLaDeOrden()) ponerCategorias(editable.categorias)
 }
 
 // ─── Los comandos ───────────────────────────────────────────────────────────
@@ -168,22 +174,59 @@ const guardarGrupo = /* @__PURE__ */ comando('guardarGrupo', {
   arma: (id: string | null, version: number | null, soloEn: string | null, g: object) => ({ sobre: id ?? `nuevo-${soloEn}`, cuerpo: { id, version, soloEn, ...g }, si: 'Las opciones se guardaron', no: 'Las opciones no se guardaron' }),
   luego: alDiaLaCarta,
 })
+const quitarElGrupo = /* @__PURE__ */ comando('quitarGrupo', {
+  ruta: 'quitar-grupo',
+  nombre: 'carta.quitar_grupo',
+  arma: (id: string, version: number, loUsan: readonly string[]) => ({ sobre: id, cuerpo: { id, version, loUsan }, si: 'La pregunta se quitó', no: 'La pregunta no se quitó' }),
+  luego: alDiaLaCarta,
+})
+const regresarGrupo = /* @__PURE__ */ comando('volverGrupo', {
+  ruta: 'volver-grupo',
+  nombre: 'carta.volver_grupo',
+  arma: (id: string) => ({ sobre: id, cuerpo: { id }, si: 'La pregunta volvió', no: 'La pregunta no volvió' }),
+  luego: alDiaLaCarta,
+})
+const guardarSeccion = /* @__PURE__ */ comando('guardarSeccion', {
+  ruta: 'guardar-seccion',
+  nombre: 'carta.guardar_seccion',
+  arma: (id: string | null, nombre: string, antes?: string, contesta?: Contesta) => ({ contesta, sobre: id ?? huella(`nueva ${nombre}`), cuerpo: { id, nombre, antes }, si: 'La sección se guardó', no: 'La sección no se guardó' }),
+  luego: alDiaLaCarta,
+})
+const ordenarSecciones = /* @__PURE__ */ comando('ordenarSecciones', {
+  ruta: 'ordenar-secciones',
+  nombre: 'carta.ordenar_secciones',
+  arma: (antes: readonly string[], seccionIds: readonly string[]) => ({ sobre: 'secciones', cuerpo: { seccionIds, antes }, si: 'El orden de las secciones se guardó', no: 'El orden de las secciones no se guardó' }),
+  luego: alDiaLaCarta,
+})
+const quitarLaSeccion = /* @__PURE__ */ comando('quitarSeccion', {
+  ruta: 'quitar-seccion',
+  nombre: 'carta.quitar_seccion',
+  arma: (id: string, pasarA: string | null) => ({ sobre: id, cuerpo: { id, pasarA }, si: 'La sección se quitó', no: 'La sección no se quitó' }),
+  luego: alDiaLaCarta,
+})
+const regresarSeccion = /* @__PURE__ */ comando('volverSeccion', {
+  ruta: 'volver-seccion',
+  nombre: 'carta.volver_seccion',
+  arma: (id: string, contesta: Contesta) => ({ contesta, sobre: id, cuerpo: { id }, si: 'La sección volvió a la carta', no: 'La sección no volvió a la carta' }),
+  luego: alDiaLaCarta,
+})
 
 // ─── La fila ────────────────────────────────────────────────────────────────
 
-/** Se ve de inmediato (`encima`) y se manda cuando le toca (datos/fila.ts). */
-function formar(que: string, encima: Cambio, hacer: (lee: Lee) => Promise<unknown>, deQuienes?: Iterable<string>): Promise<Paro> {
+/** Se ve de inmediato (`encima`) y se manda cuando le toca (datos/fila.ts). `titulo`: en vez de «No se guardó: …». */
+function formar(que: string, encima: Cambio, hacer: (lee: Lee) => Promise<unknown>, deQuienes?: Iterable<string>, titulo?: string): Promise<Paro> {
   const capa = porEncima(encima)
   const si = () => (alDiaCon === guardadas ? capa.quita() : capa.asienta())
   const no = () => {
-    // Las opciones no viven en la lista: se ponen otra vez como las dijo el servidor.
-    if (editable) ponerGrupos(editable.grupos)
+    comoLoDijo()
     capa.quita()
     void (viendo ? buscar() : traerCarta()).catch(nada)
   }
-  return formarse(que, { si, no }, hacer, deQuienes)
+  return formarse(que, { titulo, si, no }, hacer, deQuienes)
 }
 const enFila = (...x: Parameters<typeof formar>) => formar(...x).then((paro) => paro === 'si')
+/** Lo que se ve cuando contesta, y no antes. */
+const igualQueEsta: Cambio = (c) => c
 
 // ─── Lo que se toca ─────────────────────────────────────────────────────────
 
@@ -192,23 +235,25 @@ const nombreDe = (id: string) => elPlatillo(cartaViva(), id)?.nombre ?? 'el plat
 const con = (id: string, cambio: Partial<Platillo>): Cambio => (c) => c.map((p) => (p.id === id ? { ...p, ...cambio } : p))
 const soloEso = (p: Partial<Platillo> | undefined, claves: readonly (keyof Platillo)[]) => Object.fromEntries(claves.map((k) => [k, p?.[k]])) as Partial<Platillo>
 
-const DONDE = ['orden', 'mesa'] as const
 /** `veia`: lo que tiene que seguir habiendo. Sin eso vale cualquiera de lo que ha visto: lo de antes de lo suyo pudo no guardarse. */
 function editar(id: string, nuevo: Partial<Platillo>, veia?: Partial<Platillo>): Vuelve {
   const cambio = nuevo.oculto ? { ...nuevo, oculto: DONDE.filter((d) => nuevo.oculto!.includes(d)) } : nuevo
   const claves = Object.keys(cambio) as (keyof Platillo)[]
   const antes = soloEso(elPlatillo(cartaViva(), id), claves)
   const vio = aLaVista(id, elPlatillo(cartaViva(), id))
+  // La sección es la que se veía al tocarlo, no la que haya cuando le toque.
+  const { seccion } = editable!
   const valen: readonly (Partial<Platillo> | undefined)[] = veia ? [veia] : vio
   const listo = formar(nombreDe(id), con(id, cambio), async (lee) => {
     const f = await lee<FichaDePlatillo>('ficha-de-platillo', { id })
-    const hay = platilloDeFicha(f, editable!.seccion)
+    const hay = platilloDeFicha(f, seccion)
     if (!falta<Platillo>(cambio, valen, hay)) return alDiaLaCarta()
-    await guardarPlatillo(f, cambioParaElMotor(cambio, f, editable!.seccion))
+    await guardarPlatillo(f, cambioParaElMotor(cambio, f, seccion))
   }, [id])
   return conVuelta(listo, () => void editar(id, antes, cambio))
 }
 
+const idDe = (una: Categoria) => editable!.seccion.get(una)!
 const enSeccion = (c: readonly Platillo[], una: Platillo['categoria']) => c.filter((p) => p.categoria === una && !p.baja).map((p) => p.id)
 function mover(id: string, antesDe: string | null): Vuelve {
   const c = cartaViva()
@@ -216,7 +261,8 @@ function mover(id: string, antesDe: string | null): Vuelve {
   const eran = enSeccion(c, p.categoria)
   const sigue = eran[eran.indexOf(id) + 1] ?? null
   const mueve: Cambio = (x) => acomodar(x, id, antesDe)
-  const listo = formar('el orden de la carta', mueve, () => ordenar(editable!.seccion.get(p.categoria)!, eran, enSeccion(mueve(c), p.categoria)))
+  const suya = idDe(p.categoria)
+  const listo = formar('el orden de la carta', mueve, () => ordenar(suya, eran, enSeccion(mueve(c), p.categoria)))
   return conVuelta(listo, () => void mover(id, sigue))
 }
 
@@ -264,14 +310,23 @@ function ponerGrupo(id: GrupoId, g: Grupo, veia?: Grupo): Vuelve {
   // Cambian en todos los platillos que las usan: quien pinta la lista se entera.
   const pon: Cambio = (c) => (ponerOpciones(id, g), [...c])
   const listo = formar(`las opciones de ${g.nombre}`, pon, async (lee) => {
-    const datos = await lee<CartaParaEditar>('carta-para-editar')
-    const hay = datos.grupos.find((x) => x.id === id)
-    if (!hay) throw yaNoEsLoQueVeia()
+    const hay = await elGrupo(lee, id, [...valen, g])
     if (igual(grupoDeBiblioteca(hay), limpio(g))) return alDiaLaCarta()
-    if (!valen.some((v) => igual(limpio(v), grupoDeBiblioteca(hay)))) throw yaNoEsLoQueVeia()
     await guardarGrupo(id, hay.version, null, grupoParaElMotor(g, hay))
   }, [id])
   return conVuelta(listo, () => void ponerGrupo(id, antes, g))
+}
+/** Como está ahora, si sigue siendo alguno de los que se vieron. */
+async function elGrupo(lee: Lee, id: GrupoId, valen: readonly Grupo[]) {
+  const hay = (await lee<CartaParaEditar>('carta-para-editar')).grupos.find((x) => x.id === id)
+  if (!hay || !valen.some((v) => igual(limpio(v), grupoDeBiblioteca(hay)))) throw yaNoEsLoQueVeia()
+  return hay
+}
+/** Los de la lista y, si los hay, los que ahí no salen: el servidor los cuenta. */
+function losQueUsan(id: GrupoId) {
+  const estan = cartaViva().filter((p) => !p.baja)
+  const demas = leida?.grupos.find((g) => g.id === id)?.loUsan.filter((x) => !elPlatillo(estan, x.id)) ?? []
+  return [...estan.filter((p) => p.grupos?.includes(id)).map(({ id, nombre }) => ({ id, nombre })), ...demas]
 }
 /** Como lo diría el servidor, para compararlo. */
 const limpio = (g: Grupo): Grupo => {
@@ -279,7 +334,97 @@ const limpio = (g: Grupo): Grupo => {
   return grupoDeBiblioteca({ ...m, id: '', version: 0, loUsan: [], opciones: m.opciones.map((o) => ({ ...o, agotada: false })) })
 }
 
+// ─── Las secciones ──────────────────────────────────────────────────────────
+
+/** Tampoco viven en la lista. Con la carta de Orden puesta no se tocan: ahí van otras. */
+const enLasSecciones = (cambia: (son: typeof CATEGORIAS) => typeof CATEGORIAS): Cambio => (c) => {
+  if (!estaLaDeOrden()) ponerCategorias(cambia(CATEGORIAS))
+  return [...c]
+}
+const suNombre = (cual: Categoria) => CATEGORIAS.find((x) => x.id === cual)?.nombre ?? 'la sección'
+/** Como está ahora, si se sigue llamando como la vio quien la toca. */
+async function laSeccion(lee: Lee, id: string, valen: readonly string[]): Promise<SeccionDeCarta> {
+  const hay = (await lee<CartaParaEditar>('carta-para-editar')).secciones.find((s) => s.id === id)
+  if (!hay || !valen.includes(hay.nombre)) throw yaNoEsLoQueVeia()
+  return hay
+}
+function nombrarSeccion(cual: Categoria, nombre: string, veia?: string): Vuelve {
+  const [antes, id] = [suNombre(cual), idDe(cual)]
+  const vio = aLaVista(id, antes)
+  const listo = formar(antes, enLasSecciones((son) => son.map((x) => (x.id === cual ? { ...x, nombre } : x))), async (lee) => {
+    const hay = await laSeccion(lee, id, [...(veia ? [veia] : vio), nombre])
+    if (hay.nombre === nombre) return alDiaLaCarta()
+    await guardarSeccion(id, nombre, hay.nombre)
+  }, [id])
+  return conVuelta(listo, () => void nombrarSeccion(cual, antes, nombre))
+}
+function moverSeccion(cual: Categoria, antesDe: Categoria | null): Vuelve {
+  const eran = CATEGORIAS.map((x) => x.id)
+  const sigue = eran[eran.indexOf(cual) + 1] ?? null
+  const demas = eran.filter((x) => x !== cual)
+  const corte = antesDe ? demas.indexOf(antesDe) : demas.length
+  const quedan = [...demas.slice(0, corte), cual, ...demas.slice(corte)]
+  const lugar = (x: Categoria) => (quedan.includes(x) ? quedan.indexOf(x) : quedan.length)
+  const [antes, seccionIds] = [eran.map(idDe), quedan.map(idDe)]
+  const listo = formar('el orden de las secciones', enLasSecciones((son) => [...son].sort((a, b) => lugar(a.id) - lugar(b.id))), () => ordenarSecciones(antes, seccionIds))
+  return conVuelta(listo, () => void moverSeccion(cual, sigue))
+}
+
 const editor: EditorDelMotor = {
+  nombrarSeccion: (cual, nombre) => nombrarSeccion(cual, nombre),
+  moverSeccion,
+  async seccionNueva(nombre) {
+    let id: string | undefined
+    const si = await enFila(nombre, igualQueEsta, () => guardarSeccion(null, nombre, undefined, (datos) => void (id = (datos as SeccionDeCarta).id)))
+    // Si se perdió la respuesta, se reconoce por su nombre: es la única que se llama así.
+    const suya = id ?? leida?.secciones.find((s) => s.nombre === nombre)?.id
+    return (si && [...(editable?.seccion ?? [])].find(([, x]) => x === suya)?.[0]) || false
+  },
+  async quitarSeccion(cual, pasarA) {
+    const [nombre, id, a] = [suNombre(cual), idDe(cual), pasarA ? idDe(pasarA) : null]
+    const vio = aLaVista(id, nombre)
+    let pregunta: string | undefined
+    const si = await enFila(nombre, igualQueEsta, async (lee) => {
+      await laSeccion(lee, id, vio)
+      await quitarLaSeccion(id, a).catch((e: unknown) => {
+        if (!(e instanceof NoSePudo) || e.regla !== 'FALTA_A_CUAL') throw e
+        pregunta = e.detalle
+      })
+    }, [id], `No se quitó: ${nombre}`)
+    return si && (pregunta ? { pregunta } : { quitada: id })
+  },
+  async volverSeccion(id, nombre) {
+    let vuelta: SeccionDeVuelta | undefined
+    const si = await enFila(nombre, igualQueEsta, () => regresarSeccion(id, (datos) => void (vuelta = datos as SeccionDeVuelta)), [], `No volvió: ${nombre}`)
+    if (!si) return false
+    const quedaron = vuelta?.seQuedaron ?? []
+    if (!vuelta) avisar({ titulo: `Volvió a la carta: ${nombre}`, detalle: 'Se perdió la respuesta. Revisa que estén todos sus platillos.', tono: 'alerta' })
+    else if (quedaron.length) avisar({ titulo: `Se ${quedaron.length === 1 ? 'quedó donde está' : 'quedaron donde están'}: ${quedaron.map((x) => x.nombre).join(', ')}`, detalle: 'Alguien ya los había pasado a otra sección.', tono: 'alerta' })
+    return true
+  },
+  losQueUsan,
+  async quitarGrupo(id) {
+    const { nombre } = GRUPOS[id]
+    const [vio, usan] = [aLaVista(id, GRUPOS[id]), losQueUsan(id).map((p) => p.id)]
+    return enFila(nombre, igualQueEsta, async (lee) => quitarElGrupo(id, (await elGrupo(lee, id, vio)).version, usan), [id], `No se quitó: ${nombre}`)
+  },
+  volverGrupo: (id, nombre) => enFila(nombre, igualQueEsta, () => regresarGrupo(id), [], `No volvió: ${nombre}`),
+  async verMedidas() {
+    const de = personaActual()?.id
+    const van = guardadas
+    // Con la lista de ahora: el precio que se enseña es el que se va a cambiar.
+    const [carta] = await Promise.all([pedir<CartaEnPantalla>('carta').catch(nada), buscar()])
+    if (!carta) return
+    const son = new Map<string, Detalle>([...detallesDeOrden(carta.datos)].map(([id, x]) => [id, { ...(detalles.get(id) ?? x), medidas: x.medidas }]))
+    // Los que no se venden en las mesas no vienen ahí: se le pregunta a su ficha.
+    for (const { id } of leida?.secciones.flatMap((s) => s.platillos) ?? []) {
+      const f = son.has(id) ? null : await pedir<FichaDePlatillo>('ficha-de-platillo', { id }).catch(nada)
+      if (f) son.set(id, detalleDeFicha(f.datos))
+    }
+    if (personaActual()?.id !== de || van !== guardadas || !viendo) return
+    detalles = new Map([...detalles, ...son])
+    colocar()
+  },
   editar: (id, cambio) => editar(id, cambio),
   agotar: (id, agotado) => enFila(nombreDe(id), con(id, { agotado: agotado || undefined }), () => agotarPlatillo(id, agotado)),
   darDeBaja: (id, baja) => enFila(nombreDe(id), con(id, { baja: baja || undefined }), () => (baja ? archivar(id) : volver(id))),
@@ -290,13 +435,14 @@ const editor: EditorDelMotor = {
     const opcion = crypto.randomUUID()
     const nombres = new Set(leida?.grupos.map((g) => g.nombre))
     const g = { nombre: sinRepetir('Pregunta nueva', nombres), minimo: 0, maximo: null, opciones: [{ id: opcion, nombre: 'Nueva', precioCentavos: 0, gasta: [] }] }
-    const si = await enFila('la pregunta nueva', (c) => c, () => guardarGrupo(null, null, platillo, g))
+    const si = await enFila('la pregunta nueva', igualQueEsta, () => guardarGrupo(null, null, platillo, g))
     const suyo = si && leida?.grupos.find((x) => x.opciones.some((o) => o.id === opcion))
     return suyo ? (suyo.id as GrupoId) : false
   },
   async darDeAlta({ nombre, categoria, precio }) {
     let id: string | undefined
-    const si = await enFila(nombre, (c) => c, () => crear(editable!.seccion.get(categoria)!, nombre, enCentavos(precio), (datos) => void (id = (datos as FichaDePlatillo).id)))
+    const suya = idDe(categoria)
+    const si = await enFila(nombre, igualQueEsta, () => crear(suya, nombre, enCentavos(precio), (datos) => void (id = (datos as FichaDePlatillo).id)))
     if (!si) return false
     return id ?? cartaViva().find((p) => !p.baja && p.categoria === categoria && p.nombre === nombre)?.id ?? false
   },

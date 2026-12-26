@@ -4,10 +4,12 @@ import { entornoReal } from './almacen'
 import { creaAparato } from './aparato'
 import { esCaso, puertaDeCaso } from './casos'
 import { comoPide } from './muestra'
+import { creaServidor } from './servidor'
+import { telefonoReal } from './telefono'
 import type { Puerta } from './tipos'
 
-// LA PUERTA DE DATOS DEL PORTAL. La página sólo entra por aquí. Hoy contesta este mismo aparato (la demostración); cuando
-// esté el servidor, se escoge aquí y la página no cambia.
+// LA PUERTA DE DATOS DEL PORTAL. La página sólo entra por aquí. Con el motor encendido contesta el servidor (servidor.ts); si no,
+// este mismo aparato (la demostración). Se pregunta por `__MOTOR__` aquí mismo: así lo del servidor se queda fuera del archivo.
 
 /** Cada cuánto avanza la cocina de mentira. */
 const LATIDO = 1000
@@ -22,6 +24,7 @@ const mesaDeCodigo = (ruta: string) => {
 }
 
 export function abrePuerta(direccion = location.search, ruta = location.pathname): Puerta {
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return creaServidor({ llave: llaveDeRuta(ruta), telefono: telefonoReal() })
   const q = new URLSearchParams(direccion)
   const caso = q.get('caso')
   if (esCaso(caso)) return comoPide(puertaDeCaso(caso), q)

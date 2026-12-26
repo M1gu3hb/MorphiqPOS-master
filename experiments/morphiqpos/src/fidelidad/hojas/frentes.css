@@ -1,0 +1,450 @@
+/* EL FRENTE DE CADA DISEÑO y el reverso. Las medidas son centésimos del ancho de la tarjeta. */
+.fi-frente {
+  font: 400 3.5cqw/1.25 'Geist', ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.01em;
+}
+.fi-frente > * {
+  position: absolute;
+}
+.fi-marca-lugar {
+  left: 6cqw;
+  top: 5.4cqw;
+}
+.fi-nombre {
+  display: block;
+  font-size: calc(var(--talla) * 1cqw);
+  white-space: nowrap;
+}
+.fi-nombre[data-mayusculas] {
+  text-transform: uppercase;
+}
+.fi-nombre > span {
+  display: block;
+}
+.fi-logo {
+  max-width: 40cqw;
+  max-height: 14cqw;
+  object-fit: contain;
+  object-position: left top;
+}
+.fi-frase,
+.fi-cliente {
+  color: var(--fi-suave);
+}
+.fi-cliente {
+  left: 6cqw;
+  bottom: 5.6cqw;
+  max-width: 25cqw;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fi-cifra {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1.2cqw;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.fi-cifra-va {
+  font-size: 9cqw;
+  font-weight: 300;
+  line-height: 0.92;
+  letter-spacing: -0.05em;
+}
+.fi-cifra-de {
+  white-space: nowrap;
+  color: var(--fi-suave);
+}
+
+/* Lo que sigue. Al ganar, el mismo renglón se vuelve la cinta del premio. */
+.fi-sigue {
+  right: 6cqw;
+  bottom: 5.6cqw;
+}
+.fi-sigue::before {
+  content: '';
+  position: absolute;
+  inset: -1.6cqw -2.8cqw;
+  z-index: -1;
+  border-radius: 99px;
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--fi-sello), #fff 16%), var(--fi-sello) 60%);
+  box-shadow:
+    inset 0 0.25cqw 0.2cqw rgb(255 255 255 / 0.5),
+    0 0.9cqw 1.8cqw rgb(from var(--fi-bajo) r g b / 0.45);
+  opacity: 0;
+  transform: scale(0.86, 0.5);
+  transition:
+    opacity 0.3s ease-out,
+    transform 0.6s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.fi-sigue {
+  z-index: 0;
+  transition:
+    color 0.3s ease-out,
+    transform 0.6s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.fi-sigue[data-ganado] {
+  color: var(--fi-sobre);
+  font-weight: 500;
+  transform: translate(-1.6cqw, -0.4cqw);
+}
+.fi-sigue[data-ganado]::before {
+  opacity: 1;
+  transform: none;
+}
+.fi[data-material='papel'] .fi-sigue::before {
+  border-radius: 1cqw;
+  background: var(--fi-sello);
+  box-shadow: none;
+}
+.fi[data-material='metal'] .fi-sigue::before {
+  border-radius: 0.8cqw;
+}
+
+.fi-cambia {
+  position: relative;
+  display: inline-grid;
+}
+.fi-cambia > * {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+.fi-cambia-antes {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+.fi:is([data-acomodo='cristal'], [data-acomodo='placa']) .fi-sigue .fi-cambia-antes {
+  inset: 0 0 auto auto;
+}
+.fi[data-acomodo='cartulina'] .fi-cambia-antes {
+  inset: 0 auto auto 50%;
+  translate: -50% 0;
+}
+.fi-cambia-llega {
+  /* Llega cuando la de antes ya casi se fue: dos letreros encimados no se leen. */
+  animation: fi-llega 0.46s 0.12s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+.fi-cambia-antes {
+  animation: fi-se-va 0.2s ease-out both;
+}
+@keyframes fi-llega {
+  from {
+    opacity: 0;
+    transform: translateY(0.55em);
+    filter: blur(0.12em);
+  }
+}
+@keyframes fi-se-va {
+  to {
+    opacity: 0;
+    transform: translateY(-0.5em);
+    filter: blur(0.12em);
+  }
+}
+
+/* ── Cristal ────────────────────────────────────────────────────────────── */
+.fi[data-acomodo='cristal'] .fi-cifra {
+  right: 6cqw;
+  top: 6cqw;
+}
+.fi[data-acomodo='cristal'] .fi-frase {
+  display: none;
+}
+
+/* ── Cartulina: prensada, con doble filete ──────────────────────────────── */
+.fi-marco {
+  inset: 2.8cqw !important;
+  border: 0.22cqw solid rgb(from var(--fi-tinta) r g b / 0.5);
+  border-radius: 0.7cqw;
+}
+.fi-marco::after {
+  content: '';
+  position: absolute;
+  inset: 0.7cqw;
+  border: 0.5cqw solid rgb(from var(--fi-sello) r g b / 0.9);
+  border-radius: 0.3cqw;
+}
+.fi[data-acomodo='cartulina'] :is(.fi-marca-lugar, .fi-frase, .fi-sigue, .fi-cifra) {
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+.fi[data-acomodo='cartulina'] .fi-frente {
+  font-family: 'EB Garamond', 'Iowan Old Style', Georgia, serif;
+  font-size: 4cqw;
+}
+.fi[data-acomodo='cartulina'] .fi-marca-lugar {
+  top: 7cqw;
+}
+.fi[data-acomodo='cartulina'] .fi-logo {
+  margin: auto;
+  object-position: center top;
+}
+.fi[data-acomodo='cartulina'] .fi-frase {
+  display: none;
+}
+.fi[data-acomodo='cartulina'] .fi-sigue {
+  width: max-content;
+  margin: auto;
+  bottom: 6.6cqw;
+}
+.fi[data-acomodo='cartulina'] .fi-sigue[data-ganado] {
+  transform: none;
+}
+.fi[data-acomodo='cartulina'] .fi-cifra {
+  top: 24cqw;
+  justify-content: center;
+}
+.fi[data-material='papel']:not([data-oscura]) :is(.fi-nombre, .fi-frase, .fi-cliente, .fi-cifra) {
+  text-shadow: 0 0.14cqw 0 rgb(255 255 255 / 0.55);
+}
+
+/* ── Placa: letra grabada ───────────────────────────────────────────────── */
+.fi[data-acomodo='placa'] .fi-marca-lugar {
+  top: auto;
+  bottom: 13.6cqw;
+}
+.fi[data-acomodo='placa'] .fi-logo {
+  max-height: 22cqw;
+  max-width: 60cqw;
+}
+.fi[data-acomodo='placa'] .fi-frase {
+  right: 6cqw;
+  top: 21.4cqw;
+}
+/* Con los puntos al lado, la frase larga baja de renglón. */
+.fi[data-acomodo='placa'][data-como='puntos'] .fi-frase {
+  max-width: 50cqw;
+  white-space: normal;
+  text-align: right;
+  line-height: 1.12;
+}
+.fi[data-acomodo='placa'] .fi-cifra {
+  left: 6cqw;
+  top: 18.6cqw;
+}
+.fi[data-acomodo='placa'] .fi-cifra-va {
+  font-size: 8cqw;
+}
+.fi[data-material='metal']:not([data-oscura]) :is(.fi-nombre, .fi-frase, .fi-cliente, .fi-cifra, .fi-sigue:not([data-ganado])) {
+  text-shadow:
+    0 0.17cqw 0 rgb(255 255 255 / 0.42),
+    0 -0.1cqw 0 rgb(0 0 0 / 0.3);
+}
+.fi[data-material='metal'][data-oscura] :is(.fi-nombre, .fi-frase, .fi-cliente, .fi-cifra) {
+  text-shadow: 0 -0.14cqw 0 rgb(0 0 0 / 0.55);
+}
+
+/* ── Postal: la foto manda ──────────────────────────────────────────────── */
+.fi[data-acomodo='postal'] .fi-marca-lugar {
+  top: auto;
+  bottom: 17cqw;
+}
+.fi[data-acomodo='postal'] .fi-frase {
+  display: none;
+}
+.fi[data-acomodo='postal'] .fi-sigue {
+  right: auto;
+  left: 6.4cqw;
+  bottom: 3.6cqw;
+}
+.fi[data-acomodo='postal'] .fi-sigue[data-ganado] {
+  transform: translate(1.8cqw, -0.2cqw);
+}
+.fi[data-acomodo='postal'] .fi-sigue::before {
+  inset: -1.1cqw -2.4cqw;
+}
+.fi[data-acomodo='postal'] .fi-cifra {
+  right: 6.4cqw;
+  bottom: 3.4cqw;
+}
+.fi[data-acomodo='postal'] .fi-cifra-va {
+  font-size: 3.5cqw;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.fi[data-acomodo='postal'] .fi-cifra {
+  gap: 0.8cqw;
+}
+/* Sobre una foto, el tono suave no se lee. */
+.fi[data-acomodo='postal'] .fi-cifra-de {
+  color: inherit;
+}
+
+/* ── Cartel: un número que se llena ─────────────────────────────────────── */
+.fi-vaso {
+  --alto: 74cqw;
+  --letra: 86cqw;
+  /* Lo que mide la cifra de pie a cabeza: de ahí a ahí sube la tinta. */
+  --alta: calc(var(--letra) * 0.72);
+  right: -3cqw;
+  top: -6cqw;
+  height: var(--alto);
+  font: 400 var(--letra) / var(--alto) 'Fredoka', ui-rounded, 'Arial Rounded MT Bold', sans-serif;
+  letter-spacing: -0.06em;
+  transition: --n 1s cubic-bezier(0.3, 0, 0.1, 1);
+}
+.fi-vaso[data-varias] {
+  --letra: calc(76cqw / var(--cifras));
+  right: 5cqw;
+}
+.fi-vaso > * {
+  display: grid;
+  height: 100%;
+}
+.fi-vaso > .fi-vaso-lleno {
+  position: absolute;
+  inset: 0;
+  color: var(--fi-sello);
+  --sube: calc((var(--alto) - var(--alta)) / 2 - 1.6cqw + var(--n) * (var(--alta) + 4cqw));
+  -webkit-mask:
+    var(--fi-ola) var(--corre, 0) calc(var(--alto) - var(--sube) - 1cqw) / 22cqw 2.2cqw repeat-x,
+    linear-gradient(#000 0 0) 0 100% / 100% calc(var(--sube) - 0.9cqw) no-repeat;
+  mask:
+    var(--fi-ola) var(--corre, 0) calc(var(--alto) - var(--sube) - 1cqw) / 22cqw 2.2cqw repeat-x,
+    linear-gradient(#000 0 0) 0 100% / 100% calc(var(--sube) - 0.9cqw) no-repeat;
+}
+.fi-vaso-vacio {
+  color: color-mix(in oklab, var(--fi-base) 86%, var(--fi-tinta));
+}
+.fi:is([data-momento='cae'], [data-momento='llena'], [data-momento='gana']) .fi-vaso-lleno {
+  animation: fi-marea 1.1s linear infinite;
+}
+@keyframes fi-marea {
+  to {
+    -webkit-mask-position:
+      22cqw calc(var(--alto) - var(--sube) - 1cqw),
+      0 100%;
+    mask-position:
+      22cqw calc(var(--alto) - var(--sube) - 1cqw),
+      0 100%;
+  }
+}
+.fi {
+  --fi-ola: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M0 5C18 -2 32 -2 50 5S82 12 100 5V10H0Z'/%3E%3C/svg%3E");
+}
+.fi[data-acomodo='cartel'] .fi-frente {
+  font-family: 'Fredoka', ui-rounded, 'Arial Rounded MT Bold', sans-serif;
+  font-size: 3.9cqw;
+}
+.fi[data-acomodo='cartel'] .fi-frase {
+  display: none;
+}
+.fi[data-acomodo='cartel'] .fi-sigue {
+  right: auto;
+  left: 6.4cqw;
+  bottom: 6cqw;
+}
+.fi[data-acomodo='cartel'] .fi-sigue[data-ganado] {
+  transform: translate(2cqw, -0.6cqw);
+}
+
+/* ── Boleto: con su talón ───────────────────────────────────────────────── */
+.fi[data-acomodo='boleto'] .fi-marca-lugar {
+  top: 6cqw;
+}
+.fi[data-acomodo='boleto'] .fi-frase {
+  left: 6.4cqw;
+  top: 30cqw;
+  max-width: calc((var(--corte) - 9) * 1cqw);
+  white-space: normal;
+  line-height: 1.12;
+}
+.fi[data-acomodo='boleto'] .fi-cliente {
+  display: none;
+}
+.fi[data-acomodo='boleto'] .fi-cifra {
+  left: calc(var(--corte) * 1cqw);
+  right: 0;
+  top: 0;
+  bottom: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4cqw;
+}
+.fi[data-acomodo='boleto'] .fi-cifra-va {
+  font: 700 25cqw/0.9 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  letter-spacing: -0.02em;
+}
+.fi[data-acomodo='boleto'][data-como='puntos'] .fi-cifra-va {
+  font-size: 13cqw;
+}
+.fi[data-acomodo='boleto'] .fi-sigue {
+  left: 6.4cqw;
+  right: auto;
+  bottom: 4.4cqw;
+}
+.fi[data-acomodo='boleto'] .fi-sigue[data-ganado] {
+  transform: translate(1.8cqw, 0);
+}
+.fi[data-acomodo='boleto'] .fi-sigue::before {
+  inset: -1.2cqw -2.4cqw;
+}
+
+/* ── El reverso ─────────────────────────────────────────────────────────── */
+.fi-reverso {
+  font: 400 3.5cqw/1.25 'Geist', ui-sans-serif, system-ui, sans-serif;
+  color: #14100e;
+}
+.fi-hoja-blanca {
+  position: absolute;
+  inset: 2.6cqw;
+  border-radius: 2.8cqw;
+  background: #fff;
+  box-shadow: 0 0.5cqw 1.6cqw rgb(0 0 0 / 0.2);
+}
+.fi-etiqueta {
+  position: absolute;
+  left: 6cqw;
+  top: 6cqw;
+  width: 51.05cqw;
+  height: 51.05cqw;
+}
+.fi-etiqueta svg {
+  width: 100%;
+  height: 100%;
+  fill: #14100e;
+  animation: fi-cambia-codigo 0.45s ease-out;
+}
+@keyframes fi-cambia-codigo {
+  from {
+    opacity: 0;
+    transform: scale(0.965);
+  }
+}
+.fi-reverso-lado {
+  position: absolute;
+  inset: 6cqw 5.6cqw 6cqw 63cqw;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6cqw;
+}
+.fi-reverso-de {
+  font-weight: 500;
+}
+.fi-reverso-cliente {
+  color: #5c524b;
+}
+.fi-reloj {
+  width: 9cqw;
+  margin-top: 2.4cqw;
+  fill: none;
+  stroke: #14100e2e;
+  stroke-width: 3;
+  transform: rotate(-90deg);
+}
+.fi-reloj circle + circle {
+  stroke: #14100e;
+  stroke-linecap: round;
+  stroke-dasharray: 1 1;
+  animation: fi-reloj var(--dura) linear both;
+}
+@keyframes fi-reloj {
+  from {
+    stroke-dashoffset: var(--va);
+  }
+  to {
+    stroke-dashoffset: 1;
+  }
+}
