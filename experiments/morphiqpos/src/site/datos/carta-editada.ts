@@ -9,10 +9,11 @@ import { idDeTrabajo } from '../idavuelta'
 import { personaActual } from '../persona'
 import { alEmpezarCarta, estaLaDeOrden, pusieronOtraCarta, traerCarta } from './carta-viva'
 import { comando } from './comandos/comando'
-import { esDeGesto, NoSePudo, NoSeSabe } from './gesto'
+import { aLaVista, conVuelta, cuidarLoQueVa, decirLoQueQuedo, falta, formar as formarse, porQueNoLlega, sinRepetir, soltarFila, yaNoEsLoQueVeia, type Contesta, type Lee, type Paro } from './fila'
+import { NoSePudo } from './gesto'
 import { huella } from './huella'
 import { claveDe } from './intentos'
-import { alContestar, FalloMotor, pedir, SIN_RESPUESTA } from './motor'
+import { alContestar, FalloMotor, pedir } from './motor'
 import { enCentavos } from './traducir'
 import { cambioParaElMotor, detalleDeFicha, detallesDeOrden, grupoDeBiblioteca, grupoParaElMotor, igual, platilloDeFicha, traducirParaEditar, type CartaEditable, type Detalle } from './traducir-carta'
 
@@ -84,13 +85,12 @@ async function buscar(sola = false) {
   } catch (e) {
     if (!(e instanceof FalloMotor)) throw e
     // Con una ya puesta se sigue viendo ésa. Sin ninguna, se dice por qué.
-    if (!leida) ponerLoDeLaCarta({ llego: false, porque: porQueNo(e), grupos: [], estaciones: [], de: {} })
+    if (!leida) ponerLoDeLaCarta({ llego: false, porque: porQueNoLlega(e), grupos: [], estaciones: [], de: {} })
   }
 }
-const porQueNo = (e: FalloMotor) => (e.codigo === SIN_RESPUESTA ? 'No hay conexión. Llega sola en cuanto vuelva.' : e.message || 'Falló el servidor. Se vuelve a pedir solo.')
 
 /** Se guardó algo: lo que ya venía en camino es de antes. */
-async function alDia() {
+export async function alDiaLaCarta() {
   guardadas++
   if (viendo) return traerParaEditar()
   await traerCarta()
@@ -98,11 +98,7 @@ async function alDia() {
 }
 
 function soltar() {
-  turno++
-  cola = Promise.resolve()
-  if (enCamino.length) quedo = { de: enCamino[0].de, que: [...new Set(enCamino.map((x) => x.que))] }
-  enCamino = []
-  vistos.clear()
+  soltarFila()
   // Las opciones no viven en la lista: sin esto, quien entra vería las que no se guardaron.
   if (editable) ponerGrupos(editable.grupos)
   leida = null
@@ -116,43 +112,41 @@ function soltar() {
 // ─── Los comandos ───────────────────────────────────────────────────────────
 
 type Version = Readonly<{ id: string; version: number }>
-/** Recibe la respuesta de ese envío y de ningún otro. No se llama si se perdió: que pasó se supo preguntando. */
-type Contesta = (datos: unknown) => void
 const guardarPlatillo = /* @__PURE__ */ comando('guardarPlatillo', {
   ruta: 'guardar-platillo',
   nombre: 'carta.guardar_platillo',
   arma: ({ id, version }: Version, cambio: object) => ({ sobre: id, cuerpo: { id, version, cambio }, si: 'El platillo se guardó', no: 'El platillo no se guardó' }),
-  luego: alDia,
+  luego: alDiaLaCarta,
 })
 const agotarPlatillo = /* @__PURE__ */ comando('agotarPlatillo', {
   ruta: 'agotar',
   nombre: 'carta.agotar',
   arma: (id: string, agotado: boolean) => ({ sobre: id, cuerpo: { tipo: 'platillo', id, agotado }, si: agotado ? 'El platillo se marcó agotado' : 'El platillo volvió a la carta', no: 'Lo agotado no se guardó' }),
-  luego: alDia,
+  luego: alDiaLaCarta,
 })
 const archivar = /* @__PURE__ */ comando('archivarPlatillo', {
   ruta: 'archivar-platillo',
   nombre: 'carta.archivar_platillo',
   arma: (id: string) => ({ sobre: id, cuerpo: { id }, si: 'El platillo salió de la carta', no: 'El platillo sigue en la carta' }),
-  luego: alDia,
+  luego: alDiaLaCarta,
 })
 const volver = /* @__PURE__ */ comando('volverPlatillo', {
   ruta: 'volver-platillo',
   nombre: 'carta.volver_platillo',
   arma: (id: string) => ({ sobre: id, cuerpo: { id }, si: 'El platillo volvió a la carta', no: 'El platillo no volvió a la carta' }),
-  luego: alDia,
+  luego: alDiaLaCarta,
 })
 const crear = /* @__PURE__ */ comando('crearPlatillo', {
   ruta: 'crear-platillo',
   nombre: 'carta.crear_platillo',
   arma: (seccionId: string, nombre: string, precioCentavos: number, contesta: Contesta) => ({ contesta, sobre: huella(`${seccionId} ${nombre}`), cuerpo: { nombre, precioCentavos, seccionId }, si: 'El platillo nuevo se guardó', no: 'El platillo nuevo no se guardó' }),
-  luego: alDia,
+  luego: alDiaLaCarta,
 })
 const ordenar = /* @__PURE__ */ comando('ordenarCarta', {
   ruta: 'ordenar-carta',
   nombre: 'carta.ordenar',
   arma: (seccionId: string, antes: readonly string[], platilloIds: readonly string[]) => ({ sobre: seccionId, cuerpo: { seccionId, platilloIds, antes }, si: 'El orden de la carta se guardó', no: 'El orden de la carta no se guardó' }),
-  luego: alDia,
+  luego: alDiaLaCarta,
 })
 type Precios = Readonly<{ por: object; redondeo: number }>
 type Lote = Precios & Readonly<{ soloVer: false; platillos: readonly object[] }>
@@ -160,106 +154,36 @@ const cambiarPrecios = /* @__PURE__ */ comando('cambiarPrecios', {
   ruta: 'cambiar-precios',
   nombre: 'carta.cambiar_precios',
   arma: (cuerpo: Lote, clave: string, contesta: Contesta) => ({ clave, contesta, sobre: 'carta', cuerpo, si: 'Los precios se cambiaron', no: 'Los precios no se cambiaron' }),
-  luego: alDia,
+  luego: alDiaLaCarta,
 })
 const deshacerPrecios = /* @__PURE__ */ comando('deshacerPrecios', {
   ruta: 'deshacer-operacion',
   nombre: 'inventario.deshacer',
   arma: (operacionId: string, contesta: Contesta) => ({ contesta, sobre: operacionId, cuerpo: { operacionId }, si: 'Los precios volvieron a como estaban', no: 'Los precios no volvieron a como estaban' }),
-  luego: alDia,
+  luego: alDiaLaCarta,
 })
 const guardarGrupo = /* @__PURE__ */ comando('guardarGrupo', {
   ruta: 'guardar-grupo',
   nombre: 'carta.guardar_grupo',
   arma: (id: string | null, version: number | null, soloEn: string | null, g: object) => ({ sobre: id ?? `nuevo-${soloEn}`, cuerpo: { id, version, soloEn, ...g }, si: 'Las opciones se guardaron', no: 'Las opciones no se guardaron' }),
-  luego: alDia,
+  luego: alDiaLaCarta,
 })
 
 // ─── La fila ────────────────────────────────────────────────────────────────
 
-let turno = 0
-let cola: Promise<unknown> = Promise.resolve()
-/** Lo que ya se ve y todavía no se sabe si se guardó, y de quién. */
-let enCamino: readonly Readonly<{ de: string | undefined; que: string }>[] = []
-/** Lo que iba en camino cuando esa persona salió: se le dice a ella, al volver. */
-let quedo: Readonly<{ de: string | undefined; que: readonly string[] }> | null = null
-/** Por platillo o pregunta con algo en camino, todo lo que quien edita ha tenido a la vista. Lo que llega debajo mientras tanto no lo ha visto. */
-const vistos = new Map<string, Readonly<{ van: number; todo: readonly unknown[] }>>()
-function aLaVista<T>(id: string, ahora: T): readonly T[] {
-  const { van, todo } = vistos.get(id) ?? { van: 0, todo: [] }
-  vistos.set(id, { van: van + 1, todo: [...todo, ahora] })
-  return vistos.get(id)!.todo as readonly T[]
-}
-function yaNoVa(id: string) {
-  const { van, todo } = vistos.get(id)!
-  if (van > 1) vistos.set(id, { van: van - 1, todo })
-  else vistos.delete(id)
-}
-
-/** Pregunta algo antes de guardar. Si mientras tanto ya entró otra persona, no sigue. */
-type Lee = <T>(...x: Parameters<typeof pedir>) => Promise<T>
-
-type Paro = 'si' | 'no' | 'nose'
-/** Se ve de inmediato (`encima`) y se manda cuando le toca. Contesta si se guardó; si no, ya se dijo por qué. */
-const enFila = (...x: Parameters<typeof formar>) => formar(...x).then((paro) => paro === 'si')
-/** `deQuienes`: lo que se apuntó con `aLaVista`. */
-async function formar(que: string, encima: Cambio, hacer: (lee: Lee) => Promise<unknown>, deQuienes: Iterable<string> = []): Promise<Paro> {
-  const de = personaActual()?.id
-  const mio = turno
-  const sigue = () => mio === turno && personaActual()?.id === de
-  const lee: Lee = async (...x) => {
-    const { datos } = await pedir(...x)
-    if (!sigue()) throw new NoSePudo('No se guardó', 'Ya entró otra persona.', 'NO_AUTENTICADO')
-    return datos as never
-  }
-  const este = { de, que }
-  enCamino = [...enCamino, este]
+/** Se ve de inmediato (`encima`) y se manda cuando le toca (datos/fila.ts). */
+function formar(que: string, encima: Cambio, hacer: (lee: Lee) => Promise<unknown>, deQuienes?: Iterable<string>): Promise<Paro> {
   const capa = porEncima(encima)
-  const va = cola.then(async () => {
-    // Lo formó alguien que ya no está: no se hace a nombre de otra persona.
-    if (!sigue()) return false
-    await hacer(lee)
-    return true
-  })
-  cola = va.catch(nada)
-  try {
-    if (!(await va) || !sigue()) return 'no'
-    if (alDiaCon === guardadas) capa.quita()
-    else capa.asienta()
-    return 'si'
-  } catch (e) {
-    if (!esDeGesto(e) && !(e instanceof FalloMotor)) throw e
-    if (!sigue()) return 'no'
+  const si = () => (alDiaCon === guardadas ? capa.quita() : capa.asienta())
+  const no = () => {
     // Las opciones no viven en la lista: se ponen otra vez como las dijo el servidor.
     if (editable) ponerGrupos(editable.grupos)
     capa.quita()
-    decir(que, e)
     void (viendo ? buscar() : traerCarta()).catch(nada)
-    return e instanceof NoSeSabe ? 'nose' : 'no'
-  } finally {
-    enCamino = enCamino.filter((x) => x !== este)
-    if (mio === turno) for (const id of deQuienes) yaNoVa(id)
   }
+  return formarse(que, { si, no }, hacer, deQuienes)
 }
-function decir(que: string, e: NoSePudo | NoSeSabe | FalloMotor) {
-  // Eso ya lo dijo quien lo supo (datos/intentos.ts).
-  if ('codigo' in e && e.codigo === 'YA_HABIA_PASADO') return
-  if (e instanceof NoSeSabe) return avisar({ titulo: e.titulo, detalle: e.detalle, tono: 'alerta' })
-  avisar({ titulo: `No se guardó: ${que}`, detalle: e instanceof NoSePudo ? e.detalle : porQueNoSeLeyo(e), tono: 'alerta' })
-}
-const porQueNoSeLeyo = (e: FalloMotor) => (e.codigo === SIN_RESPUESTA ? 'No hay conexión.' : e.message || 'Falló el servidor.')
-const OTRA = 'Alguien más lo cambió mientras tanto. Ya se ve cómo quedó.'
-const yaNoEsLoQueVeia = () => new NoSePudo('No se guardó', OTRA, 'CONFLICTO_ESTADO')
-
-/** Cómo deshacerlo, si se guardó. Lo que no se supo pudo guardarse: se intenta, y ahí se ve. */
-function conVuelta(como: Promise<Paro>, deshacer: () => void): Vuelve {
-  let paro: Paro | null = null
-  const listo = como.then((x) => {
-    paro = x
-    return x === 'si'
-  })
-  return Object.assign(() => (paro === 'no' ? avisar({ titulo: 'No hay nada que deshacer', detalle: 'Ese cambio no se había guardado.' }) : deshacer()), { listo })
-}
+const enFila = (...x: Parameters<typeof formar>) => formar(...x).then((paro) => paro === 'si')
 
 // ─── Lo que se toca ─────────────────────────────────────────────────────────
 
@@ -279,8 +203,7 @@ function editar(id: string, nuevo: Partial<Platillo>, veia?: Partial<Platillo>):
   const listo = formar(nombreDe(id), con(id, cambio), async (lee) => {
     const f = await lee<FichaDePlatillo>('ficha-de-platillo', { id })
     const hay = platilloDeFicha(f, editable!.seccion)
-    if (claves.every((k) => igual(hay[k], cambio[k]))) return alDia()
-    if (claves.some((k) => !valen.some((v) => igual(v?.[k], hay[k])))) throw yaNoEsLoQueVeia()
+    if (!falta<Platillo>(cambio, valen, hay)) return alDiaLaCarta()
     await guardarPlatillo(f, cambioParaElMotor(cambio, f, editable!.seccion))
   }, [id])
   return conVuelta(listo, () => void editar(id, antes, cambio))
@@ -344,7 +267,7 @@ function ponerGrupo(id: GrupoId, g: Grupo, veia?: Grupo): Vuelve {
     const datos = await lee<CartaParaEditar>('carta-para-editar')
     const hay = datos.grupos.find((x) => x.id === id)
     if (!hay) throw yaNoEsLoQueVeia()
-    if (igual(grupoDeBiblioteca(hay), limpio(g))) return alDia()
+    if (igual(grupoDeBiblioteca(hay), limpio(g))) return alDiaLaCarta()
     if (!valen.some((v) => igual(limpio(v), grupoDeBiblioteca(hay)))) throw yaNoEsLoQueVeia()
     await guardarGrupo(id, hay.version, null, grupoParaElMotor(g, hay))
   }, [id])
@@ -379,10 +302,7 @@ const editor: EditorDelMotor = {
   },
   mirar(cual) {
     viendo++
-    if (quedo && quedo.de === personaActual()?.id) {
-      avisar({ titulo: `Revisa: ${quedo.que.join(', ')}`, detalle: 'Saliste antes de saber si se guardó.', tono: 'alerta' })
-      quedo = null
-    }
+    decirLoQueQuedo()
     const otra = cual !== ficha
     ficha = cual
     if (leida && estaLaDeOrden()) colocar()
@@ -393,18 +313,10 @@ const editor: EditorDelMotor = {
     }
   },
 }
-export const sinRepetir = (nombre: string, hay: ReadonlySet<string>) => {
-  let n = 1
-  while (hay.has(n === 1 ? nombre : `${nombre} ${n}`)) n++
-  return n === 1 ? nombre : `${nombre} ${n}`
-}
 
 /** Una vez, al abrir la página: la carta se edita aquí y no en la memoria del aparato. */
 export function prepararCartaEditada() {
-  // Ya se ve cambiado: si se cierra o se recarga antes de guardarse, que no se pierda callado.
-  window.addEventListener('beforeunload', (e) => {
-    if (enCamino.length) e.preventDefault()
-  })
+  cuidarLoQueVa()
   // Lo que la lista no trae (qué lleva, sus medidas) se sabe por lo que contesta, aunque su ficha ya se haya cerrado.
   alContestar('guardar-platillo', (datos) => {
     const f = datos as FichaDePlatillo

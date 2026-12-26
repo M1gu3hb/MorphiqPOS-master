@@ -174,6 +174,31 @@ describe('lo que se debe', () => {
     expect(await mover('2026-03-20')).toMatchObject({ ok: true, datos: { vence: '2026-03-20', faltanDias: 10 } });
     expect((await porPagar()).vencidoCentavos).toBe(0);
   });
+
+  it('si alguien más ya quedó en otro día, moverla no se le guarda encima', async () => {
+    const { id } = await proveedor('Carnes del Norte');
+    const suya = await fiado(id, '1', 30_000, '2026-03-08');
+    const mover = (vence: string, antes?: string, quien: Quien = 'Gerente') =>
+      como(quien).intenta(moverVencimiento, { documentoId: suya, vence, antes });
+    expect(await mover('2026-03-20', '2026-03-08')).toMatchObject({ ok: true });
+    expect(await mover('2026-03-25', '2026-03-08', 'Dueña')).toMatchObject({ error: { codigo: 'CONFLICTO_ESTADO' } });
+    expect((await porPagar()).documentos).toMatchObject([{ vence: '2026-03-20' }]);
+    expect(await mover('2026-03-25', '2026-03-20', 'Dueña')).toMatchObject({ ok: true });
+  });
+
+  it('lo que se paga de madrugada es de esa noche, como en el corte', async () => {
+    const { id } = await proveedor('Carnes del Norte');
+    await fiado(id, '1', 30_000, '2026-04-10');
+    const aLas = (hora: string) => ({ ahora: new Date(hora) });
+    const pagados = async (hora: string) =>
+      (await como('Gerente', aLas(hora)).hace(verPorPagar, {})).pagadosEsteMes.map((uno) => uno.fecha);
+    // Las 00:30 y las 05:00 del 1 de abril.
+    for (const hora of ['2026-04-01T06:30:00Z', '2026-04-01T11:00:00Z']) {
+      await como('Gerente', aLas(hora)).hace(pagar, { proveedorId: id, documentos: [], pago: transferencia(10_000) });
+    }
+    expect(await pagados('2026-04-01T10:59:00Z')).toEqual(['2026-04-01', '2026-03-31']);
+    expect(await pagados('2026-04-01T18:00:00Z')).toEqual(['2026-04-01']);
+  });
 });
 
 describe('los gastos', () => {

@@ -79,6 +79,41 @@ export async function anotarOperacion(tx: Transaccion, nueva: OperacionNueva): P
 }
 
 /**
+ * El costo al que vuelve un insumo cuando se deshace la operación que se lo cambió. Es el que había antes de ella, a
+ * menos que ése lo haya puesto otra que se deshizo después: entonces, el de antes de aquélla, y así hacia atrás.
+ */
+export async function costoDeAntes(
+  tx: Transaccion,
+  organizacionId: string,
+  operacionId: string,
+  insumoId: string,
+): Promise<number | null> {
+  const suyos = sql`cross join lateral jsonb_to_recordset(o.detalle -> 'costos') as x("insumoId" uuid, antes bigint, despues bigint)`;
+  const { rows } = await sql<{ antes: string | null }>`
+    with recursive c as (
+      select o.id, o.created_at, x.antes, 0 as pasos
+        from operaciones o ${suyos}
+       where o.organizacion_id = ${organizacionId} and o.id = ${operacionId} and x."insumoId" = ${insumoId}
+      union all
+      select p.id, p.created_at, p.antes, c.pasos + 1
+        from c
+        cross join lateral (
+          select o.id, o.created_at, x.antes, x.despues
+            from operaciones o ${suyos}
+           where o.organizacion_id = ${organizacionId} and o.tipo in ('compra', 'entrada', 'costo') and o.deshace_id is null
+             and (o.created_at, o.id) < (c.created_at, c.id)
+             and x."insumoId" = ${insumoId} and x.antes is distinct from x.despues
+           order by o.created_at desc, o.id desc limit 1) p
+       where p.despues is not distinct from c.antes
+         and exists (select 1 from operaciones d where d.deshace_id = p.id and d.created_at >= c.created_at)
+    )
+    select antes::text as antes from c order by pasos desc limit 1
+  `.execute(tx);
+  const antes = rows[0]?.antes ?? null;
+  return antes === null ? null : Number(antes);
+}
+
+/**
  * Una operación, apartada: dos personas no la deshacen a la vez. Se aparta por su id y no con `for update`, que pide
  * permiso para cambiarla: la app sólo puede agregarlas y leerlas.
  */

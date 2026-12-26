@@ -6,6 +6,7 @@ import { leerAjustes } from '../ajustes.ts';
 import { definirComando } from '../definicion.ts';
 import { aNumero, centavosEntrada, id } from '../entradas.ts';
 import { idONulo } from '../inventario/entradas.ts';
+import { yaEsOtro } from '../inventario/insumos.ts';
 import { anotar } from '../inventario/operacion.ts';
 import { masDias } from '../inventario/ritmo.ts';
 import { DE_LAS_COMPRAS, DEL_ALMACEN } from '../inventario/roles.ts';
@@ -55,11 +56,11 @@ export const verPorPagar = definirComando({
     const { tx, ambito, ahora } = ctx;
     const { organizacionId } = ambito;
     const sucursalId = sucursalDe(ambito);
-    const { hoy, zona } = await leerAjustes(tx, organizacionId, ahora);
+    const { hoy, zona, horaCambio } = await leerAjustes(tx, organizacionId, ahora);
     const todos = await repoPapeles.porPagar(tx, organizacionId, sucursalId);
     const entre = (desde: string, hasta: string) =>
       todos.filter((uno) => venceEl(uno) >= desde && venceEl(uno) <= hasta);
-    const pagados = await repoPapeles.pagadosDesde(tx, organizacionId, sucursalId, zona, `${hoy.slice(0, 8)}01`);
+    const pagados = await repoPapeles.pagadosDesde(tx, organizacionId, sucursalId, { zona, horaCambio }, `${hoy.slice(0, 8)}01`);
     return {
       hoy,
       debeCentavos: aNumero(sumaDe(todos)),
@@ -189,13 +190,19 @@ export const moverVencimiento = definirComando({
   escribe: true,
   roles: DEL_ALMACEN,
   modulo: 'compras',
-  entrada: z.object({ documentoId: id, vence: fechaEntrada }),
-  ejecutar: async (ctx: Contexto, { documentoId, vence }): Promise<PorPagar> => {
+  entrada: z.object({
+    documentoId: id,
+    vence: fechaEntrada,
+    /** Cuándo vencía al moverla. Si ya es otro día, alguien más quedó en otra cosa: no se guarda encima. */
+    antes: fechaEntrada.optional(),
+  }),
+  ejecutar: async (ctx: Contexto, { documentoId, vence, antes }): Promise<PorPagar> => {
     const { tx, ambito, ahora } = ctx;
     const { organizacionId } = ambito;
     const { hoy } = await leerAjustes(tx, organizacionId, ahora);
     const [suya] = await repoPapeles.apartarPapeles(tx, organizacionId, sucursalDe(ambito), [documentoId]);
     if (suya === undefined || suya.debe === 0n) throw noSePuede('Eso ya no se debe.');
+    if (antes !== undefined && antes !== venceEl(suya)) throw yaEsOtro(`cuándo vence ${conceptoDe(suya)}`);
     vencimiento(suya.debe, vence, suya.fecha);
     await repoPapeles.moverVencimiento(tx, organizacionId, suya, vence);
     ctx.auditar({ entidadId: documentoId, payload: { antes: suya.vence, vence } });

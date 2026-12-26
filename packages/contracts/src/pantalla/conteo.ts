@@ -60,8 +60,9 @@ export interface MotivosDeMerma {
 }
 
 export interface AlmacenMovido extends OperacionHecha {
-  /** Lo que costó. Nulo: a algo le falta costo. */
+  /** Lo que costó. Nulo: a algo le falta costo, o quien lo anotó no ve costos. */
   readonly valorCentavos: number | null;
+  /** Vacío para quien no ve el inventario. */
   readonly quedo: readonly {
     readonly insumoId: string;
     readonly nombre: string;

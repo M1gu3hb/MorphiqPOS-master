@@ -24,6 +24,13 @@ export const yaCambio = (nombre: string, version: number) =>
     datos: { version },
   });
 
+/** Lo mismo, de lo que no lleva versión: se manda lo que se veía. */
+export const yaEsOtro = (que: string) =>
+  new Rechazo('CONFLICTO_ESTADO', 'conflicto', {
+    codigo: 'CONFLICTO_ESTADO',
+    mensaje: `Alguien más cambió ${que} mientras lo editabas.`,
+  });
+
 /** Un insumo como se enseña en el inventario. */
 export async function insumoEnPantalla(ctx: Contexto, insumoId: string): Promise<InsumoEnInventario> {
   const { tx, ambito, ahora } = ctx;

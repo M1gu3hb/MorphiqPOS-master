@@ -1,7 +1,7 @@
 import { Search01Icon, ShoppingBasket01Icon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 
-import { buscar, insumoDe, LUGARES, nivelEn, porComprar, proveedorDe, valorDelAlmacen } from '~/data/almacen'
+import { buscar, dondeSeGuarda, insumoDe, nivelEn, porComprar, proveedorDe, valorDelAlmacen } from '~/data/almacen'
 import { comoViene } from '~/data/nota-compra'
 import { mxn0 } from '~/data/restaurante'
 import { ahora, useAlmacen } from '~/site/almacen'
@@ -98,10 +98,10 @@ export function QueHay({ alComprar }: { alComprar: (proveedor: string | null) =>
           </div>
         </div>
         <div className="mt-6 grid grid-cols-1 gap-7">
-          {LUGARES.map((l) => (
+          {dondeSeGuarda(a).map((l) => (
             <Anaquel key={l.id} nombre={l.nombre} hoy={hoy} insumos={vistos.filter((i) => i.lugar === l.id)} elegido={elegido} alTocar={setElegido} />
           ))}
-          {vistos.length === 0 && <p className="py-8 text-center text-[0.9375rem] text-suave">{busca ? `No hay «${busca}» en el almacén.` : 'Hay de todo.'}</p>}
+          {vistos.length === 0 && <p className="py-8 text-center text-[0.9375rem] text-suave">{busca ? `No hay «${busca}» en el almacén.` : a.insumos.length ? 'Hay de todo.' : 'Todavía no hay nada. Entra con la primera compra.'}</p>}
         </div>
       </Tarjeta>
       <div className="grid grid-cols-1 gap-4 lg:sticky lg:top-6 lg:col-span-4">

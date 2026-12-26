@@ -152,7 +152,7 @@ const loSuyo = conCostos.partial().extend({ seQueda: id.optional(), seVa: id.opt
 /** Los costos vuelven a como estaban, salvo el que otra compra ya cambió. Devuelve los que no volvieron. */
 export async function regresarCostos(
   { tx, ambito }: Contexto,
-  { detalle }: repoOperaciones.Operacion,
+  { id: operacionId, detalle }: repoOperaciones.Operacion,
 ): Promise<readonly SeQuedo[]> {
   const costos = conCostos.parse(detalle).costos.filter((uno) => uno.antes !== uno.despues);
   const insumos = await repoInsumos.apartarInsumos(
@@ -161,10 +161,12 @@ export async function regresarCostos(
     costos.map((uno) => uno.insumoId),
   );
   const seQuedaron: SeQuedo[] = [];
-  for (const { insumoId, antes, despues } of costos) {
+  for (const { insumoId, despues } of costos) {
     const suyo = insumos.find((uno) => uno.id === insumoId);
-    if (suyo?.costo === despues) await repoInsumos.ponerCosto(tx, ambito.organizacionId, insumoId, antes);
-    else seQuedaron.push({ id: insumoId, nombre: suyo?.nombre ?? 'Ese insumo', porque: 'cambio' });
+    if (suyo?.costo === despues) {
+      const antes = await repoOperaciones.costoDeAntes(tx, ambito.organizacionId, operacionId, insumoId);
+      await repoInsumos.ponerCosto(tx, ambito.organizacionId, insumoId, antes);
+    } else seQuedaron.push({ id: insumoId, nombre: suyo?.nombre ?? 'Ese insumo', porque: 'cambio' });
   }
   return seQuedaron;
 }

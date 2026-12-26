@@ -87,11 +87,12 @@ async function sacar(
   return { ...hecha, ...(await comoQuedo(ctx, salen)) };
 }
 
-/** Lo que valen y lo que queda de unos insumos. */
+/** Lo que valen y lo que queda de unos insumos, a quien puede ver el inventario. La cocina cuenta a ciegas: no se le dice. */
 async function comoQuedo(
   { tx, ambito }: Contexto,
   movidos: ReadonlyMap<string, Cantidad>,
 ): Promise<Pick<AlmacenMovido, 'valorCentavos' | 'quedo'>> {
+  if (!DEL_ALMACEN.includes(ambito.rol)) return { valorCentavos: null, quedo: [] };
   const insumos = (await repoInsumos.leerInsumos(tx, ambito.organizacionId, sucursalDe(ambito))).filter((uno) =>
     movidos.has(uno.id),
   );

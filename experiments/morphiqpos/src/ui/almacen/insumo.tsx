@@ -1,10 +1,11 @@
-import { Delete02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
-import { useState } from 'react'
+import { Delete02Icon, PackageIcon, Undo02Icon } from '@hugeicons/core-free-icons'
+import { useEffect, useState } from 'react'
 
 import { alcanzanLosDe, enPalabras, historiaDe, insumoDe, loQueNoCuadro, noSeDeshace, POR_CUANTO, type Almacen, type InsumoDelAlmacen } from '~/data/almacen'
 import { platillo } from '~/data/menu'
 import { momento } from '~/momentos'
-import { ahora, anotarConteo, deshacerOperacion, guardarInsumo, useAlmacen } from '~/site/almacen'
+import { ahora, anotarConteo, deshacerOperacion, guardarInsumo, mirarAlmacen, useAlmacen } from '~/site/almacen'
+import { despues } from '~/site/datos/gesto'
 
 import { avisar } from '../aviso'
 import { cx, Ico } from '../base'
@@ -15,7 +16,7 @@ import { Hoja } from '../hoja'
 import { Selector } from '../menus'
 import { comoCuadro, comoSeDice, conMayuscula, cuantoQueda, queDia, queHora } from './dicho'
 import { Envase } from './envase'
-import { Salio } from './salio'
+import { Llego, Salio } from './salio'
 
 const DIA = 86_400_000
 const DIAS_A_LA_VISTA = 14
@@ -53,7 +54,7 @@ function Historia({ a, i, hoy }: { a: Almacen; i: InsumoDelAlmacen; hoy: number 
     const dia = new Date(o.cuando).toDateString()
     const ultima = f.at(-1)
     if (o.tipo === 'venta' && ultima?.clave === dia) return [...f.slice(0, -1), { ...ultima, suma: ultima.suma + Number(h.cantidad) }]
-    return [...f, { clave: o.tipo === 'venta' ? dia : o.id, dice: comoSeDice(o), cuando: o.cuando, suma: Number(h.cantidad), quedo: h.quedo, primero: o.tipo === 'conteo' && loQueNoCuadro(a, i.id, o.id).primero, deshecha: o.deshecha !== undefined, ...(o.tipo !== 'venta' && !o.deshecha && !noSeDeshace(a, o.id) && { deshacer: o.id }) }]
+    return [...f, { clave: o.tipo === 'venta' ? dia : o.id, dice: comoSeDice(o), cuando: o.cuando, suma: Number(h.cantidad), quedo: h.quedo, primero: o.tipo === 'conteo' && loQueNoCuadro(a, i.id, o.id).primero, deshecha: o.deshecha !== undefined, ...(o.tipo !== 'venta' && !o.deshecha && !o.fija && !noSeDeshace(a, o.id) && { deshacer: o.id }) }]
   }, [])
   return (
     <div>
@@ -72,9 +73,10 @@ function Historia({ a, i, hoy }: { a: Almacen; i: InsumoDelAlmacen; hoy: number 
             </span>
             {f.deshacer && (
               <button type="button" aria-label={`Deshacer: ${f.dice}`} onClick={() => {
-                const no = deshacerOperacion(f.deshacer!)
-                momento(no ? 'error' : 'deshacer')
-                if (no) avisar({ titulo: 'Ya no se puede deshacer', detalle: no, tono: 'mal', icono: Undo02Icon })
+                despues(deshacerOperacion(f.deshacer!), (no) => {
+                  momento(no ? 'error' : 'deshacer')
+                  if (no) avisar({ titulo: 'Ya no se puede deshacer', detalle: no, tono: 'mal', icono: Undo02Icon })
+                }, () => momento('error'))
               }} className="press -mr-2 grid size-11 shrink-0 cursor-pointer place-items-center text-suave">
                 <Ico icon={Undo02Icon} size={17} />
               </button>
@@ -94,10 +96,13 @@ function Historia({ a, i, hoy }: { a: Almacen; i: InsumoDelAlmacen; hoy: number 
 export function FichaDeInsumo({ id, alCerrar }: { id: string | null; alCerrar: () => void }) {
   const a = useAlmacen()
   const [tira, setTira] = useState(false)
+  const [llego, setLlego] = useState(false)
+  useEffect(() => (id ? mirarAlmacen({ insumo: id }) : undefined), [id])
   const hoy = ahora()
   const i = id ? insumoDe(a, id) : undefined
   const cierra = () => {
     setTira(false)
+    setLlego(false)
     alCerrar()
   }
   if (!i) return <Hoja abierta={false} alCerrar={cierra} titulo="Insumo">{null}</Hoja>
@@ -123,9 +128,10 @@ export function FichaDeInsumo({ id, alCerrar }: { id: string | null; alCerrar: (
                   despues={i.unidad === 'pieza' ? undefined : enGrande ? grande! : i.unidad}
                   decimales={2}
                   alGuardar={(n) => {
-                    const r = anotarConteo(i.id, String(Math.round(n * (enGrande ? 1000 : 1) * 100) / 100))
-                    momento('opcion')
-                    avisar({ titulo: `${i.nombre}: contado`, detalle: comoCuadro(r.almacen, i, r.operacion).dice, icono: Undo02Icon, accion: { texto: 'Deshacer', alHacer: () => void deshacerOperacion(r.operacion) } })
+                    despues(anotarConteo(i.id, String(Math.round(n * (enGrande ? 1000 : 1) * 100) / 100)), (r) => {
+                      momento('opcion')
+                      avisar({ titulo: `${i.nombre}: contado`, detalle: r.operacion ? comoCuadro(r.almacen, i, r.operacion).dice : undefined, icono: Undo02Icon, accion: r.operacion ? { texto: 'Deshacer', alHacer: () => void deshacerOperacion(r.operacion) } : undefined })
+                    })
                   }}
                 />
               )}
@@ -138,12 +144,21 @@ export function FichaDeInsumo({ id, alCerrar }: { id: string | null; alCerrar: (
             <div key="tira" className="a-hundido rounded-ficha p-4">
               <Salio que={{ insumo: i.id }} nombre={i.nombre} unidad={i.unidad} alListo={() => setTira(false)} />
             </div>
+          ) : llego ? (
+            <div key="llego" className="a-hundido rounded-ficha p-4">
+              <Llego i={i} alListo={() => setLlego(false)} />
+            </div>
           ) : (
             i.existencia !== null && (
-              <div key="pide">
+              <div key="pide" className="flex flex-wrap gap-2">
                 <Boton tono="secundario" antes={Delete02Icon} onClick={() => setTira(true)}>
                   Se tiró o se usó
                 </Boton>
+                {a.servidor && (
+                  <Boton tono="secundario" antes={PackageIcon} onClick={() => setLlego(true)}>
+                    Llegó sin nota
+                  </Boton>
+                )}
               </div>
             )
           )}
@@ -154,7 +169,7 @@ export function FichaDeInsumo({ id, alCerrar }: { id: string | null; alCerrar: (
             <ul className="mt-1">
               {usan.map((u) => (
                 <li key={u.id} className="flex min-h-9 items-center justify-between gap-3 text-[0.9375rem]">
-                  <span className="min-w-0 truncate">{platillo(u.id)?.nombre}</span>
+                  <span className="min-w-0 truncate">{u.nombre ?? platillo(u.id)?.nombre}</span>
                   <span className={cx('shrink-0 tabular-nums', u.alcanza === 0 ? 'text-mal' : 'text-suave')}>{u.alcanza === 0 ? 'ninguno' : u.alcanza}</span>
                 </li>
               ))}

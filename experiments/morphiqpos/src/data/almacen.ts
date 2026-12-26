@@ -1,8 +1,9 @@
 import {
-  alcanzaPara, costoDe, costoTrasComprar, cuantasComprar, gastaDe, gastaPreparacion, losQueUsan, margenPb, nivelDe, sumaDe, valorDe, veces,
+  alcanzaPara, costoDe, costoTrasComprar, cuantasComprar, diasQueAlcanza, gastaDe, gastaPreparacion, losQueUsan, margenPb, nivelDe, sumaDe, valorDe, veces,
   type Cantidad, type CostoExacto, type Insumo, type Nivel, type Preparacion, type Renglon, type Ritmo,
 } from '@morphiqpos/domain/inventario'
 
+import type { PorAcabarse } from './insumos'
 import { platillo } from './menu'
 
 export * from '@morphiqpos/domain/inventario'
@@ -12,13 +13,17 @@ export * from '@morphiqpos/domain/inventario'
 // Las cuentas (gramos, costos, recetas) son de @morphiqpos/domain/inventario, las mismas que usa el motor.
 
 export type Envase = 'frasco' | 'botella' | 'huacal' | 'charola' | 'rejilla'
-export type LugarId = 'refri' | 'secos' | 'barra'
+/** «refri», «secos», «barra». Con el motor, el id del lugar que le puso el negocio. */
+export type LugarId = string
+export type LugarDeGuardar = { readonly id: LugarId; readonly nombre: string }
 /** En el orden en que se camina al contar. */
-export const LUGARES: readonly { id: LugarId; nombre: string }[] = [
+export const LUGARES: readonly LugarDeGuardar[] = [
   { id: 'refri', nombre: 'Refrigerador' },
   { id: 'secos', nombre: 'Secos' },
   { id: 'barra', nombre: 'Barra' },
 ]
+/** Con el motor, los del negocio; si no los ha puesto, uno solo. */
+export const dondeSeGuarda = (a: Almacen) => a.servidor?.lugares ?? LUGARES
 
 /** Cómo viene cuando se compra: «Caja» de 12 000 ml. */
 export type Presentacion = { readonly nombre: string; readonly trae: Cantidad }
@@ -80,6 +85,10 @@ export type Operacion = {
   /** Lo que se le abonó a cada documento. */
   readonly abonos?: readonly { readonly id: string; readonly centavos: number }[]
   readonly deshecha?: number
+  /** Con el motor: ésta no se deshace desde el almacén (una venta, o lo que ya es lo que se deshizo). */
+  readonly fija?: true
+  /** Con el motor: lo que se quedó a deber de ella, en centavos. */
+  readonly debe?: number
 }
 
 /** Nace de una compra o un gasto que no se pagó completo. Su id es el de esa operación. */
@@ -94,7 +103,38 @@ export type Almacen = {
   readonly operaciones: readonly Operacion[]
   readonly porPagar: readonly PorPagar[]
   readonly fijos: readonly GastoFijo[]
+  /** Sólo con el motor. */
+  readonly servidor?: DelServidor
 }
+
+/** Lo que ya contestó el motor: esas cuentas no se hacen otra vez aquí (site/datos/almacen-vivo.ts). */
+export type DelServidor = {
+  /** Qué ya llegó: «hay», «contar», «comprar», «pagar» o «receta x». Lo que falta no se enseña a medias. */
+  readonly llego: ReadonlySet<string>
+  /** Por qué no llega. */
+  readonly porque?: string
+  readonly de: Readonly<Record<string, { readonly nivel: Nivel; readonly gasto: Cantidad | null; readonly dias: number | null; readonly usan: readonly PlatilloQueLoUsa[] }>>
+  readonly lugares: readonly LugarDeGuardar[]
+  readonly vale: { readonly centavos: number; readonly sinCosto: number }
+  readonly comprar: readonly NotaPorComprar[]
+  /** El día del negocio, que después de medianoche sigue siendo el de anoche. Falta hasta que se pide lo que se debe. */
+  readonly hoy?: number
+  /** Lo de hoy y mañana, para Día. */
+  readonly seAcaba: readonly PorAcabarse[]
+  readonly historia: Readonly<Record<string, readonly PasoDeInsumo[]>>
+  /** Cómo salió cada conteo de los de ahora. */
+  readonly conteos: Readonly<Record<string, Diferencia>>
+  /** Todo, también lo que vence después de lo que se enseña. */
+  readonly debe: { readonly total: number; readonly a: Readonly<Record<string, number>> }
+  /** Los gastos de siempre que tocan hoy. */
+  readonly toca: ReadonlySet<string>
+  /** Por qué se tira algo, con las palabras del negocio. */
+  readonly motivos: readonly string[]
+  /** Lo que se tiró hoy en cualquier aparato. */
+  readonly tirado: readonly { readonly id: string; readonly tipo: 'merma' | 'consumo'; readonly que: string; readonly dice: string; readonly cuando: number; readonly quien: string }[]
+}
+export type PlatilloQueLoUsa = { readonly id: string; readonly nombre?: string; readonly alcanza: number }
+export type PasoDeInsumo = { readonly operacion: Operacion; readonly cantidad: Cantidad; readonly valor: number | null; readonly quedo: Cantidad }
 
 export type Firma = { readonly cuando: number; readonly quien: string; readonly dice: string }
 
@@ -250,7 +290,7 @@ export function gastoDeCocina(vistas: Vistas, piezas: readonly Pieza[]) {
 export type RenglonDeNota = { readonly insumo: string; readonly trae: Cantidad; readonly cuantas: Cantidad; readonly total: number }
 export type Nota = { readonly proveedor: string | null; readonly cuando: number; readonly quien: string; readonly folio?: string; readonly renglones: readonly RenglonDeNota[]; readonly pagos: readonly Pago[]; readonly vence?: number }
 /** Un insumo que subió de precio y los platillos a los que les pega, el peor primero. Márgenes en puntos base. */
-export type Subida = { readonly insumo: string; readonly antes: CostoExacto; readonly ahora: CostoExacto; readonly platillos: readonly { readonly id: string; readonly margenAntes: number; readonly margenAhora: number }[] }
+export type Subida = { readonly insumo: string; readonly antes: CostoExacto; readonly ahora: CostoExacto; readonly platillos: readonly { readonly id: string; readonly nombre?: string; readonly margenAntes: number; readonly margenAhora: number }[] }
 
 const pagado = (pagos: readonly Pago[]) => pagos.reduce((s, p) => s + p.centavos, 0)
 function quedaADeber(a: Almacen, id: string, x: { proveedor: string | null; dice: string; total: number; pagos: readonly Pago[]; vence: number }): Almacen {
@@ -305,6 +345,7 @@ export function gastar(a: Almacen, g: Firma & { total: number; pagos: readonly P
 /** Cuándo toca otra vez un gasto de siempre: la fecha que sigue, o la de después si ésa ya se pagó. */
 export function tocaPagar(a: Almacen, g: GastoFijo, hoy: number): number {
   const dia = new Date(inicioDelDia(hoy))
+  if (a.servidor?.toca.has(g.id)) return dia.getTime()
   const enVuelta = (n: number) => {
     if ('semana' in g.cada) return new Date(dia.getFullYear(), dia.getMonth(), dia.getDate() + ((g.cada.semana - dia.getDay() + 7) % 7) + 7 * n).getTime()
     const { mes } = g.cada
@@ -313,6 +354,8 @@ export function tocaPagar(a: Almacen, g: GastoFijo, hoy: number): number {
     return enMes(dia.getMonth() + (enMes(dia.getMonth()) < dia ? 1 : 0) + n).getTime()
   }
   const [sigue, otra] = [enVuelta(0), enVuelta(1)]
+  // El motor ya dijo cuáles tocan hoy, también si se atrasaron: si éste no está, el de hoy ya se pagó.
+  if (a.servidor) return sigue === dia.getTime() ? otra : sigue
   // Se paga unos días antes o el mismo día: si hay un pago más cerca de ésta que de la anterior, ésta ya quedó.
   const media = ('semana' in g.cada ? 3 : 15) * DIA
   return a.operaciones.some((o) => o.fijo?.id === g.id && !o.deshecha && o.cuando > sigue - media) ? otra : sigue
@@ -330,12 +373,13 @@ export function contar(a: Almacen, insumo: string, conto: Cantidad, f: Firma): {
   return { almacen: { ...con, insumos: con.insumos.map((x) => (x.id === insumo ? { ...x, contado: Math.max(x.contado ?? 0, f.cuando) } : x)) }, operacion: id, ...loQueNoCuadro(con, insumo, id) }
 }
 
-type Diferencia = { readonly primero: boolean; readonly diferencia: Cantidad; readonly valor: number | null }
+export type Diferencia = { readonly primero: boolean; readonly diferencia: Cantidad; readonly valor: number | null }
 /**
  * Lo que faltó o sobró en un conteo. El primero de un insumo, de los que siguen valiendo, dice lo que había: ni falta ni sobra.
  * Se pregunta cada vez y no se guarda: cambia si se deshace el primero o si llega después uno de antes. Igual que en el motor.
  */
 export function loQueNoCuadro(a: Almacen, insumo: string, id: string): Diferencia {
+  if (a.servidor) return a.servidor.conteos[id] ?? { primero: false, diferencia: '0', valor: 0 }
   const de = (o: Operacion | undefined) => o?.movimientos.find((m) => m.insumo === insumo)
   const suyo = de(a.operaciones.find((o) => o.id === id))
   const lugares = lugaresDe(a.operaciones)
@@ -367,7 +411,7 @@ export function meter(a: Almacen, insumo: string, cantidad: Cantidad, f: Firma):
 
 /** Lo que falta pagar, lo que vence antes primero. */
 export const debe = (a: Almacen) => a.porPagar.filter((d) => d.debe > 0).sort((x, y) => x.vence - y.vence)
-export const totalQueSeDebe = (a: Almacen, proveedor?: string) => debe(a).reduce((s, d) => s + (proveedor && d.proveedor !== proveedor ? 0 : d.debe), 0)
+export const totalQueSeDebe = (a: Almacen, proveedor?: string) => (a.servidor ? (proveedor ? (a.servidor.debe.a[proveedor] ?? 0) : a.servidor.debe.total) : debe(a).reduce((s, d) => s + (proveedor && d.proveedor !== proveedor ? 0 : d.debe), 0))
 
 export function pagar(a: Almacen, abonos: readonly { id: string; centavos: number }[], pago: Pago, f: Firma & { readonly turno?: Turno }): { almacen: Almacen; operacion: string } {
   const id = siguiente(a, 'pago')
@@ -384,6 +428,8 @@ export const moverVencimiento = (a: Almacen, id: string, vence: number): Almacen
 /** Por qué ya no se puede. `null`: sí se puede. */
 export function noSeDeshace(a: Almacen, id: string): string | null {
   const o = a.operaciones.find((x) => x.id === id)
+  // Con el motor lo de otros días no está en la lista: si no se puede, lo dice él.
+  if (a.servidor) return o?.deshecha ? 'Ya se deshizo' : o?.fija ? 'Eso no se deshace desde aquí' : null
   if (!o || o.deshecha) return 'Ya se deshizo'
   if (o.de && a.operaciones.find((x) => x.id === o.de)?.deshecha) return 'Eso ya es lo que se deshizo. Vuelve a anotarlo'
   const d = a.porPagar.find((x) => x.id === id)
@@ -467,15 +513,18 @@ function gastosAlDia(a: Almacen, hoy: number) {
   return son
 }
 /** Su ritmo, contado hasta que se pueda volver a comprar después de hoy. */
-export const ritmoDe = (a: Almacen, i: InsumoDelAlmacen, hoy: number): Ritmo => ({ gastoDiario: gastosAlDia(a, hoy).get(i.id) ?? '0', diasParaComprar: pasaEn(proveedorDe(a, i.proveedor), hoy, 1) })
+export const ritmoDe = (a: Almacen, i: InsumoDelAlmacen, hoy: number): Ritmo => ({ gastoDiario: (a.servidor ? a.servidor.de[i.id]?.gasto : gastosAlDia(a, hoy).get(i.id)) ?? '0', diasParaComprar: pasaEn(proveedorDe(a, i.proveedor), hoy, 1) })
+/** Para cuántos días hay. Nulo: no se sabe. */
+export const diasDe = (a: Almacen, i: InsumoDelAlmacen, hoy: number) => (a.servidor ? (a.servidor.de[i.id]?.dias ?? null) : diasQueAlcanza(i, ritmoDe(a, i, hoy)))
 /** Ya trajo hoy lo suyo: lo que falte tiene que durar hasta la otra vez. */
 const yaVino = (a: Almacen, proveedor: string | null, hoy: number) => a.operaciones.some((o) => o.tipo === 'compra' && !o.deshecha && !!o.proveedor && o.proveedor === proveedor && inicioDelDia(o.cuando) === inicioDelDia(hoy))
 /** Si llega o no a que pase su proveedor, contando hoy si todavía no viene. Es lo que avisa la repisa: lo demás se pide a tiempo, en su nota. */
 export const nivelEn = (a: Almacen, i: InsumoDelAlmacen, hoy: number): Nivel =>
-  nivelDe(i, { ...ritmoDe(a, i, hoy), diasParaComprar: pasaEn(proveedorDe(a, i.proveedor), hoy, yaVino(a, i.proveedor, hoy) ? 1 : 0) })
+  a.servidor?.de[i.id]?.nivel ?? nivelDe(i, { ...ritmoDe(a, i, hoy), diasParaComprar: pasaEn(proveedorDe(a, i.proveedor), hoy, yaVino(a, i.proveedor, hoy) ? 1 : 0) })
 
 /** Lo que vale todo, y cuántos no entran porque no tienen costo. Lo que está en negativo no resta. */
 export function valorDelAlmacen(a: Almacen) {
+  if (a.servidor) return a.servidor.vale
   const conCuenta = a.insumos.filter((i) => i.existencia !== null)
   return { centavos: conCuenta.reduce((s, i) => s + Math.max(0, Number(valorDe(i.costo, i.existencia ?? '0') ?? 0)), 0), sinCosto: conCuenta.filter((i) => i.costo === null).length }
 }
@@ -485,6 +534,7 @@ export type NotaPorComprar = { readonly proveedor: string | null; readonly viene
 
 /** Lo que falta, hecho nota por proveedor y en presentaciones enteras. El que pasa antes, primero. */
 export function porComprar(a: Almacen, hoy: number): readonly NotaPorComprar[] {
+  if (a.servidor) return a.servidor.comprar
   const notas = new Map<string | null, RenglonPorComprar[]>()
   for (const i of a.insumos) {
     const nivel = nivelDe(i, ritmoDe(a, i, hoy))
@@ -505,11 +555,13 @@ export function porComprar(a: Almacen, hoy: number): readonly NotaPorComprar[] {
 }
 
 /** Los platillos que lo usan, el que se queda sin salir primero, primero. */
-export const alcanzanLosDe = (a: Almacen, insumo: string) =>
+export const alcanzanLosDe = (a: Almacen, insumo: string): readonly PlatilloQueLoUsa[] =>
+  a.servidor?.de[insumo]?.usan ??
   losQueUsan(a, insumo).filter((id) => !esOpcion(id)).map((id) => ({ id, alcanza: alcanzaPara(a, id)?.platillos ?? 0 })).sort((x, y) => x.alcanza - y.alcanza)
 
 /** Los movimientos de uno, del más nuevo al más viejo, con lo que quedó después de cada uno. */
-export function historiaDe(a: Almacen, insumo: string) {
+export function historiaDe(a: Almacen, insumo: string): readonly PasoDeInsumo[] {
+  if (a.servidor) return a.servidor.historia[insumo] ?? []
   let quedo = insumoDe(a, insumo)?.existencia ?? '0'
   const lugares = lugaresDe(a.operaciones)
   return a.operaciones

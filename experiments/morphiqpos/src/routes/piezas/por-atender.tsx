@@ -1,8 +1,8 @@
 import { Alert02Icon, CashierIcon, PackageIcon } from '@hugeicons/core-free-icons'
 
 import { otroDia } from '~/data/cajas'
-import { ALCANZA, POR_ACABARSE } from '~/data/insumos'
-import { MOTOR } from '~/site/datos/encendido'
+import { ALCANZA } from '~/data/insumos'
+import { usePorAcabarse } from '~/site/por-acabarse'
 import { useCajas } from '~/site/reglas-caja'
 import { BotonEnlace } from '~/ui/controles'
 import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableTitulo } from '~/ui/menus'
@@ -15,7 +15,7 @@ export function PorAtender() {
   const { cajas } = useCajas()
   const deOtroDia = cajas.filter((c) => c.turno?.dia)
   const abiertas = cajas.filter((c) => c.turno && !c.turno.dia)
-  const insumos = MOTOR ? [] : POR_ACABARSE
+  const insumos = usePorAcabarse()
   if (!deOtroDia.length && !abiertas.length && !insumos.length) return null
   return (
     <ul aria-label="Por atender" className="mt-4 flex flex-wrap gap-2">

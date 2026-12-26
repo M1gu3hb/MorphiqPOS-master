@@ -1,13 +1,15 @@
 import { ArrowLeft01Icon, Delete02Icon, Search01Icon, Undo02Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { buscar, enPalabras, insumoDe, loQueNoCuadro, LUGARES, type InsumoDelAlmacen, type LugarId } from '~/data/almacen'
+import { buscar, dondeSeGuarda, enPalabras, insumoDe, loQueNoCuadro, type DelServidor, type InsumoDelAlmacen, type LugarId, type Operacion } from '~/data/almacen'
 import { platillo } from '~/data/menu'
 import { mxn } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { ahora, anotarConteo, deshacerOperacion, useAlmacen } from '~/site/almacen'
-import { enCarta, useCarta } from '~/site/carta'
+import { enCarta, mirarCarta, useCarta } from '~/site/carta'
+import { despues } from '~/site/datos/gesto'
 
+import { conReceta } from '../negocio/cuentas'
 import { cx, Ico } from '../base'
 import { Continuo } from '../continuo'
 import { Boton, Segmentado } from '../controles'
@@ -29,6 +31,8 @@ const aCantidad = (i: InsumoDelAlmacen, t: string) => String(Math.round(Number(t
 /** Lo que se lleva contado. Vive fuera de la pantalla: si se sale a medio contar, al volver sigue donde iba. */
 let llevaContado: readonly Hecho[] = []
 type Hecho = { insumo: string; operacion: string; conto: string }
+/** Sobre los de ahora: con el motor contesta después, y mientras pudo deshacerse otro. */
+type Hace = (hace: (h: readonly Hecho[]) => readonly Hecho[]) => void
 
 /** «Faltan 320 g, $71». Lo que no cuadra se dice con su dinero. */
 function Diferencia({ i, h }: { i: InsumoDelAlmacen; h: Hecho }) {
@@ -41,31 +45,37 @@ function Diferencia({ i, h }: { i: InsumoDelAlmacen; h: Hecho }) {
   )
 }
 
-function UnoPorUno({ lugar, hechos, alHacer }: { lugar: LugarId; hechos: readonly Hecho[]; alHacer: (h: readonly Hecho[]) => void }) {
+function UnoPorUno({ lugar, hechos, alHacer }: { lugar: LugarId; hechos: readonly Hecho[]; alHacer: Hace }) {
   const a = useAlmacen()
   const lista = useMemo(() => a.insumos.filter((i) => i.lugar === lugar && i.existencia !== null).map((i) => i.id), [a.insumos, lugar])
-  const [donde, setDonde] = useState(() => Math.max(0, lista.findIndex((id) => !hechos.some((h) => h.insumo === id))))
+  // Por su id y no por su lugar en la lista: puede llegar uno nuevo mientras se cuenta.
+  const [cual, setCual] = useState(() => lista.find((id) => !hechos.some((h) => h.insumo === id)) ?? lista[0])
+  const [guardando, setGuardando] = useState(false)
   const [escrito, setEscrito] = useState('')
   const caja = useRef<HTMLDivElement>(null)
   // Con teclado de verdad se empieza a teclear sin tocar nada.
   useEffect(() => {
     if (matchMedia('(hover: hover) and (pointer: fine)').matches) caja.current?.focus({ preventScroll: true })
   }, [])
-  useEffect(() => setEscrito(''), [donde])
-  const i = insumoDe(a, lista[donde] ?? '')
+  useEffect(() => setEscrito(''), [cual])
+  const i = insumoDe(a, lista[Math.max(0, lista.indexOf(cual ?? ''))] ?? '')
   const ya = hechos.find((h) => h.insumo === i?.id)
   const contados = lista.filter((id) => hechos.some((h) => h.insumo === id)).length
-  if (!i) return null
+  if (!i) return <p className="py-8 text-center text-[0.9375rem] text-suave">Aquí no hay nada que contar.</p>
   const cantidad = escrito === '' ? null : aCantidad(i, escrito)
-  const sigue = () => setDonde((d) => (d + 1) % lista.length)
+  const mueve = (n: number) => setCual((c) => lista[(Math.max(0, lista.indexOf(c ?? '')) + n + lista.length) % lista.length])
+  const sigue = () => mueve(1)
   const guarda = () => {
     if (cantidad === null) return sigue()
-    if (ya) deshacerOperacion(ya.operacion)
-    const r = anotarConteo(i.id, cantidad)
-    momento(Number(r.diferencia) === 0 ? 'opcion' : 'agregar')
-    alHacer([{ insumo: i.id, operacion: r.operacion, conto: cantidad }, ...hechos.filter((h) => h.insumo !== i.id)])
-    if (contados + (ya ? 0 : 1) < lista.length) sigue()
-    else setEscrito('')
+    if (guardando) return
+    setGuardando(true)
+    despues(anotarConteo(i.id, cantidad, undefined, ya?.operacion), (r) => {
+      setGuardando(false)
+      momento(Number(r.diferencia) === 0 ? 'opcion' : 'agregar')
+      alHacer((h) => [{ insumo: i.id, operacion: r.operacion, conto: cantidad }, ...h.filter((x) => x.insumo !== i.id)])
+      if (contados + (ya ? 0 : 1) < lista.length) sigue()
+      else setEscrito('')
+    }, () => setGuardando(false))
   }
   const pulsa = (t: string) => setEscrito((e) => teclear(e, t))
   return (
@@ -78,7 +88,7 @@ function UnoPorUno({ lugar, hechos, alHacer }: { lugar: LugarId; hechos: readonl
         if (/^\d$/.test(e.key) || e.key === '.') pulsa(e.key)
         else if (e.key === 'Backspace') setEscrito((x) => x.slice(0, -1))
         else if (e.key === 'Enter' && e.target === e.currentTarget) guarda()
-        else if (e.key === 'ArrowLeft') setDonde((d) => (d - 1 + lista.length) % lista.length)
+        else if (e.key === 'ArrowLeft') mueve(-1)
         else if (e.key === 'ArrowRight') sigue()
         else return
         e.preventDefault()
@@ -87,7 +97,7 @@ function UnoPorUno({ lugar, hechos, alHacer }: { lugar: LugarId; hechos: readonl
     >
       <div className="a-contar-cosa">
         <div className="flex items-center justify-between gap-3">
-          <button type="button" aria-label="El anterior" onClick={() => setDonde((d) => (d - 1 + lista.length) % lista.length)} className="a-redondo press cursor-pointer">
+          <button type="button" aria-label="El anterior" onClick={() => mueve(-1)} className="a-redondo press cursor-pointer">
             <Ico icon={ArrowLeft01Icon} size={18} />
           </button>
           <p className="a-etiqueta tabular-nums">{contados === lista.length ? 'Todo contado' : `${contados} de ${lista.length} contados`}</p>
@@ -109,7 +119,7 @@ function UnoPorUno({ lugar, hechos, alHacer }: { lugar: LugarId; hechos: readonl
       </div>
       <div className="a-contar-teclas">
         <Teclado etiqueta={`Cuánto hay de ${i.nombre}`} alPulsar={pulsa} />
-        <Boton onClick={guarda} disabled={cantidad === null && !ya} data-sonido="ninguno" className="mt-3 w-full">
+        <Boton onClick={guarda} disabled={cantidad === null && !ya} cargando={guardando} data-sonido="ninguno" className="mt-3 w-full">
           {cantidad === null && ya ? 'Está bien' : 'Esto hay'}
         </Boton>
       </div>
@@ -118,7 +128,7 @@ function UnoPorUno({ lugar, hechos, alHacer }: { lugar: LugarId; hechos: readonl
 }
 
 /** Lo contado, con lo que no cuadró arriba. Tocar deshacer regresa ese conteo. */
-function LoContado({ hechos, alHacer }: { hechos: readonly Hecho[]; alHacer: (h: readonly Hecho[]) => void }) {
+function LoContado({ hechos, alHacer }: { hechos: readonly Hecho[]; alHacer: Hace }) {
   const a = useAlmacen()
   const valor = new Map(hechos.map((h) => [h.operacion, loQueNoCuadro(a, h.insumo, h.operacion).valor ?? 0]))
   const faltan = [...valor.values()].reduce((s, v) => s + Math.min(0, v), 0)
@@ -146,9 +156,10 @@ function LoContado({ hechos, alHacer }: { hechos: readonly Hecho[]; alHacer: (h:
               </span>
               <span className="shrink-0 text-[0.9375rem] tabular-nums">{enPalabras(h.conto, i.unidad)}</span>
               <button type="button" aria-label={`Deshacer el conteo de ${i.nombre}`} onClick={() => {
-                deshacerOperacion(h.operacion)
-                momento('deshacer')
-                alHacer(hechos.filter((x) => x !== h))
+                despues(deshacerOperacion(h.operacion), () => {
+                  momento('deshacer')
+                  alHacer((l) => l.filter((x) => x.operacion !== h.operacion))
+                }, () => momento('error'))
               }} className="press -mr-2 grid size-11 shrink-0 cursor-pointer place-items-center text-suave">
                 <Ico icon={Undo02Icon} size={17} />
               </button>
@@ -164,6 +175,8 @@ function LoContado({ hechos, alHacer }: { hechos: readonly Hecho[]; alHacer: (h:
 function SeTiro({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => void }) {
   const a = useAlmacen()
   const carta = enCarta(useCarta())
+  // Con el motor, cuáles tienen receta lo dice la carta.
+  useEffect(() => (abierta ? mirarCarta(null) : undefined), [abierta])
   const [busca, setBusca] = useState('')
   const [que, setQue] = useState<{ insumo: string } | { platillo: string } | null>(null)
   const cierra = () => {
@@ -174,7 +187,7 @@ function SeTiro({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => void 
   const tiradas = new Map<string, number>()
   for (const o of a.operaciones) if (o.tipo === 'merma') for (const m of o.movimientos) tiradas.set(m.insumo, (tiradas.get(m.insumo) ?? 0) + 1)
   const insumos = (busca ? buscar(a.insumos, busca) : [...a.insumos].sort((x, y) => (tiradas.get(y.id) ?? 0) - (tiradas.get(x.id) ?? 0))).slice(0, 6)
-  const platillos = (busca ? buscar(carta, busca) : carta).filter((p) => a.recetas[p.id]).slice(0, busca ? 4 : 0)
+  const platillos = (busca ? buscar(carta, busca) : carta).filter((p) => conReceta(a, p)).slice(0, busca ? 4 : 0)
   const i = que && 'insumo' in que ? insumoDe(a, que.insumo) : undefined
   const p = que && 'platillo' in que ? carta.find((x) => x.id === que.platillo) : undefined
   return (
@@ -215,13 +228,25 @@ function SeTiro({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => void 
   )
 }
 
+type Tirado = DelServidor['tirado'][number]
+/** Lo de aquí quita una sola de la lista del servidor, la de la misma persona: la hora viene en segundos y a dos les puede tocar la misma. */
+const sinLoDeAqui = (tirado: readonly Tirado[], aqui: readonly Operacion[]) =>
+  aqui.reduce<readonly Tirado[]>((quedan, o) => {
+    const iguales = quedan.filter((t) => t.cuando === o.cuando && t.tipo === o.tipo)
+    const suya = iguales.find((t) => t.quien === o.quien) ?? (o.deshecha ? undefined : iguales[0])
+    return suya ? quedan.filter((t) => t !== suya) : quedan
+  }, tirado)
+
 function LoQueSeTiro() {
   const a = useAlmacen()
   const hoy = new Date(ahora()).toDateString()
-  const de = a.operaciones.filter((o) => (o.tipo === 'merma' || o.tipo === 'consumo') && !o.deshecha && new Date(o.cuando).toDateString() === hoy).reverse()
+  const aqui = a.operaciones.filter((o) => o.tipo === 'merma' || o.tipo === 'consumo')
+  const de = aqui.filter((o) => !o.deshecha && new Date(o.cuando).toDateString() === hoy).reverse()
+  // Lo que se anotó en otro aparato, o antes de recargar: se ve, y se deshace desde su insumo.
+  const deOtros = sinLoDeAqui(a.servidor?.tirado ?? [], aqui)
   return (
     <Continuo como="ul" className="divide-y divide-raya">
-      {!de.length && <li key="nada" className="text-[0.9375rem] text-suave">Hoy no se ha tirado nada.</li>}
+      {!de.length && !deOtros.length && <li key="nada" className="text-[0.9375rem] text-suave">Hoy no se ha tirado nada.</li>}
       {de.map((o) => {
         const valor = o.total ?? o.movimientos.reduce((s, m) => s + Math.abs(m.valor ?? 0), 0)
         const que = o.platillo ? platillo(o.platillo)?.nombre : o.movimientos.length === 1 ? insumoDe(a, o.movimientos[0]!.insumo)?.nombre : `${o.movimientos.length} insumos`
@@ -233,34 +258,43 @@ function LoQueSeTiro() {
             </span>
             <span className="shrink-0 text-[0.9375rem] tabular-nums">{mxn(valor / 100)}</span>
             <button type="button" aria-label={`Deshacer: ${o.dice}`} onClick={() => {
-              deshacerOperacion(o.id)
-              momento('deshacer')
+              despues(deshacerOperacion(o.id), () => momento('deshacer'), () => momento('error'))
             }} className="press -mr-2 grid size-11 shrink-0 cursor-pointer place-items-center text-suave">
               <Ico icon={Undo02Icon} size={17} />
             </button>
           </li>
         )
       })}
+      {deOtros.map((t) => (
+        <li key={t.id} className="flex min-h-12 items-center gap-3 py-1.5">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[0.9375rem]">{t.que}</span>
+            <span className="a-etiqueta block">{t.dice}, {queHora(t.cuando)}{t.quien && `, ${t.quien}`}</span>
+          </span>
+        </li>
+      ))}
     </Continuo>
   )
 }
 
 export function Contar() {
-  const [lugar, setLugar] = useState<LugarId>('refri')
   const a = useAlmacen()
+  const lugares = dondeSeGuarda(a)
+  const [elegido, setLugar] = useState<LugarId>(lugares[0]?.id ?? '')
+  const lugar = lugares.some((l) => l.id === elegido) ? elegido : (lugares[0]?.id ?? '')
   const [llevo, setLlevo] = useState(llevaContado)
   // Lo que se deshizo en otro lado, o es de otro día, ya no cuenta.
   const hoy = new Date(ahora()).toDateString()
   const hechos = llevo.filter((h) => a.operaciones.some((o) => o.id === h.operacion && !o.deshecha && new Date(o.cuando).toDateString() === hoy))
-  const setHechos = (h: readonly Hecho[]) => {
-    llevaContado = h
-    setLlevo(h)
+  const setHechos: Hace = (hace) => {
+    llevaContado = hace(llevaContado)
+    setLlevo(llevaContado)
   }
   const [tira, setTira] = useState(false)
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
       <Tarjeta i={1} hueco="lg:col-span-7" className="p-5 sm:p-7">
-        <Segmentado className="a-reparte" etiqueta="Dónde se cuenta" opciones={LUGARES.map((l) => ({ value: l.id, label: l.nombre }))} valor={lugar} alCambiar={setLugar} />
+        {lugares.length > 1 && <Segmentado className="a-reparte" etiqueta="Dónde se cuenta" opciones={lugares.map((l) => ({ value: l.id, label: l.nombre }))} valor={lugar} alCambiar={setLugar} />}
         <UnoPorUno key={lugar} lugar={lugar} hechos={hechos} alHacer={setHechos} />
       </Tarjeta>
       <div className="grid grid-cols-1 gap-4 lg:col-span-5">

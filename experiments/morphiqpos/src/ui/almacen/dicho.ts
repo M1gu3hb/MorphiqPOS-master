@@ -1,11 +1,11 @@
-import { diasQueAlcanza, enPalabras, loQueNoCuadro, nivelEn, ritmoDe, type Almacen, type InsumoDelAlmacen, type Nivel, type Operacion } from '~/data/almacen'
+import { diasDe, enPalabras, loQueNoCuadro, nivelEn, type Almacen, type InsumoDelAlmacen, type Nivel, type Operacion } from '~/data/almacen'
 
 // Cómo se dice lo del almacén. Una sola vez: el anaquel, la ficha, el conteo y la nota hablan igual.
 
 export function cuantoQueda(a: Almacen, i: InsumoDelAlmacen, hoy: number): { nivel: Nivel; hay: string; dura: string } {
   const nivel = nivelEn(a, i, hoy)
   if (i.existencia === null) return { nivel, hay: 'Sin cuenta', dura: '' }
-  const dias = diasQueAlcanza(i, ritmoDe(a, i, hoy))
+  const dias = diasDe(a, i, hoy)
   const dura = nivel === 'nada' ? 'Ya no hay' : dias === null ? '' : dias < 1 ? 'Se acaba hoy' : dias > 60 ? 'Para más de 60 días' : `Para ${Math.floor(dias)} ${Math.floor(dias) === 1 ? 'día' : 'días'}`
   return { nivel, hay: enPalabras(i.existencia, i.unidad), dura }
 }

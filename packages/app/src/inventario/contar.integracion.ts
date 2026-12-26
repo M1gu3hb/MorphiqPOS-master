@@ -256,18 +256,57 @@ describe('contar', () => {
   });
 });
 
+describe('la historia de un insumo', () => {
+  const historia = async (insumoId: string, sigue: string | null = null) =>
+    s.como('Gerente', { ahora: a(60) }).hace(verMovimientos, { insumoId, sigue });
+
+  it('un conteo deshecho sigue diciendo lo que se contó, y lo que se deshizo va después', async () => {
+    // Uno solo saldría bien la mitad de las veces: los dos traen la misma hora.
+    for (const nombre of ['Harina', 'Sal', 'Azúcar', 'Arroz', 'Frijol', 'Avena']) {
+      const id = await insumo(s, nombre, { hay: '4000', desde: a(0) });
+      const { operacionId } = await contar(id, '3500', 10);
+      await deshacer(operacionId, 12);
+      expect((await historia(id)).movimientos).toMatchObject([
+        { tipo: 'deshecho', cantidad: '500', quedo: '4000' },
+        { tipo: 'conteo', cantidad: '-500', quedo: '3500', deshecho: true },
+        { tipo: 'entrada', cantidad: '4000', quedo: '4000' },
+      ]);
+    }
+  });
+
+  it('por páginas no se repite ni se brinca nada, aunque dos traigan la misma hora', async () => {
+    const id = await insumo(s, 'Harina', { hay: '4000', desde: a(0) });
+    for (let vez = 1; vez <= 21; vez += 1) {
+      const { operacionId } = await contar(id, String(4000 - vez), vez);
+      await deshacer(operacionId, 30);
+    }
+    const primera = await historia(id);
+    const segunda = await historia(id, primera.sigue);
+    expect([primera.movimientos.length, segunda.movimientos.length, segunda.sigue]).toEqual([40, 3, null]);
+    const todos = [...primera.movimientos, ...segunda.movimientos];
+    expect(new Set(todos.map((uno) => uno.id)).size).toBe(43);
+    // Cada «quedó» es el del renglón de abajo más lo suyo.
+    const [, ...deAbajo] = todos.map((uno) => Number(uno.quedo));
+    expect(todos.map((uno) => Number(uno.quedo) - Number(uno.cantidad))).toEqual([...deAbajo, 0]);
+  });
+});
+
 describe('merma, consumo y entrada', () => {
   it('la merma de un platillo saca sus insumos, y más de lo que hay se acepta', async () => {
     const carne = await insumo(s, 'Carne', { hay: '300', costoCentavos: 6_000, desde: a(0) });
     await receta(s, 'Arrachera', [[carne, '200']]);
-    const hecho = await s.como('Cocinero').hace(registrarMerma, {
-      que: { tipo: 'platillo', id: s.platillo('Arrachera') },
-      cantidad: '2',
-      motivoId: 'platillo_rehecho',
-      nota: 'Se cayó',
-      hechoEn: new Date().toISOString(),
-    });
-    expect(hecho).toMatchObject({ valorCentavos: 8_000, quedo: [{ nombre: 'Carne', existencia: '-100' }] });
+    const tirar = (quien: Quien, cantidad: string) =>
+      s.como(quien).hace(registrarMerma, {
+        que: { tipo: 'platillo', id: s.platillo('Arrachera') },
+        cantidad,
+        motivoId: 'platillo_rehecho',
+        nota: 'Se cayó',
+        hechoEn: new Date().toISOString(),
+      });
+    // La cocina cuenta a ciegas y no ve costos: a ella no se le dice ninguno de los dos.
+    expect(await tirar('Cocinero', '1')).toMatchObject({ valorCentavos: null, quedo: [] });
+    const hecho = await tirar('Gerente', '1');
+    expect(hecho).toMatchObject({ valorCentavos: 4_000, quedo: [{ nombre: 'Carne', existencia: '-100' }] });
     expect(
       await s.como('Cocinero').intenta(registrarMerma, {
         que: { tipo: 'platillo', id: s.platillo('Sopa') },
@@ -293,8 +332,9 @@ describe('merma, consumo y entrada', () => {
     );
     expect(await s.como('Cocinero', { autoriza: 'Gerente' }).intenta(registrarConsumo, entrada)).toMatchObject({
       ok: true,
-      datos: { quedo: [{ existencia: '17' }] },
+      datos: { quedo: [] },
     });
+    expect(await hay('Pan')).toBe('17');
   });
 
   it('una entrada con costo entra al promedio; deshacerla regresa los dos', async () => {

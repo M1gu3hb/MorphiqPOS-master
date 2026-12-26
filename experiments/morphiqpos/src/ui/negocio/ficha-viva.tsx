@@ -164,15 +164,10 @@ export function FichaViva({ p, d, alVoltear, alCerrar }: { p: Platillo; d: Desha
   return (
     <div className="grid grid-cols-1 gap-5">
       <LaTarjeta p={p} d={d} />
-      {/* Con el motor, la receta todavía no se escribe aquí: sólo se dice lo que cuesta. */}
-      {MOTOR ? (
-        <div className="a-hundido rounded-ficha px-4 py-3">{cuesta}</div>
-      ) : (
-        <button type="button" onClick={alVoltear} data-sonido="ninguno" className="a-hundido a-voltea-boton press flex w-full cursor-pointer items-center justify-between gap-3 rounded-ficha px-4 py-3 text-left">
-          {cuesta}
-          <Ico icon={ArrowRight01Icon} size={18} className="shrink-0" />
-        </button>
-      )}
+      <button type="button" onClick={alVoltear} data-sonido="ninguno" className="a-hundido a-voltea-boton press flex w-full cursor-pointer items-center justify-between gap-3 rounded-ficha px-4 py-3 text-left">
+        {cuesta}
+        <Ico icon={ArrowRight01Icon} size={18} className="shrink-0" />
+      </button>
       <Motivos
         titulo="Sección"
         opciones={CATEGORIAS.map((x) => x.nombre)}

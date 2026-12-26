@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { definirComando } from '../definicion.ts';
 import { centavosEntrada, id } from '../entradas.ts';
 import { cantidadEntrada } from '../inventario/entradas.ts';
+import { yaEsOtro } from '../inventario/insumos.ts';
 import { anotar } from '../inventario/operacion.ts';
 import { DEL_ALMACEN } from '../inventario/roles.ts';
 import type { Contexto } from '../mesas/apartar.ts';
@@ -17,13 +18,20 @@ export const ponerCosto = definirComando({
   escribe: true,
   roles: DEL_ALMACEN,
   modulo: 'recetas',
-  entrada: z.object({ insumoId: id, centavos: centavosEntrada, por: cantidadEntrada }),
-  ejecutar: async (ctx: Contexto, { insumoId, centavos, por }): Promise<OperacionHecha> => {
+  entrada: z.object({
+    insumoId: id,
+    centavos: centavosEntrada,
+    por: cantidadEntrada,
+    /** El que tenía al cambiarlo. Si ya es otro, lo puso una compra u otra persona: no se guarda encima. */
+    antes: z.number().int().min(0).nullable().optional(),
+  }),
+  ejecutar: async (ctx: Contexto, { insumoId, centavos, por, antes }): Promise<OperacionHecha> => {
     const { tx, ambito } = ctx;
     const [insumo] = await repoInsumos.apartarInsumos(tx, ambito.organizacionId, [insumoId]);
     if (!insumo?.activo) {
       throw new ErrorDominio(CODIGOS_ERROR.INVENTARIO_INVALIDO, 'Ese insumo ya no está en el inventario.');
     }
+    if (antes !== undefined && antes !== insumo.costo) throw yaEsOtro(`el costo de ${insumo.nombre}`);
     const costo = costoPor(BigInt(centavos), por);
     // Un costo tan chico que se redondea a cero no es gratis.
     if (costo === 0 && centavos > 0) {

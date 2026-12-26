@@ -191,14 +191,18 @@ export async function historiaDe(
         from t m
         left join operaciones o on o.id = m.operacion_id
         left join operaciones b on b.id = o.deshace_id
+    ), n as (
+      -- Lo que deshace a otra se guarda con su misma hora: entre dos iguales manda cuál se guardó primero.
+      select c.*, min(c.created_at) over (partition by c.clave, c.en) as nacio from c
     ), m as (
-      select c.*, (select cantidad from hay) - coalesce(sum(c.cantidad) over (
-               order by c.en desc, c.clave desc, c.created_at desc, c.id desc
+      select n.*, (select cantidad from hay) - coalesce(sum(n.cantidad) over (
+               order by n.en desc, n.nacio desc, n.clave desc, n.created_at desc, n.id desc
                rows between unbounded preceding and 1 preceding), 0) as quedo
-        from c
+        from n
     ), j as (
       select m.clave, max(m.en) as cuando, sum(m.cantidad) as cantidad,
-             (array_agg(m.quedo order by m.en desc, m.clave desc, m.created_at desc, m.id desc))[1] as quedo,
+             (array_agg(m.nacio order by m.en desc))[1] as nacio,
+             (array_agg(m.quedo order by m.en desc, m.created_at desc, m.id desc))[1] as quedo,
              case when bool_and(m.costo_exacto_dmc > 0) then
                round(sum(m.cantidad * m.costo_exacto_dmc) / 10000)::bigint end as valor,
              count(distinct m.referencia_id)::int as cuentas,
@@ -223,15 +227,16 @@ export async function historiaDe(
            case when j.cuentas = 1 then me.numero end as mesa,
            c.id as "compraId", c.factura_folio as nota, c.proveedor_nombre as proveedor,
            mo.etiqueta as motivo, j.escrito,
-           j.cuando::text || '|' || j.clave as lugar
+           j.cuando::text || '|' || j.nacio::text || '|' || j.clave as lugar
       from j
       left join ordenes od on j.referencia_tipo in ('orden', 'anulacion') and od.id = j.referencia_id
       left join mesas me on me.id = od.mesa_id
       left join compras c on j.referencia_tipo = 'compra' and c.id = j.referencia_id
       left join motivos_merma mo on mo.clave = j.motivo
      where ${sigue}::text is null
-        or (j.cuando, j.clave) < (split_part(${sigue}::text, '|', 1)::timestamptz, split_part(${sigue}::text, '|', 2))
-     order by j.cuando desc, j.clave desc
+        or (j.cuando, j.nacio, j.clave) < (split_part(${sigue}::text, '|', 1)::timestamptz,
+                                           split_part(${sigue}::text, '|', 2)::timestamptz, split_part(${sigue}::text, '|', 3))
+     order by j.cuando desc, j.nacio desc, j.clave desc
      limit ${cuantos}
   `.execute(tx);
   return rows;

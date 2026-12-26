@@ -11,8 +11,8 @@ import { insumoEnPantalla } from './insumos.ts';
 import { DEL_ALMACEN } from './roles.ts';
 
 const POR_PAGINA = 40;
-/** Un instante de la base y la clave de un renglón. */
-const LUGAR = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?[+-]\d{2}(?::\d{2})?\|.{1,80}$/;
+/** Dos instantes de la base, cuándo pasó y cuándo se guardó, y la clave de un renglón. */
+const LUGAR = /^(?:\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?[+-]\d{2}(?::\d{2})?\|){2}.{1,80}$/;
 
 /** Cómo se llama en la pantalla cada tipo de la base. Los del motor viejo caen en el que más se parece. */
 const TIPOS: Readonly<Record<string, TipoDeMovimiento>> = {

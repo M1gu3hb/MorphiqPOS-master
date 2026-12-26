@@ -2,6 +2,26 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 26 de diciembre de 2026 · Almacén y recetas con el motor
+
+Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.
+
+- Qué hay, Contar, Comprar y Por pagar son los del servidor. Un negocio nuevo empieza vacío, y la primera compra da de alta lo que trae.
+- Una nota pagada con efectivo sale de la caja de quien la paga, una sola vez, aunque se toque dos veces o se pierda la respuesta. Al deshacerla, el efectivo vuelve a su caja.
+- Un folio del mismo proveedor que ya está anotado, o un gasto que ya se anotó, se pregunta antes de meterlo.
+- Lo que se compra más caro dice cuánto subió y a qué platillos les pega.
+- Contar guarda lo que hay de verdad y dice cuánto faltó. Si dos personas contaron distinto, se dice, y vale lo último.
+- Lo que se tira, lo que come el equipo y lo que llega sin nota se anota con quién y cuándo, y se puede deshacer.
+- Pagarle a varios proveedores son varias operaciones: si una no pasa, se dice a quién sí se le pagó.
+- La receta de cada platillo se escribe en su ficha, en Negocio, con ingredientes y preparaciones del almacén. Lo que se manda a cocina baja solo.
+- Dos personas en el mismo insumo, proveedor o receta no se pisan: a la segunda se le dice y ve cómo quedó.
+- Sin conexión nada se queda pintado como guardado. Si entra otra persona, lo que faltaba no sale con su sesión.
+- «Por acabarse» de Día lee el almacén. Se verá cuando Día se conecte.
+- **De madrugada**, una nota o un pago cuentan en su día y en su mes desde que entran, también en fin de mes.
+- **En el motor:** costo y vencimiento ya avisan si otra persona los cambió antes; al deshacer compras en desorden, el costo queda en el de la última que sigue en pie.
+- Prueba nueva: `conexion-almacen.test.mjs`.
+- **Falta:** una nota que vence a más de 60 días suma en lo que se debe, pero no sale en la lista.
+
 ## 26 de diciembre de 2026 · Catálogo (Negocio → Carta) con el motor
 
 Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.

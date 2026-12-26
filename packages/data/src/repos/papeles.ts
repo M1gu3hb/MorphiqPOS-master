@@ -1,6 +1,7 @@
 import { sql, type RawBuilder } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
+import type { DiaDelNegocio } from './inventario.ts';
 
 /**
  * Las compras y los gastos, y lo que se ha pagado de cada uno.
@@ -361,12 +362,12 @@ export async function efectivoDe(
   return rows;
 }
 
-/** Lo que se pagó después de recibir la nota, desde ese día. Lo más nuevo primero. */
+/** Lo que se pagó después de recibir la nota, desde ese día de trabajo: el mismo del corte. Lo más nuevo primero. */
 export async function pagadosDesde(
   tx: Transaccion,
   organizacionId: string,
   sucursalId: string,
-  zona: string,
+  { zona, horaCambio }: Pick<DiaDelNegocio, 'zona' | 'horaCambio'>,
   desde: string,
 ): Promise<
   readonly {
@@ -378,6 +379,7 @@ export async function pagadosDesde(
     readonly deshecho: boolean;
   }[]
 > {
+  const dia = sql`((o.hecha_en at time zone ${zona}) - ${horaCambio}::time::interval)::date`;
   const { rows } = await sql<{
     operacionId: string;
     aQuien: string;
@@ -387,7 +389,7 @@ export async function pagadosDesde(
     deshecho: boolean;
   }>`
     select o.id as "operacionId", min(coalesce(v.nombre, nullif(btrim(c.proveedor_nombre), ''), g.descripcion, 'Sin proveedor')) as "aQuien",
-           to_char(o.hecha_en at time zone ${zona}, 'YYYY-MM-DD') as fecha, sum(h.centavos)::bigint as centavos,
+           to_char(${dia}, 'YYYY-MM-DD') as fecha, sum(h.centavos)::bigint as centavos,
            min(h.forma) as forma, not ${enPie(sql`o.id`)} as deshecho
       from operaciones o
       join pagos_de_papeles h on h.operacion_id = o.id
@@ -395,7 +397,7 @@ export async function pagadosDesde(
       left join proveedores v on v.id = c.proveedor_id
       left join gastos g on g.id = h.gasto_id
      where o.organizacion_id = ${organizacionId} and o.sucursal_id = ${sucursalId} and o.tipo = 'pago'
-       and o.deshace_id is null and (o.hecha_en at time zone ${zona})::date >= ${desde}::date
+       and o.deshace_id is null and ${dia} >= ${desde}::date
      group by o.id
      order by o.hecha_en desc, o.id
   `.execute(tx);

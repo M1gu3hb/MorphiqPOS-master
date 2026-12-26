@@ -7,6 +7,8 @@ import { alCambiarConexion, hayRed, ponerContesta } from '../idavuelta'
 import { personaActual, puerta, relevar, salir } from '../persona'
 import { rutaActual } from '../router'
 import { alCambiarEnOtraPestana, prepararAcceso } from './acceso-servidor'
+import { prepararAlmacen } from './almacen-editado'
+import { traerAlmacen } from './almacen-vivo'
 import { prepararCajas } from './cajas-ajustes'
 import { empezarCajas, noHayCajas, traerCajas, traerPrevio } from './cajas-vivas'
 import { prepararCartaEditada, traerLoQueSeEdita } from './carta-editada'
@@ -64,6 +66,7 @@ export function prepararMotor() {
   prepararCajas()
   prepararNegocio()
   prepararCartaEditada()
+  prepararAlmacen()
   recordarLugar()
   const persona = personaActual()
   if (!persona) return
@@ -208,6 +211,7 @@ export function arrancarMotor() {
       await comandas
       await laCarta(sola)
       await traerLoQueSeEdita(sola)
+      await traerAlmacen(sola)
       // Quién espera mesa sólo se ve en Mesas.
       if (rutaActual() === 'mesas') await laEspera(sola)
       if (tocaTraerVenta()) await losAjustes(sola)

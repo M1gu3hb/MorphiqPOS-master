@@ -5,7 +5,7 @@ import { hayRed, ponerContesta } from '../idavuelta'
 // Cómo se le pide algo al motor: siempre POST a /api/motor/<acción>, con JSON y del mismo sitio. La cookie de la sesión
 // viaja sola y la pantalla nunca la ve. El negocio y la sucursal no se mandan: los sabe el servidor.
 
-export type Accion = 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta
+export type Accion = 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta | DeAlmacen
 /** Mesas y su mapa (datos/comandos/mesas.ts). */
 type DeMesas =
   | 'equipo' | 'mapa' | 'guardar-mapa' | 'abrir-mesa' | 'liberar-mesa' | 'unir-mesas' | 'separar-mesas' | 'cambiar-mesa' | 'pasar-mesa'
@@ -30,6 +30,11 @@ type DeVentas = 'ventas' | 'venta' | 'abrir-venta' | 'devolver-venta' | 'corregi
 type DeCarta =
   | 'carta-para-editar' | 'ficha-de-platillo' | 'crear-platillo' | 'guardar-platillo' | 'archivar-platillo' | 'volver-platillo'
   | 'ordenar-carta' | 'cambiar-precios' | 'guardar-grupo' | 'agotar' | 'deshacer-operacion'
+/** El almacén, lo que se compra y se debe, y las recetas (datos/almacen-vivo.ts y almacen-editado.ts). */
+type DeAlmacen =
+  | 'inventario' | 'movimientos-de-insumo' | 'guardar-insumo' | 'poner-costo' | 'por-atender' | 'motivos-de-merma' | 'registrar-merma' | 'registrar-consumo' | 'registrar-entrada' | 'anotar-conteo'
+  | 'compras-y-gastos' | 'registrar-compra' | 'registrar-gasto' | 'gastos-fijos' | 'guardar-gasto-fijo' | 'por-pagar' | 'pagar' | 'mover-vencimiento' | 'proveedores' | 'proveedor' | 'guardar-proveedor'
+  | 'receta' | 'guardar-receta' | 'preparaciones' | 'guardar-preparacion' | 'registros'
 
 /** No contestó nadie: no hay red, o tardó de más. */
 export const SIN_RESPUESTA = 'SIN_RESPUESTA'
@@ -108,7 +113,9 @@ export async function pedir<T>(accion: Accion, cuerpo: object = {}, { sola = fal
   if (c?.ok && clave) oyen.get(accion)?.(c.datos)
   if (c?.ok) return { datos: c.datos, hora: Date.parse(r.headers.get('date') ?? '') || Date.now() }
   if (!c?.error || r.status >= 500) throw new FalloMotor(SERVIDOR)
-  const { esperaSegundos, regla, fueraDeHorario, quedoAnotado } = c.error.datos ?? {}
+  const { esperaSegundos, regla: cual, motivo, fueraDeHorario, quedoAnotado } = c.error.datos ?? {}
+  // Una nota o un gasto que ya está trae además por qué: «folio_repetido». Es lo que se pregunta.
+  const regla = motivo ?? cual
   throw new FalloMotor(c.error.codigo, c.error.mensaje, { ...(typeof esperaSegundos === 'number' && { esperaSegundos }), ...(typeof regla === 'string' && { regla }), ...(fueraDeHorario === true && { fueraDeHorario }), ...(quedoAnotado === true && { quedoAnotado }) })
 }
 

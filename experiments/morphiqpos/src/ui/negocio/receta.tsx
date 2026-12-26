@@ -1,11 +1,11 @@
 import { ArrowLeft01Icon, Copy01Icon } from '@hugeicons/core-free-icons'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { alcanzaPara, costoDe, costoDePreparacion, costoDeRenglon, enPalabras, insumoDe, margenPb, precioParaMargen, sinCosto, type Almacen, type Renglon } from '~/data/almacen'
 import type { Platillo } from '~/data/menu'
 import { enDinero, mxn } from '~/data/restaurante'
 import { momento } from '~/momentos'
-import { guardarPreparacion, ponerReceta, useAlmacen } from '~/site/almacen'
+import { copiarReceta, guardarPreparacion, idReal, mirarAlmacen, ponerReceta, useAlmacen, yaLlego } from '~/site/almacen'
 import { editar, enCarta, useCarta } from '~/site/carta'
 
 import { Ico, vars } from '../base'
@@ -14,6 +14,7 @@ import { Boton } from '../controles'
 import { NumeroEnSuLugar, type Deshacer } from '../en-su-lugar'
 import { Deslizador } from '../entradas'
 import { AgregarRenglon } from './agregar-renglon'
+import { conReceta } from './cuentas'
 import { RenglonDeReceta } from './renglon-receta'
 
 // EL REVERSO DE LA FICHA: con qué se hace, cuánto cuesta y cuánto deja. Se escribe como se dice («200 g arrachera») y todo lo
@@ -76,12 +77,12 @@ function PrecioQueDeja({ p, costo, d }: { p: Platillo; costo: bigint; d: Deshace
 /** Sin receta se empieza con la de uno parecido, o escribiendo el primer insumo. */
 function EmpezarCon({ p, d }: { p: Platillo; d: Deshacer }) {
   const a = useAlmacen()
-  const parecidos = enCarta(useCarta()).filter((x) => x.categoria === p.categoria && x.id !== p.id && a.recetas[x.id]).slice(0, 3)
+  const parecidos = enCarta(useCarta()).filter((x) => x.categoria === p.categoria && x.id !== p.id && conReceta(a, x)).slice(0, 3)
   if (!parecidos.length) return null
   return (
     <div className="flex flex-wrap gap-2">
       {parecidos.map((x) => (
-        <Boton key={x.id} tono="secundario" talla="chico" antes={Copy01Icon} onClick={() => d.anota(ponerReceta(p.id, a.recetas[x.id]!))}>
+        <Boton key={x.id} tono="secundario" talla="chico" antes={Copy01Icon} onClick={() => d.anota(copiarReceta(x.id, p.id))}>
           Como {x.nombre.split(' ').slice(0, 2).join(' ')}
         </Boton>
       ))}
@@ -94,7 +95,10 @@ export function Receta({ p, d, alVoltear }: { p: Platillo; d: Deshacer; alVoltea
   /** La preparación en la que se entró («Guacamole»), o el platillo. */
   const [dentro, setDentro] = useState<string | null>(null)
   const [abierto, setAbierto] = useState<string | null>(null)
-  const prep = a.preparaciones.find((x) => x.id === dentro)
+  useEffect(() => mirarAlmacen({ receta: p.id }), [p.id])
+  const lista = yaLlego(a, `receta ${p.id}`)
+  // La que se dio de alta aquí mismo cambia de id en cuanto se guarda.
+  const prep = a.preparaciones.find((x) => dentro !== null && x.id === idReal(dentro))
   const renglones = prep?.renglones ?? a.recetas[p.id] ?? []
   const costo = prep ? costoDePreparacion(a, prep.id) : costoDe(a, p.id)
   const faltan = prep ? [] : sinCosto(a, p.id)
@@ -116,7 +120,7 @@ export function Receta({ p, d, alVoltear }: { p: Platillo; d: Deshacer; alVoltea
           {prep ? (
             <p className="a-etiqueta flex flex-wrap items-baseline gap-x-1">
               De una tanda salen
-              <NumeroEnSuLugar valor={Number(prep.rinde)} etiqueta="Cuánto sale de una tanda" despues={prep.unidad} decimales={2} alGuardar={(n) => d.anota(guardarPreparacion({ ...prep, rinde: String(n) }))} />· {usan === 1 ? 'la usa 1 platillo' : `la usan ${usan} platillos`}
+              <NumeroEnSuLugar valor={Number(prep.rinde)} etiqueta="Cuánto sale de una tanda" despues={prep.unidad} decimales={2} alGuardar={(n) => d.anota(guardarPreparacion({ ...prep, rinde: String(n) }))} />{!a.servidor && <>· {usan === 1 ? 'la usa 1 platillo' : `la usan ${usan} platillos`}</>}
             </p>
           ) : (
             <p className="a-etiqueta tabular-nums">Se vende en {enDinero(p.precio)}</p>
@@ -143,8 +147,9 @@ export function Receta({ p, d, alVoltear }: { p: Platillo; d: Deshacer; alVoltea
         </div>
       )}
 
-      <AgregarRenglon a={a} en={prep?.id ?? null} ya={renglones} alAgregar={(r) => pon([...renglones, r])} d={d} />
-      {renglones.length === 0 && !prep && <EmpezarCon p={p} d={d} />}
+      {!lista && <p role="status" className="text-[0.9375rem] text-suave">{a.servidor?.porque ?? 'Buscando la receta'}</p>}
+      {lista && <AgregarRenglon a={a} en={prep?.id ?? null} ya={renglones} alAgregar={(r) => pon([...renglones, r])} d={d} />}
+      {lista && renglones.length === 0 && !prep && <EmpezarCon p={p} d={d} />}
 
       {renglones.length > 0 && (
         <Continuo como="ul" className="-mt-2 divide-y divide-raya">

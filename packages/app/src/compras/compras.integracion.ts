@@ -133,6 +133,23 @@ describe('la nota del proveedor', () => {
     expect(await llega('2026-03-12')).toMatchObject(NO);
   });
 
+  it('de madrugada la nota con la fecha del calendario ya cuenta en su mes; la del mes que empieza, en el que empieza', async () => {
+    const jitomate = await insumo(s, 'Jitomate', { hay: '5000' });
+    const aLas = (hora: string) => ({ ahora: new Date(hora) });
+    const llega = (fecha: string, centavos: number, hora: string) =>
+      comprar({ fecha, renglones: [renglon(jitomate, '1000', centavos)], pagos: [transferencia(centavos)] }, 'Gerente', aLas(hora));
+    const van = async (hora: string) => (await como('Gerente', aLas(hora)).hace(verComprasYGastos, {})).esteMes;
+    await llega('2026-03-11', 3_000, '2026-03-11T06:30:00Z'); // Las 00:30 del 11: el día de trabajo es el 10.
+    for (const hora of ['06:31', '10:59', '11:00']) {
+      expect((await van(`2026-03-11T${hora}:00Z`)).comprasCentavos).toBe(3_000);
+    }
+    // Las 00:30 del 1 de abril, dentro de la noche del 31.
+    await llega('2026-03-31', 500, '2026-04-01T06:30:00Z');
+    await llega('2026-04-01', 7_000, '2026-04-01T06:30:00Z');
+    expect(await van('2026-04-01T10:59:00Z')).toMatchObject({ comprasCentavos: 3_500, mesPasadoCentavos: null });
+    expect(await van('2026-04-01T11:00:00Z')).toMatchObject({ comprasCentavos: 7_000, mesPasadoCentavos: 3_500 });
+  });
+
   it('la misma nota dos veces avisa, y se puede seguir', async () => {
     const tomate = await insumo(s, 'Jitomate');
     const cambios = { folio: 'B 7', renglones: [renglon(tomate, '1000', 3_000)], pagos: [transferencia(3_000)] };
@@ -340,6 +357,35 @@ describe('deshacer una compra', () => {
       seQuedaron: [{ id, nombre: 'Jitomate', porque: 'cambio' }],
     });
     expect(llamado((await inventario()).insumos, 'Jitomate')).toMatchObject({ existencia: '6000', costo });
+  });
+
+  it('deshechas al revés de como entraron, el costo vuelve al de antes de las dos', async () => {
+    const queso = await insumo(s, 'Queso', { hay: '100', costoCentavos: 1_000 });
+    const alRato = (minutos: number) => ({ ahora: new Date(AHORA.getTime() + minutos * 60_000) });
+    const llega = async (centavos: number, minutos: number) =>
+      (
+        await como('Gerente', alRato(minutos)).hace(
+          registrarCompra,
+          nota({ renglones: [renglon(queso, '100', centavos)], pagos: [transferencia(centavos)] }),
+        )
+      ).operacionId;
+    const deshace = (operacionId: string, minutos: number) =>
+      como('Gerente', alRato(minutos)).hace(deshacerOperacion, { operacionId });
+    const costo = async () => llamado((await inventario()).insumos, 'Queso').costo;
+    const [una, dos, tres] = [await llega(2_000, 1), await llega(3_000, 2), await llega(9_000, 3)];
+    const conLasTres = await costo();
+    await deshace(una, 4);
+    await deshace(dos, 5);
+    expect(await costo()).toBe(conLasTres);
+    await deshace(tres, 6);
+    expect(await costo()).toBe(100_000);
+    // La que sigue valiendo se queda con el suyo.
+    const cuatro = await llega(2_000, 7);
+    const conCuatro = await costo();
+    await deshace(await llega(5_000, 8), 9);
+    expect(await costo()).toBe(conCuatro);
+    await deshace(cuatro, 10);
+    expect(llamado((await inventario()).insumos, 'Queso')).toMatchObject({ existencia: '100', costo: 100_000 });
   });
 
   it('si su caja ya se cortó, el dinero entra a la que está abierta y se dice cuál', async () => {

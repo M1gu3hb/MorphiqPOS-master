@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { debe, pagosDe, proveedorDe, totalQueSeDebe, type Operacion, type PorPagar as Documento, type Proveedor } from '~/data/almacen'
 import { enDinero, mxn, mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
-import { ahora, cambiarVencimiento, deshacerOperacion, guardarProveedor, idNuevo, noSaleDeLaCaja, registrarPago, sigueSuTurno, useAlmacen } from '~/site/almacen'
+import { agregarProveedor, cambiarVencimiento, deshacerOperacion, diaDe, guardarProveedor, noSaleDeLaCaja, PROVEEDOR_NUEVO, registrarPago, sigueSuTurno, useAlmacen } from '~/site/almacen'
+import { despues } from '~/site/datos/gesto'
 import { useSesion } from '~/site/sesion'
 
 import { avisar } from '../aviso'
@@ -35,12 +36,12 @@ const CON_QUE: Record<string, string> = { transferencia: 'por transferencia', ef
 /** Con qué se pagó y si fue junto con otras notas: deshacerlo las regresa a todas. */
 const conQue = (o: Operacion) => `${CON_QUE[o.pagos?.[0]?.forma ?? ''] ?? ''}${(o.abonos?.length ?? 1) > 1 ? `, junto con ${o.abonos!.length - 1} más` : ''}`
 
-function deshacerPago(o: Operacion) {
-  const no = deshacerOperacion(o.id)
-  momento(no ? 'error' : 'deshacer')
-  if (no) avisar({ titulo: 'Ya no se puede deshacer', detalle: no, tono: 'mal', icono: Undo02Icon })
-  else avisar({ titulo: `Se deshizo el pago de ${enDinero((o.total ?? 0) / 100)}`, detalle: `${o.dice}: se vuelve a deber`, icono: Undo02Icon })
-}
+const deshacerPago = (o: Operacion) =>
+  despues(deshacerOperacion(o.id), (no) => {
+    momento(no ? 'error' : 'deshacer')
+    if (no) avisar({ titulo: 'Ya no se puede deshacer', detalle: no, tono: 'mal', icono: Undo02Icon })
+    else avisar({ titulo: `Se deshizo el pago de ${enDinero((o.total ?? 0) / 100)}`, detalle: `${o.dice}: se vuelve a deber`, icono: Undo02Icon })
+  }, () => momento('error'))
 const DeshacerPago = ({ o, de }: { o: Operacion; de: string }) => (
   <button type="button" aria-label={`Deshacer el pago de ${de}`} onClick={() => deshacerPago(o)} data-sonido="ninguno" className="press -mr-2 grid size-11 shrink-0 cursor-pointer place-items-center text-suave">
     <Ico icon={Undo02Icon} size={17} />
@@ -89,6 +90,7 @@ function Pagar({ de, alPagar }: { de: readonly Documento[]; alPagar: () => void 
   const s = useSesion()
   const noSale = forma === 'efectivo' ? noSaleDeLaCaja(s, monto) : null
   const nombres = [...new Set(de.map((d) => deQuien(d, proveedorDe(a, d.proveedor))))]
+  const [va, setVa] = useState(false)
   const paga = () => {
     // Lo que alcanza se abona a lo que vence primero.
     let queda = monto
@@ -97,14 +99,12 @@ function Pagar({ de, alPagar }: { de: readonly Documento[]; alPagar: () => void 
       queda -= centavos
       return centavos > 0 ? [{ id: d.id, centavos }] : []
     })
-    const r = registrarPago(abonos, { forma, centavos: monto }, nombres.join(' y '))
-    if (!r) return
-    momento('agregar')
-    alPagar()
-    avisar({ titulo: `Pagado: ${mxn(monto / 100)}`, detalle: forma === 'efectivo' ? `${nombres.join(' y ')}, salió de la caja` : nombres.join(' y '), icono: Tick02Icon, accion: { texto: 'Deshacer', alHacer: () => {
-      const o = r.almacen.operaciones.find((x) => x.id === r.operacion)
-      if (o) deshacerPago(o)
-    } } })
+    setVa(true)
+    despues(registrarPago(abonos, { forma, centavos: monto }, nombres.join(' y ')) ?? (false as const), (r) => {
+      momento('agregar')
+      alPagar()
+      avisar({ titulo: `Pagado: ${mxn(monto / 100)}`, detalle: forma === 'efectivo' ? `${nombres.join(' y ')}, salió de la caja` : nombres.join(' y '), icono: Tick02Icon, accion: r.todas.length ? { texto: 'Deshacer', alHacer: () => r.todas.forEach(deshacerPago) } : undefined })
+    }, () => setVa(false))
   }
   return (
     <div className="a-pagar grid grid-cols-1 gap-4">
@@ -114,7 +114,7 @@ function Pagar({ de, alPagar }: { de: readonly Documento[]; alPagar: () => void 
       </div>
       <Segmentado className="a-reparte" etiqueta="Con qué se paga" opciones={FORMAS} valor={forma} alCambiar={setForma} />
       <Continuo className="-mt-4">{noSale && <p key="no" role="status" className="a-etiqueta pt-3 text-alerta">{noSale}</p>}</Continuo>
-      <Boton icono={Tick02Icon} disabled={noSale !== null} onClick={paga} data-sonido="ninguno">
+      <Boton icono={Tick02Icon} disabled={noSale !== null} cargando={va} onClick={paga} data-sonido="ninguno">
         {monto < suma ? `Abonar ${mxn(monto / 100)}` : `Pagar ${mxn(monto / 100)}`}
       </Boton>
     </div>
@@ -126,17 +126,20 @@ function Proveedores() {
   const a = useAlmacen()
   const [abierto, setAbierto] = useState<string | null>(null)
   const dias = (p: Proveedor) => (p.pasa.length ? conMayuscula(p.pasa.map((d) => NOMBRES[d]).join(', ')) : 'Sin día fijo')
+  const [va, setVa] = useState(false)
   const nuevo = () => {
-    const p: Proveedor = { id: idNuevo('prov'), nombre: 'Proveedor nuevo', telefono: null, contacto: null, pasa: [], credito: 0 }
-    guardarProveedor(p)
-    setAbierto(p.id)
-    momento('agregar')
+    setVa(true)
+    despues(agregarProveedor(), (id) => {
+      setVa(false)
+      setAbierto(id)
+      momento('agregar')
+    }, () => setVa(false))
   }
   return (
     <>
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-[1.0625rem] font-medium">Quién surte</h2>
-        <Boton tono="secundario" talla="chico" onClick={nuevo}>Otro proveedor</Boton>
+        <Boton tono="secundario" talla="chico" cargando={va} onClick={nuevo}>Otro proveedor</Boton>
       </div>
       <ul className="mt-1 divide-y divide-raya">
         {a.proveedores.map((p) => {
@@ -154,7 +157,7 @@ function Proveedores() {
               <Continuo>
                 {es && (
                   <div key="proveedor" className="grid grid-cols-1 gap-3 pb-4">
-                    <TextoEnSuLugar valor={p.nombre} etiqueta="Nombre del proveedor" largo={40} puede={(t) => t.length >= 3} alFoco={p.nombre === 'Proveedor nuevo'} alGuardar={(nombre) => guardarProveedor({ ...p, nombre })} className="text-[0.9375rem]" />
+                    <TextoEnSuLugar valor={p.nombre} etiqueta="Nombre del proveedor" largo={40} puede={(t) => t.length >= 3} alFoco={p.nombre.startsWith(PROVEEDOR_NUEVO)} alGuardar={(nombre) => guardarProveedor({ ...p, nombre })} className="text-[0.9375rem]" />
                     <div className="grid grid-cols-2 gap-3 text-[0.9375rem]">
                       <TextoEnSuLugar valor={p.contacto ?? ''} etiqueta="Con quién se habla" pista="Con quién se habla" puede={() => true} alGuardar={(c) => guardarProveedor({ ...p, contacto: c || null })} />
                       <TextoEnSuLugar valor={p.telefono ?? ''} etiqueta="Teléfono" pista="Teléfono" largo={16} puede={() => true} alGuardar={(t) => guardarProveedor({ ...p, telefono: t || null })} />
@@ -190,7 +193,7 @@ function Proveedores() {
 
 export function PorPagar() {
   const a = useAlmacen()
-  const hoy = ahora()
+  const hoy = diaDe(a)
   const documentos = debe(a)
   const s = useSesion()
   const deEsteTurno = (d: Documento) => pagosDe(a, d.id).filter((o) => sigueSuTurno(s, o))
@@ -245,9 +248,11 @@ export function PorPagar() {
                       {[7, 15].map((n) => (
                         <Boton key={n} tono="fantasma" talla="chico" onClick={() => {
                           const antes = d.vence
-                          cambiarVencimiento(d.id, alDia(Math.max(d.vence, hoy) + n * DIA))
+                          const nuevo = alDia(Math.max(d.vence, hoy) + n * DIA)
                           momento('opcion')
-                          avisar({ titulo: `Vence ${n} días después`, detalle: deQuien(d, proveedorDe(a, d.proveedor)), icono: Undo02Icon, accion: { texto: 'Deshacer', alHacer: () => cambiarVencimiento(d.id, antes) } })
+                          despues(cambiarVencimiento(d.id, nuevo), () => {
+                            avisar({ titulo: `Vence ${n} días después`, detalle: deQuien(d, proveedorDe(a, d.proveedor)), icono: Undo02Icon, accion: { texto: 'Deshacer', alHacer: () => void cambiarVencimiento(d.id, antes, nuevo) } })
+                          })
                         }}>
                           Me dio {n} días más
                         </Boton>

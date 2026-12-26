@@ -94,6 +94,21 @@ describe('la receta de un platillo', () => {
     expect(await ver()).toMatchObject({ costoCentavos: null });
   });
 
+  it('dos que cambian el mismo costo: el segundo se entera, y no se guarda encima', async () => {
+    const queso = await insumo(s, 'Queso', { hay: '1000', costoCentavos: 20_000 });
+    const poner = (centavos: number, antes?: number | null, quien: 'Gerente' | 'Dueña' = 'Gerente') =>
+      s.como(quien).intenta(ponerCosto, { insumoId: queso, centavos, por: '1000', antes });
+    const costo = async () => llamado((await gerente().hace(verInventario, {})).insumos, 'Queso').costo;
+    expect(await poner(25_000, 200_000)).toMatchObject({ ok: true });
+    expect(await poner(30_000, 200_000, 'Dueña')).toMatchObject({ error: { codigo: 'CONFLICTO_ESTADO' } });
+    expect(await poner(30_000, null, 'Dueña')).toMatchObject({ error: { codigo: 'CONFLICTO_ESTADO' } });
+    expect(await costo()).toBe(250_000);
+    expect(await poner(30_000, 250_000, 'Dueña')).toMatchObject({ ok: true });
+    // Sin decir cuál se veía, como hasta ahora.
+    expect(await poner(35_000)).toMatchObject({ ok: true });
+    expect(await costo()).toBe(350_000);
+  });
+
   it('un insumo nuevo se crea ahí mismo, y si ya había uno con ese nombre se usa', async () => {
     const carne = await insumo(s, 'Carne', { hay: '1000' });
     const nuevo = (nombre: string, unidad = 'g') => ({

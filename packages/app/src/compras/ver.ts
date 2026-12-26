@@ -106,6 +106,8 @@ const enPantalla = (uno: repoPapeles.PapelGuardado): Papel => ({
 });
 
 const primeroDelMes = (dia: string) => `${dia.slice(0, 8)}01`;
+/** Con más días de los que tiene un mes ya se cae en el que sigue. */
+const ultimoDelMes = (dia: string) => masDias(primeroDelMes(masDias(primeroDelMes(dia), 31)), -1);
 
 /** Un día y lo que hace falta para seguir desde ahí. */
 const LUGAR = /^\d{4}-\d{2}-\d{2}\|\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?[+-]\d{2}(?::\d{2})?\|[0-9a-f-]{36}$/;
@@ -123,7 +125,8 @@ export const verComprasYGastos = definirComando({
     const { hoy, zona } = await leerAjustes(tx, organizacionId, ahora);
     const esteMes = primeroDelMes(hoy);
     const finDelPasado = masDias(esteMes, -1);
-    const van = await repoPapeles.sumaDelPeriodo(tx, organizacionId, sucursalId, esteMes, hoy);
+    // El mes entero: de madrugada, la nota de hoy puede traer la fecha del calendario, que es la de mañana.
+    const van = await repoPapeles.sumaDelPeriodo(tx, organizacionId, sucursalId, esteMes, ultimoDelMes(hoy));
     const antes = await repoPapeles.sumaDelPeriodo(
       tx,
       organizacionId,
