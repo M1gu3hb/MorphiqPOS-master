@@ -14,6 +14,7 @@ import { entenderBusqueda, folioVisible, loQueLleva } from '@morphiqpos/domain/v
 import { z } from 'zod';
 
 import { leerAjustes, type Ajustes } from '../ajustes.ts';
+import { faltaContarACiegas } from '../caja/corte.ts';
 import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
 import type { Contexto } from '../mesas/apartar.ts';
@@ -63,6 +64,11 @@ export function comoSeVe({ prefijo }: Ajustes, venta: repoListaDeVentas.VentaLei
   };
 }
 
+/** Lo que no se le dice a quien le falta contar a ciegas su caja: cuánto se cobró, y qué fue en efectivo. */
+const SIN_DECIR = { propinaCentavos: null, devueltoCentavos: null, propinaDevueltaCentavos: null };
+const VENTA_SIN_DECIR = { ...SIN_DECIR, totalCentavos: null, metodos: [] };
+const SUMA_SIN_DECIR = { ...SIN_DECIR, cobradoCentavos: null, regresadoEseDia: null };
+
 export const verVentas = definirComando({
   nombre: 'ventas.ver',
   entidad: 'orden',
@@ -105,13 +111,15 @@ export const verVentas = definirComando({
     const pagina = ventas.slice(0, POR_PAGINA);
     const ultima = ventas.length > POR_PAGINA ? pagina.at(-1) : undefined;
     const porEstado = { abierta: 0, cobrada: 0, parte: 0, devuelta: 0, cancelada: 0, ...suma.porEstado };
+    const aCiegas = await faltaContarACiegas(ctx, ajustes);
     const leido = {
       alcance,
       dia,
-      ventas: pagina.map((venta) => comoSeVe(ajustes, venta)),
+      ventas: pagina.map((venta) => ({ ...comoSeVe(ajustes, venta), ...(aCiegas && VENTA_SIN_DECIR) })),
       siguiente: ultima === undefined ? null : `${String(ultima.grupo)}_${ultima.cuando}_${ultima.cuentaId}`,
       suman: {
         ...suma,
+        ...(aCiegas && SUMA_SIN_DECIR),
         cuantas:
           pedido.estado === undefined
             ? Object.values(porEstado).reduce((todas, unas) => todas + unas, 0)

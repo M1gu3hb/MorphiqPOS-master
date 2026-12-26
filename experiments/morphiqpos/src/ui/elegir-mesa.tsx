@@ -49,7 +49,8 @@ export function ElegirMesa({
         {children}
       </DesplegableBoton>
       <DesplegableCaja sobre="edge" align="start" style={vars({ '--a-ancho': '23rem' })}>
-        <div className="px-1">
+        {/* `data-al-dia`: con esto abierto, lo que llega del servidor sí se ve (datos/menu-abierto.ts). */}
+        <div className="px-1" data-al-dia="">
           <DesplegableTitulo>{titulo}</DesplegableTitulo>
           <DesplegableNota className="mt-1">{nota}</DesplegableNota>
         </div>

@@ -198,7 +198,8 @@ export interface CajaEnPantalla {
   readonly esDeOtroDia: boolean;
   /**
    * Con `ReglasDeCaja.aCiegas`: quien la lleva todavía no dice cuánto contó, y `corte` no viaja hasta que lo diga
-   * con `contar-caja`. A la dueña y a la administración siempre se les manda.
+   * con `contar-caja`. Tampoco lo que sumado lo dice: van vacíos `cuentas`, `devueltos` y `propinaPorEntregarDe`, y en
+   * cero `propinaPorApartarCentavos`. A la dueña y a la administración siempre se les manda.
    */
   readonly aCiegas: boolean;
   /** Nulo sólo mientras `aCiegas`. */
@@ -289,6 +290,8 @@ export interface CajasEnPantalla {
     /** Con cuánto abre: lo suyo o, si no tiene, lo de todas. Nulo si no hay nada fijado. */
     readonly abreConCentavos: number | null;
   }[];
+  /** Los lugares de todas, en el orden que les puso el negocio: así se enseñan, abiertas y libres juntas. */
+  readonly orden: readonly number[];
   /** Con cuánto abren siempre las cajas del negocio. Nulo si no lo ha fijado. */
   readonly fondoFijoCentavos: number | null;
   /** Lo que se decidió sobre retiros y corte. Nulo para quien sólo atiende mesas. */

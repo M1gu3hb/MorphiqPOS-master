@@ -30,6 +30,7 @@ export interface VentaEnLista {
   /** Lo que ya se regresó: de lo consumido y, aparte, de la propina. */
   readonly devueltoCentavos: number;
   readonly propinaDevueltaCentavos: number;
+  /** Vacío también para quien todavía tiene que contar a ciegas su caja (`ReglasDeCaja.aCiegas`). */
   readonly metodos: readonly FormaCobrada[];
   /** «Arrachera, 2 Agua y 3 más». Si se buscó un platillo, ése va primero. */
   readonly dice: string;
@@ -37,14 +38,26 @@ export interface VentaEnLista {
   readonly coincide: readonly CoincidePor[];
 }
 
-/** Lo que suma todo lo que se pidió, no sólo la página. */
+/** Lo que se cobró y se devolvió de un ticket. */
+type LoCobrado = 'totalCentavos' | 'propinaCentavos' | 'devueltoCentavos' | 'propinaDevueltaCentavos';
+
+/**
+ * Un renglón, como llega en la lista. A quien todavía tiene que contar a ciegas su caja no se le dice cuánto se cobró de
+ * cada uno, porque sumados dan lo que debe haber: se ve al abrir el ticket, que es donde se corrige o se devuelve.
+ */
+export type VentaDeLaLista = Omit<VentaEnLista, LoCobrado> & { readonly [K in LoCobrado]: number | null };
+
+/**
+ * Lo que suma todo lo que se pidió, no sólo la página. A quien todavía tiene que contar a ciegas su caja no se le dice
+ * cuánto suma lo cobrado ni lo devuelto: esas cantidades van nulas.
+ */
 export interface LoQueSumanLasVentas {
   readonly cuantas: number;
   /** Lo consumido de lo que se cobró, sin propina y sin quitarle lo devuelto. */
-  readonly cobradoCentavos: number;
-  readonly propinaCentavos: number;
-  readonly devueltoCentavos: number;
-  readonly propinaDevueltaCentavos: number;
+  readonly cobradoCentavos: number | null;
+  readonly propinaCentavos: number | null;
+  readonly devueltoCentavos: number | null;
+  readonly propinaDevueltaCentavos: number | null;
   /**
    * Lo que se regresó ese día, de ventas de cualquier día. Lo cobrado menos esto es la venta que dicen el corte y el
    * reporte; `devueltoCentavos` es de las ventas de la lista, aunque se haya devuelto después. Nulo si no se ve un
@@ -68,7 +81,7 @@ export interface VentasEnPantalla {
   /**
    * Las abiertas y luego lo más reciente. Buscando, primero las que coinciden por folio, por mesa y por monto.
    */
-  readonly ventas: readonly VentaEnLista[];
+  readonly ventas: readonly VentaDeLaLista[];
   /** Con esto, en `despuesDe`, se pide la página que sigue. Nulo: ya no hay más. */
   readonly siguiente: string | null;
   readonly suman: LoQueSumanLasVentas;

@@ -6,15 +6,15 @@ import { gerenteDelPin } from '~/data/personal'
 import * as como from '~/data/ventas'
 import type { AjustesDeVenta, Cambio, EligePropina, No } from '~/data/ventas'
 
-import { MOTOR } from './datos/encendido'
 import { bolsaPagada } from './datos/estado'
+import { cambiarVenta, cambiarVentaConPin, cuentasSinCobrar, faltaGuardarVentas } from './datos/ventas-vivas'
 import type { ModoDividir } from './prefs'
 import { alCambiarSesion, consumoDe, exigir, sesion } from './sesion'
-import { alCambiarVenta, guardarVenta, seGuardo, tomarVentaGuardada, ventaGuardada } from './venta-guardada'
+import { alCambiarVenta, guardarVenta, seGuardo, tomarVentaGuardada, ventaGuardada, ventaSeSabe } from './venta-guardada'
 
 // VENTAS Y COBRO, EN VIVO (P03). Cada acción cambia, guarda y contesta si se pudo o por qué no. Las cuentas están en
 // data/ventas.ts. El IVA y quién cobra viajan con el PIN de administración, que ni se guarda ni se anota. Se deshace el último
-// cambio, uno solo.
+// cambio, uno solo. Con el motor se guardan en el servidor (datos/ventas-vivas.ts): se ven al instante y `va` dice cuándo quedaron.
 
 export { VENTA_DE_FABRICA } from '~/data/ventas'
 export type { Iva } from '~/data/iva'
@@ -28,10 +28,11 @@ export type VentasVivas = AjustesDeVenta &
     puedeDeshacer: boolean
     /** Lo último movió el IVA o quién cobra: regresarlo también pide el PIN. */
     deshacerPidePin: boolean
-    /** `false`: el cambio se ve, pero este aparato no lo pudo guardar. */
+    /** `false`: el cambio se ve, pero no se pudo guardar. */
     guardado: boolean
   }>
-export type Hecho = Readonly<{ ok: true }> | No
+/** `va`: sólo con el motor, cuando el servidor ya lo guardó. `false`: después se cambió otra cosa y va con ésa. */
+export type Hecho = Readonly<{ ok: true; va?: Promise<boolean> }> | No
 /** `autorizo`: el nombre corto de quien puso el PIN. */
 export type ConPin = Promise<Readonly<{ ok: true; autorizo: string }> | No>
 /** `sigue`: es el mismo gesto, el deslizador que no se ha soltado. Deshacer regresa a como estaba al empezarlo. */
@@ -51,12 +52,14 @@ const abiertas = () => sesion().mesas.filter((m) => !bolsaPagada(sesion(), m.n) 
 let foto: { de: unknown[]; son: VentasVivas } | undefined
 /** Nulo: todavía no llegan. En la demostración no pasa. */
 export function ventasVivas(): VentasVivas | null {
-  // Con el motor, las trae el servidor: mientras no estén conectadas, no se enseñan unas inventadas.
-  if (MOTOR) return null
-  const de = [ventaGuardada(), sesion(), ultimo, seGuardo()]
+  // Con el motor, mientras no lleguen las del servidor no se enseñan unas inventadas.
+  if (!ventaSeSabe()) return null
+  const guardado = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? !faltaGuardarVentas() : seGuardo()
+  const cuentasAbiertas = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? cuentasSinCobrar() : abiertas()
+  const de = [ventaGuardada(), sesion(), ultimo, guardado, cuentasAbiertas]
   if (!foto || foto.de.some((x, i) => x !== de[i])) {
     const paso = porDeshacer()
-    foto = { de, son: { ...ventaGuardada(), cuentasAbiertas: abiertas(), puedeDeshacer: paso !== null, deshacerPidePin: paso?.conPin ?? false, guardado: seGuardo() } }
+    foto = { de, son: { ...ventaGuardada(), cuentasAbiertas, puedeDeshacer: paso !== null, deshacerPidePin: paso?.conPin ?? false, guardado } }
   }
   return foto.son
 }
@@ -82,14 +85,27 @@ function hacer(que: string, cambia: (v: AjustesDeVenta) => Cambio, { sigue, conP
   const previo = porDeshacer()
   const antes = sigue && previo?.que === que ? previo.antes : ahora
   ultimo = como.mismaVenta(antes, r.queda) ? null : { que, conPin, antes, luego: r.queda }
-  guardarVenta(r.queda)
+  return guardar(r.queda)
+}
+function guardar(queda: AjustesDeVenta): Hecho {
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return { ok: true, va: cambiarVenta(queda) }
+  guardarVenta(queda)
   return BIEN
 }
-/** Con un no, nada cambia. En la demostración, el PIN es el de la dueña. */
-async function conElPin(pin: string, cambia: () => Hecho): ConPin {
+/** Con un no, nada cambia. En la demostración, el PIN es el de la dueña; con el motor, lo revisa el servidor. */
+async function conElPin(pin: string, que: string, cambia: (v: AjustesDeVenta) => Cambio): ConPin {
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) {
+    exigir('ponerDescuento')
+    const antes = ventaGuardada()
+    const r = cambia(antes)
+    const h = r.ok ? await cambiarVentaConPin(r.queda, pin) : r
+    if (!h.ok) return h
+    ultimo = { que, conPin: true, antes, luego: ventaGuardada() }
+    return { ok: true, autorizo: 'Administración' }
+  }
   const quien = gerenteDelPin(pin)
   if (!quien) return no('Ese PIN no es de administración')
-  const h = cambia()
+  const h = hacer(que, cambia, { conPin: true })
   return h.ok ? { ok: true, autorizo: quien.corto } : h
 }
 
@@ -99,12 +115,13 @@ export const ponerSugerida = (cual: number, porciento: number) => hacer('sugerid
 export const ponerQuienElige = (elige: EligePropina) => hacer('elige', (v) => como.conQuienElige(v, elige))
 export const encenderPropina = () => hacer('propina', como.conPropinaActiva)
 /** Sólo para las cuentas que se abran desde ahora. */
-export const ponerIva = (iva: Iva, pin: string) => conElPin(pin, () => hacer('iva', (v) => como.conOtroIva(v, iva), { conPin: true }))
+export const ponerIva = (iva: Iva, pin: string) => conElPin(pin, 'iva', (v) => como.conOtroIva(v, iva))
 export const ponerTope = (puesto: Extract<PuestoConTope, 'mesero' | 'cajero'>, puntosBase: number, g?: Gesto) => hacer(`tope ${puesto}`, (v) => como.conTope(v, puesto, puntosBase), g)
 export const encenderDescuentos = () => hacer('descuentos', como.conDescuentos)
-export const ponerQuienCobra = (cobran: AjustesDeVenta['cobran'], pin: string) => conElPin(pin, () => hacer('cobran', (v) => como.conQuienCobra(v, cobran), { conPin: true }))
+export const ponerQuienCobra = (cobran: AjustesDeVenta['cobran'], pin: string) => conElPin(pin, 'cobran', (v) => como.conQuienCobra(v, cobran))
 export const ponerForma = (forma: FormaDePago, si: boolean) => hacer('formas', (v) => como.conForma(v, forma, si))
-export const ponerBilletes = (anota: boolean) => hacer('billetes', (v) => como.conBilletes(v, anota))
+/** Con el motor, Cobrar todavía no los pide (P25). */
+export const ponerBilletes = (anota: boolean) => (typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? no('Los billetes todavía no se conectan.') : hacer('billetes', (v) => como.conBilletes(v, anota)))
 export const ponerAlDividir = (alDividir: ModoDividir) => hacer('dividir', (v) => como.conAlDividir(v, alDividir))
 
 function regresar(): Hecho {
@@ -113,15 +130,27 @@ function regresar(): Hecho {
   const paso = porDeshacer()
   if (!paso) return no('No hay nada que deshacer.')
   ultimo = null
-  guardarVenta(paso.antes)
-  return BIEN
+  return guardar(paso.antes)
 }
 /** El último cambio, uno solo. */
 export const deshacerVentas = (): Hecho => (porDeshacer()?.conPin ? no('Para regresarlo hace falta el PIN de administración.') : regresar())
 /** El mismo, cuando movió el IVA o quién cobra. */
-export const deshacerVentasConPin = (pin: string) => conElPin(pin, regresar)
+export async function deshacerVentasConPin(pin: string): ConPin {
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) {
+    const paso = porDeshacer()
+    if (!paso) return no('No hay nada que deshacer.')
+    const r = await conElPin(pin, paso.que, () => ({ ok: true, queda: paso.antes }))
+    if (r.ok) ultimo = null
+    return r
+  }
+  const quien = gerenteDelPin(pin)
+  if (!quien) return no('Ese PIN no es de administración')
+  const h = regresar()
+  return h.ok ? { ok: true, autorizo: quien.corto } : h
+}
 
 export function reintentarGuardarVentas(): Hecho {
   exigir('ponerDescuento')
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return guardar(ventaGuardada())
   return guardarVenta(ventaGuardada()) ? BIEN : no('Este aparato no dejó guardarlo. Libera espacio e inténtalo otra vez.')
 }

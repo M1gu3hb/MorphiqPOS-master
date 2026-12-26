@@ -17,6 +17,7 @@ import { partesDeTicket, renglonesDe, ticketDeMuestra } from '~/ui/papeles'
 import { PapelTicket } from '~/ui/ticket'
 
 import { Muestra } from '../ajustes'
+import { MOTOR } from '../datos/encendido'
 import { girarTema } from '../tema'
 import {
   movimientoForzado,
@@ -772,9 +773,11 @@ function IdaYVuelta() {
         activo={p.llegadas}
         alCambiar={(v) => setPersonal('llegadas', v)}
       />
-      <Campo nombre="Qué contesta la terminal" nota="Al cobrar con tarjeta. Al reintentar aprueba: es el mismo cobro y no se cobra dos veces.">
-        <Opciones etiqueta="Qué contesta la terminal" opciones={TERMINALES} valor={p.simTerminal} alCambiar={(v) => setPersonal('simTerminal', v)} />
-      </Campo>
+      {!MOTOR && (
+        <Campo nombre="Qué contesta la terminal" nota="Al cobrar con tarjeta. Al reintentar aprueba: es el mismo cobro y no se cobra dos veces.">
+          <Opciones etiqueta="Qué contesta la terminal" opciones={TERMINALES} valor={p.simTerminal} alCambiar={(v) => setPersonal('simTerminal', v)} />
+        </Campo>
+      )}
       <FilaInterruptor
         titulo="Sin conexión"
         nota="Hace como que este aparato se quedó sin red. Las comandas esperan en cola y salen solas al volver; un cobro, un recibo o el resumen del corte dicen que no salieron y dejan reintentar."

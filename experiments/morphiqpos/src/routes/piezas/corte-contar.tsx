@@ -3,8 +3,10 @@ import { cuadra, nombreDe, type Denominacion } from '~/data/caja'
 import { altoDe, huecoDe, NIVEL, type Pista, type PropinaDe } from '~/data/cierre'
 import { enDinero, mxn } from '~/data/restaurante'
 import { enEsteAparato } from '~/site/en-este-aparato'
+import type { useGesto } from '~/site/sesion'
 import { verVenta } from '~/site/tickets'
 import { Boton } from '~/ui/controles'
+import { EnDuda } from '~/ui/en-duda'
 import { Teclado } from '~/ui/entradas'
 import { Estado, type TonoEstado } from '~/ui/estado'
 import { Cajon, Gaveta, type SeVe } from '~/ui/gaveta'
@@ -54,7 +56,7 @@ function LoAnotado({ de, esperado }: { de: Anotado; esperado: number }) {
 }
 
 /** «¿Cuánto contaste?»: la cifra de un jalón o, al jalar la gaveta, montón por montón. */
-export function Contar({ c, esperado, pistas, anotado, alEntregar }: { c: ElConteo; esperado: number; pistas: readonly Pista[]; anotado: Anotado | null; alEntregar: (p: PropinaDe) => void }) {
+export function Contar({ c, esperado, pistas, anotado, gesto, alEntregar }: { c: ElConteo; esperado: number; pistas: readonly Pista[]; anotado: Anotado | null; /** En qué va decir lo contado. Sólo con el motor. */ gesto?: ReturnType<typeof useGesto>; alEntregar: (p: PropinaDe) => void }) {
   const abierta = gaveta.usa()
   const estado = estadoDe(c)
   const son = cuantasSon(c.piezas)
@@ -102,13 +104,23 @@ export function Contar({ c, esperado, pistas, anotado, alEntregar }: { c: ElCont
             Usar los {enDinero(c.enPiezas)} del cajón
           </Boton>
         )}
-        {!c.visto && !c.sinContar && <Boton onClick={c.yaConte}>Ya conté</Boton>}
+        {!c.visto && !c.sinContar && gesto?.fase !== 'nose' && (
+          <Boton aria-busy={gesto?.fase === 'enviando' || undefined} onClick={c.yaConte}>
+            Ya conté
+          </Boton>
+        )}
         {c.visto && !c.sinContar && (
           <Boton tono="secundario" talla="chico" onClick={c.vaciar}>
             Contar otra vez
           </Boton>
         )}
       </div>
+      <EnDuda gesto={gesto} que="No sabemos si se guardó lo que contaste." className="mt-3" />
+      {gesto?.fase === 'no' && (
+        <p className="a-etiqueta mt-3 text-pretty text-alerta" role="alert">
+          No se guardó lo que contaste. {gesto.porque}
+        </p>
+      )}
       {pistas.length > 0 && (
         <ul className="co-pistas" aria-label="Lo que vale justo la diferencia">
           {pistas.map((p) => (

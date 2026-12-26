@@ -7,21 +7,27 @@ import { alCambiarConexion, hayRed, ponerContesta } from '../idavuelta'
 import { personaActual, puerta, relevar, salir } from '../persona'
 import { rutaActual } from '../router'
 import { alCambiarEnOtraPestana, prepararAcceso } from './acceso-servidor'
-import { empezarCajas, noHayCajas, traerCajas } from './cajas-vivas'
+import { prepararCajas } from './cajas-ajustes'
+import { empezarCajas, noHayCajas, traerCajas, traerPrevio } from './cajas-vivas'
 import { prepararAjustes } from './cocina-ajustes'
 import { empezarCocina, mandarToques, noHayComandas, traerCocina } from './cocina-viva'
+import { empezarCorte, traerCorte } from './corte-vivo'
 import { estado, sesion } from './estado'
 import { esDeGesto, olvidarGestos } from './gesto'
 import { hayDudas, hayQuePreguntar, recordarDudas, revisar, terminoLaSesion } from './intentos'
 import { olvidarLoTocado, ponerLugar, recordarLugar } from './lugar'
 import { hayDelNegocio, prepararNegocio, traerNegocio } from './negocio-del-motor'
 import { traerEspera } from './espera-viva'
+import { dedo } from './dedo'
+import { menuQueDetiene } from './menu-abierto'
 import { empezarSalon, noHayMesas, pasoUnMinuto, traerMesas } from './mesas-vivas'
 import { empezarLlevar, traerPedidos } from './llevar-vivos'
 import { FalloMotor, pedir, SERVIDOR, SIN_RESPUESTA } from './motor'
 import { empezarOrdenes, hayPorGuardar, mandarLoFormado, traerOrdenes } from './ordenes-vivas'
 import { personaDeSesion } from './puestos'
+import { anotarLoAprobado } from './tarjeta-viva'
 import { Todavia } from './todavia'
+import { empezarVenta, tocaTraerVenta, traerVenta } from './ventas-vivas'
 
 // EL VIGÍA: con el motor encendido, mientras alguien está dentro, le pregunta al servidor qué cambió. Es lo que en la
 // demostración hace la cocina simulada (site/cocina-simulada.ts).
@@ -41,11 +47,11 @@ const CADA_CAJA = 15_000
 const LO_MAS = 60_000
 /** Seguidas sin contestar para decir «Sin conexión»: una sola puede ser un tropiezo. */
 const SIN_CONTESTAR = 2
-/** Desde el último toque hasta que lo ajeno puede moverse, y lo más que se le hace esperar (ms). */
-const SUELTO = 1200
+/** Lo más que lo ajeno espera a que alguien suelte lo que está tocando (ms). */
 const AGUANTA = 15_000
-/** Un menú abierto: moverle las mesas de abajo cambiaría lo que se está eligiendo. */
-const MENU_ABIERTO = '[role="menu"]:popover-open, [data-glass-popup][role="dialog"]:popover-open'
+
+/** Donde se abre la caja y se hace su corte. */
+const CON_CORTE: ReadonlySet<string> = new Set(['corte', 'cobrar'])
 
 const esperar = (ms: number) => new Promise<void>((listo) => window.setTimeout(listo, ms))
 
@@ -53,12 +59,15 @@ const esperar = (ms: number) => new Promise<void>((listo) => window.setTimeout(l
 export function prepararMotor() {
   prepararAcceso()
   prepararAjustes()
+  prepararCajas()
   prepararNegocio()
   recordarLugar()
   const persona = personaActual()
   if (!persona) return
   empezarSalon(persona)
   empezarCajas(persona)
+  empezarVenta()
+  empezarCorte(persona)
   empezarOrdenes(persona)
   empezarLlevar()
   empezarCocina(persona)
@@ -82,21 +91,17 @@ export function arrancarMotor() {
   let sinCocina = 0
   /** Lo mismo con la lista de espera. */
   let sinEspera = 0
+  /** Y con el corte, que además se pide tan espaciado como las cajas. */
+  let corte = -CADA_CAJA
   /** Cuándo llegó por última vez lo que el negocio dice de sí mismo: cambia muy de vez en cuando. */
   let negocio = -LO_MAS
 
   // ── Lo que se está tocando ──
-  let abajo = false
-  let toque = -SUELTO
-  let toques = 0
+  const suDedo = dedo()
+  const { toca } = suDedo
   let toquesContados = 0
-  const toca = (e: Event) => {
-    abajo = e.type === 'pointerdown'
-    toques++
-    toque = performance.now()
-  }
   const TOQUES = ['pointerdown', 'pointerup', 'pointercancel', 'keydown'] as const
-  const tocando = () => abajo || performance.now() - toque < SUELTO || document.querySelector(MENU_ABIERTO) !== null
+  const tocando = () => suDedo.puesto() || menuQueDetiene()
   async function cuandoSuelte() {
     const t0 = performance.now()
     while (vivo && tocando() && performance.now() - t0 < AGUANTA) await esperar(150)
@@ -136,7 +141,7 @@ export function arrancarMotor() {
 
   async function preguntar() {
     let persona = personaActual()!
-    const van = toques
+    const van = suDedo.toques()
     const sola = van === toquesContados
     if (quienEs) {
       const { datos } = await pedir<SesionEnPantalla>('sesion', {}, { sola })
@@ -149,6 +154,8 @@ export function arrancarMotor() {
         relevar(real)
         empezarSalon(real)
         empezarCajas(real)
+        empezarVenta()
+        empezarCorte(real)
         empezarOrdenes(real)
         empezarLlevar()
         empezarCocina(real)
@@ -159,11 +166,14 @@ export function arrancarMotor() {
         negocio = -LO_MAS
         sinCocina = 0
         sinEspera = 0
+        corte = -CADA_CAJA
         persona = real
       }
     }
     // La orden que se quedó formada, primero que nada: sale en el orden en que se tocó, y ella misma aclara lo que dejó en duda.
     await mandarLoFormado()
+    // Una tarjeta que ya pasó y no está en su cuenta: se anota con su misma clave, antes de que nadie la vuelva a cobrar.
+    if (persona.rol !== 'cocina') await anotarLoAprobado()
     // Lo que se quedó sin respuesta va primero: hay alguien esperando a saber si pasó.
     if (hayQuePreguntar() && !hayPorGuardar()) await revisar().catch((e: unknown) => {
       if (!esDeGesto(e)) throw e
@@ -186,6 +196,8 @@ export function arrancarMotor() {
       await comandas
       // Quién espera mesa sólo se ve en Mesas.
       if (rutaActual() === 'mesas') await laEspera(sola)
+      if (tocaTraerVenta()) await losAjustes(sola)
+      if (CON_CORTE.has(rutaActual())) await elCorte(sola)
       // Y lo de la pantalla que se está viendo: la cuenta de la mesa, o las bolsas.
       await traerOrdenes(cuandoSuelte, sola)
       if (rutaActual() === 'para-llevar' || esDeLlevar(estado.mesa)) await traerPedidos({ cuando: cuandoSuelte, sola })
@@ -227,6 +239,19 @@ export function arrancarMotor() {
     }
   }
 
+  /** Cómo va el corte, donde se ve; y de quién fue el último de aquí, donde se puede reabrir. Tampoco detiene a lo demás. */
+  async function elCorte(sola: boolean) {
+    if (performance.now() - corte < CADA_CAJA || personaActual()?.rol === 'mesero') return
+    const antes = corte
+    corte = performance.now()
+    try {
+      if (rutaActual() === 'corte') await traerCorte(cuandoSuelte, sola)
+      await traerPrevio(sola)
+    } catch (e) {
+      if (!(e instanceof FalloMotor) || [SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO'].includes(e.codigo)) corte = antes
+    }
+  }
+
   /** Si no llegan, lo mismo le pasa a las mesas y ahí se atiende. Si contestó que no, se queda dicho donde se abre la caja. */
   async function lasCajas(sola: boolean) {
     try {
@@ -236,6 +261,15 @@ export function arrancarMotor() {
       if (!(e instanceof FalloMotor) || [SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO'].includes(e.codigo)) return
       cajas = performance.now()
       noHayCajas(e.message)
+    }
+  }
+
+  /** Con los de antes se puede cobrar: el servidor revisa cada cobro con los suyos. */
+  async function losAjustes(sola: boolean) {
+    try {
+      await traerVenta({ sola })
+    } catch (e) {
+      if (!(e instanceof FalloMotor)) throw e
     }
   }
 
@@ -266,7 +300,7 @@ export function arrancarMotor() {
 
   // ── Cuándo, además de cada pocos segundos ──
   const alVerse = () => {
-    abajo = false
+    suDedo.suelta()
     if (document.hidden) return window.clearTimeout(reloj)
     pasoUnMinuto()
     yaMismo(true)

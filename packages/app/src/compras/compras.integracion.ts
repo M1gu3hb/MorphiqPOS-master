@@ -123,6 +123,16 @@ describe('la nota del proveedor', () => {
     expect(rows).toEqual([]);
   });
 
+  it('pasada la medianoche, la nota de hoy entra aunque el día de trabajo siga siendo el de ayer', async () => {
+    const jitomate = await insumo(s, 'Jitomate', { hay: '5000' });
+    const deMadrugada = { ahora: new Date('2026-03-11T06:30:00Z') }; // Las 00:30 del 11.
+    const llega = (fecha: string) =>
+      comprar({ fecha, renglones: [renglon(jitomate, '1000', 3_000)], pagos: [transferencia(3_000)] }, 'Gerente', deMadrugada);
+    expect(await llega(HOY)).toMatchObject({ ok: true });
+    expect(await llega('2026-03-11')).toMatchObject({ ok: true });
+    expect(await llega('2026-03-12')).toMatchObject(NO);
+  });
+
   it('la misma nota dos veces avisa, y se puede seguir', async () => {
     const tomate = await insumo(s, 'Jitomate');
     const cambios = { folio: 'B 7', renglones: [renglon(tomate, '1000', 3_000)], pagos: [transferencia(3_000)] };

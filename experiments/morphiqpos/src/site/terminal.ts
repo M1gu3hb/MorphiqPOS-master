@@ -15,7 +15,8 @@ import { prefs } from './prefs'
 // manda EL MISMO cobro (su id): una terminal de verdad lo reconoce y no cobra dos veces.
 
 export type Cobro = { id: string; monto: number }
-export type FalloTerminal = 'rechazada' | 'sinRespuesta' | 'sinConexion'
+/** Sólo con el motor: `sinAnotar`, ya pasó y el servidor todavía no lo tiene; `porAclarar`, lo tiene apuntado y no lo pudo abonar. */
+export type FalloTerminal = 'rechazada' | 'sinRespuesta' | 'sinConexion' | 'sinAnotar' | 'porAclarar'
 
 /** El nombre con que la caja conoce a su terminal. */
 export const TERMINAL = 'Terminal 2'

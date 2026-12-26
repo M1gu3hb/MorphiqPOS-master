@@ -107,7 +107,7 @@ const deCorte = (e: Estado): Dice => ({
   pie: <Reparto e={e} />,
 })
 
-function LaNota({ e: { nota, escrita, guardado, puedeDeshacer, al } }: { e: Estado }) {
+function LaNota({ e: { nota, escrita, guardado, guardando, puedeDeshacer, al } }: { e: Estado }) {
   const enLinea = useEnLinea()
   const deshacer = nota?.tipo === 'guardado' && puedeDeshacer && <Enlazado alTocar={al.deshacer}>Deshacer</Enlazado>
   if (nota?.tipo === 'no' && nota.en === 'cifra') {
@@ -143,7 +143,7 @@ function LaNota({ e: { nota, escrita, guardado, puedeDeshacer, al } }: { e: Esta
   }
   return nota?.tipo === 'guardado' ? (
     <p className="ac-nota">
-      <span>Guardado</span> {deshacer}
+      <span>{guardando ? 'Guardando…' : 'Guardado'}</span> {deshacer}
     </p>
   ) : null
 }

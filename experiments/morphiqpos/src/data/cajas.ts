@@ -136,14 +136,14 @@ export function conMontoDe(c: CajasDelNegocio, id: string, centavos: number | nu
   return conOtra(c, id, ({ montoCentavos: _, ...caja }) => (centavos === null ? caja : { ...caja, montoCentavos: centavos }))
 }
 
-/** Una más, al final, con el lugar y el color que siguen. */
-export function conUnaMas(c: CajasDelNegocio): CambioDeCajas {
+/** Una más, al final, con el lugar y el color que siguen. `suId`: el que le toca, si no lo pone este aparato. */
+export function conUnaMas(c: CajasDelNegocio, suId?: string): CambioDeCajas {
   if (c.cajas.length >= TOPE_CAJAS) return no(`Caben ${TOPE_CAJAS} cajas.`)
   const libre = (n: string) => !c.cajas.some((x) => igual(x.nombre, n))
   const nombre = [...LUGARES, ...Array.from({ length: TOPE_CAJAS }, (_, i) => `Caja ${i + 1}`)].find(libre)!
   const color = COLORES_DE_CAJA.find((k) => !c.cajas.some((x) => x.color.toLowerCase() === k)) ?? COLORES_DE_CAJA[0]
-  const id = `c${Math.max(0, ...[...c.cajas, ...c.quitadas].map((x) => Number(/^c(\d+)$/.exec(x.id)?.[1] ?? 0))) + 1}`
-  return { ok: true, id, queda: { ...c, cajas: [...c.cajas, { id, nombre, color }] } }
+  const id = suId ?? `c${Math.max(0, ...[...c.cajas, ...c.quitadas].map((x) => Number(/^c(\d+)$/.exec(x.id)?.[1] ?? 0))) + 1}`
+  return { ok: true, id, queda: { ...c, cajas: [...c.cajas, { id, nombre, color }], quitadas: c.quitadas.filter((q) => q.id !== id) } }
 }
 
 /** Por qué no se puede llamar así, o `null` si sirve. En el corte y en el ticket se distinguen por su nombre. */

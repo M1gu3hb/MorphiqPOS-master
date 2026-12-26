@@ -14,7 +14,7 @@ export interface PropinaDePersona {
   /** De cuántas cuentas salió. */
   readonly cuentas: number;
   readonly tocaCentavos: number;
-  /** Por dónde entró. La de tarjeta también se entrega en efectivo. */
+  /** Por dónde entró. La de tarjeta también se entrega en efectivo. Vacío para quien le falta contar a ciegas. */
   readonly de: readonly { readonly metodo: FormaDePago; readonly centavos: number }[];
   readonly entregadoCentavos: number;
   readonly faltaCentavos: number;

@@ -4,13 +4,13 @@ import { servidorDeMentira, texto } from './conexion-motor.mjs'
 
 const GERENCIA = ['dueno', 'administrador', 'gerente']
 const si = (datos, reintento = false) => ({ ok: true, datos, correlationId: 'x', reintento })
-class No extends Error {
+export class No extends Error {
   constructor(codigo, mensaje, regla) {
     super(mensaje)
     Object.assign(this, { codigo, regla })
   }
 }
-const regla = (codigo, mensaje) => new No('REGLA_DE_NEGOCIO', mensaje, codigo)
+export const regla = (codigo, mensaje) => new No('REGLA_DE_NEGOCIO', mensaje, codigo)
 
 const pieza = { tipo: 'pieza' }
 const grupo = (id, nombre, tipo, opciones, mas = {}) => ({ id, nombre, tipo, obligatorio: false, minimo: null, maximo: null, opciones, ...mas })
@@ -33,6 +33,7 @@ const GENERAL = { id: 'e-cocina', nombre: 'Cocina', color: '#f2743a' }
 /** `servidorDeMentira` con dos mesas abiertas (1 y 2), una libre (3) y su carta. */
 export function servidorConCuentas(pines) {
   const s = servidorDeMentira(pines)
+  const verCaja = s.ver
   let serie = 0
   let reloj = Date.parse('2026-12-25T20:00:00Z')
   const nuevo = (k) => `${k}-${++serie}`
@@ -104,7 +105,7 @@ export function servidorConCuentas(pines) {
   }
   const abierta = (cuentaId) => {
     const c = s.cuentas.get(cuentaId)
-    if (!c || c.estado !== 'confirmada') throw regla('ORDEN_NO_EDITABLE', 'Esa cuenta ya se cerró.')
+    if (!c || !['confirmada', 'parcialmente_pagada'].includes(c.estado)) throw regla('ORDEN_NO_EDITABLE', 'Esa cuenta ya se cerró.')
     return c
   }
   const conPin = ({ rol }, pin) => {
@@ -223,17 +224,17 @@ export function servidorConCuentas(pines) {
     }],
     'entregar-para-llevar': ['para_llevar.entregar', ({ cuentaId }) => {
       const c = s.cuentas.get(cuentaId)
-      if (c.estado === 'confirmada') throw regla('TRANSICION_INVALIDA', 'Falta cobrarlo antes de entregarlo.')
+      if (c.estado !== 'pagada') throw regla('TRANSICION_INVALIDA', 'Falta cobrarlo antes de entregarlo.')
       for (const r of s.vivos(cuentaId)) if (r.estado === 'listo') r.estado = 'entregado'
     }],
   }
   const LEEN = {
     carta: () => structuredClone(s.carta),
-    cuenta: ({ cuentaId }) => ver(cuentaId),
+    cuenta: ({ cuentaId }, quien) => s.ver(cuentaId, quien),
     mesas: () => ({ zonas: [], mesas: s.mesas.map(({ numero, cuentaId }) => ({ id: `m${numero}`, numero, nombre: null, zonaId: null, capacidad: 4, forma: 'cuadrada', tamano: 'mediana', x: numero * 10, y: 10, estado: !cuentaId ? 'libre' : s.cuentas.get(cuentaId).pedida ? 'cuenta_solicitada' : 'comiendo', personas: cuentaId ? 2 : 0, ocupadaDesde: cuentaId && new Date(reloj).toISOString(), atiende: null, unidaA: null, cuentaId, consumoCentavos: cuentaId ? ver(cuentaId).totalCentavos : 0, cuentaEnMesa: false, reserva: null, fuera: null })) }),
     'para-llevar': () => ({
       ahora: new Date(reloj).toISOString(),
-      pedidos: [...s.cuentas.values()].filter((c) => c.paraLlevar && (c.estado === 'confirmada' || (c.estado === 'pagada' && s.vivos(c.id).some((r) => r.estado !== 'entregado')))).map((c) => {
+      pedidos: [...s.cuentas.values()].filter((c) => c.paraLlevar && (['confirmada', 'parcialmente_pagada'].includes(c.estado) || (c.estado === 'pagada' && s.vivos(c.id).some((r) => r.estado !== 'entregado')))).map((c) => {
         const vivos = s.vivos(c.id)
         const enCocina = vivos.some((r) => r.enviado && ['pendiente', 'en_preparacion'].includes(r.estado))
         return { cuentaId: c.id, ...c.paraLlevar, estado: enCocina ? 'en_cocina' : !vivos.length || vivos.some((r) => !r.enviado) ? 'armando' : 'listo', pago: c.estado === 'pagada' ? 'pagado' : 'falta', totalCentavos: ver(c.id).totalCentavos, abiertoEn: c.abiertaEn, listoEn: Object.values(c.listas ?? {}).at(-1) ?? null, deOtroDia: !!c.deOtroDia }
@@ -270,7 +271,9 @@ export function servidorConCuentas(pines) {
       if (LEEN[ruta]) return si(LEEN[ruta](cuerpo, quien))
       if (ruta === 'intento') {
         const hecha = s.hechas.get(cuerpo.clave)
-        return si({ paso: hecha?.de === quien.id && hecha.comando === cuerpo.comando })
+        // Una clave ajena no se aclara: sólo repetir lo mismo lo contesta.
+        if (hecha && hecha.de !== quien.id) throw new No('NO_ENCONTRADO', 'No se encontró.')
+        return si({ paso: hecha?.comando === cuerpo.comando })
       }
       if (!HACEN[ruta]) return undefined
       const [comando, hacer] = HACEN[ruta]
@@ -287,10 +290,11 @@ export function servidorConCuentas(pines) {
       return si(datos)
     } catch (e) {
       if (!(e instanceof No)) throw e
-      return { ok: false, error: { codigo: e.codigo, mensaje: e.message, ...(e.regla && { datos: { regla: e.regla } }) }, correlationId: 'x' }
+      return { ok: false, error: { codigo: e.codigo, mensaje: e.message, ...((e.regla || e.datos) && { datos: { regla: e.regla, ...e.datos } }) }, correlationId: 'x' }
     }
   }
-  return s
+  // Lo que le suma otro tema (conexion-cobro-motor.mjs).
+  return Object.assign(s, { hacen: HACEN, leen: LEEN, verCaja, abierta, conPin })
 }
 
 /** Lo que además se mira desde las pruebas de la orden. */

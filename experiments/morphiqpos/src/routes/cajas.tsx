@@ -1,13 +1,15 @@
 import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { inicialesDe } from '~/data/cajas'
 import type { Cajon, Escena } from '~/maqueta/cajones-pintado'
+import { ajustesDelMotor } from '~/site/cajas'
+import { MOTOR } from '~/site/datos/encendido'
 import type { CajaViva } from '~/site/reglas-caja'
 import { usePrefs } from '~/site/prefs'
 import { Enlace } from '~/site/router'
 import { Ico } from '~/ui/base'
-import { Segmentado } from '~/ui/controles'
+import { Boton, Segmentado } from '~/ui/controles'
 import { Mostrador } from '~/ui/mostrador'
 import { Suelta } from '~/ui/tarjeta'
 
@@ -38,7 +40,48 @@ function useEscena({ cajas, montoCentavos, reglas, parte, suya, pesos, escrita, 
   }, [cajas, montoCentavos, reglas.cocina, parte, suya, cantidad, nombre])
 }
 
+/** Con el motor: hasta que lleguen no hay qué cambiar. */
+function AlLlegar() {
+  const [llego, setLlego] = useState(false)
+  const [porque, setPorque] = useState<string | null>(null)
+  const [vez, setVez] = useState(0)
+  useEffect(() => ajustesDelMotor()?.ver(() => setLlego(true), setPorque), [vez])
+  if (llego) return <LasCajas />
+  return (
+    <div className="ac cj" data-parte="abrir">
+      <Suelta i={0} className="cj-cabeza">
+        <Enlace a="configuracion" className="a-etiqueta cf-regreso">
+          <Ico icon={ArrowLeft01Icon} size={17} />
+          Configuración
+        </Enlace>
+        <h1 tabIndex={-1}>Cajas</h1>
+      </Suelta>
+      <Suelta i={1} className="ac-dice">
+        <p className="ac-antes" role="status" aria-busy={porque === null}>
+          {porque === null ? 'Trayendo las cajas' : porque || 'No se pudieron ver las cajas.'}
+        </p>
+        {porque !== null && (
+          <div className="ac-pie">
+            <Boton
+              onClick={() => {
+                setPorque(null)
+                setVez((v) => v + 1)
+              }}
+            >
+              Reintentar
+            </Boton>
+          </div>
+        )}
+      </Suelta>
+    </div>
+  )
+}
+
 export default function Cajas() {
+  return MOTOR ? <AlLlegar /> : <LasCajas />
+}
+
+function LasCajas() {
   const e = useEstado()
   const { parte, escrita, sola, al } = e
   const { version } = usePrefs()

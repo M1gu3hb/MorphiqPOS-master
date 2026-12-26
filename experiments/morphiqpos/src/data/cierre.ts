@@ -13,7 +13,7 @@ export const COCINA = 'Cocina'
 export const SIN_NADIE = 'Sin mesero'
 /** Un renglón del cajón, con a quién se le dio si fue propina. */
 export type DelCajon = { id: string; concepto: string; monto: number; para?: string; deshace?: string }
-export type PropinaDe = { nombre: string; cuentas: number; toca: number; entregada: number; falta: number; /** De lo que le toca, lo que se le debe de cortes anteriores. */ deAntes?: number; /** La última entrega, para deshacerla. */ ultima?: string }
+export type PropinaDe = { /** Con quién se queda en el motor: su id, o «cocina». La que no es de nadie no lo tiene. */ id?: string; nombre: string; cuentas: number; toca: number; entregada: number; falta: number; /** De lo que le toca, lo que se le debe de cortes anteriores. */ deAntes?: number; /** La última entrega, para deshacerla. */ ultima?: string }
 export type SeLeDebe = Readonly<{ nombre: string; monto: number }>
 
 /** Es de quien atiende la mesa, no de quien cobró. Lo que quedó sin entregar en el corte anterior (`antes`) se le sigue debiendo. A cocina le toca su parte de cada una, y todas suman lo que dejaron, al centavo. Una propina que se devolvió cuando ya se había entregado no se le descuenta a nadie. */
@@ -46,7 +46,7 @@ export function repartoDePropinas(ventas: readonly Venta[], cajon: readonly DelC
 
 /** Con estos motivos la cocina no perdió nada: no se hizo, o sí se cobró aparte. Con los demás, ya estaba hecho. */
 const NADA_SE_PERDIO: readonly string[] = ['Error al capturar', 'No lo pidieron', 'Cobro duplicado', 'Se cobró dos veces', 'Mesa equivocada', 'Otro método de pago']
-export type Baja = { id: string; venta?: string; mesa: number; hora: string; dice: string; motivo: string; quien?: string; monto: number; hecho?: boolean; /** La que se regresó con lo devuelto: no es venta. */ propina?: number; /** Se devolvió en este turno, y se había cobrado en otro. */ deOtro?: 'de ayer' | 'de otro turno' }
+export type Baja = { id: string; venta?: string; mesa: number; /** Cómo se dice dónde fue, si no fue en una mesa. */ lugar?: string; hora: string; dice: string; motivo: string; quien?: string; monto: number; hecho?: boolean; /** La que se regresó con lo devuelto: no es venta. */ propina?: number; /** Se devolvió en este turno, y se había cobrado en otro. */ deOtro?: 'de ayer' | 'de otro turno' }
 export type Bajas = { descuentos: Baja[]; cancelado: Baja[]; devuelto: Baja[] }
 /** Un platillo que se canceló antes de cobrar. */
 export type Cancelado = { id: string; clase: 'platillo' | 'ticket'; mesa: number; hora: string; detalle: string; motivo: string; quien: string; monto: number }
@@ -128,6 +128,16 @@ export function huecoDe(diferencia: number, debe: number) {
 export const MOTIVOS_DE_DIFERENCIA = ['Se dio mal el cambio', 'Un gasto sin anotar', 'Se cobró con otra forma de pago', 'El fondo no estaba completo', 'No se sabe'] as const
 export type Pista = { id: string; dice: string; venta?: string; propina?: PropinaDe }
 
+const CON: Readonly<Record<Metodo, string>> = { efectivo: 'en efectivo', tarjeta: 'con tarjeta', transferencia: 'por transferencia' }
+/** Cómo se dice cada una, la encuentre quien la encuentre: la pantalla o el servidor. */
+export const DICE_PISTA = {
+  propina: (de: string) => `Es justo la propina de ${de}. ¿Ya se le dio?`,
+  forma: (folio: string, metodo: Metodo, monto: number) => `${folio} se anotó ${CON[metodo]} por ${mxn(monto)}. ¿Fue ${metodo === 'efectivo' ? 'con tarjeta' : 'en efectivo'}?`,
+  dosVeces: (concepto: string) => `«${concepto}» está anotado dos veces.`,
+  movimiento: (concepto: string, salio: boolean) => `«${concepto}» es justo eso. ¿Sí ${salio ? 'salió' : 'entró'}?`,
+  fondo: (fondo: number, dejado: number) => `Abrió con ${mxn(fondo)} y el corte anterior dejó ${mxn(dejado)}.`,
+}
+
 /** Lo que vale justo la diferencia, lo más probable primero y hasta dos. No acusa a nadie: dice dónde mirar. */
 export function porQueNoCuadra(diferencia: number, { ventas, propinas, cajon, fondo, dejado, cambios = [] }: { ventas: readonly Venta[]; propinas: readonly PropinaDe[]; cajon: readonly DelCajon[]; fondo: number; /** Los cobros donde se anotó otro cambio del que tocaba. */ cambios?: readonly Readonly<{ folio: string; monto: number }>[]; dejado?: number | null }): Pista[] {
   if (cuadra(diferencia)) return []
@@ -137,20 +147,20 @@ export function porQueNoCuadra(diferencia: number, { ventas, propinas, cajon, fo
   const deCambio = suma(cambios, (x) => c(x.monto))
   if (deCambio === c(diferencia)) pistas.push({ id: 'cambio', dice: `${cambios.length === 1 ? `En ${cambios[0]!.folio}` : `En ${cambios.length} cobros`} se dieron ${mxn(Math.abs(deCambio) / 100)} de ${falta ? 'más' : 'menos'} de cambio.` })
   const suya = propinas.find((p) => justo(p.falta))
-  if (falta && suya) pistas.push({ id: `propina-${suya.nombre}`, dice: `Es justo la propina de ${suya.nombre}. ¿Ya se le dio?`, propina: suya })
+  if (falta && suya) pistas.push({ id: `propina-${suya.nombre}`, dice: DICE_PISTA.propina(suya.nombre), propina: suya })
   // Un cobro entero que se anotó con otra forma de pago.
   for (const v of ventas) {
     if (v.dia !== 'hoy' || v.estado !== 'cobrada' || v.pagos.length !== 1 || !justo(totalDeVenta(v))) continue
     const efectivo = metodosDe(v)[0] === 'efectivo'
-    if (efectivo === falta) pistas.push({ id: v.id, dice: falta ? `${v.folio} se anotó en efectivo por ${mxn(totalDeVenta(v))}. ¿Fue con tarjeta?` : `${v.folio} se anotó con tarjeta por ${mxn(totalDeVenta(v))}. ¿Fue en efectivo?`, venta: v.id })
+    if (efectivo === falta) pistas.push({ id: v.id, dice: DICE_PISTA.forma(v.folio, falta ? 'efectivo' : 'tarjeta', totalDeVenta(v)), venta: v.id })
   }
   const vivos = cajon.filter((m) => !m.deshace && !cajon.some((x) => x.deshace === m.id))
   for (const m of vivos) {
     if (!justo(m.monto) || m.monto < 0 === falta) continue
     const dos = vivos.filter((x) => x.concepto === m.concepto && x.monto === m.monto).length > 1
-    pistas.push({ id: m.id, dice: dos ? `«${m.concepto}» está anotado dos veces.` : `«${m.concepto}» es justo eso. ¿Sí ${m.monto < 0 ? 'salió' : 'entró'}?` })
+    pistas.push({ id: m.id, dice: dos ? DICE_PISTA.dosVeces(m.concepto) : DICE_PISTA.movimiento(m.concepto, m.monto < 0) })
     if (dos) break
   }
-  if (dejado != null && c(fondo) - c(dejado) === -c(diferencia)) pistas.push({ id: 'fondo', dice: `Abrió con ${mxn(fondo)} y el corte anterior dejó ${mxn(dejado)}.` })
+  if (dejado != null && c(fondo) - c(dejado) === -c(diferencia)) pistas.push({ id: 'fondo', dice: DICE_PISTA.fondo(fondo, dejado) })
   return pistas.slice(0, 2)
 }

@@ -232,3 +232,39 @@ export async function cerrarCobrada(
     .where('hasta', 'is', null)
     .execute();
 }
+
+/** Si uno de esos cobros de la terminal ya está en la cuenta. */
+export async function pagoConReferencia(
+  tx: Transaccion,
+  organizacionId: string,
+  cuentaId: string,
+  referencias: readonly string[],
+): Promise<boolean> {
+  const uno = await tx
+    .selectFrom('pagos')
+    .select('id')
+    .where('organizacion_id', '=', organizacionId)
+    .where('orden_id', '=', cuentaId)
+    .where('estado', '=', 'confirmado')
+    .where('referencia', 'in', referencias)
+    .limit(1)
+    .executeTakeFirst();
+  return uno !== undefined;
+}
+
+/** Si alguien ya dijo que uno de esos cobros de la terminal no pasó. */
+export async function seDijoQueNoPaso(
+  tx: Transaccion,
+  organizacionId: string,
+  cuentaId: string,
+  referencias: readonly string[],
+): Promise<boolean> {
+  const { rows } = await sql`
+    select 1 from auditoria a
+     where a.organizacion_id = ${organizacionId} and a.entidad = 'orden' and a.entidad_id = ${cuentaId}
+       and a.accion = 'cuenta.tarjeta_no_paso' and a.payload->>'resultado' = 'ok'
+       and a.payload->>'referencia' = any(${referencias}::text[])
+     limit 1
+  `.execute(tx);
+  return rows.length > 0;
+}

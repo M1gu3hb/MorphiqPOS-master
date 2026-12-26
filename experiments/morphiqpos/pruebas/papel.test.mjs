@@ -81,6 +81,13 @@ test('la comanda no trae precios y su letra cabe en los dos rollos', () => {
   for (const columnas of [32, 48]) for (const r of new m.Hoja(p, { columnas }).lineas()) if (r.tipo === 'letras') assert.ok(r.izq.length <= (r.grande ? columnas / 2 : columnas), r.izq)
 })
 
+test('el día impreso dice aparte lo que se pagó al reservar; sin anticipos, ni lo menciona', () => {
+  const cortes = [1, 2].map((n) => ({ caja: `Caja ${n}`, folio: `C-${n}`, venta: 100, propina: 0, diferencia: 0, debe: 0, tickets: 1 }))
+  const dice = (anticipo) => m.partesDelDia(cortes, '25/12/2026', 3, anticipo).filter((p) => /Anticipos|^Venta$/.test(p.nombre)).map((p) => `${p.nombre} ${p.valor}`)
+  assert.deepEqual(dice(50), ['Anticipos, fuera de caja 50.00', 'Venta $200.00'])
+  assert.deepEqual(dice(), ['Venta $200.00'])
+})
+
 test('lo guardado que no sirve vuelve a lo de fábrica, y el folio nunca baja', () => {
   assert.deepEqual(m.leerAjustesPapel(null), m.DE_FABRICA)
   const r = m.leerAjustesPapel({ fuera: { ticket: ['logo', 'total', 5] }, copias: { ticket: 9, corte: 'x' }, mensaje: 'a'.repeat(200), folioDesde: -40, corteDesde: 1.5 })

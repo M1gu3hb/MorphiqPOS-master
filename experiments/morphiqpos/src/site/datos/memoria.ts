@@ -704,6 +704,8 @@ export function dejarCaja() {
 
 /** Si la de este aparato se quitó, o no tenía, toma una que esté libre; si no hay, se queda sin caja. Lo que guardaba la quitada se queda con ella. */
 export function tomarLaQueQuede() {
+  // Con el motor, en cuál cobra este aparato lo dice el servidor.
+  if (MOTOR) return
   const { cajas } = cajasGuardadas()
   if (estado.turno || cajas.some((c) => c.id === estado.aqui)) return
   const otra = cajas.find((c) => !cajaDe(estado, c.id).donde)

@@ -116,7 +116,7 @@ export function useEstado() {
     if (luego === antes) callar()
     else {
       setNota(queda)
-      decir(dice)
+      decir(luego.guardando && dice === 'Guardado' ? 'Guardando' : dice)
     }
     return h
   }

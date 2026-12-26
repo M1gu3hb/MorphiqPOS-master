@@ -430,7 +430,8 @@ describe('irse y regresar', () => {
       socia.pide('baja-de-persona', { persona: s.empleo('Dueña'), pinDeGerencia: pin }),
     ]);
     expect(salidas.filter(({ ok }) => ok)).toHaveLength(1);
-    expect(salidas.find(({ ok }) => !ok)).toMatchObject({ error: { codigo: 'SIN_PERMISO' } });
+    // Según cuál llegue antes: ya no hay quien mande, o a esa persona ya se le cerró la sesión.
+    expect(['SIN_PERMISO', 'NO_AUTENTICADO']).toContain(salidas.flatMap((una) => (una.ok ? [] : [una.error.codigo]))[0]);
   });
 
   it('lo de otro negocio no existe', async () => {

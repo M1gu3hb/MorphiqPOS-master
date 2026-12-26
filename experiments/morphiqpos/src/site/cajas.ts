@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 import { COMISION_EJEMPLO } from '~/data/caja'
-import { CAJAS_DE_FABRICA, leerCajas, mismasCajas, montoDeCaja, type CajaDelNegocio, type CajasDelNegocio } from '~/data/cajas'
+import { CAJAS_DE_FABRICA, leerCajas, mismasCajas, montoDeCaja, type CajaDelNegocio, type CajasDelNegocio, type Reglas } from '~/data/cajas'
 
 import { MOTOR } from './datos/encendido'
 
@@ -42,6 +42,11 @@ const avisar = () => oyentes.forEach((o) => o())
 export function guardarCajas(c: CajasDelNegocio): boolean {
   puestas = c
   sinGuardar = null
+  if (MOTOR) {
+    avisar()
+    enElMotor?.guarda(c)
+    return true
+  }
   const yaNo = c.cajas.filter((x) => hastaSuCorte.includes(x.id))
   const van = yaNo.length ? { ...c, cajas: c.cajas.filter((x) => !yaNo.includes(x)), quitadas: [...c.quitadas, ...yaNo] } : c
   try {
@@ -55,9 +60,33 @@ export function guardarCajas(c: CajasDelNegocio): boolean {
   return seGuardaron()
 }
 
-/** Las que contestó el motor (datos/cajas-vivas.ts). No se guardan aquí: son del negocio. */
-export function ponerCajasDelMotor(cajas: readonly CajaDelNegocio[], montoCentavos: number) {
-  puestas = { ...puestas, cajas, montoCentavos }
+/** Las que contestó el motor (datos/cajas-vivas.ts y datos/cajas-ajustes.ts). No se guardan aquí: son del negocio. `reglas`: a quien no le toca verlas no le llegan. */
+export function ponerCajasDelMotor(cajas: readonly CajaDelNegocio[], montoCentavos: number, reglas?: Reglas, quitadas = puestas.quitadas) {
+  const nuevas = { cajas, montoCentavos, reglas: reglas ?? puestas.reglas, quitadas }
+  // Si quedaron como se ven, son las mismas: el último cambio todavía se puede deshacer.
+  if (comoEstan(nuevas) !== comoEstan(puestas)) puestas = nuevas
+  sinGuardar = null
+  avisar()
+}
+
+const comoEstan = (c: CajasDelNegocio) => JSON.stringify([c.cajas.map((x) => [x.id, x.nombre, x.color, x.montoCentavos]), c.montoCentavos, Object.entries(c.reglas).sort(([a], [b]) => (a < b ? -1 : 1)), c.quitadas.map((q) => q.id).sort()])
+
+/** Con el motor, quién guarda lo que se cambia en Cajas (datos/cajas-ajustes.ts). */
+type EnElMotor = Readonly<{
+  guarda: (c: CajasDelNegocio) => void
+  /** ¿Todavía va en camino? */
+  falta: () => boolean
+  /** El id que el servidor le va a dar a una nueva. */
+  suId: (c: CajasDelNegocio) => string
+  /** Se entra a Cajas: pide lo suyo. Lo que devuelve va al salir. */
+  ver: (alLlegar: () => void, alFallar: (porque: string) => void) => () => void
+}>
+let enElMotor: EnElMotor | null = null
+export const alGuardarCajas = (m: EnElMotor) => void (enElMotor = m)
+export const ajustesDelMotor = () => enElMotor
+/** Las que se ven aquí y el servidor todavía no tiene: «Reintentar». */
+export function noSeGuardaron() {
+  sinGuardar = puestas
   avisar()
 }
 

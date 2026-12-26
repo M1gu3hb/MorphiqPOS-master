@@ -275,6 +275,24 @@ describe('quién ve qué', () => {
     });
     expect((await ver()).hechos.map(({ que, ojo }) => [que, ojo])).toEqual([['terminal_sin_venta', 'La terminal cobró y aquí no quedó']]);
   });
+
+  it('si al repetir ese mismo cobro la venta sí entró, ya no dice que falta', async () => {
+    await abrir();
+    const cuenta = await atender(s, 1, [['Tacos'], ['Agua']]);
+    const senas = { clave: randomUUID() };
+    const conTarjeta = (totalCentavos: number, mas: { abono?: true } = {}) => ({
+      cuentaId: cuenta.id,
+      totalCentavos,
+      pagos: [{ metodo: 'tarjeta' as const, montoCentavos: TACOS, referencia: 'A1B2C3D4' }],
+      ...mas,
+    });
+    const deLaCaja = async () => (await ver()).hechos.map(({ que }) => que).filter((que) => que === 'cobro' || que === 'terminal_sin_venta');
+    // Pidieron el agua mientras pasaba la tarjeta: ya no falta sólo lo de los tacos.
+    expect((await cajero(senas).intenta(cobrar, conTarjeta(TACOS))).ok).toBe(false);
+    expect(await deLaCaja()).toEqual(['terminal_sin_venta']);
+    await cajero(senas).hace(cobrar, conTarjeta(TACOS + AGUA, { abono: true }));
+    expect(await deLaCaja()).toEqual(['cobro']);
+  });
 });
 
 describe('encontrar', () => {

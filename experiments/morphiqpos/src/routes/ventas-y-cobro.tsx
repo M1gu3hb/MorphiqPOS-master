@@ -1,6 +1,8 @@
 import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
+import { useEffect } from 'react'
 
 import type { Parte } from '~/data/cuenta-de-cien'
+import { abrirVentas } from '~/site/datos/ventas-vivas'
 import { usePrefs } from '~/site/prefs'
 import { Enlace } from '~/site/router'
 import { useVentas, type VentasVivas } from '~/site/ventas'
@@ -73,6 +75,10 @@ function Pantalla({ ventas }: { ventas: VentasVivas }) {
 
 export default function VentasYCobro() {
   const ventas = useVentas()
+  // Con el motor se piden al abrir, y al salir no se queda pintado lo que no se pudo guardar. Si no llegan, se piden solas cada tanto.
+  useEffect(() => {
+    if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return abrirVentas()
+  }, [])
   if (ventas) return <Pantalla ventas={ventas} />
   return (
     <div className="ac cj vc">

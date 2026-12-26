@@ -34,6 +34,7 @@ export function servidorDeMentira(pines) {
       return {
         caja: null,
         abiertas: s.abiertas.map((a) => ({ id: a.id, lugar: a.lugar, nombre: s.nombres[a.lugar - 1], color: null, abrio: a.quien, abiertaEn: a.en, esDeOtroDia: !!a.ayer, esTuya: a.aparato === aparato, aparatoId: a.aparato, aparato: a.aparato, vieneDe: null, fondoCentavos: deLaCaja ? a.fondo : null })),
+        orden: s.nombres.map((_, i) => i + 1),
         libres: s.nombres.flatMap((nombre, i) => (s.abiertas.some((a) => a.lugar === i + 1) ? [] : [{ lugar: i + 1, nombre, color: null, dejadoCentavos: null, delEquipoCentavos: null, abreConCentavos: s.fijos[i] }])),
         fondoFijoCentavos: null,
         reglas: null,
@@ -105,7 +106,7 @@ export function aparato(nombre, servidor) {
     const previa = nombre && servidor.hechas.get(clave)
     if (previa) return previa.huella === huella ? si(previa.datos, true) : no('IDEMPOTENCIA_CONFLICTO', 'Los datos cambiaron a medio camino.')
     try {
-      const datos = hace(cuerpo, quien)
+      const datos = hace(cuerpo, quien, a.nombre)
       if (nombre) servidor.hechas.set(clave, { huella, datos, de: quien.id })
       return si(datos)
     } catch (e) {
@@ -125,7 +126,7 @@ export function aparato(nombre, servidor) {
     const tema = servidor.temas?.[ruta]
     if (tema) return deTema(tema, sesion ?? a.sesion, cuerpo, headers['idempotency-key'])
     // Lo que cada tema le suma al servidor (conexion-orden-motor.mjs).
-    const suyo = servidor.mas?.(ruta, cuerpo, { clave: headers['idempotency-key'], quien, rol, id })
+    const suyo = servidor.mas?.(ruta, cuerpo, { clave: headers['idempotency-key'], quien, rol, id, aparato: nombre })
     if (suyo) return suyo
     if (ruta === 'entrar' || ruta === 'sesion') return si({ id, nombre: quien, rol, negocio: servidor.mesas?.negocio?.nombre ?? 'Prueba', sucursal: 'Centro' })
     if (ruta === 'mesas') return si({ zonas: [], mesas: [{ id: 'm1', numero: 1, nombre: null, zonaId: null, capacidad: 4, forma: 'cuadrada', tamano: 'mediana', x: 0, y: 0, estado: 'libre', personas: 0, ocupadaDesde: null, atiende: null, unidaA: null, cuentaId: null, consumoCentavos: 0, cuentaEnMesa: false, reserva: null, fuera: null }] })
@@ -186,7 +187,7 @@ export async function pantallaConMotor(mas = '') {
     ${mas}`
   const archivo = path.join(dir, 'm.mjs')
   const TEMAS = ['mesas', 'orden', 'cocina', 'cobro', 'caja']
-  const temas = { name: 'temas', setup: (b) => (b.onResolve({ filter: /todos-para-pruebas$/ }, () => ({ path: 'temas', namespace: 'temas' })), b.onLoad({ filter: /.*/, namespace: 'temas' }, () => ({ contents: TEMAS.map((t) => `export * from '~/site/datos/comandos/${t}'`).join('\n'), resolveDir: SRC }))) }
+  const temas = { name: 'temas', setup: (b) => (b.onResolve({ filter: /todos-para-pruebas$/ }, () => ({ path: 'temas', namespace: 'temas' })), b.onLoad({ filter: /.*/, namespace: 'temas' }, () => ({ contents: TEMAS.map((t) => `export { ${t} } from '~/site/datos/comandos/${t}'`).join('\n'), resolveDir: SRC }))) }
   await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: archivo, alias: { '~': SRC }, define: { __MOTOR__: 'true' }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, plugins: [enTexto, temas], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as traer } from 'node:module'; const require = traer(import.meta.url);" } })
   let serie = 0
   let ahora = null

@@ -1,5 +1,6 @@
 import { pinEnMano } from '../gesto'
-import { alPasar, mandar, type Envio } from '../intentos'
+import { alPasar } from '../al-pasar'
+import { mandar, type Envio } from '../intentos'
 import type { Accion } from '../motor'
 import { Todavia } from '../todavia'
 
@@ -14,7 +15,7 @@ import { Todavia } from '../todavia'
 //
 // Y la ruta se agrega a `Accion` en datos/motor.ts. El negocio, la sucursal y el aparato no se mandan: los sabe el servidor.
 
-type Arma = Readonly<Pick<Envio, 'sobre' | 'cuerpo' | 'si' | 'no'>>
+type Arma = Readonly<Pick<Envio, 'sobre' | 'cuerpo' | 'si' | 'no' | 'clave' | 'contesta'>>
 
 /**
  * `arma`: lo que se manda, con lo que haya en pantalla en ese momento; el dinero, ya en centavos (datos/traducir.ts).

@@ -47,6 +47,7 @@ export interface ReporteDePeriodo {
     readonly ventaCentavos: number;
     readonly propinaCentavos: number;
   }[];
+  /** Vacío si llega hasta hoy o ayer y quien lo pide todavía tiene que contar a ciegas su caja (`ReglasDeCaja.aCiegas`). */
   readonly formas: readonly { readonly forma: string; readonly montoCentavos: number }[];
   readonly noSeCobro: readonly {
     readonly clase: 'descuento' | 'cortesia' | 'cancelacion';

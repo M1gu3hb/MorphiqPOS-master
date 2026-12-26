@@ -34,6 +34,12 @@ export interface UnDia {
 const COLUMNAS = sql`a.id::text as id, a.created_at as cuando, a.accion, a.entidad_id as "entidadId",
   a.identidad_id as "identidadId", a.terminal_id as "aparatoId", a.payload`;
 
+/** La terminal cobró y esa venta no entró. Si al repetir ese mismo cobro sí entró, ya no falta. */
+const COBRO_SIN_VENTA = sql`(a.payload ? 'cobradoSinAplicar' and not exists (
+    select 1 from comandos_ejecutados c
+     where c.organizacion_id = a.organizacion_id and c.comando = a.accion
+       and c.idempotency_key::text = a.payload ->> 'intento' and c.completado_en is not null))`;
+
 /**
  * De esta sucursal. Lo que no dice de cuál es sale por su aparato; si tampoco, es de todo el negocio. Lo negado
  * no se hizo y no sale, menos lo que la terminal sí cobró.
@@ -41,7 +47,7 @@ const COLUMNAS = sql`a.id::text as id, a.created_at as cuando, a.accion, a.entid
 const deAqui = ({ organizacionId, sucursalId, acciones }: DondeRastros) => sql`
   a.organizacion_id = ${organizacionId}
   and a.accion = any(${[...acciones]}::text[])
-  and (coalesce(a.payload ->> 'resultado', 'ok') = 'ok' or a.payload ? 'cobradoSinAplicar')
+  and (coalesce(a.payload ->> 'resultado', 'ok') = 'ok' or ${COBRO_SIN_VENTA})
   and coalesce(a.payload ->> 'sucursalId', (select t.sucursal_id::text from terminales t where t.id = a.terminal_id),
                ${sucursalId}) = ${sucursalId}`;
 

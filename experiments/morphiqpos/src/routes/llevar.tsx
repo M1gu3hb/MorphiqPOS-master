@@ -6,11 +6,11 @@ import { enDinero } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { devueltoDelTicket, noAlcanzaParaCancelar, porCancelar, useSesion } from '~/site/datos/estado'
 import { MOTOR } from '~/site/datos/encendido'
+import { idDeCuenta } from '~/site/datos/ordenes-vivas'
 import { conGerencia } from '~/site/gerencia'
 import { enLinea, idDeTrabajo } from '~/site/idavuelta'
 import { abrirBolsaNueva, agregarPedido, atender, cancelarBolsa, cancelarPedido, corregirBolsa, corregirPedido, dondeSeCobro, entregarBolsa, hayPorArmar, nadaPagado, numeroNuevo, recienAtendida, sacarPedido, usePedidos, useYaLlegaron } from '~/site/llevar'
 import { usePersona } from '~/site/persona'
-import { cancelarTicket } from '~/site/sesion'
 import { navegar } from '~/site/router'
 import { puede } from '~/site/routes'
 import { useVentaGuardada } from '~/site/venta-guardada'
@@ -18,6 +18,7 @@ import { pedirAutorizacion, quienFirma } from '~/ui/autorizar'
 import { avisar } from '~/ui/aviso'
 import { cx, Ico, useMedia } from '~/ui/base'
 import { diceNoAlcanza } from '~/ui/caja'
+import { cancelarElCobro } from '~/ui/cobro/pagos'
 import { HojaLinea } from '~/ui/comanda/hoja-linea'
 import { Boton } from '~/ui/controles'
 import { CAMPO } from '~/ui/entradas'
@@ -256,8 +257,12 @@ export default function ParaLlevar() {
     const asunto = { que: `Cancelar la bolsa ${p.numero}${p.nombre && `, de ${p.nombre}`}`, cifra: -total, motivo }
     if (MOTOR)
       return unaVez(async () => {
-        // Devolver lo pagado va con Cobrar: lo dice la acción.
-        if (p.pagado) return void cancelarTicket(p.folio ?? '', { motivo, quien: quienFirma(), autorizo: '' })
+        // Ya cobrada: se devuelve por donde se pagó, con el PIN de gerencia, y sale de la repisa al ponerse al día.
+        if (typeof __MOTOR__ !== 'undefined' && __MOTOR__ && p.pagado) {
+          const cuentaId = idDeCuenta(cuentaDe(p))
+          if (cuentaId && (await cancelarElCobro({ cuentaId, dice: `la bolsa ${p.numero}`, centavos: Math.round(total * 100), motivo }))) momento('cancelado', { desde: boton })
+          return setVista(VER)
+        }
         // Sin nada en cocina no hay qué autorizar. Si hay, el servidor pide el PIN.
         const quitar = await cancelarBolsa(p, (hacer) => conGerencia(asunto, rol === 'duena' || !p.lineas.some((l) => !l.sinMandar), hacer), motivo)
         if (!quitar) return

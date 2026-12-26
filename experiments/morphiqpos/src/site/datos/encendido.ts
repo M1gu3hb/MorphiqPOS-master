@@ -13,7 +13,6 @@ export const MOTOR: boolean = typeof __MOTOR__ !== 'undefined' && !!__MOTOR__
 
 /**
  * Las pantallas que ya leen del motor. Las demás todavía enseñan el ejemplo, así que con el motor encendido no se ofrecen.
- * `cobrar` está porque ahí se abre la caja: cobrar mismo contesta que falta conectarlo hasta la entrega 5.
  */
-const CONECTADAS: readonly string[] = ['mesas', 'mapa-de-mesas', 'orden', 'para-llevar', 'cocina', 'estaciones', 'cobrar', 'el-negocio', 'ticket']
+const CONECTADAS: readonly string[] = ['mesas', 'mapa-de-mesas', 'orden', 'para-llevar', 'cocina', 'estaciones', 'cobrar', 'ventas-y-cobro', 'el-negocio', 'ticket', 'corte', 'cajas']
 export const conectada = (pantalla: string) => !MOTOR || CONECTADAS.includes(pantalla)

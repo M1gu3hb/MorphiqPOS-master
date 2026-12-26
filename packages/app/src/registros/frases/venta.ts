@@ -234,6 +234,17 @@ export const FRASES_DE_VENTA: Frases = {
       hilos: [hilo, laCaja(una, unId(una.p, 'cajaId')).hilo],
     };
   },
+  'cuenta.tarjeta_no_paso': (una) => {
+    if (esCierto(una.p, 'yaEstaba')) return null;
+    const { hilo, dicha } = laCuenta(una, una.rastro.entidadId);
+    return {
+      familia: 'caja',
+      que: 'tarjeta_no_paso',
+      dice: `dijo que la tarjeta de ${dicha} no pasó`,
+      detalle: conSigno(dinero(una.p, 'montoCentavos')),
+      hilos: [hilo],
+    };
+  },
   'ventas.corregir_pago': (una) => {
     const { hilo, dicha } = laCuenta(una, una.rastro.entidadId);
     const de = texto(una.p, 'antes.metodo');

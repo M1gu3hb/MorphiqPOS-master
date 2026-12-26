@@ -8,8 +8,13 @@ import { teclear } from '~/ui/entradas'
 
 const centavos = (n: number) => Math.round(n * 100) / 100
 
-/** `movido`: todo lo que entró y salió del cajón hasta ahora. `aCiegas`: quien cuenta no ve lo que debe haber hasta que termina. */
-export function useConteo({ esperado, movido, aCiegas }: { esperado: number; movido: number; aCiegas: boolean }) {
+/** Lo primero que ya se había dicho antes de recargar, y lo que iba movido entonces. */
+export type YaDicho = Readonly<{ contado: number; movido: number }>
+/**
+ * `movido`: todo lo que entró y salió del cajón hasta ahora. `aCiegas`: quien cuenta no ve lo que debe haber hasta que termina. `esperado`
+ * nulo: el servidor no se lo ha dicho; se lo dice cuando recibe lo que contó (`alDecir`), y se acuerda de eso (`dicho`).
+ */
+export function useConteo({ esperado, movido, aCiegas, dicho, alDecir }: { esperado: number | null; movido: number; aCiegas: boolean; dicho?: YaDicho; alDecir?: (contado: number, piezas?: Piezas) => void }) {
   const [piezas, setPiezas] = useState<Piezas>(NINGUNA)
   const [total, setTotal] = useState('')
   const [manda, setManda] = useState<'total' | 'piezas'>('total')
@@ -20,14 +25,25 @@ export function useConteo({ esperado, movido, aCiegas }: { esperado: number; mov
   /** Lo que iba movido cuando se empezó a contar: lo que salga después no obliga a contar otra vez. */
   const [marca, setMarca] = useState<number | null>(null)
   /** Lo primero que dijo antes de ver lo que debía haber. Se queda en el papel. */
-  const [primero, setPrimero] = useState<number | null>(null)
+  const [aqui, setAqui] = useState<number | null>(null)
+  const primero = dicho?.contado ?? aqui
 
   const enPiezas = valeEn(piezas)
   const contado = manda === 'total' ? centavos(Number(total || 0)) : enPiezas
   const sinContar = manda === 'total' ? total === '' : cuantasSon(piezas) === 0
   const salio = marca === null ? 0 : centavos(movido - marca)
   const hay = centavos(contado + salio)
-  const visto = !aCiegas || primero !== null
+  const visto = esperado !== null && (!aCiegas || primero !== null)
+
+  // Se recargó después de contar a ciegas: sigue en lo que dijo. Una vez: «Contar otra vez» empieza de cero.
+  const [retomado, setRetomado] = useState(false)
+  if (dicho && !retomado) {
+    setRetomado(true)
+    if (sinContar) {
+      setTotal(String(dicho.contado))
+      setMarca(dicho.movido)
+    }
+  }
 
   const elegir = (valor: number | null) => {
     setElegida(valor)
@@ -81,8 +97,10 @@ export function useConteo({ esperado, movido, aCiegas }: { esperado: number; mov
     sinContar,
     visto,
     primero,
-    diferencia: centavos(hay - esperado),
-    yaConte: () => setPrimero((p) => p ?? hay),
+    diferencia: esperado === null ? 0 : centavos(hay - esperado),
+    /** Cada pieza, si se contó así y no se ha movido nada desde entonces. */
+    suyas: manda === 'piezas' && salio === 0 ? piezas : undefined,
+    yaConte: () => (alDecir ? alDecir(hay, manda === 'piezas' && salio === 0 ? piezas : undefined) : setAqui((p) => p ?? hay)),
   }
 }
 export type ElConteo = ReturnType<typeof useConteo>

@@ -301,8 +301,8 @@ export function partesDeCorte(c: DatosCorte, { todo }: Opciones = {}): Parte[] {
   return quedan('corte', p, todo)
 }
 
-/** El cierre del día: la suma de los cortes que se hicieron hoy, con el folio de cada uno. */
-export function partesDelDia(cortes: readonly CorteDelDia[], fecha: string): Parte[] {
+/** El cierre del día: la suma de los cortes que se hicieron hoy, con el folio de cada uno. `tickets`: los del día, si no vienen por corte. `anticipo`: lo que ya se había pagado al reservar. */
+export function partesDelDia(cortes: readonly CorteDelDia[], fecha: string, tickets = cortes.reduce((t, c) => t + c.tickets, 0), anticipo = 0): Parte[] {
   const suma = (nombre: string, n: number): Parte => ({ tipo: 'suma', nombre, valor: `${n < 0 ? '−' : ''}${monto(Math.abs(n))}` })
   const de = (que: (c: CorteDelDia) => number) => Math.round(cortes.reduce((t, c) => t + que(c) * 100, 0)) / 100
   return [
@@ -311,12 +311,13 @@ export function partesDelDia(cortes: readonly CorteDelDia[], fecha: string): Par
     { tipo: 'centro', texto: 'Cierre del día' },
     { tipo: 'centro', texto: fecha },
     { tipo: 'guiones' },
-    ...cortes.flatMap((c): Parte[] => [suma(c.caja, c.venta), { tipo: 'centro', texto: `${c.folio} · ${c.quien}` }, ...(c.motivo ? [suma(c.motivo, c.diferencia)] : [])]),
+    ...cortes.flatMap((c): Parte[] => [suma(c.caja, c.venta), { tipo: 'centro', texto: [c.folio, c.quien].filter(Boolean).join(' · ') }, ...(c.motivo ? [suma(c.motivo, c.diferencia)] : [])]),
     { tipo: 'guiones' },
     suma('Propinas', de((c) => c.propina)),
     suma('Diferencia', de((c) => c.diferencia)),
     ...(de((c) => c.debe) > 0 ? [suma('Se debe al equipo', de((c) => c.debe))] : []),
-    { tipo: 'suma', nombre: 'Tickets', valor: String(cortes.reduce((t, c) => t + c.tickets, 0)) },
+    { tipo: 'suma', nombre: 'Tickets', valor: String(tickets) },
+    ...(anticipo > 0 ? [suma('Anticipos, fuera de caja', anticipo)] : []),
     { tipo: 'total', nombre: 'Venta', valor: mxn(de((c) => c.venta)) },
   ]
 }

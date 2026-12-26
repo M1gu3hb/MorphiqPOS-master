@@ -1,6 +1,6 @@
-import type { CajasEnPantalla, EstadoDeMesa, FormaDeMesa, MesaDelSalon, Salon, ZonaDelSalon } from '@morphiqpos/contracts'
+import type { CajasEnPantalla, EstadoDeMesa, FormaDeMesa, MesaDelSalon, ReglasDeCaja, Salon, ZonaDelSalon } from '@morphiqpos/contracts'
 
-import { COLORES_DE_CAJA, diaDe, type CajaDelNegocio } from '~/data/cajas'
+import { COLORES_DE_CAJA, diaDe, type CajaDelNegocio, type Reglas } from '~/data/cajas'
 import { deCorto, nombreLimpio } from '~/data/personal'
 import type { EstadoMesa, Mesero } from '~/data/restaurante'
 import { TAMANO, type Forma, type Mesa, type Zona, type Zonas } from '~/data/salon'
@@ -260,13 +260,20 @@ export type CajasTraducidas = Readonly<{
 }>
 
 /** El mismo mientras exista, abierta o cerrada: por eso sale de su lugar y no del turno. Las muy viejas no tienen. */
-const idDeCaja = (lugar: number | null, id: string) => (lugar === null ? id : `caja-${lugar}`)
+export const idDeCaja = (lugar: number | null, id: string) => (lugar === null ? id : `caja-${lugar}`)
 const dosCifras = (n: number) => String(n).padStart(2, '0')
 /** «13:05», con el reloj de este aparato, como las demás horas. */
 const horaDe = (d: Date) => `${dosCifras(d.getHours())}:${dosCifras(d.getMinutes())}`
 
-export function traducirCajas({ abiertas, libres, fondoFijoCentavos }: CajasEnPantalla, { escogida }: { escogida: string | null }): CajasTraducidas {
-  const color = (suyo: string | null, lugar: number | null) => suyo ?? COLORES_DE_CAJA[((lugar ?? 1) - 1) % COLORES_DE_CAJA.length]
+/** Con «nunca» no hay cantidad que pida PIN: más de lo que cabe en un cajón. En la pantalla no se escoge. */
+const NUNCA = 999_999_99
+export const traducirReglas = ({ retiroCentavos, ...r }: ReglasDeCaja): Reglas => ({ ...r, retiroCentavos: retiroCentavos ?? NUNCA })
+/** El que le pusieron o, sin él, el que le toca por su lugar. */
+export const colorDeCaja = (suyo: string | null, lugar: number | null) => suyo ?? COLORES_DE_CAJA[((lugar ?? 1) - 1) % COLORES_DE_CAJA.length]
+
+export function traducirCajas({ abiertas, libres, orden, fondoFijoCentavos }: CajasEnPantalla, { escogida }: { escogida: string | null }): CajasTraducidas {
+  /** El que les puso el negocio. Una sin lugar, de las muy viejas, o ya quitada, al final. */
+  const vaEn = (lugar: number | null) => (lugar === null ? 200 : orden.includes(lugar) ? orden.indexOf(lugar) : 100 + lugar)
   const todas = [
     ...abiertas.map((a) => {
       const abrio = new Date(a.abiertaEn)
@@ -279,14 +286,14 @@ export function traducirCajas({ abiertas, libres, fondoFijoCentavos }: CajasEnPa
         ...(a.esDeOtroDia && { dia: diaDe(abrio) }),
       }
       const esta: OtraCaja = { turno, turnoPrevio: null, fondoDejado: null, movimientos: [], ...(!a.esTuya && { donde: a.aparato }) }
-      return { lugar: a.lugar, caja: { id: idDeCaja(a.lugar, a.id), nombre: a.nombre, color: color(a.color, a.lugar) } as CajaDelNegocio, esta, libre: false }
+      return { lugar: a.lugar, caja: { id: idDeCaja(a.lugar, a.id), nombre: a.nombre, color: colorDeCaja(a.color, a.lugar) } as CajaDelNegocio, esta, libre: false }
     }),
     ...libres.map((l) => {
       const esta: OtraCaja = { turno: null, turnoPrevio: null, fondoDejado: l.dejadoCentavos === null ? null : enPesos(l.dejadoCentavos), movimientos: [], ...(l.delEquipoCentavos ? { delEquipo: enPesos(l.delEquipoCentavos) } : {}) }
-      const caja: CajaDelNegocio = { id: idDeCaja(l.lugar, ''), nombre: l.nombre, color: color(l.color, l.lugar), ...(l.abreConCentavos ? { montoCentavos: l.abreConCentavos } : {}) }
+      const caja: CajaDelNegocio = { id: idDeCaja(l.lugar, ''), nombre: l.nombre, color: colorDeCaja(l.color, l.lugar), ...(l.abreConCentavos ? { montoCentavos: l.abreConCentavos } : {}) }
       return { lugar: l.lugar, caja, esta, libre: true }
     }),
-  ].sort((a, b) => (a.lugar ?? Infinity) - (b.lugar ?? Infinity))
+  ].sort((a, b) => vaEn(a.lugar) - vaEn(b.lugar))
 
   const mias = todas.filter((t) => t.esta.turno && !t.esta.donde)
   const deHoy = mias.find((t) => !t.esta.turno?.dia)

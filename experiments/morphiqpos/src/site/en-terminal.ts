@@ -1,13 +1,15 @@
-import { Alert02Icon, CreditCardIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { Alert02Icon, CreditCardIcon } from '@hugeicons/core-free-icons'
 import { useEffect } from 'react'
 
 import { horaDelTurno, mxn } from '~/data/restaurante'
 import { avisar } from '~/ui/aviso'
 
+import { avisarCobrado } from './cobrado'
 import { terminarCobro, type Toma } from './cobro'
 import { porSaberse, poner } from './datos/estado'
+import { cerrarTarjeta, dejarPorAclarar, dijoQueNoPaso as firmarQueNoPaso, laDicen, otraVez, pasarTarjeta, verTarjeta, yaPaso } from './datos/tarjeta-viva'
 import { enCamino, mandarA, QUIETA, type Vuelta } from './idavuelta'
-import { laMesa, LaMesa, lugarDe } from './nombres'
+import { laMesa, lugarDe } from './nombres'
 import { personaActual } from './persona'
 import { navegar } from './router'
 import { puede } from './routes'
@@ -26,6 +28,9 @@ import { terminalSimulada, type Cobro, type FalloTerminal } from './terminal'
 //
 // Mientras no se sabe si cobró, la mesa no se libera y su caja no se cierra (datos/memoria.ts). La terminal es una: con un
 // cobro en camino no recibe otro. Todo esto vive en la página: al cerrarla o recargarla se pregunta antes.
+//
+// CON EL MOTOR es otro archivo, datos/tarjeta-viva.ts: ahí el cobro se guarda en el aparato y cuenta cuando el servidor lo anota.
+// La pantalla usa el mismo `useTerminal`.
 
 type VueltaDeCobro = Vuelta<Cobro, FalloTerminal>
 /** Lo que el banco aprobó y falta anotar, por su id. */
@@ -122,18 +127,6 @@ function anotarSolo(id: string) {
   if (toma && queda) avisarCobrado(toma.cobro, queda)
 }
 
-/** Lo que ya no es como era cuando se tocó «Cobrar». */
-export function avisarSiCambio({ mesa, falta, deMas, abierta }: ReturnType<typeof terminarCobro>) {
-  const titulo = falta > 0 ? `Faltan ${mxn(falta)} en ${laMesa(mesa)}` : deMas > 0 ? `Pagaron ${mxn(deMas)} de más en ${laMesa(mesa)}` : abierta ? `Entró un pedido en ${laMesa(mesa)}` : null
-  if (titulo) avisar({ titulo, detalle: 'La cuenta cambió mientras se cobraba.', tono: 'alerta', icono: Alert02Icon })
-}
-/** Se cobró sin que nadie estuviera en la pantalla. */
-export function avisarCobrado({ aPagar, ultima }: Toma['cobro'], r: ReturnType<typeof terminarCobro>) {
-  avisar({ titulo: `Se cobraron ${mxn(aPagar)} en ${laMesa(r.mesa)}`, icono: Tick02Icon })
-  if (ultima) avisarSiCambio(r)
-  if (r.sobra > 0) avisar({ titulo: `Sobraron ${mxn(r.sobra)} del anticipo`, detalle: `${LaMesa(r.mesa)}. No se regresan solos: lo resuelve gerencia.`, tono: 'alerta', icono: Alert02Icon })
-}
-
 /** La terminal contestó y nadie está viendo ese cobro. */
 function contestoSola(n: number, { fase, fallo }: VueltaDeCobro) {
   const { toma, vuelta, duda } = sesion().enTerminal![n]
@@ -172,13 +165,17 @@ export function useTerminal(n: number, suyos: Readonly<Record<number, EnTerminal
   const suyo = suyos?.[n]
   const vuelta: VueltaDeCobro = suyo?.vuelta ?? QUIETA
   const id = vuelta.trabajo?.id
-  useEffect(() => (id === undefined ? undefined : ver(id)), [id])
-  return {
+  useEffect(() => (id === undefined ? undefined : typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? verTarjeta(id) : ver(id)), [id])
+  const comun = {
     ...vuelta,
     /** Lo que se tomó de la cuenta con el último cobro. */
     toma: suyo?.toma,
     /** Un intento se quedó sin respuesta: pudo cobrarse. */
     duda: !!suyo?.duda,
+    /** Por qué no entró a la cuenta algo que ya pasó. Sólo con el motor. */
+    porque: suyo?.porque,
+    /** La terminal está aparte: si pasó, lo dice quien cobra. Sólo con el motor. */
+    aMano: false,
     ocupada: enCamino(vuelta.fase),
     /** La mesa de otro cobro que la terminal tiene en camino. */
     conOtra: Object.entries(suyos ?? {}).flatMap(([k, e]) => (Number(k) !== n && enCamino(e.vuelta.fase) ? [Number(k)] : []))[0],
@@ -188,8 +185,29 @@ export function useTerminal(n: number, suyos: Readonly<Record<number, EnTerminal
     /** Se olvida lo que no pasó. Lo que todavía no se sabe, no: eso sólo lo suelta `noPaso`. */
     cerrar: () => suyo && !porSaberse(suyo) && quitar(n),
     /** Una persona vio en la terminal que no se cobró. */
-    noPaso: () => dijoQueNoPaso(n),
+    noPaso: (): void | Promise<void> => dijoQueNoPaso(n),
+    /** Una persona vio en la terminal que sí se cobró. Sólo con el motor. */
+    yaPaso: () => undefined as void,
+    /** Ya quedó por aclarar en el corte: se suelta para cobrar de otra forma. Sólo con el motor. */
+    dejar: () => undefined as void,
   }
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__)
+    return {
+      ...comun,
+      aMano: laDicen(),
+      // Mientras alguien tiene que decir si pasó, la pantalla no está ocupada: espera a esa persona.
+      ocupada: enCamino(vuelta.fase) && !(vuelta.fase === 'recibido' && laDicen()),
+      // Cada quien tiene la suya: una mesa no espera a la tarjeta de otra.
+      conOtra: undefined,
+      // Si la cuenta ya cambió, no sale: lo dice datos/vigia.ts, como todo lo que no se pudo.
+      mandar: (_: Cobro, toma: Toma) => pasarTarjeta(toma),
+      reintentar: () => otraVez(n),
+      cerrar: () => cerrarTarjeta(n),
+      noPaso: () => firmarQueNoPaso(n),
+      yaPaso: () => yaPaso(n),
+      dejar: () => dejarPorAclarar(n),
+    }
+  return comun
 }
 
 // Cerrar o recargar la página sí pierde lo que está en la terminal: el navegador lo pregunta.

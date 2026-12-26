@@ -4,6 +4,7 @@ import { esDeGerencia } from '@morphiqpos/domain';
 import { z } from 'zod';
 
 import { leerAjustes } from '../ajustes.ts';
+import { faltaContarACiegas } from '../caja/corte.ts';
 import { definirComando } from '../definicion.ts';
 import { aNumero } from '../entradas.ts';
 import { masDias } from '../inventario/ritmo.ts';
@@ -41,11 +42,14 @@ export const verReporte = definirComando({
   ejecutar: async (ctx: Contexto, pedido): Promise<ReporteDePeriodo> => {
     const { tx, ambito, ahora } = ctx;
     const { organizacionId } = ambito;
-    const { hoy, zona, horaCambio } = await leerAjustes(tx, organizacionId, ahora);
+    const ajustes = await leerAjustes(tx, organizacionId, ahora);
+    const { hoy, zona, horaCambio } = ajustes;
     const { desde, hasta } = acomodar(pedido.desde, pedido.hasta, hoy);
     const que = { organizacionId, sucursalId: sucursalDe(ambito), desde, hasta, zona, horaCambio };
     const porDia = await repoReporte.ventaPorDia(tx, { ...que, desde: masDias(desde, -UNA_SEMANA) });
     const venta = (dia: string) => aNumero(porDia.get(dia) ?? 0n);
+    // También ayer: una caja puede seguir abierta de un día para otro.
+    const aCiegas = hasta >= masDias(hoy, -1) && (await faltaContarACiegas(ctx, ajustes));
     return {
       desde,
       hasta,
@@ -67,7 +71,7 @@ export const verReporte = definirComando({
         ventaCentavos: aNumero(uno.ventaCentavos),
         propinaCentavos: aNumero(uno.propinaCentavos),
       })),
-      formas: (await repoReporte.porFormaDePago(tx, que)).map(({ forma, montoCentavos }) => ({
+      formas: (aCiegas ? [] : await repoReporte.porFormaDePago(tx, que)).map(({ forma, montoCentavos }) => ({
         forma,
         montoCentavos: aNumero(montoCentavos),
       })),

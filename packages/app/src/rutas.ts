@@ -149,6 +149,7 @@ import { devolverPago } from './venta/devolver-pago.ts';
 import { dividirCuenta } from './venta/dividir.ts';
 import { llevarCuenta, pedirCuenta } from './venta/pedir-cuenta.ts';
 import { regresarDescuento } from './venta/regresar-descuento.ts';
+import { tarjetaNoPaso } from './venta/tarjeta-no-paso.ts';
 import { verCuenta } from './venta/ver-cuenta.ts';
 
 /** Todo lo que se le puede pedir al motor por HTTP. Lo que no está aquí contesta 404. */
@@ -208,6 +209,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   cortesia: rutaDeComando(ponerCortesia),
   'dividir-cuenta': rutaDeComando(dividirCuenta),
   cobrar: rutaDeComando(cobrar),
+  'tarjeta-no-paso': rutaDeComando(tarjetaNoPaso),
   'cancelar-cobro': rutaDeComando(cancelarCobro),
   'devolver-pago': rutaDeComando(devolverPago),
 

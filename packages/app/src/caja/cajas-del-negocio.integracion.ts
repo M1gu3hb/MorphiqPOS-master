@@ -97,6 +97,8 @@ describe('las cajas del negocio', () => {
     expect(await cajero().hace(verCaja, {})).toMatchObject({
       abiertas: [{ lugar: 3, nombre: 'Caja 3', color: null }],
       libres: [{ lugar: 1 }, { lugar: 2, color: AZUL }],
+      // Abiertas y libres se enseñan juntas, en el orden del negocio.
+      orden: [3, 1, 2],
     });
     await duena().hace(cambiarCaja, { lugar: 3, color: NARANJA });
     expect((await cajero().hace(verCaja, {})).abiertas).toMatchObject([{ lugar: 3, color: NARANJA }]);

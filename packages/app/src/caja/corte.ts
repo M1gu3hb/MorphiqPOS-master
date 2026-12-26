@@ -1,5 +1,6 @@
 import type { CajaEnPantalla, CierreEnPantalla, CorteEnPantalla } from '@morphiqpos/contracts';
 import { repoCajas, repoPropinas, repoPropinasDeCadaQuien } from '@morphiqpos/data';
+import { esDeGerencia } from '@morphiqpos/domain';
 import {
   calcularCorte,
   cancelacionesDelCorte,
@@ -15,6 +16,7 @@ import { folioVisible } from '@morphiqpos/domain/venta';
 import type { Ajustes } from '../ajustes.ts';
 import { aNumero } from '../entradas.ts';
 import type { Contexto } from '../mesas/apartar.ts';
+import { sucursalDe } from '../mesas/donde.ts';
 import { ivaDeLaVenta } from '../venta/iva.ts';
 import { billetesEnPantalla } from './billetes.ts';
 import { leerDevueltos } from './devueltos.ts';
@@ -65,6 +67,21 @@ export async function seCuentaACiegas(
   if (!reglas.aCiegas) return false;
   if (caja.cierre !== null || caja.conteo !== null || !cuentaACiegas(ambito.rol)) return false;
   return (await repoCajas.cortesCorregidos(tx, ambito.organizacionId, caja.id)).length === 0;
+}
+
+/**
+ * ¿Le falta contar a ciegas alguna caja abierta? Mientras, tampoco se le dice en otro lado lo que se ha cobrado: sumado
+ * da lo que debe haber. A la caja, con cualquiera de la sucursal. A gerencia, que también revisa cómo va el día, sólo
+ * con la que abrió o la del aparato donde está: ésa es la que le toca contar.
+ */
+export async function faltaContarACiegas(ctx: Contexto, ajustes: Ajustes): Promise<boolean> {
+  const { tx, ambito } = ctx;
+  if (!ajustes.reglas.aCiegas || !cuentaACiegas(ambito.rol)) return false;
+  for (const caja of await repoCajas.cajasAbiertas(tx, ambito.organizacionId, sucursalDe(ambito))) {
+    const leToca = !esDeGerencia(ambito.rol) || caja.abrioId === ambito.empleoId || caja.terminalId === ambito.terminalId;
+    if (leToca && (await seCuentaACiegas(ctx, caja, ajustes))) return true;
+  }
+  return false;
 }
 
 /** Todo lo de una caja, abierta o cerrada. */
@@ -118,18 +135,24 @@ export async function cajaEnPantalla(
       hora: m.hora.toISOString(),
     })),
     sacadoSinPinCentavos: aNumero(sacadoSinPin(movimientos, ajustes.reglas.pagan)),
-    cuentas: cuentas.map(({ serie, folio, ...cuenta }) => ({
-      ...cuenta,
-      folio: folioVisible(serie, folio, prefijo),
-      hora: cuenta.hora.toISOString(),
-      montoCentavos: aNumero(cuenta.montoCentavos),
-      propinaCentavos: aNumero(cuenta.propinaCentavos),
-      devoluciones: deLoCobrado(cuenta.cuentaId),
-    })),
-    devueltos,
+    // Lo cobrado, lo devuelto y la propina que entró en billetes: sumados dan lo que debe haber. Lo que se le debe al
+    // equipo sí va, porque se entrega antes de contar.
+    ...(aCiegas
+      ? { cuentas: [], devueltos: [], propinaPorEntregarDe: [], propinaPorApartarCentavos: 0 }
+      : {
+          cuentas: cuentas.map(({ serie, folio, ...cuenta }) => ({
+            ...cuenta,
+            folio: folioVisible(serie, folio, prefijo),
+            hora: cuenta.hora.toISOString(),
+            montoCentavos: aNumero(cuenta.montoCentavos),
+            propinaCentavos: aNumero(cuenta.propinaCentavos),
+            devoluciones: deLoCobrado(cuenta.cuentaId),
+          })),
+          devueltos,
+          propinaPorEntregarDe: porForma.map((una) => ({ ...una, centavos: aNumero(una.centavos) })),
+          propinaPorApartarCentavos: aNumero(await propinaDelCajon(ctx, caja)),
+        }),
     propinaPorEntregarCentavos: aNumero(propina.cobradaCentavos - propina.entregadaCentavos),
-    propinaPorEntregarDe: porForma.map((una) => ({ ...una, centavos: aNumero(una.centavos) })),
-    propinaPorApartarCentavos: aNumero(await propinaDelCajon(ctx, caja)),
     cancelaciones: await cancelaciones(ctx, caja),
     cierre: await cierreEnPantalla(ctx, caja, corte, prefijo),
     corregidos: corregidos.map(({ esperadoCentavos, contadoCentavos, retiradoCentavos, ...uno }) => ({

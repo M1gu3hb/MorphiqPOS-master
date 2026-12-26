@@ -7,18 +7,23 @@ import { personaActual } from './persona'
 // CON EL MOTOR, quién puede hacer algo lo decide el servidor: el PIN de gerencia viaja con lo que se pide, y contesta si
 // vale. La pantalla saca la hoja a quien sabe que lo va a necesitar, y también si creyó que no hacía falta y el servidor dice que sí.
 
-type Asunto = Omit<Parameters<typeof pedirAutorizacion>[0], 'intenta' | 'siempre' | 'de'>
+/** `de`: quién lo autoriza, si no es gerencia (reabrir un corte y las reglas del dinero son de la administración). */
+type Asunto = Omit<Parameters<typeof pedirAutorizacion>[0], 'intenta' | 'siempre'>
 
 /**
  * Hace `hacer` (una acción de site/sesion.ts), con el PIN de gerencia si hace falta. `false`: se cerró la hoja sin hacerlo.
- * `libre`: a su puesto no se le pide. Si no se pudo, lanza lo mismo que la acción.
+ * `libre`: a su puesto no se le pide. Si no se pudo, lanza lo mismo que la acción. Si al contestar ya está otra persona, también
+ * `false`: lo hecho queda hecho, pero ni el aviso ni su «Deshacer» son de ella.
  */
 export async function conGerencia(asunto: Asunto, libre: boolean, hacer: () => unknown): Promise<boolean> {
+  const de = personaActual()?.id
+  const siguesTu = () => personaActual()?.id === de
   if (libre) {
     try {
       await hacer()
-      return true
+      return siguesTu()
     } catch (e) {
+      if (esDeGesto(e) && !siguesTu()) return false
       if (!(e instanceof NoSePudo && e.regla === 'PIN_DE_GERENCIA_REQUERIDO')) throw e
     }
   }
@@ -36,7 +41,7 @@ export async function conGerencia(asunto: Asunto, libre: boolean, hacer: () => u
       }
     },
   })
-  return firma !== null
+  return firma !== null && siguesTu()
 }
 
 /**

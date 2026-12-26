@@ -15,11 +15,8 @@ import { Todavia } from './todavia'
 let armados: Readonly<Record<string, unknown>> | undefined
 const comandos = () => (armados ??= { ...mesas(), ...orden(), ...cocina(), ...cobro(), ...caja() })
 
-/**
- * Para lo que empieza mucho antes de guardarse (llenar una reserva, elegir a dónde se muda): se dice al principio, no al
- * final. `editarCajas`: ponerles nombre, monto y reglas, que no es una acción de la sesión y todavía no se guarda.
- */
-export function exigirComando(accion: keyof Puerto | 'editarCajas') {
+/** Para lo que empieza mucho antes de guardarse (llenar una reserva, elegir a dónde se muda): se dice al principio, no al final. */
+export function exigirComando(accion: keyof Puerto) {
   if (!estaConectada(comandos()[accion])) throw new Todavia(accion)
 }
 

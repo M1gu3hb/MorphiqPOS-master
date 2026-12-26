@@ -25,6 +25,7 @@ import { mandarLoNuevo } from '../orden/enviar.ts';
 import { anticipoDe, usarAnticipo } from './anticipo.ts';
 import { exigirCuentaCobrable } from './pedir-cuenta.ts';
 import { sumaDe } from './recalcular.ts';
+import { exigirQueNoSeDijoQueNo, referenciaEntrada } from './tarjeta-no-paso.ts';
 import { cuentaEnPantalla } from './ver-cuenta.ts';
 
 /** Qué parte se cobra, o nula si va entera. */
@@ -70,7 +71,7 @@ const pago = z.strictObject({
   recibidoCentavos: centavosEntrada.optional(),
   /** Cuáles dieron (`entran`) y cuáles se dieron de cambio (`salen`), si el negocio los anota. */
   billetes: billetesEntrada,
-  referencia: z.string().trim().min(1).max(80).optional(),
+  referencia: referenciaEntrada.optional(),
 });
 
 /**
@@ -115,6 +116,7 @@ export const cobrar = definirComando({
     if (!cuentaPorCobrar(cuenta.estado)) {
       throw new ErrorDominio(CODIGOS_ERROR.ORDEN_NO_EDITABLE, 'Esa cuenta ya se cobró o se canceló.');
     }
+    await exigirQueNoSeDijoQueNo(ctx, cuentaId, entrada.pagos);
     // La caja va antes que las existencias, como al comprar: si no, se detienen una a la otra.
     const apartada = await apartarCaja(
       ctx,

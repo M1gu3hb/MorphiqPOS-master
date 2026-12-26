@@ -7,6 +7,7 @@ import { enDinero } from '~/data/restaurante'
 import type { Cajon, Escena } from '~/maqueta/cajones-pintado'
 import { momento } from '~/momentos'
 import { conCuantoAbre, useCajasDelNegocio } from '~/site/cajas'
+import { delMotor } from '~/site/datos/caja-del-motor'
 import { MOTOR } from '~/site/datos/encendido'
 import { conGerencia } from '~/site/gerencia'
 import { SIN_RED, useEnLinea } from '~/site/idavuelta'
@@ -138,6 +139,7 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
   // Con el motor, en qué va lo que se mandó: puede seguir en camino, no haberse podido, o no saberse (site/datos/gesto.ts).
   const gesto = useGesto('abrirTurno', elegida ?? '')
   const enviando = mandando || gesto?.fase === 'enviando'
+  const alTraer = useGesto('traerCaja', turno?.folio ?? '')
 
   const escena = useMemo<Escena>(() => {
     const suCajon = (c: CajaDelNegocio) => cajonDe(c, cajaDe(s, c.id), c.id === aqui)
@@ -221,9 +223,24 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
   const traer = async () => {
     if (!caja || !turno || !suya?.donde || mandando) return
     exigir('traerCaja')
-    if (!(await pedirAutorizacion({ que: `Traer ${caja.nombre} a este aparato`, detalle: `La tiene ${turno.quien} en ${suya.donde}` }))) return
-    if (!(await llega())) return
-    const deshacer = traerCaja(caja.id)
+    const asunto = { que: `Traer ${caja.nombre} a este aparato`, detalle: `La tiene ${turno.quien} en ${suya.donde}` }
+    let deshacer: (() => void) | null
+    if (delMotor) {
+      const { devolverCaja } = delMotor
+      const libre = persona?.rol === 'duena'
+      if (!(await sale(() => conGerencia(asunto, libre, () => traerCaja(caja.id))))) return
+      // Regresarla también lo autoriza gerencia: mientras no pase, sigue aquí. Lo que no se pudo lo dice un aviso.
+      deshacer = () =>
+        void conGerencia({ que: `Regresar ${caja.nombre}`, detalle: `Vuelve a ${suya.donde}` }, libre, () => devolverCaja(caja.id)).then((si) => {
+          if (!si) return
+          setRecien(null)
+          momento('deshacer')
+        })
+    } else {
+      if (!(await pedirAutorizacion(asunto))) return
+      if (!(await llega())) return
+      deshacer = traerCaja(caja.id)
+    }
     if (!deshacer) return
     setRecien({ id: caja.id, de: suya.donde, deshacer })
     momento('turnoAbierto', { desde: cifra.current ?? undefined })
@@ -360,9 +377,13 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
           lee: `${nombre} la tiene ${turno?.quien}`,
           pie: (
             <>
-              <Boton aria-busy={mandando || undefined} onClick={traer}>
-                {sinRed ? 'Reintentar' : 'Traer a este aparato'}
-              </Boton>
+              {alTraer?.fase === 'nose' ? (
+                <Boton onClick={() => void sale(gestos.revisar)}>Revisar</Boton>
+              ) : (
+                <Boton aria-busy={mandando || alTraer?.fase === 'enviando' || undefined} onClick={traer}>
+                  {sinRed || alTraer?.fase === 'no' ? 'Reintentar' : 'Traer a este aparato'}
+                </Boton>
+              )}
               {mia && (
                 <Boton tono="secundario" onClick={() => elegir(mia.id)}>
                   Usar {mia.nombre}
@@ -370,7 +391,13 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
               )}
             </>
           ),
-          nota: sinRed ? <b role="alert">No se trajo. No hay conexión.</b> : null,
+          nota: sinRed ? (
+            <b role="alert">No se trajo. No hay conexión.</b>
+          ) : alTraer && alTraer.fase !== 'enviando' ? (
+            <b role="alert">
+              {alTraer.fase === 'no' ? 'No se trajo.' : 'No sabemos si se trajo.'} {alTraer.porque}
+            </b>
+          ) : null,
         }
       }
       case 'traida':
@@ -386,6 +413,7 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
                 className="ac-enlace"
                 onClick={() => {
                   recien?.deshacer()
+                  if (delMotor) return
                   setRecien(null)
                   momento('deshacer')
                 }}

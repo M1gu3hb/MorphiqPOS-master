@@ -4,10 +4,11 @@ import { GASTOS, PROPINAS_PAGADAS, RETIRO } from '~/data/caja'
 import * as como from '~/data/cajas'
 import type { CajaDelNegocio, CajasDelNegocio, CambioDeCajas, NoSePuede, Reglas, Tiene } from '~/data/cajas'
 
-import { alCambiarCajas, cajasGuardadas, conCuantoAbre, guardarCajas, reglasDeCaja, seGuardaron } from './cajas'
+import { ajustesDelMotor, alCambiarCajas, cajasGuardadas, conCuantoAbre, guardarCajas, reglasDeCaja, seGuardaron } from './cajas'
+import { sacadoDelMotor } from './datos/corte-vivo'
 import { tomarCajasGuardadas, tomarLaQueQuede } from './datos/memoria'
 import { personaActual } from './persona'
-import { alCambiarSesion, cajaDe, exigir, sacadoSinPin, sesion, usarCaja } from './sesion'
+import { alCambiarSesion, cajaDe, sacadoSinPin, sesion, usarCaja } from './sesion'
 
 // LAS CAJAS, EN VIVO (P05). Cada acción cambia las cajas del negocio, las guarda en este aparato y contesta si se pudo o por
 // qué no. Las cuentas están en data/cajas.ts; aquí se cruzan con los turnos: la que está abierta no se quita, y cambiar el
@@ -29,6 +30,8 @@ export type CajasVivas = Readonly<{
   puedeDeshacer: boolean
   /** `false`: el cambio se ve, pero este aparato no lo pudo guardar. */
   guardado: boolean
+  /** Sólo con el motor: el último cambio todavía va en camino. */
+  guardando: boolean
 }>
 /** `sigue`: es el mismo gesto (otra tecla, el deslizador que no se ha soltado). Deshacer regresa a como estaba al empezarlo. */
 type Gesto = { sigue?: boolean }
@@ -49,13 +52,14 @@ const porDeshacer = () => (ultimo?.luego === cajasGuardadas() ? ultimo : null)
 let foto: { de: unknown[]; cajas: CajasVivas } | undefined
 export function cajasVivas(): CajasVivas {
   const c = cajasGuardadas()
-  const de = [c, sesion(), ultimo, seGuardaron()]
+  const guardando = ajustesDelMotor()?.falta() ?? false
+  const de = [c, sesion(), ultimo, seGuardaron(), guardando]
   if (!foto || foto.de.some((x, i) => x !== de[i])) {
     const cajas = c.cajas.map((x): CajaViva => {
       const turno = quienTiene(x.id)
       return turno ? { ...x, turno } : x
     })
-    foto = { de, cajas: { cajas, montoCentavos: c.montoCentavos, reglas: c.reglas, llenas: cajas.length >= como.TOPE_CAJAS, puedeDeshacer: porDeshacer() !== null, guardado: seGuardaron() } }
+    foto = { de, cajas: { cajas, montoCentavos: c.montoCentavos, reglas: c.reglas, llenas: cajas.length >= como.TOPE_CAJAS, puedeDeshacer: porDeshacer() !== null, guardado: seGuardaron(), guardando } }
   }
   return foto.cajas
 }
@@ -72,7 +76,6 @@ export const useCajas = () => useSyncExternalStore(suscribir, cajasVivas)
 
 /** `que`: qué se toca. Con `sigue`, lo mismo dos veces es un solo cambio. */
 function hacer(que: string, cambia: (c: CajasDelNegocio) => CambioDeCajas, { sigue }: Gesto = {}): Hecho {
-  exigir('editarCajas')
   tomarCajasGuardadas()
   const ahora = cajasGuardadas()
   const r = cambia(ahora)
@@ -93,7 +96,7 @@ export const ponerMonto = (centavos: number, g?: Gesto) => hacer('monto', (c) =>
 /** `null`: como todas. */
 export const ponerMontoDeCaja = (id: string, centavos: number | null, g?: Gesto) => hacer(`monto ${id}`, (c) => como.conMontoDe(c, id, centavos), g)
 /** Al final, con el lugar y el color que siguen. Contesta su `id`. */
-export const anadirCaja = () => hacer('añadir', como.conUnaMas)
+export const anadirCaja = () => hacer('añadir', (c) => como.conUnaMas(c, ajustesDelMotor()?.suId(c)))
 /** Al terminar de escribir. Repetido o vacío, se queda el que tenía y dice por qué. */
 export const nombrarCaja = (id: string, nombre: string) => hacer(`nombre ${id}`, (c) => como.conNombre(c, id, nombre))
 /** Mientras se escribe, sin guardar: por qué no sirve, o `null`. */
@@ -107,7 +110,6 @@ export const quitarCaja = (id: string) => hacer(`quitar ${id}`, (c) => como.sinC
 
 /** Regresa el último cambio. No, si con eso se iría una caja que ya se abrió. */
 export function deshacerCajas(): Hecho {
-  exigir('editarCajas')
   tomarCajasGuardadas()
   const paso = porDeshacer()
   if (!paso) return { ok: false, porque: 'No hay nada que deshacer.' }
@@ -126,7 +128,6 @@ export function deshacerCajas(): Hecho {
 }
 
 export function reintentarGuardarCajas(): Hecho {
-  exigir('editarCajas')
   return guardarCajas(cajasGuardadas()) ? { ok: true } : { ok: false, porque: 'Este aparato no dejó guardar las cajas. Libera espacio e inténtalo otra vez.' }
 }
 
@@ -146,7 +147,7 @@ const esGerencia = () => personaActual()?.rol === 'duena'
 /** Lo que la caja saca sola hasta el límite: los retiros y, con «ambos», los gastos. */
 export const conLimite = (concepto: string) => concepto === RETIRO || (reglasDeCaja().pagan === 'ambos' && GASTOS.includes(concepto))
 /** Lo que la caja de este aparato lleva sacado así en el turno: todo junto cuenta, o varios chicos se brincan el límite. */
-export const llevaRetirado = () => sacadoSinPin(sesion(), conLimite)
+export const llevaRetirado: () => number = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? () => sacadoDelMotor() / 100 : () => sacadoSinPin(sesion(), conLimite)
 
 /** Lo que pide sacar dinero del cajón, según para qué es, cuánto y quién lo hace. */
 export function pideSalida(concepto: string, centavos: number): 'libre' | 'pin' {

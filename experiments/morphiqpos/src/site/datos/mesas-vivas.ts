@@ -48,6 +48,8 @@ export const empleoDe = (mesero: number) => (MESEROS[mesero]?.nadie ? undefined 
 export const abreHoy = () => llegado?.salon.abre
 /** ¿Ya se sabe quién es cada quien? */
 export const llegoElEquipo = () => empleos.size > 0
+/** Todos los que trabajan aquí, con su id: a quién se le puede dejar una propina. */
+export const elEquipo = (): readonly Readonly<{ id: string; nombre: string }>[] => [...empleos].map(([nombre, id]) => ({ id, nombre }))
 
 /** Alguien empieza (entró, recargó o relevó a quien estaba): nada de lo de antes; si acaba de recargar, lo que recuerda la pestaña. */
 export function empezarSalon(persona: Persona) {

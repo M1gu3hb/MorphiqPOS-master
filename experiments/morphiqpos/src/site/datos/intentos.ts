@@ -2,6 +2,7 @@ import { avisar } from '~/ui/aviso'
 
 import { hayRed, idDeTrabajo } from '../idavuelta'
 import { personaActual, volverALaEntrada } from '../persona'
+import { luego } from './al-pasar'
 import { gestoDe, idDeGesto, NoSePudo, NoSeSabe, ponerGesto } from './gesto'
 import { huella } from './huella'
 import { FalloMotor, pedir, SERVIDOR, SIN_RESPUESTA, type Accion } from './motor'
@@ -36,8 +37,12 @@ export type Envio = Readonly<{
   /** «Barra se abrió» y «Barra no se abrió»: lo que se dice si se sabe tarde. */
   si: string
   no: string
+  /** Sólo si quien lo pide ya la escogió: la de un cobro con tarjeta es la misma aunque lo anote otra persona. */
+  clave?: string
+  /** Lo que contestó el servidor. Sólo si llegó a tiempo: lo que se supo tarde, o después de recargar, se vuelve a leer. */
+  contesta?: (datos: unknown) => void
 }>
-type Intento = Omit<Envio, 'cuerpo'> & Readonly<{ clave: string; /** De lo que se pidió. */ huella: string; /** De quién. */ de: string; cuando: number; /** Ya se mandó y no se sabe en qué paró. */ duda: boolean; /** Se preguntó y todavía no: puede venir en camino. */ quiza?: boolean }>
+type Intento = Omit<Envio, 'cuerpo' | 'contesta'> & Readonly<{ clave: string; /** De lo que se pidió. */ huella: string; /** De quién. */ de: string; cuando: number; /** Ya se mandó y no se sabe en qué paró. */ duda: boolean; /** Se preguntó y todavía no: puede venir en camino. */ quiza?: boolean }>
 
 // ─── Lo guardado ────────────────────────────────────────────────────────────
 
@@ -84,9 +89,6 @@ export const hayQuePreguntar = () => mios().some((i) => i.duda || puedeLlegar(i)
 
 // ─── Lo que sigue cuando pasó ───────────────────────────────────────────────
 
-const luego = new Map<string, () => unknown>()
-/** Cada comando dice cómo se pone al día la pantalla: así también se hace si se supo después de recargar. */
-export const alPasar = (accion: string, hacer: () => unknown) => void luego.set(accion, hacer)
 /** Pase lo que pase con ponerse al día, lo hecho ya está hecho: el vigía vuelve a traerlo. */
 async function ponerAlDia(accion: string) {
   try {
@@ -117,9 +119,12 @@ const quien = () => personaActual()?.id
 /** Entró alguien más: ni se le enseña, ni se manda ni se pregunta con su sesión. */
 const hayOtra = ({ de }: Pick<Intento, 'de'>) => (quien() ?? de) !== de
 
+/** La clave con que va a salir ese gesto, para quien la necesita desde antes: la que ya traía, o una nueva. */
+export const claveDe = (accion: string, sobre: string) => leer().find(elMismo({ accion, sobre, de: quien() ?? '' }))?.clave ?? claveNueva()
+
 /** Manda un gesto. Termina cuando pasó; si no, lanza `NoSePudo` o `NoSeSabe`. `unica`: datos/comandos/comando.ts. */
 export function mandar(e: Envio, pin?: string, unica = false): Promise<void> {
-  const { cuerpo, ...gesto } = e
+  const { cuerpo, clave: suya, contesta, ...gesto } = e
   const yo = { ...gesto, de: quien() ?? '' }
   const id = idDeGesto(e.accion, e.sobre)
   // Se tocó mientras se preguntaba por el de antes: si resulta que sí pasó, éste era para repetirlo.
@@ -132,13 +137,15 @@ export function mandar(e: Envio, pin?: string, unica = false): Promise<void> {
     }
     const antes = leer().find(elMismo(yo))
     decir(yo, 'enviando', '')
+    // Con la clave ya escogida y lo mismo adentro no hace falta preguntar: repetirlo no lo hace dos veces, y si pasó lo contesta.
+    const repite = suya !== undefined && antes?.clave === suya && antes.huella === huellaDe(suya, cuerpo)
     // Uno que se quedó sin respuesta: primero se pregunta. Si ya había pasado, no se hace otra vez.
-    if (antes?.duda && (await aclarar(antes))) {
+    if (antes?.duda && !repite && (await aclarar(antes))) {
       if (antes.huella === huellaDe(antes.clave, cuerpo)) return
       throw pasoLoDeAntes(yo)
     }
-    const clave = antes?.clave ?? claveNueva()
-    await enviar({ ...yo, clave, huella: huellaDe(clave, cuerpo), cuando: Date.now(), duda: true, quiza: antes?.quiza }, cuerpo, pin)
+    const clave = suya ?? antes?.clave ?? claveNueva()
+    await enviar({ ...yo, clave, huella: huellaDe(clave, cuerpo), cuando: Date.now(), duda: true, quiza: antes?.quiza }, cuerpo, { pin, contesta, dudaba: repite && antes?.duda })
   })
 }
 
@@ -152,11 +159,12 @@ function pasoLoDeAntes(i: Pick<Intento, 'accion' | 'sobre' | 'de'>) {
 }
 
 /** Sin https el navegador no da `randomUUID`: entonces, la de los trabajos, que tampoco se repite entre recargas. */
-const claveNueva = () => crypto.randomUUID?.() ?? idDeTrabajo('intento')
+export const claveNueva = () => crypto.randomUUID?.() ?? idDeTrabajo('intento')
 
 /** Las claves que mandó esta página. */
 const deAqui = new Set<string>()
-async function enviar(i: Intento, cuerpo: object, pin?: string) {
+/** `dudaba`: es lo mismo que ya se había mandado y no se supo si pasó. */
+async function enviar(i: Intento, cuerpo: object, { pin, contesta, dudaba }: { pin?: string; contesta?: Envio['contesta']; dudaba?: boolean }) {
   // Esperaba su turno y quien lo pidió ya no está: no se hace a nombre de otra persona.
   if ((quien() ?? '') !== i.de) {
     decir(i, null)
@@ -165,13 +173,16 @@ async function enviar(i: Intento, cuerpo: object, pin?: string) {
   deAqui.add(i.clave)
   anotar(i)
   try {
-    await pedir(i.ruta, { ...cuerpo, ...(pin && { pinDeGerencia: pin }) }, { clave: i.clave })
+    const { datos } = await pedir(i.ruta, { ...cuerpo, ...(pin && { pinDeGerencia: pin }) }, { clave: i.clave })
+    contesta?.(datos)
   } catch (error) {
     if (!(error instanceof FalloMotor)) throw error
     if (error.codigo === 'IDEMPOTENCIA_CONFLICTO') {
       await paso(i)
       throw pasoLoDeAntes(i)
     }
+    // Ahora ni salió, o ya no hay sesión: de la primera sigue sin saberse.
+    if (dudaba && (!error.salio || error.codigo === 'NO_AUTENTICADO')) return noSeSupo(i, error)
     if (!seDuda(error)) return rechazado(i, error)
     // Si hay con quién hablar, se sabe de una vez.
     if (await aclarar(i, error)) return
@@ -201,7 +212,7 @@ function rechazado(i: Intento, e: FalloMotor): never {
   }
   // Alguien pudo ganarle: que se vea cómo está ahora.
   else if (codigo !== SIN_RESPUESTA) void ponerAlDia(i.accion)
-  throw new NoSePudo(i.no, porque, codigo, regla, e.mas.fueraDeHorario)
+  throw new NoSePudo(i.no, porque, codigo, regla, e.mas.fueraDeHorario, e.mas.quedoAnotado)
 }
 
 const SE_PERDIO = 'Se perdió la conexión antes de guardarse.'
@@ -226,14 +237,17 @@ async function aclarar(i: Intento, primero?: FalloMotor): Promise<boolean> {
     si = (await pedir<{ paso: boolean }>('intento', { comando: i.nombre, clave: i.clave })).datos.paso
   } catch (error) {
     if (!(error instanceof FalloMotor)) throw error
-    const porque = 'Se perdió la conexión a la mitad. Al volver lo revisamos solos.'
-    decir(i, 'nose', porque)
-    if (error.codigo === 'NO_AUTENTICADO' && !hayOtra(i)) terminoLaSesion()
-    throw new NoSeSabe(`No sabemos si ${i.si.charAt(0).toLowerCase()}${i.si.slice(1)}`, porque, error.codigo)
+    return noSeSupo(i, error)
   }
   if (si) await paso(i)
   else anotar({ ...i, duda: false, quiza: true })
   return si
+}
+function noSeSupo(i: Intento, { codigo }: FalloMotor): never {
+  const porque = 'Se perdió la conexión a la mitad. Al volver lo revisamos solos.'
+  decir(i, 'nose', porque)
+  if (codigo === 'NO_AUTENTICADO' && !hayOtra(i)) terminoLaSesion()
+  throw new NoSeSabe(`No sabemos si ${i.si.charAt(0).toLowerCase()}${i.si.slice(1)}`, porque, codigo)
 }
 
 /**

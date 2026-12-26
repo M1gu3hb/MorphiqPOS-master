@@ -130,6 +130,8 @@ export interface DiaEnPantalla
     readonly folio: string | null;
     readonly cerradaEn: string | null;
     readonly ventaCentavos: number | null;
+    /** De esa venta, lo que ya se había pagado al reservar: no entró por la caja. */
+    readonly anticipoCentavos: number | null;
     readonly propinaCentavos: number | null;
     readonly diferenciaCentavos: number | null;
     /** Lo que se fue al banco. */

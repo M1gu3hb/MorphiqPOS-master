@@ -5,6 +5,8 @@ import { repoRegistros } from '@morphiqpos/data';
 import { diaDeTrabajo } from '@morphiqpos/domain/tiempo';
 import { z } from 'zod';
 
+import { leerAjustes } from '../ajustes.ts';
+import { faltaContarACiegas } from '../caja/corte.ts';
 import { definirComando } from '../definicion.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { DE_LA_CAJA } from '../mesas/roles.ts';
@@ -29,6 +31,13 @@ async function loDeSuCaja(ctx: Contexto, { donde, elDia, hoy }: Donde, hechos: r
   return hechos.filter(({ hilos }) => hilos.some(({ tipo, id }) => tipo === 'caja' && suyas.includes(id)));
 }
 
+/** Quien tiene que contar a ciegas ve qué pasó, pero no cuánto: sumado da lo que debe haber. */
+async function sinDecirCuanto(ctx: Contexto, hechos: readonly HechoArmado[]): Promise<readonly HechoArmado[]> {
+  const ajustes = await leerAjustes(ctx.tx, ctx.ambito.organizacionId, ctx.ahora);
+  if (!(await faltaContarACiegas(ctx, ajustes))) return hechos;
+  return hechos.map((hecho) => ({ ...hecho, detalle: null, centavos: null }));
+}
+
 export const verRegistros = definirComando({
   nombre: 'registros.ver',
   entidad: 'auditoria',
@@ -51,7 +60,7 @@ export const verRegistros = definirComando({
     const { hechos: todos, inicia } = deVariosDias
       ? { hechos: await leerElHilo(ctx, lugar, hilo), inicia: null }
       : await leerElDia(ctx, lugar, dia);
-    const suyos = deGerencia ? todos : await loDeSuCaja(ctx, lugar, todos);
+    const suyos = await sinDecirCuanto(ctx, deGerencia ? todos : await loDeSuCaja(ctx, lugar, todos));
     const filtrados = filtrar(suyos, pedido);
     const vistos = deFamilias(filtrados, pedido.familias);
     const desde = pedido.despuesDe === undefined ? 0 : vistos.findIndex(({ id }) => id === pedido.despuesDe) + 1;

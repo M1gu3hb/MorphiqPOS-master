@@ -20,7 +20,7 @@ export function LoQueBajo({ abierta, alCerrar, bajas }: { abierta: boolean; alCe
         <time>{b.hora}</time>
         <span>
           <strong>{b.dice}</strong>
-          <small>{[nombreDeMesa(b.mesa), b.deOtro, b.motivo, b.quien, b.propina && `aparte, ${mxn(b.propina)} de propina`].filter(Boolean).join(' · ')}</small>
+          <small>{[b.lugar ?? nombreDeMesa(b.mesa), b.deOtro, b.motivo, b.quien, b.propina && `aparte, ${mxn(b.propina)} de propina`].filter(Boolean).join(' · ')}</small>
         </span>
         <span className="tabular-nums">{mxn(b.monto)}</span>
       </>

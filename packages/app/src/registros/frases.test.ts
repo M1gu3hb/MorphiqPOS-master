@@ -119,6 +119,12 @@ describe('cómo se cuenta cada acción', () => {
     expect(cobrar?.ojo).not.toBeNull();
   });
 
+  it('la tarjeta que no pasó se dice con su monto, y dicha dos veces cuenta una', () => {
+    const dice = FRASES['cuenta.tarjeta_no_paso'];
+    expect(dice?.(una({ referencia: 'NO-SALE', montoCentavos: '11500' }))).toMatchObject({ familia: 'caja', detalle: '$115.00' });
+    expect(dice?.(una({ montoCentavos: '11500', yaEstaba: true }))).toBeNull();
+  });
+
   it('de una compra sólo cuenta como salida lo que se pagó', () => {
     const compra = FRASES['compras.registrar'];
     expect(compra?.(una({ totalCentavos: '10000', debeCentavos: '4000' }))).toMatchObject({

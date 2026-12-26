@@ -3,6 +3,7 @@ import type { SesionEnPantalla } from '@morphiqpos/contracts'
 import { alCambiarConexion, hayRed } from '../idavuelta'
 import type { Puerta } from './acceso'
 import { empezarCajas, olvidarCajas, traerCajas } from './cajas-vivas'
+import { empezarCorte } from './corte-vivo'
 import { olvidarGestos } from './gesto'
 import { olvidarLoTocado, ponerLugar } from './lugar'
 import { empezarCocina, olvidarCocina } from './cocina-viva'
@@ -11,6 +12,7 @@ import { empezarLlevar } from './llevar-vivos'
 import { FalloMotor, pedir, SIN_RESPUESTA } from './motor'
 import { empezarOrdenes, olvidarOrdenes } from './ordenes-vivas'
 import { personaDeSesion } from './puestos'
+import { empezarVenta } from './ventas-vivas'
 
 // LA PUERTA CON EL MOTOR: el PIN lo compara el servidor, que además abre y cierra la sesión (una cookie que la pantalla no
 // ve). Lo que no sea «ese PIN no es de nadie» se dice en la línea donde la entrada ya da sus avisos.
@@ -90,6 +92,8 @@ export const servidor: Puerta = {
       canal?.postMessage('entró')
       empezarSalon(persona)
       empezarCajas(persona)
+      empezarVenta()
+      empezarCorte(persona)
       empezarOrdenes(persona)
       empezarLlevar()
       empezarCocina(persona)
@@ -109,6 +113,7 @@ export const servidor: Puerta = {
     empezarLlevar()
     olvidarSalon()
     olvidarCajas()
+    empezarCorte(null)
     olvidarCocina()
     olvidarGestos()
     porCerrar.anotar(true)

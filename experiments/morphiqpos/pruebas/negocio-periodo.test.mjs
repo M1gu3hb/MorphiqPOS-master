@@ -53,6 +53,6 @@ test('el archivo se abre en Excel: acentos, comillas y nada que se ejecute', () 
   const csv = r.enCsv(x)
   assert.ok(csv.startsWith('\ufeff'))
   assert.match(csv, /"'=SUMA\(A1\)""x""",1,10\.50,0\.00/)
-  assert.match(csv, /sábado/)
+  assert.match(csv, /sábado|miércoles/) // El día de hoy sale como «Hoy».
   assert.ok(csv.includes(`Total,${x.venta.toFixed(2)}`))
 })

@@ -259,7 +259,9 @@ describe('el reporte de un periodo', () => {
       const vistas = await s.como('Gerente').hace(verVentas, { dia });
       if ('igual' in vistas) throw new Error('Contestó que sigue igual.');
       const { cobradoCentavos, propinaCentavos, regresadoEseDia } = vistas.suman;
-      if (regresadoEseDia === null) throw new Error('De un día, dice lo que se regresó.');
+      if (regresadoEseDia === null || cobradoCentavos === null || propinaCentavos === null) {
+        throw new Error('De un día, dice lo que se cobró y lo que se regresó.');
+      }
       return [cobradoCentavos - regresadoEseDia.consumoCentavos, propinaCentavos - regresadoEseDia.propinaCentavos];
     };
     const enElReporte = async (dia: string) => suma(delDia(await reporte(dia, dia)));

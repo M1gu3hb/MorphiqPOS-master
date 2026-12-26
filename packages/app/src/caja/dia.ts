@@ -77,6 +77,7 @@ function comoRenglon(
       folio: null,
       cerradaEn: null,
       ventaCentavos: null,
+      anticipoCentavos: null,
       propinaCentavos: null,
       diferenciaCentavos: null,
       retiradoCentavos: null,
@@ -88,6 +89,7 @@ function comoRenglon(
     folio: folio === null ? null : folioVisible(serie, folio, prefijo),
     cerradaEn: cierre.cerradaEn.toISOString(),
     ventaCentavos: aNumero(corte.ventaCentavos),
+    anticipoCentavos: aNumero(corte.formasDePago.find(({ metodo }) => metodo === 'anticipo')?.ventaCentavos ?? 0n),
     propinaCentavos: aNumero(corte.propinaCentavos),
     // En los cortes del motor viejo puede no estar lo que se esperaba.
     diferenciaCentavos: aNumero(

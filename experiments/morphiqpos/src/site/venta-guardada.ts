@@ -37,6 +37,8 @@ export function alCambiarVenta(o: () => void) {
   return () => void oyentes.delete(o)
 }
 const avisar = () => oyentes.forEach((o) => o())
+/** Cambió algo de ellas que no va aquí: cuántas cuentas hay abiertas, o si ya se guardaron. */
+export const avisarVenta = avisar
 
 /** La pone y la guarda. `false`: se ve, pero este aparato no la pudo guardar. */
 export function guardarVenta(v: AjustesDeVenta): boolean {
@@ -59,7 +61,18 @@ function tomarLaDeLaOtra() {
   sinGuardar = null
   avisar()
 }
+/** Con el motor, mientras no contesten, lo que hay es lo de fábrica: con eso no se cobra, que ya trae una propina puesta. */
+let seSabe = !MOTOR
+export const ventaSeSabe = () => seSabe
+export const useVentaSeSabe = () => useSyncExternalStore(alCambiarVenta, ventaSeSabe)
+/** Sólo con el motor: las que contestó el servidor (datos/ventas-vivas.ts). */
+export function ponerVentaDelMotor(v: AjustesDeVenta) {
+  if (seSabe && mismaVenta(v, puestas)) return
+  seSabe = true
+  puestas = v
+  avisar()
+}
 /** Vuelve a leer lo guardado, por si no llegó el aviso. Lo que este aparato no pudo guardar no se pierde: eso no se relee. */
-export const tomarVentaGuardada = () => void (seGuardo() && tomarLaDeLaOtra())
+export const tomarVentaGuardada = () => void (!MOTOR && seGuardo() && tomarLaDeLaOtra())
 // `null`: se borró todo lo de este sitio.
-if (typeof window !== 'undefined') window.addEventListener('storage', (e) => (e.key === CLAVE_DE_VENTAS || e.key === null) && tomarLaDeLaOtra())
+if (typeof window !== 'undefined') window.addEventListener('storage', (e) => !MOTOR && (e.key === CLAVE_DE_VENTAS || e.key === null) && tomarLaDeLaOtra())

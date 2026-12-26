@@ -3,6 +3,7 @@ import { cerrarDb, obtenerDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { abrirCaja } from '../caja/abrir.ts';
+import { cerrarCaja } from '../caja/cerrar.ts';
 import { verCaja } from '../caja/ver.ts';
 import { abrirMesa } from '../mesas/abrir.ts';
 import { cambiarDeMesa } from '../mesas/mover.ts';
@@ -100,6 +101,20 @@ describe('cobrar con anticipo', () => {
     expect(suyo.formasDePago.find(({ metodo }) => metodo === 'anticipo')).toMatchObject({ cobros: 1, ventaCentavos: ANTICIPO, propinaCentavos: 0 });
     expect(suyo.iva.reduce((suma, { ventaCentavos }) => suma + ventaCentavos, 0)).toBe(ARRACHERA);
     expect(await porResolver()).toEqual([]);
+  });
+
+  it('en el día, su caja dice cuánto de lo que vendió ya se había pagado al reservar', async () => {
+    const { cuentaId } = await sentada(ANA, 1);
+    await pedir(cuentaId, 'Arrachera');
+    const falta = ARRACHERA - ANTICIPO;
+    await cajero().hace(cobrar, { cuentaId, totalCentavos: falta, pagos: [efectivo(falta)] });
+    const { caja } = await cajero().hace(verCaja, {});
+    const cierre = { cajaId: caja?.id ?? '', contadoCentavos: FONDO + falta, fondoDeMananaCentavos: 0 };
+    const { dia } = await cajero().hace(cerrarCaja, cierre);
+    expect(dia).toMatchObject({
+      ventaCentavos: ARRACHERA,
+      cajas: [{ ventaCentavos: ARRACHERA, anticipoCentavos: ANTICIPO, diferenciaCentavos: 0 }],
+    });
   });
 
   it('si cubre todo se cierra sin cobrar nada, y lo que sobra lo resuelve gerencia una vez', async () => {

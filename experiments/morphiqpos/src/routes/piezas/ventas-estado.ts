@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { cuentaDe, enPorciento, renglonesDe, type Parte, type Puesto } from '~/data/cuenta-de-cien'
 import type { Escena } from '~/maqueta/cuenta-lugares'
 import { momento, type MomentoId } from '~/momentos'
+import { esDeGesto } from '~/site/datos/gesto'
 import { tomarLugar, useLlegar, type LugarDeVentas } from '~/site/lugar'
 import * as v from '~/site/ventas'
 import type { AjustesDeVenta, ConPin, FormaDePago, Hecho, Iva, VentasVivas } from '~/site/ventas'
@@ -89,6 +90,27 @@ export function useEstado(ventas: VentasVivas) {
     setNota({ tipo: 'guardado', dice })
     decir(dice ? `${dicho}. ${dice}` : dicho)
   }
+  // Con el motor tarda: «Guardado» sólo cuando de verdad quedó, y sólo lo del último cambio.
+  const envio = useRef(0)
+  const enPantalla = useRef(true)
+  useEffect(() => {
+    enPantalla.current = true
+    return () => void (enPantalla.current = false)
+  }, [])
+  const cuando = (va: Promise<boolean> | undefined, ya: () => void, en?: Donde) => {
+    if (!va) return ya()
+    const mio = ++envio.current
+    setNota(null)
+    va.then(
+      (este) => este && mio === envio.current && ya(),
+      (e: unknown) => {
+        // Ya se fueron de aquí: lo dice un aviso (datos/vigia.ts).
+        if (!enPantalla.current || !esDeGesto(e)) throw e
+        // Sin red ya sale «No se guardó», con «Reintentar».
+        if (mio === envio.current && (en === 'guardar' || v.ventasVivas()?.guardado !== false)) no(e.detalle || e.titulo, en)
+      },
+    )
+  }
   /** Hace un cambio. Dice si se pudo. */
   const hacer = (cambia: () => Hecho, { suena = 'opcion', en, dicho: dice }: Bien = {}): boolean => {
     const antes = v.ventasVivas()
@@ -100,8 +122,7 @@ export function useEstado(ventas: VentasVivas) {
     const luego = v.ventasVivas()
     momento(luego?.guardado === false ? 'error' : suena)
     if (luego === antes) callar()
-    else if (dice === '') setNota({ tipo: 'guardado' })
-    else quedo(undefined, dice)
+    else cuando(h.va, () => (dice === '' ? setNota({ tipo: 'guardado' }) : quedo(undefined, dice)), en)
     return true
   }
   /** Con el PIN de administración. Si se arrepiente en la hoja, el papel regresa a como estaba. */
@@ -113,6 +134,10 @@ export function useEstado(ventas: VentasVivas) {
     return quien !== null
   }
 
+  const deshecho = () => {
+    setNota(null)
+    decir('Deshecho')
+  }
   const al = {
     ir(p: Parte) {
       if (p === parte) return
@@ -122,15 +147,16 @@ export function useEstado(ventas: VentasVivas) {
       setPendiente(null)
     },
     async deshacer() {
+      let va: Promise<boolean> | undefined
       if (v.ventasVivas()?.deshacerPidePin) {
         if (!(await conPin('Deshacer el último cambio', null, v.deshacerVentasConPin))) return
       } else {
         const h = v.deshacerVentas()
         if (!h.ok) return no(h.porque)
+        va = h.va
       }
       momento('deshacer')
-      setNota(null)
-      decir('Deshecho')
+      cuando(va, deshecho)
       regresa.current = ELEGIDO
     },
     reintentar() {

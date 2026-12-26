@@ -1,5 +1,5 @@
 import { CODIGOS_ERROR, colorDeCaja, ErrorDominio, type CajasEnPantalla } from '@morphiqpos/contracts';
-import { repoCajas } from '@morphiqpos/data';
+import { repoCajas, repoCajasDelNegocio } from '@morphiqpos/data';
 import { cuentaACiegas } from '@morphiqpos/domain/caja';
 import { folioVisible } from '@morphiqpos/domain/venta';
 import { z } from 'zod';
@@ -35,6 +35,9 @@ export async function cajasEnPantalla(ctx: Contexto, cajaId?: string): Promise<C
       delEquipoCentavos: veImportes ? aNumero(delEquipoCentavos) : null,
     }),
   );
+  const orden = (await repoCajasDelNegocio.leerCajasDelNegocio(tx, organizacionId, sucursalId))
+    .filter((una) => una.activa)
+    .map((una) => una.lugar);
   // Contando a ciegas, el fondo es parte de lo que debe haber.
   const veElFondo = veImportes && !(ajustes.reglas.aCiegas && cuentaACiegas(ambito.rol));
   const lista = abiertas.map((caja) => ({
@@ -52,7 +55,7 @@ export async function cajasEnPantalla(ctx: Contexto, cajaId?: string): Promise<C
     fondoCentavos: veElFondo ? aNumero(caja.fondoCentavos) : null,
   }));
   if (!veImportes) {
-    return { caja: null, abiertas: lista, libres, fondoFijoCentavos, reglas: null, ultimoCorte: null };
+    return { caja: null, abiertas: lista, libres, orden, fondoFijoCentavos, reglas: null, ultimoCorte: null };
   }
 
   const posibles = cajasPosibles(ctx, ajustes, abiertas);
@@ -71,6 +74,7 @@ export async function cajasEnPantalla(ctx: Contexto, cajaId?: string): Promise<C
     caja: caja === undefined ? null : await cajaEnPantalla(ctx, caja, ajustes),
     abiertas: lista,
     libres,
+    orden,
     fondoFijoCentavos,
     reglas: ajustes.reglas,
     ultimoCorte:

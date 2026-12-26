@@ -4,6 +4,7 @@ import { esDeLlevar } from '~/data/llevar'
 import { platillo, unitarioDe, type Linea } from '~/data/menu'
 import { consumoPorPersona, repartirSegun } from '~/ui/cuenta/repartir'
 
+import { cobroVivo, type EnElMotor } from './datos/cobro-vivo'
 import { lugarDe } from './nombres'
 import { anticipoUsado, centavos, cobrarMesa, cobroAbierto, cuentaDe, empezarCobro, folioNuevo, lineasDe, partesPagadas, porcentajeDe, registrarPago, sesion, type CobroAbierto, type Propina, type Sesion } from './sesion'
 
@@ -11,7 +12,7 @@ import { anticipoUsado, centavos, cobrarMesa, cobroAbierto, cuentaDe, empezarCob
 // sesión: por eso da lo mismo si se fueron a otra pantalla, si la mesa se mudó o si pidieron algo más.
 
 /** Lo que se elige antes de cobrar: la propina y cómo se divide. */
-export type Ajuste = Omit<CobroAbierto, 'folio' | 'pagaron'>
+export type Ajuste = Omit<CobroAbierto, 'folio' | 'pagaron'> & Readonly<{ /** La división se tocó en esta pantalla: con el motor, manda sobre la que ya traía la cuenta. */ tocoPartes?: true }>
 
 export const propinaDe = (p: Propina, cuenta: number) => (p.modo === 'pct' ? porcentajeDe(cuenta, p.valor) : centavos(p.valor))
 const suma = (xs: readonly number[]) => centavos(xs.reduce((t, x) => t + x, 0))
@@ -28,10 +29,18 @@ function montosDe(total: number, falta: number, pesos: readonly number[], pagaro
   return { montos: pesos.map((_, i) => (pagaron.includes(i) ? pagado[pagaron.indexOf(i)] : suyo[deben.indexOf(i)])), recalculada: true }
 }
 
-export type CobroDeMesa = ReturnType<typeof cobroDe>
+export type CobroDeMesa = ReturnType<typeof cobroDeMuestra> & Readonly<{ motor?: EnElMotor }>
 
+/** Con el motor, de la cuenta que contestó el servidor (datos/cobro-vivo.ts). Mientras no llega, de lo que se alcanza a ver. */
+export function cobroDe(s: Sesion, n: number, elegido: Ajuste): CobroDeMesa {
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) {
+    const viva = s.cuentas?.[n]
+    if (viva) return cobroVivo(s, n, viva, elegido)
+  }
+  return cobroDeMuestra(s, n, elegido)
+}
 /** `elegido` sólo cuenta mientras nadie ha pagado: con una parte cobrada mandan la propina y la división con que se cobró. */
-export function cobroDe(s: Sesion, n: number, elegido: Ajuste) {
+function cobroDeMuestra(s: Sesion, n: number, elegido: Ajuste) {
   const abierto = cobroAbierto(s, n)
   const { propina, partes: dichas, modo, reparto } = abierto ?? elegido
   const pagaron = abierto?.pagaron ?? []
@@ -84,19 +93,25 @@ export function cobroDe(s: Sesion, n: number, elegido: Ajuste) {
 /**
  * LO QUE NADIE HA MANDADO A COCINA y entra en este cobro: lo que la mesa pidió desde sus teléfonos o, en una bolsa, cualquier
  * cosa. Cobrado, la cuenta se cierra y ya no le llega a nadie: primero se decide si sale o se quita. La parte de alguien que
- * paga sólo lo suyo no espera por lo de los demás; la que cierra la cuenta responde por todo.
+ * paga sólo lo suyo no espera por lo de los demás; la que cierra la cuenta responde por todo. Con el motor, con algo sin mandar no
+ * se cobra nada, lo haya puesto quien lo haya puesto.
  */
 export function porMandar(s: Sesion, n: number, { ultima, sigue, ajuste: { partes, modo, reparto } }: CobroDeMesa): readonly Linea[] {
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return lineasDe(s, n).filter((l) => !l.enviada)
   const quedan = lineasDe(s, n).filter((l) => !l.enviada && (l.aparte || esDeLlevar(n)))
   if (ultima || modo !== 'platillos') return quedan
   const deOtro = (de: number | undefined) => de !== undefined && de < partes && de !== sigue
   return quedan.filter((l) => !Array.from({ length: l.cantidad }, (_, k) => reparto[`${l.id}#${k}`]).every(deOtro))
 }
 /** Lo que se cobraría si esas líneas salen de la cuenta. */
-export const cobroSin = (s: Sesion, n: number, { ajuste }: CobroDeMesa, ids: readonly string[]) => cobroDe({ ...s, comandas: { ...s.comandas, [n]: lineasDe(s, n).filter((l) => !ids.includes(l.id)) } }, n, ajuste)
+export function cobroSin(s: Sesion, n: number, { ajuste }: CobroDeMesa, ids: readonly string[]) {
+  const viva = s.cuentas?.[n]
+  // Sin ellas el total ya no es el que dijo el servidor.
+  return cobroDe({ ...s, comandas: { ...s.comandas, [n]: lineasDe(s, n).filter((l) => !ids.includes(l.id)) }, ...(viva && { cuentas: { ...s.cuentas, [n]: { ...viva, alDia: false } } }) }, n, ajuste)
+}
 
 /** La cuenta con el precio de cada línea puesto: lo que todavía seguía a la carta se queda en lo que dice ahora. */
-const conPrecios = (s: Sesion, n: number): Sesion => ({ ...s, comandas: { ...s.comandas, [n]: lineasDe(s, n).map((l) => ({ ...l, unitario: unitarioDe(l) })) } })
+export const conPrecios = (s: Sesion, n: number): Sesion => ({ ...s, comandas: { ...s.comandas, [n]: lineasDe(s, n).map((l) => ({ ...l, unitario: unitarioDe(l) })) } })
 
 /** Registra lo que se cobra ahora y devuelve su folio. La cuenta queda abierta con ese folio hasta `cobrarMesa`. `lineas`: las que se cobraron, con su precio. */
 export function cobrarParte(n: number, c: CobroDeMesa, metodo: Metodo, cliente?: string, turno?: string, lineas = lineasDe(sesion(), n), billetes?: Billetes) {
@@ -111,10 +126,10 @@ export function cobrarParte(n: number, c: CobroDeMesa, metodo: Metodo, cliente?:
  * Lo que había al tocar «Cobrar»: la cuenta entera, cuánto se cobra y con qué. Eso, y no otra cosa, se anota y sale en el
  * recibo, aunque la cuenta cambie mientras llega el pago.
  */
-export type Toma = Readonly<{ s: Sesion; mesa: number; cobro: CobroDeMesa; metodo: Metodo; cliente?: string; billetes?: Billetes }>
-export function tomarCobro(s: Sesion, mesa: number, cobro: CobroDeMesa, metodo: Metodo, cliente?: string, billetes?: Billetes): Toma {
+export type Toma = Readonly<{ s: Sesion; mesa: number; cobro: CobroDeMesa; metodo: Metodo; cliente?: string; billetes?: Billetes; /** En efectivo, lo que entregaron, en pesos. */ recibido?: number }>
+export function tomarCobro(s: Sesion, mesa: number, cobro: CobroDeMesa, metodo: Metodo, cliente?: string, billetes?: Billetes, recibido?: number): Toma {
   empezarCobro(mesa)
-  return { s: conPrecios(s, mesa), mesa, cobro, metodo, cliente, billetes }
+  return { s: conPrecios(s, mesa), mesa, cobro, metodo, cliente, billetes, recibido }
 }
 
 /**

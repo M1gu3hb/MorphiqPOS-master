@@ -1,5 +1,6 @@
 import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts';
 import { repoPapeles } from '@morphiqpos/data';
+import { fechaYHoraDelNegocio } from '@morphiqpos/domain/tiempo';
 import { z } from 'zod';
 
 import type { Ajustes } from '../ajustes.ts';
@@ -19,9 +20,10 @@ const fechaMala = (mensaje: string) => new ErrorDominio(CODIGOS_ERROR.INVENTARIO
 
 /** El instante en que llegó. Una nota de otro día no compite con lo que se contó después de ese día. */
 export async function cuandoLlego({ tx, ahora }: Contexto, { hoy, zona }: Ajustes, fecha: string): Promise<Date> {
-  if (fecha > hoy) throw fechaMala('Esa fecha todavía no llega.');
+  // De madrugada el día de trabajo sigue siendo el de ayer, y la nota trae la fecha del calendario: valen las dos.
+  if (fecha > fechaYHoraDelNegocio(ahora, zona).slice(0, 10)) throw fechaMala('Esa fecha todavía no llega.');
   if (fecha < masDias(hoy, -DIAS_ATRAS)) throw fechaMala('Esa fecha es de hace más de un año. Revisa el año.');
-  return fecha === hoy ? ahora : repoPapeles.mediodiaDe(tx, fecha, zona);
+  return fecha >= hoy ? ahora : repoPapeles.mediodiaDe(tx, fecha, zona);
 }
 
 /** Cuándo vence lo que se queda a deber. Pagado completo, nunca. */

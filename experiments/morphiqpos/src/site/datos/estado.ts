@@ -1,4 +1,4 @@
-import type { TopeDeDescuento } from '@morphiqpos/contracts'
+import type { CuentaEnPantalla, TopeDeDescuento } from '@morphiqpos/contracts'
 import { useMemo, useSyncExternalStore } from 'react'
 
 import type { Billetes } from '~/data/billetes'
@@ -57,7 +57,12 @@ export type Propina = { modo: 'pct' | 'monto'; valor: number }
  */
 export type CobroAbierto = { folio: string; propina: Propina; partes: number; modo: ModoDividir; /** De quién es cada pieza. */ reparto: Readonly<Record<string, number>>; /** Qué partes ya pagaron (desde 0), en el orden de sus pagos. */ pagaron: readonly number[] }
 /** Un cobro con tarjeta que ya salió a la terminal: lo que se tomó de la cuenta, y en qué va. `duda`: un intento se quedó sin respuesta, así que pudo cobrarse. */
-export type EnTerminal = Readonly<{ toma: Toma; vuelta: Vuelta<Cobro, FalloTerminal>; duda?: boolean }>
+export type EnTerminal = Readonly<{ toma: Toma; vuelta: Vuelta<Cobro, FalloTerminal>; duda?: boolean; /** Sólo con el motor: por qué no entró a la cuenta algo que ya pasó. */ porque?: string }>
+/**
+ * Sólo con el motor: la cuenta como la contestó el servidor. `alDia`: aquí no hay nada tocado que le falte, así que su total vale.
+ * `ids`: cada línea de la pantalla, cómo la llama el servidor.
+ */
+export type CuentaViva = Readonly<{ de: CuentaEnPantalla; alDia: boolean; ids: Readonly<Record<string, string>> }>
 /** Un cobro con tarjeta que el banco aprobó cuando su cuenta ya no estaba: no es de ninguna venta, y alguien tiene que ver de quién era. */
 export type PorAclarar = Readonly<{ mesa: number; lugar?: string; monto: number; hora: string; /** El turno en cuyo corte sale; sin él, en el del siguiente. */ turno?: string; /** Alguien había dicho que no pasó, y el banco contestó después. */ dijo?: Readonly<{ quien: string; hora: string }> }>
 /** La terminal no contestó y una persona dijo que ese cobro no pasó. `id`: el del cobro, por si el banco contesta tarde que sí. */
@@ -113,10 +118,12 @@ export type Sesion = EnCaja & {
   quitado?: Readonly<{ mesa: number; descuento: Descuento; porque: 'todo' | 'tope' }>
   /** El IVA con que se abrió cada cuenta: si el negocio lo cambia, las abiertas terminan con el suyo. */
   ivas?: Readonly<Record<number, Iva>>
+  /** Sólo con el motor: las que se están viendo, por su mesa (datos/ordenes-vivas.ts). */
+  cuentas?: Readonly<Record<number, CuentaViva>>
   /** Las cuentas a medio cobrar, por su mesa. */
   cobros?: Readonly<Record<number, CobroAbierto>>
   /** La cuenta que se está cobrando en esta pantalla, desde que se toca «Cobrar» hasta que se deja el recibo. Va con su mesa si la mudan o le cambian el número. `desde`: cuál era al empezar. */
-  cobrando?: Readonly<{ mesa: number; desde: number }>
+  cobrando?: Readonly<{ mesa: number; desde: number; /** Con el motor, cuál: si la mesa se muda, se sigue a la cuenta. */ cuenta?: string }>
   /** El cobro con tarjeta de cada mesa, desde que sale a la terminal hasta que se anota. Va con su mesa, y sigue aunque se salgan de Cobrar (site/en-terminal.ts). */
   enTerminal?: Readonly<Record<number, EnTerminal>>
   porAclarar?: readonly PorAclarar[]
@@ -334,7 +341,11 @@ export const descuentoDe = (s: Sesion, n: number) => montoDescuento(s.descuentos
 /** El IVA de una cuenta. La mesa que no lo trae todavía no tiene cuenta: sería el de ahora. */
 export const ivaDe = (s: Sesion, n: number) => s.ivas?.[n] ?? ivaDelNegocio()
 /** La cuenta completa: su consumo menos el descuento, con su IVA si va aparte, aunque ya se haya pagado una parte. */
-export const cuentaDe = (s: Sesion, n: number) => conIva(centavos(brutoDe(s, n) - descuentoDe(s, n)), ivaDe(s, n))
+export const cuentaDe = (s: Sesion, n: number) => {
+  const viva = s.cuentas?.[n]
+  // El total lo pone el servidor. Con algo tocado que todavía no tiene, se calcula aquí con su misma regla.
+  return viva?.alDia ? viva.de.totalCentavos / 100 : conIva(centavos(brutoDe(s, n) - descuentoDe(s, n)), ivaDe(s, n))
+}
 /** Si ya se cobró una parte de su cuenta, cómo va. */
 export const cobroAbierto = (s: Sesion, n: number) => s.cobros?.[n]
 /** Todavía no se sabe si cobró: va en camino, ya la aprobaron y falta anotarla, o un intento se quedó sin respuesta. */
@@ -355,7 +366,11 @@ export function mesaConFolio(s: Sesion, folio: string): number | undefined {
   const una = Object.entries(s.cobros ?? {}).find(([, c]) => c.folio === folio)
   return una && Number(una[0])
 }
+/** Lo que las cajas ya cobraron de esa cuenta y no se ha regresado. El anticipo va aparte. */
+export const loPagadoEn = ({ de }: CuentaViva) => de.pagos.filter((p) => !p.devuelto && p.metodo !== 'anticipo')
 export function partesPagadas(s: Sesion, n: number): readonly Pago[] {
+  const viva = s.cuentas?.[n]
+  if (viva) return loPagadoEn(viva).map((p) => ({ folio: viva.de.folio, hora: '', mesa: n, metodo: p.metodo as Metodo, total: p.montoCentavos / 100, propina: p.propinaCentavos / 100 }))
   const folio = cobroAbierto(s, n)?.folio
   return folio === undefined ? [] : s.pagos.filter((p) => p.folio === folio && !p.cancelado)
 }
@@ -616,7 +631,10 @@ export function elegirMesa(n: number) {
   if (n !== estado.mesa) poner({ ...estado, mesa: n })
 }
 /** Se tocó «Cobrar» en esa mesa. */
-export const empezarCobro = (n: number) => poner({ ...estado, cobrando: { mesa: n, desde: n } })
+export function empezarCobro(n: number) {
+  const cuenta = estado.cuentas?.[n]?.de.id
+  poner({ ...estado, cobrando: { mesa: n, desde: n, ...(cuenta && { cuenta }) } })
+}
 /** Ya no se está cobrando: se dejó el recibo, no pasó, o la cuenta sigue con otra parte. */
 export function soltarCobro() {
   if (estado.cobrando) poner({ ...estado, cobrando: undefined })

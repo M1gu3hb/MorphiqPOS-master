@@ -17,7 +17,7 @@ export type Puerto = typeof memoria
 const puerto: Puerto = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? servidor() : memoria
 
 /** Antes de empezar algo largo que termina en `accion`: si todavía no se puede guardar, el gesto se corta aquí. */
-export const exigir: (accion: keyof Puerto | 'editarCajas') => void = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? exigirComando : () => {}
+export const exigir: (accion: keyof Puerto) => void = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? exigirComando : () => {}
 
 /**
  * Lo que se mandó y no se sabe si pasó (datos/gesto.ts): `revisar` lo pregunta ya, sin esperar a que se pregunte solo, y

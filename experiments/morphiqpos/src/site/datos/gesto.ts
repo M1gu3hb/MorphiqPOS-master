@@ -48,6 +48,8 @@ export class NoSePudo extends Error {
     readonly regla?: string,
     /** Es fuera del horario del negocio: se puede repetir confirmándolo. */
     readonly fueraDeHorario?: true,
+    /** Lo que ya cobró la terminal quedó escrito, por aclarar. */
+    readonly quedoAnotado = false,
   ) {
     super(`${titulo}. ${detalle}`)
     this.name = 'NoSePudo'

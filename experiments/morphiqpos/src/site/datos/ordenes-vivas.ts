@@ -13,7 +13,7 @@ import { alCambiarRuta, rutaActual } from '../router'
 import { cartaDeHace, conocer, empezarCarta, olvidarCarta, traerCarta } from './carta-viva'
 import { pedidoDe, type Conocida } from './cocina-traducir'
 import { cambioLoDeOrden, cocinaDeAhora, conOrden } from './cocina-viva'
-import { alCambiarSesion, estado, lineasDe, nombreDeMesa, poner, porSalir, rondaAbierta, type Descuento, type Sesion } from './estado'
+import { alCambiarSesion, estado, lineasDe, loPagadoEn, nombreDeMesa, poner, porSalir, rondaAbierta, type Anticipo, type CobroAbierto, type CuentaViva, type Descuento, type Sesion } from './estado'
 import { cambiarPaso, comoQuedan, comoSeCambia, comoSePide, conCambio, conEnvio, conOtra, sinLinea, sinPaso, sinQuitarla, siguiente, type Cambio, type Fila, type Paso } from './fila-orden'
 import { esDeGesto, NoSePudo, NoSeSabe, olvidarGesto } from './gesto'
 import { FalloMotor, pedir, SERVIDOR, SIN_RESPUESTA } from './motor'
@@ -49,6 +49,8 @@ type Cuenta = {
   conDescuento: Map<string, number>
   /** Cuántas cosas se le han hecho: una lectura que se pidió antes de la última ya es vieja. */
   hechas: number
+  /** Se va a cobrar: su lectura no espera a que nadie suelte la pantalla. */
+  prisa?: boolean
   /** Cuándo se leyó (ms). */
   leida: number
   andando: Promise<void> | null
@@ -61,7 +63,7 @@ type Cuenta = {
   vista: Vista | null
 }
 /** `rondas`: las que ya están en la cuenta, por si cocina no las trae. */
-type Vista = Readonly<{ texto: string; lineas: readonly Linea[]; rondas: readonly Readonly<{ pedido: string; comanda: Comanda }>[]; enCamino: readonly Comanda[]; descuento?: Descuento; iva?: ReturnType<typeof ivaDeLaCuenta> }>
+type Vista = Readonly<{ texto: string; lineas: readonly Linea[]; rondas: readonly Readonly<{ pedido: string; comanda: Comanda }>[]; enCamino: readonly Comanda[]; descuento?: Descuento; iva?: ReturnType<typeof ivaDeLaCuenta>; viva?: CuentaViva; anticipo?: Anticipo; cobro?: CobroAbierto }>
 
 let yo: Persona | null = null
 let cuentas = new Map<string, Cuenta>()
@@ -167,8 +169,15 @@ function componer() {
     }
   }
 
+  // Se está cobrando, o tiene una tarjeta en la terminal: si la mesa se mudó, se sigue a la cuenta y no a su número.
+  const donde = (id: string) => [...cuentas.values()].find((c) => c.id === id)?.n ?? s.mesas.find((m) => m.cuenta === id)?.n
+  const cobrada = s.cobrando?.cuenta === undefined ? undefined : donde(s.cobrando.cuenta)
+  if (s.cobrando && cobrada !== undefined && cobrada !== s.cobrando.mesa) s = { ...s, cobrando: { ...s.cobrando, mesa: cobrada } }
+
   const vivas = new Map([...cuentas.values()].map((c) => [c.n, c]))
   const [comandas, previo, descuentos, ivas] = [{ ...s.comandas }, { ...s.previo }, { ...s.descuentos }, { ...s.ivas }]
+  // Lo que ya se pagó y el anticipo sólo los sabe el servidor: se ponen de nuevo cada vez.
+  const [suyas, cobros, anticipos]: [Record<number, CuentaViva>, Record<number, CobroAbierto>, Record<number, Anticipo>] = [{}, {}, {}]
   for (const n of puestas) {
     if (vivas.has(n)) continue
     delete comandas[n]
@@ -184,6 +193,9 @@ function componer() {
     if (vista.descuento) descuentos[n] = vista.descuento
     else delete descuentos[n]
     if (vista.iva) ivas[n] = vista.iva
+    if (vista.viva) suyas[n] = vista.viva
+    if (vista.cobro) cobros[n] = vista.cobro
+    if (vista.anticipo) anticipos[n] = vista.anticipo
   }
   puestas = new Set(vivas.keys())
   const mesas = s.mesas.map((m) => (esDeLlevar(m.n) ? comoVaLaBolsa(m, vivas.get(m.n)) : m))
@@ -195,10 +207,17 @@ function componer() {
     previo: iguales(previo, s.previo) ? s.previo : previo,
     descuentos: iguales(descuentos, s.descuentos) ? s.descuentos : descuentos,
     ivas: s.ivas && iguales(ivas, s.ivas) ? s.ivas : ivas,
+    cuentas: s.cuentas && iguales(suyas, s.cuentas) ? s.cuentas : suyas,
+    cobros: s.cobros && iguales(cobros, s.cobros) ? s.cobros : cobros,
+    anticipos: s.anticipos && iguales(anticipos, s.anticipos) ? s.anticipos : anticipos,
     cocina: cocinaDeAhora(iguales(mesas, s.mesas) ? s.mesas : mesas),
   }
-  if (!iguales(sig, estado)) poner(sig)
+  const enTerminal = tarjetas(sig, donde)
+  if (!iguales(sig, estado) || enTerminal !== sig.enTerminal) poner({ ...sig, enTerminal })
 }
+/** Los cobros con tarjeta van con su cuenta. Los pone datos/tarjeta-viva.ts; sin él, se quedan donde están. */
+let tarjetas = (s: Sesion, _donde: (cuentaId: string) => number | undefined) => s.enTerminal
+export const conTarjetas = (f: typeof tarjetas) => void (tarjetas = f)
 /** Lo mismo, pieza por pieza: si nada cambió, la pantalla ni se entera. */
 const iguales = <T extends object>(a: T, b: T) => {
   const ks = Object.keys(a) as (keyof T)[]
@@ -227,7 +246,8 @@ export function ponerBolsas(son: ReadonlyMap<string, number>) {
       refrescar(c)
     }
   }
-  const idas = [...cuentas.values()].filter((c) => esDeLlevar(c.n) && !son.has(c.id) && !debe(c))
+  // La que se está cobrando no se va de la pantalla hasta que se deja el recibo.
+  const idas = [...cuentas.values()].filter((c) => esDeLlevar(c.n) && !son.has(c.id) && !debe(c) && c.id !== estado.cobrando?.cuenta && !estado.enTerminal?.[c.n])
   if (!idas.length) return
   const ns = new Set(idas.map((c) => c.n))
   for (const c of idas) cuentas.delete(c.id)
@@ -263,9 +283,20 @@ function verla(c: Cuenta): Vista {
   const mesero = estado.mesas.find((m) => m.n === c.n)?.mesero ?? 0
   const suyas = [...new Set(renglones.flatMap((r) => (r.ronda === null ? [] : [r.ronda])))].sort((x, y) => x - y).map((k) => ({ pedido: pedidoDe(c.id, k), comanda: comoVa(c, k, base, mesero) }))
   const enCamino = [...c.sinCocina, ...c.fila.flatMap((p) => (p.que === 'enviar' ? [p.comanda] : []))].map((x) => ({ ...x, mesa: c.n }))
-  const v = { lineas, rondas: suyas, enCamino, descuento: c.de ? descuentoDe(c.de) : undefined, iva: c.de ? ivaDeLaCuenta(c.de) : undefined }
+  const viva = c.de ? { de: c.de, alDia: !c.fila.length, ids: Object.fromEntries(renglones.map((r) => [c.alias.get(r.id) ?? r.id, r.id])) } : undefined
+  const v = { lineas, rondas: suyas, enCamino, ...(c.de && viva && { descuento: descuentoDe(c.de), iva: ivaDeLaCuenta(c.de), viva, ...loQuePago(viva) }) }
   // También cómo llama el servidor a cada línea: con eso cocina dice cuál ya está.
-  return { ...v, texto: JSON.stringify([c.n, v, [...c.alias], c.de?.renglones.map((r) => [r.id, r.estado])]) }
+  return { ...v, texto: JSON.stringify([c.n, v, [...c.alias]]) }
+}
+/** Lo que ya pagaron y su anticipo, para las pantallas que no son Cobrar: cuánto falta lo calcula datos/cobro-vivo.ts. */
+function loQuePago(viva: CuentaViva): Pick<Vista, 'cobro' | 'anticipo'> {
+  const { folio, partes, anticipo } = viva.de
+  const pagos = loPagadoEn(viva)
+  const pagaron = pagos.map((_, i) => i)
+  return {
+    ...(pagos.length > 0 && { cobro: { folio, propina: { modo: 'pct', valor: 0 }, partes: pagos.length + Math.max(1, partes.filter((p) => !p.pagada).length), modo: 'iguales', reparto: {}, pagaron } as const }),
+    ...(anticipo && { anticipo: { folio: anticipo.folios.join(' y '), monto: anticipo.centavos, hora: '' } }),
+  }
 }
 
 /** En qué va una ronda según su cuenta: para mientras cocina no la trae, y para quien no puede ver cocina. */
@@ -328,7 +359,7 @@ const faltan = (trajo: ReadonlySet<string> | null): readonly Comanda[] =>
 async function leer(c: Cuenta, sola: boolean, cuando?: () => Promise<void>) {
   const van = c.hechas
   const { datos } = await pedir<CuentaEnPantalla>('cuenta', { cuentaId: c.id }, { sola })
-  if (cuando && !debe(c)) await Promise.race([cuando(), new Promise<void>((listo) => (c.despierta = listo))])
+  if (cuando && !debe(c) && !c.prisa) await Promise.race([cuando(), new Promise<void>((listo) => (c.despierta = listo))])
   // Mientras contestaba se le hizo algo más (cancelar, un descuento): ésta ya es de antes. O salió quien la atendía.
   if (c.hechas !== van || cuentas.get(c.id) !== c) return
   c.porLeer = false
@@ -387,6 +418,47 @@ export async function releer({ sinAviso = false } = {}) {
     }),
   )
 }
+
+/**
+ * Para cobrarla: lo que se tocó aquí ya mandado, y la cuenta recién leída. No vale una lectura que ya venía en camino. Si ya no es
+ * de ninguna mesa (la cobró otra caja), contesta cómo quedó.
+ */
+export async function leerParaCobrar(id: string): Promise<CuentaEnPantalla> {
+  const c = cuentas.get(id)
+  if (c) {
+    const desde = performance.now()
+    c.hechas++
+    c.porLeer = true
+    c.prisa = true
+    await trabajar(c).finally(() => (c.prisa = false))
+    if (debe(c)) throw new NoSePudo('No se cobró', 'Falta guardar algo de la cuenta. Vuelve a intentarlo cuando haya conexión.', SIN_RESPUESTA)
+    if (cuentas.get(id) === c && c.de && c.leida >= desde) return c.de
+  }
+  return laCuenta(id)
+}
+/** El servidor la contestó junto con lo que se le pidió: se ve ya, sin volver a leerla. */
+export function ponerCuenta(de: CuentaEnPantalla) {
+  const c = cuentas.get(de.id)
+  if (!c || debe(c)) return
+  c.hechas++
+  c.porLeer = false
+  c.leida = performance.now()
+  reconocer(c, de)
+  c.de = de
+  c.fila = c.fila.filter((p) => !p.hecho)
+  refrescar(c)
+}
+/** Cómo está una cuenta, aunque ya se haya cobrado. */
+export async function laCuenta(id: string): Promise<CuentaEnPantalla> {
+  try {
+    return (await pedir<CuentaEnPantalla>('cuenta', { cuentaId: id })).datos
+  } catch (e) {
+    if (!(e instanceof FalloMotor)) throw e
+    throw new NoSePudo('No se cobró', e.codigo === SIN_RESPUESTA ? 'No hay conexión.' : e.message || 'El servidor no contestó.', e.codigo, e.regla)
+  }
+}
+/** La cuenta de esa mesa o de esa bolsa, si aquí se está viendo. */
+export const idDeCuenta = (n: number) => [...cuentas.values()].find((c) => c.n === n)?.id ?? cuentaDeLaMesa(estado, n)
 
 // ─── Mandar ─────────────────────────────────────────────────────────────────
 

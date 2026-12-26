@@ -322,10 +322,6 @@ test('cada acción de la pantalla está declarada en su tema, una sola vez; las 
   assert.equal(srv.llego.length, pedidas)
 })
 
-test('ponerles nombre o monto a las cajas sigue cerrado, aunque ya se pueda escoger una', () => {
-  assert.throws(() => m.nombrarCaja('caja-1', 'Otra'), m.Todavia)
-})
-
 test('cada comando apunta a la ruta y al nombre que de verdad tiene en el motor', async () => {
   const app = path.join(SRC, '../../../packages/app/src')
   const rutas = await readFile(path.join(app, 'rutas.ts'), 'utf8')

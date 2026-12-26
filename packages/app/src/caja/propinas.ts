@@ -11,7 +11,7 @@ import { exigirPermiso } from '../identidad/gerencia.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
 import { DE_LA_CAJA } from '../mesas/roles.ts';
-import { corteDe } from './corte.ts';
+import { corteDe, faltaContarACiegas } from './corte.ts';
 import { cajaPorMover } from './mover.ts';
 
 /** La propina de cada quien: verla, entregarla del cajón y darle dueño a la que no lo tiene. */
@@ -26,12 +26,16 @@ const dondeEsta = ({ ambito }: Contexto): repoPropinas.Donde => ({
 async function propinasEnPantalla(ctx: Contexto, cajaId: string | null): Promise<PropinasEnPantalla> {
   const { tx, ambito, ahora } = ctx;
   const donde = dondeEsta(ctx);
-  const { prefijo } = await leerAjustes(tx, ambito.organizacionId, ahora);
+  const ajustes = await leerAjustes(tx, ambito.organizacionId, ahora);
+  const { prefijo } = ajustes;
+  const aCiegas = await faltaContarACiegas(ctx, ajustes);
   const propinas = await repoPropinasDeCadaQuien.propinasDeCadaQuien(tx, donde, cajaId);
   const sinAsignar = await repoPropinasDeCadaQuien.cuentasSinAsignar(tx, donde);
   return {
     propinas: propinas.map(({ empleoId, nombre, tocaCentavos, entregadoCentavos, ...una }) => ({
       ...una,
+      // Cuánta entró en billetes es parte de lo que debe haber.
+      de: aCiegas ? [] : una.de,
       persona: empleoId === null ? null : { id: empleoId, nombre: nombre ?? '' },
       tocaCentavos: aNumero(tocaCentavos),
       entregadoCentavos: aNumero(entregadoCentavos),

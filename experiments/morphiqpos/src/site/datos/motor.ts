@@ -5,7 +5,7 @@ import { hayRed, ponerContesta } from '../idavuelta'
 // Cómo se le pide algo al motor: siempre POST a /api/motor/<acción>, con JSON y del mismo sitio. La cookie de la sesión
 // viaja sola y la pantalla nunca la ve. El negocio y la sucursal no se mandan: los sabe el servidor.
 
-export type Accion = 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina
+export type Accion = 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja
 /** Mesas y su mapa (datos/comandos/mesas.ts). */
 type DeMesas =
   | 'equipo' | 'mapa' | 'guardar-mapa' | 'abrir-mesa' | 'liberar-mesa' | 'unir-mesas' | 'separar-mesas' | 'cambiar-mesa' | 'pasar-mesa'
@@ -15,8 +15,15 @@ type DeMesas =
 type DeOrden =
   | 'carta' | 'cuenta' | 'guardar-renglones' | 'enviar-cocina' | 'cancelar-renglon' | 'descuento' | 'cortesia' | 'regresar-renglon' | 'regresar-descuento'
   | 'para-llevar' | 'abrir-para-llevar' | 'cambiar-para-llevar' | 'descartar-para-llevar' | 'entregar-para-llevar'
+/** Cobrar y sus ajustes (datos/comandos/cobro.ts, cobrar-vivo.ts y ventas-vivas.ts). */
+type DeCobro = 'cobrar' | 'dividir-cuenta' | 'cancelar-cobro' | 'devolver-pago' | 'tarjeta-no-paso' | 'ajustes-de-venta' | 'fijar-ajustes-de-venta'
 /** Cocina y sus estaciones (datos/cocina-viva.ts y cocina-ajustes.ts). */
 type DeCocina = 'cocina' | 'mover-platillos' | 'regresar-platillos' | 'cancelacion-vista' | 'ajustes-de-cocina' | 'fijar-cocina'
+/** El corte y las cajas del negocio (datos/comandos/caja.ts, datos/corte-vivo.ts y datos/cajas-ajustes.ts). */
+type DeCaja =
+  | 'mover-caja' | 'deshacer-movimiento' | 'contar-caja' | 'cerrar-caja' | 'reabrir-caja' | 'traer-caja' | 'devolver-caja' | 'arreglar-terminal'
+  | 'corte-completo' | 'propinas' | 'entregar-propinas' | 'dar-propina' | 'dia'
+  | 'cajas' | 'agregar-caja' | 'cambiar-caja' | 'ordenar-cajas' | 'quitar-caja' | 'fijar-fondo' | 'fijar-reglas-de-caja'
 
 /** No contestó nadie: no hay red, o tardó de más. */
 export const SIN_RESPUESTA = 'SIN_RESPUESTA'
@@ -35,6 +42,8 @@ export class FalloMotor extends Error {
       regla?: string
       /** A esa hora el negocio está cerrado: se puede, si se confirma. */
       fueraDeHorario?: true
+      /** Dijo que no, pero lo que ya cobró la terminal quedó escrito: sale por aclarar en el corte. */
+      quedoAnotado?: true
       /** No llegó a salir de este aparato: seguro que no pasó. */
       noSalio?: true
     }> = {},
@@ -88,8 +97,8 @@ export async function pedir<T>(accion: Accion, cuerpo: object = {}, { sola = fal
   if (c && r.status < 500) ponerContesta(true)
   if (c?.ok) return { datos: c.datos, hora: Date.parse(r.headers.get('date') ?? '') || Date.now() }
   if (!c?.error || r.status >= 500) throw new FalloMotor(SERVIDOR)
-  const { esperaSegundos, regla, fueraDeHorario } = c.error.datos ?? {}
-  throw new FalloMotor(c.error.codigo, c.error.mensaje, { ...(typeof esperaSegundos === 'number' && { esperaSegundos }), ...(typeof regla === 'string' && { regla }), ...(fueraDeHorario === true && { fueraDeHorario }) })
+  const { esperaSegundos, regla, fueraDeHorario, quedoAnotado } = c.error.datos ?? {}
+  throw new FalloMotor(c.error.codigo, c.error.mensaje, { ...(typeof esperaSegundos === 'number' && { esperaSegundos }), ...(typeof regla === 'string' && { regla }), ...(fueraDeHorario === true && { fueraDeHorario }), ...(quedoAnotado === true && { quedoAnotado }) })
 }
 
 function leer<T>(texto: string): Resultado<T> | null {

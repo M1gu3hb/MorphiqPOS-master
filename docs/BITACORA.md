@@ -2,6 +2,59 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 26 de diciembre de 2026 · Corte y Cajas con el motor
+
+Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.
+
+- **Entra y sale dinero**, deshacerlo, y pasar la caja de un aparato a otro. Un retiro grande pide el PIN de gerencia y dice quién autorizó.
+- **Contar y cerrar:** el corte se firma una sola vez. Si se corta la red al firmar, la pantalla no lo da por cerrado: pregunta antes de dejar firmar otra vez, también si se recarga.
+- **Quien cuenta a ciegas** no recibe lo que debe haber, ni con qué sacarlo, hasta que dice «Ya conté». Lo decide el servidor.
+- **El corte del día** junta todas las cajas, y se reabre sólo con el PIN del dueño.
+- **Propinas:** a quién se le deben, entregarlas y deshacerlo, y lo que falta por aclarar de la terminal.
+- **Billetes y monedas:** si el negocio anota con qué le pagaron, sale debajo de cada montón al desplegarlos. Si lo tiene apagado, no aparece nada.
+- **Configuración → Cajas:** añadir, nombrar, ordenar, quitar, con cuánto abre cada una y las reglas de caja, iguales en todos los aparatos.
+- **Si la caja se reabre en otro aparato,** esta pantalla lo dice. Dos personas editando Cajas no se regresan los cambios.
+- **El anticipo de una reserva** sale aparte en el corte del día, para que la venta y los cortes cuadren.
+- Pruebas nuevas: `conexion-corte.test.mjs` y `conexion-cajas.test.mjs`.
+- **Falta:** el resumen que se le manda al dueño al cerrar, que todavía no tiene motor.
+
+## 26 de diciembre de 2026 · Ventas y cobro se guarda en el servidor
+
+Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.
+
+- **Propina, formas de pago, descuentos, cómo se divide, quién cobra e IVA** se cambian en Configuración → Ventas y cobro y quedan para todas las cajas del negocio, no sólo para ese aparato.
+- Lo que se toca seguido viaja en un solo envío, y sólo lo que cambió: dos personas pueden cambiar cosas distintas sin pisarse.
+- **«Guardado» sale cuando el servidor contestó.** Sin red dice «No se guardó» y se puede reintentar; si se sale de la pantalla, vuelve a verse lo que de verdad hay.
+- **El IVA y quién cobra piden el PIN de administración**, y lo revisa el servidor. Las cuentas ya abiertas no cambian de IVA.
+- «Deshacer» regresa el último cambio, también en el servidor.
+- En Cobrar, la propina que sale puesta es la que el negocio tiene en ese momento.
+- Prueba nueva: `conexion-ventas`.
+
+## 26 de diciembre de 2026 · Cobrar ya cobra con el motor
+
+Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.
+
+- **Cobrar una mesa o una bolsa** en efectivo, tarjeta o transferencia, con propina, en partes iguales o cada quien lo suyo, con descuento y cortesía. El total lo pone el servidor: se pide al abrir Cobrar y otra vez justo antes de recibir el dinero. Si cambió, se dice cuánto es ahora y no se cobra lo viejo.
+- **Un solo cobro por cuenta**, aunque se toque dos veces, se pierda la respuesta, se recargue, entre otra persona a la mitad o dos cajas cobren la misma mesa.
+- **Tarjeta:** la pantalla dice cuánto pasar y pregunta si pasó. Nada queda cobrado hasta que el servidor lo anota. «No pasó» queda firmado con quién, cuándo y cuánto; si el banco dice después que sí, ese dinero no se abona solo: sale en el corte, por aclarar.
+- **Regresar un pago** de una cuenta a medias: el efectivo de esa caja, de un toque; lo demás, con motivo y PIN de gerencia. **Cancelar un cobro** completo, desde el recibo, con motivo y PIN.
+- Sin caja abierta no se cobra, y se ofrece abrirla. Lo que nadie ha mandado a cocina se pregunta antes de cobrar, como siempre.
+- El ticket dice lo que cobró el servidor.
+- En el motor: `tarjeta-no-paso`, y un sí tardío del banco ya no entra a la cuenta.
+- **Dos pestañas de la misma caja** se avisan entre ellas: si una cuenta ya tiene una tarjeta en la terminal, la otra lo dice y no manda otra. Si lo guardado en el aparato no se entiende, pide revisar la terminal.
+- **Registros** ya no dice que falta un cobro cuando el segundo intento sí entró.
+- Pruebas nuevas: `conexion-cobro` y, en el motor, `tarjeta-no-paso`.
+
+## 26 de diciembre de 2026 · Con el motor, lo que llega ya no se queda esperando de más
+
+Sólo se nota al construir con `MOTOR=1`.
+
+- Mientras alguien toca la pantalla, lo que llega del servidor espera para no moverle nada bajo el dedo. Los menús de vidrio mandan un toque suyo al abrirse, y se contaba como un dedo todavía puesto: lo que llegaba podía tardar hasta 15 segundos. Ahora sólo cuentan los toques de verdad.
+- «¿Qué se cobra?» se mantiene al día mientras está abierto: una mesa que apenas pidió ya se puede tocar.
+- Piezas nuevas: `datos/dedo.ts` y `datos/menu-abierto.ts`. Prueba nueva: `conexion-menu`.
+- En el motor, pasada la medianoche una nota o un gasto ya entra con la fecha del calendario. El día de trabajo sigue siendo el de ayer hasta las 5:00, y la rechazaba.
+- Dos pruebas dependían del día o de cuál petición llegara antes. Ya no.
+
 ## 25 de diciembre de 2026 · Mesas, segunda parte: quién atiende de fijo, secciones, lista de espera, horario y datos del negocio
 
 Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.
