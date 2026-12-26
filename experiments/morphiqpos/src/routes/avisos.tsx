@@ -1,6 +1,8 @@
 import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
 
-import { useAvisosDelNegocio, type AvisosVivos } from '~/site/avisos-del-negocio'
+import { REGRESO } from '~/site/configuracion'
+import { useAvisosDelNegocio, usePorQueNoLlegan, type AvisosVivos } from '~/site/datos/avisos'
+import { usePersona } from '~/site/persona'
 import { usePrefs } from '~/site/prefs'
 import { Enlace } from '~/site/router'
 import { Ico } from '~/ui/base'
@@ -22,9 +24,9 @@ const PARTES = [
 function Cabeza({ e }: { e?: Estado }) {
   return (
     <Suelta i={0} className="cj-cabeza">
-      <Enlace a="configuracion" className="a-etiqueta cf-regreso">
+      <Enlace a={REGRESO[0]} className="a-etiqueta cf-regreso">
         <Ico icon={ArrowLeft01Icon} size={17} />
-        Configuración
+        {REGRESO[1]}
       </Enlace>
       <h1 tabIndex={-1}>Avisos y sonido</h1>
       {e && <Segmentado etiqueta="Qué se cambia" talla="md" opciones={PARTES} valor={e.parte === 'avisos' ? 'avisos' : 'sonido'} alCambiar={e.al.ir} />}
@@ -58,16 +60,26 @@ function Pantalla({ vivos }: { vivos: AvisosVivos }) {
 }
 export default function Avisos() {
   const vivos = useAvisosDelNegocio()
-  if (vivos) return <Pantalla vivos={vivos} />
+  const porque = usePorQueNoLlegan()
+  const yo = usePersona()?.id
+  if (vivos) return <Pantalla key={yo} vivos={vivos} />
   return (
     <div className="ac cj vc av">
       <figure className="ac-mostrador" />
       <Cabeza />
-      <div className="ac-dice vc-carga" role="status" aria-label="Cargando">
-        <span className="a-hueso" />
-        <span className="a-hueso" />
-        <span className="a-hueso" />
-      </div>
+      {porque ? (
+        <div className="ac-dice">
+          <p className="ac-nota" role="status">
+            {porque}
+          </p>
+        </div>
+      ) : (
+        <div className="ac-dice vc-carga" role="status" aria-label="Cargando">
+          <span className="a-hueso" />
+          <span className="a-hueso" />
+          <span className="a-hueso" />
+        </div>
+      )}
     </div>
   )
 }

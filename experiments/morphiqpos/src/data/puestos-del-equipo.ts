@@ -32,20 +32,23 @@ type Dado = Readonly<{
   /** Autoriza a los demás. Darlo, quitarlo o cambiarle el PIN pide el PIN de quien lo hace. */
   manda?: true
 }>
-export const DADOS: Readonly<Record<PuestoDado, Dado>> = {
+export const DADOS: Readonly<Record<Puesto, Dado>> = {
   mesero: { lugar: 'Mesas', color: COLOR_DE_PUESTO.mesero, tinta: '#2c1c02', abre: ['mesas', 'orden', 'cobrar'] },
   cajero: { lugar: 'Caja', color: COLOR_DE_PUESTO.cajero, tinta: '#ffffff', abre: ['mesas', 'orden', 'cobrar', 'corte'] },
   cocina: { lugar: 'Cocina', color: COLOR_DE_PUESTO.cocina, tinta: '#ffffff', abre: ['cocina'] },
   gerente: { lugar: 'Gerencia', color: COLOR_DE_PUESTO.gerente, tinta: '#ffffff', abre: ['mesas', 'orden', 'cobrar', 'cocina', 'corte', 'dia'], manda: true },
   administrador: { lugar: 'Administración', color: COLOR_DE_PUESTO.administrador, tinta: '#ffffff', abre: PANTALLAS, manda: true },
   dueno: { lugar: 'Todo', color: COLOR_DE_PUESTO.dueno, tinta: '#f3c76a', abre: PANTALLAS, manda: true },
+  // No se da aquí, pero quien ya lo tiene está en el equipo y se le puede dar otro.
+  almacen: { lugar: 'Almacén', color: COLOR_DE_PUESTO.almacen, tinta: '#ffffff', abre: [] },
 }
-export const PUESTOS_DADOS = Object.keys(DADOS) as readonly PuestoDado[]
+export const seDa = (p: Puesto): p is PuestoDado => p !== 'almacen'
+export const PUESTOS_DADOS: readonly PuestoDado[] = (Object.keys(DADOS) as Puesto[]).filter(seDa)
 /** En el menú: el de la dueña dice además de quién es. */
-export const enElMenu = (p: PuestoDado) => (p === 'dueno' ? 'Todo, como tú' : DADOS[p].lugar)
+export const enElMenu = (p: Puesto) => (p === 'dueno' ? 'Todo, como tú' : DADOS[p].lugar)
 
 /** «Itzel está en» Mesas; quien es dueño «puede» Todo. */
-export const antesDe = (corto: string, p: PuestoDado) => `${corto} ${p === 'dueno' ? 'puede' : 'está en'}`
+export const antesDe = (corto: string, p: Puesto) => `${corto} ${p === 'dueno' ? 'puede' : 'está en'}`
 
 /** Lo que se lee de Ventas y de Cajas. */
 export type DeDonde = Readonly<{
@@ -58,10 +61,10 @@ export type DeDonde = Readonly<{
 export type Hace = Readonly<{ id: string; que: string; cuanto: string; lugar: 'descuento' | 'cobran' | 'retiros' | 'cancela' }>
 
 /** Las pantallas que de verdad abre: el mesero no llega a Cobrar si sólo cobra la caja. */
-export const abreCon = (p: PuestoDado, { cobraElPiso }: Pick<DeDonde, 'cobraElPiso'>): readonly PantallaDada[] => (p === 'mesero' && !cobraElPiso ? DADOS.mesero.abre.filter((x) => x !== 'cobrar') : DADOS[p].abre)
+export const abreCon = (p: Puesto, { cobraElPiso }: Pick<DeDonde, 'cobraElPiso'>): readonly PantallaDada[] => (p === 'mesero' && !cobraElPiso ? DADOS.mesero.abre.filter((x) => x !== 'cobrar') : DADOS[p].abre)
 
 /** Hasta dónde llega sin que le pidan un PIN. Cocina no toca dinero y quien manda da el PIN: no llevan. */
-export function haceSolo(p: PuestoDado, de: DeDonde): readonly Hace[] {
+export function haceSolo(p: Puesto, de: DeDonde): readonly Hace[] {
   if (p !== 'mesero' && p !== 'cajero') return []
   const tope = de.descuentos[p] / 100
   const descuenta: Hace = { id: 'descuento', que: 'Descuenta', cuanto: !de.descuentos.activos ? 'no' : tope ? `hasta ${tope} %` : 'con PIN', lugar: 'descuento' }

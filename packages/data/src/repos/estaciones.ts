@@ -73,7 +73,8 @@ export async function leerQuePreparan(
         from productos p
         join categorias k on k.id = p.categoria_id and k.organizacion_id = p.organizacion_id
         join lateral ${LA_QUE_PREPARA} e on true
-       where p.organizacion_id = ${organizacionId} and p.activo and p.visible_en_pos and p.destino = 'venta'
+       where p.organizacion_id = ${organizacionId} and p.activo and p.destino = 'venta'
+         and (p.visible_en_pos or p.visible_para_llevar)
        group by p.categoria_id, e.id
     )
     select s.id, s.nombre, s.estacion_id as "estacionId",

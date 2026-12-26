@@ -19,6 +19,12 @@ const DE_GERENCIA = [
   'ordenar-carta',
   'cambiar-precios',
   'guardar-grupo',
+  'quitar-grupo',
+  'volver-grupo',
+  'guardar-seccion',
+  'ordenar-secciones',
+  'quitar-seccion',
+  'volver-seccion',
   'fijar-fotos-de-la-carta',
 ];
 

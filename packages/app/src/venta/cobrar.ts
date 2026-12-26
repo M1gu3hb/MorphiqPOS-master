@@ -19,11 +19,12 @@ import { definirComando } from '../definicion.ts';
 import { aNumero, centavosEntrada, id } from '../entradas.ts';
 import { elNegocioNo } from '../fallos.ts';
 import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
-import { DE_LA_CAJA, DEL_PISO } from '../mesas/roles.ts';
+import { DEL_PISO } from '../mesas/roles.ts';
 import { vaciarMesas } from '../mesas/soltar.ts';
 import { mandarLoNuevo } from '../orden/enviar.ts';
 import { anticipoDe, usarAnticipo } from './anticipo.ts';
 import { exigirCuentaCobrable } from './pedir-cuenta.ts';
+import { exigirQuienCobra } from './quien-cobra.ts';
 import { sumaDe } from './recalcular.ts';
 import { exigirQueNoSeDijoQueNo, referenciaEntrada } from './tarjeta-no-paso.ts';
 import { cuentaEnPantalla } from './ver-cuenta.ts';
@@ -48,13 +49,12 @@ function parteACobrar(
 
 /** Que el negocio deje cobrar así: a ese puesto, con eso y con propina. */
 export function exigirComoSeCobra(
-  { venta }: Ajustes,
+  ajustes: Ajustes,
   rol: string,
   pagos: readonly { readonly metodo: FormaDePago; readonly propinaCentavos?: number | undefined }[],
 ): void {
-  if (venta.cobran === 'caja' && !DE_LA_CAJA.some((uno) => uno === rol)) {
-    throw elNegocioNo('Aquí sólo cobra la caja.');
-  }
+  exigirQuienCobra(ajustes, rol);
+  const { venta } = ajustes;
   const apagada = pagos.find(({ metodo }) => !venta.formasDePago.includes(metodo));
   if (apagada !== undefined) throw elNegocioNo(`Este negocio no cobra con ${apagada.metodo}.`);
   if (!venta.propina.activa && pagos.some(({ propinaCentavos = 0 }) => propinaCentavos > 0)) {

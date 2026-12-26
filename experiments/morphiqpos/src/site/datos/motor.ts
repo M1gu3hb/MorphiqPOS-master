@@ -5,7 +5,7 @@ import { hayRed, ponerContesta } from '../idavuelta'
 // Cómo se le pide algo al motor: siempre POST a /api/motor/<acción>, con JSON y del mismo sitio. La cookie de la sesión
 // viaja sola y la pantalla nunca la ve. El negocio y la sucursal no se mandan: los sabe el servidor.
 
-export type Accion = 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta | DeAlmacen
+export type Accion = 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta | DeAlmacen | DePersonas | DeAvisos
 /** Mesas y su mapa (datos/comandos/mesas.ts). */
 type DeMesas =
   | 'equipo' | 'mapa' | 'guardar-mapa' | 'abrir-mesa' | 'liberar-mesa' | 'unir-mesas' | 'separar-mesas' | 'cambiar-mesa' | 'pasar-mesa'
@@ -26,6 +26,8 @@ type DeCaja =
   | 'cajas' | 'agregar-caja' | 'cambiar-caja' | 'ordenar-cajas' | 'quitar-caja' | 'fijar-fondo' | 'fijar-reglas-de-caja'
 /** Las ventas y el reporte (datos/tickets-vivos.ts, datos/ventas-del-motor.ts y datos/reporte-vivo.ts). */
 type DeVentas = 'ventas' | 'venta' | 'abrir-venta' | 'devolver-venta' | 'corregir-pago' | 'terminal-regresada' | 'deshacer-operacion' | 'reporte'
+/** A quién se avisa y con qué suena (datos/avisos-vivos.ts). */
+type DeAvisos = 'ajustes-de-avisos' | 'fijar-avisos'
 /** La carta que se edita (datos/carta-editada.ts). */
 type DeCarta =
   | 'carta-para-editar' | 'ficha-de-platillo' | 'crear-platillo' | 'guardar-platillo' | 'archivar-platillo' | 'volver-platillo'
@@ -35,6 +37,9 @@ type DeAlmacen =
   | 'inventario' | 'movimientos-de-insumo' | 'guardar-insumo' | 'poner-costo' | 'por-atender' | 'motivos-de-merma' | 'registrar-merma' | 'registrar-consumo' | 'registrar-entrada' | 'anotar-conteo'
   | 'compras-y-gastos' | 'registrar-compra' | 'registrar-gasto' | 'gastos-fijos' | 'guardar-gasto-fijo' | 'por-pagar' | 'pagar' | 'mover-vencimiento' | 'proveedores' | 'proveedor' | 'guardar-proveedor'
   | 'receta' | 'guardar-receta' | 'preparaciones' | 'guardar-preparacion' | 'registros'
+/** El equipo del negocio (datos/personas-vivas.ts). */
+type DePersonas =
+  | 'personas' | 'anadir-persona' | 'nombrar-persona' | 'poner-puesto' | 'dar-pin' | 'ver-pin' | 'baja-de-persona' | 'regresar-persona' | 'deshacer-persona'
 
 /** No contestó nadie: no hay red, o tardó de más. */
 export const SIN_RESPUESTA = 'SIN_RESPUESTA'

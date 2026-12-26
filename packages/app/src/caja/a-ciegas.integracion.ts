@@ -4,6 +4,7 @@ import { afterAll, beforeEach, expect, it } from 'vitest';
 import { atender } from '../pruebas/atender.ts';
 import { servicioDePrueba, type OtrasSenas, type Quien, type Servicio } from '../pruebas/servicio.ts';
 import { verRegistros } from '../registros/ver-registros.ts';
+import { fijarAjustesDeVenta } from '../venta/ajustes-de-venta.ts';
 import { cobrar } from '../venta/cobrar.ts';
 import { abrirVenta } from '../ventas/abrir.ts';
 import { devolverVenta } from '../ventas/devolver.ts';
@@ -11,6 +12,7 @@ import { verReporte } from '../ventas/reporte.ts';
 import { verVenta } from '../ventas/ver-venta.ts';
 import { verVentas } from '../ventas/ver-ventas.ts';
 import { abrirCaja } from './abrir.ts';
+import { cambiarBilletes } from './cambiar-billetes.ts';
 import { contarCaja } from './contar.ts';
 import { verCorteCompleto } from './corte-completo.ts';
 import { deshacerMovimiento, moverCaja } from './mover.ts';
@@ -70,8 +72,11 @@ async function registrado(quien: Quien = 'Cajero') {
 async function loQueRecibe() {
   const depositado = await cajero().hace(moverCaja, { cajaId, tipo: 'deposito', montoCentavos: 111, motivo: 'Cambio' });
   const movimientoId = depositado.movimientos[0]?.id ?? '';
+  await s.como('Dueña').hace(fijarAjustesDeVenta, { anotarBilletes: true });
+  const billetes = { entran: [{ denominacionCentavos: 20_000, piezas: 1 }], salen: [{ denominacionCentavos: 10_000, piezas: 2 }] };
   return {
     alMover: depositado,
+    alCambiarBilletes: await cajero().hace(cambiarBilletes, { cajaId, billetes }),
     alDeshacer: await cajero({ autoriza: 'Gerente' }).hace(deshacerMovimiento, { cajaId, movimientoId }),
     caja: await cajero().hace(verCaja, { cajaId }),
     completo: await cajero().hace(verCorteCompleto, { cajaId }),

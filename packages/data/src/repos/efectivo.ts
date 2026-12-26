@@ -14,7 +14,7 @@ export interface MovidoConBilletes {
 /**
  * Todo el efectivo de una caja, de uno en uno, con lo que se anotó de él: lo mismo que suma su corte. Un movimiento
  * y el que lo deshizo no salen: ese dinero no se movió. Lo que se regresó de una venta es una sola vez, aunque
- * saliera de varios pagos.
+ * saliera de varios pagos. Unos billetes cambiados por otros valen cero: sólo dicen de cuáles hay.
  */
 export async function efectivoDe(
   tx: Transaccion,
@@ -46,6 +46,10 @@ export async function efectivoDe(
       from devoluciones d
      where d.organizacion_id = ${organizacionId} and ${saleEn(cajaId)} and d.metodo = 'efectivo'
      group by d.orden_id, d.created_at
+    union all
+    select 'movimientos', 0::bigint, b.billetes
+      from cambios_de_billetes b
+     where b.organizacion_id = ${organizacionId} and b.sesion_caja_id = ${cajaId}
   `.execute(tx);
   return rows;
 }

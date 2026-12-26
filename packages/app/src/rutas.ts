@@ -12,10 +12,12 @@ import {
   quitarCaja,
   verCajasDelNegocio,
 } from './caja/cajas-del-negocio.ts';
+import { cambiarBilletes } from './caja/cambiar-billetes.ts';
 import { cerrarCaja, reabrirCaja } from './caja/cerrar.ts';
 import { deshacerMovimiento, moverCaja } from './caja/mover.ts';
 import { contarCaja } from './caja/contar.ts';
 import { arreglarTerminal, verCorteCompleto } from './caja/corte-completo.ts';
+import { verResumenes } from './caja/resumen.ts';
 import { verDia } from './caja/dia.ts';
 import { darPropina, entregarPropinas, verPropinas } from './caja/propinas.ts';
 import { fijarReglas } from './caja/reglas.ts';
@@ -27,6 +29,9 @@ import { guardarGrupo } from './carta/grupos.ts';
 import { ordenarCarta } from './carta/ordenar.ts';
 import { archivarPlatillo, crearPlatillo, guardarPlatillo, volverPlatillo } from './carta/platillos.ts';
 import { cambiarPrecios } from './carta/precios.ts';
+import { quitarGrupo, volverGrupo } from './carta/quitar-grupo.ts';
+import { quitarSeccion, volverSeccion } from './carta/quitar-seccion.ts';
+import { guardarSeccion, ordenarSecciones } from './carta/secciones.ts';
 import { verCartaParaEditar, verFichaDePlatillo } from './carta/ver.ts';
 import { conectarTelefono, desconectarTelefono, verTelefonos } from './cocina/conectar-telefono.ts';
 import { fijarCocina, verAjustesDeCocina } from './cocina/configurar.ts';
@@ -81,7 +86,7 @@ import { guardarMapa } from './mapa/guardar.ts';
 import { verMapa } from './mapa/ver.ts';
 import { abrirMesa } from './mesas/abrir.ts';
 import { verEquipo } from './mesas/equipo.ts';
-import { anotarEnEspera, quitarDeEspera, sentarDeEspera, verEspera } from './mesas/espera.ts';
+import { anotarEnEspera, quitarDeEspera, regresarALaEspera, sentarDeEspera, verEspera } from './mesas/espera.ts';
 import { cambiarDeMesa, pasarMesa } from './mesas/mover.ts';
 import {
   cancelarReserva,
@@ -150,6 +155,8 @@ import { devolverPago } from './venta/devolver-pago.ts';
 import { dividirCuenta } from './venta/dividir.ts';
 import { llevarCuenta, pedirCuenta } from './venta/pedir-cuenta.ts';
 import { regresarDescuento } from './venta/regresar-descuento.ts';
+import { nombrarCuenta } from './venta/nombrar.ts';
+import { tarjetaEnTerminal } from './venta/tarjeta-en-terminal.ts';
 import { tarjetaNoPaso } from './venta/tarjeta-no-paso.ts';
 import { verCuenta } from './venta/ver-cuenta.ts';
 
@@ -189,6 +196,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'anotar-en-espera': rutaDeComando(anotarEnEspera),
   'sentar-de-espera': rutaDeComando(sentarDeEspera),
   'quitar-de-espera': rutaDeComando(quitarDeEspera),
+  'regresar-a-la-espera': rutaDeComando(regresarALaEspera),
 
   carta: rutaDeComando(verCarta),
   cuenta: rutaDeComando(verCuenta),
@@ -210,6 +218,8 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   cortesia: rutaDeComando(ponerCortesia),
   'dividir-cuenta': rutaDeComando(dividirCuenta),
   cobrar: rutaDeComando(cobrar),
+  'nombrar-cuenta': rutaDeComando(nombrarCuenta),
+  'tarjeta-en-terminal': rutaDeComando(tarjetaEnTerminal),
   'tarjeta-no-paso': rutaDeComando(tarjetaNoPaso),
   'cancelar-cobro': rutaDeComando(cancelarCobro),
   'devolver-pago': rutaDeComando(devolverPago),
@@ -259,11 +269,13 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'traer-caja': rutaDeComando(traerCaja),
   'devolver-caja': rutaDeComando(devolverCaja),
   'mover-caja': rutaDeComando(moverCaja),
+  'cambiar-billetes': rutaDeComando(cambiarBilletes),
   'deshacer-movimiento': rutaDeComando(deshacerMovimiento),
   'cerrar-caja': rutaDeComando(cerrarCaja),
   'contar-caja': rutaDeComando(contarCaja),
   'corte-completo': rutaDeComando(verCorteCompleto),
   dia: rutaDeComando(verDia),
+  resumenes: rutaDeComando(verResumenes),
   'arreglar-terminal': rutaDeComando(arreglarTerminal),
   'reabrir-caja': rutaDeComando(reabrirCaja),
   propinas: rutaDeComando(verPropinas),
@@ -363,6 +375,12 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'ordenar-carta': rutaDeComando(ordenarCarta),
   'cambiar-precios': rutaDeComando(cambiarPrecios),
   'guardar-grupo': rutaDeComando(guardarGrupo),
+  'quitar-grupo': rutaDeComando(quitarGrupo),
+  'volver-grupo': rutaDeComando(volverGrupo),
+  'guardar-seccion': rutaDeComando(guardarSeccion),
+  'ordenar-secciones': rutaDeComando(ordenarSecciones),
+  'quitar-seccion': rutaDeComando(quitarSeccion),
+  'volver-seccion': rutaDeComando(volverSeccion),
   'fijar-fotos-de-la-carta': rutaDeComando(fijarFotosDeLaCarta),
   agotar: rutaDeComando(agotar),
 

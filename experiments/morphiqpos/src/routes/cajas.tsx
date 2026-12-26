@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { inicialesDe } from '~/data/cajas'
 import type { Cajon, Escena } from '~/maqueta/cajones-pintado'
 import { ajustesDelMotor } from '~/site/cajas'
+import { REGRESO } from '~/site/configuracion'
 import { MOTOR } from '~/site/datos/encendido'
 import type { CajaViva } from '~/site/reglas-caja'
 import { usePrefs } from '~/site/prefs'
@@ -50,9 +51,9 @@ function AlLlegar() {
   return (
     <div className="ac cj" data-parte="abrir">
       <Suelta i={0} className="cj-cabeza">
-        <Enlace a="configuracion" className="a-etiqueta cf-regreso">
+        <Enlace a={REGRESO[0]} className="a-etiqueta cf-regreso">
           <Ico icon={ArrowLeft01Icon} size={17} />
-          Configuración
+          {REGRESO[1]}
         </Enlace>
         <h1 tabIndex={-1}>Cajas</h1>
       </Suelta>
@@ -97,9 +98,9 @@ function LasCajas() {
       </figure>
       <Suelta i={0} className="cj-cabeza">
         {parte === 'abrir' ? (
-          <Enlace a="configuracion" className="a-etiqueta cf-regreso">
+          <Enlace a={REGRESO[0]} className="a-etiqueta cf-regreso">
             <Ico icon={ArrowLeft01Icon} size={17} />
-            Configuración
+            {REGRESO[1]}
           </Enlace>
         ) : (
           <button type="button" className="a-etiqueta cf-regreso" onClick={() => al.ir('abrir')}>

@@ -1,5 +1,5 @@
 import type { CartaParaEditar, FichaDePlatillo, GrupoDeBiblioteca, PlatilloEnCarta } from '@morphiqpos/contracts';
-import { repoGrupos, repoPlatillos } from '@morphiqpos/data';
+import { repoGrupos, repoPlatillos, repoSeccionesDeCarta } from '@morphiqpos/data';
 import { alcanzaPara, costoDe, type Libro } from '@morphiqpos/domain/inventario';
 import { z } from 'zod';
 
@@ -24,7 +24,11 @@ function enCarta(libro: Libro, uno: repoPlatillos.PlatilloGuardado): PlatilloEnC
     nombre: uno.nombre,
     precioCentavos: aNumero(uno.precioCentavos),
     agotado: uno.agotado,
-    seVe: { puntoDeVenta: uno.enPuntoDeVenta, portal: uno.enPortal },
+    seVe: {
+      puntoDeVenta: uno.enPuntoDeVenta,
+      portal: uno.enPortal,
+      paraLlevar: uno.enParaLlevar ?? uno.enPuntoDeVenta,
+    },
     costoCentavos: costo === null ? null : aNumero(costo),
     falta,
     alcanzaPara: alcanzaPara(libro, uno.id)?.platillos ?? null,
@@ -43,6 +47,7 @@ export const verCartaParaEditar = definirComando({
     const { libro } = await leerLibro(tx, organizacionId, sucursalDe(ambito));
     const secciones = await repoPlatillos.leerSecciones(tx, organizacionId);
     const platillos = await repoPlatillos.leerPlatillos(tx, organizacionId, ahora);
+    const quitadas = await repoSeccionesDeCarta.leerQuitadas(tx, organizacionId);
     const seccionDe = new Map(secciones.map((una) => [una.id, una.nombre]));
     return {
       fotos: await fotosDeLaCarta(tx, organizacionId),
@@ -59,6 +64,8 @@ export const verCartaParaEditar = definirComando({
         if (uno.activo || seccion === undefined) return [];
         return [{ id: uno.id, nombre: uno.nombre, seccion, precioCentavos: aNumero(uno.precioCentavos) }];
       }),
+      seccionesQuitadas: quitadas.map((una) => ({ id: una.id, nombre: una.nombre })),
+      gruposQuitados: await repoGrupos.leerQuitados(tx, organizacionId),
     };
   },
 });

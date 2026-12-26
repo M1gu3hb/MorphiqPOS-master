@@ -24,6 +24,7 @@ export const FRASES: Frases = {
 
 /** Las que se anotan y a propósito no se cuentan, y por qué. */
 export const NO_SE_CUENTAN: Readonly<Record<string, string>> = {
+  'cuenta.tarjeta_en_terminal': 'Lo avisa el aparato solo: si pasó se cuenta al cobrar, y si no, al firmarlo.',
   'orden.guardar': 'Todavía no sale a cocina: se cuenta al mandarlo.',
   'cocina.mover': 'Son cientos al día y cada platillo ya dice sus horas en Cocina.',
   'cocina.regresar': 'Igual que mover.',
@@ -41,5 +42,6 @@ export const NO_SE_CUENTAN: Readonly<Record<string, string>> = {
   'reservas.cuenta_dias': 'Sólo lee.',
   'reservas.avisar': 'Todavía no manda nada: contesta que falta con quién.',
   'reservas.dinero': 'Lo contesta el proveedor: se ve en su reserva.',
+  'cuenta.nombrar': 'Pone o quita un nombre, que aquí no se dice.',
   'para_llevar.cambiar': 'Corrige un nombre o un teléfono, que aquí no se dicen.',
 };

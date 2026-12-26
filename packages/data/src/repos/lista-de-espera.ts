@@ -14,6 +14,8 @@ export interface EnEspera {
 export interface GrupoApartado extends EnEspera {
   /** Se sentó y esa cuenta sigue o ya se cobró: no se levantó sin consumir. */
   readonly enMesa: boolean;
+  /** La que se les abrió al sentarlos. */
+  readonly cuentaId: string | null;
 }
 
 /** Un día de trabajo del negocio. */
@@ -50,7 +52,7 @@ export async function apartarGrupo(
   id: string,
 ): Promise<GrupoApartado | null> {
   const { rows } = await sql<GrupoApartado>`
-    select e.id, e.nombre, e.personas, e.creada_en as llego, e.estado,
+    select e.id, e.nombre, e.personas, e.creada_en as llego, e.estado, e.orden_id as "cuentaId",
            e.estado = 'sentado' and not exists (
              select 1 from ordenes o where o.id = e.orden_id and o.estado = 'cancelada') as "enMesa"
       from lista_espera e
@@ -59,6 +61,17 @@ export async function apartarGrupo(
        for update of e
   `.execute(tx);
   return rows[0] ?? null;
+}
+
+/** La cuenta que se les abrió al sentarlos, sin apartar nada: la cuenta se aparta antes que el grupo. */
+export async function cuentaDelGrupo(tx: Transaccion, organizacionId: string, id: string): Promise<string | null> {
+  const fila = await tx
+    .selectFrom('lista_espera')
+    .select('orden_id')
+    .where('organizacion_id', '=', organizacionId)
+    .where('id', '=', id)
+    .executeTakeFirst();
+  return fila?.orden_id ?? null;
 }
 
 export async function anotar(

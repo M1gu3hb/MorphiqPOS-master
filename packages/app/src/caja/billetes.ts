@@ -39,17 +39,18 @@ export const alRegresar = (
   );
 
 /** Cuántos debería haber de cada uno contra los que se contaron. No cambia lo que debe haber. */
-export async function billetesEnPantalla(
-  { tx, ambito }: Contexto,
-  { id, cierre }: repoCajas.CajaGuardada,
-): Promise<BilletesDelCorte | null> {
+export async function billetesDeLaCaja({ tx, ambito }: Contexto, { id, cierre }: repoCajas.CajaGuardada) {
   const { organizacionId } = ambito;
   const movido = await repoEfectivo.efectivoDe(tx, organizacionId, id);
   const contado = cierre && {
     contadoCentavos: cierre.contadoCentavos,
     piezas: await repoCajas.leerPiezas(tx, organizacionId, id),
   };
-  const suyos = billetesDelCorte(movido, contado);
+  return billetesDelCorte(movido, contado);
+}
+
+export async function billetesEnPantalla(ctx: Contexto, caja: repoCajas.CajaGuardada): Promise<BilletesDelCorte | null> {
+  const suyos = await billetesDeLaCaja(ctx, caja);
   return (
     suyos && {
       piezas: suyos.piezas.map((una) => ({ ...una, denominacionCentavos: aNumero(una.denominacionCentavos) })),

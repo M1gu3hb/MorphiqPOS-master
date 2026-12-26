@@ -100,6 +100,22 @@ export interface AnticipoQueSeQueda {
   readonly centavos: number;
 }
 
+/** Una tarjeta que se mandó a la terminal y no quedó en su cuenta. */
+export interface TarjetaPorAclarar {
+  readonly cuentaId: string;
+  /** Nulo si esa cuenta no se ha cobrado. */
+  readonly folio: string | null;
+  /** Nula si fue para llevar. */
+  readonly mesa: number | null;
+  readonly hora: string;
+  /** Quien firmó que no pasó; en una pendiente, quien la mandó. */
+  readonly quien: string | null;
+  /** Con su propina. */
+  readonly centavos: number;
+  /** La misma que lleva su cobro. */
+  readonly referencia: string;
+}
+
 /** `corte-completo`, con su `cajaId`: lo que no cabe en `caja` porque sólo se ve al hacer el corte. */
 export interface CorteCompleto {
   /** Lo de este momento. Vacío en una caja que ya se cerró. */
@@ -108,6 +124,10 @@ export interface CorteCompleto {
   readonly cancelado: readonly PlatilloCanceladoDelCorte[];
   readonly descuentos: readonly DescuentoDelCorte[];
   readonly seQuedan: readonly AnticipoQueSeQueda[];
+  /** Las que alguien firmó que no pasaron, para compararlas con la terminal. Cada una sale en un solo corte. */
+  readonly noPasaron: readonly TarjetaPorAclarar[];
+  /** Las que nadie ha dicho si pasaron, de este momento. No detienen el cierre. Vacío en una caja que ya se cerró. */
+  readonly enLaTerminal: readonly TarjetaPorAclarar[];
 }
 
 /**
@@ -117,7 +137,7 @@ export interface CorteCompleto {
 export interface DiaEnPantalla
   extends Pick<
     CorteEnPantalla,
-    'formasDePago' | 'ventaCentavos' | 'propinaCentavos' | 'cuentasCobradas' | 'cuentasCanceladas'
+    'formasDePago' | 'ventaCentavos' | 'propinaCentavos' | 'personas' | 'propinas' | 'cuentasCobradas' | 'cuentasCanceladas'
   > {
   /** El día de trabajo en que se abrieron esas cajas, aunque alguna se cierre al siguiente. */
   readonly fecha: string;

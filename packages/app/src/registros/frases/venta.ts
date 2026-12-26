@@ -86,6 +86,17 @@ export const FRASES_DE_VENTA: Frases = {
             : 'quitó a un grupo de la lista de espera',
           detalle: cuantasPersonas(p),
         },
+  'espera.regresar': (una) => {
+    if (esCierto(una.p, 'yaEstaba')) return null;
+    const { hilo } = laCuenta(una, unId(una.p, 'cuentaId'));
+    return {
+      familia: 'venta',
+      que: 'espera',
+      dice: 'regresó a un grupo a la lista de espera',
+      detalle: cuantasPersonas(una.p),
+      hilos: [hilo],
+    };
+  },
   'mesa.pasar': (una) => {
     const { hilo, dicha } = laCuenta(una, una.rastro.entidadId);
     const a = una.n.de('empleo', unId(una.p, 'a'))?.nombre ?? 'otra persona';

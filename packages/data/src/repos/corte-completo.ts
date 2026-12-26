@@ -115,6 +115,61 @@ export async function cobrosSinAplicar(
   return rows;
 }
 
+export interface TarjetaDeLaTerminal {
+  readonly cuentaId: string;
+  readonly serie: string;
+  readonly folio: bigint | null;
+  readonly mesa: number | null;
+  readonly hora: Date;
+  /** Nulo si ya no se sabe quién. */
+  readonly quienId: string | null;
+  readonly quien: string | null;
+  readonly centavos: bigint;
+  readonly referencia: string;
+  /** La caja que terminó de cobrar esa cuenta. */
+  readonly cajaId: string | null;
+}
+
+/**
+ * Lo que se anotó de las tarjetas que se mandaron a la terminal, desde esa fecha. `no_paso`: las que alguien firmó que no.
+ * `pendientes`: las que nadie ha dicho si pasaron, ni con un cobro ni con esa firma. Una por referencia, la primera vez.
+ */
+export async function tarjetasDeLaTerminal(
+  tx: Transaccion,
+  { organizacionId, sucursalId }: Donde,
+  cuales: 'no_paso' | 'pendientes',
+  desde: Date,
+): Promise<readonly TarjetaDeLaTerminal[]> {
+  const accion = cuales === 'no_paso' ? 'cuenta.tarjeta_no_paso' : 'cuenta.tarjeta_en_terminal';
+  // La de un cobro hecho va en su entrada; si no entró a la cuenta, en lo que quedó por aclarar.
+  const siguePendiente = sql`not exists (
+    select 1 from auditoria b
+     where b.organizacion_id = a.organizacion_id and b.entidad = 'orden' and b.entidad_id = a.entidad_id
+       and ((b.accion = 'cuenta.tarjeta_no_paso' and b.payload->>'resultado' = 'ok'
+             and b.payload->>'referencia' = a.payload->>'referencia')
+         or (b.accion = 'cuenta.cobrar' and (
+             b.payload->'entrada'->'pagos' @> jsonb_build_array(jsonb_build_object('referencia', a.payload->'referencia'))
+             or b.payload->'cobradoSinAplicar' @> jsonb_build_array(jsonb_build_object('referencia', a.payload->'referencia'))))))`;
+  const { rows } = await sql<TarjetaDeLaTerminal>`
+    select * from (
+      select distinct on (o.id, a.payload->>'referencia') o.id as "cuentaId", o.serie, o.folio, m.numero as mesa,
+             coalesce((a.payload->>'hora')::timestamptz, a.created_at) as hora, e.id as "quienId", n.nombre as quien,
+             (a.payload->>'montoCentavos')::bigint as centavos, a.payload->>'referencia' as referencia,
+             o.sesion_caja_id as "cajaId"
+        from auditoria a
+        join ordenes o on o.organizacion_id = a.organizacion_id and o.id = a.entidad_id
+        left join mesas m on m.id = o.mesa_id
+        left join empleos e on e.organizacion_id = a.organizacion_id and e.id::text = a.payload->>'empleoId'
+        left join personas n on n.id = e.persona_id
+       where a.organizacion_id = ${organizacionId} and a.accion = ${accion} and a.payload->>'resultado' = 'ok'
+         and a.created_at >= ${desde} and o.sucursal_id = ${sucursalId}
+         and ${cuales === 'no_paso' ? sql`true` : siguePendiente}
+       order by o.id, a.payload->>'referencia', a.id) v
+     order by v.hora desc, v."cuentaId", v.referencia
+  `.execute(tx);
+  return rows;
+}
+
 export interface DetalleDeCancelado {
   readonly renglonId: string;
   readonly cuentaId: string;

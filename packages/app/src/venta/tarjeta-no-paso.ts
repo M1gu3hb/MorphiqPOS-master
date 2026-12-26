@@ -6,6 +6,7 @@ import { definirComando } from '../definicion.ts';
 import { centavosEntrada, id } from '../entradas.ts';
 import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
+import { exigirQuienCobra } from './quien-cobra.ts';
 
 /** Con qué se reconoce un cobro de la terminal: la misma que viaja en su pago. */
 export const referenciaEntrada = z.string().trim().min(1).max(80);
@@ -24,12 +25,16 @@ export const tarjetaNoPaso = definirComando({
   ejecutar: async (ctx: Contexto, { cuentaId, referencia, montoCentavos }): Promise<{ readonly referencia: string }> => {
     const { organizacionId } = ctx.ambito;
     // Apartada: si el cobro va entrando en este momento, uno espera al otro.
-    await apartarCuenta(ctx, cuentaId);
+    const { ajustes } = await apartarCuenta(ctx, cuentaId);
+    exigirQuienCobra(ajustes, ctx.ambito.rol);
     if (await repoCobros.pagoConReferencia(ctx.tx, organizacionId, cuentaId, [referencia])) {
       throw new ErrorDominio(CODIGOS_ERROR.TRANSICION_INVALIDA, 'Ese cobro sí quedó en la cuenta.');
     }
     const yaEstaba = await repoCobros.seDijoQueNoPaso(ctx.tx, organizacionId, cuentaId, [referencia]);
-    ctx.auditar({ entidadId: cuentaId, payload: { referencia, montoCentavos: String(montoCentavos), yaEstaba } });
+    ctx.auditar({
+      entidadId: cuentaId,
+      payload: { referencia, montoCentavos: String(montoCentavos), yaEstaba, hora: ctx.ahora.toISOString() },
+    });
     return { referencia };
   },
 });

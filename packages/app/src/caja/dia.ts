@@ -12,6 +12,7 @@ import type { Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
 import { DE_LA_CAJA } from '../mesas/roles.ts';
 import { comoSeVe, leerParaElCorte } from './corte.ts';
+import { cobradoPorPersona, propinaDeCadaQuien } from './por-persona.ts';
 
 type Caja = repoCajas.CajaGuardada;
 
@@ -29,15 +30,7 @@ export async function diaEnPantalla(
   fecha: string,
   ajustes: Ajustes,
 ): Promise<DiaEnPantalla> {
-  const mediodia = new Date(`${fecha}T12:00:00Z`).getTime();
-  const cercanas = await repoCajas.cajasAbiertasEntre(
-    ctx.tx,
-    ctx.ambito.organizacionId,
-    sucursalId,
-    new Date(mediodia - DOS_DIAS_MS),
-    new Date(mediodia + DOS_DIAS_MS),
-  );
-  const cajas = cercanas.filter((caja) => diaDeTrabajo(caja.abiertaEn, ajustes) === fecha);
+  const cajas = await cajasDelDia(ctx, sucursalId, fecha, ajustes);
   const datos: (Awaited<ReturnType<typeof leerParaElCorte>> & { readonly cajaId: string })[] = [];
   for (const caja of cajas) {
     if (caja.cierre !== null) datos.push({ cajaId: caja.id, ...(await leerParaElCorte(ctx, caja)) });
@@ -47,22 +40,39 @@ export async function diaEnPantalla(
     return comoRenglon(caja, suyos === undefined ? null : calcularCorte(suyos), ajustes);
   });
   // Juntos y no corte por corte: una cuenta que se pagó en dos cajas es una.
+  const cobros = datos.flatMap((uno) => uno.cobros);
+  const devoluciones = datos.flatMap((uno) => uno.devoluciones);
   const { cajon: _, esperadoCentavos: __, ...total } = comoSeVe(
-    calcularCorte({
-      fondoCentavos: 0n,
-      cobros: datos.flatMap((uno) => uno.cobros),
-      devoluciones: datos.flatMap((uno) => uno.devoluciones),
-      movimientos: [],
-    }),
+    calcularCorte({ fondoCentavos: 0n, cobros, devoluciones, movimientos: [] }),
   );
   return {
     fecha,
     cerrado: cajas.length > 0 && datos.length === cajas.length,
     cajas: renglones,
     ...total,
+    personas: cobradoPorPersona(cobros, devoluciones),
+    propinas: propinaDeCadaQuien(cobros, devoluciones),
     diferenciaCentavos: renglones.reduce((suma, una) => suma + (una.diferenciaCentavos ?? 0), 0),
     retiradoCentavos: renglones.reduce((suma, una) => suma + (una.retiradoCentavos ?? 0), 0),
   };
+}
+
+/** Las cajas que se abrieron en ese día de trabajo, en orden. */
+export async function cajasDelDia(
+  { tx, ambito }: Contexto,
+  sucursalId: string,
+  fecha: string,
+  ajustes: Ajustes,
+): Promise<readonly Caja[]> {
+  const mediodia = new Date(`${fecha}T12:00:00Z`).getTime();
+  const cercanas = await repoCajas.cajasAbiertasEntre(
+    tx,
+    ambito.organizacionId,
+    sucursalId,
+    new Date(mediodia - DOS_DIAS_MS),
+    new Date(mediodia + DOS_DIAS_MS),
+  );
+  return cercanas.filter((caja) => diaDeTrabajo(caja.abiertaEn, ajustes) === fecha);
 }
 
 function comoRenglon(

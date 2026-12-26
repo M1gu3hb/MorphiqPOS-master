@@ -3,11 +3,17 @@ import { randomUUID } from 'node:crypto';
 import { cerrarDb, obtenerDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { abrirCaja } from '../caja/abrir.ts';
+import { enviarACocina } from '../orden/enviar.ts';
+import { guardarRenglones } from '../orden/guardar.ts';
 import { regla } from '../pruebas/atender.ts';
-import { servicioDePrueba, type Servicio } from '../pruebas/servicio.ts';
+import { mientrasGuarda } from '../pruebas/cruce.ts';
+import { servicioDePrueba, type OtrasSenas, type Servicio } from '../pruebas/servicio.ts';
 import { verSalon } from '../salon/ver-salon.ts';
+import { cobrar } from '../venta/cobrar.ts';
 import { abrirMesa } from './abrir.ts';
-import { anotarEnEspera, quitarDeEspera, sentarDeEspera, verEspera } from './espera.ts';
+import { anotarEnEspera, quitarDeEspera, regresarALaEspera, sentarDeEspera, verEspera } from './espera.ts';
+import { cambiarDeMesa } from './mover.ts';
 import { reservarMesa } from './reservas.ts';
 import { liberarMesa, mesaPorLimpiar } from './soltar.ts';
 import { unirMesas } from './unir.ts';
@@ -111,6 +117,110 @@ describe('la lista de espera', () => {
     expect(await esperan()).toEqual(['Lola', 'Paz']);
     expect(await guardada(lola)).toMatchObject({ estado: 'esperando', mesa_id: null, orden_id: null });
     expect(await sentar(lola, 2)).toMatchObject({ ok: true });
+  });
+
+  describe('deshacer haberlos sentado, de una vez', () => {
+    const regresar = (id: string, senas: OtrasSenas = {}) => s.como('Mesera', senas).intenta(regresarALaEspera, { id });
+    const mesaDe = async (numero: number) => (await mesera().hace(verSalon, {})).mesas.find((mesa) => mesa.numero === numero);
+    const cuentaDe = (id: string) =>
+      obtenerDb().selectFrom('ordenes').select(['estado', 'mesa_id']).where('id', '=', id).executeTakeFirstOrThrow();
+    const pideSopa = async (cuentaId: string) => {
+      await mesera().hace(guardarRenglones, { cuentaId, agregar: [{ productoId: s.platillo('Sopa'), cantidad: 1 }] });
+      await mesera().hace(enviarACocina, { cuentaId });
+    };
+    const sentada = async (id: string, mesa: number) => mesera().hace(sentarDeEspera, { id, mesaId: s.mesa(mesa) });
+
+    it('la mesa queda libre y vuelven a su lugar; repetirlo da lo mismo', async () => {
+      const lola = await anotar('Lola', 2, new Date(Date.now() - 60_000));
+      await anotar('Paz');
+      const { cuentaId } = await sentada(lola, 1);
+      expect(await regresar(lola)).toMatchObject({ ok: true, datos: { id: lola } });
+      expect(await esperan()).toEqual(['Lola', 'Paz']);
+      expect(await mesaDe(1)).toMatchObject({ estado: 'libre', cuentaId: null, personas: 0 });
+      expect(await cuentaDe(cuentaId)).toMatchObject({ estado: 'cancelada' });
+      expect(await guardada(lola)).toMatchObject({ estado: 'esperando', mesa_id: null, orden_id: null, sentada_en: null });
+      // Mientras, sentaron ahí a otros: repetirlo no los levanta.
+      await mesera().hace(abrirMesa, { mesaId: s.mesa(1), personas: 3 });
+      expect(await regresar(lola)).toMatchObject({ ok: true });
+      expect(await mesaDe(1)).toMatchObject({ personas: 3 });
+      expect(await sentar(lola, 2)).toMatchObject({ ok: true });
+    });
+
+    it('todo o nada: si no se pudo guardar, siguen sentados en su mesa', async () => {
+      const lola = await anotar('Lola');
+      const { cuentaId } = await sentada(lola, 1);
+      const seCae = () => Promise.reject(new Error('Se fue la luz'));
+      expect(await regresar(lola, { antesDeGuardar: seCae })).toMatchObject({ ok: false });
+      expect(await esperan()).toEqual([]);
+      expect(await mesaDe(1)).toMatchObject({ cuentaId, personas: 2 });
+    });
+
+    it('si su mesa ya se había soltado, o la cambiaron de mesa, también vuelven', async () => {
+      const lola = await anotar('Lola');
+      await sentada(lola, 1);
+      await mesera().hace(liberarMesa, { mesaId: s.mesa(1) });
+      await mesera().hace(abrirMesa, { mesaId: s.mesa(1), personas: 3 });
+      expect(await regresar(lola)).toMatchObject({ ok: true });
+      expect(await mesaDe(1)).toMatchObject({ personas: 3 });
+      const { cuentaId } = await sentada(lola, 2);
+      await mesera().hace(cambiarDeMesa, { cuentaId, mesaId: s.mesa(3) });
+      expect(await regresar(lola)).toMatchObject({ ok: true });
+      expect(await mesaDe(3)).toMatchObject({ estado: 'libre', cuentaId: null });
+      expect(await esperan()).toEqual(['Lola']);
+    });
+
+    it('con algo pedido no: sigue su mesa como estaba', async () => {
+      const lola = await anotar('Lola');
+      const { cuentaId } = await sentada(lola, 1);
+      await pideSopa(cuentaId);
+      expect(await regresar(lola)).toMatchObject(regla('MESA_NO_LIBERABLE'));
+      expect(await esperan()).toEqual([]);
+      expect(await mesaDe(1)).toMatchObject({ cuentaId });
+    });
+
+    it('a quien ya pagó, ya se fue o se juntó con otra mesa no se le regresa', async () => {
+      const [lola, paz, ana] = [await anotar('Lola'), await anotar('Paz'), await anotar('Ana')];
+      const { cuentaId } = await sentada(lola, 1);
+      await pideSopa(cuentaId);
+      await s.como('Cajero', { aparato: 'caja' }).hace(abrirCaja, { fondoCentavos: 0 });
+      const pagos = [{ metodo: 'efectivo' as const, montoCentavos: 9_633 }];
+      await s.como('Cajero', { aparato: 'caja' }).hace(cobrar, { cuentaId, totalCentavos: 9_633, pagos });
+      expect(await regresar(lola)).toMatchObject(YA_NO);
+      await mesera().hace(quitarDeEspera, { id: paz });
+      expect(await regresar(paz)).toMatchObject(YA_NO);
+      await mesera().hace(abrirMesa, { mesaId: s.mesa(2), personas: 2 });
+      await sentada(ana, 3);
+      await mesera().hace(unirMesas, { mesas: [s.mesa(2), s.mesa(3)] });
+      expect(await regresar(ana)).toMatchObject({ ok: false });
+      expect(await mesaDe(2)).toMatchObject({ estado: expect.not.stringMatching(/libre/) });
+      expect(await regresar(randomUUID())).toMatchObject(YA_NO);
+      expect(await s.como('Cocinero').intenta(regresarALaEspera, { id: ana })).toMatchObject({ error: { codigo: 'SIN_PERMISO' } });
+      expect(await s.como('Dueña', { aparato: 'alla' }).intenta(regresarALaEspera, { id: ana })).toMatchObject(YA_NO);
+    });
+
+    it('dos aparatos deshaciéndolo, o uno sentándolos y otro no: nunca quedan a medias', async () => {
+      const lola = await anotar('Lola');
+      await sentada(lola, 1);
+      const dos = await Promise.all([regresar(lola), regresar(lola)]);
+      expect(dos).toMatchObject([{ ok: true }, { ok: true }]);
+      expect(await esperan()).toEqual(['Lola']);
+      await sentada(lola, 1);
+      await Promise.all([regresar(lola), sentar(lola, 2)]);
+      const { estado, orden_id: suya } = await guardada(lola);
+      const ocupadas = (await mesera().hace(verSalon, {})).mesas.filter((mesa) => mesa.cuentaId !== null);
+      expect(ocupadas.map(({ cuentaId }) => cuentaId)).toEqual(estado === 'sentado' ? [suya] : []);
+    });
+
+    it('si los estaban sentando en ese momento, también se deshace', async () => {
+      const lola = await anotar('Lola');
+      const [sentados, vuelven] = await mientrasGuarda(
+        (antesDeGuardar) => s.como('Mesera', { antesDeGuardar }).intenta(sentarDeEspera, { id: lola, mesaId: s.mesa(1) }),
+        () => regresar(lola),
+      );
+      expect([sentados, vuelven]).toMatchObject([{ ok: true }, { ok: true }]);
+      expect(await esperan()).toEqual(['Lola']);
+      expect(await mesaDe(1)).toMatchObject({ estado: 'libre', cuentaId: null });
+    });
   });
 
   it('al que ya se le avisó y se fue, al regresar se le recuerda como avisado', async () => {

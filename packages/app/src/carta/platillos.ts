@@ -76,6 +76,7 @@ export const crearPlatillo = definirComando({
       estacionId: loMismo(suyos, (uno) => uno.estacionId) ?? null,
       enPuntoDeVenta: loMismo(suyos, (uno) => uno.enPuntoDeVenta) ?? true,
       enPortal: loMismo(suyos, (uno) => uno.enPortal) ?? true,
+      enParaLlevar: loMismo(suyos, (uno) => uno.enParaLlevar) ?? null,
     });
     await repoGrupos.ponerGrupos(tx, organizacionId, platilloId, sinPrecio ? [] : grupoIds);
     ctx.auditar({ entidadId: platilloId, payload: { nombre, precioCentavos, seccionId } });
@@ -112,7 +113,8 @@ const cambioEntrada = z
     medidas: z.array(medidaEntrada).max(8).refine((lista) => lista.length !== 1 && todosDistintos(lista)),
     grupoIds: idsEntrada(12),
     marcas: z.array(z.enum(MARCAS_DE_PLATILLO)).max(4),
-    seVe: z.object({ puntoDeVenta: z.boolean(), portal: z.boolean() }),
+    /** Sin `paraLlevar`, ése se queda como está. */
+    seVe: z.object({ puntoDeVenta: z.boolean(), portal: z.boolean(), paraLlevar: z.boolean().optional() }),
   })
   .partial()
   .refine((cambio) => Object.keys(cambio).length > 0);
@@ -144,6 +146,7 @@ export const guardarPlatillo = definirComando({
       marcas: cambio.marcas && [...new Set(cambio.marcas)],
       enPuntoDeVenta: cambio.seVe?.puntoDeVenta,
       enPortal: cambio.seVe?.portal,
+      enParaLlevar: cambio.seVe?.paraLlevar,
       peso: cambio.vende && queda.peso,
       ...(await dondeSePrepara(ctx, antes, cambio)),
     });

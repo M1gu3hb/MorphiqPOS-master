@@ -41,6 +41,34 @@ describe('avisos y sonido', () => {
     expect(await ver()).toEqual(quedo);
   });
 
+  it('dos cambiando a la vez dos sonidos, o a quién se avisa y en cuánto sube: quedan los dos', async () => {
+    await fijar({ voz: { aMano: { toque: 'gota' } } });
+    await Promise.all([
+      fijar({ voz: { pon: { cobro: 'coin' } } }),
+      fijar({ voz: { pon: { error: 'cierre', toque: null } } }),
+      fijar({ reglas: { cuenta: { a: 'meseros' } } }),
+      fijar({ reglas: { cuenta: { sube: 10 } } }),
+    ]);
+    expect(await ver()).toMatchObject({ reglas: { cuenta: { a: 'meseros', sube: 10 } } });
+    expect((await ver()).voz.aMano).toEqual({ cobro: 'coin', error: 'cierre' });
+  });
+
+  it('sueltos tampoco caben más de los que se pueden leer después: dice que no y no se pierde ninguno', async () => {
+    const muchos = (de: string) => Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`${de}${String(i)}`, 'gota']));
+    await fijar({ voz: { pon: muchos('uno') } });
+    const pedido = { voz: { pon: muchos('dos') } };
+    expect(await s.como('Gerente').intenta(fijarAvisos, pedido)).toMatchObject({ error: { codigo: 'ENTRADA_INVALIDA' } });
+    expect((await ver()).voz.aMano).toEqual(muchos('uno'));
+  });
+
+  it('prender el teléfono del cliente no elige con qué suena el negocio', async () => {
+    expect(await fijar({ voz: { portal: true } })).toMatchObject({ voz: { portal: true }, vozElegida: false });
+    expect(await fijar({ reglas: { corte: { a: 'nadie' } } })).toMatchObject({ voz: { portal: true }, vozElegida: false });
+    const quedo = await fijar({ voz: { familia: 'cine' }, soloSiNadieEligio: true });
+    expect(quedo).toMatchObject({ voz: { familia: 'cine', portal: true }, vozElegida: true });
+    expect(await ver()).toEqual(quedo);
+  });
+
   it('la lista a mano llega entera, y gana la última', async () => {
     await fijar({ voz: { aMano: { toque: 'gota', cobro: 'coin' } } });
     expect((await fijar({ voz: { aMano: { cobro: 'cierre' } } })).voz.aMano).toEqual({ cobro: 'cierre' });

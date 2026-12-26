@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { billetesDe, billetesDelCorte, billetesDelPago, type Billetes, type LoQueSeMovio } from './billetes.ts';
+import { billetesCambiados, billetesDe, billetesDelCorte, billetesDelPago, exigirQueHaya, type Billetes, type LoQueSeMovio } from './billetes.ts';
 
 const falla = (mensaje: RegExp) => expect.objectContaining({ codigo: 'IMPORTE_INVALIDO', message: expect.stringMatching(mensaje) as string }) as Error;
 /** `{ 50000: 1 }`: uno de $500. */
@@ -15,6 +15,31 @@ const efectivo = (montoCentavos: bigint, recibidoCentavos: bigint | null, propin
   montoCentavos,
   propinaCentavos,
   recibidoCentavos,
+});
+
+describe('unos billetes por otros', () => {
+  it('entra justo lo que sale; las que van en cero no se guardan', () => {
+    expect(billetesCambiados(anota({ 50_000: 1, 100: 0 }, { 10_000: 5 }))).toEqual(anota({ 50_000: 1 }, { 10_000: 5 }));
+    // Aquí no se redondea: nadie cobró.
+    expect(() => billetesCambiados(anota({ 100: 1 }, { 50: 1 }))).toThrow(falla(/no valen lo mismo/));
+    expect(() => billetesCambiados(anota({ 50_000: 1 }))).toThrow(falla(/no valen lo mismo/));
+    expect(() => billetesCambiados(anota({}, { 100: 0 }))).toThrow(falla(/Di qué billetes/));
+    expect(() => billetesCambiados(anota({ 30_000: 1 }, { 10_000: 3 }))).toThrow(falla(/no existe/));
+  });
+
+  it('sólo se da de lo que hay; con algo sin anotar, nada más de lo que debe haber', () => {
+    const { salen } = anota({}, { 10_000: 3 });
+    const hay = (deberiaHaber: number, sinAnotar: readonly bigint[] = []) => ({
+      piezas: [{ denominacionCentavos: 10_000n, deberiaHaber, contadas: null }],
+      sinAnotar: sinAnotar.map((centavos) => ({ concepto: 'cobros' as const, cuantos: 1, centavos })),
+    });
+    expect(() => exigirQueHaya(salen, hay(3), 30_000n)).not.toThrow();
+    expect(() => exigirQueHaya(salen, hay(2), 90_000n)).toThrow(falla(/no hay tantos/));
+    expect(() => exigirQueHaya(anota({}, { 5_000: 1 }).salen, hay(3), 90_000n)).toThrow(falla(/no hay tantos/));
+    expect(() => exigirQueHaya(salen, hay(2, [100n]), 30_000n)).not.toThrow();
+    expect(() => exigirQueHaya(salen, null, 30_000n)).not.toThrow();
+    expect(() => exigirQueHaya(salen, hay(3, [100n]), 29_999n)).toThrow(falla(/no hay tanto dinero/));
+  });
 });
 
 describe('con qué billetes se pagó', () => {

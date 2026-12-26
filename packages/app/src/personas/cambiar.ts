@@ -91,7 +91,8 @@ export const ponerPuesto = definirComando({
   },
 });
 
-export const darPin = (pines: Pines) =>
+/** `desde`: la sesión con la que se pide. */
+export const darPin = (pines: Pines, desde: string | null) =>
   definirComando({
     nombre: 'persona.dar_pin',
     entidad: 'empleo',
@@ -108,8 +109,8 @@ export const darPin = (pines: Pines) =>
       if (pideSuPin(suya.rol)) exigirSuPin(ctx);
       const identidadId = suya.identidadId ?? (await repoPersonas.crearIdentidad(tx, suya.personaId));
       const pin = await ponerPin(tx, pines, { organizacionId, identidadId }, ahora);
-      // Quien cambia el suyo sigue donde está.
-      if (suya.id !== ambito.empleoId) await cerrarLoSuyo(ctx, suya.id);
+      // Quien cambia el suyo sigue donde está; en sus otros aparatos se le cierra, como a cualquiera.
+      await cerrarLoSuyo(ctx, suya.id, desde);
       ctx.auditar({ entidadId: suya.id, payload: { nombre: suya.nombre, loEligio: pines.elegido !== null } });
       return { id: suya.id, pin };
     },

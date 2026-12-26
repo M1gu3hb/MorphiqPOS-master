@@ -54,9 +54,10 @@ describe('el día', () => {
 
     const primera = await cerrar(cajero(), una.cajaId, 500);
     expect(primera.dia).toBeNull();
-    // Mientras falte una, su dinero no se dice.
+    expect(primera.caja.corte?.personas).toMatchObject([{ nombre: 'Cajero', cuentas: 1, ventaCentavos: 4_000, propinaCobradaCentavos: 0 }]);
+    // Mientras falte una, su dinero no se dice, ni quién lo cobró.
     const abierta = await cajero().hace(verDia, {});
-    expect(abierta).toMatchObject({ cerrado: false, ventaCentavos: 4_000 });
+    expect(abierta).toMatchObject({ cerrado: false, ventaCentavos: 4_000, personas: [{ nombre: 'Cajero' }], propinas: [] });
     expect(abierta.cajas).toMatchObject([
       { cajaId: una.cajaId, ventaCentavos: 4_000 },
       { cajaId: otra.cajaId, folio: null, cerradaEn: null, ventaCentavos: null, diferenciaCentavos: null },
@@ -97,6 +98,12 @@ describe('el día', () => {
       ],
       ventaCentavos: SOPA,
       propinaCentavos: 700,
+      // La sopa la cobraron entre los dos; los tacos se devolvieron.
+      personas: [
+        { empleoId: s.empleo('Dueña'), nombre: 'Dueña', cuentas: 2, ventaCentavos: SOPA - 4_000, propinaCobradaCentavos: 700 },
+        { empleoId: s.empleo('Cajero'), nombre: 'Cajero', cuentas: 1, ventaCentavos: 4_000, propinaCobradaCentavos: 0 },
+      ],
+      propinas: [{ para: 'persona', empleoId: s.empleo('Mesera'), nombre: 'Mesera', centavos: 700 }],
       cuentasCobradas: 2,
       cuentasCanceladas: 1,
       diferenciaCentavos: 500,

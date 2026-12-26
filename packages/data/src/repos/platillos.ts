@@ -21,6 +21,8 @@ export interface PlatilloGuardado {
   readonly agotado: boolean;
   readonly enPuntoDeVenta: boolean;
   readonly enPortal: boolean;
+  /** Nulo: donde se vea en el punto de venta. */
+  readonly enParaLlevar: boolean | null;
   readonly area: Area;
   readonly estacionId: string | null;
   readonly marcas: readonly string[];
@@ -46,7 +48,8 @@ export async function leerPlatillos(
     select p.id, p.nombre, p.descripcion, p.categoria_id as "seccionId", p.activo,
            ${PRECIO} as "precioCentavos",
            ${seAgoto(ahora)} as agotado,
-           p.visible_en_pos as "enPuntoDeVenta", p.visible_en_menu_digital as "enPortal", p.area_preparacion as area,
+           p.visible_en_pos as "enPuntoDeVenta", p.visible_en_menu_digital as "enPortal",
+           p.visible_para_llevar as "enParaLlevar", p.area_preparacion as area,
            e.id as "estacionId", to_jsonb(p.marcas) as marcas,
            ${PESO} as peso, ${MEDIDAS} as medidas,
            (select coalesce(jsonb_agg(pm.modificador_id order by pm.orden, g.nombre), '[]')
@@ -164,6 +167,7 @@ export async function crearPlatillo(
     readonly estacionId: string | null;
     readonly enPuntoDeVenta: boolean;
     readonly enPortal: boolean;
+    readonly enParaLlevar: boolean | null;
   },
 ): Promise<string> {
   const { id } = await tx
@@ -179,6 +183,7 @@ export async function crearPlatillo(
       estrategia_consumo: 'ninguno',
       visible_en_pos: datos.enPuntoDeVenta,
       visible_en_menu_digital: datos.enPortal,
+      visible_para_llevar: datos.enParaLlevar,
       // Al final de su parte de la carta.
       orden_en_categoria: sql<number>`(select coalesce(max(o.orden_en_categoria) + 1, 0) from productos o
         where o.organizacion_id = ${organizacionId} and o.categoria_id = ${datos.seccionId})`,
@@ -197,6 +202,7 @@ export interface CambioDePlatillo {
   readonly marcas?: readonly string[] | undefined;
   readonly enPuntoDeVenta?: boolean | undefined;
   readonly enPortal?: boolean | undefined;
+  readonly enParaLlevar?: boolean | undefined;
   readonly activo?: boolean | undefined;
   /** Cómo se vende. Nulo: por pieza. */
   readonly peso?: PesoGuardado | null | undefined;
@@ -248,6 +254,7 @@ export async function cambiarPlatillo(
       ...(uno.marcas !== undefined && { marcas: [...uno.marcas] }),
       ...(uno.enPuntoDeVenta !== undefined && { visible_en_pos: uno.enPuntoDeVenta }),
       ...(uno.enPortal !== undefined && { visible_en_menu_digital: uno.enPortal }),
+      ...(uno.enParaLlevar !== undefined && { visible_para_llevar: uno.enParaLlevar }),
       ...(uno.activo !== undefined && { activo: uno.activo }),
       ...(peso !== undefined && comoSeVende(peso)),
     })

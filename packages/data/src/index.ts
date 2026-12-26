@@ -5,6 +5,7 @@ export { esFalloDeConexion, leyendoConReintento } from './reintento-de-conexion.
 export { migracionesQueFaltan } from './migraciones/necesarias.ts';
 export * as repoAjustes from './repos/ajustes.ts';
 export * as repoAnticipos from './repos/anticipos.ts';
+export * as repoBilletes from './repos/billetes.ts';
 export * as repoCajas from './repos/cajas.ts';
 export * as repoCajasDelNegocio from './repos/cajas-del-negocio.ts';
 export * as repoCarta from './repos/carta.ts';
@@ -60,7 +61,9 @@ export * as repoRecetas from './repos/recetas.ts';
 export * as repoRenglones from './repos/renglones.ts';
 export * as repoReporte from './repos/reporte.ts';
 export * as repoReservas from './repos/reservas.ts';
+export * as repoResumenes from './repos/resumenes.ts';
 export * as repoSala from './repos/sala.ts';
 export * as repoSalon from './repos/salon.ts';
 export * as repoSecciones from './repos/secciones.ts';
+export * as repoSeccionesDeCarta from './repos/secciones-de-carta.ts';
 export * as repoSesion from './repos/sesion.ts';

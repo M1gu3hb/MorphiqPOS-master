@@ -82,6 +82,9 @@ export async function exigirQuePueda(ctx: Contexto, persona: Empleado, aSiMismo:
   if ((await lasDeMorphiq(ctx)).has(persona.id)) throw noEsTuyo('Esa cuenta sólo la cambia su titular.');
 }
 
-/** Lo que tenga abierto en cualquier aparato deja de servir: al volver a entrar ya es lo nuevo. */
-export const cerrarLoSuyo = ({ tx, ambito, ahora }: Contexto, id: string): Promise<void> =>
-  repoSesion.revocarLasDe(tx, ambito.organizacionId, id, ahora);
+/** Lo que tenga abierto en cualquier aparato deja de servir: al volver a entrar ya es lo nuevo. `menos`: la sesión que sigue. */
+export const cerrarLoSuyo = (
+  { tx, ambito, ahora }: Contexto,
+  id: string,
+  menos: string | null = null,
+): Promise<void> => repoSesion.revocarLasDe(tx, ambito.organizacionId, id, ahora, menos);

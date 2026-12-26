@@ -8,9 +8,10 @@ import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
 import { hoyEnLinea } from '../reservas/estorba.ts';
 import { abrirApartada, type MesaAbierta } from './abrir.ts';
-import { apartarMesas, comoDeSala, grupoDe, principalDe, type Contexto } from './apartar.ts';
+import { apartarCuenta, apartarMesas, comoDeSala, grupoDe, mesaMovida, principalDe, type Contexto } from './apartar.ts';
 import { sucursalDe } from './donde.ts';
 import { DEL_PISO } from './roles.ts';
+import { levantarSinConsumo } from './soltar.ts';
 
 /** Quien espera mesa en la puerta: anotarlo, sentarlo o quitarlo. */
 
@@ -114,6 +115,42 @@ export const sentarDeEspera = definirComando({
       },
     });
     return { cuentaId: abierta.cuentaId, mesaId: abierta.mesaId };
+  },
+});
+
+/**
+ * Deshace haberlos sentado: suelta su mesa y vuelven a su lugar en la lista, o no pasa nada de las dos cosas. Si ya
+ * consumieron, no: esa mesa ya es suya.
+ */
+export const regresarALaEspera = definirComando({
+  ...COMUN,
+  nombre: 'espera.regresar',
+  escribe: true,
+  sucursal: { id: 'lista_espera' },
+  entrada: z.object({ id }),
+  ejecutar: async (ctx: Contexto, { id: grupoId }): Promise<{ readonly id: string }> => {
+    const { tx, ambito, ahora } = ctx;
+    const { organizacionId } = ambito;
+    const cuentaId = await repoEspera.cuentaDelGrupo(tx, organizacionId, grupoId);
+    const suya = cuentaId === null ? null : await apartarCuenta(ctx, cuentaId);
+    const dia = suya?.ajustes ?? (await leerAjustes(tx, organizacionId, ahora));
+    const grupo = await repoEspera.apartarGrupo(tx, enLaPuerta(ctx), dia, grupoId);
+    if (grupo === null || grupo.estado === 'abandono') throw yaNoEspera('Ese grupo ya no está en la lista.');
+    if (grupo.cuentaId !== cuentaId) throw mesaMovida();
+    const mesas = suya?.mesas ?? [];
+    const yaEstaba = grupo.estado !== 'sentado';
+    if (grupo.enMesa) {
+      const principal = mesas.find((mesa) => mesa.cuentaId === cuentaId);
+      // Ya pagaron, o su cuenta se juntó con otra.
+      if (cuentaId === null || principal === undefined) throw yaNoEspera('A ese grupo ya lo sentaron.');
+      await levantarSinConsumo(ctx, { id: cuentaId, numero: principal.numero, mesas }, 'libre');
+    }
+    if (!yaEstaba) await repoEspera.cambiarEspera(tx, organizacionId, grupoId, true);
+    ctx.auditar({
+      entidadId: grupoId,
+      payload: { personas: grupo.personas, cuentaId, mesas: mesas.map(({ numero }) => numero), yaEstaba },
+    });
+    return { id: grupoId };
   },
 });
 

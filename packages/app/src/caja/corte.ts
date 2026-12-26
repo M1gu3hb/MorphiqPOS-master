@@ -9,6 +9,7 @@ import {
   resumirCancelaciones,
   sacadoSinPin,
   type Corte,
+  type LoQuePaso,
 } from '@morphiqpos/domain/caja';
 import { centavos } from '@morphiqpos/domain/dinero';
 import { folioVisible } from '@morphiqpos/domain/venta';
@@ -189,16 +190,25 @@ export function comoSeVe(corte: Corte): Omit<CorteEnPantalla, 'iva' | 'personas'
   };
 }
 
-/** Los platillos que se cancelaron sin cobrarse y son de este corte. */
-export async function canceladosDelCorte({ tx, ambito }: Contexto, caja: Caja) {
-  const { organizacionId } = ambito;
+/** De lo que pasó en la sucursal sin mover el cajón, lo que es de este corte: cada cosa sale en uno solo. */
+export async function loDeEsteCorte<P extends LoQuePaso>(
+  { tx, ambito }: Contexto,
+  caja: Caja,
+  leer: (desde: Date) => Promise<readonly P[]>,
+): Promise<readonly P[]> {
   const desde = new Date(caja.abiertaEn.getTime() - DIAS_ATRAS * UN_DIA_MS);
   return cancelacionesDelCorte(
     caja,
-    await repoCajas.cajasDesde(tx, organizacionId, caja.sucursalId, desde),
-    await repoCajas.canceladosDesde(tx, organizacionId, caja.sucursalId, desde),
+    await repoCajas.cajasDesde(tx, ambito.organizacionId, caja.sucursalId, desde),
+    await leer(desde),
   );
 }
+
+/** Los platillos que se cancelaron sin cobrarse y son de este corte. */
+export const canceladosDelCorte = (ctx: Contexto, caja: Caja) =>
+  loDeEsteCorte(ctx, caja, (desde) =>
+    repoCajas.canceladosDesde(ctx.tx, ctx.ambito.organizacionId, caja.sucursalId, desde),
+  );
 
 async function cancelaciones(ctx: Contexto, caja: Caja) {
   const { cuantas, importeCentavos, perdidaCentavos } = resumirCancelaciones(

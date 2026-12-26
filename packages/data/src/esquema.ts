@@ -145,6 +145,15 @@ export interface Cajas {
   fondo_fijo_centavos: bigint | null;
 }
 
+export interface CambiosDeBilletes {
+  id: Generated<string>;
+  organizacion_id: string;
+  sesion_caja_id: string;
+  billetes: unknown;
+  empleado_id: string;
+  creado_en: Date;
+}
+
 export interface CarritoMesaLineas {
   id: Generated<string>;
   organizacion_id: string;
@@ -179,6 +188,7 @@ export interface Categorias {
   estacion_preparacion_id: string | null;
   estacion_nombre: string | null;
   estacion_color: string | null;
+  quitada: unknown;
 }
 
 export interface CategoriasDeGasto {
@@ -1364,6 +1374,7 @@ export interface Modificadores {
   minimo_elecciones: number | null;
   maximo_elecciones: number | null;
   version: Generated<number>;
+  quitado_en: Date | null;
 }
 
 export interface MotivosMerma {
@@ -2112,6 +2123,7 @@ export interface Productos {
   margen_bp: bigint | null;
   area_preparacion: Generated<string>;
   visible_en_menu_digital: Generated<boolean>;
+  visible_para_llevar: boolean | null;
   minutos_preparacion: number | null;
   notas: string | null;
   presets_variable: unknown;
@@ -2497,6 +2509,26 @@ export interface ReservasPersonas {
   bloqueada_sucursal_id: string | null;
 }
 
+export interface ResumenesDeCorte {
+  id: Generated<bigint>;
+  organizacion_id: string;
+  sucursal_id: string;
+  dia: string;
+  sesion_caja_id: string | null;
+  cajas: number;
+  venta_centavos: bigint;
+  efectivo_centavos: bigint;
+  tarjeta_centavos: bigint;
+  transferencia_centavos: bigint;
+  anticipo_centavos: bigint;
+  propina_centavos: bigint;
+  diferencia_centavos: bigint;
+  motivo: string | null;
+  pendiente: unknown;
+  empleado_id: string;
+  creado_en: Date;
+}
+
 export interface SaldosComisionista {
   organizacion_id: string;
   comisionista_id: string;
@@ -2878,6 +2910,7 @@ export interface Esquema {
   bloqueos_agenda: BloqueosAgenda;
   caducidades: Caducidades;
   cajas: Cajas;
+  cambios_de_billetes: CambiosDeBilletes;
   carrito_mesa_lineas: CarritoMesaLineas;
   carritos_mesa: CarritosMesa;
   categorias: Categorias;
@@ -3025,6 +3058,7 @@ export interface Esquema {
   reservas_ocupa: ReservasOcupa;
   reservas_pagos: ReservasPagos;
   reservas_personas: ReservasPersonas;
+  resumenes_de_corte: ResumenesDeCorte;
   saldos_comisionista: SaldosComisionista;
   secciones_cerradas: SeccionesCerradas;
   servicios: Servicios;

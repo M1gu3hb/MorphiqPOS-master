@@ -50,6 +50,8 @@ export const NECESARIAS = [
   { version: 557, tabla: 'devoluciones', columna: 'corte_id' },
   { version: 558, tabla: 'secciones_cerradas', columna: 'zona_id' },
   { version: 559, tabla: 'mapas_de_siempre', columna: 'mapa' },
+  { version: 560, tabla: 'cambios_de_billetes', columna: 'billetes' },
+  { version: 561, tabla: 'productos', columna: 'visible_para_llevar' },
 ] as const;
 
 /** Los números de las que esta base no tiene, en orden. */

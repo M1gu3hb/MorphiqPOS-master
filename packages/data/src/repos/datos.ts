@@ -107,6 +107,7 @@ export interface PlatilloTraido {
   readonly estacionId: string | null;
   readonly enPuntoDeVenta: boolean;
   readonly enPortal: boolean;
+  readonly enParaLlevar: boolean | null;
   readonly grupoIds: readonly string[];
 }
 
@@ -120,10 +121,11 @@ export async function agregarPlatillos(
   const lista = JSON.stringify(nuevos);
   await sql`
     insert into productos (id, organizacion_id, categoria_id, nombre, precio_venta_centavos, costo_unitario_centavos, area_preparacion,
-                           estacion_preparacion_id, estrategia_consumo, visible_en_pos, visible_en_menu_digital, orden_en_categoria)
+                           estacion_preparacion_id, estrategia_consumo, visible_en_pos, visible_en_menu_digital, visible_para_llevar,
+                           orden_en_categoria)
     select (x.uno ->> 'id')::uuid, ${organizacionId}, (x.uno ->> 'seccionId')::uuid, x.uno ->> 'nombre', (x.uno ->> 'precio')::bigint, 0,
            x.uno ->> 'area', (x.uno ->> 'estacionId')::uuid, 'ninguno', (x.uno ->> 'enPuntoDeVenta')::boolean,
-           (x.uno ->> 'enPortal')::boolean,
+           (x.uno ->> 'enPortal')::boolean, (x.uno ->> 'enParaLlevar')::boolean,
            coalesce((select max(o.orden_en_categoria) + 1 from productos o
                       where o.organizacion_id = ${organizacionId} and o.categoria_id = (x.uno ->> 'seccionId')::uuid), 0)
              + row_number() over (partition by x.uno ->> 'seccionId' order by x.lugar) - 1

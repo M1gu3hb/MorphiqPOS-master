@@ -39,4 +39,5 @@ export * from './pantalla/ventas.ts';
 export * from './pantalla/venta-entera.ts';
 export * from './pantalla/registros.ts';
 export * from './pantalla/reporte.ts';
+export * from './pantalla/resumen-de-corte.ts';
 export * from './zona-horaria.ts';

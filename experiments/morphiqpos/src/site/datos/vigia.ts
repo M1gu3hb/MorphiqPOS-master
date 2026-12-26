@@ -9,6 +9,7 @@ import { rutaActual } from '../router'
 import { alCambiarEnOtraPestana, prepararAcceso } from './acceso-servidor'
 import { prepararAlmacen } from './almacen-editado'
 import { traerAlmacen } from './almacen-vivo'
+import { cuidarLaVoz, empezarAvisos, mandarAvisos, traerAvisos } from './avisos-vivos'
 import { prepararCajas } from './cajas-ajustes'
 import { empezarCajas, noHayCajas, traerCajas, traerPrevio } from './cajas-vivas'
 import { prepararCartaEditada, traerLoQueSeEdita } from './carta-editada'
@@ -28,6 +29,7 @@ import { empezarSalon, noHayMesas, pasoUnMinuto, traerMesas } from './mesas-viva
 import { empezarLlevar, traerPedidos } from './llevar-vivos'
 import { FalloMotor, pedir, SERVIDOR, SIN_RESPUESTA } from './motor'
 import { cartaAlDia, empezarOrdenes, hayPorGuardar, mandarLoFormado, traerOrdenes } from './ordenes-vivas'
+import { empezarPersonas, meLlamoDeOtroModo, traerPersonas } from './personas-vivas'
 import { personaDeSesion } from './puestos'
 import { anotarLoAprobado } from './tarjeta-viva'
 import { Todavia } from './todavia'
@@ -75,6 +77,7 @@ export function prepararMotor() {
   empezarVenta()
   empezarCorte(persona)
   empezarTickets(persona)
+  empezarPersonas(persona)
   empezarOrdenes(persona)
   empezarLlevar()
   empezarCocina(persona)
@@ -104,6 +107,8 @@ export function arrancarMotor() {
   let sinCarta = 0
   /** Cuándo llegó por última vez lo que el negocio dice de sí mismo: cambia muy de vez en cuando. */
   let negocio = -LO_MAS
+  /** Y a quién se avisa y con qué suena. */
+  let avisos = -LO_MAS
 
   // ── Lo que se está tocando ──
   const suDedo = dedo()
@@ -152,28 +157,35 @@ export function arrancarMotor() {
     let persona = personaActual()!
     const van = suDedo.toques()
     const sola = van === toquesContados
-    if (quienEs) {
+    if (quienEs || meLlamoDeOtroModo()) {
       const { datos } = await pedir<SesionEnPantalla>('sesion', {}, { sola })
       if (!sigueSiendo(persona.id)) return
       quienEs = false
       const real = personaDeSesion(datos)
       if (!real) return salir()
       ponerLugar(datos)
-      if (real.id !== persona.id) {
+      // Es otra persona, o la misma con otro nombre: sus mesas y su caja se reconocen por él.
+      if (real.id !== persona.id || real.nombre !== persona.nombre) {
+        const esOtra = real.id !== persona.id
         relevar(real)
         empezarSalon(real)
         empezarCajas(real)
         empezarVenta()
         empezarCorte(real)
         empezarTickets(real)
+        empezarPersonas(real)
         empezarOrdenes(real)
         empezarLlevar()
         empezarCocina(real)
-        olvidarGestos()
-        olvidarLoTocado()
+        if (esOtra) {
+          olvidarGestos()
+          olvidarLoTocado()
+          empezarAvisos()
+        }
         recordarDudas()
         cajas = -CADA_CAJA
         negocio = -LO_MAS
+        avisos = -LO_MAS
         sinCocina = 0
         sinEspera = 0
         corte = -CADA_CAJA
@@ -185,6 +197,7 @@ export function arrancarMotor() {
     await mandarLoFormado()
     // Una tarjeta que ya pasó y no está en su cuenta: se anota con su misma clave, antes de que nadie la vuelva a cobrar.
     if (persona.rol !== 'cocina') await anotarLoAprobado()
+    await mandarAvisos()
     // Lo que se quedó sin respuesta va primero: hay alguien esperando a saber si pasó.
     if (hayQuePreguntar() && !hayPorGuardar()) await revisar().catch((e: unknown) => {
       if (!esDeGesto(e)) throw e
@@ -195,6 +208,7 @@ export function arrancarMotor() {
       if (!(e instanceof FalloMotor) || ![SERVIDOR, 'COMANDO_EN_CURSO'].includes(e.codigo)) throw e
     })
     void elNegocio(sola)
+    void losAvisos(sola)
     if (persona.rol === 'cocina') {
       // Juntas: «Agotados» no espera a las comandas, ni al revés.
       const carta = laCarta(sola)
@@ -217,6 +231,7 @@ export function arrancarMotor() {
       if (tocaTraerVenta()) await losAjustes(sola)
       if (CON_CORTE.has(rutaActual())) await elCorte(sola)
       if (rutaActual() === 'ventas') await lasVentas(sola)
+      if (rutaActual() === 'personas') await lasPersonas(sola)
       // Y lo de la pantalla que se está viendo: la cuenta de la mesa, o las bolsas.
       await traerOrdenes(cuandoSuelte, sola)
       if (rutaActual() === 'para-llevar' || esDeLlevar(estado.mesa)) await traerPedidos({ cuando: cuandoSuelte, sola })
@@ -244,6 +259,18 @@ export function arrancarMotor() {
       await traerNegocio(sola)
     } catch (e) {
       if (!(e instanceof FalloMotor) || [SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO'].includes(e.codigo)) negocio = antes
+    }
+  }
+
+  /** A quién se avisa y con qué suena. Donde se cambian, en cada vuelta: otra persona puede estar cambiándolos. No detiene a lo demás. */
+  async function losAvisos(sola: boolean) {
+    const antes = avisos
+    if (rutaActual() !== 'avisos' && performance.now() - antes < LO_MAS) return
+    avisos = performance.now()
+    try {
+      await traerAvisos(cuandoSuelte, sola)
+    } catch (e) {
+      if (!(e instanceof FalloMotor) || [SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO'].includes(e.codigo)) avisos = antes
     }
   }
 
@@ -286,6 +313,15 @@ export function arrancarMotor() {
   async function lasVentas(sola: boolean) {
     try {
       await ponerAlDiaLasVentas(cuandoSuelte, sola)
+    } catch (e) {
+      if (!(e instanceof FalloMotor)) throw e
+    }
+  }
+
+  /** El equipo, mientras se ve. Si no llega se sigue viendo el de antes; si nunca llegó, la pantalla dice por qué. */
+  async function lasPersonas(sola: boolean) {
+    try {
+      await traerPersonas(cuandoSuelte, sola)
     } catch (e) {
       if (!(e instanceof FalloMotor)) throw e
     }
@@ -368,6 +404,7 @@ export function arrancarMotor() {
   window.addEventListener('unhandledrejection', loQueFalta)
   const sinRed = alCambiarConexion(alaRed)
   const sinPestanas = alCambiarEnOtraPestana(() => yaMismo(true))
+  const sinVoz = cuidarLaVoz()
   recordarDudas()
   programar(quienEs || hayDudas() || !sesion().comandasDelMotor?.llegaron ? 0 : CADA)
   minuto()
@@ -382,5 +419,6 @@ export function arrancarMotor() {
     window.removeEventListener('unhandledrejection', loQueFalta)
     sinRed()
     sinPestanas()
+    sinVoz()
   }
 }

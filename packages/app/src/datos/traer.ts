@@ -44,6 +44,7 @@ async function comoSusVecinos(ctx: Contexto, hay: readonly Guardado[], nuevos: r
         estacionId: loMismo(suyos, (uno) => uno.estacionId, null),
         enPuntoDeVenta: loMismo(suyos, (uno) => uno.enPuntoDeVenta, true),
         enPortal: loMismo(suyos, (uno) => uno.enPortal, true),
+        enParaLlevar: loMismo(suyos, (uno) => uno.enParaLlevar, null),
         grupoIds: (suyos[0]?.grupoIds ?? []).filter((uno) => suyos.every((otro) => otro.grupoIds.includes(uno))),
       };
       return [seccionId, vecinos];

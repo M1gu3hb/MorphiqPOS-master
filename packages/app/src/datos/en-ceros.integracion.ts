@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { abrirCaja } from '../caja/abrir.ts';
+import { cambiarBilletes } from '../caja/cambiar-billetes.ts';
 import { cerrarCaja } from '../caja/cerrar.ts';
 import { moverCaja } from '../caja/mover.ts';
 import { registrarCompra } from '../compras/registrar.ts';
@@ -71,6 +72,8 @@ async function diaDePruebas() {
   // Con cuáles pagó también va en el respaldo.
   const dieron = { 20_000: 1, 2_000: 1, 1_000: 1, 200: 2, 50: 1 };
   const entran = Object.entries(dieron).map(([una, piezas]) => ({ denominacionCentavos: Number(una), piezas }));
+  const deUnoPorDos = { entran: [{ denominacionCentavos: 10_000, piezas: 1 }], salen: [{ denominacionCentavos: 5_000, piezas: 2 }] };
+  await cajero().hace(cambiarBilletes, { billetes: deUnoPorDos });
   const vendida = await vender(1, { propinaCentavos: 2_000, recibidoCentavos: 23_450, billetes: { entran, salen: [] } });
   await s.como('Gerente', { autoriza: 'Gerente', aparato: 'caja' }).hace(moverCaja, { tipo: 'gasto', montoCentavos: 5_000, motivo: 'Hielo' });
   const compra = await s.como('Gerente').hace(registrarCompra, {

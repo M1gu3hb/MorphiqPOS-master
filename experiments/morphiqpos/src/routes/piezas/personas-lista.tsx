@@ -1,9 +1,10 @@
 import { Add01Icon } from '@hugeicons/core-free-icons'
+import type { Rol as Puesto } from '@morphiqpos/contracts'
 import { useState } from 'react'
 
-import { aviso, DADOS, type PuestoDado } from '~/data/puestos-del-equipo'
+import { aviso, DADOS } from '~/data/puestos-del-equipo'
 import { deCorto } from '~/data/personal'
-import type { Persona } from '~/site/personas'
+import type { Persona } from '~/site/datos/personas'
 import { Ico, vars } from '~/ui/base'
 import { Tarjeta } from '~/ui/tarjeta'
 
@@ -14,7 +15,7 @@ import { Acomoda, Relevo, useRelevo } from './personas-relevo'
 // EL EQUIPO: cada quien con su gafete. A la derecha, en dónde está; si algo no va bien (sin PIN, no ha entrado, ya no viene), eso.
 // La marca de quien se está viendo es una sola pieza y se desliza de un renglón a otro, como en la navegación.
 
-export const Gafete = ({ de }: { de: PuestoDado }) => <i aria-hidden className="ps-gafete" style={vars({ '--suyo': DADOS[de].color })} />
+export const Gafete = ({ de }: { de: Puesto }) => <i aria-hidden className="ps-gafete" style={vars({ '--suyo': DADOS[de].color })} />
 
 function Fila({ p, esta, alVer }: { p: Persona; esta: boolean; alVer: () => void }) {
   const fila = useRelevo<HTMLLIElement>()
@@ -40,7 +41,7 @@ function YaNoEstan({ e: { vivas, al } }: { e: Estado }) {
       {vivas.yaNoEstan.map((p) => (
         <li key={p.id}>
           <span>{p.nombre}</span>
-          {vivas.doy.includes(p.puesto) && <Enlazado alTocar={() => void al.regresar(p.id, deCorto(p.nombre).corto, p.puesto)}>Que vuelva</Enlazado>}
+          {(p.seCambia ?? vivas.doy.some((x) => x === p.puesto)) && <Enlazado alTocar={() => void al.regresar(p.id, deCorto(p.nombre).corto, p.puesto)}>Que vuelva</Enlazado>}
         </li>
       ))}
     </ul>

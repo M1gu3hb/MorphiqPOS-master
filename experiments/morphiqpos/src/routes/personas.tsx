@@ -1,6 +1,8 @@
 import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
 
-import { usePersonas, type PersonasVivas } from '~/site/personas'
+import { REGRESO } from '~/site/configuracion'
+import { usePersonas, type PersonasVivas } from '~/site/datos/personas'
+import { usePersona } from '~/site/persona'
 import { usePrefs } from '~/site/prefs'
 import { Enlace } from '~/site/router'
 import { Ico } from '~/ui/base'
@@ -17,9 +19,9 @@ import { LaNota, Suya } from './piezas/personas-suya'
 
 const Cabeza = () => (
   <Suelta i={0} className="cj-cabeza ps-cabeza">
-    <Enlace a="configuracion" className="a-etiqueta cf-regreso">
+    <Enlace a={REGRESO[0]} className="a-etiqueta cf-regreso">
       <Ico icon={ArrowLeft01Icon} size={17} />
-      Configuración
+      {REGRESO[1]}
     </Enlace>
     <h1 tabIndex={-1}>Personas</h1>
   </Suelta>
@@ -61,16 +63,24 @@ function Pantalla({ vivas }: { vivas: PersonasVivas }) {
 
 export default function Personas() {
   const vivas = usePersonas()
-  if (vivas?.personas.length) return <Pantalla vivas={vivas} />
+  const yo = usePersona()?.id
+  // Con otra persona empieza de nuevo: ni el PIN a la vista ni lo que se estaba escribiendo son suyos.
+  if (vivas?.personas.length) return <Pantalla key={yo} vivas={vivas} />
   return (
     <div className="ac cj ps">
       <Cabeza />
-      <div className="ps-hueco ps-carga" role="status" aria-label="Cargando">
-        <span className="a-hueso" />
-        <span className="a-hueso" />
-        <span className="a-hueso" />
-        <span className="a-hueso" />
-      </div>
+      {vivas?.porque ? (
+        <p className="ps-hueco ps-abre" role="status">
+          {vivas.porque}
+        </p>
+      ) : (
+        <div className="ps-hueco ps-carga" role="status" aria-label="Cargando">
+          <span className="a-hueso" />
+          <span className="a-hueso" />
+          <span className="a-hueso" />
+          <span className="a-hueso" />
+        </div>
+      )}
     </div>
   )
 }

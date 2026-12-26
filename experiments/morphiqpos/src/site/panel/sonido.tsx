@@ -2,12 +2,14 @@ import { ArrowDown01Icon, PlayIcon, StopIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState } from 'react'
 
 import { GRUPOS_MOMENTO, MOMENTO_IDS, MOMENTOS, type MomentoId } from '~/momentos'
-import { ponerSonido } from '~/site/avisos-del-negocio'
 import { capacidades } from '~/site/capacidades'
+import { ponerSonido, ponerVoz, type Hecho } from '~/site/datos/avisos'
+import { MOTOR } from '~/site/datos/encendido'
 import { BIBLIOTECA, type Receta } from '~/sonido/biblioteca'
 import { oir, oirMomento } from '~/sonido/gestor'
 import { conTeclado, FAMILIA_IDS, FAMILIAS, sonidoDe, sonidosDe, TECLADOS, type Familia, type Teclado } from '~/sonido/mapa'
 import { probarVibracion } from '~/sonido/tacto'
+import { avisar } from '~/ui/aviso'
 import { cx, Ico } from '~/ui/base'
 import { Boton, Segmentado } from '~/ui/controles'
 
@@ -46,6 +48,12 @@ const NOTA_VIBRACION: Record<Vibracion, string> = {
 const TURNO: readonly MomentoId[] = ['entraTurno', 'abrirMesa', 'agregar', 'agregar', 'enviar', 'comandaNueva', 'tachar', 'comandaLista', 'servida', 'cobro', 'ticket', 'turnoCerrado']
 const ENTRE_MOMENTOS = 900
 
+/** Con el motor los sonidos son del negocio, y no todos los cambian. */
+function quedo(h: Hecho) {
+  if (!h.ok) avisar({ titulo: 'Los sonidos son los del negocio', detalle: h.porque, tono: 'alerta' })
+  return h.ok
+}
+
 export function Sonido() {
   const p = usePrefs()
   const [abierto, setAbierto] = useState<MomentoId | null>(null)
@@ -76,8 +84,7 @@ export function Sonido() {
   useEffect(() => () => reloj.current.forEach(clearTimeout), [])
 
   const elegir = (id: MomentoId, r: Receta) => {
-    ponerSonido(id, r === sonidosDe(p.familia)[id].receta ? null : r)
-    oirMomento(id, r)
+    if (quedo(ponerSonido(id, r === sonidosDe(p.familia)[id].receta ? null : r))) oirMomento(id, r)
   }
 
   return (
@@ -89,7 +96,8 @@ export function Sonido() {
           valor={p.familia}
           alCambiar={(v: Familia) => {
             parar()
-            setPersonal('familia', v)
+            if (!MOTOR) setPersonal('familia', v)
+            else if (!quedo(ponerVoz({ familia: v }))) return
             // Lo primero que se oye de una familia es su cobro: es donde más se distinguen.
             oirMomento('cobro')
           }}

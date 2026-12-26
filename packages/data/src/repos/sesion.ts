@@ -145,12 +145,13 @@ export async function revocarLasDelAparato(
     .execute();
 }
 
-/** Cierra todas las de una persona: lo que tenga abierto deja de servir en su siguiente toque. */
+/** Cierra todas las de una persona, o todas `menos` una: lo que tenga abierto deja de servir en su siguiente toque. */
 export async function revocarLasDe(
   tx: Kysely<Esquema>,
   organizacionId: string,
   empleoId: string,
   ahora: Date,
+  menos: string | null = null,
 ): Promise<void> {
   await tx
     .updateTable('sesiones')
@@ -158,6 +159,7 @@ export async function revocarLasDe(
     .where('organizacion_id', '=', organizacionId)
     .where('empleo_id', '=', empleoId)
     .where('revocada_en', 'is', null)
+    .$if(menos !== null, (todas) => todas.where('sid', '<>', menos))
     .execute();
 }
 

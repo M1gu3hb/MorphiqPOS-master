@@ -305,13 +305,14 @@ describe('dar otro PIN', () => {
     }
   });
 
-  it('el de quien manda, también el propio, lleva su PIN; cambiarse el suyo no saca a nadie', async () => {
-    const duena = await laDuena();
+  it('el de quien manda, también el propio, lleva su PIN; quien cambia el suyo sigue ahí y se cierra en sus otros aparatos', async () => {
+    const [duena, enOtro] = [await laDuena(), await laDuena()];
     for (const quien of ['Gerente', 'Dueña'] as const) {
       expect(await duena.pide('dar-pin', { persona: s.empleo(quien) })).toMatchObject(no('PIN_DE_GERENCIA_REQUERIDO'));
     }
     const { pin } = await duena.hace<PinDado>('dar-pin', { persona: s.empleo('Dueña'), ...conMiPin });
     expect((await duena.lista()).personas).toHaveLength(7);
+    expect(await enOtro.pide('sesion')).toMatchObject({ ok: false, error: { codigo: 'NO_AUTENTICADO' } });
     expect([await abre(PINES.Dueña), await abre(pin ?? '')]).toEqual([false, true]);
   });
 

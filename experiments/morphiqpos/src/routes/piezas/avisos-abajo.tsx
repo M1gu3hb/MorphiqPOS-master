@@ -43,7 +43,11 @@ export function LaNota({ e: { nota, vivos, al } }: { e: Estado }) {
       </p>
     )
   }
-  return nota ? <p className="ac-nota">Guardado {deshacer}</p> : null
+  return nota ? (
+    <p className="ac-nota">
+      {vivos.guardando ? 'Guardando…' : 'Guardado'} {deshacer}
+    </p>
+  ) : null
 }
 
 function Quien({ e }: { e: Estado }) {

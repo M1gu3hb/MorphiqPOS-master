@@ -110,6 +110,45 @@ export async function cambiarGrupo(
     .execute();
 }
 
+/** Lo saca de la biblioteca. Sus platillos lo siguen teniendo anotado: ya no lo preguntan, y si regresa, vuelve a su lugar. */
+export async function quitarGrupo(tx: Transaccion, organizacionId: string, id: string, ahora: Date): Promise<void> {
+  await tx
+    .updateTable('modificadores')
+    .set((eb) => ({ activo: false, quitado_en: ahora, version: eb('version', '+', 1) }))
+    .where('organizacion_id', '=', organizacionId)
+    .where('id', '=', id)
+    .execute();
+}
+
+/** Lo regresa. Falso: no se había quitado. */
+export async function regresarGrupo(tx: Transaccion, organizacionId: string, id: string): Promise<boolean> {
+  const hecho = await tx
+    .updateTable('modificadores')
+    .set((eb) => ({ activo: true, quitado_en: null, version: eb('version', '+', 1) }))
+    .where('organizacion_id', '=', organizacionId)
+    .where('id', '=', id)
+    .where('activo', '=', false)
+    .where('quitado_en', 'is not', null)
+    .executeTakeFirst();
+  return hecho.numUpdatedRows > 0n;
+}
+
+/** Los que se quitaron y pueden regresar, el último primero. */
+export async function leerQuitados(
+  tx: Transaccion,
+  organizacionId: string,
+): Promise<readonly { readonly id: string; readonly nombre: string }[]> {
+  return tx
+    .selectFrom('modificadores')
+    .select(['id', 'nombre'])
+    .where('organizacion_id', '=', organizacionId)
+    .where('activo', '=', false)
+    .where('quitado_en', 'is not', null)
+    .orderBy('quitado_en', 'desc')
+    .orderBy('id')
+    .execute();
+}
+
 /** ¿Alguna de ésas ya es de otro grupo? */
 export async function opcionesDeOtro(
   tx: Transaccion,

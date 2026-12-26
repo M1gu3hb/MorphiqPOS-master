@@ -122,7 +122,10 @@ async function suPlatillo(
   return uno;
 }
 
-async function exigirInsumos({ tx, ambito }: Contexto, opciones: GrupoEntrada['opciones']): Promise<void> {
+export async function exigirInsumos(
+  { tx, ambito }: Contexto,
+  opciones: readonly { readonly gasta: readonly { readonly insumoId: string }[] }[],
+): Promise<void> {
   const pedidos = new Set(opciones.flatMap((una) => una.gasta.map((uno) => uno.insumoId)));
   // Apartados: nadie los une ni los archiva mientras se guarda.
   const insumos = await repoInsumos.apartarInsumos(tx, ambito.organizacionId, [...pedidos]);

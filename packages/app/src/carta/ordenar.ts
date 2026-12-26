@@ -3,10 +3,9 @@ import { z } from 'zod';
 
 import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
-import { Rechazo } from '../fallos.ts';
 import { DE_GERENCIA } from '../inventario/roles.ts';
 import type { Contexto } from '../mesas/apartar.ts';
-import { idsEntrada } from './entradas.ts';
+import { cambioMientras, idsEntrada, losMismos } from './entradas.ts';
 
 /**
  * El orden de una parte de la carta, completo. Si mientras tanto entró o salió un platillo, o alguien más la acomodó, se
@@ -30,13 +29,9 @@ export const ordenarCarta = definirComando({
     const suyos = (await repoPlatillos.leerPlatillos(tx, organizacionId, ahora))
       .filter((uno) => uno.activo && uno.seccionId === seccionId)
       .map((uno) => uno.id);
-    const sonLosMismos = suyos.length === platilloIds.length && suyos.every((uno) => platilloIds.includes(uno));
     const sigueIgual = antes === undefined || antes.join() === suyos.join();
-    if (!hay || !sonLosMismos || !sigueIgual) {
-      throw new Rechazo('CONFLICTO_ESTADO', 'conflicto', {
-        codigo: 'CONFLICTO_ESTADO',
-        mensaje: 'Esa parte de la carta cambió mientras la acomodabas.',
-      });
+    if (!hay || !losMismos(suyos, platilloIds) || !sigueIgual) {
+      throw cambioMientras('Esa parte de la carta cambió mientras la acomodabas.');
     }
     await repoPlatillos.ordenarPlatillos(tx, organizacionId, platilloIds);
     auditar({ entidadId: seccionId, payload: { antes: suyos, despues: platilloIds } });

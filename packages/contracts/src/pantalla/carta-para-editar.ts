@@ -9,10 +9,12 @@ export type FotosDeLaCarta = (typeof FOTOS_DE_LA_CARTA)[number];
 export const MARCAS_DE_PLATILLO = ['popular', 'picante', 'vegetariano', 'nuevo'] as const;
 export type MarcaDePlatillo = (typeof MARCAS_DE_PLATILLO)[number];
 
-/** Los dos en falso: está guardado, pero no se vende. */
+/** Todos en falso: está guardado, pero no se vende. */
 export interface DondeSeVe {
   readonly puntoDeVenta: boolean;
   readonly portal: boolean;
+  /** En un pedido para llevar. Mientras nadie lo diga, igual que en el punto de venta. */
+  readonly paraLlevar: boolean;
 }
 
 export interface PlatilloEnCarta {
@@ -66,6 +68,36 @@ export interface CartaParaEditar {
     readonly seccion: string;
     readonly precioCentavos: number;
   }[];
+  /** Lo que se quitó y puede regresar, lo último primero. */
+  readonly seccionesQuitadas: readonly { readonly id: string; readonly nombre: string }[];
+  readonly gruposQuitados: readonly { readonly id: string; readonly nombre: string }[];
+}
+
+export interface SeccionDeCarta {
+  readonly id: string;
+  readonly nombre: string;
+  readonly estacionId: string;
+}
+
+export interface SeccionQuitada {
+  readonly id: string;
+  /** Nula: estaba vacía. */
+  readonly pasaronA: string | null;
+  /** Cuántos pasaron, con los que ya no estaban en la carta. */
+  readonly platillos: number;
+}
+
+export interface SeccionDeVuelta extends SeccionDeCarta {
+  readonly platillos: number;
+  /** Los que mientras tanto alguien puso en otra parte: ahí siguen. */
+  readonly seQuedaron: readonly { readonly id: string; readonly nombre: string }[];
+}
+
+export interface GrupoQuitado {
+  readonly id: string;
+  readonly nombre: string;
+  /** Los que ya no lo preguntan. */
+  readonly loUsaban: GrupoDeBiblioteca['loUsan'];
 }
 
 /** Chico, grande, copa. La primera es la de siempre: su precio es el del platillo. */

@@ -11,6 +11,7 @@ import { separarElPin } from '../identidad/gerencia.ts';
 import { esDeLaDireccion } from '../mesas/roles.ts';
 import { claveDeLimite } from '../portal/limites.ts';
 import { resolverSesion } from '../sesion/resolver.ts';
+import { verificarSesion } from '../sesion/token.ts';
 import { anadirPersona, darPin } from './cambiar.ts';
 import { regresarPersona } from './irse.ts';
 import { pinesCon, type Pines } from './pines.ts';
@@ -38,9 +39,17 @@ const ELEGIDOS = [
   { intentos: 30, ventanaSegundos: 24 * HORA },
 ];
 
-async function demasiados({ cabeceras, entorno, correlationId }: Llamada) {
-  const token = leerCookie(cabeceras.get('cookie'), COOKIE_SESION);
-  const sesion = await resolverSesion(token, entorno.secretoSesion, new Date(), false);
+const suCookie = ({ cabeceras }: Llamada) => leerCookie(cabeceras.get('cookie'), COOKIE_SESION);
+
+/** La sesión con la que se pide. */
+function desdeCual(llamada: Llamada): string | null {
+  const sesion = verificarSesion(suCookie(llamada), llamada.entorno.secretoSesion, new Date());
+  return sesion.ok ? sesion.carga.sid : null;
+}
+
+async function demasiados(llamada: Llamada) {
+  const { entorno, correlationId } = llamada;
+  const sesion = await resolverSesion(suCookie(llamada), entorno.secretoSesion, new Date(), false);
   // A quien no puede se le contesta que no puede, sin gastarle nada a nadie.
   if (!sesion.ok || !esDeLaDireccion(sesion.ambito.rol)) return null;
   const { identidadId } = sesion.ambito;
@@ -60,7 +69,9 @@ export const rutaDarPin: Ruta = async (llamada) => {
   try {
     const { entrada, pin } = separarElPin(llamada.entrada, 'pin');
     const seFrena = pin === null ? null : await demasiados(llamada);
-    return seFrena ?? (await rutaDeComando(darPin(pinesCon(llamada.entorno, pin)))({ ...llamada, entrada }));
+    if (seFrena !== null) return seFrena;
+    const comando = darPin(pinesCon(llamada.entorno, pin), desdeCual(llamada));
+    return await rutaDeComando(comando)({ ...llamada, entrada });
   } catch (error) {
     if (!(error instanceof Rechazo)) throw error;
     return { resultado: { ok: false, error: error.error, correlationId: llamada.correlationId } };

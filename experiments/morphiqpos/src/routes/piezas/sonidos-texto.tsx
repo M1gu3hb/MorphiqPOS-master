@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 
 import { momento } from '~/momentos'
-import type { AvisosVivos } from '~/site/avisos-del-negocio'
+import type { AvisosVivos } from '~/site/datos/avisos'
 import { escribirSonidos, leerSonidos } from '~/sonido/a-mano'
 import { FAMILIAS } from '~/sonido/mapa'
 import { Boton } from '~/ui/controles'

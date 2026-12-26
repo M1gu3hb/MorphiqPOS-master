@@ -31,6 +31,42 @@ export async function vaciarMesas(
 }
 
 /**
+ * Cancela la cuenta de unas mesas donde no consumieron, y las deja vacías. Con algo por cobrar no: se cobra o se cancela
+ * platillo por platillo, con su motivo.
+ */
+export async function levantarSinConsumo(
+  ctx: Contexto,
+  { id: cuentaId, numero, mesas }: {
+    readonly id: string;
+    readonly numero: number;
+    readonly mesas: readonly repoSala.MesaApartada[];
+  },
+  hacia: 'libre' | 'limpieza',
+): Promise<void> {
+  const { tx, ambito, ahora } = ctx;
+  const { organizacionId, empleoId } = ambito;
+  const renglones = await repoRenglones.leerRenglones(tx, organizacionId, cuentaId);
+  if (renglones.some((renglon) => !renglon.anulada)) {
+    throw new ErrorDominio(
+      CODIGOS_ERROR.MESA_NO_LIBERABLE,
+      `La mesa ${String(numero)} tiene una cuenta por cobrar.`,
+      { cuentaId },
+    );
+  }
+  await repoCuentas.cancelarCuenta(
+    tx,
+    organizacionId,
+    cuentaId,
+    'Mesa liberada sin consumo',
+    empleoId,
+    ahora,
+  );
+  await repoAnticipos.nadaUsado(tx, organizacionId, cuentaId, ahora);
+  // Si algo salió de cocina y se canceló, la mesa se usó: hay que limpiarla.
+  await vaciarMesas(ctx, mesas, renglones.some((r) => r.enviado) ? 'limpieza' : hacia);
+}
+
+/**
  * Suelta una mesa que ya no tiene gente. Si se abrió y no consumieron, su cuenta se cancela; con algo
  * por cobrar no se suelta: se cobra o se cancela platillo por platillo, con su motivo.
  *
@@ -41,8 +77,6 @@ export async function soltar(
   mesaId: string,
   hacia: 'libre' | 'limpieza',
 ): Promise<{ readonly mesaId: string }> {
-  const { tx, ambito, ahora } = ctx;
-  const { organizacionId, empleoId } = ambito;
   const { mesas, ajustes } = await apartarMesas(ctx, [mesaId]);
   const principal = principalDe(mesas, mesaId);
   const grupo = grupoDe(mesas, principal);
@@ -68,26 +102,8 @@ export async function soltar(
     return auditar(grupo, null);
   }
 
-  const { cuentaId } = principal;
-  const renglones = await repoRenglones.leerRenglones(tx, organizacionId, cuentaId);
-  if (renglones.some((renglon) => !renglon.anulada)) {
-    throw new ErrorDominio(
-      CODIGOS_ERROR.MESA_NO_LIBERABLE,
-      `La mesa ${String(principal.numero)} tiene una cuenta por cobrar.`,
-      { cuentaId },
-    );
-  }
-  await repoCuentas.cancelarCuenta(
-    tx,
-    organizacionId,
-    cuentaId,
-    'Mesa liberada sin consumo',
-    empleoId,
-    ahora,
-  );
-  await repoAnticipos.nadaUsado(tx, organizacionId, cuentaId, ahora);
-  // Si algo salió de cocina y se canceló, la mesa se usó: hay que limpiarla.
-  await vaciarMesas(ctx, grupo, renglones.some((r) => r.enviado) ? 'limpieza' : hacia);
+  const { cuentaId, numero } = principal;
+  await levantarSinConsumo(ctx, { id: cuentaId, numero, mesas: grupo }, hacia);
   return auditar(grupo, cuentaId);
 }
 

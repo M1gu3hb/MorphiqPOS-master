@@ -35,6 +35,7 @@ import {
   exigirSiEsAjena,
 } from './elegir.ts';
 import { conteoEntrada } from './entradas.ts';
+import { guardarResumenes } from './resumen.ts';
 
 /** Hace el corte y cierra. Con diferencia también se cierra, diciendo por qué: queda anotada. */
 export const cerrarCaja = definirComando({
@@ -132,12 +133,10 @@ export const cerrarCaja = definirComando({
       },
     });
     const cerrada = exigirCaja(await repoCajas.leerCaja(tx, organizacionId, suya.id));
-    return {
-      caja: await cajaEnPantalla(ctx, cerrada, ajustes),
-      aviso,
-      faltaAlEquipoCentavos: aNumero(cierre.faltaAlEquipoCentavos),
-      dia: await diaQueSeCerro(ctx, cerrada, ajustes),
-    };
+    const enPantalla = await cajaEnPantalla(ctx, cerrada, ajustes);
+    const dia = await diaQueSeCerro(ctx, cerrada, ajustes);
+    await guardarResumenes(ctx, cerrada, { corte: enPantalla, dia }, ajustes);
+    return { caja: enPantalla, aviso, faltaAlEquipoCentavos: aNumero(cierre.faltaAlEquipoCentavos), dia };
   },
 });
 

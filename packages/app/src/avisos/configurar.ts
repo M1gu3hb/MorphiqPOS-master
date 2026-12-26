@@ -1,12 +1,26 @@
-import { ROLES, type Aviso, type AvisosDelNegocio, type VozDelNegocio } from '@morphiqpos/contracts';
+import {
+  ROLES,
+  type Aviso,
+  type AvisosDelNegocio,
+  type ReglaDeAviso,
+  type VozDelNegocio,
+} from '@morphiqpos/contracts';
 import { repoAjustes } from '@morphiqpos/data';
 import { esDeGerencia } from '@morphiqpos/domain';
 import { z } from 'zod';
 
 import { definirComando } from '../definicion.ts';
+import { Rechazo } from '../fallos.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { comoAjuste, partesDistintas, sinHuecos } from '../por-partes.ts';
-import { avisosGuardados, CLAVE_AVISOS, REGLAS_DE_AVISO, vozEntrada } from './ajustes-guardados.ts';
+import {
+  avisosGuardados,
+  CLAVE_AVISOS,
+  dicenAlgoDeLaVoz,
+  REGLAS_DE_AVISO,
+  sonidosSueltos,
+  vozEntrada,
+} from './ajustes-guardados.ts';
 
 /** «Avisos y sonido» en la configuración: de qué se avisa, a quién, y con qué suena. */
 
@@ -22,12 +36,38 @@ export const verAvisos = definirComando({
 });
 
 const { llama, cuenta, lista, comanda, acaba, corte } = REGLAS_DE_AVISO;
+/** De cada regla, lo que venga: quién se entera, o en cuánto sube. */
+const reglasEntrada = z.strictObject({
+  llama: llama.partial(),
+  cuenta: cuenta.partial(),
+  lista: lista.partial(),
+  comanda: comanda.partial(),
+  acaba: acaba.partial(),
+  corte: corte.partial(),
+});
+type CambioDeRegla = { a?: ReglaDeAviso['a'] | undefined; sube?: number | undefined };
+type CambioDeReglas = { readonly [aviso in Aviso]?: CambioDeRegla | undefined };
 const algo = (cambio: object) => Object.keys(cambio).length > 0;
 const DI_ALGO = 'Di qué cambia.';
 
+function conReglas(hay: AvisosDelNegocio['reglas'], cambio: CambioDeReglas): AvisosDelNegocio['reglas'] {
+  const nuevas = (Object.keys(cambio) as Aviso[]).map((aviso) => [
+    aviso,
+    { ...hay[aviso], ...sinHuecos(cambio[aviso] ?? {}) },
+  ]);
+  return { ...hay, ...Object.fromEntries(nuevas) };
+}
+
+function conSonidos(hay: VozDelNegocio['aMano'], pon: Readonly<Record<string, string | null>>) {
+  const quedan = Object.entries({ ...hay, ...pon }).filter((uno): uno is [string, string] => uno[1] !== null);
+  const lista = vozEntrada.shape.aMano.safeParse(Object.fromEntries(quedan));
+  if (!lista.success) throw new Rechazo('ENTRADA_INVALIDA', null);
+  return lista.data;
+}
+
 /**
- * Cambia lo que venga y deja lo demás. La lista de sonidos a mano llega entera, y gana la última: se eligen muchos de
- * corrido. No se cruza con quien cambia otra parte.
+ * Cambia lo que venga y deja lo demás: así dos personas cambian a la vez dos sonidos, o a quién se avisa y en cuánto sube,
+ * y quedan los dos. `aMano` es la lista entera, para subir la que ya tenía un aparato.
  */
 export const fijarAvisos = definirComando({
   nombre: 'avisos.fijar_ajustes',
@@ -35,8 +75,8 @@ export const fijarAvisos = definirComando({
   escribe: true,
   roles: ROLES.filter(esDeGerencia),
   entrada: z.strictObject({
-    reglas: z.strictObject({ llama, cuenta, lista, comanda, acaba, corte }).partial().refine(algo, DI_ALGO).optional(),
-    voz: vozEntrada.partial().refine(algo, DI_ALGO).optional(),
+    reglas: reglasEntrada.partial().refine(algo, DI_ALGO).optional(),
+    voz: vozEntrada.partial().extend({ pon: sonidosSueltos.optional() }).refine(algo, DI_ALGO).optional(),
     /** Un aparato sube la voz que ya tenía. Si alguien del negocio ya eligió, vale aquélla. */
     soloSiNadieEligio: z.literal(true).optional(),
   }),
@@ -44,17 +84,23 @@ export const fijarAvisos = definirComando({
     const { tx, ambito } = ctx;
     const { organizacionId } = ambito;
     // Los aparta: dos personas cambiándolos a la vez van en fila.
-    const antes = avisosGuardados(await repoAjustes.apartarValores(tx, organizacionId));
+    const valores = await repoAjustes.apartarValores(tx, organizacionId);
+    const antes = avisosGuardados(valores);
     const suVoz = pedido.soloSiNadieEligio && antes.vozElegida ? undefined : pedido.voz;
-    const voz = suVoz && sinHuecos(suVoz);
-    const reglas = sinHuecos(pedido.reglas ?? {});
+    const { pon = {}, ...voz } = sinHuecos(suVoz ?? {});
+    const eligen = voz.familia !== undefined || voz.aMano !== undefined || algo(pon);
     const queda: AvisosDelNegocio = {
-      reglas: { ...antes.reglas, ...reglas },
-      voz: { ...antes.voz, ...voz },
-      vozElegida: antes.vozElegida || voz !== undefined,
+      reglas: conReglas(antes.reglas, pedido.reglas ?? {}),
+      voz: { ...antes.voz, ...voz, aMano: conSonidos(voz.aMano ?? antes.voz.aMano, pon) },
+      vozElegida: antes.vozElegida || eligen,
     };
+    const { portal } = queda.voz;
+    const suya = queda.vozElegida ? queda.voz : { portal };
     await repoAjustes.guardarAjustes(tx, organizacionId, {
-      [CLAVE_AVISOS]: comoAjuste({ reglas: queda.reglas, ...(queda.vozElegida && { voz: queda.voz }) }),
+      [CLAVE_AVISOS]: comoAjuste({
+        reglas: queda.reglas,
+        ...((queda.vozElegida || voz.portal !== undefined || dicenAlgoDeLaVoz(valores)) && { voz: suya }),
+      }),
     });
     ctx.auditar({ entidadId: organizacionId, payload: loQueCambio(antes, queda) });
     return queda;

@@ -2,7 +2,8 @@ import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { LARGO_PIN } from '~/data/personal'
-import { antesDe, DADOS, enElMenu, PUESTOS_DADOS, type Hace } from '~/data/puestos-del-equipo'
+import { antesDe, DADOS, enElMenu, PUESTOS_DADOS, seDa, type Hace } from '~/data/puestos-del-equipo'
+import { MOTOR } from '~/site/datos/encendido'
 import { useEnLinea } from '~/site/idavuelta'
 import { pedirLugar } from '~/site/lugar'
 import { useEfectivo } from '~/site/prefs'
@@ -48,9 +49,14 @@ function SuNombre({ e }: { e: Estado }) {
   const { persona, al } = e
   const campo = useRelevo<HTMLInputElement>()
   const [escrito, setEscrito] = useState<string | null>(null)
+  /** Como estaba al empezar: si se dejó igual no se manda, aunque mientras tanto lo haya cambiado otra persona. */
+  const era = useRef(persona.nombre)
   const guarda = () => {
-    if (escrito !== null && escrito.trim() !== persona.nombre) void al.nombre(escrito)
-    setEscrito(null)
+    if (escrito === null) return
+    // Se queda escrito mientras contesta.
+    const ya = () => setEscrito((e) => (e === escrito ? null : e))
+    if ([persona.nombre, era.current].includes(escrito.trim())) return ya()
+    void al.nombre(escrito).then(ya)
   }
   const alSalir = useRef(guarda)
   alSalir.current = guarda
@@ -68,6 +74,7 @@ function SuNombre({ e }: { e: Estado }) {
         // Quien no la puede cambiar sólo lo lee.
         readOnly={!persona.seCambia}
         value={escrito ?? persona.nombre}
+        onFocus={() => (era.current = persona.nombre)}
         onChange={(x) => {
           al.callar()
           setEscrito(x.target.value)
@@ -144,8 +151,10 @@ function Regla({ h }: { h: Hace }) {
   )
 }
 
+/** Con el motor nada queda formado: un PIN o una baja se hacen con el servidor enfrente. */
+const SIN_CONEXION = MOTOR ? 'Sin conexión. Los cambios se hacen cuando vuelva.' : 'Sin conexión. Se guarda al volver.'
 /** Lo que pasó con lo último que se hizo. */
-export function LaNota({ e: { nota, vivas, al } }: { e: Estado }) {
+export function LaNota({ e: { nota, vivas, tarda, al } }: { e: Estado }) {
   const enLinea = useEnLinea()
   const no = nota?.tipo === 'no' && (nota.en === 'cifra' || nota.en === 'guardar') ? nota : null
   if (no || !vivas.guardado) {
@@ -162,9 +171,16 @@ export function LaNota({ e: { nota, vivas, al } }: { e: Estado }) {
       </Relevo>
     )
   }
+  if (tarda && enLinea) {
+    return (
+      <Relevo key="guardando" className="ac-nota ps-nota">
+        <span role="status">Guardando…</span>
+      </Relevo>
+    )
+  }
   const guardado = nota?.tipo === 'guardado' ? nota : null
   if (enLinea && !guardado) return null
-  const dice = enLinea ? (guardado?.dice ?? 'Guardado') : 'Sin conexión. Se guarda al volver.'
+  const dice = enLinea ? (guardado?.dice ?? 'Guardado') : SIN_CONEXION
   return (
     <Relevo key={dice} className="ac-nota ps-nota">
       <span>{dice}</span> {guardado && vivas.puedeDeshacer && <Enlazado alTocar={() => void al.deshacer()}>Deshacer</Enlazado>}
@@ -176,7 +192,7 @@ function Puesto({ e }: { e: Estado }) {
   const { persona, nueva, vivas, al } = e
   const valor = nueva?.puesto ?? persona.puesto
   // El que tiene siempre se ve, aunque quien mira no lo pueda dar.
-  const opciones = PUESTOS_DADOS.filter((p) => p === valor || vivas.doy.includes(p)).map((p) => ({ value: p, label: enElMenu(p) }))
+  const opciones = [...(seDa(valor) ? [] : [valor]), ...PUESTOS_DADOS.filter((p) => p === valor || vivas.doy.includes(p))].map((p) => ({ value: p, label: enElMenu(p) }))
   if (!nueva && (persona.esYo || !persona.seCambia)) return null
   const menu = <Selector etiqueta={nueva ? 'En dónde va a estar' : `En dónde está ${persona.corto}`} opciones={opciones} valor={valor} alCambiar={(p) => void al.puesto(p)} />
   return <Relevo>{menu}</Relevo>

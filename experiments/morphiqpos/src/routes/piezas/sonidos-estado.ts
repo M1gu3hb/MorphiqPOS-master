@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 import { momento, MOMENTO_IDS, MOMENTOS, type MomentoId } from '~/momentos'
-import * as a from '~/site/avisos-del-negocio'
+import * as a from '~/site/datos/avisos'
 import { prefs, seMueve, usePrefs } from '~/site/prefs'
 import { BIBLIOTECA, type Receta } from '~/sonido/biblioteca'
 import { formaDe } from '~/sonido/buscar'

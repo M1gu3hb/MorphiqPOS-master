@@ -41,6 +41,10 @@ export const FRASES_DE_CAJA: Frases = {
     const { hilo, nombre } = laCaja(una, una.rastro.entidadId);
     return { familia: 'caja', que: 'caja_contada', dice: `contó ${nombre}`, hilos: [hilo] };
   },
+  'caja.cambiar_billetes': (una) => {
+    const { hilo, nombre } = laCaja(una, una.rastro.entidadId);
+    return { familia: 'caja', que: 'billetes_cambiados', dice: `cambió unos billetes por otros en ${nombre}`, hilos: [hilo] };
+  },
   'caja.cerrar': (una) => {
     const { hilo, nombre } = laCaja(una, una.rastro.entidadId);
     return {

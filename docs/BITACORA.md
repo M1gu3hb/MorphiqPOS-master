@@ -2,6 +2,50 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 26 de diciembre de 2026 · Avisos y Cada sonido con el motor
+
+Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor. Ningún sonido cambió.
+
+- **A quién se avisa, la familia y el sonido de cada cosa** se guardan en el servidor y valen en todos los aparatos del negocio. El volumen, el silencio, el teclado y la vibración siguen siendo de cada aparato.
+- **Se oye al instante y se guarda solo.** Dos personas pueden cambiar cosas distintas a la vez, y «Deshacer» no le regresa a nadie lo suyo.
+- **Mientras nadie elija**, cada aparato suena como sonaba. La voz de quien haga el primer cambio pasa a ser la del negocio.
+- **«Entra una comanda» y «Platillo listo»** ya hacen caso de la regla. Las otras cuatro se guardan; falta quien las mande.
+- **Sin red** se queda como se dejó y sale al volver.
+- Lo cambia gerencia.
+- Prueba nueva: `conexion-avisos.test.mjs`.
+- Dos personas guardando sonidos a la vez ya no se borran nada, y cada aparato avisa si otro cambió lo suyo.
+
+## 26 de diciembre de 2026 · Personas con el motor
+
+Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.
+
+- **El equipo** es el del servidor, y lo que se cambia en un aparato se ve en los demás.
+- **Añadir, cambiar de puesto, renombrar, dar otro PIN, dar de baja, que vuelva y deshacer.** Lo que toca a quien manda pide el PIN de quien lo hace.
+- **A quien se da de baja se le cierra** en todos sus aparatos. Lo que vendió o anotó conserva su nombre, y sus mesas quedan para todos.
+- **El PIN** se ve unos segundos y se tapa. No se queda en el aparato.
+- **Personas es de la dueña y la administración**: al gerente de turno no se le ofrece.
+- **Sin red** lo dice antes de tocar, y nada queda a medias.
+- El regreso de Cajas lleva a donde lleva el de las demás pantallas.
+- Prueba nueva: `conexion-personas.test.mjs`.
+- Quien cambia su propio PIN sale de sus otros aparatos.
+
+## 26 de diciembre de 2026 · Motor: lo que faltaba para cerrar el día y para editar la carta
+
+Apagado: ninguna pantalla lo llama todavía.
+
+- **El resumen para el dueño** se guarda solo al cerrar cada caja, y el del día al cerrar la última: venta, efectivo, tarjeta, transferencia, propinas, diferencia, lo pendiente y quién firmó. Está para leerse; no se manda a ningún lado.
+- **Lo que cobró cada persona**, con su propina, sale también en el día. En el corte ya salía.
+- **Corte enseña lo de la terminal:** lo que se firmó que no pasó y las tarjetas que nadie ha dicho si pasaron.
+- **Las secciones de la carta** se crean, se les cambia el nombre, se ordenan y se quitan. Si tienen platillos, hay que decir a cuál pasan; se puede deshacer, y lo vendido y las comandas no cambian.
+- **Quitar una pregunta** de la biblioteca de opciones dice qué platillos la usan. Lo ya pedido la conserva, y se puede regresar.
+- **«Para llevar» es el tercer lugar** donde se ve un platillo, junto a Orden y la carta de la mesa. De fábrica, igual que Orden.
+- **Donde sólo cobra la caja,** decir que una tarjeta no pasó también es de la caja.
+- **Un billete por otros:** se anota en la caja y el total no cambia. No deja dar billetes que la caja no tiene, tampoco entre dos aparatos a la vez.
+- **Deshacer haber sentado a un grupo** suelta su mesa y los regresa a su lugar en la lista, o no hace nada.
+- **La cuenta de una mesa puede llevar nombre.** Nunca es obligatorio.
+- Migraciones 560 (resúmenes y cambios de billetes) y 561 (secciones, opciones y para llevar); sólo agregan.
+- **Pendiente:** al quitar una sección, avisar si cambia qué platillos suman en la tarjeta de cliente.
+
 ## 26 de diciembre de 2026 · El toque que se perdía al cobrar
 
 - **«Cobrar» respondía «El total cambió» con el mismo total** cuando se tocaba antes de que llegara la cuenta, y no cobraba. Con tarjeta no decía nada. Ahora compara lo que la pantalla sí enseñó: si de verdad cambió, lo dice; si no, cobra.

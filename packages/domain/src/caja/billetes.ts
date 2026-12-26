@@ -40,6 +40,36 @@ export function billetesDe(anotado: Billetes | null, centavos: bigint): Billetes
   return billetes;
 }
 
+/** Unos por otros: entra justo lo que sale, y el cajón queda con lo mismo. */
+export function billetesCambiados(anotado: Billetes): Billetes {
+  const billetes = sinCeros(anotado);
+  if (billetes === null) throw noSuman('Di qué billetes entran y cuáles salen.');
+  const { entran, salen } = valenLosDos(billetes);
+  if (entran !== salen) throw noSuman('Lo que entra y lo que sale no valen lo mismo.');
+  return billetes;
+}
+
+/**
+ * Lo que se da tiene que estar en el cajón: ni más de lo que debe haber, ni de una de la que no hay. Si algo quedó sin
+ * anotar no se sabe de cuáles hay, y sólo se revisa el total.
+ */
+export function exigirQueHaya(
+  salen: readonly PiezasContadas[],
+  hay: Pick<BilletesDelCorte, 'piezas' | 'sinAnotar'> | null,
+  esperadoCentavos: bigint,
+): void {
+  if (loQueValen(salen) > esperadoCentavos) throw noSuman('En la caja no hay tanto dinero para dar.');
+  if (hay === null || hay.sinAnotar.length > 0) return;
+  for (const { denominacionCentavos, piezas } of salen) {
+    const quedan = hay.piezas.find((una) => una.denominacionCentavos === BigInt(denominacionCentavos))?.deberiaHaber ?? 0;
+    if (piezas <= quedan) continue;
+    throw new ErrorDominio(CODIGOS_ERROR.IMPORTE_INVALIDO, 'En la caja no hay tantos de esos para dar.', {
+      denominacionCentavos: String(denominacionCentavos),
+      hay: quedan,
+    });
+  }
+}
+
 /** Las que van en cero no se guardan; si no queda ninguna, no se anotó nada. */
 function sinCeros(anotado: Billetes | null): Billetes | null {
   if (anotado === null) return null;

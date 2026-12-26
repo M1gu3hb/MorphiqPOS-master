@@ -1,3 +1,4 @@
+import type { Rol as Puesto } from '@morphiqpos/contracts'
 import { useSyncExternalStore } from 'react'
 
 import { deCorto, equipo, LARGO_PIN, nombreLimpio, type Persona as DeEjemplo, type Rol } from '~/data/personal'
@@ -9,14 +10,15 @@ import { cajasVivas } from './reglas-caja'
 import { consumoDe, sesion } from './sesion'
 
 // LAS PERSONAS DEL EQUIPO, EN VIVO (P10). DE EJEMPLO: guarda en este aparato, junto al equipo de siempre (site/equipo.ts), para
-// que el PIN nuevo sirva en la entrada. Lo sustituye el de «motor» con los mismos nombres. Se deshace el último cambio, uno solo.
+// que el PIN nuevo sirva en la entrada. Con el motor lo sustituye datos/personas-vivas.ts, con los mismos nombres; cuál de los dos
+// es lo escoge datos/personas.ts, y a ése llama la pantalla. Se deshace el último cambio, uno solo.
 // Un PIN sólo sale de aquí al darlo, o al verlo con el PIN de quien mira, si es dueño o administración: nunca viaja en la lista.
 
 export type Persona = Readonly<{
   id: string
   nombre: string
   corto: string
-  puesto: PuestoDado
+  puesto: Puesto
   conPin: boolean
   /** Cuándo entró por última vez. Nulo: nunca. */
   ultima: number | null
@@ -26,8 +28,8 @@ export type Persona = Readonly<{
 }>
 export type PersonasVivas = Readonly<{
   personas: readonly Persona[]
-  /** A las que se dio de baja: su historia sigue y pueden volver. */
-  yaNoEstan: readonly Pick<Persona, 'id' | 'nombre' | 'puesto'>[]
+  /** A las que se dio de baja: su historia sigue y pueden volver. `seCambia`: con el motor, si quien está puede regresarla; sin él, lo dice `doy`. */
+  yaNoEstan: readonly (Pick<Persona, 'id' | 'nombre' | 'puesto'> & Partial<Pick<Persona, 'seCambia'>>)[]
   /** Qué puestos da quien está mirando. */
   doy: readonly PuestoDado[]
   /** Quien es dueño o administración ve el PIN de quien puede cambiar. Falso: la pantalla sólo ofrece «Cambiar». */
@@ -35,8 +37,11 @@ export type PersonasVivas = Readonly<{
   puedeDeshacer: boolean
   /** `false`: el cambio se ve, pero no se pudo guardar. */
   guardado: boolean
+  /** Por qué no se pueden ver. Entonces no viene nadie. */
+  porque?: string
 }>
-type No = Readonly<{ ok: false; porque: string }>
+/** `faltaPin`: lleva el PIN de quien lo hace, y no venía. */
+export type No = Readonly<{ ok: false; porque: string; faltaPin?: true }>
 export type Salio<Mas> = Readonly<{ ok: true }> & Mas
 export type Hecho<Mas = unknown> = Promise<Salio<Mas> | No>
 type Bien = { ok: true }
@@ -58,7 +63,7 @@ function leer(): DeMas {
   }
   return { suyo: {}, bajas: [] }
 }
-let demas = leer()
+let demas = /* @__PURE__ */ leer()
 let guardado = true
 let ultimo: { equipo: readonly DeEjemplo[]; demas: DeMas; de: string | undefined } | null = null
 const oyentes = new Set<() => void>()
@@ -164,8 +169,8 @@ const nombreBien = (nombre: string) => {
 const repetido = (nombre: string, menos?: string) => equipo().some((p) => p.id !== menos && p.nombre.toLocaleLowerCase('es') === nombre.toLocaleLowerCase('es'))
 
 let serie = 0
-/** Alguien nuevo. Contesta su PIN: se enseña una vez, para decírselo. `conMiPin`: si va a mandar. */
-export async function anadirPersona({ nombre, puesto, conMiPin }: { nombre: string; puesto: PuestoDado; conMiPin?: string }): Hecho<{ id: string; pin: string; autorizo: string }> {
+/** Alguien nuevo. Contesta su PIN: se enseña una vez, para decírselo. Nulo: ya está, pero no hay PIN que decirle. `conMiPin`: si va a mandar. */
+export async function anadirPersona({ nombre, puesto, conMiPin }: { nombre: string; puesto: PuestoDado; conMiPin?: string }): Hecho<{ id: string; pin: string | null; autorizo: string }> {
   const limpio = nombreBien(nombre)
   if (!limpio) return no('Escribe su nombre.')
   if (repetido(limpio)) return no('Ya hay alguien con ese nombre. Ponle su apellido.')
@@ -197,7 +202,7 @@ export async function ponerPuesto(id: string, puesto: PuestoDado, conMiPin?: str
   return { ...cambiar(con(id, { rol: ROL[puesto], puesto: SE_DICE[ROL[puesto]] }), suyoDe(id, { puesto }), conMiPin !== undefined), autorizo: autorizo() }
 }
 /** Le da otro PIN: el que se escriba o uno libre. El de antes deja de entrar. */
-export async function darPin(id: string, { pin, conMiPin }: { pin?: string; conMiPin?: string } = {}): Hecho<{ pin: string; autorizo: string }> {
+export async function darPin(id: string, { pin, conMiPin }: { pin?: string; conMiPin?: string } = {}): Hecho<{ pin: string | null; autorizo: string }> {
   const p = quien(id)
   if (!p) return YA_NO
   if (!alcanzo(p)) return NO_TE_TOCA
@@ -208,28 +213,29 @@ export async function darPin(id: string, { pin, conMiPin }: { pin?: string; conM
   return { ...cambiar(con(id, { pin: nuevo }), demas, conMiPin !== undefined), pin: nuevo, autorizo: autorizo() }
 }
 /** Quien es dueño o administración, con el suyo, y sólo de quien puede cambiar. Queda registrado. */
-export async function verPin(id: string, conMiPin: string): Hecho<{ pin: string; autorizo: string }> {
+export async function verPin(id: string, conMiPin: string): Hecho<{ pin: string | null; autorizo: string }> {
   const p = quien(id)
   if (!p) return YA_NO
   if (!veoPin() || !alcanzo(p)) return NO_TE_TOCA
   if (!soyYo(conMiPin)) return NO_ES_TUYO
   return { ok: true, pin: p.pin, autorizo: autorizo() }
 }
-/** Ya no entra. Su historia se queda. `mesas`: las que atendía y ahora son de todos. */
-export async function bajaPersona(id: string): Hecho<{ mesas: number }> {
+/** Ya no entra. Su historia se queda. `mesas`: las que atendía y ahora son de todos. `conMiPin`: con el motor, si manda. */
+export async function bajaPersona(id: string, conMiPin?: string): Hecho<{ mesas: number; autorizo: string }> {
   const p = quien(id)
   if (!p) return YA_NO
   if (id === yo()?.id) return no('No te puedes dar de baja.')
   if (!alcanzo(p)) return NO_TE_TOCA
   if (esLaUltima(p)) return LA_ULTIMA
+  if (conMiPin !== undefined && !soyYo(conMiPin)) return NO_ES_TUYO
   const suya = cajasVivas().cajas.find((c) => c.turno && [p.nombre, p.corto].includes(c.turno.quien))
   if (suya) return no(`Primero hay que cerrar su caja, ${suya.nombre}.`)
   const s = sesion()
   const mesas = p.mesero === undefined ? 0 : s.mesas.filter((m) => m.mesero === p.mesero && m.unidaCon === undefined && consumoDe(s, m.n) > 0).length
-  return { ...cambiar(equipo().filter((x) => x.id !== id), { ...demas, bajas: [p, ...demas.bajas] }), mesas }
+  return { ...cambiar(equipo().filter((x) => x.id !== id), { ...demas, bajas: [p, ...demas.bajas] }), mesas, autorizo: autorizo() }
 }
 /** Regresa con su puesto y un PIN nuevo: el de antes ya lo pudo ver alguien más. `conMiPin`: si manda. */
-export async function regresaPersona(id: string, conMiPin?: string): Hecho<{ pin: string; autorizo: string }> {
+export async function regresaPersona(id: string, conMiPin?: string): Hecho<{ pin: string | null; autorizo: string }> {
   const p = demas.bajas.find((x) => x.id === id)
   if (!p) return no('Ya está en el equipo.')
   if (!alcanzo(p)) return NO_TE_TOCA

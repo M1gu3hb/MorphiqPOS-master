@@ -8,14 +8,14 @@ import { FAMILIA_IDS, type Familia, type SonidosAMano } from '~/sonido/mapa'
 
 import { alCambiarPrefs, prefs, setPersonal } from './prefs'
 
-// QUÉ SE AVISA Y A QUIÉN, DE EJEMPLO (P11): vive en este aparato. «Motor» lo sustituye con los mismos nombres. Qué tan
-// fuerte suena es de cada aparato y ya existe (site/prefs.ts).
+// QUÉ SE AVISA Y A QUIÉN, DE EJEMPLO (P11): vive en este aparato. Con el motor lo sustituye datos/avisos-vivos.ts, con los mismos
+// nombres (datos/avisos.ts escoge). Qué tan fuerte suena es de cada aparato y ya existe (site/prefs.ts).
 
 export type Regla = Readonly<{ a: Entera; /** Minutos sin que nadie vaya para que suba a gerencia. Cero: no sube. */ sube: number }>
 export type Reglas = Readonly<Record<Aviso, Regla>>
 /** Con qué suena en todos los aparatos: la familia y, encima, lo elegido a mano. Y si suena en el celular de quien pide por el portal. */
 export type Voz = Readonly<{ familia: Familia; aMano: SonidosAMano; portal: boolean }>
-export type AvisosVivos = Readonly<{ reglas: Reglas; voz: Voz; puedeDeshacer: boolean; guardado: boolean }>
+export type AvisosVivos = Readonly<{ reglas: Reglas; voz: Voz; puedeDeshacer: boolean; guardado: boolean; /** Va en camino al servidor. Aquí se guarda al instante. */ guardando?: boolean }>
 export type Hecho = Readonly<{ ok: true }> | Readonly<{ ok: false; porque: string }>
 
 export const DE_FABRICA: Reglas = {
@@ -42,7 +42,7 @@ function leer(): Suyo {
   }
   return { reglas: DE_FABRICA, portal: false }
 }
-let puestas = leer()
+let puestas = /* @__PURE__ */ leer()
 let guardado = true
 /** Lo de antes de cada cambio: se eligen sesenta sonidos de corrido, y cada uno se puede deshacer. */
 const CUANTOS_ATRAS = 100
@@ -56,7 +56,7 @@ const avisar = () => {
   oyentes.forEach((o) => o())
 }
 // Desde el panel de la demostración también se cambian.
-alCambiarPrefs(() => {
+if (typeof __MOTOR__ === 'undefined' || !__MOTOR__) alCambiarPrefs(() => {
   const { familia, aMano } = prefs()
   if (foto && (foto.voz.familia !== familia || foto.voz.aMano !== aMano)) avisar()
 })
@@ -66,6 +66,11 @@ export const useAvisosDelNegocio = () =>
     oyentes.add(o)
     return () => oyentes.delete(o)
   }, avisosVivos)
+
+/** Por qué no llegan: aquí siempre están. */
+export const usePorQueNoLlegan = (): string | null => null
+/** A quién se le avisa de eso. Nulo: como siempre; en el ejemplo la regla sólo se enseña. */
+export const aQuienSeAvisa = (_cual: Aviso): Entera | null => null
 
 function guardar({ reglas, voz }: Todo) {
   puestas = { reglas, portal: voz.portal }

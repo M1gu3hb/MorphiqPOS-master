@@ -13,7 +13,8 @@ export type Pide = QuePide & { readonly paraLlevar: boolean };
 export async function leerDeLaCarta(ctx: EnServicio, cuenta: DeLaCuenta, ids: readonly string[]) {
   const { tx, ambito, ahora } = ctx;
   const pedidos = [...new Set(ids.filter((uno) => uno !== ''))];
-  const platillos = await repoCarta.leerPlatillos(tx, ambito.organizacionId, pedidos, ahora);
+  const donde = cuenta.paraLlevar ? 'llevar' : 'orden';
+  const platillos = await repoCarta.leerPlatillos(tx, ambito.organizacionId, pedidos, ahora, donde);
   const cuesta = await leerCostos(ctx, cuenta.sucursalId, pedidos);
   return (productoId: string) => {
     const deLaCarta = platillos.find((uno) => uno.id === productoId);

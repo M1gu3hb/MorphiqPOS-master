@@ -4,13 +4,16 @@ export {
   perdidaDe,
   resumirCancelaciones,
   type CajaDelDia,
+  type LoQuePaso,
   type PlatilloCancelado,
   type ResumenDeCancelaciones,
 } from './cancelaciones.ts';
 export {
+  billetesCambiados,
   billetesDe,
   billetesDelCorte,
   billetesDelPago,
+  exigirQueHaya,
   type Billetes,
   type LoQueSeMovio,
 } from './billetes.ts';

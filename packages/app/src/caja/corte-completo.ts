@@ -4,6 +4,7 @@ import {
   type CorteCompleto,
   type Pendiente,
   type PlatilloCanceladoDelCorte,
+  type TarjetaPorAclarar,
 } from '@morphiqpos/contracts';
 import { repoCajas, repoCorteCompleto, repoParaLlevar, repoReservasPagos } from '@morphiqpos/data';
 import { detieneElCierre, perdidaDe, permisoEnLaCaja } from '@morphiqpos/domain/caja';
@@ -17,7 +18,7 @@ import { exigirPermiso } from '../identidad/gerencia.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
 import { DE_LA_CAJA } from '../mesas/roles.ts';
-import { canceladosDelCorte } from './corte.ts';
+import { canceladosDelCorte, loDeEsteCorte } from './corte.ts';
 import { esperaSuCorte, exigirCaja } from './elegir.ts';
 
 type Caja = repoCajas.CajaGuardada;
@@ -56,6 +57,8 @@ export const verCorteCompleto = definirComando({
         { organizacionId, sucursalId: caja.sucursalId },
         { cajaId: caja.id, abierta: caja.cierre === null },
       ),
+      noPasaron: await lasQueNoPasaron(ctx, caja, ajustes),
+      enLaTerminal: caja.cierre === null ? await enLaTerminal(ctx, caja.sucursalId, ajustes) : [],
     };
   },
 });
@@ -63,7 +66,8 @@ export const verCorteCompleto = definirComando({
 const enFolio = (serie: string, folio: bigint | null, { prefijo }: Ajustes) =>
   folio === null ? null : folioVisible(serie, folio, prefijo);
 
-async function loPendiente(
+/** Lo que no se ha resuelto en la sucursal, visto desde una caja. */
+export async function loPendiente(
   { tx, ambito, ahora }: Contexto,
   caja: Caja,
   ajustes: Ajustes,
@@ -135,6 +139,45 @@ async function loPendiente(
       detiene: false as const,
     })),
   ];
+}
+
+/** Las que se mandaron a la terminal y nadie ha dicho si pasaron, de toda la sucursal. */
+export async function enLaTerminal(
+  { tx, ambito, ahora }: Contexto,
+  sucursalId: string,
+  ajustes: Ajustes,
+): Promise<readonly TarjetaPorAclarar[]> {
+  const donde = { organizacionId: ambito.organizacionId, sucursalId };
+  const suyas = await repoCorteCompleto.tarjetasDeLaTerminal(tx, donde, 'pendientes', haceDias(ahora));
+  return suyas.map((una) => comoTarjeta(una, ajustes));
+}
+
+async function lasQueNoPasaron(
+  ctx: Contexto,
+  caja: Caja,
+  ajustes: Ajustes,
+): Promise<readonly TarjetaPorAclarar[]> {
+  const donde = { organizacionId: ctx.ambito.organizacionId, sucursalId: caja.sucursalId };
+  const suyas = await loDeEsteCorte(ctx, caja, async (desde) =>
+    (await repoCorteCompleto.tarjetasDeLaTerminal(ctx.tx, donde, 'no_paso', desde)).map((una) => ({
+      ...una,
+      canceladoEn: una.hora,
+      canceloId: una.quienId ?? '',
+    })),
+  );
+  return suyas.map((una) => comoTarjeta(una, ajustes));
+}
+
+function comoTarjeta(una: repoCorteCompleto.TarjetaDeLaTerminal, ajustes: Ajustes): TarjetaPorAclarar {
+  return {
+    cuentaId: una.cuentaId,
+    folio: enFolio(una.serie, una.folio, ajustes),
+    mesa: una.mesa,
+    hora: una.hora.toISOString(),
+    quien: una.quien,
+    centavos: aNumero(una.centavos),
+    referencia: una.referencia,
+  };
 }
 
 type PagoSinAplicar = repoCorteCompleto.CobroSinAplicar['pagos'][number];

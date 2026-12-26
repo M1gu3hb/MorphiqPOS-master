@@ -77,8 +77,16 @@ export const MEDIDAS = medidasCon(`, 'recetaPb', m.receta_pb`);
 /** Cuánta receta lleva cada una es del negocio: a quien pide o cocina no se le manda. */
 const MEDIDAS_A_LA_VISTA = medidasCon('');
 
+/** En una mesa se ofrece lo de Orden; en un pedido para llevar, lo suyo. */
+export type DondeSePide = 'orden' | 'llevar';
+
+const SE_VE: Readonly<Record<DondeSePide, string>> = {
+  orden: 'p.visible_en_pos',
+  llevar: 'coalesce(p.visible_para_llevar, p.visible_en_pos)',
+};
+
 /** Por pieza o por peso. Por metro, por copa o en paquete es de otros giros. */
-const SE_PUEDE_PEDIR = sql.raw(`p.activo and p.visible_en_pos and p.destino = 'venta'
+const sePuedePedir = (donde: DondeSePide) => sql.raw(`p.activo and ${SE_VE[donde]} and p.destino = 'venta'
   and p.tipo_venta in ('precio_fijo', 'variable_medida') and coalesce(p.unidad_variable, 'kg') <> 'm'`);
 
 /** Con las que se agotaron hoy no se puede contar: ni se piden ni completan un grupo. */
@@ -113,6 +121,7 @@ export async function leerPlatillos(
   organizacionId: string,
   ids: readonly string[],
   ahora: Date,
+  donde: DondeSePide = 'orden',
 ): Promise<readonly PlatilloDeCarta[]> {
   if (ids.length === 0) return [];
   const { rows } = await sql<PlatilloDeCarta>`
@@ -122,7 +131,7 @@ export async function leerPlatillos(
            ${gruposDe(ahora)} as grupos
       from productos p
      where p.organizacion_id = ${organizacionId} and p.id = any(${ids}::uuid[])
-       and ${SE_PUEDE_PEDIR}
+       and ${sePuedePedir(donde)}
   `.execute(tx);
   return rows;
 }
@@ -132,6 +141,7 @@ export async function leerCarta(
   tx: Transaccion,
   organizacionId: string,
   ahora: Date,
+  donde: DondeSePide = 'orden',
 ): Promise<CartaEnPantalla> {
   const { rows } = await sql<CartaEnPantalla>`
     select coalesce(json_agg(json_build_object(
@@ -148,7 +158,7 @@ export async function leerCarta(
           from categorias k
           join productos p on p.categoria_id = k.id and p.organizacion_id = k.organizacion_id
          where k.organizacion_id = ${organizacionId} and k.activa and k.tipo = 'producto'
-           and ${SE_PUEDE_PEDIR}
+           and ${sePuedePedir(donde)}
          group by k.id
       ) c
   `.execute(tx);

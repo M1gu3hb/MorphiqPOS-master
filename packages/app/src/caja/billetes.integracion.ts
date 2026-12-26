@@ -14,6 +14,7 @@ import { corregirPago } from '../ventas/corregir.ts';
 import { devolverVenta } from '../ventas/devolver.ts';
 import { verVenta } from '../ventas/ver-venta.ts';
 import { abrirCaja } from './abrir.ts';
+import { cambiarBilletes } from './cambiar-billetes.ts';
 import { cerrarCaja } from './cerrar.ts';
 import { contarCaja } from './contar.ts';
 import { deshacerMovimiento, moverCaja } from './mover.ts';
@@ -243,6 +244,77 @@ describe('encendido', () => {
     }
     expect(await debeHaber()).toEqual({ 50_000: 1 });
     expect(await billetes()).toMatchObject({ sinAnotar: [] });
+  });
+
+  it('uno de $500 por cinco de $100: el total no cambia, sólo de cuáles hay; y al revés se deshace', async () => {
+    await abrir({ piezas: piezas({ 10_000: 5 }) });
+    const cambia = (billetes: unknown, senas: OtrasSenas = {}) => cajero(senas).intenta(cambiarBilletes, { billetes } as never);
+    const cinco = anota({ 50_000: 1 }, { 10_000: 5 });
+    const antes = await cajaConCorte(s);
+    const clave = '0b7c2f0e-5c1b-4b52-9a51-3c5a8d0c9f01';
+    expect(await cambia(cinco, { clave })).toMatchObject({ ok: true, datos: { id: antes.id } });
+    expect(await cambia(cinco, { clave })).toMatchObject({ ok: true });
+    expect(await debeHaber()).toEqual({ 50_000: 1 });
+    const despues = await cajaConCorte(s);
+    expect({ ...despues, corte: { ...despues.corte, billetes: null } }).toEqual({ ...antes, corte: { ...antes.corte, billetes: null } });
+    expect(await billetes()).toMatchObject({ sinAnotar: [], sueltosCentavos: 0, anotadoCentavos: 50_000 });
+
+    for (const mal of [anota({ 50_000: 1 }, { 10_000: 4 }), anota({}), anota({ 30_000: 1 }, { 10_000: 3 })]) {
+      expect(await cambia(mal)).toMatchObject(regla('IMPORTE_INVALIDO'));
+    }
+    expect(await cambia({ entran: [] })).toMatchObject({ error: { codigo: 'ENTRADA_INVALIDA' } });
+    expect(await debeHaber()).toEqual({ 50_000: 1 });
+    expect(await cambia(anota({ 10_000: 5 }, { 50_000: 1 }))).toMatchObject({ ok: true });
+    expect(await debeHaber()).toEqual({ 10_000: 5 });
+  });
+
+  it('no se dan de los que no hay, tampoco en dos aparatos a la vez; si algo quedó sin anotar sólo se revisa el total', async () => {
+    await abrir({ piezas: piezas({ 10_000: 5 }) });
+    const cambia = (entran: Cuantas, salen: Cuantas) => cajero().intenta(cambiarBilletes, { billetes: anota(entran, salen) });
+    const dos = await Promise.all([1, 2].map(() => cambia({ 50_000: 1 }, { 10_000: 5 })));
+    expect(dos.filter(({ ok }) => ok)).toHaveLength(1);
+    expect(dos.find(({ ok }) => !ok)).toMatchObject({ error: { datos: { regla: 'IMPORTE_INVALIDO', denominacionCentavos: '10000', hay: 0 } } });
+    expect(await cambia({ 100_000: 1 }, { 50_000: 2 })).toMatchObject(regla('IMPORTE_INVALIDO'));
+    expect(await debeHaber()).toEqual({ 50_000: 1 });
+    // Esa sopa pudo traer uno de $20, pero nunca más de lo que hay en total.
+    await cobrada(1);
+    expect(await cambia({ 1_000: 2 }, { 2_000: 1 })).toMatchObject({ ok: true });
+    expect(await cambia({ 100_000: 1 }, { 2_000: 50 })).toMatchObject(regla('IMPORTE_INVALIDO'));
+    expect(await debeHaber()).toEqual({ 50_000: 1, 2_000: -1, 1_000: 2 });
+  });
+
+  it('a quien cuenta a ciegas no se le dice si alcanza: probando sabría cuánto hay', async () => {
+    await s.como('Dueña').hace(fijarReglas, { aCiegas: true });
+    await abrir({ piezas: piezas({ 10_000: 5 }) });
+    const billetes = anota({ 100_000: 1 }, { 50_000: 2 });
+    expect(await cajero().intenta(cambiarBilletes, { billetes })).toMatchObject({ ok: true, datos: { aCiegas: true, corte: null } });
+    expect(await s.como('Dueña', { aparato: 'caja' }).intenta(cambiarBilletes, { billetes })).toMatchObject(regla('IMPORTE_INVALIDO'));
+  });
+
+  it('lo que se cambió en una caja no sale en la siguiente', async () => {
+    await abrir({ piezas: piezas({ 10_000: 5 }) });
+    await cajero().hace(cambiarBilletes, { billetes: anota({ 50_000: 1 }, { 10_000: 5 }) });
+    const { id: cajaId } = await cajaConCorte(s);
+    await cajero().hace(cerrarCaja, { cajaId, contadoCentavos: 50_000, fondoDeMananaCentavos: 50_000 });
+    await abrir({ piezas: piezas({ 10_000: 5 }) });
+    expect(await debeHaber()).toEqual({ 10_000: 5 });
+  });
+
+  it('se cambian sólo en una caja abierta, y no lo hace el mesero ni otra sucursal', async () => {
+    const billetes = anota({ 50_000: 1 }, { 10_000: 5 });
+    expect(await cajero().intenta(cambiarBilletes, { billetes })).toMatchObject({ ok: false });
+    await abrir();
+    const { id: cajaId } = await cajaConCorte(s);
+    expect(await s.como('Mesera').intenta(cambiarBilletes, { cajaId, billetes })).toMatchObject({ error: { codigo: 'SIN_PERMISO' } });
+    expect(await s.como('Dueña', { aparato: 'alla' }).intenta(cambiarBilletes, { cajaId, billetes })).toMatchObject({ ok: false });
+    await encender(false);
+    expect(await cajero().intenta(cambiarBilletes, { cajaId, billetes })).toMatchObject({
+      error: { mensaje: 'Aquí no se anota con qué billetes se paga.' },
+    });
+    await encender();
+    await cajero().hace(cerrarCaja, { cajaId, contadoCentavos: 50_000, fondoDeMananaCentavos: 50_000 });
+    expect(await cajero().intenta(cambiarBilletes, { cajaId, billetes })).toMatchObject({ ok: false });
+    expect(await obtenerDb().selectFrom('cambios_de_billetes').selectAll().where('sesion_caja_id', '=', cajaId).execute()).toEqual([]);
   });
 
   const devolver = async (cuentaId: string, mas: object) => {

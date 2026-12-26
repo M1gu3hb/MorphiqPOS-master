@@ -1,6 +1,8 @@
 import { ChartHistogramIcon, ChefHatIcon, CreditCardIcon, Invoice01Icon, NoteEditIcon, Settings01Icon, Store01Icon, Table01Icon } from '@hugeicons/core-free-icons'
 
-import { DADOS, PANTALLAS, type PantallaDada, type PuestoDado } from '~/data/puestos-del-equipo'
+import type { Rol as Puesto } from '@morphiqpos/contracts'
+
+import { DADOS, PANTALLAS, type PantallaDada } from '~/data/puestos-del-equipo'
 import { RESORTES } from '~/tokens'
 
 import { Muelle } from './muelle'
@@ -12,7 +14,7 @@ export type EnLaCredencial = Readonly<{
   id: string
   /** Como se escribe: el primero va grande. */
   nombre: string
-  puesto: PuestoDado
+  puesto: Puesto
   abre: readonly PantallaDada[]
   /** Se está enseñando. Nulo: la vuelta lleva puntos. */
   pin: string | null
@@ -67,7 +69,7 @@ const ENTRE_LUCES = 0.045
 
 export class CredencialPintada {
   private es: EnLaCredencial | null = null
-  private antes: PuestoDado | null = null
+  private antes: Puesto | null = null
   /** De 0 a 1: hasta dónde bajó el color nuevo. */
   private readonly color = new Muelle(RESORTES.suave)
   private readonly luces = new Map(PANTALLAS.map((p) => [p, { m: new Muelle(RESORTES.vivo), espera: 0 }]))

@@ -34,6 +34,8 @@ export type Envio = Readonly<{
   ruta: Accion
   nombre: string
   cuerpo: object
+  /** Viaja junto a lo demás y aquí no queda ni en la huella: un PIN escogido son cuatro números, y de ella se sacaría probándolos. */
+  aparte?: object
   /** «Barra se abrió» y «Barra no se abrió»: lo que se dice si se sabe tarde. */
   si: string
   no: string
@@ -42,7 +44,7 @@ export type Envio = Readonly<{
   /** Lo que contestó el servidor. Sólo si llegó a tiempo: lo que se supo tarde, o después de recargar, se vuelve a leer. */
   contesta?: (datos: unknown) => void
 }>
-type Intento = Omit<Envio, 'cuerpo' | 'contesta'> & Readonly<{ clave: string; /** De lo que se pidió. */ huella: string; /** De quién. */ de: string; cuando: number; /** Ya se mandó y no se sabe en qué paró. */ duda: boolean; /** Se preguntó y todavía no: puede venir en camino. */ quiza?: boolean }>
+type Intento = Omit<Envio, 'cuerpo' | 'aparte' | 'contesta'> & Readonly<{ clave: string; /** De lo que se pidió. */ huella: string; /** De quién. */ de: string; cuando: number; /** Ya se mandó y no se sabe en qué paró. */ duda: boolean; /** Se preguntó y todavía no: puede venir en camino. */ quiza?: boolean }>
 
 // ─── Lo guardado ────────────────────────────────────────────────────────────
 
@@ -124,12 +126,13 @@ export const claveDe = (accion: string, sobre: string) => leer().find(elMismo({ 
 
 /** Manda un gesto. Termina cuando pasó; si no, lanza `NoSePudo` o `NoSeSabe`. `unica`: datos/comandos/comando.ts. */
 export function mandar(e: Envio, pin?: string, unica = false): Promise<void> {
-  const { cuerpo, clave: suya, contesta, ...gesto } = e
+  const { cuerpo, aparte, clave: suya, contesta, ...gesto } = e
+  const todo = aparte ? { ...cuerpo, ...aparte } : cuerpo
   const yo = { ...gesto, de: quien() ?? '' }
   const id = idDeGesto(e.accion, e.sobre)
   // Se tocó mientras se preguntaba por el de antes: si resulta que sí pasó, éste era para repetirlo.
   const preguntando = enCamino.get(id)?.cuerpo === null ? leer().find(elMismo(yo)) : undefined
-  return unaVez(id, yo.de, cuerpo, async () => {
+  return unaVez(id, yo.de, todo, async () => {
     if (unica && pasaron.has(id)) return
     if (preguntando && pasaron.has(preguntando.clave)) {
       if (preguntando.huella === huellaDe(preguntando.clave, cuerpo)) return
@@ -145,7 +148,7 @@ export function mandar(e: Envio, pin?: string, unica = false): Promise<void> {
       throw pasoLoDeAntes(yo)
     }
     const clave = suya ?? antes?.clave ?? claveNueva()
-    await enviar({ ...yo, clave, huella: huellaDe(clave, cuerpo), cuando: Date.now(), duda: true, quiza: antes?.quiza }, cuerpo, { pin, contesta, dudaba: repite && antes?.duda })
+    await enviar({ ...yo, clave, huella: huellaDe(clave, cuerpo), cuando: Date.now(), duda: true, quiza: antes?.quiza }, todo, { pin, contesta, dudaba: repite && antes?.duda })
   })
 }
 

@@ -239,7 +239,7 @@ const COMO_SE_LLAMA: Readonly<Record<Cosa, (organizacionId: string, ids: RawBuil
     select o.id, o.nombre, null as extra from modificador_opciones o join modificadores g on g.id = o.modificador_id
      where g.organizacion_id = ${org} and o.id = any(${ids})`,
   seccion: (org, ids) => sql`
-    select c.id, c.nombre, null as extra from categorias c where c.organizacion_id = ${org} and c.id = any(${ids})`,
+    select c.id, coalesce(c.quitada ->> 'nombre', c.nombre) as nombre, null as extra from categorias c where c.organizacion_id = ${org} and c.id = any(${ids})`,
   preparacion: (org, ids) => sql`
     select p.id, p.nombre, null as extra from preparaciones p where p.organizacion_id = ${org} and p.id = any(${ids})`,
   proveedor: (org, ids) => sql`

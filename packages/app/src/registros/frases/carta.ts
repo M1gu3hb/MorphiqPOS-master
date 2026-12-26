@@ -9,6 +9,10 @@ const suHilo = (id: string | null, nombre: string): readonly (Hilo | null)[] => 
   id === null ? null : { tipo: 'producto', id, nombre },
 ];
 
+/** «1 platillo pasó», «3 platillos pasaron». */
+const losPlatillos = (cuantos: number, uno = '', varios = '') =>
+  (cuantos === 1 ? `1 platillo ${uno}` : `${String(cuantos)} platillos ${varios}`).trimEnd();
+
 /** «5 % más», «$10.00 menos». */
 function cuantoCambia({ p }: ParaEscribir): string | null {
   const porCiento = numero(p, 'por.puntosBase');
@@ -97,5 +101,40 @@ export const FRASES_DE_LA_CARTA: Frases = {
     const parte = n.de('seccion', rastro.entidadId)?.nombre ?? 'una parte';
     return { familia: 'ajuste', que: 'orden_de_la_carta', dice: `acomodó ${parte} en la carta` };
   },
+  'carta.guardar_seccion': ({ p }) => {
+    const [antes, nombre] = [texto(p, 'antes'), texto(p, 'despues') ?? 'nueva'];
+    const dice = antes === null ? `agregó la sección ${nombre} a la carta` : `cambió el nombre de la sección ${antes} a ${nombre}`;
+    return { familia: 'ajuste', que: 'seccion_de_la_carta', dice };
+  },
+  'carta.ordenar_secciones': () => ({ familia: 'ajuste', que: 'orden_de_la_carta', dice: 'acomodó las secciones de la carta' }),
+  'carta.quitar_seccion': ({ p }) => {
+    const dice = `quitó la sección ${texto(p, 'nombre') ?? 'de la carta'}`;
+    const a = texto(p, 'pasaronA');
+    const detalle = a === null ? null : `${losPlatillos(lista(p, 'platillos').length, 'pasó', 'pasaron')} a ${a}`;
+    return { familia: 'ajuste', que: 'seccion_de_la_carta', dice, detalle };
+  },
+  'carta.volver_seccion': ({ p }) => {
+    const cuantos = lista(p, 'platillos').length;
+    return {
+      familia: 'ajuste',
+      que: 'seccion_de_la_carta',
+      dice: `regresó la sección ${texto(p, 'nombre') ?? 'quitada'} a la carta`,
+      detalle: cuantos === 0 ? null : `Con ${losPlatillos(cuantos)}`,
+    };
+  },
+  'carta.quitar_grupo': ({ p }) => {
+    const cuantos = lista(p, 'loUsaban').length;
+    return {
+      familia: 'ajuste',
+      que: 'grupo_de_opciones',
+      dice: `quitó el grupo ${texto(p, 'nombre') ?? 'de opciones'}`,
+      detalle: cuantos === 0 ? null : `${losPlatillos(cuantos, 'dejó', 'dejaron')} de preguntarlo`,
+    };
+  },
+  'carta.volver_grupo': ({ p }) => ({
+    familia: 'ajuste',
+    que: 'grupo_de_opciones',
+    dice: `regresó el grupo ${texto(p, 'nombre') ?? 'de opciones'}`,
+  }),
   'carta.fijar_fotos': () => ({ familia: 'ajuste', que: 'fotos_de_la_carta', dice: 'cambió cómo se ven las fotos de la carta' }),
 };

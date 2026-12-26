@@ -7,6 +7,7 @@ import { avisar } from '~/ui/aviso'
 import { mostrarRonda, rondaALaVista, rondaEnSuLista } from '~/ui/vuelta-cocina'
 
 import { deQuien, quienAtiende } from './comanda-dice'
+import { aQuienSeAvisa } from './datos/avisos'
 import type { Fase } from './idavuelta'
 import { personaActual } from './persona'
 import { pedidoDe, traerAlFrente } from './llevar'
@@ -24,6 +25,7 @@ import { alCambiarSesion, nombreDeMesa, reintentarEnvio, sesion } from './sesion
 // · No llegó: suena a error. Si la comanda no está a la vista, un aviso con «Reintentar».
 // · Lista para servir: el momento grande (sonido, vibración y la luz cálida del pase). Si su recorrido no está a
 //   la vista, un aviso con «Ver mesa». Sólo a quien la sigue: quien la mandó, o la mesera de esa mesa.
+// · Con el motor, además, manda lo que el negocio eligió en Avisos y sonido: a nadie, o a todos los meseros.
 // · En la pantalla de Cocina, lo que entra suena y se anuncia como «Entra comanda». En una estación, sólo si trae algo suyo.
 
 const piezas = (c: Comanda) => {
@@ -37,6 +39,12 @@ export function esMia(c: Comanda) {
   if (!p || p.rol === 'cocina') return false
   if (c.propia) return true
   return p.rol === 'mesero' && sesion().mesas.find((m) => m.n === c.mesa)?.mesero === p.mesero
+}
+
+/** ¿Se le avisa aquí que ya está lista? */
+function meToca(c: Comanda) {
+  const a = aQuienSeAvisa('lista')
+  return a !== 'nadie' && (esMia(c) || (a === 'meseros' && personaActual()?.rol === 'mesero'))
 }
 
 function verMesa(n: number) {
@@ -74,7 +82,7 @@ export function arrancarAvisosDeCocina() {
       if (c.llego !== undefined && !llegadas.has(c.id)) {
         llegadas.add(c.id)
         const mia = miEstacion()
-        if (enCocinaAhora && (mia === TODO || c.piezas.some((p) => p.estacion === mia))) {
+        if (enCocinaAhora && aQuienSeAvisa('comanda') !== 'nadie' && (mia === TODO || c.piezas.some((p) => p.estacion === mia))) {
           momento('comandaNueva', { x: 0.82, y: 0.12 })
           // La comanda entra por arriba a la derecha (donde aparece el aviso): de ahí sale la luz (fondo/reaccion.ts).
           // En la vista por estación llega como papel a su riel: el aviso taparía el pase.
@@ -82,7 +90,6 @@ export function arrancarAvisosDeCocina() {
         }
       }
       if (antes === fase || c.servida) continue
-      const mia = esMia(c)
       const vista = rondaALaVista(c.id)
 
       if (c.propia && !c.envio && (antes === 'enviando' || antes === 'fallo')) {
@@ -99,7 +106,7 @@ export function arrancarAvisosDeCocina() {
             icono: Alert02Icon,
             accion: sinRed ? undefined : { texto: 'Reintentar', alHacer: () => reintentarEnvio(c.id) },
           })
-      } else if (fase === 'listo' && mia && !enCocinaAhora) {
+      } else if (fase === 'listo' && meToca(c) && !enCocinaAhora) {
         momento('listaServir', vista ? { desde: vista.querySelector('[data-rec-final]') } : { x: 0.5, y: 0.1 })
         const p = personaActual()
         const bolsa = esDeLlevar(c.mesa)

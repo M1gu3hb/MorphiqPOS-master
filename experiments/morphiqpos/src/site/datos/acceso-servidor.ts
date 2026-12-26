@@ -2,6 +2,7 @@ import type { SesionEnPantalla } from '@morphiqpos/contracts'
 
 import { alCambiarConexion, hayRed } from '../idavuelta'
 import type { Puerta } from './acceso'
+import { empezarAvisos } from './avisos-vivos'
 import { empezarCajas, olvidarCajas, traerCajas } from './cajas-vivas'
 import { empezarCorte } from './corte-vivo'
 import { empezarTickets } from './tickets-vivos'
@@ -12,6 +13,7 @@ import { empezarSalon, olvidarSalon, traerMesas } from './mesas-vivas'
 import { empezarLlevar } from './llevar-vivos'
 import { FalloMotor, pedir, SIN_RESPUESTA } from './motor'
 import { empezarOrdenes, olvidarOrdenes } from './ordenes-vivas'
+import { empezarPersonas } from './personas-vivas'
 import { personaDeSesion } from './puestos'
 import { empezarVenta } from './ventas-vivas'
 
@@ -96,9 +98,11 @@ export const servidor: Puerta = {
       empezarVenta()
       empezarCorte(persona)
       empezarTickets(persona)
+      empezarPersonas(persona)
       empezarOrdenes(persona)
       empezarLlevar()
       empezarCocina(persona)
+      empezarAvisos()
       // Lo que se le quedó a medias a otra persona no se le enseña a ésta. A la misma sí: su sesión pudo vencer a la mitad.
       if (ultima !== persona.id) olvidarGestos()
       ultima = persona.id
@@ -117,7 +121,9 @@ export const servidor: Puerta = {
     olvidarCajas()
     empezarCorte(null)
     empezarTickets(null)
+    empezarPersonas(null)
     olvidarCocina()
+    empezarAvisos()
     olvidarGestos()
     porCerrar.anotar(true)
     void enFila(async () => {

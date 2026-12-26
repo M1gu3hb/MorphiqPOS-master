@@ -3,6 +3,7 @@ import { ArchiveIcon, CalendarCheckIn01Icon, CashierIcon, IdentityCardIcon, Invo
 import type { Rol } from '~/data/personal'
 
 import { conectada } from './datos/encendido'
+import { soloLaVe } from './datos/puestos'
 import { abrirPanel } from './panel/estado'
 import { navegar } from './router'
 import type { Icono, RutaId } from './routes'
@@ -23,6 +24,8 @@ export type Seccion = {
   pantalla?: RutaId
   /** Va en la portada, pero no en el menú: el panel de personalización ya tiene su propio engrane. */
   soloPortada?: true
+  /** Con el motor, al gerente de turno no se le enseña: es de la dueña y de la administración. */
+  deLaDireccion?: true
 }
 
 export const SECCIONES: readonly Seccion[] = [
@@ -34,7 +37,7 @@ export const SECCIONES: readonly Seccion[] = [
   { id: 'cajas', nombre: 'Cajas', icono: CashierIcon, pantalla: 'cajas', abrir: () => navegar('cajas') },
   { id: 'portal', nombre: 'Portal QR', icono: QrCodeIcon, pantalla: 'portal-qr', abrir: () => navegar('portal-qr') },
   { id: 'reservas', nombre: 'Reservas en línea', icono: CalendarCheckIn01Icon, pantalla: 'reservas-en-linea', abrir: () => navegar('reservas-en-linea') },
-  { id: 'personas', nombre: 'Personas y permisos', icono: IdentityCardIcon, pantalla: 'personas', abrir: () => navegar('personas') },
+  { id: 'personas', nombre: 'Personas y permisos', icono: IdentityCardIcon, pantalla: 'personas', deLaDireccion: true, abrir: () => navegar('personas') },
   { id: 'insumos', nombre: 'Catálogo e insumos', icono: WeightScale01Icon, pantalla: 'catalogo', abrir: () => navegar('catalogo') },
   { id: 'apariencia', nombre: 'Apariencia', icono: PaintBucketIcon, soloPortada: true, pantalla: 'apariencia', abrir: () => navegar('apariencia') },
   { id: 'avisos', nombre: 'Avisos y sonido', icono: VolumeHighIcon, pantalla: 'avisos', abrir: () => navegar('avisos') },
@@ -55,6 +58,6 @@ export const armaElMapa = (rol: Rol | undefined) => rol === 'duena' && conectada
 
 /** Lo que el menú enseña en `ruta`: lo de esta pantalla y lo más usado, sólo lo que ya se puede abrir. */
 export function menuDe(ruta: RutaId, secciones: readonly Seccion[] = SECCIONES) {
-  const listas = secciones.filter((s) => s.abrir && !s.soloPortada && (!s.pantalla || conectada(s.pantalla)))
+  const listas = secciones.filter((s) => s.abrir && !s.soloPortada && (!s.pantalla || conectada(s.pantalla)) && !(s.deLaDireccion && soloLaVe()))
   return { deAqui: listas.filter((s) => s.de === ruta), usadas: listas.filter((s) => !s.de) }
 }

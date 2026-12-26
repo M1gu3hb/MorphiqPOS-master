@@ -41,6 +41,9 @@ export function resumirCancelaciones(platillos: readonly PlatilloCancelado[]): R
   };
 }
 
+/** Lo que hace falta para saber de qué corte es algo que pasó sin mover el cajón. */
+export type LoQuePaso = Pick<PlatilloCancelado, 'canceladoEn' | 'canceloId' | 'cajaId'>;
+
 export interface CajaDelDia {
   readonly id: string;
   readonly abrioId: string;
@@ -55,7 +58,7 @@ export interface CajaDelDia {
  *
  * `cajas` son las de la sucursal.
  */
-export function cancelacionesDelCorte<P extends PlatilloCancelado>(
+export function cancelacionesDelCorte<P extends LoQuePaso>(
   caja: Pick<CajaDelDia, 'id'>,
   cajas: readonly CajaDelDia[],
   platillos: readonly P[],
@@ -74,7 +77,7 @@ export function cancelacionesDelCorte<P extends PlatilloCancelado>(
  * ya salió está cerrado. Por eso cobrarla no se la lleva.
  */
 export function cajaDeLaCancelacion(
-  { canceladoEn, canceloId, cajaId }: PlatilloCancelado,
+  { canceladoEn, canceloId, cajaId }: LoQuePaso,
   cajas: readonly CajaDelDia[],
 ): CajaDelDia | null {
   const cuando = canceladoEn.getTime();

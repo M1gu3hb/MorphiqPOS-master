@@ -3,8 +3,8 @@ import { useMemo, useRef, useState } from 'react'
 import { AVISOS, QUIENES, type Aviso, type Entera } from '~/data/quien-se-entera'
 import type { ConCampana } from '~/maqueta/campana-pintada'
 import { momento, type MomentoId } from '~/momentos'
-import * as a from '~/site/avisos-del-negocio'
-import type { AvisosVivos, Hecho } from '~/site/avisos-del-negocio'
+import * as a from '~/site/datos/avisos'
+import type { AvisosVivos, Hecho } from '~/site/datos/avisos'
 import { tomarLugar, useLlegar, type LugarDeAvisos } from '~/site/lugar'
 import { prefs } from '~/site/prefs'
 import { oirMomento } from '~/sonido/gestor'
@@ -56,7 +56,7 @@ export function useEstado(vivos: AvisosVivos) {
     }
     if (a.avisosVivos() === antes) return true
     setNota({ tipo: 'guardado' })
-    decir(dice)
+    decir(dice === 'Guardado' && a.avisosVivos()?.guardando ? 'Guardando' : dice)
     return true
   }
   /** Se aprieta la campana: suena, tiembla y el fondo hace su onda desde ella. */

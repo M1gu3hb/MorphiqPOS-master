@@ -18,7 +18,8 @@ import { exigirParaLlevar } from './reglas.ts';
 
 const COMUN = { entidad: 'orden', escribe: true, roles: DEL_PISO } as const;
 
-const nombreEntrada = z
+/** A nombre de quién. En blanco es que no se dijo. */
+export const nombreEntrada = z
   .string()
   .trim()
   .max(60)

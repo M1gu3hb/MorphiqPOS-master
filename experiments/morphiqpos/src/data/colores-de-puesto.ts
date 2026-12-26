@@ -7,4 +7,5 @@ export const COLOR_DE_PUESTO = {
   gerente: '#101b46',
   administrador: '#8a2f5a',
   dueno: '#17131f',
+  almacen: '#5b6675',
 } as const
