@@ -4,6 +4,9 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSP
 import { LARGO_MENSAJE, MAX_COPIAS, RENGLONES, type PapelId, type RenglonPapel } from '~/data/papel'
 import { TICKET } from '~/data/muestras'
 import { fechaDePapel } from '~/data/restaurante'
+import { REGRESO } from '~/site/configuracion'
+import { MOTOR } from '~/site/datos/encendido'
+import { LA_CAMBIAN, useSoloLaVe } from '~/site/datos/puestos'
 import { adelantarFolio, ponerRenglon, quitarRenglon, setCopias, setMensaje, tomarPapel, useAjustesPapel } from '~/site/papel-negocio'
 import { guardarPdf, sePuedeGuardarPdf } from '~/site/pdf'
 import { Enlace } from '~/site/router'
@@ -88,6 +91,8 @@ export default function Ticket() {
   const ajustes = useAjustesPapel()
   const turno = useSesion()
   const rollo = usePapel()
+  /** El gerente de turno ve lo que es del negocio; no lo cambia. */
+  const soloVe = useSoloLaVe()
   const impresora = useImpresora()
   const [papel, elegir] = useState<PapelId>(tomarPapel)
   const [k, setK] = useState(escala)
@@ -156,35 +161,38 @@ export default function Ticket() {
       <b>{fallo.titulo}.</b> {fallo.detalle}
     </p>
   )
+  const conMensaje = papel === 'ticket' || papel === 'precuenta'
   const opciones = (
     <div className="tk-opciones">
       <div className="tk-fila">
         <span>Rollo</span>
-        <Segmentado etiqueta="Ancho del rollo" opciones={ROLLOS} valor={rollo} alCambiar={setPapel} talla="sm" />
+        <Segmentado etiqueta="Ancho del rollo" opciones={ROLLOS} valor={rollo} alCambiar={setPapel} deshabilitado={soloVe} talla="sm" />
       </div>
       <div className="tk-fila">
         <span>Copias</span>
         <Contador valor={ajustes.copias[papel]} alCambiar={(n) => setCopias(papel, n)} min={1} max={MAX_COPIAS} etiqueta="Copias" />
       </div>
-      {papel === 'corte' ? (
+      {/* Con el motor los folios los pone el servidor, de corrido entre todas las cajas. */}
+      {MOTOR ? null : papel === 'corte' ? (
         <Ruedas valor={corte} etiqueta="Siguiente corte" alSubir={(n) => adelantarFolio('corteDesde', corte + n)} />
       ) : (
         papel !== 'comanda' && <Ruedas valor={folio} etiqueta="Siguiente folio" alSubir={(n) => adelantarFolio('folioDesde', folio + n)} />
       )}
-      {(papel === 'ticket' || papel === 'precuenta') && (
+      {conMensaje && (
         <label className="tk-mensaje">
           <span>Mensaje al final</span>
-          <input className={CAMPO} value={ajustes.mensaje} maxLength={LARGO_MENSAJE} onChange={(e) => setMensaje(e.target.value)} />
+          <input className={soloVe ? `${CAMPO} text-suave` : CAMPO} readOnly={soloVe} value={ajustes.mensaje} maxLength={LARGO_MENSAJE} onChange={(e) => setMensaje(e.target.value)} />
         </label>
       )}
+      {MOTOR && <p className="a-etiqueta">{soloVe ? `${conMensaje ? 'El rollo y el mensaje los' : 'El rollo lo'} cambia ${LA_CAMBIAN}` : `${conMensaje ? 'El rollo y el mensaje son' : 'El rollo es'} de todo el negocio`}. Lo demás, de este aparato.</p>}
     </div>
   )
   return (
     <div ref={raiz} className="tk" data-papel={rollo} style={{ '--k': k } as CSSProperties}>
       <Suelta i={0} className="tk-cabeza">
-        <Enlace a="configuracion" className="a-etiqueta cf-regreso">
+        <Enlace a={REGRESO[0]} className="a-etiqueta cf-regreso">
           <Ico icon={ArrowLeft01Icon} size={17} />
-          Configuración
+          {REGRESO[1]}
         </Enlace>
         <h1>
           Ticket <br className="max-lg:hidden" />y folios

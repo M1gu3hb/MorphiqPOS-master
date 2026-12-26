@@ -149,6 +149,10 @@
   gap: 8px 14px;
   align-content: space-between;
 }
+/* Con el motor, la meta y el día no están: los datos toman su lugar. */
+.ng-campos:last-child {
+  grid-column: 2 / -1;
+}
 .ng-campo {
   position: relative;
   display: grid;

@@ -946,7 +946,7 @@ if (estado.mapa && typeof window !== 'undefined') {
 // ─── Reservas ───────────────────────────────────────────────────────────────
 
 /** Guarda una mesa libre para alguien, a su hora. */
-export function reservarMesa(n: number, r: Reserva) {
+export function reservarMesa(n: number, r: Reserva, _fueraDeHorario?: boolean) {
   const m = estado.mesas.find((x) => x.n === n)
   if (m?.estado !== 'libre') return false
   poner({ ...estado, mesas: conMesa(n, { ...LIMPIA, estado: 'reservada', reserva: r }) })

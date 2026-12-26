@@ -28,6 +28,8 @@ export type Persona = {
   entro?: string
   /** Sale en la entrada como PIN de prueba: una persona por rol. */
   muestra?: true
+  /** Con el motor: gerente de turno. Ve la configuración del negocio, pero la cambia la dirección (site/datos/puestos.ts). */
+  deTurno?: true
 }
 
 /** El equipo de ejemplo. Las cuatro de `muestra` son las de la entrada, una por rol. */

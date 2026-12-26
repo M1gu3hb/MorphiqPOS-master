@@ -3,6 +3,7 @@ import { useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 
 import type { FondoLogo, Negocio } from '~/data/negocio'
 import { momento } from '~/momentos'
+import { MOTOR } from '~/site/datos/encendido'
 import { ACEPTA, cambiarUno, hacerLogo, LogoNoSirve, luzDe, type FalloLogo } from '~/site/logo-negocio'
 import { useAjustesPapel } from '~/site/papel-negocio'
 import { Boton } from '~/ui/controles'
@@ -127,6 +128,8 @@ export function LogoDelNegocio({ n, letrero, guardado, fallo, alFallar, alPoner,
       <Boton antes={ImageUpload01Icon} cargando={ocupado} onClick={() => pide(null)}>
         {otro ? 'Elegir otro' : logo ? 'Cambiar logo' : 'Poner logo'}
       </Boton>
+      {/* Falta decidir dónde se guardan las imágenes: mientras, no viaja con lo demás. */}
+      {MOTOR && <p className="ng-nota">El logo se queda en este aparato.</p>}
       <input ref={archivo} type="file" accept={ACEPTA} hidden onChange={(e) => void pon(e)} />
     </div>
   )

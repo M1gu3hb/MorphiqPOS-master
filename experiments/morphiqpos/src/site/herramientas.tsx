@@ -17,7 +17,7 @@ import { salir, usePersona } from './persona'
 import { movimientoForzado, setMovimiento, setPersonal, usePrefs } from './prefs'
 import { instalar, useApp } from './pwa'
 import { useRuta } from './router'
-import { abrirPortada, configura, menuDe } from './configuracion'
+import { abrirPortada, configura, hayPortada, menuDe } from './configuracion'
 import { calentarTema, girarTema } from './tema'
 
 // LO QUE SE QUEDA A LA MANO: quién entró (y su salida), el tema y el engrane. Viven en la cabecera cuando la
@@ -193,10 +193,14 @@ export function Configuracion({ deLado }: { deLado?: boolean }) {
             ))}
           </MenuGrupo>
         )}
-        <MenuRaya />
-        <MenuOpcion icono={Settings01Icon} onSelect={abrirPortada}>
-          Toda la configuración
-        </MenuOpcion>
+        {hayPortada && (
+          <>
+            <MenuRaya />
+            <MenuOpcion icono={Settings01Icon} onSelect={abrirPortada}>
+              Toda la configuración
+            </MenuOpcion>
+          </>
+        )}
       </MenuLista>
     </Menu>
   )

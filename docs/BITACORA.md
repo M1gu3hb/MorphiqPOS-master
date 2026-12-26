@@ -2,6 +2,21 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 25 de diciembre de 2026 · Mesas, segunda parte: quién atiende de fijo, secciones, lista de espera, horario y datos del negocio
+
+Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.
+
+- **Quién atiende cada mesa de fijo** se guarda con el mapa y se ve en todos los aparatos. Si la caja abre una mesa sin escoger a nadie, queda a nombre de quien la tiene.
+- **Cerrar una sección:** sus mesas libres dejan de ofrecerse y las que tienen gente siguen hasta que se van. El aviso dice cuáles son.
+- **El mapa de siempre:** en el editor, el botón de tres puntos deja marcarlo y volver a él. Antes de cambiar el que ya estaba, pregunta. Volver se puede deshacer.
+- **Lista de espera:** anotar, quitar, regresar y sentar, iguales en todos los aparatos. Los nombres no se guardan en el aparato.
+- **Horario:** al reservar a mano a una hora en que el negocio no abre, pregunta «¿Reservar fuera del horario?».
+- **El negocio y Ticket:** nombre, dirección, teléfono, mensaje final y ancho del rollo son de todo el negocio. Sin conexión lo dice, y se manda solo al volver.
+- **Por puesto:** el gerente de turno cierra secciones; los datos del negocio, el rollo y el mapa los cambia la dirección, y la pantalla lo dice antes de escribir.
+- **Si cambia la persona** antes de que conteste el servidor, ni el aviso ni el «no» de la anterior le llegan a la siguiente.
+- Pruebas nuevas: `conexion-mesas-2.test.mjs` y `conexion-negocio.test.mjs`.
+- **Falta:** decidir dónde se guardan las imágenes. Mientras, el logo se queda en cada aparato, igual que el RFC, el correo y el horario escrito para el ticket.
+
 ## 25 de diciembre de 2026 · Motor: lo que faltaba para Mesas, Orden y Cocina
 
 Todo apagado: la pantalla publicada no lo llama.

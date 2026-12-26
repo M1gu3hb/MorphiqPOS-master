@@ -2,10 +2,13 @@ import { useSyncExternalStore } from 'react'
 
 import { ajustesPapel, leerAjustesPapel, LARGO_MENSAJE, MAX_COPIAS, ponerAjustesPapel, type AjustesPapel, type PapelId, type RenglonPapel } from '~/data/papel'
 
-// Los papeles del negocio, vivos: lo que se cambia en «Ticket y folios» se guarda en este equipo y vale en el siguiente
-// papel que salga. Cuando llegue el motor, `poner` será un comando con permiso; quien lee no cambia.
+import { MOTOR } from './datos/encendido'
 
-const CLAVE = 'morphiqpos-papeles'
+// Los papeles del negocio, vivos: lo que se cambia en «Ticket y folios» se guarda en este equipo y vale en el siguiente
+// papel que salga. Con el motor, el mensaje del final es del negocio (datos/negocio-del-motor.ts); quien lee no cambia.
+
+/** Con el motor, aparte de lo que se probó en la demostración. */
+const CLAVE = MOTOR ? 'morphiqpos-papeles-aparato' : 'morphiqpos-papeles'
 
 function leer(): AjustesPapel | null {
   try {
@@ -54,7 +57,15 @@ const conFuera = (papel: PapelId, lista: readonly RenglonPapel[]) => poner({ fue
 export const quitarRenglon = (papel: PapelId, r: RenglonPapel) => conFuera(papel, [...ajustesPapel().fuera[papel].filter((x) => x !== r), r])
 export const ponerRenglon = (papel: PapelId, r: RenglonPapel) => conFuera(papel, ajustesPapel().fuera[papel].filter((x) => x !== r))
 export const setCopias = (papel: PapelId, n: number) => poner({ copias: { ...ajustesPapel().copias, [papel]: Math.min(MAX_COPIAS, Math.max(1, Math.round(n))) } })
-export const setMensaje = (t: string) => poner({ mensaje: t.slice(0, LARGO_MENSAJE) })
+/** Con el motor: a quién avisarle que se cambió aquí. */
+let alCambiar: (() => void) | null = null
+export const alCambiarMensaje = (f: () => void) => void (alCambiar = f)
+/** Como lo dijo el servidor. */
+export const ponerMensaje = (t: string) => poner({ mensaje: t.slice(0, LARGO_MENSAJE) })
+export function setMensaje(t: string) {
+  ponerMensaje(t)
+  alCambiar?.()
+}
 /** El papel con el que se abre «Ticket y folios», si lo pidió el buscador. Se toma una sola vez. */
 let pedido: PapelId | null = null
 export const pedirPapel = (p: PapelId | null) => {

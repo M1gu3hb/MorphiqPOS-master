@@ -201,7 +201,7 @@ function rechazado(i: Intento, e: FalloMotor): never {
   }
   // Alguien pudo ganarle: que se vea cómo está ahora.
   else if (codigo !== SIN_RESPUESTA) void ponerAlDia(i.accion)
-  throw new NoSePudo(i.no, porque, codigo, regla)
+  throw new NoSePudo(i.no, porque, codigo, regla, e.mas.fueraDeHorario)
 }
 
 const SE_PERDIO = 'Se perdió la conexión antes de guardarse.'

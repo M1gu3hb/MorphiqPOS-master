@@ -1,36 +1,91 @@
-import type { SesionEnPantalla } from '@morphiqpos/contracts'
+import type { NegocioEnPantalla, SesionEnPantalla } from '@morphiqpos/contracts'
 
-import { NEGOCIO_DE_FABRICA, ponerNegocio } from '~/data/negocio'
+import { DE_FABRICA } from '~/data/papel'
+import { papelElegido, ponerPapel } from '~/ui/impresora'
 
+import { negocio, ponerDelNegocio } from '../negocio-vivo'
+import { ajustesPapel, ponerMensaje } from '../papel-negocio'
 import { MOTOR } from './encendido'
 
-// De qué restaurante es este aparato, con el motor encendido: el nombre y la sucursal que contestó al entrar. Se recuerda
-// aquí (no es secreto: es el letrero de la calle) para que la entrada lo diga desde antes de que alguien teclee su PIN. En
-// un aparato donde nadie ha entrado no se sabe, y la entrada enseña sólo la hora.
+// De qué restaurante es este aparato, con el motor encendido, y lo que ese restaurante dice de sí mismo: cómo se llama, dónde
+// está, su teléfono, el mensaje de su ticket y de qué ancho es su rollo. Se recuerda aquí (no es secreto: es el letrero de la
+// calle y su ticket) para que la entrada y el primer papel lo digan desde antes de que conteste el servidor. En un aparato donde
+// nadie ha entrado no se sabe, y la entrada enseña sólo la hora.
 
 const CLAVE = 'morphiqpos-lugar'
-type Lugar = Pick<SesionEnPantalla, 'negocio' | 'sucursal'>
 
-/** `NEGOCIO.sucursal` (data/restaurante.ts) sale de lo que va después de la primera coma del domicilio. */
-const aplicar = ({ negocio, sucursal }: Lugar) => ponerNegocio({ ...NEGOCIO_DE_FABRICA, nombre: negocio, domicilio: `,${sucursal ?? ''}`, telefono: '', rfc: '' })
+export type DatoDelNegocio = 'nombre' | 'domicilio' | 'telefono' | 'mensaje' | 'ancho'
+type Lugar = Readonly<Record<DatoDelNegocio | 'sucursal', string>>
+const NADA: Lugar = { sucursal: '', nombre: '', domicilio: '', telefono: '', mensaje: DE_FABRICA.mensaje, ancho: '80' }
 
-export function ponerLugar({ negocio, sucursal }: Lugar) {
-  aplicar({ negocio, sucursal })
+/** Lo último que dijo el servidor. */
+let aqui: Lugar = NADA
+export const loDelServidor = () => aqui
+/** Lo que se cambió en esta pantalla y el servidor todavía no tiene (datos/negocio-del-motor.ts): lo que llega no lo pisa. */
+export const tocados = new Set<DatoDelNegocio>()
+
+let alOlvidar: (() => void) | null = null
+export const cuandoSeOlvide = (f: () => void) => void (alOlvidar = f)
+/** Alguien sale, entra otra persona o el servidor dijo que no: lo que no se guardó no se queda pintado, ni sale con la sesión de otro. */
+export function olvidarLoTocado() {
+  alOlvidar?.()
+  tocados.clear()
+  pintarLugar()
+}
+
+export const limpio = (t: string) => t.trim()
+export const enPantalla = (d: DatoDelNegocio): string => (d === 'mensaje' ? ajustesPapel().mensaje : d === 'ancho' ? papelElegido() : negocio()[d])
+
+/** Alguien tiene el cursor en uno de esos datos. */
+const escribiendo = () => {
+  const c = document.activeElement
+  return c?.tagName === 'INPUT' && c.closest('.ng, .tk') !== null
+}
+let alSoltar = false
+
+/** Lo del servidor, a la vista: menos lo que se está cambiando aquí, y nunca debajo del cursor de quien escribe. */
+export function pintarLugar() {
+  if (escribiendo()) {
+    if (alSoltar) return
+    alSoltar = true
+    document.addEventListener('focusout', () => ((alSoltar = false), pintarLugar()), { once: true })
+    return
+  }
+  const cambio = (d: DatoDelNegocio) => !tocados.has(d) && limpio(enPantalla(d)) !== aqui[d]
+  ponerDelNegocio({ sucursal: aqui.sucursal, ...Object.fromEntries((['nombre', 'domicilio', 'telefono'] as const).filter(cambio).map((d) => [d, aqui[d]])) })
+  if (cambio('mensaje')) ponerMensaje(aqui.mensaje)
+  if (cambio('ancho')) ponerPapel(aqui.ancho === '58' ? '58' : '80')
+}
+
+function poner(l: Lugar) {
+  aqui = l
+  pintarLugar()
   try {
-    localStorage.setItem(CLAVE, JSON.stringify({ negocio, sucursal }))
+    localStorage.setItem(CLAVE, JSON.stringify(aqui))
   } catch {
     // Sin almacenamiento, se vuelve a saber cuando alguien entre.
   }
 }
 
+/** Lo que contesta la sesión. Si es otro restaurante u otra sucursal, lo que se sabía del de antes no vale. */
+export function ponerLugar({ negocio: nombre, sucursal }: Pick<SesionEnPantalla, 'negocio' | 'sucursal'>) {
+  const suya = sucursal ?? ''
+  poner(aqui.nombre === nombre && aqui.sucursal === suya ? aqui : { ...NADA, nombre, sucursal: suya })
+}
+export const llegoDelNegocio = ({ nombre, direccion, telefono, papel }: NegocioEnPantalla) =>
+  poner({ sucursal: aqui.sucursal, nombre, domicilio: direccion ?? '', telefono: telefono ?? '', mensaje: papel.mensaje, ancho: String(papel.anchoMm) })
+/** Lo que el servidor acaba de guardar. */
+export const quedoDelNegocio = (cambio: Partial<Lugar>) => poner({ ...aqui, ...cambio })
+
 /** Antes de pintar: lo que se recuerda, o nada; nunca el restaurante de muestra. */
 export function recordarLugar() {
   if (!MOTOR) return
-  let l: Partial<Lugar> | null = null
+  let l: Partial<Record<keyof Lugar, unknown>> = {}
   try {
-    l = JSON.parse(localStorage.getItem(CLAVE) ?? 'null') as Partial<Lugar> | null
+    l = (JSON.parse(localStorage.getItem(CLAVE) ?? 'null') as typeof l | null) ?? {}
   } catch {
     // Lo guardado no se entiende: como si no hubiera.
   }
-  aplicar({ negocio: typeof l?.negocio === 'string' ? l.negocio : '', sucursal: typeof l?.sucursal === 'string' ? l.sucursal : null })
+  aqui = Object.fromEntries(Object.entries(NADA).map(([k, nada]) => [k, typeof l[k as keyof Lugar] === 'string' ? l[k as keyof Lugar] : nada])) as Lugar
+  pintarLugar()
 }

@@ -126,7 +126,14 @@ const leerPapel = (): Papel => {
 const papelActual = () => (papel ??= leerPapel())
 /** El ancho del rollo elegido en el panel (fuera de React). */
 export const papelElegido = papelActual
+/** Con el motor el ancho es del negocio (site/datos/negocio-del-motor.ts): a quién avisarle que se cambió aquí. */
+let alCambiar: (() => void) | null = null
+export const alCambiarPapel = (f: () => void) => void (alCambiar = f)
 export function setPapel(v: Papel) {
+  ponerPapel(v)
+  alCambiar?.()
+}
+export function ponerPapel(v: Papel) {
   papel = v
   try {
     if (v === '80') localStorage.removeItem(CLAVE_PAPEL)

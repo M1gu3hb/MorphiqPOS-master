@@ -13,7 +13,9 @@ import { empezarCocina, mandarToques, noHayComandas, traerCocina } from './cocin
 import { estado, sesion } from './estado'
 import { esDeGesto, olvidarGestos } from './gesto'
 import { hayDudas, hayQuePreguntar, recordarDudas, revisar, terminoLaSesion } from './intentos'
-import { ponerLugar, recordarLugar } from './lugar'
+import { olvidarLoTocado, ponerLugar, recordarLugar } from './lugar'
+import { hayDelNegocio, prepararNegocio, traerNegocio } from './negocio-del-motor'
+import { traerEspera } from './espera-viva'
 import { empezarSalon, noHayMesas, pasoUnMinuto, traerMesas } from './mesas-vivas'
 import { empezarLlevar, traerPedidos } from './llevar-vivos'
 import { FalloMotor, pedir, SERVIDOR, SIN_RESPUESTA } from './motor'
@@ -51,6 +53,7 @@ const esperar = (ms: number) => new Promise<void>((listo) => window.setTimeout(l
 export function prepararMotor() {
   prepararAcceso()
   prepararAjustes()
+  prepararNegocio()
   recordarLugar()
   const persona = personaActual()
   if (!persona) return
@@ -77,6 +80,10 @@ export function arrancarMotor() {
   let cajas = -CADA_CAJA
   /** Hasta cuándo no preguntar por las comandas: contestó que esta persona o este negocio no las ven. */
   let sinCocina = 0
+  /** Lo mismo con la lista de espera. */
+  let sinEspera = 0
+  /** Cuándo llegó por última vez lo que el negocio dice de sí mismo: cambia muy de vez en cuando. */
+  let negocio = -LO_MAS
 
   // ── Lo que se está tocando ──
   let abajo = false
@@ -146,9 +153,12 @@ export function arrancarMotor() {
         empezarLlevar()
         empezarCocina(real)
         olvidarGestos()
+        olvidarLoTocado()
         recordarDudas()
         cajas = -CADA_CAJA
+        negocio = -LO_MAS
         sinCocina = 0
+        sinEspera = 0
         persona = real
       }
     }
@@ -163,6 +173,7 @@ export function arrancarMotor() {
       // El servidor tropezó con uno: se repite en la siguiente vuelta, y mientras se sigue viendo lo demás.
       if (!(e instanceof FalloMotor) || ![SERVIDOR, 'COMANDO_EN_CURSO'].includes(e.codigo)) throw e
     })
+    void elNegocio(sola)
     if (persona.rol === 'cocina') await traerCocina(cuandoSuelte, sola)
     else {
       const comandas = performance.now() >= sinCocina ? lasComandas(sola) : undefined
@@ -173,6 +184,8 @@ export function arrancarMotor() {
         await cuandoSuelte()
       }, sola)
       await comandas
+      // Quién espera mesa sólo se ve en Mesas.
+      if (rutaActual() === 'mesas') await laEspera(sola)
       // Y lo de la pantalla que se está viendo: la cuenta de la mesa, o las bolsas.
       await traerOrdenes(cuandoSuelte, sola)
       if (rutaActual() === 'para-llevar' || esDeLlevar(estado.mesa)) await traerPedidos({ cuando: cuandoSuelte, sola })
@@ -188,6 +201,29 @@ export function arrancarMotor() {
       if (!(e instanceof FalloMotor) || [SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO'].includes(e.codigo)) return
       sinCocina = performance.now() + LO_MAS
       noHayComandas(e.message)
+    }
+  }
+
+  /** Cómo se llama, dónde está y qué dice su ticket. No detiene a las mesas: mientras, se ve lo que este aparato recuerda. */
+  async function elNegocio(sola: boolean) {
+    const antes = negocio
+    if (!hayDelNegocio() && performance.now() - antes < LO_MAS) return
+    negocio = performance.now()
+    try {
+      await traerNegocio(sola)
+    } catch (e) {
+      if (!(e instanceof FalloMotor) || [SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO'].includes(e.codigo)) negocio = antes
+    }
+  }
+
+  /** La lista de espera no detiene a lo demás: si no llega se vuelve a pedir, y si contestó que no, más espaciado. */
+  async function laEspera(sola: boolean) {
+    if (performance.now() < sinEspera) return
+    try {
+      await traerEspera(sola)
+    } catch (e) {
+      if (!(e instanceof FalloMotor) || [SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO'].includes(e.codigo)) return
+      sinEspera = performance.now() + LO_MAS
     }
   }
 

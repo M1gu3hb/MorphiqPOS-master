@@ -90,7 +90,7 @@ test('con el motor encendido sólo se abren las pantallas que ya leen de él; ap
     const { conectada } = await import(`data:text/javascript,${encodeURIComponent(r.outputFiles[0].text)}`)
     return ['mesas', 'cocina', 'el-negocio', 'configuracion', 'dashboard', 'cobrar', 'ticket'].filter(conectada)
   }
-  assert.deepEqual(await con(true), ['mesas', 'cocina', 'cobrar'])
+  assert.deepEqual(await con(true), ['mesas', 'cocina', 'el-negocio', 'cobrar', 'ticket'])
   assert.equal((await con(false)).length, 7)
 })
 

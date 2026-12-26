@@ -16,7 +16,7 @@ export const NEGOCIO = {
   },
   /** La zona de la dirección; si no la trae, el nombre: algo que diga dónde se está. */
   get sucursal() {
-    return partesDeDomicilio(negocio().domicilio).zona || negocio().nombre
+    return negocio().sucursal || partesDeDomicilio(negocio().domicilio).zona || negocio().nombre
   },
   get direccion() {
     return partesDeDomicilio(negocio().domicilio).calle

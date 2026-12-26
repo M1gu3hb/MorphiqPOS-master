@@ -91,7 +91,8 @@ export function aparato(nombre, servidor) {
         throw new TypeError('se dejó de esperar')
       }
       servidor.llego.push({ aparato: nombre, ruta, cuerpo, clave: headers['idempotency-key'], cabeceras: headers })
-      const r = modo === 'cae' ? no('ERROR_INTERNO', 'Algo falló de nuestro lado.') : atender(ruta, cuerpo, headers)
+      // `yaSalio`: contesta cuando quien lo mandó ya cerró su sesión.
+      const r = modo === 'cae' ? no('ERROR_INTERNO', 'Algo falló de nuestro lado.') : modo?.yaSalio ? no('NO_AUTENTICADO', 'Tu acceso cambió.') : atender(ruta, cuerpo, headers)
       if (modo === 'pierde') throw new TypeError('se perdió')
       return { status: r.ok ? 200 : (HTTP[r.error.codigo] ?? 422), headers: new Map([['date', new Date().toUTCString()]]), text: async () => JSON.stringify(r) }
     },
@@ -109,7 +110,7 @@ export function aparato(nombre, servidor) {
       return si(datos)
     } catch (e) {
       if (!e.regla) throw e
-      return no('REGLA_DE_NEGOCIO', e.message, { regla: e.regla })
+      return no('REGLA_DE_NEGOCIO', e.message, { ...e.datos, regla: e.regla })
     }
   }
   function atender(ruta, cuerpo, headers, sesion) {
@@ -126,7 +127,7 @@ export function aparato(nombre, servidor) {
     // Lo que cada tema le suma al servidor (conexion-orden-motor.mjs).
     const suyo = servidor.mas?.(ruta, cuerpo, { clave: headers['idempotency-key'], quien, rol, id })
     if (suyo) return suyo
-    if (ruta === 'entrar' || ruta === 'sesion') return si({ id, nombre: quien, rol, negocio: 'Prueba', sucursal: 'Centro' })
+    if (ruta === 'entrar' || ruta === 'sesion') return si({ id, nombre: quien, rol, negocio: servidor.mesas?.negocio?.nombre ?? 'Prueba', sucursal: 'Centro' })
     if (ruta === 'mesas') return si({ zonas: [], mesas: [{ id: 'm1', numero: 1, nombre: null, zonaId: null, capacidad: 4, forma: 'cuadrada', tamano: 'mediana', x: 0, y: 0, estado: 'libre', personas: 0, ocupadaDesde: null, atiende: null, unidaA: null, cuentaId: null, consumoCentavos: 0, cuentaEnMesa: false, reserva: null, fuera: null }] })
     if (ruta === 'caja') return rol === 'cocina' ? no('SIN_PERMISO', 'Tu puesto no tiene permiso para hacer esto.') : si(servidor.ver(nombre, rol))
     if (ruta === 'intento') {

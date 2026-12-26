@@ -44,13 +44,17 @@ export const SECCIONES: readonly Seccion[] = [
 /** La portada, con todas las secciones y la maqueta del negocio (P01). */
 export const abrirPortada = () => navegar('configuracion')
 
-/** Quién configura el negocio: gerencia. Con el motor, cuando lo que se cambie se guarde en el servidor. */
-export const configura = (rol: Rol | undefined) => rol === 'duena' && conectada('configuracion')
+/** Con el motor, la portada enseña también lo que todavía no se guarda en el servidor: por ahora se llega por el menú. */
+export const hayPortada = conectada('configuracion')
+/** A dónde regresan sus pantallas. */
+export const REGRESO = hayPortada ? (['configuracion', 'Configuración'] as const) : (['mesas', 'Mesas'] as const)
+/** Quién configura el negocio: gerencia. */
+export const configura = (rol: Rol | undefined) => rol === 'duena'
 /** Quién arma el mapa de mesas. Con el motor se guarda desde antes que lo demás. */
 export const armaElMapa = (rol: Rol | undefined) => rol === 'duena' && conectada('mapa-de-mesas')
 
 /** Lo que el menú enseña en `ruta`: lo de esta pantalla y lo más usado, sólo lo que ya se puede abrir. */
 export function menuDe(ruta: RutaId, secciones: readonly Seccion[] = SECCIONES) {
-  const listas = secciones.filter((s) => s.abrir && !s.soloPortada)
+  const listas = secciones.filter((s) => s.abrir && !s.soloPortada && (!s.pantalla || conectada(s.pantalla)))
   return { deAqui: listas.filter((s) => s.de === ruta), usadas: listas.filter((s) => !s.de) }
 }

@@ -689,7 +689,9 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
   const soloYo = quien?.rol === 'mesero' && quien.mesero != null
   const cobra = cobraQuienEsta()
   const pedido = usePedidoDe(mesa)
-  const [mesero, setMesero] = useState(() => quien?.mesero ?? mesa.mesero)
+  const [escogido, setMesero] = useState(() => (MOTOR ? undefined : (quien?.mesero ?? mesa.mesero)))
+  // Con el motor sale elegido quien la tiene de fijo; si no es de nadie, quien entró.
+  const mesero = escogido ?? (soloYo || MESEROS[mesa.mesero]?.nadie ? (quien?.mesero ?? 0) : mesa.mesero)
   // Con el motor, mientras el servidor contesta su botón gira y no se toca dos veces.
   const [abre, limpia, regresa, pide, lleva, atiende, cancela] = GESTOS.map((g) => useGesto(g, String(mesa.n))?.fase === 'enviando')
   const v = estadoVisual(mesa)
@@ -821,7 +823,7 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
             icono={ArrowRight01Icon}
             cargando={abre}
             onClick={() => {
-              despues(abrirMesa(mesa.n, Math.min(mesa.reserva!.personas, mesa.sillas), mesa.mesero), () => {
+              despues(abrirMesa(mesa.n, Math.min(mesa.reserva!.personas, mesa.sillas), MOTOR ? mesero : mesa.mesero), () => {
                 momento('abrirMesa')
                 avisar({ titulo: `${nombreDeMesa(mesa.n)} abierta`, detalle: `${mesa.reserva!.nombre}, ${personas(mesa.reserva!.personas)}`, icono: Table01Icon, accion: alTerminar || MOTOR ? undefined : { texto: 'Deshacer', alHacer: () => void restaurarMesa(mesa, 'sentada') } })
               })
@@ -1348,7 +1350,7 @@ export default function Mesas() {
     requestAnimationFrame(() => plano.current?.scrollIntoView({ block: 'nearest', behavior: seMueve() ? 'smooth' : 'auto' }))
   }
   const cancelarMudanza = useCallback(() => setMudanza(null), [])
-  const enCamino = [useGesto('moverCuenta', String(mudanza?.de ?? '')), useGesto('moverReserva', String(mudanza?.de ?? ''))]
+  const enCamino = [useGesto('moverCuenta', String(mudanza?.de ?? '')), useGesto('moverReserva', String(mudanza?.de ?? '')), useGesto('sentarEspera', mudanza?.que === 'espera' ? mudanza.grupo.id : '')]
   const seEstaMudando = enCamino.some((g) => g?.fase === 'enviando')
   const mudar = (m: Mesa) => {
     // La primera que se tocó sigue en camino: otra mesa no la cambia a media respuesta.
@@ -1359,15 +1361,18 @@ export default function Mesas() {
     if (!recibe(m)) return
     if (mudanza.que === 'espera') {
       const { grupo } = mudanza
-      if (!sentarEspera(grupo.id, m.n)) return
-      momento('abrirMesa')
-      setMudanza(null)
-      if (ancha) setElegida(m.n)
-      avisar({
-        titulo: `${grupo.nombre}, en ${laMesa(m.n)}`,
-        detalle: `${personas(grupo.personas)} con ${MESEROS[m.mesero].corto}`,
-        icono: Table01Icon,
-        accion: { texto: 'Deshacer', alHacer: () => restaurarMesa(m, 'sentada') && regresarEspera(grupo) },
+      despues(sentarEspera(grupo.id, m.n), () => {
+        momento('abrirMesa')
+        termina()
+        if (ancha) setElegida(m.n)
+        // Con el motor, a nombre de quién quedó lo dijo el servidor al abrirla.
+        const lleva = MESEROS[(MOTOR ? sesion().mesas.find((x) => x.n === m.n) : m)?.mesero ?? -1]
+        avisar({
+          titulo: `${grupo.nombre}, en ${laMesa(m.n)}`,
+          detalle: `${personas(grupo.personas)}${!lleva || lleva.nadie ? '' : ` con ${lleva.corto}`}`,
+          icono: Table01Icon,
+          accion: { texto: 'Deshacer', alHacer: () => despues(restaurarMesa(m, 'sentada'), () => void regresarEspera(grupo)) },
+        })
       })
       return
     }

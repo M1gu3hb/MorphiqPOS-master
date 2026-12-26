@@ -12,8 +12,8 @@ export type Propios = Readonly<{
   /** El piso y la sección de un negocio que todavía no tiene: se guardan con el primer cambio. */
   piso: string
   seccion: string
-  /** El lugar que «quién atiende» le da a nadie. */
-  nadie: number
+  /** El lugar que «quién atiende» le da a quien la tiene de fijo, o a nadie. */
+  atiende: (m: MesaDelSalon) => number
 }>
 type Como = Propios & Readonly<{ /** Dónde se veía cada mesa sin acomodar, por su id. */ vistas: ReadonlyMap<string, Mesa>; esBarra: (nombre: string) => boolean }>
 
@@ -52,7 +52,7 @@ function comoSeVeian(mesas: readonly Mesa[], r: Region): readonly Mesa[] | null 
   return puestas.every((m) => dentro(m, r)) && !sinPasillo(puestas, PASILLO / 2).length ? puestas : null
 }
 
-export function mapaDelMotor({ pisos = [], zonas, mesas }: SalonDelMotor, { piso, seccion, nadie, vistas, esBarra }: Como): Mapa {
+export function mapaDelMotor({ pisos = [], zonas, mesas }: SalonDelMotor, { piso, seccion, atiende, vistas, esBarra }: Como): Mapa {
   const hayPisos = pisos.length ? pisos : [{ id: piso, nombre: 'Piso 1' }]
   const hayZonas = new Set(zonas.map((z) => z.id))
   const zonaDe = (m: MesaDelSalon) => (m.zonaId !== null && hayZonas.has(m.zonaId) ? m.zonaId : seccion)
@@ -61,10 +61,10 @@ export function mapaDelMotor({ pisos = [], zonas, mesas }: SalonDelMotor, { piso
   if (!zonas.length || mesas.some((m) => zonaDe(m) === seccion)) secciones.unshift({ id: seccion, nombre: 'Salón', pestana: hayPisos[0].id })
 
   const una = (m: MesaDelSalon): Mesa => {
-    if (m.acomodo) return { ...delServidor({ ...m, acomodo: m.acomodo }, nadie), zona: zonaDe(m), estado: 'libre', comensales: 0, minutos: 0, consumo: 0 }
+    if (m.acomodo) return { ...delServidor({ ...m, acomodo: m.acomodo }, atiende(m)), zona: zonaDe(m), estado: 'libre', comensales: 0, minutos: 0, consumo: 0 }
     const v = vistas.get(m.id)
     const nueva = nuevaMesa(m.numero, zonaDe(m), v?.forma ?? 'redonda', Math.max(1, m.capacidad), v?.x, v?.y)
-    return { ...nueva, id: m.id, mesero: nadie, ...(m.nombre !== null && { nombre: m.nombre }) }
+    return { ...nueva, id: m.id, mesero: atiende(m), ...(m.nombre !== null && { nombre: m.nombre }) }
   }
   const todas = mesas.map((m) => ({ mesa: una(m), guardada: !!m.acomodo }))
 

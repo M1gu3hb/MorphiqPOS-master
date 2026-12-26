@@ -1,3 +1,5 @@
+import { MOTOR } from '~/site/datos/encendido'
+
 // Lo que el negocio decide de sus papeles: qué renglones lleva cada uno, cuántas copias salen, el mensaje del final y
 // desde qué número siguen los folios. Lo cambia la dueña en «Ticket y folios» (site/papel-negocio.ts lo guarda) y lo lee
 // `ui/papeles.ts`, de donde salen la pantalla, la térmica, el HTML, el PDF y lo que se comparte: cambia en todos a la vez.
@@ -45,7 +47,8 @@ export type AjustesPapel = Readonly<{
 
 /** Lo que el papel empieza a decir en cuanto el negocio pone lo suyo. */
 export const CABEZA_PROPIA: readonly RenglonPapel[] = ['direccion', 'telefono', 'correo', 'rfc']
-const SIN_DATOS = CABEZA_PROPIA
+/** Con el motor el negocio siempre es suyo: el papel lo dice desde el primero. */
+const SIN_DATOS: readonly RenglonPapel[] = MOTOR ? [] : CABEZA_PROPIA
 /** Los papeles de siempre. */
 export const DE_FABRICA: AjustesPapel = {
   fuera: { ticket: SIN_DATOS, precuenta: SIN_DATOS, comanda: [], corte: [] },

@@ -222,7 +222,8 @@ export function siguiente(mesas: readonly Pick<Mesa, 'n'>[]) {
 /** A quién le tocan más mesas ahí. */
 function quienAtiende(mesas: readonly Mesa[]) {
   const cuantas = (k: number) => mesas.filter((m) => m.mesero === k).length
-  return mesas.reduce((gana, m) => (cuantas(m.mesero) > cuantas(gana) ? m.mesero : gana), mesas[0]?.mesero ?? 0)
+  // En una sección vacía, nadie; en la demostración todos son alguien y va el primero.
+  return mesas.reduce((gana, m) => (cuantas(m.mesero) > cuantas(gana) ? m.mesero : gana), mesas[0]?.mesero ?? Math.max(0, MESEROS.findIndex((m) => m.nadie)))
 }
 
 // ─── Mesas ──────────────────────────────────────────────────────────────────
@@ -424,10 +425,11 @@ export function pasarASeccion(s: Salon, n: number, seccion: string): Cambio {
   return { ok: true, salon: encoger(caerEn(s, m, seccion), pestanaDe(s, m.zona)!), n, pestana, seccion }
 }
 
-export function ponerQuienAtiende(s: Salon, ns: readonly number[], mesero: number): Cambio {
+/** `soloEsas`: es a quién le tocan de fijo, y no quién lleva ahora la cuenta de un grupo. */
+export function ponerQuienAtiende(s: Salon, ns: readonly number[], mesero: number, soloEsas = false): Cambio {
   if (!MESEROS[mesero]) return no('Esa persona ya no está en el equipo.')
   // Las de un grupo las lleva la misma persona.
-  const todas = s.mesas.filter((m) => grupoDe(s.mesas, m.n).some((x) => ns.includes(x))).map((m) => m.n)
+  const todas = s.mesas.filter((m) => (soloEsas ? ns.includes(m.n) : grupoDe(s.mesas, m.n).some((x) => ns.includes(x)))).map((m) => m.n)
   if (!todas.length && ns.length) return NO_ESTA
   return { ok: true, salon: { ...s, mesas: s.mesas.map((m) => (todas.includes(m.n) ? { ...m, mesero } : m)) }, atiende: todas, ...(ns.length === 1 && { n: ns[0] }) }
 }
@@ -636,10 +638,10 @@ export const MAPA_DE_SIEMPRE: Mapa = mapaDe({
 
 export const mismoMapa = (a: Mapa, b: Mapa) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
-/** Las secciones abiertas, como las leen las pantallas de todos los días. Si dos pisos tienen su «Barra», cada una dice de cuál es. */
-export function zonasDe(mapa: Pick<Mapa, 'pestanas' | 'secciones'>): Zonas {
+/** Las secciones abiertas, como las leen las pantallas de todos los días. Si dos pisos tienen su «Barra», cada una dice de cuál es. Con el motor, una cerrada puede tener todavía `mesas` en uso. */
+export function zonasDe(mapa: Pick<Mapa, 'pestanas' | 'secciones'>, mesas: readonly Pick<Mesa, 'zona'>[] = []): Zonas {
   const nombre = (x: Seccion) => (mapa.secciones.some((y) => y.id !== x.id && mismoNombre(y.nombre, x.nombre)) ? donde(mapa, x.id) : x.nombre)
-  return Object.fromEntries(mapa.secciones.filter((x) => !x.apagada).map((x) => [x.id, { nombre: nombre(x), ...(x.barra && { mueble: true }) }]))
+  return Object.fromEntries(mapa.secciones.filter((x) => !x.apagada || mesas.some((m) => m.zona === x.id)).map((x) => [x.id, { nombre: nombre(x), ...(x.barra && { mueble: true }) }]))
 }
 
 /** Una mesa ocupada que con ese mapa dejaría de verse. */
@@ -741,7 +743,7 @@ export function leerMapa(guardado: unknown): Mapa | null {
 
 // ─── Como lo pide `guardar-mapa` (packages/contracts) ───────────────────────
 
-/** El mapa como lo guarda el servidor (site/datos/guardar-mapa.ts lo manda). Allá no hay lugar para quién atiende, lo cerrado ni cuál es la barra. */
+/** El mapa como lo guarda el servidor (site/datos/guardar-mapa.ts lo manda). Allá no hay lugar para cuál es la barra; quién atiende y lo cerrado van aparte. */
 export const paraElServidor = (mapa: Mapa): { pisos: readonly PisoDelSalon[]; zonas: readonly ZonaPorGuardar[]; mesas: readonly MesaPorGuardar[] } => ({
   pisos: mapa.pestanas.map(({ id, nombre }, orden) => ({ id, nombre, orden })),
   zonas: mapa.secciones.map(({ id, nombre, pestana }, orden) => ({ id, nombre, orden, pisoId: pestana })),

@@ -54,7 +54,7 @@ function guardada(): Persona | null {
 function deLoGuardado(v: string | null): Persona | null {
   const p = JSON.parse(v ?? 'null') as Partial<Persona> | null
   if (!p || typeof p.id !== 'string' || typeof p.nombre !== 'string' || !p.nombre || typeof p.puesto !== 'string' || !p.rol || !(p.rol in ROLES)) return null
-  return { id: p.id, nombre: p.nombre, ...deCorto(p.nombre), rol: p.rol, puesto: p.puesto, pin: '', mesero: p.rol === 'cocina' ? undefined : 0 }
+  return { id: p.id, nombre: p.nombre, ...deCorto(p.nombre), rol: p.rol, puesto: p.puesto, pin: '', mesero: p.rol === 'cocina' ? undefined : 0, ...(p.deTurno === true && { deTurno: true }) }
 }
 function guardar(p: Persona | null) {
   try {

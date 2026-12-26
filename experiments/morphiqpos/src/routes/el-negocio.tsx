@@ -4,7 +4,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { CAMBIO_DIA, escrito, LARGO, META, type Negocio, type TextoNegocio } from '~/data/negocio'
 import { DIAS } from '~/data/restaurante'
 import { momento } from '~/momentos'
-import { cambiarNegocio, comoEsta, cuidaNombre, dejarSoloElNombre, deshacerNegocio, useNegocio, type Antes } from '~/site/negocio-vivo'
+import { REGRESO } from '~/site/configuracion'
+import { MOTOR } from '~/site/datos/encendido'
+import { LA_CAMBIAN, useSoloLaVe } from '~/site/datos/puestos'
+import { cambiarNegocio, comoEsta, cuidaNombre, dejarSoloElNombre, deshacerNegocio, esDelNegocio, useNegocio, type Antes } from '~/site/negocio-vivo'
 import { useAjustesPapel } from '~/site/papel-negocio'
 import { usePrefs } from '~/site/prefs'
 import { Enlace } from '~/site/router'
@@ -87,6 +90,9 @@ function useTeclado(activo: boolean) {
 export default function ElNegocio() {
   const n = useNegocio()
   const { version, paleta } = usePrefs()
+  /** El gerente de turno ve lo que es del negocio; no lo cambia. */
+  const soloVe = useSoloLaVe()
+  const deQuien = soloVe && <p className="a-etiqueta order-3 col-span-full mt-1.5">El nombre, el teléfono y la dirección los cambia {LA_CAMBIAN}. Lo demás es de este aparato.</p>
   const movil = useMedia('(max-width: 699px)')
   const [toque, ponToque] = useState<Toque | null>(null)
   /** El de ahora, para lo que termina después (abrir un logo, guardar): el de su dibujo ya puede ser otro. */
@@ -123,6 +129,8 @@ export default function ElNegocio() {
     cambiarNegocio(valor, (bien) => {
       const t = vigente.current
       if (!bien) momento('error')
+      // Con el motor, el aviso ya dijo por qué y el dato volvió a como está en el servidor.
+      if (bien === null) return setToque(null)
       // El logo que no cabe no se pone: sigue valiendo el de antes, con su «Deshacer».
       if (!bien && que === 'logo') {
         setToque(previo)
@@ -139,7 +147,7 @@ export default function ElNegocio() {
       if (bien) return
       momento('error')
       if (que === 'logo') setFalloLogo({ por: 'cupo' })
-      else setToque({ que, antes, estado: 'fallo' })
+      else if (bien !== null) setToque({ que, antes, estado: 'fallo' })
     })
     setToque(null)
     // El botón se va con el aviso: el foco vuelve a lo que se deshizo.
@@ -153,7 +161,7 @@ export default function ElNegocio() {
   // Con el nombre borrado no hay nada guardado que decir: al salir vuelve el que tenía.
   const yaQuedo = toque?.estado === 'listo' && !(toque.que === 'nombre' && !n.nombre.trim())
   const fallo = toque?.estado === 'fallo' ? toque.que : null
-  const guardado = (que: keyof Negocio, dice = 'Guardado') =>
+  const guardado = (que: keyof Negocio, dice = esDelNegocio(que) ? 'Guardado' : 'En este aparato') =>
     yaQuedo &&
     toque?.que === que && (
       <span className="ng-guardado">
@@ -206,7 +214,8 @@ export default function ElNegocio() {
         type="text"
         aria-label={enHoja ? nombre : undefined}
         aria-invalid={fallo === id || undefined}
-        className={CAMPO}
+        className={soloVe && esDelNegocio(id) ? `${CAMPO} text-suave` : CAMPO}
+        readOnly={soloVe && esDelNegocio(id)}
         value={n[id]}
         maxLength={id === 'rfc' ? undefined : LARGO[id]}
         inputMode={modo}
@@ -259,6 +268,7 @@ export default function ElNegocio() {
   )
 
   // ── El día ──
+  // Con el motor no se enseña: el servidor todavía no guarda la meta, ni a qué hora cambia el día.
   const prende = useCallback((si: boolean) => {
     clearTimeout(apaga.current)
     if (si) setMueve(true)
@@ -338,11 +348,12 @@ export default function ElNegocio() {
   return (
     <div ref={raiz} className="ng" data-version={version} data-hoja-abierta={abierta ? '' : undefined}>
       <Suelta i={0} className="ng-cabeza">
-        <Enlace a="configuracion" className="a-etiqueta cf-regreso">
+        <Enlace a={REGRESO[0]} className="a-etiqueta cf-regreso">
           <Ico icon={ArrowLeft01Icon} size={17} />
-          Configuración
+          {REGRESO[1]}
         </Enlace>
         <h1>El negocio</h1>
+        {movil && deQuien}
       </Suelta>
       <figure className="ng-calle" role="img" aria-label={`La fachada: ${n.nombre}`} data-fuera={enTicket ? '' : undefined}>
         <Fachada prendida={mueve} />
@@ -358,19 +369,21 @@ export default function ElNegocio() {
               <ul className="ng-lista">
                 {EN_LISTA.map((c) => (
                   <li key={c.id} data-campo={c.id}>
-                    <button type="button" data-renglon={c.id} onClick={() => abreHoja(c.id)}>
+                    <button type="button" data-renglon={c.id} disabled={soloVe && esDelNegocio(c.id)} onClick={() => abreHoja(c.id)}>
                       <span>{c.nombre}</span>
                       {fallo === c.id ? <b className="ng-fallo">No se guardó</b> : <b translate="no">{n[c.id]}</b>}
-                      <Ico icon={ArrowRight01Icon} size={16} />
+                      {!(soloVe && esDelNegocio(c.id)) && <Ico icon={ArrowRight01Icon} size={16} />}
                     </button>
                   </li>
                 ))}
               </ul>
             </div>
           </Tarjeta>
-          <Tarjeta i={2} hueco="ng-dia" className="ng-panel">
-            <div inert={abierta !== null}>{parteDia}</div>
-          </Tarjeta>
+          {!MOTOR && (
+            <Tarjeta i={2} hueco="ng-dia" className="ng-panel">
+              <div inert={abierta !== null}>{parteDia}</div>
+            </Tarjeta>
+          )}
           {deLaHoja && (
             // Un diálogo de verdad: el foco no se sale, y Esc y tocar fuera lo cierran. Su fondo no oscurece: arriba está la muestra.
             <dialog
@@ -398,8 +411,11 @@ export default function ElNegocio() {
       ) : (
         <Tarjeta i={1} hueco="ng-mesa" className="ng-panel">
           {parteLogo}
-          <div className="ng-campos">{CAMPOS.map((c) => campo(c))}</div>
-          {parteDia}
+          <div className="ng-campos">
+            {CAMPOS.map((c) => campo(c))}
+            {deQuien}
+          </div>
+          {!MOTOR && parteDia}
         </Tarjeta>
       )}
       <span className="sr-only" role="status">

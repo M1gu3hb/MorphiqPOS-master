@@ -24,6 +24,8 @@ export const FOTOS_DE_LA_CARTA: readonly FotosDeLaCarta[] = ['foto', 'mancha', '
 
 export type Negocio = Readonly<{
   nombre: string
+  /** Con el motor, cómo se llama la sucursal. En la demostración es lo que va después de la calle (`NEGOCIO.sucursal`). */
+  sucursal?: string
   /** Como se escribe, de corrido: «Orizaba 118, Roma Norte». Hasta la primera coma es la calle. */
   domicilio: string
   telefono: string
@@ -49,7 +51,7 @@ export const META = { min: 100, max: 9_999_999_900, paso: 50_000 } as const
 export const CAMBIO_DIA = { min: 0, max: 9 } as const
 
 /** El restaurante de muestra. Abre con foto; un negocio de verdad empieza sin ella y la enciende cuando tenga las suyas. */
-export const NEGOCIO_DE_FABRICA: Negocio = {
+const DE_MUESTRA: Negocio = {
   nombre: 'MorphiqPOS',
   domicilio: 'Orizaba 118, Roma Norte',
   telefono: '55 5550 0142',
@@ -63,6 +65,8 @@ export const NEGOCIO_DE_FABRICA: Negocio = {
   logoConNombre: false,
   propio: false,
 }
+/** Con el motor no hay muestra: cada dato está en blanco hasta que el negocio lo ponga, y sus papeles llevan su propia cabeza. */
+export const NEGOCIO_DE_FABRICA: Negocio = MOTOR ? { ...DE_MUESTRA, nombre: '', domicilio: '', telefono: '', correo: '', rfc: '', horario: '', propio: true } : DE_MUESTRA
 
 let vivo: Negocio = NEGOCIO_DE_FABRICA
 export const negocio = () => vivo
@@ -82,7 +86,7 @@ export const domicilioLimpio = (domicilio: string) => {
 }
 
 /** El logo de la marca es del restaurante de muestra: en cuanto el nombre es otro, ya no va. */
-export const conMarca = (n: Negocio = vivo) => !n.logo && n.nombre === NEGOCIO_DE_FABRICA.nombre
+export const conMarca = (n: Negocio = vivo) => !MOTOR && !n.logo && n.nombre === NEGOCIO_DE_FABRICA.nombre
 
 /** El logo que se está usando ya dice cómo se llama el negocio. */
 export const logoDiceNombre = (n: Negocio = vivo) => conMarca(n) || (n.logo !== null && n.logoConNombre)

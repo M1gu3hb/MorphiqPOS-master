@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'r
 import { ALTO, lugares } from '~/data/mapa'
 import type { Mesa } from '~/data/salon'
 import { deLaPestana, useMapa, type Pestana, type Seccion } from '~/site/mapa'
-import { zonas } from '~/site/sesion'
+import { sesion, zonas } from '~/site/sesion'
 
 // EN QUÉ PISO SE ESTÁ. Vive fuera de las pantallas: al ir de Mesas al editor, y de regreso, se sigue en el mismo.
 
@@ -36,7 +36,8 @@ function deLasZonas() {
 /** Lo que dibuja la pantalla de Mesas: los pisos con algo abierto, y las secciones abiertas del que se ve. */
 export function usePisoDeMesas() {
   const mapa = useMapa()
-  const abiertas = mapa.secciones.filter((s) => !s.apagada)
+  // Con el motor, una cerrada se sigue viendo mientras quede alguna de sus mesas por atender.
+  const abiertas = mapa.secciones.filter((s) => !s.apagada || sesion().mesas.some((m) => m.zona === s.id))
   const pisos = mapa.pestanas.filter((p) => abiertas.some((s) => s.pestana === p.id))
   const piso = usePiso(pisos)
   const pisoDe = (n: number) => mapa.secciones.find((s) => s.id === mapa.mesas.find((m) => m.n === n)?.zona)?.pestana

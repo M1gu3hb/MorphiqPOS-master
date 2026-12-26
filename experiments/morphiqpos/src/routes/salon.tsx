@@ -1,6 +1,7 @@
 import { Add01Icon, ArrowLeft01Icon, ArrowTurnBackwardIcon, ArrowTurnForwardIcon, GridViewIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState } from 'react'
 
+import { LA_CAMBIAN, useSoloLaVe } from '~/site/datos/puestos'
 import { useEnLinea } from '~/site/idavuelta'
 import { usePrefs } from '~/site/prefs'
 import { Enlace, rutaAnterior } from '~/site/router'
@@ -14,6 +15,7 @@ import { useEditor, type Editor } from './piezas/salon-estado'
 import { FichaMesa, Porque, Quitada } from './piezas/salon-ficha'
 import { mesasCon, useGestos } from './piezas/salon-gestos'
 import { Pestanas } from './piezas/salon-pestanas'
+import { DeSiempre } from './piezas/salon-siempre'
 import { PlanoSalon } from './piezas/salon-plano'
 import { FichaSeccion, Secciones } from './piezas/salon-secciones'
 import { useTeclas } from './piezas/salon-teclas'
@@ -161,6 +163,7 @@ function EditorDeMapa({ editor, pisoId, angosto }: { editor: Editor; pisoId: str
 
 /** De dónde se vino: Mesas o la configuración. Se vuelve ahí, al mismo piso. */
 function Regreso() {
+  const soloVe = useSoloLaVe()
   const [a] = useState(() => (rutaAnterior() === 'mesas' ? ('mesas' as const) : ('configuracion' as const)))
   return (
     <div>
@@ -169,6 +172,7 @@ function Regreso() {
         {a === 'mesas' ? 'Mesas' : 'Configuración'}
       </Enlace>
       <h1 className="mt-1.5 text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">Mapa de mesas</h1>
+      {soloVe && <p className="a-etiqueta mt-1.5">Lo cambia {LA_CAMBIAN}. Tú puedes abrir y cerrar secciones.</p>}
     </div>
   )
 }
@@ -206,6 +210,7 @@ function Herramientas({ editor: { mapa, mesas, al }, angosto }: { editor: Editor
           Acomodar
         </Boton>
       )}
+      {typeof __MOTOR__ !== 'undefined' && __MOTOR__ && mapa.deSiempre !== undefined && <DeSiempre cuando={mapa.deSiempre} al={{ marcar: al.marcarDeSiempre, volver: al.volverAlDeSiempre }} />}
     </div>
   )
 }

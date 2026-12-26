@@ -299,12 +299,12 @@ export function useSalon(): Sesion {
   return useMemo(() => delSalon(s), [s])
 }
 
-let leidas: { de: Mapa; zonas: Zonas } | undefined
+let leidas: { de: Mapa; mesas: readonly Mesa[]; zonas: Zonas } | undefined
 /** Las secciones que hay ahora, para nombrarlas y filtrar. Se lee al dibujar: cambian con el mapa. */
 export function zonas(): Zonas {
-  const { mapa } = estado
+  const { mapa, mesas } = estado
   if (!mapa) return ZONAS
-  if (leidas?.de !== mapa) leidas = { de: mapa, zonas: zonasDe(mapa) }
+  if (leidas?.de !== mapa || (leidas.mesas !== mesas && mapa.secciones.some((x) => x.apagada))) leidas = { de: mapa, mesas, zonas: zonasDe(mapa, mesas) }
   return leidas.zonas
 }
 

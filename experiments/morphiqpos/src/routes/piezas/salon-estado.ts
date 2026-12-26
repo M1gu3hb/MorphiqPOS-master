@@ -4,7 +4,10 @@ import { momento, type MomentoId } from '~/momentos'
 import { MOTOR } from '~/site/datos/encendido'
 import { tomarLugar, useLlegar, type LugarDelMapa } from '~/site/lugar'
 import * as m from '~/site/mapa'
-import type { Hecho, MapaVivo } from '~/site/mapa'
+import type { Hecho, MapaVivo, Queda } from '~/site/mapa'
+import { laMesa } from '~/site/nombres'
+import { despues } from '~/site/sesion'
+import { avisar } from '~/ui/aviso'
 import type { Mesa } from '~/data/acomodo'
 import type { Forma } from '~/data/salon'
 
@@ -33,6 +36,12 @@ const nombreDe = (n: number) => {
   return mesa?.nombre ?? `Mesa ${n}`
 }
 const seccionDe = (id?: string) => m.mapa().secciones.find((s) => s.id === id)
+/** «Sigue con gente: la mesa 5 y la mesa 7. Con reserva: la mesa 6 (20:30).» */
+function lasQueSiguen(quedan: readonly Queda[]) {
+  const lista = (porque: Queda['porque']) => new Intl.ListFormat('es-MX').format(quedan.filter((q) => q.porque === porque).map((q) => `${laMesa(q.n)}${q.hora ? ` (${q.hora})` : ''}`))
+  const [gente, reserva] = [lista('gente'), lista('reserva')]
+  return [gente && `Sigue con gente: ${gente}.`, reserva && `Con reserva: ${reserva}.`].filter(Boolean).join(' ')
+}
 const HACIA = (dx: number, dy: number) => (dx > 0 ? 'a la derecha' : dx < 0 ? 'a la izquierda' : dy > 0 ? 'hacia abajo' : 'hacia arriba')
 const gente = (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`
 
@@ -202,7 +211,13 @@ export function useEditor(angosto: boolean) {
     juntar(id: string, pestana: string) {
       if (tras(m.juntarSeccion(id, pestana), { suena: 'paso', dicho: `${seccionDe(id)?.nombre}, ahora en ${mapa.pestanas.find((p) => p.id === pestana)?.nombre}` })) verSeccion(id)
     },
-    abrir: (id: string, si: boolean) => void tras(m.abrirSeccion(id, si), { dicho: `${seccionDe(id)?.nombre} ${si ? 'abierta' : 'cerrada'}` }),
+    abrir(id: string, si: boolean) {
+      const nombre = seccionDe(id)?.nombre
+      despues(m.abrirSeccion(id, si), (h) => {
+        const hecho = tras(h, { dicho: `${nombre} ${si ? 'abierta' : 'cerrada'}` })
+        if (hecho?.quedan?.length) avisar({ titulo: `${nombre} quedó cerrada`, detalle: lasQueSiguen(hecho.quedan) })
+      })
+    },
     quitarSeccion() {
       if (!seccion) return
       const queda = `Sección ${seccion.nombre} quitada`
@@ -274,6 +289,28 @@ export function useEditor(angosto: boolean) {
         verMesa(n)
         if (foco?.tipo === 'quitada') regresa.current = `.sl-plano [data-mesa="${n}"]`
       } else if (foco?.tipo !== 'seccion' || !luego.secciones.some((s) => s.id === foco.id)) tocar(null)
+    },
+    /** Los dos, sólo con el motor. */
+    marcarDeSiempre: () =>
+      despues(m.marcarDeSiempre(), () => {
+        momento('opcion')
+        avisar({ titulo: 'Éste es el mapa de siempre', detalle: 'Puedes volver a él cuando quieras.', tono: 'bien' })
+      }),
+    volverAlDeSiempre() {
+      const antes = m.mapa()
+      despues(m.volverAlDeSiempre(), (cambio) => {
+        if (!cambio) return avisar({ titulo: 'El mapa ya estaba como siempre' })
+        momento('deshacer')
+        tocar(null)
+        ponerPiso(dondeCambio(antes, m.mapa()))
+        // Quien lo toca puede estar ya en otra pantalla: si no se pudo, se dice en otro aviso.
+        const alHacer = () => {
+          const h = m.deshacerElRegreso()
+          if (h.ok) momento('deshacer')
+          else avisar({ titulo: 'El mapa se quedó como estaba', detalle: h.porque, tono: 'alerta' })
+        }
+        avisar({ titulo: 'El mapa volvió al de siempre', accion: { texto: 'Deshacer', alHacer } })
+      })
     },
     reintentar: () => void tras(m.reintentarGuardar(), { suena: 'opcion', dicho: MOTOR ? 'Guardando' : 'Guardado' }),
     cerrar() {

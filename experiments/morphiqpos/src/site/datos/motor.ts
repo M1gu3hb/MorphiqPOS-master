@@ -5,11 +5,12 @@ import { hayRed, ponerContesta } from '../idavuelta'
 // Cómo se le pide algo al motor: siempre POST a /api/motor/<acción>, con JSON y del mismo sitio. La cookie de la sesión
 // viaja sola y la pantalla nunca la ve. El negocio y la sucursal no se mandan: los sabe el servidor.
 
-export type Accion = 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | DeMesas | DeOrden | DeCocina
+export type Accion = 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina
 /** Mesas y su mapa (datos/comandos/mesas.ts). */
 type DeMesas =
   | 'equipo' | 'mapa' | 'guardar-mapa' | 'abrir-mesa' | 'liberar-mesa' | 'unir-mesas' | 'separar-mesas' | 'cambiar-mesa' | 'pasar-mesa'
   | 'reservar-mesa' | 'mover-reserva' | 'cancelar-reserva' | 'mesa-fuera' | 'mesa-en-servicio' | 'pedir-cuenta' | 'llevar-cuenta' | 'atender-mesa'
+  | 'cerrar-seccion' | 'marcar-mapa-de-siempre' | 'volver-al-mapa-de-siempre' | 'lista-de-espera' | 'anotar-en-espera' | 'sentar-de-espera' | 'quitar-de-espera'
 /** La orden y los pedidos para llevar (datos/comandos/orden.ts, llevar.ts y regresar.ts). */
 type DeOrden =
   | 'carta' | 'cuenta' | 'guardar-renglones' | 'enviar-cocina' | 'cancelar-renglon' | 'descuento' | 'cortesia' | 'regresar-renglon' | 'regresar-descuento'
@@ -32,6 +33,8 @@ export class FalloMotor extends Error {
       esperaSegundos?: number
       /** Cuál regla del negocio no se cumplió: `CAJA_YA_ABIERTA`. */
       regla?: string
+      /** A esa hora el negocio está cerrado: se puede, si se confirma. */
+      fueraDeHorario?: true
       /** No llegó a salir de este aparato: seguro que no pasó. */
       noSalio?: true
     }> = {},
@@ -85,8 +88,8 @@ export async function pedir<T>(accion: Accion, cuerpo: object = {}, { sola = fal
   if (c && r.status < 500) ponerContesta(true)
   if (c?.ok) return { datos: c.datos, hora: Date.parse(r.headers.get('date') ?? '') || Date.now() }
   if (!c?.error || r.status >= 500) throw new FalloMotor(SERVIDOR)
-  const { esperaSegundos, regla } = c.error.datos ?? {}
-  throw new FalloMotor(c.error.codigo, c.error.mensaje, { ...(typeof esperaSegundos === 'number' && { esperaSegundos }), ...(typeof regla === 'string' && { regla }) })
+  const { esperaSegundos, regla, fueraDeHorario } = c.error.datos ?? {}
+  throw new FalloMotor(c.error.codigo, c.error.mensaje, { ...(typeof esperaSegundos === 'number' && { esperaSegundos }), ...(typeof regla === 'string' && { regla }), ...(fueraDeHorario === true && { fueraDeHorario }) })
 }
 
 function leer<T>(texto: string): Resultado<T> | null {

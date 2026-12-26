@@ -287,8 +287,8 @@ test('fuera de servicio y de regreso', async () => {
   assert.equal(mesa(4).estado, 'libre')
 })
 
-test('la espera, lo de en línea y lo que no se puede deshacer contestan que falta', () => {
-  for (const f of ['anotarEspera', 'quitarEspera', 'regresarEspera', 'sentarEspera', 'llamar']) assert.throws(() => m[f]({}), (e) => e instanceof m.Todavia, f)
+test('lo que no es de esta pantalla y lo que no se puede deshacer contestan que falta', () => {
+  for (const f of ['llamar', 'servirMesa']) assert.throws(() => m[f]({}), (e) => e instanceof m.Todavia, f)
   assert.throws(() => m.restaurarMesa({ ...mesa(1), estado: 'comiendo', comensales: 2 }, 'libre'), (e) => e instanceof m.Todavia)
 })
 

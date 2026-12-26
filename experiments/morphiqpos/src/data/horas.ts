@@ -8,9 +8,13 @@ export const PASO_MIN = 5
 const AIRE = 15
 
 export type Turno = Readonly<{ abre: number; cierra: number }>
+/** Con el motor, el horario llega ya leído: a qué horas abre hoy. Vacío: hoy no abre. Nulo: no lo ha puesto. */
+export type Tramos = readonly Readonly<{ desde: number; hasta: number }>[] | null | undefined
 
 const dos = (n: number) => String(n).padStart(2, '0')
 export const enHora = (min: number) => `${dos(Math.floor(min / 60) % 24)}:${dos(min % 60)}`
+/** Al revés: «20:30» → 1230. */
+export const deHora = (hora: string) => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5))
 
 const HORA = String.raw`(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)?\s*(?:hrs?\.?|h\.?)?`
 const TRAMO = new RegExp(String.raw`${HORA}\s*(?:-|–|—|\ba\b|hasta)\s*(?:las?\s+)?${HORA}`, 'gi')
@@ -68,3 +72,14 @@ export function mismaHora(v: Ventana, hora: number, minuto: number): number {
   const caben = Array.from({ length: 60 / PASO_MIN }, (_, i) => i * PASO_MIN).filter((m) => sePuede(v, hora * 60 + m))
   return caben.reduce((a, m) => (Math.abs(m - minuto) < Math.abs(a - minuto) ? m : a), caben[0] ?? minuto)
 }
+
+/** ¿Está abierto a esa hora del reloj? La de la madrugada es la de esta noche. Sin horario, siempre. */
+export const horaDentro = (abre: Tramos, min: number) => !abre || abre.some(({ desde, hasta }) => [min, min + DIA].some((m) => desde <= m && m < hasta))
+/** «A las 23:30 el negocio está cerrado. Hoy abre de 13:00 a 22:00.», con las palabras del servidor. */
+export function aDeshoras(abre: Tramos, min: number) {
+  if (!abre?.length) return 'Hoy el negocio no abre.'
+  const cuales = new Intl.ListFormat('es-MX').format(abre.map(({ desde, hasta }) => `de ${enHora(desde)} a ${enHora(hasta)}`))
+  return `A las ${enHora(min)} el negocio está cerrado. Hoy abre ${cuales}.`
+}
+/** La hora propuesta o, si a ésa está cerrado, la siguiente en que abre. */
+export const horaAbierta = (abre: Tramos, min: number) => (horaDentro(abre, min) ? min : (abre?.find((t) => t.desde > min && t.desde < DIA)?.desde ?? min))

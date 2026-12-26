@@ -4,8 +4,10 @@ import type { Cambio, EnMano, Mapa, No, Salon } from '~/data/mapa'
 import type { Forma } from '~/data/salon'
 
 import { CLAVE_DEL_MAPA } from './datos/estado'
-import { abrirElMapa, cuandoSePierda, mandarLoQueFalta, mapaSinGuardar, porQueNoSeEdita } from './datos/guardar-mapa'
+import { abrirElMapa, cualDeSiempre, cuandoSePierda, cuandoVuelva, mandarLoQueFalta, mapaSinGuardar, marcarDeSiempre as marcar, porQueNoSeEdita, volverAlDeSiempre as volver } from './datos/guardar-mapa'
+import { sinCerradas } from './datos/mapa-vivo'
 import { mapaEnEspera } from './datos/memoria'
+import { cerrarSeccion, type Queda } from './datos/secciones-vivas'
 import { exigir, latir, ponerMapa, sesion, useSesion } from './sesion'
 
 // EL MAPA DE MESAS, EN VIVO (P06). Cada acción es un gesto: cambia el mapa, lo pone en la sesión al momento, lo guarda en
@@ -16,9 +18,10 @@ import { exigir, latir, ponerMapa, sesion, useSesion } from './sesion'
 export { comoSeLlama, deLaPestana } from '~/data/mapa'
 export type { EnMano, Pestana, Salon, Seccion } from '~/data/mapa'
 export { nombreDeMesa } from './sesion'
+export type { Queda } from './datos/secciones-vivas'
 
-export type Hecho = { ok: true; n?: number; pestana?: string; seccion?: string } | No
-export type MapaVivo = Salon & { puedeDeshacer: boolean; puedeRehacer: boolean; /** `false`: el cambio se ve, pero este aparato no lo pudo guardar. */ guardado: boolean }
+export type Hecho = { ok: true; n?: number; pestana?: string; seccion?: string; /** Al cerrar una sección con el motor: las que siguen en uso o que alguien espera. */ quedan?: readonly Queda[] } | No
+export type MapaVivo = Salon & { puedeDeshacer: boolean; puedeRehacer: boolean; /** `false`: el cambio se ve, pero este aparato no lo pudo guardar. */ guardado: boolean; /** Con el motor, y a quien le toca el mapa: cuándo se marcó el de siempre. Nulo: ninguno. */ deSiempre?: string | null }
 export type Vista = { mesas: readonly Mesa[]; guias: Guias; seccion: string; n: number; /** `false`: ahí ya no hay hueco. Al soltarla la sección crece y cae abajo; al jalarla, se queda como estaba. */ cabe: boolean }
 
 /** Cuántos pasos se pueden deshacer. Se olvidan al recargar. */
@@ -33,28 +36,45 @@ let deshechos: readonly Paso[] = []
 let sinGuardar: Mapa | null = null
 
 /** Con el motor: quién puede, qué falta por guardar, y que un cambio que no pasó no deje pasos que ya no existen. */
-const motor = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? { abrir: abrirElMapa, mandar: mandarLoQueFalta, sinGuardar: mapaSinGuardar, porQueNo: porQueNoSeEdita, cuandoSePierda } : null
+const motor = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? { abrir: abrirElMapa, mandar: mandarLoQueFalta, sinGuardar: mapaSinGuardar, porQueNo: porQueNoSeEdita, cuandoSePierda, cuandoVuelva, deSiempre: cualDeSiempre, sinCerradas, cerrar: cerrarSeccion, marcar, volver } : null
 motor?.cuandoSePierda(() => {
   hechos = []
+  deshechos = []
+  regreso = undefined
+})
+/** El paso con que el mapa volvió al de siempre. */
+let regreso: Paso | undefined
+motor?.cuandoVuelva((antes, luego) => {
+  if (reglas.mismoMapa(antes, luego)) return
+  regreso = { antes, luego }
+  hechos = [...hechos, regreso].slice(-PASOS)
   deshechos = []
 })
 /** Se abrió el editor. */
 export const empezarAEditar = () => void motor?.abrir()
-/** Lo que el servidor todavía no guarda se dice, en vez de que se vea hecho y al recargar no esté. */
-const faltaEnElServidor = (que: string): No | null => (motor ? { ok: false, porque: `${que} todavía no se guarda en el servidor.` } : null)
 const noSePuede = (): No | null => (motor?.porQueNo() ? { ok: false, porque: motor.porQueNo() } : mapaEnEspera())
 
 const SIN_MAPA: Mapa = { pestanas: [], secciones: [], mesas: [] }
-const actual = (): Mapa => sesion().mapa ?? SIN_MAPA
-const salon = (): Salon => reglas.salonDe(actual(), sesion().mesas, sesion().aparte)
+/** El que se edita. Con el motor, lo cerrado va aparte. */
+const actual = (): Mapa => {
+  const mapa = sesion().mapa ?? SIN_MAPA
+  return motor ? motor.sinCerradas(mapa) : mapa
+}
+/** Con lo que pasa ahora en cada mesa. Con el motor, quién la atiende es quien la tiene de fijo: su cuenta puede llevarla otra persona. */
+function salon(de = actual()): Salon {
+  const hoy = reglas.salonDe(de, sesion().mesas, sesion().aparte)
+  if (!motor) return hoy
+  const fijos = new Map(de.mesas.map((m) => [m.id, m.mesero]))
+  return { ...hoy, mesas: hoy.mesas.map((m) => (fijos.get(m.id!) === m.mesero ? m : { ...m, mesero: fijos.get(m.id!)! })) }
+}
 
 // ─── Leer ───────────────────────────────────────────────────────────────────
 
 let foto: { de: unknown[]; mapa: MapaVivo } | undefined
 /** El mapa, con lo que pasa ahora en cada mesa. Trae también las de las secciones cerradas. */
 export function mapa(): MapaVivo {
-  const de = [sesion(), hechos, deshechos, motor ? motor.sinGuardar() : sinGuardar]
-  if (!foto || foto.de.some((x, i) => x !== de[i])) foto = { de, mapa: { ...salon(), puedeDeshacer: hechos.length > 0, puedeRehacer: deshechos.length > 0, guardado: motor ? !motor.sinGuardar() : actual() !== sinGuardar } }
+  const de = [sesion(), hechos, deshechos, motor ? motor.sinGuardar() : sinGuardar, motor?.deSiempre()]
+  if (!foto || foto.de.some((x, i) => x !== de[i])) foto = { de, mapa: { ...salon(sesion().mapa ?? SIN_MAPA), puedeDeshacer: hechos.length > 0, puedeRehacer: deshechos.length > 0, guardado: motor ? !motor.sinGuardar() : actual() !== sinGuardar, ...(motor && { deSiempre: motor.deSiempre() }) } }
   return foto.mapa
 }
 export function useMapa(): MapaVivo {
@@ -157,7 +177,30 @@ export function rehacer(): Hecho {
 /** El mapa de siempre. Se puede deshacer. */
 export function restablecerMapa(): Hecho {
   exigir('ponerMapa')
-  return faltaEnElServidor('Volver al mapa de siempre') ?? mapaEnEspera() ?? anotar(salon(), actual(), reglas.MAPA_DE_SIEMPRE)
+  // El de ejemplo no es de este negocio: el suyo se marca y se recupera en el editor.
+  if (motor) return { ok: false, porque: 'El mapa es del negocio: se cambia en Mesas, con «Editar el mapa».' }
+  return mapaEnEspera() ?? anotar(salon(), actual(), reglas.MAPA_DE_SIEMPRE)
+}
+
+// ─── El de siempre, con el motor ────────────────────────────────────────────
+
+/** Que el de ahora sea al que se regresa. El que estaba marcado se pierde. */
+export const marcarDeSiempre = async () => motor?.marcar()
+/** Vuelve al que se marcó. Queda como un paso más que se deshace. `false`: ya estaba así. */
+export async function volverAlDeSiempre() {
+  regreso = undefined
+  await motor?.volver()
+  return hayRegreso()
+}
+const hayRegreso = () => regreso !== undefined
+/** Deshace ese regreso, aunque después se haya movido algo. */
+export function deshacerElRegreso(): Hecho {
+  const paso = regreso
+  if (!paso || !hechos.includes(paso)) return { ok: false, porque: 'Ya no se puede deshacer.' }
+  return darPaso(paso.luego, paso.antes, () => {
+    hechos = hechos.filter((x) => x !== paso)
+    regreso = undefined
+  })
 }
 
 // ─── Mientras se arrastra: sólo mira ────────────────────────────────────────
@@ -187,7 +230,7 @@ export const ponerForma = (n: number, forma: Forma) => hacer((s) => reglas.poner
 export const girarMesa = (n: number) => hacer((s) => reglas.girarMesa(s, n))
 export const nombrarMesa = (n: number, texto: string) => hacer((s) => reglas.nombrarMesa(s, n, texto))
 export const pasarASeccion = (n: number, seccion: string) => hacer((s) => reglas.pasarASeccion(s, n, seccion))
-export const ponerQuienAtiende = (n: number, mesero: number) => faltaEnElServidor('A quién le toca cada mesa') ?? hacer((s) => reglas.ponerQuienAtiende(s, [n], mesero))
+export const ponerQuienAtiende = (n: number, mesero: number) => hacer((s) => reglas.ponerQuienAtiende(s, [n], mesero, !!motor))
 export const duplicarMesa = (n: number) => hacer((s) => reglas.duplicarMesa(s, n))
 export const quitarMesa = (n: number) => hacer((s) => reglas.quitarMesa(s, n))
 /** `null` si se puede quitar. */
@@ -202,9 +245,14 @@ export function porQueNoSeQuita(n: number): string | null {
 export const acomodar = (secciones: readonly string[]) => hacer((s) => reglas.acomodarSecciones(s, secciones))
 export const seccionNueva = (pestana: string) => hacer((s) => reglas.seccionNueva(s, pestana))
 export const nombrarSeccion = (id: string, nombre: string) => hacer((s) => reglas.nombrarSeccion(s, id, nombre))
-export const ponerQuienAtiendeSeccion = (id: string, mesero: number) => faltaEnElServidor('A quién le toca cada mesa') ?? hacer((s) => reglas.ponerQuienAtiende(s, s.mesas.filter((m) => m.zona === id).map((m) => m.n), mesero))
-/** `false` la cierra: sus mesas dejan de estar en la sesión, y al abrirla vuelven igual. */
-export const abrirSeccion = (id: string, abierta: boolean) => faltaEnElServidor('Cerrar una sección') ?? hacer((s) => reglas.abrirSeccion(s, id, abierta))
+export const ponerQuienAtiendeSeccion = (id: string, mesero: number) => hacer((s) => reglas.ponerQuienAtiende(s, s.mesas.filter((m) => m.zona === id).map((m) => m.n), mesero, !!motor))
+/** `false` la cierra: sus mesas dejan de estar en la sesión, y al abrirla vuelven igual. Con el motor no es un paso del mapa: es del turno. */
+export function abrirSeccion(id: string, abierta: boolean): Hecho | Promise<Hecho> {
+  if (!motor) return hacer((s) => reglas.abrirSeccion(s, id, abierta))
+  const s = actual().secciones.find((x) => x.id === id)
+  if (!s) return { ok: false, porque: 'Esa sección ya no está en el mapa.' }
+  return motor.cerrar(id, s.nombre, !abierta).then((quedan) => ({ ok: true, pestana: s.pestana, seccion: id, quedan }))
+}
 /** Se va con sus mesas. */
 export const quitarSeccion = (id: string) => hacer((s) => reglas.quitarSeccion(s, id))
 export const sacarSeccion = (id: string) => hacer((s) => reglas.sacarSeccion(s, id))

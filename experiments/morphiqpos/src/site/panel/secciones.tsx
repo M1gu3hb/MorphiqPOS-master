@@ -59,6 +59,7 @@ import {
 import { reponerGuias, verGuia } from '../guias'
 import { deshacer as deshacerMapa, restablecerMapa } from '../mapa'
 import { useNav } from '../nav'
+import { LA_CAMBIAN, useSoloLaVe } from '../datos/puestos'
 import { salir, usePersona } from '../persona'
 import { usePaletaPantalla, useRuta } from '../router'
 import { ponerCajaDeEjemplo } from '../sesion'
@@ -707,6 +708,8 @@ const PAPELES_PANEL: { value: Papel; label: string }[] = [
 function Impresora() {
   const sim = useSimulacion()
   const papel = usePapel()
+  /** Con el motor, el rollo es de todo el negocio (routes/ticket.tsx). */
+  const soloVe = useSoloLaVe()
   // De ejemplo siempre, también dentro de la app de la caja: la de verdad se prueba en «Este aparato» (una prueba aquí
   // no debe salir en el rollo ni quedar como el último ticket de la app).
   const impresora = useImpresora(impresoraSimulada)
@@ -716,9 +719,9 @@ function Impresora() {
       <Campo nombre="Qué contesta la impresora" nota="Al reintentar imprime bien, como si ya hubieras puesto el rollo o cerrado la tapa.">
         <Opciones etiqueta="Qué contesta la impresora" opciones={SIMULADAS} valor={sim} alCambiar={setSimulacion} />
       </Campo>
-      <Campo nombre="Ancho del papel" nota={papel === '58' ? 'Rollo angosto, el de las portátiles: caben menos letras por renglón.' : 'El rollo de una impresora de barra.'}>
+      <Campo nombre="Ancho del papel" nota={soloVe ? `Es de todo el negocio: lo cambia ${LA_CAMBIAN}.` : papel === '58' ? 'Rollo angosto, el de las portátiles: caben menos letras por renglón.' : 'El rollo de una impresora de barra.'}>
         <div className="mt-3">
-          <Segmentado etiqueta="Ancho del papel" opciones={PAPELES_PANEL} valor={papel} alCambiar={setPapel} talla="md" />
+          <Segmentado etiqueta="Ancho del papel" opciones={PAPELES_PANEL} valor={papel} alCambiar={setPapel} deshabilitado={soloVe} talla="md" />
         </div>
       </Campo>
       <Campo nombre="Probar aquí" nota="El mismo ticket del recibo, con lo que hayas elegido arriba.">

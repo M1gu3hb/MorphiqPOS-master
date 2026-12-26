@@ -1,13 +1,19 @@
+import type { MesaDelSalon } from '@morphiqpos/contracts'
+
 import { conGente, unionDe, type Union } from '~/data/grupos'
+import { deHora, horaDentro } from '~/data/horas'
 import type { Mapa } from '~/data/mapa'
+import { nombreLimpio } from '~/data/personal'
 import { MESEROS } from '~/data/restaurante'
 import type { Mesa } from '~/data/salon'
 
+import { personaActual } from '../../persona'
 import type { Puerto } from '../../sesion'
-import { estado, nombreDeMesa } from '../estado'
+import { traerEspera } from '../espera-viva'
+import { estado, nombreDeMesa, type EnEspera } from '../estado'
 import { NoSePudo } from '../gesto'
 import { cambiarMapa, empezarAGuardar, traerMapa, type CambiosDelMapa } from '../guardar-mapa'
-import { empleoDe, idDeMesa, mesaDelMotor, traerMesas } from '../mesas-vivas'
+import { abreHoy, empleoDe, idDeMesa, mesaDelMotor, traerMesas } from '../mesas-vivas'
 import { Todavia } from '../todavia'
 import { comando, porConectar } from './comando'
 
@@ -38,18 +44,31 @@ function reservaDe(n: number, no: string) {
   return { mesaId: id, reservaId: reserva.id }
 }
 
+/**
+ * A nombre de quién se abre. Quien atiende mesas abre las suyas, y eso el servidor ya lo sabe. La caja y la gerencia lo dicen
+ * siempre, también si es a su propio nombre: sin decirlo, queda de quien la tiene de fijo. La que no es de nadie, de quien la abre.
+ */
+function aNombreDe({ deFijo }: Pick<MesaDelSalon, 'deFijo'>, mesero: number, no: string): string | undefined {
+  const quien = MESEROS[mesero]
+  if (quien?.nadie || (mesero === 0 && personaActual()?.rol === 'mesero')) return undefined
+  if (deFijo && nombreLimpio(deFijo.nombre) === quien?.nombre) return deFijo.id
+  const id = empleoDe(mesero)
+  if (id || (mesero === 0 && !deFijo)) return id
+  // Se escogió a alguien y no se sabe cuál es su id: a nombre de otra persona no es lo que pidieron.
+  throw new NoSePudo(no, SIN_EQUIPO, 'SIN_EQUIPO')
+}
+
 export const mesas = () => {
   // ─── Abrir y soltar ───
   const abrirMesa = comando('abrirMesa', {
     ruta: 'abrir-mesa',
     nombre: 'mesa.abrir',
-    /** `mesero`: su lugar en la lista. El primero es quien entró, y eso el servidor ya lo sabe. Quien la apartó se sienta solo. */
+    /** `mesero`: su lugar en la lista; el primero es quien entró. Quien la apartó se sienta solo. */
     arma: (n: number, personas: number, mesero: number, _reserva?: unknown) => {
       const no = `${nombreDeMesa(n)} no se abrió`
-      const meseroId = mesero === 0 ? undefined : empleoDe(mesero)
-      // Se escogió a alguien y no se sabe cuál es su id: a nombre de quien entró no es lo que pidieron. La que no tiene a nadie sí es de quien la abre.
-      if (mesero !== 0 && !meseroId && !MESEROS[mesero]?.nadie) throw new NoSePudo(no, SIN_EQUIPO, 'SIN_EQUIPO')
-      return { sobre: String(n), cuerpo: { mesaId: laDe(n, no).id, personas, ...(meseroId && { meseroId }) }, si: `${nombreDeMesa(n)} se abrió`, no }
+      const m = laDe(n, no)
+      const meseroId = aNombreDe(m, mesero, no)
+      return { sobre: String(n), cuerpo: { mesaId: m.id, personas, ...(meseroId && { meseroId }) }, si: `${nombreDeMesa(n)} se abrió`, no }
     },
     luego,
   })
@@ -178,9 +197,10 @@ export const mesas = () => {
   const reservarMesa = comando('reservarMesa', {
     ruta: 'reservar-mesa',
     nombre: 'mesa.reservar',
-    arma: (n: number, { hora, nombre, personas }: NonNullable<Mesa['reserva']>) => {
+    /** `fueraDeHorario`: a esa hora está cerrado y alguien dijo que sí; sin decirlo, el servidor no la aparta. */
+    arma: (n: number, { hora, nombre, personas }: NonNullable<Mesa['reserva']>, fueraDeHorario?: boolean) => {
       const no = `${nombreDeMesa(n)} no se reservó`
-      return { sobre: String(n), cuerpo: { mesaId: laDe(n, no).id, hora, nombre, personas }, si: `${nombreDeMesa(n)} quedó reservada`, no }
+      return { sobre: String(n), cuerpo: { mesaId: laDe(n, no).id, hora, nombre, personas, ...(fueraDeHorario ? { fueraDeHorario } : {}) }, si: `${nombreDeMesa(n)} quedó reservada`, no }
     },
     luego,
   })
@@ -210,6 +230,37 @@ export const mesas = () => {
       return { sobre: String(n), cuerpo: { mesaId: laDe(n, no).id }, si: `${nombreDeMesa(n)} volvió a servicio`, no }
     },
     luego,
+  })
+
+  // ─── La lista de espera ───
+  // A nombre de quién están no va en `sobre`, ni en `si`, ni en `no`.
+  const anotarEspera = comando('anotarEspera', {
+    ruta: 'anotar-en-espera',
+    nombre: 'espera.anotar',
+    arma: (nombre: string, personas: number) => ({ sobre: 'lista', cuerpo: { nombre, personas }, si: 'El grupo quedó en la lista de espera', no: 'El grupo no se anotó' }),
+    luego: () => traerEspera(),
+  })
+  const quitarEspera = comando('quitarEspera', {
+    ruta: 'quitar-de-espera',
+    nombre: 'espera.quitar',
+    arma: (id: string) => ({ sobre: id, cuerpo: { id }, si: 'El grupo salió de la lista de espera', no: 'El grupo sigue en la lista de espera' }),
+    luego: () => traerEspera(),
+  })
+  const regresarEspera = comando('regresarEspera', {
+    ruta: 'quitar-de-espera',
+    nombre: 'espera.quitar',
+    arma: ({ id }: EnEspera) => ({ sobre: id, cuerpo: { id, regresar: true }, si: 'El grupo volvió a la lista de espera', no: 'El grupo no volvió a la lista de espera' }),
+    luego: () => traerEspera(),
+  })
+  const sentarEspera = comando('sentarEspera', {
+    ruta: 'sentar-de-espera',
+    nombre: 'espera.sentar',
+    /** A nombre de quién queda lo decide el servidor, como al abrir una sin decirlo. */
+    arma: (id: string, n: number) => {
+      const no = `${nombreDeMesa(n)} no se abrió`
+      return { sobre: id, cuerpo: { id, mesaId: laDe(n, no).id }, si: `${nombreDeMesa(n)} se abrió`, no }
+    },
+    luego: () => Promise.all([traerMesas(), traerEspera()]),
   })
 
   // ─── Deshacer ───
@@ -249,11 +300,16 @@ export const mesas = () => {
     ponerFuera,
     quitarFuera,
     restaurarMesa,
-    restaurarReserva: (antes: Mesa) => reservarMesa(antes.n, antes.reserva!),
+    /** Ya estaba apartada a esa hora: si es fuera del horario, no se vuelve a preguntar. Si no lo es, no se dice que lo sea. */
+    restaurarReserva: (antes: Mesa) => reservarMesa(antes.n, antes.reserva!, !horaDentro(abreHoy(), deHora(antes.reserva!.hora))),
+    anotarEspera,
+    quitarEspera,
+    regresarEspera,
+    sentarEspera,
     /** El editor lo pone y sigue; guardarlo y lo que falle es de datos/guardar-mapa.ts. */
     ponerMapa: (antes: Mapa, mapa: Mapa) => cambiarMapa(antes, mapa),
-    // La lista de espera y lo que se reservó en línea van en sus propias entregas. `llamar` es de la demostración: aquí llaman
-    // desde la mesa. `servirMesa` va con la cocina.
-    ...porConectar('llamar', 'servirMesa', 'anotarEspera', 'quitarEspera', 'regresarEspera', 'sentarEspera'),
+    // Lo que se reservó en línea va en su propia entrega. `llamar` es de la demostración: aquí llaman desde la mesa. `servirMesa` va
+    // con la cocina.
+    ...porConectar('llamar', 'servirMesa'),
   }
 }

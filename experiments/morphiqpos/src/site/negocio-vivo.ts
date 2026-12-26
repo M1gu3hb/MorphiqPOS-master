@@ -4,12 +4,15 @@ import { leerNegocio, negocio, ponerNegocio, type Negocio } from '~/data/negocio
 import { CABEZA_PROPIA, PAPEL_TIENE, PAPELES_ID, type AjustesPapel, type RenglonPapel } from '~/data/papel'
 import { NEGOCIO } from '~/data/restaurante'
 
+import { MOTOR } from './datos/encendido'
 import { ajustesPapel, ponerFuera } from './papel-negocio'
 
 // El negocio, vivo: lo que se cambia en «El negocio» se ve en el mismo instante en toda la app y se guarda solo en este
-// equipo. Cuando llegue el motor, `guardar` será un comando con permiso; quien lee no cambia.
+// equipo. Con el motor, el nombre, la dirección y el teléfono son del negocio (datos/negocio-del-motor.ts), y lo demás se queda en el
+// aparato; quien lee no cambia.
 
-const CLAVE = 'morphiqpos-negocio'
+/** Con el motor, aparte de lo que se probó en la demostración. */
+const CLAVE = MOTOR ? 'morphiqpos-negocio-aparato' : 'morphiqpos-negocio'
 /** El logo va aparte: pesa, y así escribir el nombre no lo vuelve a guardar con cada letra. */
 const CLAVE_LOGO = 'morphiqpos-negocio-logo'
 /** Lo que se espera a que se deje de escribir antes de guardar (ms). */
@@ -22,6 +25,7 @@ const leeJson = (clave: string): unknown => {
 function leer(): Negocio | null {
   try {
     const datos = leeJson(CLAVE)
+    if (MOTOR) return { ...leerNegocio(datos, leeJson(CLAVE_LOGO)), propio: true }
     return datos ? leerNegocio(datos, leeJson(CLAVE_LOGO)) : null
   } catch {
     return null
@@ -56,7 +60,25 @@ let logoEnDisco = negocio().logo
 /** Con el último nombre entero: si lo borran y no escriben otro, se vuelve aquí (y no a la letra en la que iban). */
 let firme: Antes = comoEsta()
 let reloj: ReturnType<typeof setTimeout> | undefined
-let alGuardar: ((listo: boolean) => void) | null = null
+/** `null`: con el motor, no quedó (o no se sabe) y ya se dijo por qué; a la vista está lo que hay. */
+export type AlGuardar = (bien: boolean | null) => void
+let alGuardar: AlGuardar | null = null
+
+// ── Con el motor (datos/negocio-del-motor.ts) ──
+const DEL_SERVIDOR = ['nombre', 'domicilio', 'telefono'] as const
+type DelServidor = (typeof DEL_SERVIDOR)[number]
+/** Lo que no se queda en este aparato. */
+export const esDelNegocio = (k: keyof Negocio) => !MOTOR || (DEL_SERVIDOR as readonly string[]).includes(k)
+let motor: Readonly<{ toco: (k: DelServidor) => void; guardar: (listo?: AlGuardar) => void }> | null = null
+export const alGuardarNegocio = (m: NonNullable<typeof motor>) => void (motor = m)
+/** Como lo dijo el servidor: se ve, y no se vuelve a mandar. */
+export function ponerDelNegocio(cambio: Partial<Pick<Negocio, DelServidor | 'sucursal'>>) {
+  const antes = negocio()
+  if (Object.entries(cambio).every(([k, v]) => antes[k as keyof Negocio] === v)) return
+  ponerNegocio({ ...antes, ...cambio })
+  if (negocio().nombre.trim()) firme = comoEsta()
+  avisa()
+}
 
 /** El logo se guarda antes de ponerse, y solo: si no cabe, no se pone, y lo demás se sigue guardando. */
 function guardaLogo(logo: Negocio['logo']): boolean {
@@ -83,13 +105,14 @@ function guardar() {
   if (n !== enDisco) {
     const { logo: _, ...datos } = n
     try {
-      localStorage.setItem(CLAVE, JSON.stringify(datos))
+      localStorage.setItem(CLAVE, JSON.stringify(MOTOR ? Object.fromEntries(Object.entries(datos).filter(([k]) => k !== 'sucursal' && !esDelNegocio(k as keyof Negocio))) : datos))
       enDisco = n
     } catch {
       bien = false
     }
   }
-  listo?.(bien)
+  if (motor && bien) motor.guardar(listo ?? undefined)
+  else listo?.(bien)
 }
 
 if (typeof window !== 'undefined') {
@@ -103,8 +126,9 @@ if (typeof window !== 'undefined') {
     if ((e.key !== CLAVE && e.key !== CLAVE_LOGO) || reloj !== undefined) return
     const otro = leer()
     if (!otro) return
-    ponerNegocio(otro)
-    enDisco = otro
+    const { nombre, domicilio, telefono, sucursal } = negocio()
+    ponerNegocio(MOTOR ? { ...otro, nombre, domicilio, telefono, sucursal } : otro)
+    enDisco = negocio()
     logoEnDisco = otro.logo
     firme = comoEsta()
     avisa()
@@ -114,7 +138,8 @@ if (typeof window !== 'undefined') {
 /** Lo que, al ponerlo, hace suyo al negocio. */
 const SUYO: readonly (keyof Negocio)[] = ['nombre', 'domicilio', 'telefono', 'correo', 'rfc', 'logo']
 
-function aplica(n: Negocio, listo?: (bien: boolean) => void) {
+function aplica(n: Negocio, listo?: AlGuardar) {
+  if (motor) for (const k of DEL_SERVIDOR) if (n[k] !== negocio()[k]) motor.toco(k)
   ponerNegocio(n)
   alGuardar = listo ?? null
   clearTimeout(reloj)
@@ -138,7 +163,7 @@ export const dejarSoloElNombre = () => logoEnPapeles(() => false)
  * Cambia algo del negocio: se ve ya y se guarda al dejar de mover. La primera vez que pone algo suyo, el ticket y la
  * precuenta estrenan su cabeza completa, como se ve en la pantalla; lo que quite después en «Ticket y folios», se queda.
  */
-export function cambiarNegocio(cambio: Partial<Negocio>, listo?: (bien: boolean) => void) {
+export function cambiarNegocio(cambio: Partial<Negocio>, listo?: AlGuardar) {
   if (cambio.logo !== undefined && !guardaLogo(cambio.logo)) return listo?.(false)
   const antes = negocio()
   const estrena = !antes.propio && SUYO.some((k) => k in cambio && cambio[k] !== antes[k])
@@ -156,7 +181,7 @@ export function cambiarNegocio(cambio: Partial<Negocio>, listo?: (bien: boolean)
  * Regresa lo que cambió desde `a`. Los papeles vuelven a como estaban sólo si con eso ya no queda nada suyo: si mientras
  * tanto puso otro dato (también en otra pestaña), la cabeza se queda.
  */
-export function deshacerNegocio(a: Antes, claves: readonly (keyof Negocio)[], listo?: (bien: boolean) => void) {
+export function deshacerNegocio(a: Antes, claves: readonly (keyof Negocio)[], listo?: AlGuardar) {
   const vuelve = Object.fromEntries(claves.map((k) => [k, a.negocio[k]])) as Partial<Negocio>
   if (vuelve.logo !== undefined && !guardaLogo(vuelve.logo)) return listo?.(false)
   const n: Negocio = { ...negocio(), ...vuelve }

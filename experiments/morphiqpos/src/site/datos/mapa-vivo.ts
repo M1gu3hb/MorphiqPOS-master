@@ -2,8 +2,10 @@ import type { Salon } from '@morphiqpos/contracts'
 
 import type { Mapa } from '~/data/mapa'
 import { mapaDelMotor } from '~/data/mapa-del-motor'
+import { nombreLimpio } from '~/data/personal'
+import { MESEROS, ponerMeseros } from '~/data/restaurante'
 
-import { esBarra, traducirSalon } from './traducir'
+import { conEquipo, esBarra, traducirSalon } from './traducir'
 
 // CÓMO ESTÁ EL MAPA AHORA, con el motor: lo último que dijo el servidor o, mientras se guarda un cambio de aquí, lo que se está
 // editando. Llega por dos lados (con las mesas, cada pocos segundos, y con el mapa, al guardar): vale lo que se pidió después.
@@ -23,7 +25,7 @@ const NADIE = 1
 /** Los dos últimos que se armaron: con lo mismo, el mismo. Cuesta, y casi nunca cambia. */
 let armados: readonly Readonly<{ clave: string; mapa: Mapa }>[] = []
 /** Lo que del salón es del mapa: ocupar una mesa no lo cambia. */
-const claveDe = ({ pisos, zonas, mesas }: Salon) => JSON.stringify([pisos, zonas, mesas.map(({ id, numero, nombre, zonaId, capacidad, forma, tamano, x, y, acomodo }) => [id, numero, nombre, zonaId, capacidad, forma, tamano, x, y, acomodo])])
+const claveDe = ({ pisos, zonas, mesas }: Salon) => JSON.stringify([pisos, zonas.map(({ cerrada: _, ...z }) => z), mesas.map(({ id, numero, nombre, zonaId, capacidad, forma, tamano, x, y, acomodo, deFijo }) => [id, numero, nombre, zonaId, capacidad, forma, tamano, x, y, acomodo, deFijo?.id, deFijo?.nombre])])
 export function armar(salon: Salon): Mapa {
   const clave = claveDe(salon)
   const hecho = armados.find((a) => a.clave === clave)
@@ -33,7 +35,10 @@ export function armar(salon: Salon): Mapa {
   const vista = traducirSalon(salon, { ahora: 0, yo: '' })
   const numeros = new Map(vista.mesas.map((m) => [m.n, m]))
   const vistas = new Map([...vista.ids].map(([n, id]) => [id, numeros.get(n)!]))
-  const mapa = mapaDelMotor(salon, { piso, seccion, nadie: NADIE, vistas, esBarra })
+  // Quien tiene mesas de fijo puede no haber llegado todavía con el equipo: se le hace lugar por su nombre.
+  ponerMeseros(conEquipo(MESEROS, salon.mesas.flatMap((m) => m.deFijo?.nombre ?? [])))
+  const lugar = new Map(MESEROS.map((m, i) => [m.nadie ? '' : m.nombre, i]))
+  const mapa = mapaDelMotor(salon, { piso, seccion, atiende: (m) => (m.deFijo ? (lugar.get(nombreLimpio(m.deFijo.nombre)) ?? NADIE) : NADIE), vistas, esBarra })
   armados = [{ clave, mapa }, ...armados].slice(0, 2)
   return mapa
 }
@@ -49,10 +54,42 @@ export const llegoElMapa = (turno: number, salon: Salon) => {
 }
 /** Lo que dice el servidor, sin lo que se está editando. */
 export const mapaDelServidor = (): Mapa | null => ultimo && armar(ultimo.salon)
-export const mapaDeAhora = (): Mapa | null => editado ?? mapaDelServidor()
+/** Lo que se ve: con lo que se está editando y las secciones cerradas. */
+export function mapaDeAhora(): Mapa | null {
+  const mapa = editado ?? mapaDelServidor()
+  return mapa && conCerradas(mapa)
+}
 /** Lo que se cambió aquí y todavía no se sabe guardado. */
 export const enEdicion = () => editado
 export const editar = (m: Mapa | null) => void (editado = m)
+
+// ─── Las secciones cerradas ─────────────────────────────────────────────────
+// Cerrar una es de este turno y no del mapa: no se guarda con él, no cambia su versión y la cierra quien no lo dibuja
+// (datos/secciones-vivas.ts). Aquí se le pone encima a lo que se ve, y se le quita a lo que se edita.
+
+/** Las que se acaban de tocar y todavía no contesta el servidor: su id → cerrada. */
+let tocadas: ReadonlyMap<string, boolean> = new Map()
+export function tocarSeccion(id: string, cerrada: boolean | null) {
+  const demas = [...tocadas].filter(([x]) => x !== id)
+  tocadas = new Map(cerrada === null ? demas : [...demas, [id, cerrada]])
+}
+const estaCerrada = (id: string) => tocadas.get(id) ?? ultimo?.salon.zonas.find((z) => z.id === id)?.cerrada === true
+
+let puestas = new WeakMap<Mapa, Readonly<{ cuales: string; mapa: Mapa }>>()
+const deCual = new WeakMap<Mapa, Mapa>()
+/** Con lo mismo, el mismo: las pantallas comparan por identidad. */
+function conCerradas(mapa: Mapa): Mapa {
+  const cuales = mapa.secciones.flatMap((x) => (estaCerrada(x.id) ? [x.id] : [])).join()
+  if (!cuales) return mapa
+  const hecho = puestas.get(mapa)
+  if (hecho?.cuales === cuales) return hecho.mapa
+  const nuevo: Mapa = { ...mapa, secciones: mapa.secciones.map((x) => (estaCerrada(x.id) ? { ...x, apagada: true } : x)) }
+  puestas.set(mapa, { cuales, mapa: nuevo })
+  deCual.set(nuevo, mapa)
+  return nuevo
+}
+/** El mapa que se edita: lo cerrado no es de él. */
+export const sinCerradas = (mapa: Mapa): Mapa => deCual.get(mapa) ?? mapa
 
 /** Lo que datos/guardar-mapa.ts hace cuando empieza otra persona, y cuando el servidor vuelve a contestar. */
 let quienGuarda = { olvida: () => {}, contesta: () => {} }
@@ -61,5 +98,8 @@ export const volvioAContestar = () => quienGuarda.contesta()
 export function olvidarMapa() {
   ultimo = null
   editado = null
+  armados = []
+  tocadas = new Map()
+  puestas = new WeakMap()
   quienGuarda.olvida()
 }

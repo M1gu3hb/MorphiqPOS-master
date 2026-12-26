@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
+import { personaActual } from '../persona'
+
 // EN QUÉ VA UN GESTO QUE SE LE MANDÓ AL SERVIDOR. En la demostración todo pasa al instante y nada de esto se usa. Con el
 // motor, entre tocar «Abrir Barra» y que la caja esté abierta hay tres estados que la pantalla tiene que decir:
 //
@@ -44,6 +46,8 @@ export class NoSePudo extends Error {
     readonly codigo: string,
     /** Cuál regla del negocio no se cumplió (`CAJA_YA_ABIERTA`), si fue una. */
     readonly regla?: string,
+    /** Es fuera del horario del negocio: se puede repetir confirmándolo. */
+    readonly fueraDeHorario?: true,
   ) {
     super(`${titulo}. ${detalle}`)
     this.name = 'NoSePudo'
@@ -66,12 +70,16 @@ export const esDeGesto = (e: unknown): e is NoSePudo | NoSeSabe => e instanceof 
 /**
  * Lo que la pantalla dice o hace cuando una acción ya pasó. En la demostración es de una vez; con el motor, cuando contesta el
  * servidor. `false` es que no se pudo: entonces, `siNo`. Si el servidor dijo que no, no pasa nada de esto y lo dice
- * datos/vigia.ts. Lo que salga del toque (`e.currentTarget`) se toma antes de llamarla.
+ * datos/vigia.ts. Lo que salga del toque (`e.currentTarget`) se toma antes de llamarla. Si al contestar ya está otra persona, no
+ * sigue: el aviso con el nombre de un cliente, o su «Deshacer», no son de ella.
  */
 export function despues<T>(r: T, luego: (r: Exclude<Awaited<T>, false>) => void, siNo?: () => void): void {
   const seguir = (v: Awaited<T>) => (v === false ? siNo?.() : luego(v as Exclude<Awaited<T>, false>))
-  if (r instanceof Promise) void r.then(seguir)
-  else seguir(r as Awaited<T>)
+  if (!(r instanceof Promise)) return seguir(r as Awaited<T>)
+  const de = personaActual()
+  void r.then((v) => {
+    if (personaActual() === de) seguir(v)
+  })
 }
 
 // ─── El PIN de quien autoriza ───────────────────────────────────────────────

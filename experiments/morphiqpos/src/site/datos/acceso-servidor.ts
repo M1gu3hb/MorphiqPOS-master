@@ -4,7 +4,7 @@ import { alCambiarConexion, hayRed } from '../idavuelta'
 import type { Puerta } from './acceso'
 import { empezarCajas, olvidarCajas, traerCajas } from './cajas-vivas'
 import { olvidarGestos } from './gesto'
-import { ponerLugar } from './lugar'
+import { olvidarLoTocado, ponerLugar } from './lugar'
 import { empezarCocina, olvidarCocina } from './cocina-viva'
 import { empezarSalon, olvidarSalon, traerMesas } from './mesas-vivas'
 import { empezarLlevar } from './llevar-vivos'
@@ -105,6 +105,7 @@ export const servidor: Puerta = {
   },
   cerrarSesion() {
     olvidarOrdenes()
+    olvidarLoTocado()
     empezarLlevar()
     olvidarSalon()
     olvidarCajas()
