@@ -95,7 +95,7 @@ export async function traerCarta({ nuevos, cambian }: Traida): Promise<Hecho> {
   const altas = nuevos.map((p) => darDeAlta({ ...p, nota: '' }))
   cambian.forEach((p) => ponerPrecio(p.id, p.precio))
   regresa = () => {
-    altas.forEach((id) => darDeBaja(id, true))
+    altas.forEach((id) => typeof id === 'string' && darDeBaja(id, true))
     cambian.forEach((p) => ponerPrecio(p.id, p.antes))
   }
   avisa()

@@ -2,6 +2,38 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 26 de diciembre de 2026 · Catálogo (Negocio → Carta) con el motor
+
+Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.
+
+- La carta que se edita es la del servidor. Nombre, descripción, precio, sección, medidas, opciones, estación, dónde se ve, agotado, quitar y volver a poner, y el orden se ven al instante y se guardan uno por uno, en fila, cada uno con su clave.
+- Antes de guardar se mira cómo está el platillo en el servidor. Dos personas pueden cambiar cosas distintas del mismo platillo; si las dos cambian la misma, la segunda no pasa por encima: se dice y se ve cómo quedó.
+- Lo que no se guardó no se queda pintado: regresa a como estaba y se dice por qué. Si entra otra persona, lo que faltaba no sale con su sesión ni se le avisa.
+- Cambiar precios en lote pregunta primero al servidor cómo quedaría cada uno. Si alguno ya no es el que se veía, no se mueve ninguno. «Deshacer» los regresa de una vez, menos los que alguien cambió después, y dice cuáles.
+- Un precio nuevo no toca las cuentas abiertas: lo que ya salió a cocina conserva el suyo.
+- Lo agotado se ve en todos los aparatos, en Orden, en Negocio y en Cocina. Se puede marcar desde cualquiera de los tres.
+- Las medidas (chico y grande) se escriben en la ficha, con piezas de la casa.
+- La foto sólo se ve en este aparato mientras no se cierre la página, y la ficha lo dice: falta decidir dónde se guardan.
+- El puesto de cocina ya puede leer la carta (nombres, opciones y precios de venta) para marcar lo agotado.
+- Prueba nueva: `conexion-carta.test.mjs`.
+- **Falta:** en el motor, crear, renombrar y quitar secciones, y quitar una pregunta de la biblioteca. Mientras, esos botones no salen con el motor.
+
+## 26 de diciembre de 2026 · Ventas y el reporte con el motor
+
+Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.
+
+- **La lista** es la del servidor: hoy y ayer, de cuarenta en cuarenta, y lo que se cobra en otra caja sale solo. La búsqueda (folio, mesa, monto, persona, platillo o forma de pago) cubre todos los días; la caja busca sólo en los de hoy.
+- **Devolver** una parte o todo, con o sin su propina. La hoja dice cuánto regresa y de qué caja sale, y es lo mismo que devuelve el servidor, al centavo. Si no lo hace alguien de gerencia, pide su PIN.
+- **Deshacer** una devolución mientras su corte no se haya firmado, **corregir cómo se pagó** y decir que **la terminal ya regresó** lo de tarjeta.
+- **Si se corta la red**, no se devuelve dos veces: se pregunta antes de dejar repetir. Si otra persona ya le hizo algo a esa venta, lo dice y enseña cómo quedó.
+- **Si una cuenta se pagó en dos cajas abiertas**, unas piezas salen de la que alcance; si de ninguna salen completas, lo dice. Toda se devuelve en dos pasos, uno por caja.
+- **Quien cuenta a ciegas** ve la lista con palabras, sin montos, hasta que dice cuánto contó. Si necesita ver el de un ticket antes, puede, y queda anotado quién lo vio.
+- **Devolver tarjeta desde un aparato sin caja** dice en el corte de cuál caja sale.
+- **Ventas, el corte y el reporte** dicen lo mismo. Lo que se devuelve hoy de una venta de otro día baja la venta de hoy.
+- **Negocio → Reportes** sale del servidor: por día contra una semana antes, por platillo, por mesero, por forma de pago y lo que no se cobró.
+- Prueba nueva: `conexion-tickets.test.mjs`.
+- **Falta:** cancelar un pago de una cuenta que sigue abierta, y corregir una venta que se pagó de varias formas.
+
 ## 26 de diciembre de 2026 · Corte y Cajas con el motor
 
 Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.

@@ -15,6 +15,14 @@ export function precioNuevo(precio: number, { cuanto, en, cierra }: CambioDePrec
   return cuanto > 0 ? Math.max(cierra, cerrado, precio) : Math.min(precio, Math.max(cierra, cerrado))
 }
 
+/** El mismo cambio con la cuenta del motor (packages/domain/src/carta/precios.ts), que redondea una sola vez: lo que se enseña es lo que se guarda. */
+export function precioDelMotor(precio: number, { cuanto, en, cierra }: CambioDePrecios): number {
+  if (cuanto === 0 || precio === 0) return precio
+  const [centavos, mueve] = [Math.round(precio * 100), Math.round(cuanto * 100)]
+  const cerrado = Math.round(en === 'pesos' ? (centavos + mueve) / (100 * cierra) : (centavos * (10_000 + mueve)) / (1_000_000 * cierra)) * cierra
+  return cuanto > 0 ? Math.max(cerrado, precio) : Math.min(precio, Math.max(cierra, cerrado))
+}
+
 /** Lo pone antes de otro, o al final de su sección. */
 export function acomodar(carta: readonly Platillo[], id: string, antesDe: string | null): readonly Platillo[] {
   const p = carta.find((x) => x.id === id)

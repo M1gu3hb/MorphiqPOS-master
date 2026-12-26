@@ -81,8 +81,10 @@ describe('con medidas', () => {
     expect(suyo('Agua')).toMatchObject({
       precioCentavos: 5_901,
       vende: { tipo: 'pieza' },
-      medidas: [{ ...CHICA, id: chica }, { ...GRANDE, id: grande }],
+      medidas: [{ id: chica, nombre: 'Chica', precioCentavos: 5_901 }, { id: grande, nombre: 'Grande', precioCentavos: 8_907 }],
     });
+    // Cuánta receta lleva cada una no es de quien pide ni de quien cocina.
+    expect(JSON.stringify(categorias)).not.toMatch(/receta|costo|margen|ganancia/i);
     expect(suyo('Arrachera')).toMatchObject({ precioCentavos: KILO, vende: POR_KILO, medidas: [] });
     expect(suyo('Sopa')).toMatchObject({ vende: { tipo: 'pieza' }, medidas: [] });
   });

@@ -2,17 +2,19 @@ import { Invoice01Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { METODOS, type Metodo } from '~/data/caja'
+import { otroDia } from '~/data/cajas'
 import { desgloseDe, SIN_IVA } from '~/data/iva'
 import { fechaDePapel, horaDelTurno, mxn } from '~/data/restaurante'
 import { consumoDeVenta, devueltoDe, formasDe, porDondeSale, propinaDeVenta, propinaQueQueda, todoLoQueQueda, totalDeVenta, valeDevolver, type Venta } from '~/data/tickets'
 import { cifrasDelTurno, corregirPago, deshacerDevolucion, devolverVenta, nombreDeMesa, propinaDada, useSesion } from '~/site/sesion'
 import { nombreDeCaja } from '~/site/cajas'
 import { personaActual } from '~/site/persona'
-import { pagoDe } from '~/site/tickets'
+import { pagoDe, turnoCerrado } from '~/site/tickets'
 import { pedirAutorizacion, quienFirma } from '~/ui/autorizar'
 import { avisar } from '~/ui/aviso'
 import type { DatosTicket } from '~/ui/papeles'
 
+import { ventasDelMotor } from './tickets-motor'
 import { convertir } from './tickets-paso'
 
 // Lo que se puede hacer con una venta desde su ticket: devolver una parte o toda, y corregir cómo se pagó.
@@ -23,6 +25,8 @@ const RECIENTE = 10
 const minutos = (hora: string) => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3))
 const centavos = (n: number) => Math.round(n * 100) / 100
 
+/** «Ayer», o qué día fue. Vacío si es de hoy. */
+export const diaDeVenta = (v: Venta) => (v.fecha ? otroDia(v.fecha, new Date()).corto : v.dia === 'ayer' ? 'Ayer' : '')
 export const lugarDeVenta = (v: Venta) => v.lugar ?? (v.dia === 'hoy' && !v.folio ? nombreDeMesa(v.mesa) : `Mesa ${v.mesa}`)
 
 /** El día en que se cobró, como va en el papel. */
@@ -30,7 +34,8 @@ function fechaDe(v: Venta) {
   const hoy = fechaDePapel()
   if (!v.hora) return hoy
   const [d, m, a] = hoy.slice(0, 10).split('/').map(Number)
-  const dia = new Date(a!, m! - 1, d! - (v.dia === 'ayer' ? 1 : 0))
+  const [suyo, mes, dd] = v.fecha?.split('-').map(Number) ?? []
+  const dia = suyo ? new Date(suyo, mes! - 1, dd!) : new Date(a!, m! - 1, d! - (v.dia === 'ayer' ? 1 : 0))
   const dos = (n: number) => String(n).padStart(2, '0')
   return `${dos(dia.getDate())}/${dos(dia.getMonth() + 1)}/${dia.getFullYear()} ${v.hora}`
 }
@@ -48,7 +53,7 @@ export function papelDe(v: Venta): DatosTicket {
     cliente: v.cliente,
     fecha: fechaDe(v),
     lineas: v.renglones.map((r) => ({ cant: r.cant, nombre: r.nombre, total: r.total })),
-    ...desgloseDe(consumo, v.iva ?? SIN_IVA),
+    ...(v.impuestos === undefined ? desgloseDe(consumo, v.iva ?? SIN_IVA) : { subtotal: centavos(consumo - v.impuestos), iva: v.impuestos, ivaPuntos: v.iva?.puntosBase }),
     propina,
     propinaPct: consumo ? propina / consumo : 0,
     total: totalDeVenta(v),
@@ -89,7 +94,7 @@ export function useAbierta(telefono: boolean, llega?: string): [string | null, (
 export type Piezas = Readonly<Record<string, number>>
 export type Hecho = { que: string; deshacer: () => void }
 
-export function useDevolver(v: Venta, alTerminar: (h: Hecho) => void) {
+function useDevolverAqui(v: Venta, alTerminar: (h: Hecho | null) => void) {
   const s = useSesion()
   const [piezas, setPiezas] = useState<Piezas>({})
   const [conPropina, setConPropina] = useState(false)
@@ -108,7 +113,7 @@ export function useDevolver(v: Venta, alTerminar: (h: Hecho) => void) {
   /** El equipo ya tiene esa propina: si se regresa, la pone el negocio. */
   const yaDada = propina > 0 && propinaDada(s, v) !== undefined
   /** Por qué no se puede todavía, con las palabras de la caja. */
-  const no = efectivo > 0 && !s.turno ? 'cerrada' : efectivo > 0 && enCaja < efectivo ? 'falta' : null
+  const no: Devolviendo['no'] = efectivo > 0 && !s.turno ? 'cerrada' : efectivo > 0 && enCaja < efectivo ? 'falta' : null
 
   const mover = (id: string, cuantas: number) => {
     const n = Math.max(0, Math.min(todo[id] ?? 0, (piezas[id] ?? 0) + cuantas))
@@ -139,15 +144,42 @@ export function useDevolver(v: Venta, alTerminar: (h: Hecho) => void) {
     if (id === null) return
     alTerminar({ que: delAnticipo > 0 ? `Se devolvieron ${mxn(monto)}: ${mxn(delAnticipo)} eran de su anticipo y los resuelve gerencia.` : `Se devolvieron ${mxn(monto)}.`, deshacer: () => void (deshacerDevolucion(id) || avisar({ titulo: 'Ya no se puede deshacer', detalle: 'Su turno ya hizo el corte.', tono: 'alerta', icono: Invoice01Icon })) })
   }
-  return { piezas, mover, vaciar, ponerTodo, esTodo, consumo, propina, conPropina, setConPropina, yaDada, monto, por, delAnticipo, no, enCaja, motivo, setMotivo, confirmar, pidiendo }
+  return { piezas, mover, vaciar, ponerTodo, esTodo, consumo, propina, hayPropina: propinaQueQueda(v), conPropina, setConPropina, yaDada, monto, por, delAnticipo, no, enCaja, caja: s.aqui ? nombreDeCaja(s.aqui) : undefined, motivo, setMotivo, confirmar, pidiendo }
 }
-export type Devolviendo = ReturnType<typeof useDevolver>
+/** Lo que se está separando para devolverse. `enCaja`: con el motor sólo se sabe si alcanza, salvo en una `partida`. */
+export type Devolviendo = {
+  piezas: Piezas
+  mover: (id: string, cuantas: number) => void
+  vaciar: () => void
+  ponerTodo: () => void
+  esTodo: boolean
+  consumo: number
+  propina: number
+  /** La que queda por regresar, se escoja o no. */
+  hayPropina: number
+  conPropina: boolean
+  setConPropina: (si: boolean) => void
+  yaDada: boolean
+  /** En cuál corte sale lo que no es efectivo, si no es el de este aparato. */
+  corte?: string
+  monto: number
+  por: readonly { metodo: Metodo; monto: number }[]
+  delAnticipo: number
+  /** `partida`: se pagó en varias cajas abiertas y de ninguna sale completo. Sólo con el motor. */
+  no: 'cerrada' | 'falta' | 'partida' | null
+  enCaja?: number
+  caja: string | undefined
+  motivo: string | null
+  setMotivo: (motivo: string | null) => void
+  confirmar: () => Promise<void>
+  pidiendo: boolean
+}
+export const useDevolver: (v: Venta, alTerminar: (h: Hecho | null) => void) => Devolviendo = ventasDelMotor ? ventasDelMotor.useDevolver : useDevolverAqui
 
-/** Corregir cómo se anotó el pago. `null`: ya no se puede (su turno ya hizo el corte, o fue en partes). */
-export function useCorregir(v: Venta, alTerminar: (h: Hecho) => void) {
+function useCorregirAqui(v: Venta, alTerminar: (h: Hecho | null) => void) {
   const s = useSesion()
   const pago = pagoDe(v, s)
-  if (!pago) return null
+  if (!pago) return turnoCerrado(v, s) ? 'Su turno ya hizo el corte: el pago ya no se cambia aquí.' : null
   /** La propina que ya se entregó puede subir, no bajar: habría que quitársela a alguien. */
   const minima = propinaDada(s, { ...v, turno: pago.turno }) ? pago.propina : 0
   const nada = (titulo: string) => avisar({ titulo, detalle: 'Su turno ya hizo el corte, o esa propina ya se entregó.', tono: 'alerta', icono: Invoice01Icon })
@@ -161,12 +193,8 @@ export function useCorregir(v: Venta, alTerminar: (h: Hecho) => void) {
   }
   return { pago, minima, corregir }
 }
-
-/** Las que ya estaban al entrar: lo que llega después entra por arriba. */
-export function useNuevas(ventas: readonly Venta[]) {
-  const [vistas] = useState(() => new Set(ventas.map((v) => v.id)))
-  return (id: string) => !vistas.has(id)
-}
+/** Corregir cómo se anotó el pago. Un texto dice por qué ya no se puede; `null`: no hay un solo pago que corregir. */
+export const useCorregir: (v: Venta, alTerminar: (h: Hecho | null) => void) => string | null | { pago: { metodo: Metodo; propina: number }; minima: number; corregir: (cambio: { metodo: Metodo; propina: number }) => Promise<unknown> } = ventasDelMotor ? ventasDelMotor.useCorregir : useCorregirAqui
 
 export const quedaCobrado = (v: Venta) => centavos(totalDeVenta(v) - devueltoDe(v))
 

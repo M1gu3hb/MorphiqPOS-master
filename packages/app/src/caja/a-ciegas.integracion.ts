@@ -5,6 +5,7 @@ import { atender } from '../pruebas/atender.ts';
 import { servicioDePrueba, type OtrasSenas, type Quien, type Servicio } from '../pruebas/servicio.ts';
 import { verRegistros } from '../registros/ver-registros.ts';
 import { cobrar } from '../venta/cobrar.ts';
+import { abrirVenta } from '../ventas/abrir.ts';
 import { devolverVenta } from '../ventas/devolver.ts';
 import { verReporte } from '../ventas/reporte.ts';
 import { verVenta } from '../ventas/ver-venta.ts';
@@ -46,7 +47,7 @@ beforeEach(async () => {
   await cobra(1, 'Sopa', SOPA, 'efectivo', EN_BILLETES);
   await cobra(2, 'Agua', AGUA, 'tarjeta', POR_LA_TERMINAL);
   const devuelta = await cobra(3, 'Tacos', TACOS, 'efectivo', 0);
-  const { version } = await cajero().hace(verVenta, { cuentaId: devuelta });
+  const { version } = await alguien('Dueña').hace(verVenta, { cuentaId: devuelta });
   await cajero({ autoriza: 'Gerente' }).hace(devolverVenta, {
     cuentaId: devuelta,
     version,
@@ -111,7 +112,7 @@ it('hasta que dice cuánto contó, no recibe nada que sumado dé lo que debe hab
   expect(cantidades(await registrado())).toContain(SOPA + EN_BILLETES);
 });
 
-it('en Ventas encuentra cada ticket, sin cuánto fue ni cuáles fueron en efectivo; al abrirlo sí, para devolverlo', async () => {
+it('en Ventas encuentra cada ticket, sin cuánto fue ni cuáles fueron en efectivo', async () => {
   const total = { cobradoCentavos: SOPA + AGUA + TACOS, devueltoCentavos: TACOS };
   const suma = { propinaCentavos: null, devueltoCentavos: null, propinaDevueltaCentavos: null };
   const una = { ...suma, totalCentavos: null, metodos: [], folio: expect.stringMatching(/\d$/) };
@@ -122,11 +123,42 @@ it('en Ventas encuentra cada ticket, sin cuánto fue ni cuáles fueron en efecti
       suman: { ...suma, cuantas, cobradoCentavos: null, regresadoEseDia: null },
     });
   }
-  const vistas = await cajero().hace(verVentas, { estado: 'cobrada' });
-  const primera = 'ventas' in vistas ? vistas.ventas[0] : undefined;
-  expect((await cajero().hace(verVenta, { cuentaId: primera?.cuentaId ?? '' })).venta.totalCentavos).toBeGreaterThan(0);
   await cajero().hace(contarCaja, { cajaId, contadoCentavos: DEBE_HABER });
   expect(await cajero().hace(verVentas, {})).toMatchObject({ suman: total });
+});
+
+it('cuánto fue una venta sólo lo ve si la abre, y queda anotado quién la abrió', async () => {
+  const vistas = await cajero().hace(verVentas, { estado: 'cobrada' });
+  const [una = '', otra = ''] = 'ventas' in vistas ? vistas.ventas.map(({ cuentaId }) => cuentaId) : [];
+  const abiertas = async () => {
+    const vistos = await alguien('Dueña').hace(verRegistros, {});
+    return 'igual' in vistos ? [] : vistos.hechos.filter(({ dice }) => dice.includes('antes de contar'));
+  };
+  const noSeDice = { ok: false, error: { datos: { regla: 'VENTA_POR_ABRIR' } } };
+  expect(await cajero().intenta(verVenta, { cuentaId: una })).toMatchObject(noSeDice);
+  expect(await abiertas()).toEqual([]);
+
+  expect((await cajero().hace(abrirVenta, { cuentaId: una })).venta.totalCentavos).toBeGreaterThan(0);
+  expect((await cajero().hace(verVenta, { cuentaId: una })).venta.totalCentavos).toBeGreaterThan(0);
+  // Sólo ésa, y sólo a quien la abrió.
+  expect(await cajero().intenta(verVenta, { cuentaId: otra })).toMatchObject(noSeDice);
+  expect(await alguien('Gerente').intenta(verVenta, { cuentaId: una })).toMatchObject(noSeDice);
+  expect(await abiertas()).toMatchObject([{ quien: { nombre: 'Cajero' } }]);
+
+  // Ni probando montos en la búsqueda.
+  const { totalCentavos } = (await alguien('Dueña').hace(verVenta, { cuentaId: otra })).venta;
+  const porMonto = async (sesion: ReturnType<typeof alguien>) => {
+    const halladas = await sesion.hace(verVentas, { busca: `${(totalCentavos / 100).toFixed(2)}` });
+    return 'ventas' in halladas && halladas.ventas.some(({ cuentaId }) => cuentaId === otra);
+  };
+  expect([await porMonto(alguien('Dueña')), await porMonto(cajero())]).toEqual([true, false]);
+
+  // Quien no cuenta a ciegas la ve sin más, y al contar ya no hace falta abrirlas.
+  expect((await alguien('Dueña').hace(verVenta, { cuentaId: otra })).venta.totalCentavos).toBeGreaterThan(0);
+  await cajero().hace(contarCaja, { cajaId, contadoCentavos: DEBE_HABER });
+  expect((await cajero().hace(verVenta, { cuentaId: otra })).venta.totalCentavos).toBeGreaterThan(0);
+  await cajero().hace(abrirVenta, { cuentaId: otra });
+  expect(await abiertas()).toHaveLength(1);
 });
 
 it('a gerencia, sólo si es la caja que le toca contar: la del aparato donde está, o la que abrió', async () => {

@@ -115,7 +115,13 @@ export type Platillo = {
   baja?: boolean
   /** Dónde no se ve. Sin esto, se ve en todos lados. */
   oculto?: readonly DondeSeVe[]
+  /** Sólo con el motor: la estación que lo prepara, si no es la de su sección. */
+  estacion?: string
+  /** Sólo con el motor: lo que el servidor sabe de su receta. El costo, en centavos. */
+  cuentas?: CuentasDelPlatillo
 }
+/** `falta`: qué falta para saber cuánto cuesta. `alcanza`: para cuántos hay; nulo si ninguno de sus insumos lleva cuenta. */
+export type CuentasDelPlatillo = { costo: number | null; falta: 'receta' | 'costo' | null; alcanza: number | null }
 /** Tomar orden, el menú que la mesa abre con el QR y el de para llevar. */
 export type DondeSeVe = 'orden' | 'mesa' | 'llevar'
 

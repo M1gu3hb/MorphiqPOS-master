@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { NEGOCIO } from '~/data/restaurante'
+import { MOTOR } from '~/site/datos/encendido'
 import { Segmentado } from '~/ui/controles'
 import { Carta } from '~/ui/negocio/carta'
 import { Clientes } from '~/ui/negocio/clientes'
@@ -13,12 +14,14 @@ import { Suelta } from '~/ui/tarjeta'
 // los clientes frecuentes. Todo lo que se cambia aquí vale en el POS al momento: es el mismo turno en memoria.
 
 type Vista = 'reportes' | 'carta' | 'equipo' | 'clientes'
-const VISTAS = [
+const TODAS = [
   { value: 'reportes', label: 'Reportes' },
   { value: 'carta', label: 'Carta' },
   { value: 'equipo', label: 'Equipo' },
   { value: 'clientes', label: 'Clientes' },
 ] as const
+/** Con el motor, por ahora, los reportes y la carta: lo demás todavía no trabaja con el servidor. */
+const VISTAS = MOTOR ? TODAS.filter((x) => x.value === 'reportes' || x.value === 'carta') : TODAS
 
 const CLAVE = 'morphiqpos-negocio'
 const QUE: Record<Vista, string> = {
@@ -32,9 +35,9 @@ const QUE: Record<Vista, string> = {
 function recordada(): Vista {
   try {
     const v = sessionStorage.getItem(CLAVE)
-    return VISTAS.some((x) => x.value === v) ? (v as Vista) : 'reportes'
+    return VISTAS.some((x) => x.value === v) ? (v as Vista) : VISTAS[0].value
   } catch {
-    return 'reportes'
+    return VISTAS[0].value
   }
 }
 
@@ -58,7 +61,7 @@ export default function Negocio() {
           </p>
           <h1 className="mt-1.5 text-[clamp(2rem,4.6vw,3.25rem)] leading-[1.02] font-light tracking-[-0.035em]">Negocio</h1>
         </div>
-        <Segmentado etiqueta="Qué se administra" opciones={VISTAS} valor={vista} alCambiar={cambiar} talla="md" className="g-vistas max-sm:w-full max-sm:[&_[role=radio]]:flex-1 max-sm:[&_[role=radio]]:px-2" />
+        {VISTAS.length > 1 && <Segmentado etiqueta="Qué se administra" opciones={VISTAS} valor={vista} alCambiar={cambiar} talla="md" className="g-vistas max-sm:w-full max-sm:[&_[role=radio]]:flex-1 max-sm:[&_[role=radio]]:px-2" />}
       </Suelta>
       {/* Cada vista entra con su propio orden de llegada: al cambiar de pestaña se vuelve a armar. */}
       <div key={vista} className="g-contenido">{vista === 'reportes' ? <Reportes /> : vista === 'carta' ? <Carta /> : vista === 'equipo' ? <Equipo /> : <Clientes />}</div>

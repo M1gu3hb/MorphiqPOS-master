@@ -69,10 +69,13 @@ export const PESO = sql`case when p.tipo_venta = 'variable_medida' then jsonb_bu
   'sugeridas', (select coalesce(jsonb_agg(trim_scale(x::numeric * ${EN_CHICO})::text order by x::numeric), '[]')
                   from jsonb_array_elements_text(coalesce(p.presets_variable, '[]')) x)) end`;
 
-export const MEDIDAS = sql.raw(`(
-  select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'nombre', m.nombre, 'precioCentavos', m.precio_centavos,
-                                               'recetaPb', m.receta_pb) order by m.orden, m.created_at), '[]')
+const medidasCon = (mas: string) => sql.raw(`(
+  select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'nombre', m.nombre, 'precioCentavos', m.precio_centavos
+                                               ${mas}) order by m.orden, m.created_at), '[]')
     from producto_medidas m where m.producto_id = p.id and m.activa)`);
+export const MEDIDAS = medidasCon(`, 'recetaPb', m.receta_pb`);
+/** Cuánta receta lleva cada una es del negocio: a quien pide o cocina no se le manda. */
+const MEDIDAS_A_LA_VISTA = medidasCon('');
 
 /** Por pieza o por peso. Por metro, por copa o en paquete es de otros giros. */
 const SE_PUEDE_PEDIR = sql.raw(`p.activo and p.visible_en_pos and p.destino = 'venta'
@@ -137,7 +140,7 @@ export async function leerCarta(
       from (
         select k.id, k.nombre, k.orden, json_agg(json_build_object(
                  'id', p.id, 'nombre', p.nombre, 'descripcion', p.descripcion,
-                 'precioCentavos', ${PRECIO}, 'medidas', ${MEDIDAS},
+                 'precioCentavos', ${PRECIO}, 'medidas', ${MEDIDAS_A_LA_VISTA},
                  'vende', coalesce('{"tipo": "peso"}'::jsonb || (${PESO}), '{"tipo": "pieza"}'),
                  'agotado', ${seAgoto(ahora)},
                  'grupos', ${gruposDe(ahora)}

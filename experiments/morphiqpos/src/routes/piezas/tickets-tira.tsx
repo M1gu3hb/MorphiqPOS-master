@@ -2,31 +2,38 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } fr
 
 import { METODOS } from '~/data/caja'
 import { mxn } from '~/data/restaurante'
-import { devueltoDe, enPedazos, formasDe, piezasDe, platilloQueSeVe, quedanPorCobrar, ventaDelDia, type Coincide, type Hallada, type Venta } from '~/data/tickets'
+import { devueltoDe, enPedazos, formasDe, piezasDe, platilloQueSeVe, quedanPorCobrar, type Coincide, type Hallada, type Venta } from '~/data/tickets'
+import { MOTOR } from '~/site/datos/encendido'
 import { seMueve } from '~/site/prefs'
 import { useSesion } from '~/site/sesion'
 import { resorteCss, RESORTES } from '~/tokens'
 
-import { lugarDeVenta, quedaCobrado } from './tickets-estado'
+import { diaDeVenta, lugarDeVenta, quedaCobrado } from './tickets-estado'
+import type { DelDia, Lista } from './tickets-lista'
 
 // LA TIRA: el día en un solo ticket, lo más nuevo arriba. Lo que se cobra entra por la ranura y empuja lo demás. Cada venta es una
 // ficha de vidrio; la elegida se vuelve papel, y ese papel corre por debajo de las demás hasta su ticket.
 
-const cuenta = (v: Venta) => v.estado === 'cobrada' || v.estado === 'parte'
-
 /** Lo del día completo, no sólo lo que ya se bajó: la venta y la propina que dice el corte, ya sin lo devuelto. */
-function Dia({ dia, todas }: { dia: Venta['dia']; todas: readonly Venta[] }) {
-  const cobradas = todas.filter((v) => v.dia === dia && cuenta(v))
-  const { venta, propina, deOtroDia } = ventaDelDia(todas, dia)
+function Dia({ dia, suyo: { ventas, venta, propina, deOtroDia, sinMonto } }: { dia: Venta['dia']; suyo: DelDia }) {
+  const cuantas = `${ventas} ${ventas === 1 ? 'venta' : 'ventas'}`
+  const cual = <strong>{dia === 'hoy' ? 'Hoy' : 'Ayer'}</strong>
+  // Quien cuenta a ciegas ve cuántas van, no cuánto suman.
+  if (sinMonto)
+    return (
+      <li className="ve-dia">
+        {cual}
+        <span>{cuantas}</span>
+        {ventas > 0 && <span className="ve-dia-menos">Cuánto suman se ve al contar la caja</span>}
+      </li>
+    )
   return (
     <li className="ve-dia">
-      <strong>{dia === 'hoy' ? 'Hoy' : 'Ayer'}</strong>
+      {cual}
       <strong>{mxn(venta)}</strong>
-      <span>
-        {cobradas.length} {cobradas.length === 1 ? 'venta' : 'ventas'}
-      </span>
+      <span>{cuantas}</span>
       <span>{propina > 0 && `y ${mxn(propina)} de propina`}</span>
-      {deOtroDia > 0 && <span className="ve-dia-menos">Ya sin {mxn(deOtroDia)} de ayer que se devolvieron hoy</span>}
+      {deOtroDia > 0 && <span className="ve-dia-menos">Ya sin {mxn(deOtroDia)} de {MOTOR ? 'otro día' : 'ayer'} que se devolvieron hoy</span>}
     </li>
   )
 }
@@ -34,6 +41,8 @@ function Dia({ dia, todas }: { dia: Venta['dia']; todas: readonly Venta[] }) {
 /** Lo que mide la orilla cortada del ticket. */
 const ORILLA = 12
 const ESTADO: Partial<Record<Venta['estado'], string>> = { abierta: 'Sin cobrar', devuelta: 'Devuelta', cancelada: 'Cancelada sin cobrar' }
+/** Sin decir cuánto fue, todas llevan su palabra. De las abiertas sí se sabe lo que falta. */
+const SIN_MONTO: Partial<Record<Venta['estado'], string>> = { ...ESTADO, cobrada: 'Cobrada', parte: 'Devuelta en parte' }
 
 type Estaba = { arriba: number; corta: boolean }
 /** El papel que une la venta elegida con su ticket. Al elegir otra es el mismo: corre desde donde estaba. Si a esa altura ya no hay ticket, se recoge. */
@@ -77,12 +86,13 @@ function Renglon({ h, busca, elegida, nueva, estaba, alElegir }: DelRenglon) {
   const piezas = por.includes('platillo') ? piezasDe(busca) : []
   const { nombre, mas } = platilloQueSeVe(v, piezas)
   const total = v.estado === 'abierta' ? quedanPorCobrar([v]) : v.estado === 'devuelta' ? devueltoDe(v) || quedaCobrado(v) : quedaCobrado(v)
+  const callado = v.sinMonto && v.estado !== 'abierta'
   return (
     <li data-nueva={nueva ? '' : undefined}>
       {elegida && <Lengua estaba={estaba} />}
       <button type="button" className="ve-venta s-toca a-cristal" data-talla="ficha" data-brillo={elegida ? 'no' : undefined} data-borde={elegida ? 'no' : undefined} data-venta={v.id} data-estado={v.estado} aria-current={elegida || undefined} onClick={() => alElegir(v)}>
         <span className="ve-hora">
-          {v.dia === 'ayer' && <small>Ayer </small>}
+          {v.dia === 'ayer' && <small>{diaDeVenta(v)} </small>}
           {v.hora || 'Ahora'}
         </span>
         <span className="ve-que">
@@ -97,15 +107,21 @@ function Renglon({ h, busca, elegida, nueva, estaba, alElegir }: DelRenglon) {
           </small>
         </span>
         <span className="ve-cuanto">
-          <strong>{marca('monto', mxn(total))}</strong>
-          <small>{(v.estado === 'abierta' && v.pagos.length > 0 && 'Falta una parte') || ESTADO[v.estado] || (v.estado === 'parte' ? `Devueltos ${mxn(devueltoDe(v))}` : marca('forma', new Intl.ListFormat('es-MX').format(formasDe(v))))}</small>
+          {callado ? (
+            <small>{SIN_MONTO[v.estado]}</small>
+          ) : (
+            <>
+              <strong>{marca('monto', mxn(total))}</strong>
+              <small>{(v.estado === 'abierta' && v.pagos.length > 0 && 'Falta una parte') || ESTADO[v.estado] || (v.estado === 'parte' ? `Devueltos ${mxn(devueltoDe(v))}` : marca('forma', new Intl.ListFormat('es-MX').format(formasDe(v))))}</small>
+            </>
+          )}
         </span>
       </button>
     </li>
   )
 }
 
-export function Tira({ halladas, todas, busca, buscando, elegida, esNueva, alElegir, caben, alPedirMas, vacia }: { halladas: readonly Hallada[]; todas: readonly Venta[]; busca: string; buscando: boolean; elegida?: string; esNueva: (id: string) => boolean; alElegir: (v: Venta) => void; caben: number; alPedirMas: () => void; vacia: ReactNode }) {
+export function Tira({ lista: { halladas, dias, esNueva, hayMas, vuelta, pedirMas }, busca, buscando, elegida, alElegir, vacia }: { lista: Lista; busca: string; buscando: boolean; elegida?: string; alElegir: (v: Venta) => void; vacia: ReactNode }) {
   const fin = useRef<HTMLLIElement>(null)
   const { turno } = useSesion()
   // Dónde iba el papel al soltar la venta de antes. Sólo sirve en el mismo cambio.
@@ -113,29 +129,31 @@ export function Tira({ halladas, todas, busca, buscando, elegida, esNueva, alEle
   useEffect(() => {
     estaba.current = null
   })
+  const pedir = useRef(pedirMas)
+  pedir.current = pedirMas
   // De 40 en 40: lo demás se pide al llegar abajo.
   useEffect(() => {
     if (!fin.current) return
-    const o = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && alPedirMas(), { rootMargin: '400px' })
+    const o = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && pedir.current(), { rootMargin: '400px' })
     o.observe(fin.current)
     return () => o.disconnect()
-  }, [caben, halladas.length])
+  }, [vuelta, halladas.length, hayMas])
   let antes: string | undefined
   return (
     <div className="ve-rollo">
       <i aria-hidden className="ve-ranura" data-abierta={turno ? '' : undefined} />
       <ul className="ve-tira" aria-label="Ventas, de la más nueva a la más vieja" tabIndex={-1}>
-        {halladas.slice(0, caben).flatMap((h) => {
+        {halladas.flatMap((h) => {
           const grupo = h.venta.estado === 'abierta' ? 'abiertas' : h.venta.dia
           const cabeza = !buscando && grupo !== antes && grupo !== 'abiertas'
           antes = grupo
           return [
-            cabeza && <Dia key={grupo} dia={grupo} todas={todas} />,
+            cabeza && <Dia key={grupo} dia={grupo} suyo={dias[grupo]} />,
             <Renglon key={h.venta.id} h={h} busca={busca} elegida={h.venta.id === elegida} nueva={esNueva(h.venta.id)} estaba={estaba} alElegir={alElegir} />,
           ]
         })}
         {!halladas.length && <li className="ve-nada">{vacia}</li>}
-        {halladas.length > caben && <li ref={fin} aria-hidden className="ve-fin" />}
+        {hayMas && <li ref={fin} aria-hidden className="ve-fin" />}
       </ul>
     </div>
   )

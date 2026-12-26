@@ -29,7 +29,8 @@ export type Reporte = {
   venta: number
   antes: number
   tickets: number
-  comensales: number
+  /** Con el motor todavía no se cuentan. */
+  comensales?: number
   meseros: readonly FilaMesero[]
   platillos: readonly FilaPlatillo[]
   /** Lo que menos sale: candidatos a salir de la carta o a empujarse. */
@@ -210,6 +211,10 @@ export function barrasDe(r: Reporte): readonly DiaReporte[] {
 /** De cada cien pesos, cuántos quedan después de los insumos. Nulo: no se sabe su costo. */
 export const dejaDe = (p: FilaPlatillo) => (p.costo === null || p.venta === 0 ? null : Math.round((1 - p.costo / p.venta) * 100))
 
+/** Se vendió, y con qué se pagó no se dice todavía: a quien revisa le falta contar a ciegas su caja. */
+export const FORMAS_DESPUES = 'Se ve al contar la caja'
+export const faltanFormas = (r: Pick<Reporte, 'metodos' | 'venta'>) => r.metodos.length === 0 && r.venta > 0
+
 // ── El archivo ──────────────────────────────────────────────────────────────
 
 /** Una celda. Lo que empieza como fórmula se escribe como texto: Excel no la ejecuta. */
@@ -238,7 +243,7 @@ export function enCsv(r: Reporte) {
     ...r.meseros.map((m) => [m.nombre, m.mesas, dinero(m.venta), dinero(m.propina)]),
     [],
     ['Forma de pago', 'Monto'],
-    ...r.metodos.map((m) => [m.metodo, dinero(m.monto)]),
+    ...(faltanFormas(r) ? [[FORMAS_DESPUES]] : r.metodos.map((m) => [m.metodo, dinero(m.monto)])),
     [],
     ['Lo que no se cobró', 'Motivo', 'Veces', 'Monto'],
     ...r.motivos.map((m) => [CLASES[m.clase].nombre, m.motivo, m.veces, dinero(m.monto)]),

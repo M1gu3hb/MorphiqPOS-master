@@ -248,7 +248,8 @@ export default function Cocina() {
   // En el teléfono la estación va en el mismo botón que el orden: la cabecera cabe en un tercio de pantalla.
   const telefono = useMedia('(max-width: 639.98px)')
   const [verAgotados, setVerAgotados] = useState(false)
-  const agotados = enCarta(useCarta()).filter((p) => p.agotado).length
+  const carta = enCarta(useCarta())
+  const agotados = carta.filter((p) => p.agotado).length
   // La tableta de cocina no se apaga mientras esta pantalla está abierta (con «Todo el turno», la pide el marco).
   usePantallaEncendida(pantallaEncendida === 'cocina')
   const lista = useRef<HTMLUListElement>(null)
@@ -416,7 +417,7 @@ export default function Cocina() {
           </Menu>
         </div>
         {/* Lo que se acabó: se marca aquí y la carta de los meseros lo sabe al momento. */}
-        {!MOTOR && (
+        {(!MOTOR || carta.length > 0) && (
           <Boton tono="secundario" talla="chico" className="g-agotados" antes={Alert02Icon} aria-haspopup="dialog" onClick={() => setVerAgotados(true)}>
             Agotados
             {agotados > 0 && (
@@ -443,7 +444,7 @@ export default function Cocina() {
           <p className="a-etiqueta mt-2 max-w-[40ch] text-pretty">{MOTOR && !llegaron ? (s.comandasDelMotor?.porque ?? 'Llegan en un momento.') : 'Las comandas nuevas aparecen aquí en cuanto el mesero las envía desde Tomar orden.'}</p>
         </Tarjeta>
       )}
-      {!MOTOR && <HojaAgotados abierta={verAgotados} alCerrar={() => setVerAgotados(false)} />}
+      <HojaAgotados abierta={verAgotados} alCerrar={() => setVerAgotados(false)} />
 
       {verSalidas && salieron.length > 0 && (
         <Suelta i={4} className="pt-8">

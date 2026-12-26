@@ -131,6 +131,7 @@ import { guardarPreparacion, guardarReceta } from './recetas/guardar.ts';
 import { recetasPorEscribir, verPreparaciones, verReceta } from './recetas/ver.ts';
 import { RUTAS_DE_RESERVAS } from './reservas/rutas.ts';
 import { verSalon } from './salon/ver-salon.ts';
+import { abrirVenta } from './ventas/abrir.ts';
 import { corregirPago } from './ventas/corregir.ts';
 import { devolverVenta } from './ventas/devolver.ts';
 import { verReporte } from './ventas/reporte.ts';
@@ -215,6 +216,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
 
   ventas: rutaDeComando(verVentas),
   venta: rutaDeComando(verVenta),
+  'abrir-venta': rutaDeComando(abrirVenta),
   'devolver-venta': rutaDeComando(devolverVenta),
   'terminal-regresada': rutaDeComando(terminalRegresada),
   'corregir-pago': rutaDeComando(corregirPago),

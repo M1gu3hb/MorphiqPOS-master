@@ -1,10 +1,10 @@
 import { mxn } from '~/data/restaurante'
-import { propinaQueQueda, type Venta } from '~/data/tickets'
-import { nombreDeCaja } from '~/site/cajas'
+import type { Venta } from '~/data/tickets'
 import { useEnLinea } from '~/site/idavuelta'
-import { useSesion } from '~/site/sesion'
 import { navegar } from '~/site/router'
+import { useGesto } from '~/site/sesion'
 import { Boton } from '~/ui/controles'
+import { EnDuda } from '~/ui/en-duda'
 import { Motivos } from '~/ui/motivos'
 
 import { MOTIVOS_DEVOLVER, type Devolviendo } from './tickets-estado'
@@ -13,11 +13,11 @@ const monto = (n: number) => mxn(n).replace('$', '')
 
 /** El papel de la devolución: lo que se separó del ticket, cuánto es y de dónde sale el dinero. Tocar un renglón lo regresa. */
 export function PapelDeDevolucion({ v, d, alSalir }: { v: Venta; d: Devolviendo; alSalir: () => void }) {
-  const s = useSesion()
   const enLinea = useEnLinea()
+  const gesto = useGesto('devolverVenta', v.id)
   const fuera = v.renglones.filter((r) => d.piezas[r.id])
-  const propina = propinaQueQueda(v)
-  const caja = s.aqui ? nombreDeCaja(s.aqui) : 'la caja'
+  const propina = d.hayPropina
+  const caja = d.caja ?? 'la caja'
   return (
     <div className="ve-devolver">
       <div className="s-recibo-caja s-recibo-sombra ve-suelto" data-papel="80" data-vacio={fuera.length ? undefined : ''}>
@@ -69,25 +69,37 @@ export function PapelDeDevolucion({ v, d, alSalir }: { v: Venta; d: Devolviendo;
                   </div>
                 )}
               </dl>
+              {d.corte && <p className="ve-dada">{d.corte}</p>}
             </>
           )}
         </div>
       </div>
-      {!d.esTodo && (
+      {(!d.esTodo || (d.no === 'partida' && d.caja)) && (
         <Boton tono="secundario" talla="chico" onClick={d.ponerTodo}>
           Devolver todo{propina > 0 ? ', con la propina' : ''}
         </Boton>
       )}
       {fuera.length > 0 && <Motivos titulo="Por qué" opciones={MOTIVOS_DEVOLVER} valor={d.motivo as (typeof MOTIVOS_DEVOLVER)[number] | null} alElegir={d.setMotivo} />}
-      {d.no && (
+      {d.no === 'partida' && (
+        <p className="ve-no" role="status">
+          {d.caja ? `Se pagó en varias cajas: de ${caja} salen ${mxn(d.enCaja ?? 0)}. Quita algo o devuelve todo${propina > 0 ? ', con la propina' : ''}.` : 'La caja donde se cobró es de otro día: primero hay que hacer su corte.'}
+        </p>
+      )}
+      {d.no && d.no !== 'partida' && (
         <div className="ve-no" role="status">
-          <p>{d.no === 'cerrada' ? 'La caja está cerrada: de ahí sale el efectivo.' : `En ${caja} hay ${mxn(d.enCaja)}: no alcanza.`}</p>
+          <p>{d.no === 'cerrada' ? 'La caja está cerrada: de ahí sale el efectivo.' : d.enCaja === undefined ? `En ${caja} no alcanza el efectivo.` : `En ${caja} hay ${mxn(d.enCaja)}: no alcanza.`}</p>
           <Boton tono="secundario" talla="chico" onClick={() => navegar(d.no === 'cerrada' ? 'corte' : 'cajas')}>
             {d.no === 'cerrada' ? 'Abrir la caja' : 'Usar otra caja'}
           </Boton>
         </div>
       )}
       {!enLinea && <p className="ve-no">Sin conexión. Se devuelve al volver el internet, para que no salga dos veces.</p>}
+      {gesto?.fase === 'no' && (
+        <p className="ve-no" role="status">
+          {gesto.porque}
+        </p>
+      )}
+      <EnDuda gesto={gesto} que="No sabemos si se devolvió." className="" />
       <div className="ve-pie">
         <Boton disabled={!d.monto || !d.motivo || Boolean(d.no) || !enLinea} cargando={d.pidiendo} onClick={d.confirmar}>
           {!d.monto ? 'Devolver' : `Devolver ${mxn(d.monto)}`}

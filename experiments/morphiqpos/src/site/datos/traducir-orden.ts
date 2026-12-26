@@ -23,7 +23,7 @@ const CONOCIDAS: readonly (readonly [Categoria, RegExp])[] = [
   ['bebidas', /^(bebidas?|barra|cocteles|cervezas|vinos)\b/],
 ]
 
-function secciones(suyas: CartaEnPantalla['categorias']): readonly Categoria[] {
+export function seccionesDe(suyas: readonly { id: string; nombre: string }[]): readonly Categoria[] {
   const libres = new Map(CONOCIDAS)
   const porNombre = suyas.map(({ nombre }) => {
     const una = [...libres].find(([, suena]) => suena.test(parecido(nombre)))?.[0]
@@ -43,7 +43,7 @@ const seLeeDe = (nombre: string): Grupo['seLee'] => {
   return /^(nivel de )?(picante|picor)/.test(n) ? 'picante' : undefined
 }
 
-function grupoDe(g: GrupoEnPantalla): Grupo {
+export function grupoDe(g: Pick<GrupoEnPantalla, 'nombre' | 'tipo' | 'obligatorio' | 'minimo' | 'maximo'> & { opciones: readonly { id: string; nombre: string; precioCentavos: number }[] }): Grupo {
   const seLee = seLeeDe(g.nombre)
   const opciones = g.opciones.map((o) => ({ id: o.id, nombre: o.nombre, ...(o.precioCentavos !== 0 && { precio: enPesos(o.precioCentavos) }) }))
   const comun = { nombre: g.nombre, opciones, ...(seLee && { seLee }) }
@@ -69,7 +69,7 @@ const platilloDe = (p: PlatilloEnPantalla, categoria: Categoria): Platillo => ({
 
 export type CartaTraducida = Readonly<{ categorias: typeof CATEGORIAS; grupos: Readonly<Record<string, Grupo>>; platillos: readonly Platillo[] }>
 export function traducirCarta({ categorias }: CartaEnPantalla): CartaTraducida {
-  const ids = secciones(categorias)
+  const ids = seccionesDe(categorias)
   return {
     categorias: categorias.map((c, i) => ({ id: ids[i], nombre: c.nombre })),
     grupos: Object.fromEntries(categorias.flatMap((c) => c.platillos.flatMap((p) => p.grupos.map((g) => [g.id, grupoDe(g)])))),

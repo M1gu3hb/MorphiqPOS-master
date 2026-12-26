@@ -10,7 +10,7 @@ import type {
 import { repoListaDeVentas } from '@morphiqpos/data';
 import { esDeGerencia } from '@morphiqpos/domain';
 import { diaAnterior } from '@morphiqpos/domain/tiempo';
-import { entenderBusqueda, folioVisible, loQueLleva } from '@morphiqpos/domain/venta';
+import { entenderBusqueda, folioVisible, loQueLleva, type Pedazo } from '@morphiqpos/domain/venta';
 import { z } from 'zod';
 
 import { leerAjustes, type Ajustes } from '../ajustes.ts';
@@ -68,6 +68,8 @@ export function comoSeVe({ prefijo }: Ajustes, venta: repoListaDeVentas.VentaLei
 const SIN_DECIR = { propinaCentavos: null, devueltoCentavos: null, propinaDevueltaCentavos: null };
 const VENTA_SIN_DECIR = { ...SIN_DECIR, totalCentavos: null, metodos: [] };
 const SUMA_SIN_DECIR = { ...SIN_DECIR, cobradoCentavos: null, regresadoEseDia: null };
+/** Ni se encuentra por lo que fue: probando montos se sabría. */
+const sinMonto = (uno: Pedazo): Pedazo => (uno.que === 'numero' ? { ...uno, monto: null } : uno);
 
 export const verVentas = definirComando({
   nombre: 'ventas.ver',
@@ -89,7 +91,9 @@ export const verVentas = definirComando({
     const ajustes = await leerAjustes(tx, organizacionId, ahora);
     const { hoy, zona, horaCambio } = ajustes;
     const alcance = alcanceDe(rol);
-    const busca = entenderBusqueda(pedido.busca ?? '');
+    const aCiegas = await faltaContarACiegas(ctx, ajustes);
+    const pedida = entenderBusqueda(pedido.busca ?? '');
+    const busca = aCiegas ? { ...pedida, pedazos: pedida.pedazos.map(sinMonto) } : pedida;
     const escrito = busca.dia === null ? undefined : busca.dia === 'hoy' ? hoy : diaAnterior(hoy);
     const buscaAlgo = busca.lugar !== null || busca.pedazos.length > 0;
     const pide = escrito ?? pedido.dia ?? null;
@@ -111,7 +115,6 @@ export const verVentas = definirComando({
     const pagina = ventas.slice(0, POR_PAGINA);
     const ultima = ventas.length > POR_PAGINA ? pagina.at(-1) : undefined;
     const porEstado = { abierta: 0, cobrada: 0, parte: 0, devuelta: 0, cancelada: 0, ...suma.porEstado };
-    const aCiegas = await faltaContarACiegas(ctx, ajustes);
     const leido = {
       alcance,
       dia,

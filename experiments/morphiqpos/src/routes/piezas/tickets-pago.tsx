@@ -4,8 +4,6 @@ import { useState, type FormEvent } from 'react'
 import { METODOS, type Metodo } from '~/data/caja'
 import { mxn } from '~/data/restaurante'
 import type { Venta } from '~/data/tickets'
-import { useSesion } from '~/site/sesion'
-import { turnoCerrado } from '~/site/tickets'
 import { Boton, Segmentado } from '~/ui/controles'
 import { CAMPO } from '~/ui/entradas'
 import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableTitulo } from '~/ui/menus'
@@ -20,13 +18,13 @@ function leerPropina(texto: string) {
 }
 
 /** Se anotó en efectivo y fue con tarjeta, o la propina quedó mal: se corrige aquí, sin cancelar la venta ni cobrarla otra vez. */
-export function CorregirPago({ v, alTerminar }: { v: Venta; alTerminar: (h: Hecho) => void }) {
-  const s = useSesion()
+export function CorregirPago({ v, alTerminar }: { v: Venta; alTerminar: (h: Hecho | null) => void }) {
   const c = useCorregir(v, alTerminar)
   const [abierto, setAbierto] = useState(false)
   /** La propina a medio escribir: no se guarda hasta decirlo, y al salir se olvida. */
   const [escrita, setEscrita] = useState<string | null>(null)
-  if (!c) return turnoCerrado(v, s) ? <p className="ve-dice">Su turno ya hizo el corte: el pago ya no se cambia aquí.</p> : null
+  if (c === null) return null
+  if (typeof c === 'string') return <p className="ve-dice">{c}</p>
   const { pago, minima, corregir } = c
   const abrir = (si: boolean) => {
     setEscrita(null)

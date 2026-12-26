@@ -87,6 +87,7 @@ export async function ventaEntera(
   const regresaPor = conForma(cuentaPorCobrar(cuenta.estado) ? [] : vigentes).map(
     (pago): PagoPorDevolver => ({
       pagoId: pago.id,
+      cajaId: cajas.get(pago.cajaId ?? '')?.cierre === null ? pago.cajaId : null,
       metodo: pago.metodo,
       quedaCentavos: aNumero(pago.montoCentavos),
       propinaQuedaCentavos: aNumero(pago.propinaCentavos),
@@ -168,13 +169,15 @@ async function cajasQueDevuelven(
   const abiertas = await repoCajas.cajasAbiertas(tx, ambito.organizacionId, sucursalDe(ambito));
   const suyas = abiertas.filter((caja) => vigentes.some((pago) => pago.cajaId === caja.id));
   const deHoy = (suyas.length > 0 ? suyas : abiertas).filter((caja) => !esperaSuCorte(caja, ahora, ajustes));
-  const enBilletes = suma(
-    vigentes
-      .filter((pago) => pago.metodo === 'efectivo')
-      .map((pago) => pago.montoCentavos + pago.propinaCentavos),
-  );
   const cajas: CajaQueDevuelve[] = [];
   for (const caja of deHoy) {
+    // Lo que entró en otra que sigue abierta sale de aquélla: aquí no hace falta.
+    const enOtra = (pago: PagoVigente) => suyas.some((otra) => otra.id !== caja.id && otra.id === pago.cajaId);
+    const enBilletes = suma(
+      vigentes
+        .filter((pago) => pago.metodo === 'efectivo' && !enOtra(pago))
+        .map((pago) => pago.montoCentavos + pago.propinaCentavos),
+    );
     cajas.push({
       id: caja.id,
       nombre: caja.nombre,

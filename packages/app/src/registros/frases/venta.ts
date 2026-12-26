@@ -245,6 +245,12 @@ export const FRASES_DE_VENTA: Frases = {
       hilos: [hilo],
     };
   },
+  // Quien ya contó, o no cuenta a ciegas, puede ver cuánto fue: eso no se cuenta.
+  'ventas.abrir': (una) => {
+    if (!esCierto(una.p, 'sinContar')) return null;
+    const { hilo, dicha } = laCuenta(una, una.rastro.entidadId);
+    return { familia: 'venta', que: 'venta_abierta', dice: `vio cuánto pagó ${dicha} antes de contar`, hilos: [hilo] };
+  },
   'ventas.corregir_pago': (una) => {
     const { hilo, dicha } = laCuenta(una, una.rastro.entidadId);
     const de = texto(una.p, 'antes.metodo');

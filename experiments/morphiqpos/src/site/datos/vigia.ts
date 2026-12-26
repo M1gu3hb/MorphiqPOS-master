@@ -9,9 +9,11 @@ import { rutaActual } from '../router'
 import { alCambiarEnOtraPestana, prepararAcceso } from './acceso-servidor'
 import { prepararCajas } from './cajas-ajustes'
 import { empezarCajas, noHayCajas, traerCajas, traerPrevio } from './cajas-vivas'
+import { prepararCartaEditada, traerLoQueSeEdita } from './carta-editada'
 import { prepararAjustes } from './cocina-ajustes'
 import { empezarCocina, mandarToques, noHayComandas, traerCocina } from './cocina-viva'
 import { empezarCorte, traerCorte } from './corte-vivo'
+import { empezarTickets, ponerAlDiaLasVentas } from './tickets-vivos'
 import { estado, sesion } from './estado'
 import { esDeGesto, olvidarGestos } from './gesto'
 import { hayDudas, hayQuePreguntar, recordarDudas, revisar, terminoLaSesion } from './intentos'
@@ -23,7 +25,7 @@ import { menuQueDetiene } from './menu-abierto'
 import { empezarSalon, noHayMesas, pasoUnMinuto, traerMesas } from './mesas-vivas'
 import { empezarLlevar, traerPedidos } from './llevar-vivos'
 import { FalloMotor, pedir, SERVIDOR, SIN_RESPUESTA } from './motor'
-import { empezarOrdenes, hayPorGuardar, mandarLoFormado, traerOrdenes } from './ordenes-vivas'
+import { cartaAlDia, empezarOrdenes, hayPorGuardar, mandarLoFormado, traerOrdenes } from './ordenes-vivas'
 import { personaDeSesion } from './puestos'
 import { anotarLoAprobado } from './tarjeta-viva'
 import { Todavia } from './todavia'
@@ -61,6 +63,7 @@ export function prepararMotor() {
   prepararAjustes()
   prepararCajas()
   prepararNegocio()
+  prepararCartaEditada()
   recordarLugar()
   const persona = personaActual()
   if (!persona) return
@@ -68,6 +71,7 @@ export function prepararMotor() {
   empezarCajas(persona)
   empezarVenta()
   empezarCorte(persona)
+  empezarTickets(persona)
   empezarOrdenes(persona)
   empezarLlevar()
   empezarCocina(persona)
@@ -93,6 +97,8 @@ export function arrancarMotor() {
   let sinEspera = 0
   /** Y con el corte, que además se pide tan espaciado como las cajas. */
   let corte = -CADA_CAJA
+  /** Y con la carta, en Cocina. */
+  let sinCarta = 0
   /** Cuándo llegó por última vez lo que el negocio dice de sí mismo: cambia muy de vez en cuando. */
   let negocio = -LO_MAS
 
@@ -156,6 +162,7 @@ export function arrancarMotor() {
         empezarCajas(real)
         empezarVenta()
         empezarCorte(real)
+        empezarTickets(real)
         empezarOrdenes(real)
         empezarLlevar()
         empezarCocina(real)
@@ -167,6 +174,7 @@ export function arrancarMotor() {
         sinCocina = 0
         sinEspera = 0
         corte = -CADA_CAJA
+        sinCarta = 0
         persona = real
       }
     }
@@ -184,8 +192,12 @@ export function arrancarMotor() {
       if (!(e instanceof FalloMotor) || ![SERVIDOR, 'COMANDO_EN_CURSO'].includes(e.codigo)) throw e
     })
     void elNegocio(sola)
-    if (persona.rol === 'cocina') await traerCocina(cuandoSuelte, sola)
-    else {
+    if (persona.rol === 'cocina') {
+      // Juntas: «Agotados» no espera a las comandas, ni al revés.
+      const carta = laCarta(sola)
+      await traerCocina(cuandoSuelte, sola)
+      await carta
+    } else {
       const comandas = performance.now() >= sinCocina ? lasComandas(sola) : undefined
       const antes = performance.now() - cajas >= CADA_CAJA ? lasCajas(sola) : undefined
       // Primero la caja y luego las mesas: Cobrar no alcanza a decir «Abrir caja» si ya hay una abierta.
@@ -194,10 +206,13 @@ export function arrancarMotor() {
         await cuandoSuelte()
       }, sola)
       await comandas
+      await laCarta(sola)
+      await traerLoQueSeEdita(sola)
       // Quién espera mesa sólo se ve en Mesas.
       if (rutaActual() === 'mesas') await laEspera(sola)
       if (tocaTraerVenta()) await losAjustes(sola)
       if (CON_CORTE.has(rutaActual())) await elCorte(sola)
+      if (rutaActual() === 'ventas') await lasVentas(sola)
       // Y lo de la pantalla que se está viendo: la cuenta de la mesa, o las bolsas.
       await traerOrdenes(cuandoSuelte, sola)
       if (rutaActual() === 'para-llevar' || esDeLlevar(estado.mesa)) await traerPedidos({ cuando: cuandoSuelte, sola })
@@ -228,6 +243,17 @@ export function arrancarMotor() {
     }
   }
 
+  /** Desde Cocina también se marca lo que se acabó: ahí se ve la carta de ahora. A quien no le toca verla no se le ofrece. */
+  async function laCarta(sola: boolean) {
+    if (rutaActual() !== 'cocina' || performance.now() < sinCarta) return
+    try {
+      await cartaAlDia(sola)
+    } catch (e) {
+      if (!(e instanceof FalloMotor) || [SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO'].includes(e.codigo)) return
+      sinCarta = performance.now() + LO_MAS
+    }
+  }
+
   /** La lista de espera no detiene a lo demás: si no llega se vuelve a pedir, y si contestó que no, más espaciado. */
   async function laEspera(sola: boolean) {
     if (performance.now() < sinEspera) return
@@ -249,6 +275,15 @@ export function arrancarMotor() {
       await traerPrevio(sola)
     } catch (e) {
       if (!(e instanceof FalloMotor) || [SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO'].includes(e.codigo)) corte = antes
+    }
+  }
+
+  /** La lista y el ticket que se está viendo. Si no llegan, se sigue viendo lo de antes; si nunca llegaron, la pantalla dice por qué. */
+  async function lasVentas(sola: boolean) {
+    try {
+      await ponerAlDiaLasVentas(cuandoSuelte, sola)
+    } catch (e) {
+      if (!(e instanceof FalloMotor)) throw e
     }
   }
 

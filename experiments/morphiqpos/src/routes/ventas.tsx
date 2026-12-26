@@ -1,16 +1,17 @@
 import { ArrowLeft01Icon, Cancel01Icon, PrinterIcon, Search01Icon, WhatsappIcon } from '@hugeicons/core-free-icons'
-import { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useState } from 'react'
 
 import { METODOS } from '~/data/caja'
 import { mxn } from '~/data/restaurante'
-import { buscarVentas, type EstadoDeVenta, type Venta } from '~/data/tickets'
+import type { Venta } from '~/data/tickets'
 import { compartir, sePuedeCompartir, textoDeTicket, ticketParaCompartir } from '~/site/compartir'
 import { MOTOR } from '~/site/datos/encendido'
 import { terminalRegresada } from '~/site/sesion'
-import { cobrarla, tomarLlegada, useVentas } from '~/site/tickets'
+import { cobrarla, tomarLlegada } from '~/site/tickets'
 import { momento } from '~/momentos'
 import { Ico, useMedia } from '~/ui/base'
 import { HojaTickets } from '~/ui/caja'
+import { EnDuda } from '~/ui/en-duda'
 import { Boton, BotonLiquido, Segmentado } from '~/ui/controles'
 import { Hoja as Impresa } from '~/ui/escpos'
 import { FALLOS } from '~/ui/impresion'
@@ -19,7 +20,8 @@ import { partesDeTicket, renglonesDe } from '~/ui/papeles'
 import { Suelta } from '~/ui/tarjeta'
 
 import { PapelDeDevolucion } from './piezas/tickets-devolver'
-import { lugarDeVenta, papelDe, useAbierta, useDevolver, useNuevas, type Hecho } from './piezas/tickets-estado'
+import { lugarDeVenta, papelDe, useAbierta, useDevolver, type Hecho } from './piezas/tickets-estado'
+import { useLista, useTicket, useVer, type ElTicket, type Filtro } from './piezas/tickets-lista'
 import { CorregirPago } from './piezas/tickets-pago'
 import { TicketDeVenta } from './piezas/tickets-papel'
 import { Relevo } from './piezas/tickets-relevo'
@@ -28,30 +30,20 @@ import { Tira } from './piezas/tickets-tira'
 // Ventas (P15): encontrar una venta y corregirla. A la izquierda, el día en una tira; la que se toca se vuelve papel y ese papel
 // llega hasta su ticket de verdad, que siempre es la misma hoja. Ahí mismo se reimprime, se manda, se corrige cómo se pagó o se devuelve, renglón por renglón.
 
-type Filtro = 'todas' | 'abiertas' | 'devueltas' | 'canceladas'
-const DE: Record<Filtro, readonly EstadoDeVenta[]> = { todas: ['cobrada', 'parte', 'devuelta', 'cancelada'], abiertas: ['abierta'], devueltas: ['parte', 'devuelta'], canceladas: ['cancelada'] }
 const NOMBRE: Record<Filtro, string> = { todas: 'Todas', abiertas: 'Abiertas', devueltas: 'Devueltas', canceladas: 'Canceladas' }
-const DE_UNA = 40
 
 export default function Ventas() {
-  const ventas = useVentas()
   const telefono = useMedia('(max-width: 699.98px)')
   const [busca, setBusca] = useState('')
   const [llega] = useState(tomarLlegada)
   const [filtro, setFiltro] = useState<Filtro>(llega.filtro ?? 'todas')
-  const [caben, setCaben] = useState(DE_UNA)
   const [id, abrir] = useAbierta(telefono, llega.venta)
   const texto = useDeferredValue(busca.trim())
-  const esNueva = useNuevas(ventas)
-  useEffect(() => setCaben(DE_UNA), [texto, filtro])
-
-  // Buscando se busca en todas, también en las abiertas: quien escribe «mesa 7» no sabe si ya se cobró.
-  const halladas = useMemo(() => {
-    const suyas = ventas.filter((v) => DE[filtro].includes(v.estado) || (texto && filtro === 'todas'))
-    return texto ? buscarVentas(suyas, texto) : suyas.map((venta) => ({ venta, por: [] }))
-  }, [ventas, texto, filtro])
-  const cuantas = (f: Filtro) => ventas.filter((v) => DE[f].includes(v.estado)).length
-  const elegida = ventas.find((v) => v.id === id) ?? (telefono ? undefined : halladas[0]?.venta)
+  const lista = useLista(texto, filtro)
+  const { halladas, enTodas, espera } = lista
+  const primera = halladas[0]?.venta
+  const elegida = lista.una(id) ?? (telefono || lista.vieneEnCamino(id) || !primera ? undefined : (lista.una(primera.id) ?? primera))
+  useVer(elegida?.id ?? id)
   const elegir = (v: Venta) => {
     if (v.id === elegida?.id && !telefono) return
     momento('opcion')
@@ -67,8 +59,16 @@ export default function Ventas() {
     elegir(halladas[i]!.venta)
     document.querySelector(`[data-venta="${CSS.escape(halladas[i]!.venta.id)}"]`)?.scrollIntoView({ block: 'nearest' })
   }
-  const enTodas = texto && filtro !== 'todas' && !halladas.length ? buscarVentas(ventas, texto).length : 0
-  const vacia = texto ? (
+  const vacia = espera ? (
+    <>
+      <strong>{espera.dice}</strong>
+      {espera.reintentar && (
+        <Boton tono="secundario" talla="chico" onClick={espera.reintentar}>
+          Reintentar
+        </Boton>
+      )}
+    </>
+  ) : texto ? (
     <>
       <strong>Nada con «{texto}»</strong>
       <Boton tono="secundario" talla="chico" onClick={() => (enTodas ? setFiltro('todas') : setBusca(''))}>
@@ -76,7 +76,7 @@ export default function Ventas() {
       </Boton>
     </>
   ) : (
-    <strong>{MOTOR ? 'Las ventas todavía no llegan del servidor' : filtro === 'todas' ? 'Lo que se cobre sale aquí' : `Ninguna ${NOMBRE[filtro].toLowerCase().slice(0, -1)}`}</strong>
+    <strong>{filtro === 'todas' ? 'Lo que se cobre sale aquí' : `Ninguna ${NOMBRE[filtro].toLowerCase().slice(0, -1)}`}</strong>
   )
 
   return (
@@ -93,11 +93,11 @@ export default function Ventas() {
           )}
         </label>
         <div className="ve-filtros">
-          <Segmentado etiqueta="Cuáles" talla="md" valor={filtro} alCambiar={setFiltro} opciones={(Object.keys(NOMBRE) as Filtro[]).map((value) => ({ value, label: value === 'todas' || telefono ? NOMBRE[value] : `${NOMBRE[value]} ${cuantas(value)}` }))} />
+          <Segmentado etiqueta="Cuáles" talla="md" valor={filtro} alCambiar={setFiltro} opciones={(Object.keys(NOMBRE) as Filtro[]).map((value) => ({ value, label: value === 'todas' || telefono ? NOMBRE[value] : `${NOMBRE[value]} ${lista.cuantas(value)}` }))} />
         </div>
-        <Tira halladas={halladas} todas={ventas} busca={texto} buscando={Boolean(texto) || filtro !== 'todas'} elegida={elegida?.id} esNueva={esNueva} alElegir={elegir} caben={caben} alPedirMas={() => setCaben((n) => n + DE_UNA)} vacia={vacia} />
+        <Tira lista={lista} busca={texto} buscando={Boolean(texto) || filtro !== 'todas'} elegida={elegida?.id} alElegir={elegir} vacia={vacia} />
       </Suelta>
-      {elegida && <LaVenta v={elegida} lugar={ventas.indexOf(elegida)} alVolver={() => abrir(null)} />}
+      {elegida && <LaVenta v={elegida} lugar={lista.lugar(elegida)} alVolver={() => abrir(null)} />}
     </div>
   )
 }
@@ -107,7 +107,7 @@ function LaVenta({ v, lugar, alVolver }: { v: Venta; lugar: number; alVolver: ()
   const [va, setVa] = useState(nada)
   // Con otra venta, lo que iba a medias se queda sin hacer.
   if (va.id !== v.id) setVa(nada)
-  const termina = (hecho: Hecho) => {
+  const termina = (hecho: Hecho | null) => {
     momento('movimiento')
     setVa({ ...nada, hecho })
   }
@@ -134,8 +134,10 @@ function LaVenta({ v, lugar, alVolver }: { v: Venta; lugar: number; alVolver: ()
 }
 
 /** Lo que se puede hacer con ella, y lo que le ha pasado. */
-function AlLado({ v, hecho, alHacer, alDeshacer, alDevolver }: { v: Venta; hecho: Hecho | null; alHacer: (h: Hecho) => void; alDeshacer: () => void; alDevolver: () => void }) {
+function AlLado({ v, hecho: acaba, alHacer, alDeshacer, alDevolver }: { v: Venta; hecho: Hecho | null; alHacer: (h: Hecho | null) => void; alDeshacer: () => void; alDevolver: () => void }) {
   const impresora = useImpresora()
+  const t = useTicket(v)
+  const hecho = acaba ?? t.hecho
   const abierta = v.estado === 'abierta'
   const imprimir = () => {
     if (impresora.fallo) return impresora.reintentar()
@@ -150,18 +152,18 @@ function AlLado({ v, hecho, alHacer, alDeshacer, alDevolver }: { v: Venta; hecho
       {abierta ? (
         <>
           <BotonLiquido onClick={() => cobrarla(v)}>Cobrar {lugarDeVenta(v)}</BotonLiquido>
-          {v.pagos.length > 0 && (
+          {!MOTOR && v.pagos.length > 0 && (
             <Boton tono="secundario" onClick={() => setPagos(true)}>
               Lo que ya pagó
             </Boton>
           )}
-          <HojaTickets abierta={pagos && v.pagos.length > 0} mesa={v.mesa} alCerrar={() => setPagos(false)} />
+          {!MOTOR && <HojaTickets abierta={pagos && v.pagos.length > 0} mesa={v.mesa} alCerrar={() => setPagos(false)} />}
         </>
       ) : v.estado === 'cancelada' ? (
-        <p className="ve-dice">Se canceló sin cobrar. {v.motivo}.</p>
+        <p className="ve-dice">Se canceló sin cobrar.{v.motivo && ` ${v.motivo}.`}</p>
       ) : (
         <>
-          <Boton antes={PrinterIcon} cargando={trabaja} onClick={imprimir}>
+          <Boton antes={PrinterIcon} cargando={trabaja} disabled={!t.llego} onClick={imprimir}>
             {impresora.fallo ? 'Imprimir otra vez' : impresora.fase === 'impreso' ? 'Impreso' : 'Reimprimir'}
           </Boton>
           {impresora.fallo && (
@@ -169,14 +171,32 @@ function AlLado({ v, hecho, alHacer, alDeshacer, alDevolver }: { v: Venta; hecho
               {FALLOS[impresora.fallo].titulo}. {FALLOS[impresora.fallo].detalle}
             </p>
           )}
-          <PorWhatsapp v={v} />
+          <PorWhatsapp v={v} listo={t.llego} />
           <CorregirPago v={v} alTerminar={alHacer} />
-          {v.estado !== 'devuelta' && (
-            <Boton tono="secundario" onClick={alDevolver}>
+          {typeof t.seDevuelve === 'string' && <p className="ve-dice">{t.seDevuelve}</p>}
+          {t.seDevuelve === true && (
+            <Boton tono="secundario" disabled={!t.llego} onClick={alDevolver}>
               Devolver
             </Boton>
           )}
         </>
+      )}
+      {t.porque !== undefined && (
+        <div className="ve-no" role="status">
+          <p>{t.porque}</p>
+          <Boton tono="secundario" talla="chico" onClick={t.reintentar}>
+            {t.boton ?? 'Reintentar'}
+          </Boton>
+        </div>
+      )}
+      {t.dudas.map((d) =>
+        d.gesto?.fase === 'no' ? (
+          <p key={d.que} className="ve-no" role="status">
+            {d.gesto.porque}
+          </p>
+        ) : (
+          <EnDuda key={d.que} {...d} className="" />
+        ),
       )}
       {hecho && (
         <div className="a-cristal ve-hecho" role="status">
@@ -194,17 +214,17 @@ function AlLado({ v, hecho, alHacer, alDeshacer, alDevolver }: { v: Venta; hecho
           </Boton>
         </div>
       )}
-      <Historia v={v} />
+      {MOTOR ? <Pasos {...t} /> : <Historia v={v} />}
     </div>
   )
 }
 
 /** El teléfono abre su hoja de compartir con el ticket dibujado; la computadora, WhatsApp con el ticket escrito. Manda la persona. */
-function PorWhatsapp({ v }: { v: Venta }) {
+function PorWhatsapp({ v, listo }: { v: Venta; listo: boolean }) {
   const t = papelDe(v)
-  if (sePuedeCompartir())
+  if (!listo || sePuedeCompartir())
     return (
-      <Boton tono="secundario" antes={WhatsappIcon} onClick={() => void ticketParaCompartir(t).then(compartir)}>
+      <Boton tono="secundario" antes={WhatsappIcon} disabled={!listo} onClick={() => void ticketParaCompartir(t).then(compartir)}>
         Mandar por WhatsApp
       </Boton>
     )
@@ -215,6 +235,31 @@ function PorWhatsapp({ v }: { v: Venta }) {
         Mandar por WhatsApp
       </span>
     </a>
+  )
+}
+
+/** Lo que le ha pasado, como lo cuenta el servidor. */
+function Pasos({ pasos, regresada }: ElTicket) {
+  if (!pasos.length) return null
+  return (
+    <ol className="ve-historia">
+      {pasos.map(({ id, hora, dice, falta }) => (
+        <li key={id}>
+          <time>{hora}</time>
+          <span>
+            {dice}
+            {falta && (
+              <em>
+                Falta regresarlo en la terminal o en el banco.
+                <Boton tono="secundario" talla="chico" onClick={() => regresada(falta)}>
+                  Ya se regresó
+                </Boton>
+              </em>
+            )}
+          </span>
+        </li>
+      ))}
+    </ol>
   )
 }
 

@@ -50,6 +50,8 @@ export function TicketDeVenta({ v, lugar, devolviendo }: DelTicket) {
 function Impreso({ v, devolviendo }: { v: Venta; devolviendo?: Devolviendo }) {
   const partes = v.estado === 'abierta' ? partesDePrecuenta(papelDe(v)) : partesDeTicket(papelDe(v))
   const primero = partes.findIndex((p) => p.tipo === 'platillo')
+  // De la lista no se supo cuánto fue: mientras llega el ticket entero dice qué llevó, sin inventar un total.
+  if (v.sinMonto) return <PapelImpreso partes={[...partes.slice(0, primero), ...v.renglones.map((r): Parte => ({ tipo: 'texto', texto: r.nombre }))]} />
   const ultimo = partes.map((p) => p.tipo).lastIndexOf('platillo')
   const ya = devueltoDe(v)
   const sale = devolviendo?.monto ?? 0

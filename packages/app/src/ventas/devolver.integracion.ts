@@ -99,7 +99,8 @@ describe('ver una venta', () => {
     expect(venta.regresaPor).toMatchObject([
       { metodo: 'efectivo', quedaCentavos: CONSUMO, propinaQuedaCentavos: PROPINA, propinaYaEntregadaCentavos: 0 },
     ]);
-    expect(venta.cajas).toMatchObject([{ alcanza: true, esTuya: false }]);
+    // En qué caja entró: la pantalla devuelve desde ella.
+    expect(venta.cajas).toMatchObject([{ id: venta.regresaPor[0]?.cajaId, alcanza: true, esTuya: false }]);
     expect(venta.historia).toMatchObject([
       { que: 'cobro', dice: 'Efectivo', centavos: CONSUMO + PROPINA, quien: 'Cajero', deshacer: null },
     ]);
@@ -296,6 +297,7 @@ describe('quién y desde cuál caja', () => {
     await cajero().hace(abrirCaja, { fondoCentavos: FONDO });
     const venta = await ver(antes.cuenta.id);
     expect(venta.seCorrige).toHaveProperty('no');
+    expect(venta.regresaPor).toMatchObject([{ cajaId: null }]);
     await devolver(venta, { renglones: [unas(venta, 'Tacos')] });
     // La propina que se debe pasó de un cajón al otro.
     expect(await debeHaber(s)).toBe(FONDO + PROPINA - TACOS);
@@ -303,17 +305,17 @@ describe('quién y desde cuál caja', () => {
     expect(suya.corte.ventaCentavos).toBe(CONSUMO);
   });
 
-  const abrirLaBarra = async () => {
+  const abrirLaBarra = async (fondoCentavos = FONDO) => {
     await obtenerDb()
       .updateTable('sucursales')
       .set({ cajas_simultaneas: 2 })
       .where('id', '=', s.negocio.sucursalId)
       .execute();
-    return s.como('Gerente', { aparato: 'barra' }).hace(abrirCaja, { fondoCentavos: FONDO });
+    return s.como('Gerente', { aparato: 'barra' }).hace(abrirCaja, { fondoCentavos });
   };
 
   it('pagada en dos cajas abiertas: cada una devuelve lo suyo, y con lo último queda devuelta', async () => {
-    const { cajaId } = await abrirLaBarra();
+    const { cajaId } = await abrirLaBarra(1_000);
     const enLaBarra = s.como('Gerente', { aparato: 'barra' });
     const { id } = await atender(s, 1, [['Agua', 2], ['Tacos']]);
     const abono = { metodo: 'efectivo', montoCentavos: 10_000 } as const;
@@ -321,7 +323,16 @@ describe('quién y desde cuál caja', () => {
     const resto = CONSUMO - 10_000;
     const pagos: Pago[] = [{ metodo: 'efectivo', montoCentavos: resto }];
     await cajero().hace(cobrar, { cuentaId: id, totalCentavos: resto, pagos });
-    const { venta, salio } = await devolver(await ver(id), { todo: true });
+    const antes = await ver(id);
+    expect(new Map(antes.regresaPor.map((pago) => [pago.cajaId, pago.quedaCentavos]))).toEqual(
+      new Map([
+        [cajaId, 10_000],
+        [(await cajaConCorte(s)).id, resto],
+      ]),
+    );
+    // A la barra le basta con lo que entró en ella, aunque no le alcance para toda la cuenta.
+    expect(antes.cajas).toMatchObject([{ alcanza: true }, { alcanza: true }]);
+    const { venta, salio } = await devolver(antes, { todo: true });
     expect(salio).toMatchObject([{ centavos: resto }]);
     expect(venta.cuenta.estado).toBe('pagada');
     expect(venta.historia.at(-1)?.dice).toMatch(/^Lo que entró en esa caja/);
@@ -329,7 +340,7 @@ describe('quién y desde cuál caja', () => {
     expect(ultima.salio).toMatchObject([{ centavos: 10_000 }]);
     expect(ultima.venta).toMatchObject({ cuenta: { estado: 'reembolsada' }, porDevolver: [] });
     expect(await debeHaber(s)).toBe(FONDO);
-    expect(await debeHaber(s, cajaId)).toBe(FONDO);
+    expect(await debeHaber(s, cajaId)).toBe(1_000);
   });
 
   it('lo que entró en otra caja abierta se devuelve allá', async () => {

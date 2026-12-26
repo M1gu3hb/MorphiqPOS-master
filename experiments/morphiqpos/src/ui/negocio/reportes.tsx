@@ -1,10 +1,12 @@
 import { Download01Icon } from '@hugeicons/core-free-icons'
 import { useMemo, useState } from 'react'
 
-import { barrasDe, CLASES, dejaDe, enCsv, REPORTES, reporteDe, type ClaseRebaja, type FilaPlatillo, type Periodo, type Reporte } from '~/data/reportes'
+import { barrasDe, CLASES, dejaDe, enCsv, faltanFormas, FORMAS_DESPUES, REPORTES, reporteDe, type ClaseRebaja, type FilaPlatillo, type Periodo, type Reporte } from '~/data/reportes'
 import { mxn, mxn0, miles } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { bajarTexto } from '~/site/bajar'
+import { MOTOR } from '~/site/datos/encendido'
+import { reporteDelMotor, type ElReporte } from '~/site/datos/reporte-vivo'
 import { mesaEnFrase } from '~/site/nombres'
 import { useSesion, type Sesion } from '~/site/sesion'
 
@@ -34,6 +36,8 @@ const dejaEnTexto = (p: FilaPlatillo) => {
   const deja = dejaDe(p)
   return deja === null ? 'sin costo' : `deja ${deja}\u00a0%`
 }
+/** Un día sin ventas no divide entre cero. */
+const entre = (a: number, b: number) => (b ? a / b : 0)
 const pct1 = (n: number) => `${(n * 100).toFixed(1)}\u00a0%`
 
 type Suceso = { id: string; hora: string; mesa: number; clase: ClaseRebaja; detalle: string; monto: number; motivo: string; quien: string; autorizo?: string }
@@ -57,7 +61,7 @@ function Rebajas({ r }: { r: Reporte }) {
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <h2 className="a-etiqueta">Lo que no se cobró</h2>
         <p className="a-etiqueta tabular-nums">
-          {mxn0(total)} · {pct1(total / r.venta)} de la venta
+          {mxn0(total)} · {pct1(entre(total, r.venta))} de la venta
         </p>
       </div>
       <div className="mt-5 grid gap-x-10 gap-y-8 md:grid-cols-3">
@@ -86,7 +90,8 @@ function Rebajas({ r }: { r: Reporte }) {
         ))}
       </div>
 
-      <div className="mt-8 border-t border-raya pt-5">
+      {/* Con el motor, lo de hoy ya viene sumado arriba. */}
+      {!MOTOR && <div className="mt-8 border-t border-raya pt-5">
         <div className="flex items-baseline justify-between gap-3">
           <h3 className="a-etiqueta">Hoy, en este turno</h3>
           {hoy.length > 0 && <p className="a-etiqueta tabular-nums">{mxn(hoy.reduce((t, x) => t + x.monto, 0))}</p>}
@@ -115,15 +120,42 @@ function Rebajas({ r }: { r: Reporte }) {
             ))}
           </ul>
         )}
-      </div>
+      </div>}
     </Tarjeta>
   )
 }
 
+const deNada = () => {}
+/** El de la demostración se arma aquí, al momento. */
+function useReporteAqui(periodo: Periodo, fechas: { desde: string; hasta: string }): ElReporte {
+  const r = useMemo(() => (periodo === 'libre' ? reporteDe(fechas.desde, fechas.hasta) : REPORTES[periodo]), [periodo, fechas])
+  return { r, reintentar: deNada }
+}
+const useReporte = reporteDelMotor ? reporteDelMotor.useReporte : useReporteAqui
+
 export function Reportes() {
   const [periodo, setPeriodo] = useState<Periodo>('semana')
   const [fechas, setFechas] = useState(DOS_SEMANAS)
-  const r = useMemo(() => (periodo === 'libre' ? reporteDe(fechas.desde, fechas.hasta) : REPORTES[periodo]), [periodo, fechas])
+  const { r, porque, reintentar } = useReporte(periodo, fechas)
+  const cuales = <Segmentado etiqueta="Periodo del reporte" opciones={PERIODOS} valor={periodo} alCambiar={setPeriodo} talla="md" />
+  const noLlega = porque !== undefined && (
+    <p className="mt-3 flex flex-wrap items-center gap-3 text-[0.9375rem] text-alerta" role="status">
+      {porque}
+      <Boton tono="secundario" talla="chico" onClick={reintentar}>
+        Reintentar
+      </Boton>
+    </p>
+  )
+  if (!r)
+    return (
+      <Tarjeta i={1} className="p-6 sm:p-8">
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+          <h2 className="a-etiqueta pt-2">{porque === undefined ? 'Trayendo el reporte…' : 'No se ve el reporte'}</h2>
+          {cuales}
+        </div>
+        {noLlega}
+      </Tarjeta>
+    )
   const barras = barrasDe(r)
   const exportar = () => {
     const nombre = `Ventas ${periodo === 'libre' ? (fechas.desde === fechas.hasta ? fechas.desde : `${fechas.desde} a ${fechas.hasta}`) : r.nombre.toLowerCase()}.csv`
@@ -139,16 +171,17 @@ export function Reportes() {
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <h2 className="a-etiqueta pt-2">Venta {r.cuando}</h2>
           <div className="flex flex-wrap items-center gap-2">
-            <Segmentado etiqueta="Periodo del reporte" opciones={PERIODOS} valor={periodo} alCambiar={setPeriodo} talla="md" />
+            {cuales}
             <Boton tono="secundario" talla="chico" antes={Download01Icon} onClick={exportar}>
               <span className="max-sm:sr-only">Exportar</span>
             </Boton>
           </div>
         </div>
         <EntreFechas abierto={periodo === 'libre'} fechas={fechas} alCambiar={setFechas} />
+        {noLlega}
         <Cifra valor={r.venta} decimales={2} prefijo="$" lectura={mxn(r.venta)} className="mt-1 text-[clamp(2.75rem,6.4vw,5rem)]" />
         <div className="mt-3 flex flex-wrap items-baseline gap-x-6 gap-y-2">
-          <Comparacion cambio={r.venta / r.antes - 1} contra={r.contra} talla="grande" />
+          {r.antes > 0 && <Comparacion cambio={r.venta / r.antes - 1} contra={r.contra} talla="grande" />}
           <p className="text-[0.9375rem] text-suave">
             Mejor día <span className="font-medium text-tinta">{mejor.nombre.toLowerCase()}</span>, <span className="tabular-nums">{mxn0(mejor.venta)}</span>
           </p>
@@ -168,18 +201,24 @@ export function Reportes() {
 
       <Tarjeta i={2} hueco="lg:col-span-4" className="p-6 sm:p-7">
         <h2 className="a-etiqueta">Cómo se pagó</h2>
-        {/* Sin leyenda: las filas de abajo ya dicen cada forma de pago, con su parte junto a la cifra. */}
-        <Reparto className="mt-4" leyenda={false} partes={r.metodos.map((m) => ({ nombre: m.metodo, parte: m.parte }))} etiqueta={`Formas de pago ${r.cuando}: ${r.metodos.map((m) => `${m.metodo.toLowerCase()} ${Math.round(m.parte * 100)} por ciento`).join(', ')}`} />
-        <dl className="mt-5 divide-y divide-raya">
-          {r.metodos.map((m) => (
-            <div key={m.metodo} className="flex items-baseline justify-between gap-3 py-2.5 text-[0.9375rem]">
-              <dt>{m.metodo}</dt>
-              <dd className="tabular-nums">
-                <span className="text-suave">{Math.round(m.parte * 100)}{'\u00a0'}%</span> <span className="font-medium">{mxn0(m.monto)}</span>
-              </dd>
-            </div>
-          ))}
-        </dl>
+        {faltanFormas(r) ? (
+          <p className="mt-4 text-[0.9375rem] text-suave">{FORMAS_DESPUES}.</p>
+        ) : (
+          <>
+            {/* Sin leyenda: las filas de abajo ya dicen cada forma de pago, con su parte junto a la cifra. */}
+            <Reparto className="mt-4" leyenda={false} partes={r.metodos.map((m) => ({ nombre: m.metodo, parte: m.parte }))} etiqueta={`Formas de pago ${r.cuando}: ${r.metodos.map((m) => `${m.metodo.toLowerCase()} ${Math.round(m.parte * 100)} por ciento`).join(', ')}`} />
+            <dl className="mt-5 divide-y divide-raya">
+              {r.metodos.map((m) => (
+                <div key={m.metodo} className="flex items-baseline justify-between gap-3 py-2.5 text-[0.9375rem]">
+                  <dt>{m.metodo}</dt>
+                  <dd className="tabular-nums">
+                    <span className="text-suave">{Math.round(m.parte * 100)}{'\u00a0'}%</span> <span className="font-medium">{mxn0(m.monto)}</span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        )}
         <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 border-t border-raya pt-5">
           <div>
             <dt className="a-etiqueta">Tickets</dt>
@@ -187,16 +226,16 @@ export function Reportes() {
           </div>
           <div>
             <dt className="a-etiqueta">Ticket promedio</dt>
-            <dd className="mt-1 text-[0.9375rem] font-medium tabular-nums">{mxn(r.venta / r.tickets)}</dd>
+            <dd className="mt-1 text-[0.9375rem] font-medium tabular-nums">{mxn(entre(r.venta, r.tickets))}</dd>
           </div>
-          <div>
+          {r.comensales !== undefined && <><div>
             <dt className="a-etiqueta">Comensales</dt>
             <dd className="mt-1 text-[0.9375rem] font-medium tabular-nums">{miles(r.comensales)}</dd>
           </div>
           <div>
             <dt className="a-etiqueta">Por comensal</dt>
-            <dd className="mt-1 text-[0.9375rem] font-medium tabular-nums">{mxn0(r.venta / r.comensales)}</dd>
-          </div>
+            <dd className="mt-1 text-[0.9375rem] font-medium tabular-nums">{mxn0(entre(r.venta, r.comensales))}</dd>
+          </div></>}
         </dl>
       </Tarjeta>
 

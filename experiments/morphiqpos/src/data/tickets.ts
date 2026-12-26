@@ -9,7 +9,7 @@ import { MESEROS } from './restaurante'
 
 /** `parte`: se regresó algo y lo demás sigue cobrado. `cancelada`: nunca se cobró. */
 export type EstadoDeVenta = 'abierta' | 'cobrada' | 'parte' | 'devuelta' | 'cancelada'
-export type RenglonDeVenta = { id: string; platillo: string; nombre: string; cant: number; total: number }
+export type RenglonDeVenta = { id: string; platillo: string; nombre: string; cant: number; total: number; /** Con el motor: lo que suma a la cuenta, ya con su parte del descuento. */ importe?: number }
 export type PagoDeVenta = { metodo: Metodo; total: number; propina: number }
 /** Lo que se regresó de una venta, de una vez. */
 export type Devolucion = {
@@ -42,6 +42,8 @@ export type Venta = {
   /** Vacío mientras no se cobra. */
   folio: string
   dia: 'hoy' | 'ayer'
+  /** Con el motor, si no fue ni hoy ni ayer: «2026-12-20». */
+  fecha?: string
   hora: string
   mesa: number
   lugar?: string
@@ -60,6 +62,12 @@ export type Venta = {
   estado: EstadoDeVenta
   /** Por qué se canceló o se devolvió completa. */
   motivo?: string
+  /** Con el motor, lo que el servidor ya sumó: lo consumido, su IVA y con qué se pagó. Aquí no se vuelve a sumar. */
+  consumo?: number
+  impuestos?: number
+  formas?: readonly string[]
+  /** Con el motor: cuánto fue no se dice en la lista mientras a quien la ve le falte contar a ciegas su caja. */
+  sinMonto?: boolean
 }
 
 /** El día de trabajo sigue pasada la medianoche: la una de la mañana va después de las once de la noche. */
@@ -74,7 +82,7 @@ const c = (pesos: number) => Math.round(pesos * 100)
 const suma = <T>(xs: readonly T[], de: (x: T) => number) => xs.reduce((t, x) => t + de(x), 0)
 export const brutoDeVenta = (v: Venta) => suma(v.renglones, (r) => c(r.total)) / 100
 /** Lo que se pagó por lo consumido, sin la propina. */
-export const consumoDeVenta = (v: Venta) => conIva((c(brutoDeVenta(v)) - c(v.descuento?.monto ?? 0)) / 100, v.iva ?? SIN_IVA)
+export const consumoDeVenta = (v: Venta) => v.consumo ?? conIva((c(brutoDeVenta(v)) - c(v.descuento?.monto ?? 0)) / 100, v.iva ?? SIN_IVA)
 export const propinaDeVenta = (v: Venta) => suma(v.pagos, (p) => c(p.propina)) / 100
 /** Lo que falta por cobrar de las abiertas. */
 export const quedanPorCobrar = (vs: readonly Venta[]) => suma(vs, (v) => Math.max(0, c(consumoDeVenta(v)) - c(v.anticipo ?? 0) - suma(v.pagos, (p) => c(p.total)))) / 100
@@ -96,24 +104,25 @@ export function ventaDelDia(ventas: readonly Venta[], dia: Venta['dia']) {
 }
 export const metodosDe = (v: Venta) => [...new Set(v.pagos.map((p) => p.metodo))]
 /** Cómo se pagó, en palabras. El cobro en ceros que cierra una cuenta ya cubierta por su anticipo no es una forma de pago. */
-export const formasDe = (v: Venta) => (v.anticipo ? ['Anticipo', ...new Set(v.pagos.filter((p) => p.total + p.propina > 0).map((p) => METODOS[p.metodo].nombre))] : metodosDe(v).map((m) => METODOS[m].nombre))
+export const formasDe = (v: Venta) => v.formas ?? (v.anticipo ? ['Anticipo', ...new Set(v.pagos.filter((p) => p.total + p.propina > 0).map((p) => METODOS[p.metodo].nombre))] : metodosDe(v).map((m) => METODOS[m].nombre))
 
 /** Lo que vale cada renglón ya con su parte del descuento, en centavos: el último carga con lo que falte para que sume exacto. */
 function netos(v: Venta) {
-  const bruto = c(brutoDeVenta(v))
+  const pesa = (r: RenglonDeVenta) => c(r.importe ?? r.total)
+  const bruto = suma(v.renglones, pesa)
   const neto = c(consumoDeVenta(v))
   let antes = 0
   return new Map(
     v.renglones.map((r) => {
       const desde = bruto ? Math.round((antes * neto) / bruto) : 0
-      antes += c(r.total)
+      antes += pesa(r)
       return [r.id, (bruto ? Math.round((antes * neto) / bruto) : 0) - desde] as const
     }),
   )
 }
 const devueltas = (v: Venta, renglon: string) => suma(v.devoluciones, (d) => d.piezas[renglon] ?? 0)
 /** Cuántas piezas de un renglón siguen cobradas. */
-export const quedanDe = (v: Venta, r: RenglonDeVenta) => r.cant - devueltas(v, r.id)
+export const quedanDe = (v: Venta, r: RenglonDeVenta) => Math.round((r.cant - devueltas(v, r.id)) * 1e4) / 1e4
 
 /** Cuánto se regresa por estas piezas. Pieza por pieza suma lo mismo que todas juntas. */
 export function valeDevolver(v: Venta, piezas: Readonly<Record<string, number>>) {

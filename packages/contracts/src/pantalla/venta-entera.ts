@@ -20,6 +20,8 @@ export interface PlatilloPorDevolver {
 
 export interface PagoPorDevolver {
   readonly pagoId: string;
+  /** En cuál caja entró, si sigue abierta: lo suyo sale de ella. Nulo: ya se cortó, o no entró en ninguna. */
+  readonly cajaId: string | null;
   readonly metodo: FormaCobrada;
   /** De lo consumido, sin la propina. */
   readonly quedaCentavos: number;

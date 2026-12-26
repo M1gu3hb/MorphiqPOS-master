@@ -296,6 +296,8 @@ export const CODIGOS_ERROR = {
   // --- cobrar ---
   /** Hay varias cajas abiertas y el aparato no tiene la suya: hay que decir en cuál se cobra. */
   CAJA_SIN_ELEGIR: 'CAJA_SIN_ELEGIR',
+  /** Quien cuenta a ciegas todavía no abre esa venta: cuánto fue se pide aparte, y queda anotado quién lo vio. */
+  VENTA_POR_ABRIR: 'VENTA_POR_ABRIR',
   /** La cuenta está dividida y se pidió cobrar una parte que no existe o que ya se cobró. */
   PARTE_NO_DISPONIBLE: 'PARTE_NO_DISPONIBLE',
 

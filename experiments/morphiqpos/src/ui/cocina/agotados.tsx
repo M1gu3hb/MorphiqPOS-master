@@ -3,6 +3,7 @@ import { Alert02Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { CATEGORIAS, type Platillo } from '~/data/menu'
 import { momento } from '~/momentos'
 import { agotar, enCarta, useCarta } from '~/site/carta'
+import { despues } from '~/site/datos/gesto'
 
 import { avisar } from '../aviso'
 import { FilaInterruptor } from '../entradas'
@@ -15,15 +16,17 @@ import { Hoja } from '../hoja'
 /** Marca o repone un platillo, con su momento y un aviso que lo deja deshacer. */
 export function alternarAgotado(p: Platillo, desde?: HTMLElement | null) {
   const agotado = !p.agotado
-  agotar(p.id, agotado)
+  const listo = agotar(p.id, agotado)
   momento(agotado ? 'agotado' : 'deshacer', { desde })
-  avisar({
-    titulo: agotado ? `Se agotó: ${p.nombre}` : `Ya hay: ${p.nombre}`,
-    detalle: agotado ? 'La carta ya lo marca: no se puede pedir.' : 'Vuelve a la carta.',
-    tono: agotado ? 'alerta' : 'bien',
-    icono: agotado ? Alert02Icon : Tick02Icon,
-    accion: { texto: 'Deshacer', alHacer: () => agotar(p.id, !agotado) },
-  })
+  despues(listo, () =>
+    avisar({
+      titulo: agotado ? `Se agotó: ${p.nombre}` : `Ya hay: ${p.nombre}`,
+      detalle: agotado ? 'La carta ya lo marca: no se puede pedir.' : 'Vuelve a la carta.',
+      tono: agotado ? 'alerta' : 'bien',
+      icono: agotado ? Alert02Icon : Tick02Icon,
+      accion: { texto: 'Deshacer', alHacer: () => void agotar(p.id, !agotado) },
+    }),
+  )
 }
 
 export function HojaAgotados({ abierta, alCerrar }: { abierta: boolean; alCerrar: () => void }) {

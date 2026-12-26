@@ -110,6 +110,7 @@ export function aparato(nombre, servidor) {
       if (nombre) servidor.hechas.set(clave, { huella, datos, de: quien.id })
       return si(datos)
     } catch (e) {
+      if (e.codigo) return no(e.codigo, e.message)
       if (!e.regla) throw e
       return no('REGLA_DE_NEGOCIO', e.message, { ...e.datos, regla: e.regla })
     }

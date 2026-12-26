@@ -63,7 +63,7 @@ export const generalDe = (c: Cocina) => c.estaciones.find((e) => e.general) ?? c
 
 type DeLaCarta = Pick<Platillo, 'id' | 'categoria'>
 /** A qué estación va un platillo: la suya si tiene, si no la de su parte de la carta. Es el único lugar que lo decide. */
-export const vaA = (c: Cocina, p: DeLaCarta) => c.aparte?.[p.id] ?? c.de[p.categoria]!
+export const vaA = (c: Pick<Cocina, 'de' | 'aparte'>, p: DeLaCarta) => c.aparte?.[p.id] ?? c.de[p.categoria]!
 export function platillosDe(c: Cocina, id: string, carta: readonly DeLaCarta[] = cartaViva()) {
   if (!c.partes) return carta.filter((p) => vaA(c, p) === id).length
   const suma = (son: ParteDeLaCarta['aparte']) => son.reduce((n, a) => n + a.platillos, 0)

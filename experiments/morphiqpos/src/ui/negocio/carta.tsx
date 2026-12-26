@@ -1,10 +1,12 @@
 import { Add01Icon, PercentIcon, Undo02Icon } from '@hugeicons/core-free-icons'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
-import { precioNuevo, type CambioDePrecios } from '~/data/carta-editar'
+import { precioDelMotor, precioNuevo, type CambioDePrecios } from '~/data/carta-editar'
 import { CATEGORIAS, type Categoria, type Platillo } from '~/data/menu'
 import { momento } from '~/momentos'
-import { darDeAlta, darDeBaja, ponerPrecios, useCarta } from '~/site/carta'
+import { darDeAlta, darDeBaja, fueraDeLaCarta, mirarCarta, ponerPrecios, useCarta, useLoDeLaCarta } from '~/site/carta'
+import { MOTOR } from '~/site/datos/encendido'
+import { despues } from '~/site/datos/gesto'
 import { useFotos } from '~/site/fotos-carta'
 
 import { avisar } from '../aviso'
@@ -26,7 +28,7 @@ import { Receta } from './receta'
 // Tomar orden, y en su reverso la receta. Es la misma carta del turno: lo que se cambia aquí ya lo trae Orden.
 
 type Filtro = 'todo' | 'agotados' | Categoria
-const FILTROS: readonly { id: Filtro; nombre: string }[] = [{ id: 'todo', nombre: 'Todo' }, ...CATEGORIAS, { id: 'agotados', nombre: 'Agotados' }]
+const filtros = (): readonly { id: Filtro; nombre: string }[] => [{ id: 'todo', nombre: 'Todo' }, ...CATEGORIAS, { id: 'agotados', nombre: 'Agotados' }]
 const pasa = (p: Platillo, f: Filtro) => f === 'todo' || (f === 'agotados' ? Boolean(p.agotado) : p.categoria === f)
 const DE_ENTRADA: CambioDePrecios = { cuanto: 5, en: 'porcentaje', cierra: 5 }
 
@@ -45,7 +47,7 @@ function FueraDeLaCarta({ bajas }: { bajas: readonly Platillo[] }) {
               talla="chico"
               antes={Undo02Icon}
               onClick={() => {
-                darDeBaja(p.id, false)
+                void darDeBaja(p.id, false)
                 momento('agregar')
               }}
               data-sonido="ninguno"
@@ -72,19 +74,24 @@ export function Carta() {
   const [lado, setLado] = useState<'ficha' | 'receta'>('ficha')
   const [alta, setAlta] = useState(false)
   const [lote, setLote] = useState<{ c: CambioDePrecios; fuera: ReadonlySet<string> } | null>(null)
+  const [guardando, setGuardando] = useState(false)
+  const lo = useLoDeLaCarta()
   const d = useDeshacer()
   // En pantalla ancha siempre hay una ficha a la vista: la elegida, o la primera.
   const p = viva.find((x) => x.id === elegido) ?? (ancha ? carta[0] : undefined)
+  const cual = p?.id ?? null
+  useEffect(() => mirarCarta(cual), [cual])
   const elegir = (id: string) => {
     if (id !== elegido) setLado('ficha')
     setElegido(id)
   }
-  const nuevos = new Map(lote ? carta.filter((x) => !lote.fuera.has(x.id)).map((x) => [x.id, precioNuevo(x.precio, lote.c)] as const).filter(([id, n]) => n !== viva.find((x) => x.id === id)?.precio) : [])
+  const nuevos = new Map(lote ? carta.filter((x) => !lote.fuera.has(x.id)).map((x) => [x.id, (MOTOR ? precioDelMotor : precioNuevo)(x.precio, lote.c)] as const).filter(([id, n]) => n !== viva.find((x) => x.id === id)?.precio) : [])
   const ponerLote = () => {
-    const vuelve = d.anota(ponerPrecios(nuevos))
+    const puestos = ponerPrecios(nuevos, lote!.c)
+    const vuelve = d.anota(puestos)
     setLote(null)
     momento('opcion')
-    avisar({ titulo: nuevos.size === 1 ? 'Cambió 1 precio' : `Cambiaron ${nuevos.size} precios`, detalle: DESDE_AHORA, icono: PercentIcon, accion: { texto: 'Deshacer', alHacer: vuelve } })
+    despues(puestos.listo, () => avisar({ titulo: nuevos.size === 1 ? 'Cambió 1 precio' : `Cambiaron ${nuevos.size} precios`, detalle: DESDE_AHORA, icono: PercentIcon, accion: { texto: 'Deshacer', alHacer: vuelve } }))
   }
   const voltear = () => {
     setLado((l) => (l === 'ficha' ? 'receta' : 'ficha'))
@@ -102,8 +109,12 @@ export function Carta() {
         <Tarjeta i={1} className="p-5 sm:p-7">
           <Continuo className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
             <p key="cuantos" className="text-[0.9375rem] tabular-nums">
-              <span className="font-medium">{viva.length} platillos</span>
-              <span className="text-suave"> · {agotados === 0 ? 'hay de todo' : agotados === 1 ? '1 agotado' : `${agotados} agotados`}</span>
+              {MOTOR && !lo.llego ? (
+                <span className="font-medium">{lo.porque ? 'No se puede ver la carta' : 'Buscando la carta'}</span>
+              ) : (
+                <span className="font-medium">{viva.length} platillos</span>
+              )}
+              <span className="text-suave"> · {MOTOR && !lo.llego ? (lo.porque ?? 'llega en un momento') : agotados === 0 ? 'hay de todo' : agotados === 1 ? '1 agotado' : `${agotados} agotados`}</span>
             </p>
             {!lote && (
               <div key="teclas" className="flex flex-wrap items-center gap-2">
@@ -118,7 +129,7 @@ export function Carta() {
           </Continuo>
           <Continuo>{lote && <div key="lote" className="flow-root"><PreciosEnLote c={lote.c} alCambiar={(c) => setLote({ ...lote, c })} cuantos={nuevos.size} alPoner={ponerLote} alSalir={() => setLote(null)} /></div>}</Continuo>
           <div role="radiogroup" aria-label="Sección de la carta" className="a-desliza-x -mx-1 mt-4 flex gap-2 overflow-x-auto px-1 py-1">
-            {FILTROS.filter((f) => f.id !== 'agotados' || agotados > 0).map((f) => (
+            {filtros().filter((f) => f.id !== 'agotados' || agotados > 0).map((f) => (
               <button key={f.id} type="button" role="radio" aria-checked={f.id === filtro} tabIndex={f.id === filtro ? 0 : -1} onKeyDown={teclasRadio} onClick={() => setFiltro(f.id)} className={cx('a-pestana shrink-0 cursor-pointer')}>
                 {f.nombre}
               </button>
@@ -134,7 +145,7 @@ export function Carta() {
         </Tarjeta>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FotosDeCarta carta={viva} />
-          <FueraDeLaCarta bajas={toda.filter((x) => x.baja)} />
+          <FueraDeLaCarta bajas={fueraDeLaCarta(toda)} />
         </div>
       </div>
 
@@ -143,7 +154,7 @@ export function Carta() {
           <div className="a-ficha-panel-deshacer">
             <Continuo>{d.hay && <div key="deshacer"><BotonDeshacer d={d} /></div>}</Continuo>
           </div>
-          {ficha ?? <p className="text-[0.9375rem] text-suave">Nada en esta sección todavía.</p>}
+          {ficha ?? <p className="text-[0.9375rem] text-suave">{MOTOR && !lo.llego ? 'Aquí se ve cada platillo.' : 'Nada en esta sección todavía.'}</p>}
         </Tarjeta>
       ) : (
         <Hoja abierta={elegido !== null && p !== undefined} alCerrar={() => setElegido(null)} titulo={lado === 'ficha' ? 'Como sale en Tomar orden' : 'Receta y costo'} pie={d.hay ? <BotonDeshacer d={d} /> : undefined}>
@@ -153,16 +164,24 @@ export function Carta() {
 
       <PlatilloNuevo
         abierta={alta}
-        seccion={filtro !== 'todo' && filtro !== 'agotados' ? filtro : (p?.categoria ?? 'entradas')}
+        seccion={filtro !== 'todo' && filtro !== 'agotados' ? filtro : (p?.categoria ?? CATEGORIAS[0]?.id ?? 'entradas')}
+        cargando={guardando}
         alCerrar={() => setAlta(false)}
         alAgregar={(x) => {
-          const id = darDeAlta(x)
-          momento('agregar')
-          setAlta(false)
-          setFiltro('todo')
-          setLado('ficha')
-          setElegido(id)
-          avisar({ titulo: `Entró a la carta: ${x.nombre}`, detalle: 'Ya se puede pedir', icono: Add01Icon, accion: { texto: 'Deshacer', alHacer: d.anota(() => darDeBaja(id, true)) } })
+          setGuardando(MOTOR)
+          despues(
+            darDeAlta(x),
+            (id) => {
+              setGuardando(false)
+              momento('agregar')
+              setAlta(false)
+              setFiltro('todo')
+              setLado('ficha')
+              setElegido(id)
+              avisar({ titulo: `Entró a la carta: ${x.nombre}`, detalle: 'Ya se puede pedir', icono: Add01Icon, accion: { texto: 'Deshacer', alHacer: d.anota(() => void darDeBaja(id, true)) } })
+            },
+            () => setGuardando(false),
+          )
         }}
       />
     </div>

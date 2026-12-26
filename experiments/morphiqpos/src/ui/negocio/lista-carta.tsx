@@ -1,7 +1,6 @@
 import { Alert02Icon, DragDropVerticalIcon } from '@hugeicons/core-free-icons'
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 
-import { alcanzaPara, costoDe, margenPb, type Almacen } from '~/data/almacen'
 import { CATEGORIAS, kilos, porCuanto, type Categoria, type Platillo } from '~/data/menu'
 import { enDinero } from '~/data/restaurante'
 import { momento } from '~/momentos'
@@ -14,6 +13,7 @@ import { NumeroEnSuLugar, type Deshacer } from '../en-su-lugar'
 import { Estado } from '../estado'
 import { alMantener } from '../mantener'
 import { cambiarPrecio } from './cambiar-precio'
+import { cuentasDe } from './cuentas'
 
 // La carta en lista: el precio se corrige en su renglón, el asa la acomoda y tocar el nombre abre su ficha. Al cambiar varios
 // precios a la vez, cada renglón enseña cómo quedaría antes de que quede.
@@ -22,11 +22,6 @@ import { cambiarPrecio } from './cambiar-precio'
 const DEJA_POCO = 55
 
 export type EnLote = { nuevos: ReadonlyMap<string, number>; fuera: ReadonlySet<string>; alAlternar: (id: string) => void }
-
-const margenDe = (a: Almacen, p: Platillo, precio = p.precio) => {
-  const m = margenPb(BigInt(Math.round(precio * 100)), costoDe(a, p.id))
-  return m === null ? null : Math.round(m / 100)
-}
 
 /** Arrastrar por el asa (con el dedo, dejándolo quieto un momento): el renglón lo sigue y una raya dice dónde cae. Con el teclado, flechas. */
 function useAcomodar(suyos: readonly Platillo[], d: Deshacer) {
@@ -85,8 +80,7 @@ function Seccion({ c, suyos, elegido, alElegir, lote, d }: { c: { id: Categoria;
         {suyos.map((p) => {
           const foto = fotoDe(p.id)
           const nuevo = lote && !lote.fuera.has(p.id) ? (lote.nuevos.get(p.id) ?? p.precio) : p.precio
-          const margen = margenDe(a, p, nuevo)
-          const alcanza = alcanzaPara(a, p.id)
+          const { conReceta, margen, alcanza } = cuentasDe(a, p, nuevo)
           const lleva = va?.id === p.id
           return (
             <li
@@ -111,7 +105,7 @@ function Seccion({ c, suyos, elegido, alElegir, lote, d }: { c: { id: Categoria;
                 <span className="min-w-0">
                   <span className={cx('block text-[0.9375rem] leading-snug font-medium sm:truncate', p.agotado && 'text-suave')}>{p.nombre}</span>
                   <span className="a-etiqueta block tabular-nums sm:truncate">
-                    {!a.recetas[p.id] ? 'Sin receta' : margen === null ? 'Falta un costo' : <span className={cx(margen < DEJA_POCO && 'text-alerta')}>Deja {margen} %</span>}
+                    {!conReceta ? 'Sin receta' : margen === null ? 'Falta un costo' : <span className={cx(margen < DEJA_POCO && 'text-alerta')}>Deja {margen} %</span>}
                     {alcanza && !lote && ` · ${alcanza.platillos === 0 ? 'no alcanza' : `hay para ${alcanza.platillos}${kilos(p)}`}`}
                   </span>
                 </span>

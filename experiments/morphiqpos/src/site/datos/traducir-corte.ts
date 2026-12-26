@@ -104,6 +104,7 @@ function lasBajasDe({ caja, completo }: DeLaCaja): Bajas {
   return {
     descuentos: completo.descuentos.map((d, i): Baja => ({
       id: `d${i}-${d.cuentaId}`,
+      venta: d.cuentaId,
       ...lugarDe(d.mesa),
       hora: horaEnCorto(d.hora),
       dice: d.como === 'cortesia' ? `Cortesía${d.platillo ? ` · ${d.platillo}` : ''}` : d.como === 'porcentaje' && d.puntosBase !== null ? porcentaje(d.puntosBase) : 'Descuento',
@@ -113,6 +114,7 @@ function lasBajasDe({ caja, completo }: DeLaCaja): Bajas {
     })),
     cancelado: completo.cancelado.map((x, i): Baja => ({
       id: `c${i}-${x.cuentaId}`,
+      venta: x.cuentaId,
       ...lugarDe(x.mesa),
       hora: horaEnCorto(x.hora),
       dice: x.cantidad > 1 ? `${x.cantidad} ${x.platillo}` : x.platillo,
@@ -123,6 +125,7 @@ function lasBajasDe({ caja, completo }: DeLaCaja): Bajas {
     })),
     devuelto: caja.devueltos.map((x, i): Baja => ({
       id: `v${i}-${x.cuentaId}`,
+      venta: x.cuentaId,
       ...lugarDe(x.mesa),
       hora: horaEnCorto(x.hora),
       dice: `Ticket ${x.folio}`,

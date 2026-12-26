@@ -13,7 +13,7 @@ import { Motivos } from '../motivos'
 import { Tecleada, vistoDe } from '../tecleada'
 
 /** Un platillo nuevo pide lo indispensable: cómo se llama y cuánto cuesta. La sección ya viene puesta; lo demás, en su ficha. */
-export function PlatilloNuevo({ abierta, seccion, alCerrar, alAgregar }: { abierta: boolean; seccion: Categoria; alCerrar: () => void; alAgregar: (p: { nombre: string; categoria: Categoria; precio: number; nota: string }) => void }) {
+export function PlatilloNuevo({ abierta, seccion, cargando, alCerrar, alAgregar }: { abierta: boolean; seccion: Categoria; /** Se está guardando. */ cargando?: boolean; alCerrar: () => void; alAgregar: (p: { nombre: string; categoria: Categoria; precio: number; nota: string }) => void }) {
   const [nombre, setNombre] = useState('')
   const [en, setEn] = useState<Categoria>(seccion)
   const [escrito, setEscrito] = useState('')
@@ -27,14 +27,14 @@ export function PlatilloNuevo({ abierta, seccion, alCerrar, alAgregar }: { abier
   }, [abierta, seccion])
   const precio = Math.round(Number(escrito || 0) * 100) / 100
   const falta = nombre.trim().length < 3 ? 'Escribe cómo se llama' : precio <= 0 ? 'Teclea su precio' : null
-  const agregar = () => (falta ? campo.current?.focus() : alAgregar({ nombre: nombre.trim(), categoria: en, precio, nota: '' }))
+  const agregar = () => (falta ? campo.current?.focus() : !cargando && alAgregar({ nombre: nombre.trim(), categoria: en, precio, nota: '' }))
   return (
     <Hoja
       abierta={abierta}
       alCerrar={alCerrar}
       titulo="Platillo nuevo"
       pie={
-        <Boton icono={Add01Icon} aria-disabled={falta !== null} onClick={agregar} data-sonido="ninguno">
+        <Boton icono={Add01Icon} cargando={cargando} aria-disabled={falta !== null} onClick={agregar} data-sonido="ninguno">
           {falta ?? 'Agregar a la carta'}
         </Boton>
       }

@@ -115,3 +115,17 @@ export async function leerHistoria(
   `.execute(tx);
   return rows;
 }
+
+/** ¿Ya la abrió esta persona, sabiendo que queda anotado? */
+export async function yaLaAbrio(
+  tx: Transaccion,
+  { organizacionId, identidadId, cuentaId }: Readonly<Record<'organizacionId' | 'identidadId' | 'cuentaId', string>>,
+): Promise<boolean> {
+  const { rows } = await sql`
+    select 1 from auditoria
+     where organizacion_id = ${organizacionId} and entidad = 'orden' and entidad_id = ${cuentaId}
+       and accion = 'ventas.abrir' and identidad_id = ${identidadId} and coalesce(payload ->> 'resultado', 'ok') = 'ok'
+     limit 1
+  `.execute(tx);
+  return rows.length > 0;
+}
