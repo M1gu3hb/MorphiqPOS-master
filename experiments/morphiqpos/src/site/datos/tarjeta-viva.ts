@@ -17,7 +17,7 @@ import { cobroPorSaberse, estado, poner, type EnTerminal, type Sesion } from './
 import { esDeGesto, NoSePudo, NoSeSabe } from './gesto'
 import { claveNueva } from './intentos'
 import { SERVIDOR, SIN_RESPUESTA } from './motor'
-import { conTarjetas, leerParaCobrar } from './ordenes-vivas'
+import { conTarjetas, idDeCuenta, leerParaCobrar } from './ordenes-vivas'
 
 // EL COBRO CON TARJETA, CON EL MOTOR. Hay dos dineros que tienen que acabar siendo uno: el que cobró el banco y el que se anota en la
 // cuenta. La regla de todo este archivo: lo que el banco cobró nunca se pierde, y nada se da por cobrado hasta que el servidor lo anotó.
@@ -205,9 +205,11 @@ function enOtraPestana({ key, oldValue, newValue }: StorageEvent) {
 /** Se tocó «Cobrar» con tarjeta: primero se revisa la cuenta. Si cambió, no llega a la terminal y se dice por qué. */
 export async function pasarTarjeta(toma: Toma): Promise<void> {
   traerDeOtras()
-  if (cobroPorSaberse(estado, toma.mesa) || !toma.cobro.motor) return
+  if (cobroPorSaberse(estado, toma.mesa)) return
+  // Se puede tocar antes de que llegue la cuenta: se cobra la de esa mesa, ya revisada.
+  const cuentaId = toma.cobro.motor?.cuentaId ?? idDeCuenta(toma.mesa)
+  if (!cuentaId) throw new NoSePudo('No se mandó a la terminal', 'Esa mesa ya no tiene una cuenta abierta.', 'ORDEN_NO_EDITABLE')
   const id = claveNueva()
-  const { cuentaId } = toma.cobro.motor
   // El de antes, si no cobró nada, ya no hace falta.
   cerrarTarjeta(toma.mesa)
   cambiar(id, { en: { toma, vuelta: { fase: 'enviando', fallo: null, trabajo: { id, monto: toma.cobro.aPagar }, intento: 1 } }, mesa: toma.mesa, cuentaId })

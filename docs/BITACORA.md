@@ -2,6 +2,25 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 26 de diciembre de 2026 · El toque que se perdía al cobrar
+
+- **«Cobrar» respondía «El total cambió» con el mismo total** cuando se tocaba antes de que llegara la cuenta, y no cobraba. Con tarjeta no decía nada. Ahora compara lo que la pantalla sí enseñó: si de verdad cambió, lo dice; si no, cobra.
+- **«Empezar a cobrar» ignoraba el primer toque** si llegaba muy pronto. Ahora sólo se detiene el segundo toque de un doble toque en el mismo lugar. Éste también se arregla en la demostración.
+- **Una cuenta pagada en efectivo en dos cajas** ya se puede cancelar aunque se anoten billetes.
+- Prueba nueva: `un-toque.test.mjs`, y cinco en `conexion-cobro.test.mjs`.
+
+## 26 de diciembre de 2026 · Con qué billetes pagaron y qué cambio se dio
+
+Sólo se nota al construir con `MOTOR=1` y con «Anotar billetes al cobrar» encendido; viene apagado de fábrica.
+
+- **El interruptor de Ventas y cobro se guarda en el servidor** y vale para todas las cajas del negocio.
+- **Al cobrar en efectivo** sale la gaveta «Billetes y monedas», cerrada, con los billetes ya propuestos. Cobrar lleva los mismos toques que antes; se abre sólo para corregir.
+- **Se suman antes de mandarlos.** Si no cuadran, la gaveta dice cuánto falta o sobra y que así no se anotan. Se cobra igual.
+- **Cada parte** de una cuenta dividida anota los suyos, y la propina que sale del cambio va incluida.
+- **Al deshacer, regresar un pago o cancelar**, también en Para llevar, los billetes se regresan. Si la caja recuerda con cuáles pagaron, propone esos mismos; si no, los que juntan esa cantidad. Se pueden corregir.
+- **En Corte**, al desplegar los montones, cada uno dice cuántos quedaron de más o de menos por lo que se anotó en esa caja.
+- Prueba nueva: `conexion-billetes`.
+
 ## 26 de diciembre de 2026 · Almacén y recetas con el motor
 
 Sólo se nota al construir con `MOTOR=1`; lo publicado sigue igual y no le habla al servidor.

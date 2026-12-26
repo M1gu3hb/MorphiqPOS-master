@@ -120,8 +120,7 @@ export const ponerTope = (puesto: Extract<PuestoConTope, 'mesero' | 'cajero'>, p
 export const encenderDescuentos = () => hacer('descuentos', como.conDescuentos)
 export const ponerQuienCobra = (cobran: AjustesDeVenta['cobran'], pin: string) => conElPin(pin, 'cobran', (v) => como.conQuienCobra(v, cobran))
 export const ponerForma = (forma: FormaDePago, si: boolean) => hacer('formas', (v) => como.conForma(v, forma, si))
-/** Con el motor, Cobrar todavía no los pide (P25). */
-export const ponerBilletes = (anota: boolean) => (typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? no('Los billetes todavía no se conectan.') : hacer('billetes', (v) => como.conBilletes(v, anota)))
+export const ponerBilletes = (anota: boolean) => hacer('billetes', (v) => como.conBilletes(v, anota))
 export const ponerAlDividir = (alDividir: ModoDividir) => hacer('dividir', (v) => como.conAlDividir(v, alDividir))
 
 function regresar(): Hecho {

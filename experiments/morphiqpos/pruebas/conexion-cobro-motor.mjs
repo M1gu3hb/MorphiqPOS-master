@@ -13,6 +13,20 @@ function repartir(monto, pesos) {
   for (let k = 0; k < sobran; k++) van[orden[k][1]]++
   return van
 }
+/**
+ * Los billetes de un cobro o de lo que se regresa, como los revisa el de verdad (packages/domain/src/caja/billetes.ts): con el ajuste
+ * apagado ni se miran; si no suman, no se hace nada. `neto`: lo que se queda en el cajón, en centavos.
+ */
+const vale = (piezas) => suma(piezas.map((x) => x.denominacionCentavos * x.piezas))
+const DE_VERDAD = [100_000, 50_000, 20_000, 10_000, 5000, 2000, 1000, 500, 200, 100, 50]
+function losBilletes(anota, billetes, neto, recibido) {
+  if (!anota || billetes == null) return null
+  const bien = (xs) => Array.isArray(xs) && xs.every((x) => Object.keys(x).length === 2 && DE_VERDAD.includes(x.denominacionCentavos) && Number.isInteger(x.piezas) && x.piezas >= 0)
+  if (Object.keys(billetes).sort().join() !== 'entran,salen' || !bien(billetes.entran) || !bien(billetes.salen)) throw regla('IMPORTE_INVALIDO', 'Los billetes anotados vienen mal escritos.')
+  const cuadra = (dif) => Math.abs(dif) < 50
+  if (neto === 0 || (recibido !== undefined && !cuadra(vale(billetes.entran) - recibido)) || !cuadra(vale(billetes.entran) - vale(billetes.salen) - neto)) throw regla('IMPORTE_INVALIDO', 'Los billetes anotados no suman ese dinero.')
+  return billetes
+}
 export const AJUSTES = {
   iva: { puntosBase: 1600, incluido: true },
   formasDePago: ['efectivo', 'tarjeta', 'transferencia'],
@@ -35,6 +49,16 @@ export function servidorQueCobra(pines, ajustes = AJUSTES) {
     sinAplicar: [],
     /** Las que alguien dijo que no pasaron. */
     noPasaron: [],
+    /** Lo que salió al regresar, con sus billetes. */
+    regresado: [],
+    /** Cuántos quedaron de cada uno en esa caja, por lo anotado: lo que entró menos lo que salió. */
+    anotadoEn(cajaId) {
+      const van = {}
+      const pon = (b, signo) => b.forEach((x) => (van[x.denominacionCentavos / 100] = (van[x.denominacionCentavos / 100] ?? 0) + signo * x.piezas))
+      const suyos = [...[...s.cuentas.values()].flatMap((c) => c.pagos), ...s.regresado].filter((x) => x.cajaId === cajaId && x.billetes)
+      for (const { billetes } of suyos) (pon(billetes.entran, 1), pon(billetes.salen, -1))
+      return Object.fromEntries(Object.entries(van).filter(([, n]) => n !== 0))
+    },
     /** Con una caja abierta basta, como en el de verdad si sólo hay una. */
     abreCaja(aparato = 'Caja', lugar = 1) {
       const id = `u-${s.abiertas.length + 1}`
@@ -67,7 +91,7 @@ export function servidorQueCobra(pines, ajustes = AJUSTES) {
       folio: c.folio ?? '',
       propinaElegida: c.propinaElegida ?? null,
       partes: (c.partes ?? []).map((p) => ({ ...p, faltaCentavos: p.pagada || !abierta ? 0 : p.totalCentavos - suma(vigentes(c).filter((x) => x.parte === p.indice).map((x) => x.montoCentavos)) })),
-      pagos: c.pagos.map(({ cajaId, ...p }) => ({ ...p, sePuedeQuitar: !abierta || p.devuelto ? 'no' : p.metodo === 'efectivo' && !p.propinaCentavos && s.abiertas.some((a) => a.id === cajaId && (!quien || a.aparato === quien.aparato || s.abiertas.length === 1)) ? 'toque' : 'permiso' })),
+      pagos: c.pagos.map(({ cajaId, billetes: _, ...p }) => ({ ...p, sePuedeQuitar: !abierta || p.devuelto ? 'no' : p.metodo === 'efectivo' && !p.propinaCentavos && s.abiertas.some((a) => a.id === cajaId && (!quien || a.aparato === quien.aparato || s.abiertas.length === 1)) ? 'toque' : 'permiso' })),
     }
   }
   /** Lo que se mueva en una cuenta con pagos le quita la división, como allá. */
@@ -107,7 +131,7 @@ export function servidorQueCobra(pines, ajustes = AJUSTES) {
     const entra = suma(pagos.map((p) => p.montoCentavos))
     if (abono ? !entra || entra >= falta : entra !== falta) throw regla('PAGO_NO_CUADRA', 'Lo que se paga no es lo que falta.')
     if (pagos.some((p) => p.metodo === 'efectivo' && p.recibidoCentavos < p.montoCentavos + p.propinaCentavos)) throw regla('EFECTIVO_INSUFICIENTE', 'Con eso no alcanza.')
-    const van = pagos.map((p) => ({ id: `pago-${++serie}`, parte: parte ?? null, metodo: p.metodo, montoCentavos: p.montoCentavos, propinaCentavos: p.propinaCentavos ?? 0, recibidoCentavos: p.recibidoCentavos ?? null, cambioCentavos: p.metodo === 'efectivo' ? p.recibidoCentavos - p.montoCentavos - (p.propinaCentavos ?? 0) : 0, referencia: p.referencia ?? null, cobro: quien.quien, cobradoEn: new Date(s.ahora()).toISOString(), devuelto: false, cajaId: caja.id }))
+    const van = pagos.map((p) => ({ id: `pago-${++serie}`, parte: parte ?? null, metodo: p.metodo, montoCentavos: p.montoCentavos, propinaCentavos: p.propinaCentavos ?? 0, recibidoCentavos: p.recibidoCentavos ?? null, cambioCentavos: p.metodo === 'efectivo' ? p.recibidoCentavos - p.montoCentavos - (p.propinaCentavos ?? 0) : 0, referencia: p.referencia ?? null, cobro: quien.quien, cobradoEn: new Date(s.ahora()).toISOString(), devuelto: false, cajaId: caja.id, billetes: losBilletes(s.ajustes.anotarBilletes, p.billetes, p.montoCentavos + (p.propinaCentavos ?? 0), p.recibidoCentavos) }))
     c.pagos.push(...van)
     if (suya && !abono) suya.pagada = true
     const terminada = !abono && (c.partes ?? []).every((p) => p.pagada)
@@ -166,7 +190,7 @@ export function servidorQueCobra(pines, ajustes = AJUSTES) {
       if (s.cuentas.get(cuentaId).pagos.some((p) => p.referencia === referencia)) throw regla('TRANSICION_INVALIDA', 'Ese cobro sí quedó en la cuenta.')
       s.noPasaron.push(referencia)
     }],
-    'devolver-pago': ['cuenta.devolver_pago', ({ cuentaId, pagoId, motivo }, quien, pin) => {
+    'devolver-pago': ['cuenta.devolver_pago', ({ cuentaId, pagoId, motivo, cajaId, billetes }, quien, pin) => {
       const c = s.cuentas.get(cuentaId)
       if (c?.estado !== 'parcialmente_pagada') throw regla('ORDEN_NO_EDITABLE', 'Esa cuenta ya se cobró: lo que toca es cancelar el cobro.')
       const pago = c.pagos.find((p) => p.id === pagoId)
@@ -174,21 +198,29 @@ export function servidorQueCobra(pines, ajustes = AJUSTES) {
         s.conPin(quien, pin)
         if (!motivo) throw regla('MOTIVO_REQUERIDO', 'Falta el motivo.')
       }
+      const salen = losBilletes(s.ajustes.anotarBilletes, billetes, pago.metodo === 'efectivo' ? -(pago.montoCentavos + pago.propinaCentavos) : 0)
+      s.regresado.push({ cajaId: laCaja(cajaId).id, billetes: salen })
       pago.devuelto = true
       const suya = (c.partes ?? []).find((p) => p.indice === pago.parte)
       if (suya) suya.pagada = false
       if (!vigentes(c).length) c.estado = 'confirmada'
       return { cuenta: s.ver(cuentaId, quien) }
     }],
-    'cancelar-cobro': ['cuenta.cancelar_cobro', ({ cuentaId, motivo }, quien, pin) => {
+    'cancelar-cobro': ['cuenta.cancelar_cobro', ({ cuentaId, motivo, cajaId, billetes }, quien, pin) => {
       const c = s.cuentas.get(cuentaId)
       s.conPin(quien, pin)
       if (motivo.length < 4) throw new No('ENTRADA_INVALIDA', 'Falta el motivo.')
-      const van = vigentes(c)
-      if (!van.length && c.estado !== 'pagada') throw regla('TRANSICION_INVALIDA', 'Esa cuenta no tiene nada cobrado.')
+      const todos = vigentes(c)
+      if (!todos.length && c.estado !== 'pagada') throw regla('TRANSICION_INVALIDA', 'Esa cuenta no tiene nada cobrado.')
+      // Lo que entró en otra que sigue abierta se devuelve desde ella.
+      const caja = laCaja(cajaId)
+      const van = todos.filter((p) => p.cajaId === caja.id || !s.abiertas.some((a) => a.id === p.cajaId))
+      const otras = [...new Set(todos.filter((p) => !van.includes(p)).map((p) => p.cajaId))]
+      const salen = losBilletes(s.ajustes.anotarBilletes, billetes, -suma(van.filter((p) => p.metodo === 'efectivo').map((p) => p.montoCentavos + p.propinaCentavos)))
+      s.regresado.push({ cajaId: caja.id, billetes: salen })
       van.forEach((p) => (p.devuelto = true))
-      Object.assign(c, c.estado === 'pagada' ? { estado: 'reembolsada' } : { estado: 'confirmada', partes: [] })
-      return { cuenta: s.ver(cuentaId, quien), devuelto: van.map(({ metodo, montoCentavos, propinaCentavos }) => ({ metodo, montoCentavos, propinaCentavos })), enOtrasCajas: [], propinaYaEntregadaCentavos: 0 }
+      if (!otras.length) Object.assign(c, c.estado === 'pagada' ? { estado: 'reembolsada' } : { estado: 'confirmada', partes: [] })
+      return { cuenta: s.ver(cuentaId, quien), devuelto: van.map(({ metodo, montoCentavos, propinaCentavos }) => ({ metodo, montoCentavos, propinaCentavos })), enOtrasCajas: otras.map((id) => ({ cajaId: id, caja: id, montoCentavos: 0, propinaCentavos: 0, sePuedeUsar: true })), propinaYaEntregadaCentavos: 0 }
     }],
   })
   return s
@@ -205,5 +237,6 @@ export const DEL_COBRO = `${DE_LA_ORDEN}
     export { mandarParaCobrar, quitarParaCobrar, propinaElegida } from '~/site/para-cobrar'
     export { ventas } from '~/data/ventas'
     export { devolverPago, cancelarCobro, dividirCuenta } from '~/site/datos/comandos/cobrar'
+    export { regresarPago, cancelarElCobro } from '~/ui/cobro/pagos'
     import Cobrar from '~/routes/cobrar'
     export const enCobrar = () => renderToStaticMarkup(createElement(Cobrar))`

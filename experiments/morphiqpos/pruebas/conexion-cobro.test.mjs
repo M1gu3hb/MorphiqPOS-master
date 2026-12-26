@@ -623,6 +623,61 @@ test('regresar un pago en efectivo de esta caja es de un toque; con todo cobrado
   assert.deepEqual([estado(), srv.entro(cuenta)], ['reembolsada', 0])
 })
 
+// ─── Tocar antes de que llegue la cuenta: su total ya se ve, porque viene con las mesas ───
+/** Cobrar recién abierto en la mesa 1, con la cuenta todavía en camino. */
+async function sinSuCuenta(dice = TOTAL) {
+  const aqui = aparato('Pronto', srv)
+  aqui.red = { cuenta: 'noLlega' }
+  const con = await pantalla.abrir(aqui)
+  con.entrar((await con.puerta.probarPin(CAJERA)).persona)
+  con.asentar()
+  con.ponerRuta('cobrar')
+  for (const trae of [con.traerMesas, con.traerCajas, con.traerVenta]) await trae()
+  con.elegirMesa(1)
+  assert.equal(con.sesion().cuentas?.[1], undefined, 'la cuenta no ha llegado')
+  assert.equal(cobroEn(con, 1).aPagar, dice / 100, 'el botón ya dice cuánto')
+  aqui.red = {}
+  return con
+}
+test('un toque a «Cobrar» antes de que llegue la cuenta cobra lo que decía el botón', async () => {
+  srv.abreCaja('Pronto', 2)
+  const con = await sinSuCuenta()
+  await cobra(con, 1, 'efectivo', { propina: { modo: 'pct', valor: 10 } }, 1000)
+  assert.deepEqual([srv.entro(cuenta), estado()], [TOTAL + 6080, 'pagada'])
+})
+test('con tarjeta, ese toque la manda a la terminal: no se queda callado', async () => {
+  srv.abreCaja('Pronto', 2)
+  const con = await sinSuCuenta()
+  await pasa(con, 1)
+  assert.equal(enTerminal(con).fase, 'recibido')
+  con.tarjeta.yaPaso(1)
+  await cuando(() => estado() === 'pagada')
+  assert.equal(srv.entro(cuenta), TOTAL)
+  con.tarjeta.ponerTerminal()
+})
+test('si entretanto la cuenta cambió, se dice y no se cobra', async () => {
+  srv.abreCaja('Pronto', 2)
+  const con = await sinSuCuenta()
+  const [efectivo, tarjeta] = [tomar(con, 1), tomar(con, 1, 'tarjeta')]
+  consumo(cuenta, ['p-refresco'])
+  for (const no of [await fallo(con.cobrar.cobrarVivo(efectivo)), await fallo(con.tarjeta.pasarTarjeta(tarjeta))]) assert.equal(no.titulo, 'El total cambió')
+  assert.deepEqual([srv.entro(cuenta), enTerminal(con)], [0, undefined])
+})
+test('si ya venía dividida desde otra caja, no se cobra media cuenta con el botón diciendo la entera', async () => {
+  srv.abreCaja('Pronto', 2)
+  s('dividir-cuenta', { cuentaId: cuenta, personas: 2 })
+  const con = await sinSuCuenta()
+  assert.equal((await fallo(con.cobrar.cobrarVivo(tomar(con, 1)))).titulo, 'El total cambió')
+  assert.equal(srv.entro(cuenta), 0)
+})
+test('si trae algo que nadie mandó a cocina, tampoco: primero se decide', async () => {
+  srv.abreCaja('Pronto', 2)
+  s('guardar-renglones', { cuentaId: cuenta, agregar: [{ productoId: 'p-refresco', cantidad: 1, opciones: [], nota: '', vaDespues: false, medidaId: null, peso: null, paraLlevar: false }] })
+  const con = await sinSuCuenta(TOTAL + 4200)
+  const [efectivo, tarjeta] = [tomar(con, 1), tomar(con, 1, 'tarjeta')]
+  for (const no of [await fallo(con.cobrar.cobrarVivo(efectivo)), await fallo(con.tarjeta.pasarTarjeta(tarjeta))]) assert.match(no.detalle, /nadie mandó a cocina/)
+  assert.deepEqual([srv.entro(cuenta), enTerminal(con)], [0, undefined])
+})
 test('mientras no llegan los ajustes del negocio no se cobra con los de fábrica; al llegar sale su propina, no otra', async () => {
   srv = servidorQueCobra({ ...PINES }, { ...AJUSTES, propina: { ...AJUSTES.propina, puesta: 15 } })
   srv.abreCaja('Nueva')

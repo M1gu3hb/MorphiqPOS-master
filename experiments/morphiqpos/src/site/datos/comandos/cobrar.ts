@@ -1,3 +1,4 @@
+import type { EnElCajon } from '../billetes-vivos'
 import type { CuerpoDeCobro } from '../cobrar-vivo'
 import type { Division } from '../cobro-vivo'
 import { alMoverseElDinero } from '../dinero-movido'
@@ -41,9 +42,9 @@ export const tarjetaNoPaso = /* @__PURE__ */ comando('tarjetaNoPaso', {
 export const devolverPago = /* @__PURE__ */ comando('devolverPago', {
   ruta: 'devolver-pago',
   nombre: 'cuenta.devolver_pago',
-  arma: ({ cuentaId, pagoId, cajaId, motivo }: { cuentaId: string; pagoId: string; cajaId?: string; motivo?: string }, dice: string) => ({
+  arma: ({ cuentaId, pagoId, cajaId, motivo, billetes }: { cuentaId: string; pagoId: string; cajaId?: string; motivo?: string; billetes?: EnElCajon }, dice: string) => ({
     sobre: pagoId,
-    cuerpo: { cuentaId, pagoId, ...(motivo && { motivo }), ...(cajaId && { cajaId }) },
+    cuerpo: { cuentaId, pagoId, ...(motivo && { motivo }), ...(cajaId && { cajaId }), ...(billetes && { billetes }) },
     si: `Se regresaron ${dice}`,
     no: `No se regresaron ${dice}`,
   }),
@@ -54,9 +55,9 @@ export const devolverPago = /* @__PURE__ */ comando('devolverPago', {
 export const cancelarCobro = /* @__PURE__ */ comando('cancelarCobro', {
   ruta: 'cancelar-cobro',
   nombre: 'cuenta.cancelar_cobro',
-  arma: ({ cuentaId, motivo, cajaId }: { cuentaId: string; motivo: string; cajaId?: string }, dice: string, contesta?: (datos: unknown) => void) => ({
+  arma: ({ cuentaId, motivo, cajaId, billetes }: { cuentaId: string; motivo: string; cajaId?: string; billetes?: EnElCajon }, dice: string, contesta?: (datos: unknown) => void) => ({
     sobre: cuentaId,
-    cuerpo: { cuentaId, motivo, ...(cajaId && { cajaId }) },
+    cuerpo: { cuentaId, motivo, ...(cajaId && { cajaId }), ...(billetes && { billetes }) },
     contesta,
     si: `Se canceló el cobro de ${dice}`,
     no: `No se canceló el cobro de ${dice}`,

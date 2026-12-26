@@ -175,10 +175,12 @@ test('lo que dejó a medias una persona no sale con la sesión de otra', async (
   assert.equal(m.vc.ventasVivas().propina.puesta, AJUSTES.propina.puesta)
 })
 
-test('anotar billetes todavía no se conecta: lo dice y no lo prende', async () => {
-  const r = m.vc.ponerBilletes(true)
-  assert.equal(r.ok, false)
-  assert.equal(m.vc.ventasVivas().anotarBilletes, false)
+test('anotar billetes se guarda en el servidor, y al recargar sigue como se dejó', async () => {
+  assert.equal(m.vc.ponerBilletes(true).ok, true)
+  assert.equal(m.vc.ventasVivas().anotarBilletes, true)
   await pausa(700)
-  assert.deepEqual(cuerpos(), [])
+  assert.deepEqual(cuerpos(), [{ anotarBilletes: true }])
+  assert.equal(srv.ajustes.anotarBilletes, true)
+  await m.traerVenta()
+  assert.equal(m.vc.ventasVivas().anotarBilletes, true)
 })

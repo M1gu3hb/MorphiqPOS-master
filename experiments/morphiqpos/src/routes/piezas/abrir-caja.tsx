@@ -20,6 +20,7 @@ import { cx, Ico, vars } from '~/ui/base'
 import { HojaReabrir } from '~/ui/caja'
 import { Boton, Segmentado } from '~/ui/controles'
 import { Teclado, teclear } from '~/ui/entradas'
+import { useSinSegundoToque } from '~/ui/hoja'
 import { Mostrador } from '~/ui/mostrador'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
 import { paraTeclear, Tecleada, vistoDe } from '~/ui/tecleada'
@@ -42,8 +43,6 @@ const loFijo = (id: string | null) => conCuantoAbre(id) / 100
 const aparte = (n: number) => `Aparte hay ${enDinero(n)} del equipo, en propinas.`
 const NOMBRE_LARGO = 18
 const CIFRA_LARGA = 100_000
-/** El segundo golpe de un doble toque no cuenta para el botón que acaba de aparecer ahí mismo (ms). */
-const DOBLE_TOQUE = 350
 
 function pasoDe(s: Sesion, id: string | null, traida: boolean): Paso {
   if (id === null) return 'llenas'
@@ -153,12 +152,14 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
   }, [s, cajas, aqui, paso, fondo, elegida])
 
   // Al cambiar el paso, sus botones son otros. Si el que se tocó se fue, el foco va al título.
-  const cambio = useRef({ paso, a: 0 })
+  const antes = useRef(paso)
   useEffect(() => {
-    if (cambio.current.paso === paso) return
-    cambio.current = { paso, a: performance.now() }
+    if (antes.current === paso) return
+    antes.current = paso
     if (document.activeElement === document.body) titulo.current?.focus({ preventScroll: true })
   }, [paso])
+  /** El segundo golpe de un doble toque no es para el botón que acaba de llegar ahí mismo. El primero que le toca, por pronto que sea, sí. */
+  const alTocarElPie = useSinSegundoToque(paso)
 
   /** Se cambió lo que se iba a pedir: el «no se pudo» de antes ya no viene al caso. */
   const otraCosa = () => {
@@ -494,7 +495,7 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
           </p>
         )}
         {dice.pie && (
-          <div key={paso} className="ac-pie" onClickCapture={(e) => performance.now() - cambio.current.a < DOBLE_TOQUE && e.stopPropagation()}>
+          <div key={paso} className="ac-pie" onClickCapture={alTocarElPie}>
             {dice.pie}
           </div>
         )}

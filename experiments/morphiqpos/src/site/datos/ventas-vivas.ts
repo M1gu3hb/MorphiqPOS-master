@@ -37,8 +37,7 @@ export const cuentasSinCobrar = () => abiertas
 export const faltaGuardarVentas = () => falta
 
 function poner(son: unknown) {
-  // Los billetes se conectan después (P25): mientras, no se piden.
-  const nueva = { ...leerVentas(son), anotarBilletes: false }
+  const nueva = leerVentas(son)
   // Lo que se está cambiando aquí se queda encima de lo que llega: lo que cambió otra persona se ve y no se le regresa.
   const queda = cambiando && base ? conLoMio(nueva, diferencias(base, ventaGuardada())) : nueva
   base = nueva

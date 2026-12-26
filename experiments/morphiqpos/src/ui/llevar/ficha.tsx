@@ -1,12 +1,15 @@
 import { ArrowRight01Icon, Call02Icon, Cancel01Icon, Clock01Icon, CreditCardIcon, MoreHorizontalIcon, NoteEditIcon, Tick02Icon, WifiOff01Icon } from '@hugeicons/core-free-icons'
+import type { PagoEnPantalla } from '@morphiqpos/contracts'
 import { useState, type MouseEvent } from 'react'
 
+import type { Billetes } from '~/data/billetes'
 import { comoSeLlama, cuantoFalta, estaLista, horaDe, prisaDe, seDevuelve, seOlvido, sinMandar, totalPedido, valorHecho, type LineaLlevar, type Pedido } from '~/data/llevar'
 import { platillo } from '~/data/menu'
 import { enDinero } from '~/data/restaurante'
 import { centavos } from '~/site/sesion'
 import { Ico } from '~/ui/base'
 import { diceFaltaDevolver } from '~/ui/caja'
+import { ConQueRegresas, useRegreso } from '~/ui/cobro/billetes-de-regreso'
 import { Boton } from '~/ui/controles'
 import { Menu, MenuBoton, MenuLista, MenuOpcion, MenuRaya } from '~/ui/menus'
 import { Motivos } from '~/ui/motivos'
@@ -178,8 +181,12 @@ export function FichaDeBolsa({ p, fallo, cobra, ...a }: { p: Pedido; /** Se quis
 
 const PORQUES = ['No vino por él', 'Ya no lo quiso', 'Nos equivocamos'] as const
 
-/** Se cancela entera: qué pasa con el dinero y con lo que ya se cocinó, antes de hacerlo. */
-export function CancelarBolsa({ p, no, alDejar, alCancelar }: { p: Pedido; /** Por qué no se puede devolver. */ no?: string; alDejar: () => void; alCancelar: (motivo: string, boton: HTMLElement) => void }) {
+const useConQueRegresa = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? useRegreso : () => null
+const NINGUNO: readonly PagoEnPantalla[] = []
+
+/** Se cancela entera: qué pasa con el dinero y con lo que ya se cocinó, antes de hacerlo. `pagos`: con qué se pagó. Sólo con el motor. */
+export function CancelarBolsa({ p, pagos = NINGUNO, no, alDejar, alCancelar }: { p: Pedido; pagos?: readonly PagoEnPantalla[]; /** Por qué no se puede devolver. */ no?: string; alDejar: () => void; alCancelar: (motivo: string, boton: HTMLElement, billetes?: Billetes) => void }) {
+  const regreso = useConQueRegresa(pagos)
   const [motivo, setMotivo] = useState<(typeof PORQUES)[number] | null>(seOlvido(p) ? PORQUES[0] : null)
   const total = enDinero(p.pagado ? seDevuelve(p) : totalPedido(p))
   const hecho = valorHecho(p)
@@ -205,6 +212,7 @@ export function CancelarBolsa({ p, no, alDejar, alCancelar }: { p: Pedido; /** P
         )}
       </dl>
       <Motivos titulo="¿Por qué?" opciones={PORQUES} valor={motivo} alElegir={setMotivo} />
+      {regreso && <ConQueRegresas r={regreso} />}
       {no && (
         <p role="status" className="mt-4 text-[0.875rem] text-pretty text-alerta">
           {no}
@@ -214,7 +222,7 @@ export function CancelarBolsa({ p, no, alDejar, alCancelar }: { p: Pedido; /** P
         <Boton tono="secundario" onClick={alDejar}>
           Regresar
         </Boton>
-        <Boton className="flex-1" disabled={!motivo || !!no} onClick={(e) => motivo && alCancelar(motivo, e.currentTarget)}>
+        <Boton className="flex-1" disabled={!motivo || !!no} onClick={(e) => motivo && alCancelar(motivo, e.currentTarget, regreso?.billetes)}>
           {p.pagado ? `Devolver ${total}` : 'Cancelar el pedido'}
         </Boton>
       </footer>

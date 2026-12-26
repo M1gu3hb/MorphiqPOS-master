@@ -1,4 +1,5 @@
 import { Alert02Icon, ArrowRight01Icon, BankIcon, Cash01Icon, CreditCardIcon, Discount01Icon, Invoice01Icon, PrinterIcon, Refresh01Icon, SmartphoneNfcIcon, Tick02Icon, UserIcon, WhatsappIcon } from '@hugeicons/core-free-icons'
+import type { PagoEnPantalla } from '@morphiqpos/contracts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 
 import { billetesPara, METODOS, type Metodo } from '~/data/caja'
@@ -140,7 +141,7 @@ type Recibo = {
   /** A nombre de quién quedó la cuenta: a su número va el ticket por WhatsApp. */
   cliente?: { nombre: string; telefono: string }
   /** Sólo con el motor: para cancelar este cobro. `centavos`: lo que se cobró, con su propina. */
-  cuenta?: { id: string; centavos: number }
+  cuenta?: { id: string; centavos: number; pagos: readonly PagoEnPantalla[] }
   /** El ticket tal como se imprime: las líneas se guardan al cobrar, porque la mesa se queda sin comanda. */
   ticket: DatosTicket
   /** Centro de la palomita de la escena, para que el recibo la reciba volando. */
@@ -655,6 +656,7 @@ function Exito({ recibo }: { recibo: Recibo }) {
           cuentaId={recibo.cuenta.id}
           dice={laMesa(recibo.mesa)}
           centavos={recibo.cuenta.centavos}
+          pagos={recibo.cuenta.pagos}
           texto="Se devuelve por donde se cobró, con su propina, y la cuenta queda cancelada. Si fue con tarjeta, cancélala también en la terminal."
         />
       )}
@@ -964,8 +966,9 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     }
     avisarSiCambio(queda)
     // De lo que se cobra en la caja se cancela lo de la caja: el anticipo lo resuelve gerencia.
-    const pagado = cuenta?.pagos.filter((p) => !p.devuelto && p.metodo !== 'anticipo').reduce((t, p) => t + p.montoCentavos + p.propinaCentavos, 0)
-    alTerminar({ ...(cuenta && pagado && !queda.abierta && { cuenta: { id: cuenta.id, centavos: pagado } }), mesa: queda.mesa, ...lugarDe(queda.mesa), abierta: queda.abierta, falta: queda.falta, total: ticket.total, propina: ticket.propina, anticipo: suyo ? (suyo.anticipo ?? 0) : cobro.anticipo, sobra: queda.sobra, metodo, cambio: suyo ? (suyo.cambio ?? 0) : cambio, partes, folio, cliente: cliente ? { nombre: cliente.nombre, telefono: cliente.telefono } : undefined, ticket, desde })
+    const pagos = cuenta?.pagos.filter((p) => !p.devuelto && p.metodo !== 'anticipo') ?? []
+    const pagado = pagos.reduce((t, p) => t + p.montoCentavos + p.propinaCentavos, 0)
+    alTerminar({ ...(cuenta && pagado && !queda.abierta && { cuenta: { id: cuenta.id, centavos: pagado, pagos } }), mesa: queda.mesa, ...lugarDe(queda.mesa), abierta: queda.abierta, falta: queda.falta, total: ticket.total, propina: ticket.propina, anticipo: suyo ? (suyo.anticipo ?? 0) : cobro.anticipo, sobra: queda.sobra, metodo, cambio: suyo ? (suyo.cambio ?? 0) : cambio, partes, folio, cliente: cliente ? { nombre: cliente.nombre, telefono: cliente.telefono } : undefined, ticket, desde })
   }
   /**
    * Efectivo y transferencia con el motor. La escena empieza al tocar y espera a que el servidor diga que quedó: hasta entonces no hay

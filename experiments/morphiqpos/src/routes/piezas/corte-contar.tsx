@@ -49,7 +49,7 @@ function LoAnotado({ de, esperado }: { de: Anotado; esperado: number }) {
   const sinSaber = Math.round((esperado - de.vale) * 100) / 100
   return (
     <p className="co-anotado">
-      Abajo de cada montón, lo anotado en {de.cobros === 1 ? 'un cobro' : `${de.cobros} cobros`}: {enDinero(de.vale)} de {enDinero(esperado)}.
+      Abajo de cada montón, lo anotado{de.cobros > 0 && ` en ${de.cobros === 1 ? 'un cobro' : `${de.cobros} cobros`}`}: {enDinero(de.vale)} de {enDinero(esperado)}.
       {!cuadra(sinSaber) && ' Lo demás es el fondo y lo que se cobró o salió sin anotar.'}
     </p>
   )

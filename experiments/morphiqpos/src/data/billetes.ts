@@ -22,6 +22,9 @@ export function conPieza(p: Piezas, valor: number, n: number): Piezas {
   return quedan ? { ...resto, [valor]: quedan } : resto
 }
 
+/** Las de varios, sumadas. */
+export const juntas = (son: readonly Piezas[]): Piezas => Object.fromEntries(DENOMINACIONES.map((d) => [d.valor, son.reduce((t, p) => t + (p[d.valor] ?? 0), 0)] as const).filter(([, n]) => n > 0))
+
 /** Con las menos piezas, de la mayor a la menor. Lo que no llega a la moneda más chica se queda fuera. */
 export function repartir(monto: number, soloBilletes = false): Piezas {
   let falta = Math.max(0, c(monto))

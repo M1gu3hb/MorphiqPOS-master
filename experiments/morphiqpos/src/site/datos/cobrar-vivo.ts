@@ -1,11 +1,11 @@
 import type { CobroHecho, CuentaEnPantalla, FormaDePago } from '@morphiqpos/contracts'
 import { cuentaPorCobrar } from '@morphiqpos/domain/cocina'
 
-import type { Billetes } from '~/data/billetes'
 import { mxn } from '~/data/restaurante'
 
-import { cobroDe, type CobroDeMesa, type terminarCobro, type Toma } from '../cobro'
+import { cobroDe, porMandar, type CobroDeMesa, type terminarCobro, type Toma } from '../cobro'
 import { laMesa } from '../nombres'
+import { loQueEntro, recordarBilletes, type EnElCajon } from './billetes-vivos'
 import type { EnElMotor } from './cobro-vivo'
 import { cobrarCuenta, dividirCuenta } from './comandos/cobrar'
 import { estado } from './estado'
@@ -21,7 +21,7 @@ import { enCentavos } from './traducir'
 // Lo que sale se arma una vez por cobro y se guarda con él: repetirlo lo manda tal cual, con su misma clave, así que se hace uno solo
 // aunque se perdiera la respuesta, se tocara dos veces o entrara otra persona a la mitad.
 
-type PagoPorMandar = Readonly<{ metodo: FormaDePago; montoCentavos: number; propinaCentavos: number; recibidoCentavos?: number; billetes?: Billetes; referencia?: string }>
+type PagoPorMandar = Readonly<{ metodo: FormaDePago; montoCentavos: number; propinaCentavos: number; recibidoCentavos?: number; billetes?: EnElCajon; referencia?: string }>
 /** `totalCentavos`: lo que la pantalla dijo que faltaba, sin propina. `abono`: se paga sólo una parte de eso, y la cuenta sigue abierta. */
 export type CuerpoDeCobro = Readonly<{ cuentaId: string; totalCentavos: number; pagos: readonly PagoPorMandar[]; parte?: number; abono?: true; cajaId?: string }>
 /** Cómo quedó. `cuenta`: la que contestó el servidor; sin ella, se cobró pero todavía no se pudo leer cómo quedó. */
@@ -38,7 +38,9 @@ const dondeVa = (cuentaId: string) => {
   const suya = Object.entries(estado.cuentas ?? {}).find(([, v]) => v.de.id === cuentaId)
   return suya && Number(suya[0])
 }
-const loQueSePide = ({ cuenta, montoPropina, falta, motor }: CobroDeMesa) => JSON.stringify([cuenta, montoPropina, falta, motor?.indice, motor?.faltaCentavos, motor?.propinaCentavos])
+/** Lo que decía la pantalla. Quien tocó antes de que llegara su cuenta (sin `motor`) sólo vio el total y lo que decía el botón: lo demás no es un cambio. */
+const loQueSePide = ({ cuenta, montoPropina, falta, aPagar, suConsumo, motor }: CobroDeMesa, yaLlego: boolean) =>
+  JSON.stringify([...[cuenta, montoPropina, falta, ...(yaLlego ? [] : [aPagar, suConsumo])].map(enCentavos), ...(yaLlego ? [motor?.indice, motor?.faltaCentavos, motor?.propinaCentavos] : [])])
 
 /** Vuelve a leer la cuenta y revisa que siga pidiendo lo mismo. */
 async function comoEstaAhora({ cobro, mesa }: Toma): Promise<EnElMotor> {
@@ -49,7 +51,9 @@ async function comoEstaAhora({ cobro, mesa }: Toma): Promise<EnElMotor> {
   const n = dondeVa(cuentaId)
   const ahora = n === undefined ? undefined : cobroDe(estado, n, cobro.ajuste)
   if (!ahora?.motor) throw new NoSePudo(NO, 'La cuenta se movió de lugar. Vuelve a abrirla y cóbrala.', 'ORDEN_NO_EDITABLE')
-  if (loQueSePide(ahora) !== loQueSePide(cobro)) throw new NoSePudo('El total cambió', `Ahora son ${mxn(ahora.aPagar)}. Revísalo con el cliente antes de cobrar.`, 'TOTAL_DESACTUALIZADO')
+  // La pantalla todavía no sabía que había algo sin mandar, y no lo preguntó.
+  if (!cobro.motor && porMandar(estado, n!, ahora).length) throw new NoSePudo(NO, 'Hay algo que nadie mandó a cocina. Vuelve a tocar y decide si se manda.', 'ORDEN_NO_EDITABLE')
+  if (loQueSePide(ahora, !!cobro.motor) !== loQueSePide(cobro, !!cobro.motor)) throw new NoSePudo('El total cambió', `Ahora son ${mxn(ahora.aPagar)}. Revísalo con el cliente antes de cobrar.`, 'TOTAL_DESACTUALIZADO')
   return ahora.motor
 }
 
@@ -85,11 +89,13 @@ async function armar(toma: Toma, referencia?: string): Promise<CuerpoDeCobro> {
       await cobrarCuenta({ ...comun, totalCentavos: 0, pagos: [], parte }, { sobre, clave: claveDe('cobrar', sobre), dice: `la parte ${parte} de ${dice}` })
     }
   const [paga, consumo] = [enCentavos(cobro.aPagar), enCentavos(cobro.suConsumo)]
+  const recibidoCentavos = Math.max(paga, enCentavos(recibido ?? cobro.aPagar))
+  const suyos = loQueEntro(billetes, { pagaCentavos: paga, recibidoCentavos })
   const pago = {
     metodo,
     montoCentavos: consumo,
     propinaCentavos: paga - consumo,
-    ...(metodo === 'efectivo' && { recibidoCentavos: Math.max(paga, enCentavos(recibido ?? cobro.aPagar)), ...(billetes && { billetes }) }),
+    ...(metodo === 'efectivo' && { recibidoCentavos, ...(suyos && { billetes: suyos }) }),
     ...(referencia && { referencia }),
   }
   return {
@@ -104,12 +110,17 @@ async function armar(toma: Toma, referencia?: string): Promise<CuerpoDeCobro> {
 
 /** Manda ese cobro. Con la misma clave se puede repetir las veces que haga falta. Contesta cómo quedó la cuenta. */
 export async function anotarCobro(cuerpo: CuerpoDeCobro, { sobre, clave }: { sobre: string; clave: string }, toma: Toma): Promise<Queda> {
-  const { cuentaId, parte } = cuerpo
+  const { cuentaId, parte, pagos } = cuerpo
   const mesa = dondeVa(cuentaId) ?? toma.mesa
   let hecho: CobroHecho | undefined
   await cobrarCuenta(cuerpo, { sobre, clave, dice: parte === undefined ? laMesa(mesa) : `la parte ${parte} de ${laMesa(mesa)}`, contesta: (datos) => (hecho = datos as CobroHecho) })
   const cuenta = hecho?.cuenta ?? (await comoQuedo(cuentaId))
   if (cuenta) ponerCuenta(cuenta)
+  if (toma.billetes && pagos[0]?.billetes) {
+    const [{ montoCentavos, propinaCentavos }] = pagos
+    const suyo = cuenta?.pagos.filter((p) => p.metodo === 'efectivo' && !p.devuelto && p.montoCentavos === montoCentavos && p.propinaCentavos === propinaCentavos).at(-1)
+    if (suyo) recordarBilletes(suyo.id, toma.billetes)
+  }
   const abierta = cuenta ? cuentaPorCobrar(cuenta.estado) : !toma.cobro.ultima
   return {
     folio: cuenta?.folio ?? '',

@@ -2,11 +2,14 @@ import type { CobroCancelado, PagoEnPantalla } from '@morphiqpos/contracts'
 import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 
+import type { Billetes } from '~/data/billetes'
 import { METODOS, MOTIVOS_TICKET, type Metodo } from '~/data/caja'
 import { mxn } from '~/data/restaurante'
 import { momento } from '~/momentos'
+import { deRegreso, efectivoDe, loQueSeRegresa, type EnElCajon } from '~/site/datos/billetes-vivos'
 import { cancelarCobro, devolverPago } from '~/site/datos/comandos/cobrar'
 import type { CuentaViva } from '~/site/datos/estado'
+import { NoSePudo } from '~/site/datos/gesto'
 import { conGerencia } from '~/site/gerencia'
 import { laMesa } from '~/site/nombres'
 import { personaActual, usePersona } from '~/site/persona'
@@ -16,9 +19,11 @@ import { avisar } from '~/ui/aviso'
 import { Boton } from '../controles'
 import { Hoja } from '../hoja'
 import { Motivos } from '../motivos'
+import { ConQueRegresas, useRegreso } from './billetes-de-regreso'
 
 // REGRESAR LO QUE YA SE COBRÓ, con el motor. Un solo pago, mientras a la cuenta le falte algo; o el cobro completo. El efectivo de esta caja se
-// quita de un toque; lo demás lleva un porqué y el PIN de gerencia. Quién puede qué lo dice el servidor.
+// quita de un toque; lo demás lleva un porqué y el PIN de gerencia. Quién puede qué lo dice el servidor. Si se anotan billetes, también se
+// regresan, y nunca detienen nada: si no suman, se regresa sin ellos.
 
 type Motivo = (typeof MOTIVOS_TICKET)[number]
 const COMO: Readonly<Record<string, string>> = { efectivo: 'en efectivo', tarjeta: 'con tarjeta', transferencia: 'por transferencia' }
@@ -27,8 +32,9 @@ const todo = (p: Pick<PagoEnPantalla, 'montoCentavos' | 'propinaCentavos'>) => p
 const juntos = (xs: readonly string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}` : (xs[0] ?? ''))
 const caja = () => sesion().turno?.folio
 
-/** Un pago fuera de la cuenta. `motivo`: sin él, el efectivo de esta caja, que sale de un toque. */
-export const regresarPago = (cuentaId: string, p: PagoEnPantalla, motivo?: string) => devolverPago({ cuentaId, pagoId: p.id, cajaId: caja(), motivo }, `${enPesos(todo(p))} ${COMO[p.metodo] ?? ''}`)
+/** Un pago fuera de la cuenta. `motivo`: sin él, el efectivo de esta caja, que sale de un toque. `billetes`: de un toque, los mismos con que pagaron. */
+export const regresarPago = (cuentaId: string, p: PagoEnPantalla, motivo?: string, billetes?: Billetes) =>
+  devolverPago({ cuentaId, pagoId: p.id, cajaId: caja(), motivo, billetes: loQueSeRegresa(motivo ? billetes : deRegreso([p]), efectivoDe([p])) }, `${enPesos(todo(p))} ${COMO[p.metodo] ?? ''}`)
 
 /** Lo que hay que hacer con el dinero, ya cancelado. */
 function queFalta({ devuelto, enOtrasCajas, propinaYaEntregadaCentavos }: CobroCancelado) {
@@ -41,23 +47,38 @@ function queFalta({ devuelto, enOtrasCajas, propinaYaEntregadaCentavos }: CobroC
     .join(' ')
 }
 
+type PorCancelar = Readonly<{ cuentaId: string; dice: string; centavos: number; motivo: string; pagos: readonly PagoEnPantalla[]; /** Con cuáles se regresa el efectivo. */ billetes?: Billetes }>
 /** Cancela todo lo cobrado de esa cuenta, con el PIN de gerencia. `false`: se cerró la hoja sin hacerlo. */
-export async function cancelarElCobro({ cuentaId, dice, centavos, motivo }: { cuentaId: string; dice: string; centavos: number; motivo: string }): Promise<boolean> {
+export async function cancelarElCobro({ cuentaId, dice, centavos, motivo, pagos, billetes }: PorCancelar): Promise<boolean> {
   let hecho: CobroCancelado | undefined
-  const si = await conGerencia({ que: `Cancelar el cobro de ${dice}`, cifra: -centavos / 100, motivo }, personaActual()?.rol === 'duena', () => cancelarCobro({ cuentaId, motivo, cajaId: caja() }, dice, (r) => (hecho = r as CobroCancelado)))
-  if (si) avisar({ titulo: `Se canceló el cobro de ${dice}`, detalle: hecho ? queFalta(hecho) || motivo : motivo, tono: 'alerta', icono: Cancel01Icon })
+  let sinBilletes = false
+  const van = loQueSeRegresa(billetes, efectivoDe(pagos))
+  const cancelar = (con?: EnElCajon) => cancelarCobro({ cuentaId, motivo, cajaId: caja(), billetes: con }, dice, (r) => (hecho = r as CobroCancelado))
+  const si = await conGerencia({ que: `Cancelar el cobro de ${dice}`, cifra: -centavos / 100, motivo }, personaActual()?.rol === 'duena', async () => {
+    try {
+      await cancelar(van)
+    } catch (e) {
+      // Parte del efectivo entró en otra caja: de ésta sale menos y no suman. Se cancela sin ellos.
+      if (!(van && e instanceof NoSePudo && e.regla === 'IMPORTE_INVALIDO')) throw e
+      await cancelar()
+      sinBilletes = true
+    }
+  })
+  const detalle = `${(hecho && queFalta(hecho)) || motivo}${sinBilletes ? ' Los billetes no se anotaron.' : ''}`
+  if (si) avisar({ titulo: `Se canceló el cobro de ${dice}`, detalle, tono: 'alerta', icono: Cancel01Icon })
   return si
 }
 
 /** «Cancelar el cobro», en su hoja: por qué, y el PIN. */
-export function HojaCancelarCobro({ abierta, alCerrar, alHacer, cuentaId, dice, centavos, texto }: { abierta: boolean; alCerrar: () => void; alHacer: () => void; cuentaId: string; dice: string; centavos: number; texto: string }) {
+export function HojaCancelarCobro({ abierta, alCerrar, alHacer, cuentaId, dice, centavos, pagos, texto }: { abierta: boolean; alCerrar: () => void; alHacer: () => void; cuentaId: string; dice: string; centavos: number; pagos: readonly PagoEnPantalla[]; texto: string }) {
   const [motivo, setMotivo] = useState<Motivo | null>(null)
+  const regreso = useRegreso(pagos)
   const [va, setVa] = useState(false)
   const cancelar = async (boton: HTMLElement) => {
     if (!motivo || va) return
     setVa(true)
     try {
-      if (!(await cancelarElCobro({ cuentaId, dice, centavos, motivo }))) return
+      if (!(await cancelarElCobro({ cuentaId, dice, centavos, motivo, pagos, billetes: regreso?.billetes }))) return
       momento('cancelado', { desde: boton })
       alHacer()
     } finally {
@@ -83,30 +104,46 @@ export function HojaCancelarCobro({ abierta, alCerrar, alHacer, cuentaId, dice, 
     >
       <p className="text-[0.9375rem] text-pretty">{texto}</p>
       <Motivos className="mt-5" opciones={MOTIVOS_TICKET} valor={motivo} alElegir={setMotivo} />
+      {regreso && <ConQueRegresas r={regreso} />}
     </Hoja>
+  )
+}
+
+/** Lo que pide regresar uno que no sale de un toque: por qué y, si se anotan, con qué billetes. */
+function PorQueSeRegresa({ p, va, alDejar, alRegresar }: { p: PagoEnPantalla; va: boolean; alDejar: () => void; alRegresar: (boton: HTMLElement, motivo: Motivo, billetes?: Billetes) => void }) {
+  const [motivo, setMotivo] = useState<Motivo | null>(null)
+  const regreso = useRegreso([p])
+  return (
+    <div className="mt-3 grid gap-3">
+      <Motivos opciones={MOTIVOS_TICKET} valor={motivo} alElegir={setMotivo} />
+      {regreso && <ConQueRegresas r={regreso} />}
+      <div className="flex flex-wrap gap-2">
+        <Boton tono="secundario" talla="chico" onClick={alDejar}>
+          No regresar
+        </Boton>
+        <Boton talla="chico" disabled={!motivo || va} onClick={(e) => motivo && alRegresar(e.currentTarget, motivo, regreso?.billetes)}>
+          Regresar {enPesos(todo(p))}
+        </Boton>
+      </div>
+    </div>
   )
 }
 
 /** Lo que esta cuenta ya lleva pagado. Cada pago se puede regresar mientras falte algo por cobrar. */
 export function HojaPagos({ abierta, alCerrar, mesa, viva }: { abierta: boolean; alCerrar: () => void; mesa: number; viva: CuentaViva }) {
   const [abierto, setAbierto] = useState<string | null>(null)
-  const [motivo, setMotivo] = useState<Motivo | null>(null)
   const [va, setVa] = useState(false)
   const duena = usePersona()?.rol === 'duena'
   const { id: cuentaId, pagos } = viva.de
   const son = pagos.filter((p) => !p.devuelto && p.metodo !== 'anticipo')
-  const regresar = async (p: PagoEnPantalla, boton: HTMLElement) => {
+  const regresar = async (p: PagoEnPantalla, boton: HTMLElement, motivo?: Motivo, billetes?: Billetes) => {
     if (va) return
-    if (p.sePuedeQuitar === 'permiso' && abierto !== p.id) {
-      setMotivo(null)
-      return setAbierto(p.id)
-    }
-    if (p.sePuedeQuitar === 'permiso' && !motivo) return
+    if (p.sePuedeQuitar === 'permiso' && !motivo) return setAbierto(p.id)
     setVa(true)
     const cuanto = `${enPesos(todo(p))} ${COMO[p.metodo] ?? ''}`
     try {
       if (p.sePuedeQuitar === 'toque') await regresarPago(cuentaId, p)
-      else if (!(await conGerencia({ que: `Regresar ${cuanto}, ${laMesa(mesa)}`, cifra: -todo(p) / 100, motivo: motivo! }, duena, () => regresarPago(cuentaId, p, motivo!)))) return
+      else if (!(await conGerencia({ que: `Regresar ${cuanto}, ${laMesa(mesa)}`, cifra: -todo(p) / 100, motivo: motivo! }, duena, () => regresarPago(cuentaId, p, motivo!, billetes)))) return
       momento('cancelado', { desde: boton })
       avisar({ titulo: `Se regresaron ${cuanto}`, detalle: p.metodo === 'tarjeta' ? 'La cuenta los vuelve a deber. En la terminal también hay que cancelarlo.' : 'La cuenta los vuelve a deber.', tono: 'alerta', icono: Cancel01Icon })
       setAbierto(null)
@@ -135,19 +172,7 @@ export function HojaPagos({ abierta, alCerrar, mesa, viva }: { abierta: boolean;
                 </Boton>
               )}
             </div>
-            {abierto === p.id && (
-              <div className="mt-3 grid gap-3">
-                <Motivos opciones={MOTIVOS_TICKET} valor={motivo} alElegir={setMotivo} />
-                <div className="flex flex-wrap gap-2">
-                  <Boton tono="secundario" talla="chico" onClick={() => setAbierto(null)}>
-                    No regresar
-                  </Boton>
-                  <Boton talla="chico" disabled={!motivo || va} onClick={(e) => void regresar(p, e.currentTarget)}>
-                    Regresar {enPesos(todo(p))}
-                  </Boton>
-                </div>
-              </div>
-            )}
+            {abierto === p.id && <PorQueSeRegresa p={p} va={va} alDejar={() => setAbierto(null)} alRegresar={(boton, motivo, billetes) => void regresar(p, boton, motivo, billetes)} />}
           </li>
         ))}
       </ul>

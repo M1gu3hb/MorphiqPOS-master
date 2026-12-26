@@ -1,6 +1,7 @@
 import { Add01Icon, ArrowRight01Icon, Cancel01Icon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 
+import type { Billetes } from '~/data/billetes'
 import { comoSeLlama, cuantoFalta, cuentaDe, estaLista, faltanDe, horaDe, laQueUrge, MINUTO_AHORA, piezasDe, prisaDe, seDevuelve, totalPedido, type Pedido } from '~/data/llevar'
 import { enDinero } from '~/data/restaurante'
 import { momento } from '~/momentos'
@@ -147,7 +148,7 @@ export default function ParaLlevar() {
     setVista((v) => (v.que === 'nueva' ? v : VER))
   }, [sinFrente])
   // Quién cobra se decide en Ventas y cobro.
-  useVentaGuardada()
+  const { anotarBilletes } = useVentaGuardada()
   const rol = usePersona()?.rol
   const cobra = !rol || puede(rol, 'cobrar')
   // Lo que se cobró aquí se devuelve de este cajón y en este turno, como cualquier ticket.
@@ -251,7 +252,9 @@ export default function ParaLlevar() {
     sale(p, devuelto ? 'quitada' : 'entregada', () => (deshacer = sacarPedido(id)))
     avisar({ titulo: devuelto ? `${nombre}: fuera de la repisa` : `${nombre} se llevó su pedido`, tono: 'bien', icono: Tick02Icon, accion: { texto: 'Deshacer', alHacer: () => (deshacer(), setCual(id)) } })
   }
-  const cancelar = async (motivo: string, boton: HTMLElement) => {
+  /** Con qué se pagó. Sólo con el motor. */
+  const pagos = p && sesion.cuentas?.[cuentaDe(p)]?.de.pagos
+  const cancelar = async (motivo: string, boton: HTMLElement, billetes?: Billetes) => {
     if (!p) return
     const total = p.pagado ? seDevuelve(p) : totalPedido(p)
     const asunto = { que: `Cancelar la bolsa ${p.numero}${p.nombre && `, de ${p.nombre}`}`, cifra: -total, motivo }
@@ -260,7 +263,7 @@ export default function ParaLlevar() {
         // Ya cobrada: se devuelve por donde se pagó, con el PIN de gerencia, y sale de la repisa al ponerse al día.
         if (typeof __MOTOR__ !== 'undefined' && __MOTOR__ && p.pagado) {
           const cuentaId = idDeCuenta(cuentaDe(p))
-          if (cuentaId && (await cancelarElCobro({ cuentaId, dice: `la bolsa ${p.numero}`, centavos: Math.round(total * 100), motivo }))) momento('cancelado', { desde: boton })
+          if (cuentaId && (await cancelarElCobro({ cuentaId, dice: `la bolsa ${p.numero}`, centavos: Math.round(total * 100), motivo, pagos: pagos ?? [], billetes }))) momento('cancelado', { desde: boton })
           return setVista(VER)
         }
         // Sin nada en cocina no hay qué autorizar. Si hay, el servidor pide el PIN.
@@ -427,7 +430,7 @@ export default function ParaLlevar() {
             </Boton>
           </DatosDeLaBolsa>
         ) : p && vista.que === 'cancela' ? (
-          <CancelarBolsa p={p} no={porQueNo} alDejar={() => setVista(VER)} alCancelar={cancelar} />
+          <CancelarBolsa key={anotarBilletes ? pagos?.length : undefined} p={p} pagos={pagos} no={porQueNo} alDejar={() => setVista(VER)} alCancelar={cancelar} />
         ) : (
           p && (
             <FichaDeBolsa

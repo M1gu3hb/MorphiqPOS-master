@@ -1,5 +1,5 @@
 import { Cancel01Icon } from '@hugeicons/core-free-icons'
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 
 import { momento } from '~/momentos'
 
@@ -14,16 +14,26 @@ import { enTelefono, sinJalar, useJalar } from './jalar'
 const DOBLE_TOQUE = 350
 const MISMO_LUGAR = 30
 type Toque = { x: number; y: number; cuando: number }
+/** Cuenta cuándo se tocó y no cuándo se atiende: con la máquina ocupada, un toque nuevo no se pierde. */
+const toqueDe = (e: { clientX: number; clientY: number; timeStamp: number }): Toque => ({ x: e.clientX, y: e.clientY, cuando: e.timeStamp })
 function sinSegundoToque({ x, y, cuando }: Toque) {
   const queda = cuando + DOBLE_TOQUE - performance.now()
   if (queda <= 0) return
   const traga = (e: MouseEvent) => {
-    if (Math.hypot(e.clientX - x, e.clientY - y) > MISMO_LUGAR) return
+    if (e.timeStamp > cuando + DOBLE_TOQUE || Math.hypot(e.clientX - x, e.clientY - y) > MISMO_LUGAR) return
     e.preventDefault()
     e.stopPropagation()
   }
   window.addEventListener('click', traga, true)
   setTimeout(() => window.removeEventListener('click', traga, true), queda)
+}
+/** Lo mismo donde los botones de un `paso` toman el lugar de los de antes. Lo que regresa va en el `onClickCapture` de ese lugar. */
+export function useSinSegundoToque(paso: unknown) {
+  const toque = useRef<Toque | null>(null)
+  useLayoutEffect(() => {
+    if (toque.current) sinSegundoToque(toque.current)
+  }, [paso])
+  return (e: Parameters<typeof toqueDe>[0]) => void (toque.current = toqueDe(e))
 }
 
 export function Hoja({
@@ -75,7 +85,7 @@ export function Hoja({
       aria-labelledby={`${id}-t`}
       aria-describedby={nota ? `${id}-n` : undefined}
       onClose={alCerrar}
-      onClickCapture={(e) => (toque.current = { x: e.clientX, y: e.clientY, cuando: performance.now() })}
+      onClickCapture={(e) => (toque.current = toqueDe(e))}
       // Tocar fuera: el fondo oscurecido es el propio <dialog>; la caja lo llena por dentro.
       onClick={(e) => e.target === e.currentTarget && alCerrar()}
     >
