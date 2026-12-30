@@ -460,6 +460,30 @@
   line-height: 1.35;
   text-wrap: pretty;
 }
+/* Una pregunta y, por platillo, su «Sí» y su «No» del mismo lado: se contesta de corrido. */
+.ve-otra-vez {
+  width: 100%;
+}
+.ve-otra-vez legend {
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.ve-otra-vez > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+.ve-otra-vez > div > span {
+  min-width: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.ve-otra-vez [role='radiogroup'] {
+  flex: none;
+  flex-wrap: nowrap;
+}
 .ve-pie {
   display: flex;
   flex-wrap: wrap;

@@ -22,7 +22,15 @@ export const detalleDeDevolucion = z.object({
   consumo: z.number(),
   propina: z.number(),
   platillos: z.array(
-    z.object({ id: z.string(), nombre: z.string(), cantidad: z.string(), importe: z.number(), seGuarda: z.boolean() }),
+    z.object({
+      id: z.string(),
+      nombre: z.string(),
+      cantidad: z.string(),
+      importe: z.number(),
+      seGuarda: z.boolean(),
+      /** ¿Se puede volver a vender? Con «Sí» volvió al almacén. Nulo o sin él: no se preguntó. */
+      seVende: z.boolean().nullish(),
+    }),
   ),
   pagos: z.array(z.object({ id: z.string(), metodo: z.string(), monto: z.number(), propina: z.number() })),
 });
@@ -35,12 +43,12 @@ export type DetalleDeCorreccion = z.infer<typeof detalleDeCorreccion>;
 function loQueSeRegreso(detalle: unknown, motivo: string | null): Pick<PasoDeLaVenta, 'dice' | 'centavos'> {
   const { completa, consumo, propina, platillos } = detalleDeDevolucion.parse(detalle);
   const sinPlatillos = consumo > 0 ? 'Lo que entró en esa caja' : 'La propina';
-  const que = completa
-    ? 'Completa'
-    : platillos.length === 0
-      ? sinPlatillos
-      : loQueLleva(platillos.map((uno) => ({ nombre: uno.nombre, cantidad: Number(uno.cantidad) })));
-  return { dice: motivo === null ? que : `${que}. ${motivo}`, centavos: consumo + propina };
+  const enPalabras = (unos: typeof platillos) =>
+    loQueLleva(unos.map((uno) => ({ nombre: uno.nombre, cantidad: Number(uno.cantidad) })));
+  const que = completa ? 'Completa' : platillos.length === 0 ? sinPlatillos : enPalabras(platillos);
+  const vuelven = platillos.filter((uno) => uno.seVende === true);
+  const almacen = vuelven.length === 0 ? [] : [`Volvió al almacén: ${enPalabras(vuelven)}`];
+  return { dice: [que, ...(motivo === null ? [] : [motivo]), ...almacen].join('. '), centavos: consumo + propina };
 }
 
 function loQueSeCorrigio(detalle: unknown): Pick<PasoDeLaVenta, 'dice' | 'centavos'> {

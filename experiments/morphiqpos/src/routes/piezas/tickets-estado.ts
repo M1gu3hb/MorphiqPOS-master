@@ -172,6 +172,9 @@ export type Devolviendo = {
   caja: string | undefined
   motivo: string | null
   setMotivo: (motivo: string | null) => void
+  /** De lo separado, lo que salió del almacén: si se puede volver a vender. `si` nulo: falta contestar. Sólo con el motor. */
+  preguntas?: readonly { id: string; si: boolean | null }[]
+  contestar?: (id: string, si: boolean) => void
   confirmar: () => Promise<void>
   pidiendo: boolean
 }

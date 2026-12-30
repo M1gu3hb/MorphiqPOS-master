@@ -3,7 +3,7 @@
  *
  * Lo usan el motor y la pantalla: si la receta dice «alcanza para 14», los dos dicen 14.
  */
-export { aBase, enPalabras, POR_CUANTO, sumaDe, veces, type Cantidad, type Unidad, type UnidadEscrita } from './cantidad.ts';
+export { aBase, enPalabras, parteDe, POR_CUANTO, sumaDe, veces, type Cantidad, type Unidad, type UnidadEscrita } from './cantidad.ts';
 
 export { costoPor, costoTrasComprar, margenPb, precioParaMargen, valorDe, type CostoExacto } from './costo.ts';
 

@@ -5,11 +5,33 @@ import { navegar } from '~/site/router'
 import { useGesto } from '~/site/sesion'
 import { Boton } from '~/ui/controles'
 import { EnDuda } from '~/ui/en-duda'
-import { Motivos } from '~/ui/motivos'
+import { AUnToque, Motivos } from '~/ui/motivos'
 
 import { MOTIVOS_DEVOLVER, type Devolviendo } from './tickets-estado'
 
 const monto = (n: number) => mxn(n).replace('$', '')
+
+const SI_O_NO = ['Sí', 'No'] as const
+/** De cada platillo que salió del almacén: con «Sí» vuelve, con «No» se perdió. Ninguna sale puesta: contesta quien lo tiene en la mano. */
+function OtraVez({ v, d }: { v: Venta; d: Devolviendo }) {
+  if (!d.preguntas?.length) return null
+  return (
+    <fieldset className="ve-otra-vez">
+      <legend>¿Se puede volver a vender?</legend>
+      {d.preguntas.map(({ id, si }) => {
+        const nombre = v.renglones.find((r) => r.id === id)?.nombre ?? ''
+        return (
+          <div key={id}>
+            <span>
+              {d.piezas[id]} {nombre}
+            </span>
+            <AUnToque etiqueta={`${nombre}: ¿se puede volver a vender?`} opciones={SI_O_NO} valor={si === null ? null : si ? 'Sí' : 'No'} alElegir={(x) => d.contestar?.(id, x === 'Sí')} />
+          </div>
+        )
+      })}
+    </fieldset>
+  )
+}
 
 /** El papel de la devolución: lo que se separó del ticket, cuánto es y de dónde sale el dinero. Tocar un renglón lo regresa. */
 export function PapelDeDevolucion({ v, d, alSalir }: { v: Venta; d: Devolviendo; alSalir: () => void }) {
@@ -79,6 +101,7 @@ export function PapelDeDevolucion({ v, d, alSalir }: { v: Venta; d: Devolviendo;
           Devolver todo{propina > 0 ? ', con la propina' : ''}
         </Boton>
       )}
+      <OtraVez v={v} d={d} />
       {fuera.length > 0 && <Motivos titulo="Por qué" opciones={MOTIVOS_DEVOLVER} valor={d.motivo as (typeof MOTIVOS_DEVOLVER)[number] | null} alElegir={d.setMotivo} />}
       {d.no === 'partida' && (
         <p className="ve-no" role="status">
@@ -101,7 +124,7 @@ export function PapelDeDevolucion({ v, d, alSalir }: { v: Venta; d: Devolviendo;
       )}
       <EnDuda gesto={gesto} que="No sabemos si se devolvió." className="" />
       <div className="ve-pie">
-        <Boton disabled={!d.monto || !d.motivo || Boolean(d.no) || !enLinea} cargando={d.pidiendo} onClick={d.confirmar}>
+        <Boton disabled={!d.monto || !d.motivo || Boolean(d.no) || !enLinea || Boolean(d.preguntas?.some((p) => p.si === null))} cargando={d.pidiendo} onClick={d.confirmar}>
           {!d.monto ? 'Devolver' : `Devolver ${mxn(d.monto)}`}
         </Boton>
         <Boton tono="fantasma" onClick={alSalir}>

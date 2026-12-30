@@ -51,7 +51,7 @@ export type Proveedor = {
   readonly credito: number
 }
 
-export type TipoDeOperacion = 'venta' | 'cancelacion' | 'compra' | 'gasto' | 'conteo' | 'merma' | 'consumo' | 'entrada' | 'pago'
+export type TipoDeOperacion = 'venta' | 'cancelacion' | 'devolucion' | 'compra' | 'gasto' | 'conteo' | 'merma' | 'consumo' | 'entrada' | 'pago'
 export type Movimiento = { readonly insumo: string; readonly cantidad: Cantidad; readonly valor: number | null }
 /** Centavos. `caja`: de cuál salió el efectivo. */
 export type Pago = { readonly forma: 'efectivo' | 'transferencia' | 'tarjeta' | 'de_su_bolsa'; readonly centavos: number; readonly caja?: string }

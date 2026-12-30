@@ -1,11 +1,11 @@
 import * as T from 'three'
 
-import type { Categoria } from '~/data/menu'
+import { DIBUJOS, type Dibujo } from '~/data/menu'
 import { Muelle } from '~/maqueta/muelle'
 import { Tablero } from '~/maqueta/tablero'
 import { RESORTES } from '~/tokens'
 
-import { comoVa, LAS_CATEGORIAS, loDe, REGLA, type Cocina, type Parte } from '~/data/estaciones'
+import { comoVa, loDe, REGLA, type Cocina, type Parte } from '~/data/estaciones'
 import { edadDe, EN_LA_REGLA, PEDIDO } from '~/pase/muestra'
 import { letrasListas, pintaComanda, type Escrita } from './comanda'
 import { anchoDe, enElRiel, escalaDeHoja, HOJA, lugarDe, lugarDelPlatillo, PASE } from './medidas'
@@ -18,8 +18,8 @@ export type Vestido = { cocina: Cocina; parte: Parte; elegida: string }
 export type PaseVivo = {
   vestir: (que: Vestido, noche: boolean) => Promise<void>
   /** Qué hay bajo el dedo: un platillo, o el carril. */
-  en: (x: number, y: number) => { platillo: Categoria | null; estacion: string | null }
-  llevar: (c: Categoria, x: number, y: number) => void
+  en: (x: number, y: number) => { platillo: Dibujo | null; estacion: string | null }
+  llevar: (c: Dibujo, x: number, y: number) => void
   soltar: () => void
   quieto: (si: boolean) => void
   desmontar: () => void
@@ -41,10 +41,10 @@ export async function montarPase({ lienzo, alPerder }: { lienzo: HTMLCanvasEleme
   let antes = 0
   let sinResorte = false
   let que: Vestido | null = null
-  let enMano: { c: Categoria; en: T.Vector3 } | null = null
+  let enMano: { c: Dibujo; en: T.Vector3 } | null = null
   const carriles = new Map<string, CarrilVivo>()
   const hojas = new Map<string, HojaViva>()
-  const platos = new Map<Categoria, PlatoVivo>()
+  const platos = new Map<Dibujo, PlatoVivo>()
   const humos = new Map<string, Muelle>()
   const bocina = suave()
   /** A dónde mira: centro en x, centro en y, cuánto abarca y qué tan de lado. */
@@ -291,7 +291,7 @@ export async function montarPase({ lienzo, alPerder }: { lienzo: HTMLCanvasEleme
     } else for (const h of humos.values()) h.meta = 0
     for (const [id, h] of hojas) if (!vanHojas.has(id)) h.esta.meta = 0
 
-    for (const c of LAS_CATEGORIAS) {
+    for (const c of DIBUJOS) {
       const i = cocina.estaciones.findIndex((e) => e.id === cocina.de[c])
       const suyos = loDe(cocina, cocina.de[c])
       const l = lugarDelPlatillo(suyos.indexOf(c), suyos.length, ancho)
@@ -360,7 +360,7 @@ export async function montarPase({ lienzo, alPerder }: { lienzo: HTMLCanvasEleme
       if (!p || !que) return { platillo: null, estacion: null }
       const ancho = anchoDe(que.cocina.estaciones.length)
       const i = que.cocina.estaciones.findIndex((_, k) => Math.abs(p.x - lugarDe(k, que!.cocina.estaciones.length)) <= ancho / 2)
-      let cual: Categoria | null = null
+      let cual: Dibujo | null = null
       let cerca = 0.72
       for (const [c, q] of platos) {
         const d = Math.hypot(p.x - q.a.x, (p.y - 0.4) * 0.9)

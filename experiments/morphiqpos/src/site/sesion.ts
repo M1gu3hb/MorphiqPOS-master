@@ -122,6 +122,7 @@ export const {
   quitarEspera,
   deshacerUnion,
   regresarEspera,
+  regresarALaEspera,
   sentarEspera,
   servirMesa,
   unirMesas,

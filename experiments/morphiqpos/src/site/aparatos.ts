@@ -1,18 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 
-import { APARATOS_DE_MUESTRA, aparatoNuevo, conSesionCerrada, ENCONTRADAS, enLinea, enOrden, esTarjeta, FALLAS, nombreNuevo, type Alta, type Aparato, type DeMuestra, type Encontrada, type Falla, type Impresora, type QuePrueba, type SalioPrueba, type TipoDeAparato } from '~/data/aparatos'
-import { hojaDePrueba } from '~/ui/escpos'
-import { impresoraDeAqui, msDeImpresion, trabajoNuevo, usePapel, type FalloImpresora } from '~/ui/impresora'
+import { alQuitar, ALTAS, APARATOS_DE_MUESTRA, aparatoNuevo, conSesionCerrada, ENCONTRADAS, enLinea, enOrden, esTarjeta, FALLAS, nombreNuevo, type Alta, type Aparato, type DeMuestra, type Encontrada, type Falla, type Impresora, type QuePrueba, type SalioPrueba, type TipoDeAparato } from '~/data/aparatos'
+import { usePapel } from '~/ui/impresora'
 
-import { esAndroid, esIos } from './capacidades'
-import { MOTOR } from './datos/encendido'
 import { enEsteAparato } from './en-este-aparato'
+import { leerMiApp, miImpresora, miSistema, miTipo, probarLoMio, SIN_APP } from './este-aparato'
 import { usePersona } from './persona'
-import { puente, type Ajustes } from './puente'
+import { puente } from './puente'
 import { useSesion } from './sesion'
 
-// LOS APARATOS (P13), de este lado. Éste se cuenta solo, con lo que de verdad tiene; los demás son de muestra hasta que el motor
-// conteste `aparatos` (firmas/P13.ts). Sólo se guarda lo que se cambió: nombre, caja, impresora, sesión cerrada, los que se
+// LOS APARATOS (P13), de este lado. Éste se cuenta solo, con lo que de verdad tiene; los demás son de muestra. Con el motor
+// contesta datos/aparatos-vivos.ts, con los mismos nombres. Sólo se guarda lo que se cambió: nombre, caja, impresora, sesión cerrada, los que se
 // agregaron y los que se quitaron.
 
 export const ESTE = 'este'
@@ -48,7 +46,7 @@ export function leerCambios(x: unknown): Cambios {
     agregados: Array.isArray(x.agregados) ? x.agregados.filter(esAgregado) : [],
   }
 }
-const guardado = enEsteAparato<Cambios>('morphiqpos-aparatos', leerCambios)
+const guardado = /* @__PURE__ */ enEsteAparato<Cambios>('morphiqpos-aparatos', leerCambios)
 
 const sin = <T,>(o: Readonly<Record<string, T>>, id: string) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== id))
 export const ponNombre = (id: string, nombre: string) => guardado.guarda((c) => ({ ...c, nombres: { ...c.nombres, [id]: nombre.trim() } }))
@@ -58,41 +56,27 @@ export const quita = (id: string) => guardado.guarda((c) => ({ ...c, quitados: [
 export const ponImpresora = (id: string, impresora: SuImpresora | null) => guardado.guarda((c) => ({ ...c, impresoras: { ...c.impresoras, [id]: impresora } }))
 /** Apunta uno nuevo. El nombre ya viene libre (`aparatoNuevo`). */
 export const agrega = ({ id, nombre, tipo, sistema }: Aparato) => guardado.guarda((c) => ({ ...c, agregados: [...c.agregados.filter((a) => a.id !== id), { id, nombre, tipo, sistema }] }))
-export const cambiosDeAparatos = guardado.lee
+export const cambiosDeAparatos = () => guardado.lee()
 export const regresaCambios = (c: Cambios) => guardado.guarda(() => c)
 
 /** La caja que le toca a este aparato: con ella se abre el turno. `null`: la que se elija al abrir. */
 export const cajaDeEsteAparato = (): string | null => guardado.lee().cajas[ESTE] ?? null
 
-const LADO_DE_TELEFONO = 600
-function miTipo(plataforma: 'windows' | 'android' | null): TipoDeAparato {
-  if (plataforma === 'windows') return 'terminal'
-  if (!esAndroid() && !esIos()) return 'computadora'
-  return Math.min(screen.width, screen.height) < LADO_DE_TELEFONO ? 'telefono' : 'tableta'
-}
-const miSistema = (plataforma: 'windows' | 'android' | null) => (plataforma ? `${plataforma === 'windows' ? 'Windows' : 'Android'}, con la app` : `${esIos() ? 'iPhone o iPad' : esAndroid() ? 'Android' : 'Computadora'}, en el navegador`)
-
-/** Lo que dice la app de este aparato: dónde corre y qué impresora tiene elegida. */
 function useMiApp() {
-  const [app, setApp] = useState<{ plataforma: 'windows' | 'android' | null; perfil: Ajustes['perfil'] }>({ plataforma: null, perfil: null })
+  const [app, setApp] = useState(SIN_APP)
   useEffect(() => {
     let sigue = true
-    const p = puente()
-    if (p)
-      Promise.all([p.plataforma(), p.ajustes()])
-        .then(([plataforma, { perfil }]) => sigue && setApp({ plataforma, perfil }))
-        .catch(() => {})
+    if (puente()) void leerMiApp().then((suya) => sigue && setApp(suya))
     return () => {
       sigue = false
     }
   }, [])
   return app
 }
-const POR = { red: 'red', usb: 'usb', bluetooth: 'bluetooth', driver: 'driver', spooler: 'driver', serial: 'usb' } as const
 
 /** Los de `caso`, para revisar los difíciles: solo éste, muchos. */
 function deMuestra(caso: string | null): readonly DeMuestra[] {
-  if (MOTOR || caso === 'solo') return []
+  if (caso === 'solo') return []
   if (caso !== 'muchos') return APARATOS_DE_MUESTRA
   const nombres = ['Tableta de la terraza', 'Teléfono de Paola', 'Teléfono de Emiliano con un nombre largo', 'Tableta del salón', 'Computadora de atrás', 'Teléfono viejo']
   return [...APARATOS_DE_MUESTRA, ...nombres.map((nombre, i): DeMuestra => ({ ...APARATOS_DE_MUESTRA[i % 2 ? 3 : 2]!, id: `mas-${i}`, nombre, tipo: nombre.startsWith('Tel') ? 'telefono' : nombre.startsWith('Com') ? 'terminal' : 'tableta', persona: null, haceMin: 40 * (i + 1) ** 3, sinMandar: 0 }))]
@@ -102,13 +86,14 @@ export function useAparatos(caso: string | null): readonly DeMuestra[] {
   const c = guardado.usa()
   const persona = usePersona()
   const { aqui, turno } = useSesion()
-  const { plataforma, perfil } = useMiApp()
+  const app = useMiApp()
   const papel = usePapel()
   return useMemo(() => {
-    const agregados = MOTOR ? [] : c.agregados.map((a): DeMuestra => ({ ...aparatoNuevo(a.id, a.tipo, a.sistema, []), nombre: a.nombre }))
+    const { plataforma, perfil } = app
+    const agregados = c.agregados.map((a): DeMuestra => ({ ...aparatoNuevo(a.id, a.tipo, a.sistema, []), nombre: a.nombre }))
     const otros = [...deMuestra(caso), ...agregados].filter((a) => !c.quitados.includes(a.id))
     const tipo = miTipo(plataforma)
-    const mia: Aparato['impresora'] = perfil ? { nombre: perfil.nombre, anchoMm: Number(papel) === 58 ? 58 : 80, por: POR[perfil.destino.conexion] } : MOTOR || puente() ? null : { nombre: 'Impresora de prueba', anchoMm: Number(papel) === 58 ? 58 : 80, por: 'red' }
+    const mia: Aparato['impresora'] = perfil ? miImpresora(app, papel) : puente() ? null : { nombre: 'Impresora de prueba', anchoMm: Number(papel) === 58 ? 58 : 80, por: 'red' }
     const este: DeMuestra = {
       id: ESTE,
       nombre: nombreNuevo(tipo, otros.map((a) => a.nombre)),
@@ -131,11 +116,19 @@ export function useAparatos(caso: string | null): readonly DeMuestra[] {
       return c.cerradas.includes(a.id) ? { ...conSesionCerrada(b), falla } : b
     }
     return enOrden([este, ...otros].map(puesto)) as readonly DeMuestra[]
-  }, [c, persona, aqui, turno, plataforma, perfil, papel, caso])
+  }, [c, persona, aqui, turno, app, papel, caso])
 }
 
 /** La de este aparato la elige su app: aquí ni se busca ni se quita. */
-export const laEligeSuApp = (a: Aparato) => a.esEste && (MOTOR || puente() !== null)
+export const laEligeSuApp = (a: Aparato) => a.esEste && puente() !== null
+
+/** Lo que el motor contesta y aquí ya se sabe (datos/aparatos-vivos.ts). */
+export const usePorQueFaltan = () => ''
+export const seDeshace = (_que: string) => true
+export const conSuPin = (_a: Aparato) => ({})
+export const diceAlQuitar = alQuitar
+export const LO_QUE_SE_AGREGA: readonly Alta[] = ALTAS
+export const LLEVA_CODIGO: boolean = true
 
 // ─── Agregar ────────────────────────────────────────────────────────────────
 
@@ -143,16 +136,17 @@ const UN_RATO = 6200
 const APARECE = 1100
 const SE_CONECTA = 1500
 
+/** `id` y `nombre`: si ya los tiene. */
+export type ElNuevo = Pick<Aparato, 'tipo' | 'sistema'> & Partial<Pick<Aparato, 'id' | 'nombre'>>
 /** Espera a que el aparato nuevo abra MorphiqPOS con su código. De muestra contesta solo. Devuelve cómo dejar de esperar. */
-export function esperaAlNuevo(alContestar: (tipo: TipoDeAparato, sistema: string) => void): () => void {
-  if (MOTOR) return () => {}
-  const t = window.setTimeout(() => alContestar('tableta', 'Android, con la app'), UN_RATO)
+export function esperaAlNuevo(alContestar: (suyo: ElNuevo) => void): () => void {
+  const t = window.setTimeout(() => alContestar({ tipo: 'tableta', sistema: 'Android, con la app' }), UN_RATO)
   return () => window.clearTimeout(t)
 }
 
 /** Busca impresoras o terminales cerca y las va contando. `termino`: ya no hay más. `caso` «nada»: no encuentra ninguna. */
 export function busca(que: Exclude<Alta, 'aparato'>, caso: string | null, alEncontrar: (hay: readonly Encontrada[], termino: boolean) => void): () => void {
-  const hay = MOTOR || caso === 'nada' ? [] : ENCONTRADAS[que]
+  const hay = caso === 'nada' ? [] : ENCONTRADAS[que]
   const relojes = hay.map((_, i) => window.setTimeout(() => alEncontrar(hay.slice(0, i + 1), i === hay.length - 1), APARECE * (i + 1)))
   if (!hay.length) relojes.push(window.setTimeout(() => alEncontrar([], true), APARECE * 2))
   return () => relojes.forEach((t) => window.clearTimeout(t))
@@ -166,24 +160,16 @@ export function conecta(alTerminar: () => void): () => void {
 
 // ─── Probar ─────────────────────────────────────────────────────────────────
 
-const DEL_FALLO: Record<FalloImpresora, Falla> = { sinConexion: 'apagada', tapaAbierta: 'tapa', sinPapel: 'sinPapel', sinImpresora: 'sinImpresora' }
 const LLEGA = 900
 const NO_CONTESTA = 2400
-const RENGLONES = 6
 
-/** Prueba la impresora o el cajón de un aparato y avisa cómo salió. Devuelve cómo dejar de esperar. `intento`: cuántas van. */
-export function prueba(a: DeMuestra, que: QuePrueba, intento: number, alSalir: (s: SalioPrueba) => void): () => void {
+/** Prueba la impresora o el cajón de un aparato y avisa cómo salió; `null`: no se hizo. Devuelve cómo dejar de esperar. `intento`: cuántas van. */
+export function prueba(a: DeMuestra, que: QuePrueba, intento: number, alSalir: (s: SalioPrueba | null) => void): () => void {
   let vivo = true
   const sale = (falla: Falla | null) => vivo && alSalir({ que, paso: falla ? FALLAS[falla].paso : 'sale', falla })
-  const p = puente()
-  if (a.esEste && p) {
-    if (que === 'cajon') p.abrirCajon().then((r) => sale(r.ok ? null : r.codigo === 'SIN_PERFIL' ? 'sinImpresora' : 'apagada'), () => sale('apagada'))
-    else impresoraDeAqui().imprimir(trabajoNuevo(msDeImpresion(RENGLONES), { papel: hojaDePrueba }), { empezo() {}, termino: () => sale(null), fallo: (f) => sale(DEL_FALLO[f]) }, 1)
+  if (a.esEste && que !== 'cobro' && puente()) {
+    void probarLoMio(que).then(sale)
     return () => void (vivo = false)
-  }
-  if (a.esEste && MOTOR) {
-    const t = window.setTimeout(() => sale('sinApp'), 0)
-    return () => window.clearTimeout(t)
   }
   if (esTarjeta(a)) {
     const t = window.setTimeout(() => sale(enLinea(a) ? null : 'muda'), enLinea(a) ? LLEGA : NO_CONTESTA)

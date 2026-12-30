@@ -32,11 +32,11 @@ export function conVentas(s) {
     if (!roles.includes(s.pines[pin]?.rol)) throw regla('PIN_DE_GERENCIA_INVALIDO', 'Ese PIN no sirve para esto.')
     return s.pines[pin].quien
   }
-  /** Una venta. `platillos`: [nombre, piezas, centavos]. `pagos`: [forma, centavos, propina, caja]. */
+  /** Una venta. `platillos`: [nombre, piezas, centavos, salió del almacén]. `pagos`: [forma, centavos, propina, caja]. */
   c.cobra = (platillos, pagos, mas = {}) => {
     n++
     const v = { id: `venta-${n}`, folio: `MP-${n}`, estado: 'cobrada', mesas: [n % 14 || 14], cuando: new Date(Date.now() - 3_600_000 + n * 1000).toISOString(), dia: elDia(), atiende: 'Memo Prueba', cobro: 'Caro Prueba', version: 1, historia: [], devs: [], ...mas }
-    v.renglones = platillos.map(([nombre, cantidad, importe], i) => ({ id: `${v.id}-r${i}`, nombre, cantidad, importe }))
+    v.renglones = platillos.map(([nombre, cantidad, importe, pregunta = false], i) => ({ id: `${v.id}-r${i}`, nombre, cantidad, importe, pregunta }))
     v.pagos = pagos.map(([metodo, monto, propina = 0, caja = 'caja-1'], i) => ({ id: `${v.id}-p${i}`, metodo, monto, propina, caja, entregada: 0 }))
     v.historia.push(...v.pagos.map((p) => ({ cuando: v.cuando, quien: v.cobro, autorizo: null, que: 'cobro', dice: p.metodo, centavos: p.monto + p.propina, operacionId: null, enLaTerminal: null })))
     c.todas.unshift(v)
@@ -88,7 +88,7 @@ export function conVentas(s) {
       cuenta: { id: v.id, estado: v.estado, mesaId: null, mesas: [], paraLlevar: null, personas: 2, nombre: null, atiende: v.atiende, abiertaEn: v.cuando, renglones, subtotalCentavos: total(v), cortesiasCentavos: 0, descuento: null, impuestosCentavos: 0, impuestoIncluido: true, iva: { puntosBase: 0, incluido: true }, totalCentavos: total(v), vecesImpresa: 0, partes: [], faltaCentavos: 0, anticipo: null, folio: v.folio, pagos: v.pagos.map((p) => ({ id: p.id, parte: null, metodo: p.metodo, montoCentavos: p.monto, propinaCentavos: p.propina, devuelto: false })) },
       cobradaEn: null,
       seDevuelve: cobrada ? true : { no: 'Ya se devolvió.' },
-      porDevolver: cobrada ? v.renglones.map((r) => ({ renglonId: r.id, cantidad: r.cantidad - piezasFuera(v, r.id), importeCentavos: r.importe, seGuarda: false })).filter((r) => r.cantidad > 0) : [],
+      porDevolver: cobrada ? v.renglones.map((r) => ({ renglonId: r.id, cantidad: r.cantidad - piezasFuera(v, r.id), importeCentavos: r.importe, seGuarda: false, pregunta: r.pregunta })).filter((r) => r.cantidad > 0) : [],
       regresaPor: cobrada ? quedan.map(({ p, monto, propina }) => ({ pagoId: p.id, cajaId: c.cajas.some((x) => x.id === p.caja) ? p.caja : null, metodo: p.metodo, quedaCentavos: monto, propinaQuedaCentavos: propina, propinaYaEntregadaCentavos: p.entregada, seCorrige: v.corrige ?? 'toque' })) : [],
       cajas: c.cajas.map(({ id, nombre, de, alcanza }) => ({ id, nombre, esTuya: de === 'Mostrador', alcanza })),
       seCorrige: v.corrige === 'no' ? { no: 'Su caja ya hizo el corte.' } : true,
@@ -141,15 +141,19 @@ export function conVentas(s) {
     },
     'devolver-venta': {
       nombre: 'ventas.devolver',
-      hace: ({ cuentaId, version, todo, renglones, propinaCentavos, cajaId, motivo, pinDeGerencia }, quien) => {
+      hace: ({ cuentaId, version, todo, renglones, propinaCentavos, cajaId, motivo, seVenden, pinDeGerencia }, quien) => {
         const autorizo = autoriza(pinDeGerencia, quien)
         const v = una(cuentaId)
         estaIgual(v, version)
         const deEsa = v.pagos.filter((p) => p.caja === (cajaId ?? 'caja-1'))
         const quedan = EN_ORDEN.flatMap((m) => deEsa.filter((p) => p.metodo === m)).map((p) => ({ p, ...queda(v, p) }))
-        const piezas = Object.fromEntries(todo ? v.renglones.map((r) => [r.id, r.cantidad - piezasFuera(v, r.id)]) : renglones.map((r) => [r.renglonId, r.cantidad]))
+        // Pagada en varias cajas y devuelta toda: los platillos van con la última.
+        const conPlatillos = !todo || v.pagos.every((p) => deEsa.includes(p) || queda(v, p).monto + queda(v, p).propina === 0)
+        const piezas = Object.fromEntries(!conPlatillos ? [] : todo ? v.renglones.map((r) => [r.id, r.cantidad - piezasFuera(v, r.id)]) : renglones.map((r) => [r.renglonId, r.cantidad]))
+        const callado = v.renglones.find((r) => r.pregunta && piezas[r.id] && !seVenden.some((x) => x.renglonId === r.id))
+        if (callado) throw regla('IMPORTE_INVALIDO', `Falta decir si se puede volver a vender: ${callado.nombre}.`)
         const completa = v.renglones.every((r) => piezasFuera(v, r.id) + (piezas[r.id] ?? 0) === r.cantidad)
-        let falta = completa ? suma(quedan, (x) => x.monto) : suma(v.renglones, (r) => Math.round((r.importe * (piezas[r.id] ?? 0)) / r.cantidad))
+        let falta = todo || completa ? suma(quedan, (x) => x.monto) : suma(v.renglones, (r) => Math.round((r.importe * (piezas[r.id] ?? 0)) / r.cantidad))
         let propina = todo ? suma(quedan, (x) => x.propina) : propinaCentavos
         const d = { id: `op-${++n}`, dia: elDia(), piezas, de: {}, consumo: falta, propina }
         for (const x of quedan) {

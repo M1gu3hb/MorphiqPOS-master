@@ -8,7 +8,7 @@ import type { RutaId } from './routes'
 
 export type LugarDeCajas = 'monto' | 'cajas' | 'colores' | 'retiros' | 'pagan' | 'cancela' | 'cocina' | 'comision' | 'sale' | 'aCiegas'
 export type LugarDelMapa = 'mesas' | 'pisos' | 'secciones'
-export type LugarDeVentas = 'propina' | 'ofrecidas' | 'elige' | 'descuento' | 'cobran' | 'formas' | 'billetes' | 'dividir' | 'iva'
+export type LugarDeVentas = 'propina' | 'ofrecidas' | 'elige' | 'descuento' | 'cobran' | 'formas' | 'billetes' | 'terminal' | 'dividir' | 'iva'
 export type LugarDeCocina = 'estaciones' | 'tiempos' | 'voz' | 'vista'
 export type LugarDeCatalogo = 'compra' | 'merma' | 'cancelar' | 'rebaja' | 'aviso' | 'agotado'
 export type LugarDeApariencia = 'paleta' | 'tarjetas' | 'fondo' | 'numeros' | 'movimiento'

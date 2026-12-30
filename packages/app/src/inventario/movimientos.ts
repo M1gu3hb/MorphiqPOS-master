@@ -19,7 +19,7 @@ const TIPOS: Readonly<Record<string, TipoDeMovimiento>> = {
   salida_venta: 'venta',
   consumo_servicio: 'venta',
   cancelacion: 'cancelacion',
-  devolucion: 'cancelacion',
+  devolucion: 'devolucion',
   entrada_compra: 'compra',
   merma: 'merma',
   salida_consumo_interno: 'consumo',
@@ -33,6 +33,7 @@ const DE_UNA_OPERACION: Readonly<Record<string, TipoDeMovimiento>> = {
   merma: 'merma',
   consumo: 'consumo',
   entrada: 'entrada',
+  devolucion: 'devolucion',
 };
 
 const tipoDe = (uno: repoInventario.MovimientoGuardado): TipoDeMovimiento =>
@@ -44,7 +45,7 @@ const tipoDe = (uno: repoInventario.MovimientoGuardado): TipoDeMovimiento =>
 function deDonde(uno: repoInventario.MovimientoGuardado): MovimientoDeInsumo['de'] {
   const tipo = tipoDe(uno);
   const que = uno.esDeshacer ? DE_UNA_OPERACION[uno.deQue ?? ''] : tipo;
-  if (que === 'venta' || que === 'cancelacion') {
+  if (que === 'venta' || que === 'cancelacion' || que === 'devolucion') {
     if (uno.cuentas !== 1) return { texto: `${String(uno.cuentas)} cuentas`, tipo: 'cuenta', id: null };
     const texto = uno.mesa === null ? 'Una cuenta' : `Mesa ${String(uno.mesa)}`;
     return { texto, tipo: 'cuenta', id: uno.cuentaId };

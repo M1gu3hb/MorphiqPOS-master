@@ -21,7 +21,7 @@ import { alDia, cobrarVivo, sobreDe, type Queda } from '~/site/datos/cobrar-vivo
 import { esDeGesto, NoSeSabe as SinRespuesta } from '~/site/datos/gesto'
 import { tomarAnotado } from '~/site/datos/tarjeta-viva'
 import { traerVenta } from '~/site/datos/ventas-vivas'
-import { alSalirConTarjeta, diceTarjeta, SI_NO_PASO, yaCobro } from '~/site/dice-tarjeta'
+import { alSalirConTarjeta, DE_UN_TOQUE, diceTarjeta, SI_NO_PASO, yaCobro } from '~/site/dice-tarjeta'
 import { anotarCobro, useTerminal } from '~/site/en-terminal'
 import { enCamino, idDeTrabajo, type Vuelta } from '~/site/idavuelta'
 import { mandarParaCobrar, propinaElegida, quitarParaCobrar } from '~/site/para-cobrar'
@@ -90,8 +90,8 @@ const PALETA_COBRO: Record<Metodo | 'exito', PaletaId> = { tarjeta: 'electrico',
 const cierre = (t: number, fin: () => void): Paso[] => [[t, 'pliega'], [t + 650, 'listo'], [t + 750, 'sale'], [t + 990, fin]]
 
 /**
- * Los guiones de efectivo y transferencia (ms desde que se pulsa «Cobrar»; la secuencia cabe en ~2.5 s). La tarjeta
- * no tiene guion: su escena sigue a la terminal, que contesta cuando contesta (site/terminal.ts).
+ * Los guiones de efectivo, de transferencia y de la tarjeta que se anota de un toque (ms desde que se pulsa «Cobrar»; la secuencia cabe
+ * en ~2.5 s). Con terminal, la tarjeta no tiene guion: su escena la sigue, y ella contesta cuando contesta (site/terminal.ts).
  */
 function guionDe(metodo: Metodo, cambio: boolean, cifra: () => void, fin: () => void): Paso[] {
   const { pasos, dura } = aperturaDe(metodo, cambio, cifra)
@@ -99,7 +99,7 @@ function guionDe(metodo: Metodo, cambio: boolean, cifra: () => void, fin: () => 
 }
 /** Hasta antes de la palomita. Con el motor, ahí se espera a que el servidor diga que quedó cobrado. */
 function aperturaDe(metodo: Metodo, cambio: boolean, cifra: () => void): { pasos: Paso[]; dura: number } {
-  if (metodo === 'transferencia') return { pasos: [[0, 'entra'], [350, 'espera']], dura: 1350 }
+  if (metodo !== 'efectivo') return { pasos: [[0, 'entra'], [350, 'espera']], dura: 1350 }
   return cambio ? { pasos: [[0, 'entra'], [300, cifra], [600, 'cambio']], dura: 1500 } : { pasos: [[0, 'entra']], dura: 900 }
 }
 
@@ -225,11 +225,12 @@ function Efectivo({ aPagar, escrito, setEscrito, deja, billetes }: { aPagar: num
 /**
  * La tarjeta del cliente como objeto y, debajo, lo que dice la terminal: lista, en camino o, si no se cobró, por qué
  * y cómo seguir. (Con la animación de cobro encendida, mientras va en camino lo cuenta la escena.) `conOtra`: está con el
- * cobro de otra mesa. `alNoPaso`: hay un cobro del que no se sabe, y aquí se puede decir que no pasó.
+ * cobro de otra mesa. `deUnToque`: aquí nadie espera a la terminal. `alNoPaso`: hay un cobro del que no se sabe, y aquí se puede decir
+ * que no pasó.
  */
-function ConTarjeta({ vuelta, conOtra, alNoPaso, alDejar }: { vuelta: Vuelta<Cobro, FalloTerminal> & { duda: boolean; porque?: string }; conOtra?: number; alNoPaso?: () => void; /** Ya quedó por aclarar: se suelta. */ alDejar?: () => void }) {
+function ConTarjeta({ vuelta, deUnToque, conOtra, alNoPaso, alDejar }: { deUnToque: boolean; vuelta: Vuelta<Cobro, FalloTerminal> & { duda: boolean; porque?: string }; conOtra?: number; alNoPaso?: () => void; /** Ya quedó por aclarar: se suelta. */ alDejar?: () => void }) {
   const { tema } = usePrefs()
-  const dicho = conOtra === undefined ? dice(vuelta) : { titulo: `${TERMINAL} está con ${laMesa(conOtra)}`, detalle: 'Espera a que termine, o cobra de otra forma.' }
+  const dicho = deUnToque ? DE_UN_TOQUE : conOtra === undefined ? dice(vuelta) : { titulo: `${TERMINAL} está con ${laMesa(conOtra)}`, detalle: 'Espera a que termine, o cobra de otra forma.' }
   return (
     <div className="grid place-items-center py-3 text-center">
       <div className="a-plastico" data-espera={enCamino(vuelta.fase) ? '' : undefined} style={{ background: mallaCss(PALETAS.brasa[tema]) }} aria-hidden>
@@ -830,6 +831,11 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
   /** El anticipo de su reserva pagó todo: aquí no se cobra nada, sólo se cierra. */
   const pagoTodo = cobro.anticipo > 0 && aPagar === 0
   const metodo: Metodo = toma?.metodo ?? (pagoTodo ? 'efectivo' : formas.includes(tocada) ? tocada : formas[0])
+  /**
+   * La tarjeta se anota de un toque, como la transferencia: «Cobro con terminal» está apagado (Ventas y cobro). Lo que se quedó en la
+   * terminal de cuando estaba encendido se resuelve antes, como siempre.
+   */
+  const deUnToque = typeof __MOTOR__ !== 'undefined' && __MOTOR__ && metodo === 'tarjeta' && (enCaja !== null || (!venta.cobroConTerminal && terminal.fase === 'quieta'))
   const bruto = brutoDe(s, mesa.n)
   const descuento = s.descuentos[mesa.n]
   const montoDescuento = descuentoDe(s, mesa.n)
@@ -914,11 +920,11 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
   )
   // Lo que dice el lector de pantalla en cada paso.
   useEffect(() => {
-    if (metodo === 'tarjeta' && fase !== 'pliega') return // Con tarjeta lo va diciendo la terminal (más abajo).
-    if (fase === 'entra') setAviso(metodo === 'transferencia' ? 'Esperando la transferencia…' : `Efectivo recibido: ${mxn(foto.recibido)}`)
+    if (metodo === 'tarjeta' && !deUnToque && fase !== 'pliega') return // Con tarjeta lo va diciendo la terminal (más abajo).
+    if (fase === 'entra') setAviso(deUnToque ? DE_UN_TOQUE.anotando : metodo === 'transferencia' ? 'Esperando la transferencia…' : `Efectivo recibido: ${mxn(foto.recibido)}`)
     else if (fase === 'cambio') setAviso(`Cambio: ${mxn(foto.cambio)}`)
     else if (fase === 'pliega') setAviso('Pago confirmado')
-  }, [fase, metodo, foto])
+  }, [fase, metodo, foto, deUnToque])
 
   // El pago que ya se recibió: si se van de la pantalla antes de que acabe la escena, se anota igual. El de tarjeta lo cuida la terminal.
   const recibida = useRef<Toma | null>(null)
@@ -1007,7 +1013,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     alTerminar({ ...(cuenta && pagado && !queda.abierta && { cuenta: { id: cuenta.id, centavos: pagado, pagos } }), mesa: queda.mesa, ...lugarDe(queda.mesa), abierta: queda.abierta, falta: queda.falta, total: ticket.total, propina: ticket.propina, anticipo: suyo ? (suyo.anticipo ?? 0) : cobro.anticipo, sobra: queda.sobra, metodo, cambio: suyo ? (suyo.cambio ?? 0) : cambio, partes, folio, cliente: cliente ? { nombre: cliente.nombre, telefono: cliente.telefono } : undefined, ticket, desde, conQue })
   }
   /**
-   * Efectivo y transferencia con el motor. La escena empieza al tocar y espera a que el servidor diga que quedó: hasta entonces no hay
+   * Con el motor, lo que se cobra de un toque: efectivo, transferencia y la tarjeta sin terminal. La escena empieza al tocar y espera a que el servidor diga que quedó: hasta entonces no hay
    * palomita. El mismo `t` se puede repetir: es el mismo cobro (datos/cobrar-vivo.ts).
    */
   const mandarCobro = async (t: Toma) => {
@@ -1097,7 +1103,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     if (faltaDecidir) return setNadie({ exacto: false })
     const t = toma ?? tomarCobro(s, mesa.n, cobro, metodo, cliente?.nombre, metodo === 'efectivo' && venta.anotarBilletes && !pagoTodo && !exacto.current ? billetes.anota() : undefined, metodo === 'efectivo' && !pagoTodo ? recibido : undefined)
     const conEscena = animacionActiva('cobro') && !pagoTodo
-    if (metodo === 'tarjeta') {
+    if (metodo === 'tarjeta' && !deUnToque) {
       // Nada se da por cobrado todavía: el monto viaja a la terminal y la escena la sigue paso a paso.
       // Si la terminal está aparte, la escena empieza cuando digan que pasó: antes taparía cuánto hay que pasar.
       if (conEscena && !terminal.aMano) {
@@ -1446,11 +1452,11 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
                 </div>
               )}
               {metodo === 'efectivo' && !pagoTodo && <Efectivo aPagar={aPagar} escrito={escrito} setEscrito={setEscrito} deja={conPropina && !fija && !(mesero && venta.propina.elige === 'caja') ? { puede: sePuedeDejar, hace: dejarCambio } : undefined} billetes={venta.anotarBilletes ? billetes : undefined} />}
-              {metodo === 'tarjeta' && <ConTarjeta vuelta={terminal} conOtra={terminal.conOtra} alNoPaso={terminal.duda && !ocupado && !yaCobro(terminal) ? () => setPregunta('tarjeta') : undefined} alDejar={terminal.fallo === 'porAclarar' ? () => (terminal.dejar(), soltar()) : undefined} />}
+              {metodo === 'tarjeta' && <ConTarjeta vuelta={terminal} deUnToque={deUnToque} conOtra={terminal.conOtra} alNoPaso={terminal.duda && !ocupado && !yaCobro(terminal) ? () => setPregunta('tarjeta') : undefined} alDejar={terminal.fallo === 'porAclarar' ? () => (terminal.dejar(), soltar()) : undefined} />}
               {metodo === 'transferencia' && <ConTransferencia mesa={n} aPagar={aPagar} />}
             </div>
             {metodo === 'efectivo' && <EscenaEfectivo fase={fase} discoRef={discoRef} recibido={foto.recibido} cambio={foto.cambio} contar={contar} />}
-            {metodo === 'tarjeta' && <EscenaTarjeta fase={fase} discoRef={discoRef} vuelta={terminal.fase === 'quieta' || terminal.fase === 'fallo' ? undefined : terminal.fase} texto={dice(terminal).titulo} />}
+            {metodo === 'tarjeta' && <EscenaTarjeta fase={fase} discoRef={discoRef} vuelta={terminal.fase === 'quieta' || terminal.fase === 'fallo' ? undefined : terminal.fase} texto={deUnToque ? DE_UN_TOQUE.anotando : dice(terminal).titulo} />}
             {metodo === 'transferencia' && <EscenaTransferencia fase={fase} discoRef={discoRef} />}
           </div>
           {/* Sin alcanzar no se cobra, pero el botón sigue ahí (`aria-disabled`: con foco) y dice cuánto falta; tocarlo lleva al teclado. Cobrando sí se apaga del todo. */}

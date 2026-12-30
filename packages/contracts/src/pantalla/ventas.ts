@@ -39,6 +39,11 @@ export interface AjustesDeVenta {
    * mismo al abrir la caja, al sacar o meter dinero y al devolver. Nunca hace falta para cobrar.
    */
   readonly anotarBilletes: boolean;
+  /**
+   * La terminal va aparte: al cobrar con tarjeta, la caja dice si pasó o no. Apagado de fábrica: la tarjeta se anota de un toque.
+   * Lo hace valer la pantalla. Lo que quedó por aclarar se resuelve igual con él apagado.
+   */
+  readonly cobroConTerminal: boolean;
   readonly propina: {
     readonly activa: boolean;
     /** Los porcentajes que se ofrecen, de menor a mayor: `[10, 15, 20]`. */

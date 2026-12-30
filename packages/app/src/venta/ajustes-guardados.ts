@@ -14,7 +14,10 @@ import { z } from 'zod';
  * y él las conserva sin entenderlas. Los topes tienen su tabla (`topes.ts`).
  */
 export interface VentaGuardada
-  extends Pick<AjustesDeVenta, 'formasDePago' | 'cobran' | 'dividir' | 'alDividir' | 'anotarBilletes' | 'propina'> {
+  extends Pick<
+    AjustesDeVenta,
+    'formasDePago' | 'cobran' | 'dividir' | 'alDividir' | 'anotarBilletes' | 'cobroConTerminal' | 'propina'
+  > {
   readonly descuentosActivos: boolean;
   /** Del motor viejo: quien no es de gerencia pide PIN para cualquier descuento, diga lo que diga su tope. */
   readonly siemprePin: boolean;
@@ -30,6 +33,7 @@ export const VENTA_DE_FABRICA: VentaGuardada = {
   dividir: true,
   alDividir: 'iguales',
   anotarBilletes: false,
+  cobroConTerminal: false,
   propina: { activa: true, sugeridas: [10, 15, 20], puesta: 10, elige: 'cliente' },
   descuentosActivos: true,
   siemprePin: false,
@@ -52,6 +56,7 @@ const guardado = z.object({
   propina_la_elige_mesero: interruptor,
   dividir_empieza_con: z.string().nullish().catch(null),
   anotar_billetes_al_cobrar: interruptor,
+  cobro_con_terminal: interruptor,
   descuentos_permitidos: interruptor,
   descuento_siempre_pide_pin: interruptor,
 });
@@ -79,6 +84,7 @@ export function ventaEn(valores: unknown): VentaGuardada {
     dividir: de.dividir_cuenta !== false,
     alDividir: de.dividir_empieza_con === 'platillos' ? 'platillos' : 'iguales',
     anotarBilletes: de.anotar_billetes_al_cobrar === true,
+    cobroConTerminal: de.cobro_con_terminal === true,
     propina: {
       activa: de.propinas_activas !== false,
       sugeridas,
@@ -99,7 +105,12 @@ function quienElige(mesero: boolean, cliente: boolean): EligePropina {
 type Parte<T> = { readonly [K in keyof T]?: T[K] | undefined };
 
 export interface CambioDeVenta
-  extends Parte<Pick<AjustesDeVenta, 'iva' | 'formasDePago' | 'cobran' | 'dividir' | 'alDividir' | 'anotarBilletes'>> {
+  extends Parte<
+    Pick<
+      AjustesDeVenta,
+      'iva' | 'formasDePago' | 'cobran' | 'dividir' | 'alDividir' | 'anotarBilletes' | 'cobroConTerminal'
+    >
+  > {
   readonly propina?: Parte<AjustesDeVenta['propina']> | undefined;
   readonly descuentos?:
     | {
@@ -122,7 +133,8 @@ export function conLaPuesta(cambio: CambioDeVenta, antes: AjustesDeVenta['propin
 
 /** Cómo queda escrito en el documento, sólo lo que cambia. */
 export function comoSeGuardan(cambio: CambioDeVenta): Record<string, repoAjustes.Ajuste> {
-  const { iva, formasDePago, cobran, dividir, alDividir, anotarBilletes, propina, descuentos } = cambio;
+  const { iva, formasDePago, cobran, dividir, alDividir, anotarBilletes, cobroConTerminal, propina, descuentos } =
+    cambio;
   return {
     ...(iva !== undefined && {
       // Sin IVA no hay nada que sumar aparte.
@@ -133,6 +145,7 @@ export function comoSeGuardan(cambio: CambioDeVenta): Record<string, repoAjustes
     ...(dividir !== undefined && { dividir_cuenta: dividir }),
     ...(alDividir !== undefined && { dividir_empieza_con: alDividir }),
     ...(anotarBilletes !== undefined && { anotar_billetes_al_cobrar: anotarBilletes }),
+    ...(cobroConTerminal !== undefined && { cobro_con_terminal: cobroConTerminal }),
     ...(propina?.activa !== undefined && { propinas_activas: propina.activa }),
     ...(propina?.sugeridas !== undefined && {
       propina_porcentajes_sugeridos: enOrden(propina.sugeridas).join(','),

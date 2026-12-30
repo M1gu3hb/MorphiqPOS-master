@@ -1,9 +1,8 @@
 import * as T from 'three'
 
-import type { Categoria } from '~/data/menu'
+import { DIBUJOS, type Dibujo } from '~/data/menu'
 import { GIRO, Taller } from '~/maqueta/taller'
 
-import { LAS_CATEGORIAS } from '~/data/estaciones'
 import { EN_LA_REGLA } from '~/pase/muestra'
 import { COMANDA, pintaFrente } from './comanda'
 import { FRENTE, HOJA, PASE } from './medidas'
@@ -25,7 +24,7 @@ export type Pase = {
   taller: Taller
   carril: (id: string) => Carril
   hoja: (id: string) => Hoja
-  platillos: ReadonlyMap<Categoria, { g: T.Group; sombra: T.Mesh }>
+  platillos: ReadonlyMap<Dibujo, { g: T.Group; sombra: T.Mesh }>
   /** El humito de cada platillo de la regla. */
   humos: ReadonlyMap<string, T.Mesh>
   bocina: { g: T.Group; ondas: readonly T.Mesh[] }
@@ -189,8 +188,8 @@ export function armarPase(noche: boolean): Pase {
   estructura(t)
   const carriles = new Map<string, Carril>()
   const hojas = new Map<string, Hoja>()
-  const platillos = new Map<Categoria, { g: T.Group; sombra: T.Mesh }>()
-  for (const c of LAS_CATEGORIAS) {
+  const platillos = new Map<Dibujo, { g: T.Group; sombra: T.Mesh }>()
+  for (const c of DIBUJOS) {
     const g = t.dentro(0, 0.07, 0, () => PLATOS[c](t))
     platillos.set(c, { g, sombra: t.sombra(0, 0.075, 0, 1.75, 1.2, 0.5) })
   }

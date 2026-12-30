@@ -121,6 +121,7 @@ export const encenderDescuentos = () => hacer('descuentos', como.conDescuentos)
 export const ponerQuienCobra = (cobran: AjustesDeVenta['cobran'], pin: string) => conElPin(pin, 'cobran', (v) => como.conQuienCobra(v, cobran))
 export const ponerForma = (forma: FormaDePago, si: boolean) => hacer('formas', (v) => como.conForma(v, forma, si))
 export const ponerBilletes = (anota: boolean) => hacer('billetes', (v) => como.conBilletes(v, anota))
+export const ponerTerminalAparte = (aparte: boolean) => hacer('terminal', (v) => como.conTerminal(v, aparte))
 export const ponerAlDividir = (alDividir: ModoDividir) => hacer('dividir', (v) => como.conAlDividir(v, alDividir))
 
 function regresar(): Hecho {

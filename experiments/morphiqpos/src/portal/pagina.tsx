@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import { seguirLaCartaDeMuestra } from '~/data/menus/cambiar'
 import { tokensCss } from '~/tokens'
 
 import type { Tema } from './colores'
@@ -48,6 +49,7 @@ const oyeTema = (f: () => void) => {
     removeEventListener('storage', f)
   }
 }
+if (!(typeof __MOTOR__ !== 'undefined' && __MOTOR__)) seguirLaCartaDeMuestra()
 const puerta = abrePuerta()
 function Pagina() {
   const tema = useSyncExternalStore(oyeTema, temaDelTelefono)

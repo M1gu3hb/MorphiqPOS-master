@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 
 import { GlassStyles } from '@/components/liquid-glass'
 import { prepareGlassEngine } from '@/components/liquid-glass/engine'
+import { seguirLaCartaDeMuestra } from '~/data/menus/cambiar'
 import { Fondo } from '~/fondo/fondo'
 import { porQueSale, useAjena } from '~/site/ajena'
 import { cargaViva, cuandoToque, entregarTeclas, soltarCarga } from '~/site/carga'
@@ -148,6 +149,7 @@ function App() {
 const quien = personaActual()
 if (quien && !puede(quien.rol, claveDe(location.pathname))) ponerRuta(CASA[quien.rol])
 if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) prepararMotor()
+else seguirLaCartaDeMuestra()
 prepararPuerta()
 const conCarga = cargaViva()
 if (!conCarga) armarse()

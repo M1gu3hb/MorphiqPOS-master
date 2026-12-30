@@ -305,8 +305,8 @@ export function partesDeCorte(c: DatosCorte, { todo }: Opciones = {}): Parte[] {
   return quedan('corte', p, todo)
 }
 
-/** El cierre del día: la suma de los cortes que se hicieron hoy, con el folio de cada uno. `tickets`: los del día, si no vienen por corte. `anticipo`: lo que ya se había pagado al reservar. */
-export function partesDelDia(cortes: readonly CorteDelDia[], fecha: string, tickets = cortes.reduce((t, c) => t + c.tickets, 0), anticipo = 0): Parte[] {
+/** El cierre del día: la suma de los cortes que se hicieron hoy, con el folio de cada uno. `tickets`: los del día, si no vienen por corte. `anticipo`: lo que ya se había pagado al reservar. `personas`: lo que cobró cada quien, sólo con el motor. */
+export function partesDelDia(cortes: readonly CorteDelDia[], fecha: string, tickets = cortes.reduce((t, c) => t + c.tickets, 0), anticipo = 0, personas: readonly CobroDelDia[] = []): Parte[] {
   const suma = (nombre: string, n: number): Parte => ({ tipo: 'suma', nombre, valor: `${n < 0 ? '−' : ''}${monto(Math.abs(n))}` })
   const de = (que: (c: CorteDelDia) => number) => Math.round(cortes.reduce((t, c) => t + que(c) * 100, 0)) / 100
   return [
@@ -323,8 +323,10 @@ export function partesDelDia(cortes: readonly CorteDelDia[], fecha: string, tick
     { tipo: 'suma', nombre: 'Tickets', valor: String(tickets) },
     ...(anticipo > 0 ? [suma('Anticipos, fuera de caja', anticipo)] : []),
     { tipo: 'total', nombre: 'Venta', valor: mxn(de((c) => c.venta)) },
+    ...(personas.length ? [{ tipo: 'guiones' } as const, { tipo: 'centro', texto: `Lo que cobró cada quien${anticipo > 0 ? ', con los anticipos' : ''}` } as const, ...personas.map((p) => suma(p.nombre, p.venta))] : []),
   ]
 }
+export type CobroDelDia = Readonly<{ nombre: string; cuentas: number; venta: number; propina: number }>
 export type CorteDelDia = Readonly<{ caja: string; folio: string; quien: string; venta: number; propina: number; tickets: number; diferencia: number; motivo?: string; /** Lo que se le sigue debiendo al equipo. */ debe: number }>
 
 // ─── La hoja de prueba ──────────────────────────────────────────────────────

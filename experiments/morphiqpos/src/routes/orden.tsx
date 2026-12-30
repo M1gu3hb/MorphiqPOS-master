@@ -198,7 +198,13 @@ function Ficha({
         <div className="mt-auto flex items-end justify-between gap-2 pt-4">
           <p data-precio className="text-[1.25rem] leading-none font-light tracking-[-0.02em] tabular-nums">
             {enDinero(p.precio)}
-            {p.peso && <span data-unidad className="text-[0.8125rem] font-normal tracking-normal text-suave">{porCuanto(p)}</span>}
+            {/* Si no cabe junto al precio baja entera: «$1,180» y «/ kg», nunca la «/» sola. */}
+            {p.peso && (
+              <>
+                {' '}
+                <span data-unidad className="text-[0.8125rem] font-normal tracking-normal whitespace-nowrap text-suave">{porCuanto(p).trim()}</span>
+              </>
+            )}
           </p>
           {/* Encima del toque de la ficha, pero sin tapar: sólo los controles de verdad reciben el dedo; tocar la seña «+» (o el hueco entre botones) es tocar la ficha. */}
           <div className="pointer-events-none relative z-10 flex items-center gap-1.5">

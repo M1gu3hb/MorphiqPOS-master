@@ -86,7 +86,7 @@ export function QueHay({ alComprar }: { alComprar: (proveedor: string | null) =>
         <div className="flex flex-wrap items-center gap-3">
           <label className="relative min-w-0 flex-1 basis-56">
             <Ico icon={Search01Icon} size={18} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-suave" />
-            <input type="search" aria-label="Buscar en el almacén" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Arrachera" className={cx(CAMPO, 'pl-11')} />
+            <input type="search" aria-label="Buscar en el almacén" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={a.insumos[0]?.nombre ?? 'Arrachera'} className={cx(CAMPO, 'pl-11')} />
           </label>
           <div className="flex gap-2" role="group" aria-label="Qué se ve">
             <button type="button" aria-pressed={!soloPoco} onClick={() => setSoloPoco(false)} className="a-pestana press cursor-pointer">

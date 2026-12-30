@@ -72,6 +72,7 @@ export const AJUSTES: readonly Ajuste[] = [
   { id: 'cobran', nombre: 'Quién cobra', seccion: 'cobro', palabras: 'mesero caja cajera cobrar permiso', lugar: 'cobran' },
   { id: 'formas', nombre: 'Formas de pago', seccion: 'cobro', palabras: 'efectivo tarjeta transferencia spei terminal pagar métodos aceptar cobrar', lugar: 'formas' },
   { id: 'billetes', nombre: 'Anotar billetes al cobrar', seccion: 'cobro', palabras: 'billetes monedas cambio efectivo recibido denominación feria suelto', lugar: 'billetes' },
+  ...(typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? [{ id: 'terminal', nombre: 'Cobro con terminal', seccion: 'cobro', palabras: 'tarjeta banco aparte ya pasó no pasó aprobada rechazada', lugar: 'terminal' } as const] : []),
   { id: 'dividir', nombre: 'Cómo se divide la cuenta', seccion: 'cobro', palabras: 'dividir partir separar separadas partes iguales cada quien', lugar: 'dividir' },
   { id: 'iva', nombre: 'IVA', seccion: 'cobro', palabras: 'impuesto impuestos 16 8 frontera incluido desglose fiscal', lugar: 'iva' },
   { id: 'frecuente', nombre: 'Tarjeta de cliente frecuente', seccion: 'frecuentes', palabras: 'lealtad fidelidad sellos diseño wallet cartera teléfono clientes', lugar: 'frecuente-cara' },

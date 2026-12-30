@@ -96,6 +96,8 @@ export async function anotarDevolucion(
     readonly autorizaId: string;
     /** La cuenta sigue cobrada: no se canceló. */
     readonly enParte: boolean;
+    /** Algo de lo devuelto se puede volver a vender: regresó al almacén. */
+    readonly alAlmacen: boolean;
     /** En cuáles se regresó el efectivo, todo junto. */
     readonly billetes: BilletesAnotados | null;
     readonly ahora: Date;
@@ -127,8 +129,8 @@ export async function anotarDevolucion(
         motivo: datos.motivo,
         empleado_id: datos.empleadoId,
         autoriza_id: datos.autorizaId,
-        // Qué se guarda queda en la operación: vender todavía no descuenta existencia, así que nada vuelve.
-        regresa_al_inventario: false,
+        // De cuál platillo, y lo que se contestó de cada uno, queda en la operación.
+        regresa_al_inventario: datos.alAlmacen,
         billetes: pago === elPrimero ? enSuColumna(datos.billetes) : null,
         created_at: datos.ahora,
       })),

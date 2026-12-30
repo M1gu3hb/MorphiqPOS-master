@@ -1,6 +1,7 @@
 import { CATEGORIAS, GRUPOS, type Categoria, type GrupoId, type Opciones } from '~/data/menu'
 
 import { esHex, type Hex } from '../colores'
+import { COLORES } from './gente'
 import { DE_FABRICA, type Ajustes, type DelMesero, type Dice, type Estado, type Gesto, type LineaGuardada, type PersonaGuardada, type Pide, type Propina, type Ronda } from './tipos'
 
 // LO QUE SE ACEPTA. El teléfono es de un cliente cualquiera: nada de lo que manda se da por bueno. Cada gesto y cada cosa
@@ -102,7 +103,7 @@ export function leerGesto(x: unknown): Gesto | null {
 /** `cuando`: lo último que pasó en su mesa, por si no dice cuándo tocó. */
 function persona(x: unknown, cuando: number): PersonaGuardada | null {
   const p = objeto(x)
-  const [i, nombre, cat, silla] = [id(p?.id), texto(p?.nombre, TOPE.nombre), uno<Categoria>(p?.cat, SECCIONES), entero(p?.silla, -1, 40)]
+  const [i, nombre, cat, silla] = [id(p?.id), texto(p?.nombre, TOPE.nombre), uno(p?.cat, COLORES), entero(p?.silla, -1, 40)]
   if (!p || !i || !nombre || !cat || silla === null) return null
   const [alergia, nota, comentario] = [texto(p.alergia ?? '', TOPE.alergia), entero(p.nota, 1, 5), texto(p.comentario ?? '', TOPE.comentario)]
   return { id: i, nombre, inicial: inicialDe(nombre), cat, silla, toco: entero(p.toco, 0, Number.MAX_SAFE_INTEGER) ?? cuando, ...(alergia && { alergia }), ...(nota && { nota }), ...(comentario && { comentario }) }

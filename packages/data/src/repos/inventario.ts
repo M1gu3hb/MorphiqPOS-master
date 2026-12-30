@@ -46,7 +46,7 @@ export async function loGastado(
         from movimientos_stock m
         join almacenes a on a.id = m.almacen_id and a.sucursal_id = ${sucursalId}
        where m.organizacion_id = ${organizacionId}
-         and m.tipo in ('salida_venta', 'cancelacion', 'merma', 'salida_consumo_interno')
+         and m.tipo in ('salida_venta', 'cancelacion', 'devolucion', 'merma', 'salida_consumo_interno')
          and ${instante} >= ${empieza(dia, DIAS_DE_GASTO)} and ${instante} < ${empieza(dia, 0)}
          and not ${deshecho}
     )

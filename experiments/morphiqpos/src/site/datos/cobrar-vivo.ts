@@ -154,7 +154,7 @@ const armados = new WeakMap<Toma, Readonly<{ cuerpo: CuerpoDeCobro; sobre: strin
 /** En qué gesto va (datos/gesto.ts), si ya se armó. */
 export const sobreDe = (toma: Toma) => armados.get(toma)?.sobre
 
-/** Efectivo y transferencia: el dinero ya está en la mano. El mismo cobro otra vez es la misma `toma`: no se vuelve a armar. */
+/** Efectivo, transferencia y la tarjeta que se anota de un toque: el dinero ya está en la mano. El mismo cobro otra vez es la misma `toma`: no se vuelve a armar. */
 export async function cobrarVivo(toma: Toma): Promise<Queda> {
   let suyo = armados.get(toma)
   if (!suyo) {

@@ -1,6 +1,6 @@
 import { Download04Icon, Upload04Icon } from '@hugeicons/core-free-icons'
 
-import { elNombre } from '~/site/datos-del-negocio'
+import { elNombre } from '~/site/datos/datos'
 import { Ico, vars } from '~/ui/base'
 import { Cambia } from '~/ui/cambia'
 import { Boton, Segmentado } from '~/ui/controles'

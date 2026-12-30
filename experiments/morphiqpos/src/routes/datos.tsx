@@ -1,6 +1,7 @@
 import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
 
-import { useDatosDelNegocio, type DatosVivos } from '~/site/datos-del-negocio'
+import { REGRESO } from '~/site/configuracion'
+import { useDatosDelNegocio, usePorQueFaltan, type DatosVivos } from '~/site/datos/datos'
 import { usePrefs } from '~/site/prefs'
 import { Enlace } from '~/site/router'
 import { Archivo } from '~/ui/archivo'
@@ -23,9 +24,9 @@ const PARTES: readonly { value: Parte; label: string }[] = [
 function Cabeza({ e }: { e?: Estado }) {
   return (
     <Suelta i={0} className="cj-cabeza">
-      <Enlace a="configuracion" className="a-etiqueta cf-regreso">
+      <Enlace a={REGRESO[0]} className="a-etiqueta cf-regreso">
         <Ico icon={ArrowLeft01Icon} size={17} />
-        Configuración
+        {REGRESO[1]}
       </Enlace>
       <h1 tabIndex={-1}>Datos</h1>
       {e && <Segmentado etiqueta="Qué se hace" talla="md" opciones={PARTES} valor={e.parte} alCambiar={e.al.ir} />}
@@ -48,16 +49,25 @@ function Pantalla({ vivos }: { vivos: DatosVivos }) {
 }
 export default function Datos() {
   const vivos = useDatosDelNegocio()
+  const porque = usePorQueFaltan()
   if (vivos) return <Pantalla vivos={vivos} />
   return (
     <div className="ac cj vc dt">
       <figure className="ac-mostrador" />
       <Cabeza />
-      <div className="ac-dice vc-carga" role="status" aria-label="Cargando">
-        <span className="a-hueso" />
-        <span className="a-hueso" />
-        <span className="a-hueso" />
-      </div>
+      {porque ? (
+        <div className="ac-dice">
+          <p className="ac-nota" role="status">
+            {porque}
+          </p>
+        </div>
+      ) : (
+        <div className="ac-dice vc-carga" role="status" aria-label="Cargando">
+          <span className="a-hueso" />
+          <span className="a-hueso" />
+          <span className="a-hueso" />
+        </div>
+      )}
     </div>
   )
 }

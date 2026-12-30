@@ -72,15 +72,16 @@ export const FRASES_DE_CANCELACIONES: Frases = {
   'ventas.devolver': (una) => {
     const { p } = una;
     const { hilo, dicha } = laCuenta(una, una.rastro.entidadId);
-    const suyos = platillos(
-      lista(p, 'platillos').map((uno) => ({ nombre: texto(uno, 'nombre'), cantidad: numero(uno, 'cantidad') })),
-    );
-    const que = esCierto(p, 'completa') ? 'todo' : suyos || 'una parte';
+    const enPalabras = (unos: ReturnType<typeof lista>) =>
+      platillos(unos.map((uno) => ({ nombre: texto(uno, 'nombre'), cantidad: numero(uno, 'cantidad') })));
+    const suyos = lista(p, 'platillos');
+    const que = esCierto(p, 'completa') ? 'todo' : enPalabras(suyos) || 'una parte';
+    const vuelven = enPalabras(suyos.filter((uno) => esCierto(uno, 'seVende')));
     return {
       familia: 'cancelacion',
       que: 'devolucion',
       dice: `devolvió ${que} de ${dicha}`,
-      detalle: junto(texto(p, 'comprobante')),
+      detalle: junto(texto(p, 'comprobante'), vuelven && `Volvió al almacén: ${vuelven}`),
       motivo: texto(p, 'motivo'),
       centavos: -sumaDe([dinero(p, 'consumo'), dinero(p, 'propina')]),
       hilos: [hilo, laCaja(una, unId(p, 'cajaId')).hilo],

@@ -1,3 +1,6 @@
+import { platillo } from './menu'
+import { deMuestra, MENU } from './menus'
+
 // Los clientes frecuentes de ejemplo: a quién se le pone nombre a la cuenta, cuántas veces ha venido y qué pide.
 // El teléfono es el que recibe el ticket por WhatsApp.
 
@@ -15,7 +18,7 @@ export type Cliente = {
   nota?: string
 }
 
-export const CLIENTES_EJEMPLO: readonly Cliente[] = [
+const DE_FABRICA: readonly Cliente[] = [
   { id: 'robles', nombre: 'Familia Robles', telefono: '55 2718 4406', visitas: 14, gasto: 38420, ultima: 'hace 2 semanas', ultimoPedido: 'Rib eye a la leña, Tuétano asado, Flan de cajeta', nota: 'Piden la mesa larga del salón' },
   { id: 'ortiz', nombre: 'Daniela Ortiz', telefono: '55 4390 1182', visitas: 9, gasto: 12860, ultima: 'el jueves', ultimoPedido: 'Aguachile negro, Margarita de tamarindo', nota: 'Alergia a la nuez' },
   { id: 'luna', nombre: 'Ernesto Luna', telefono: '55 1047 9925', visitas: 22, gasto: 41750, ultima: 'ayer', ultimoPedido: 'Tacos de rib eye, Mezcal espadín' },
@@ -24,6 +27,17 @@ export const CLIENTES_EJEMPLO: readonly Cliente[] = [
   { id: 'paz', nombre: 'Sofía Paz', telefono: '55 3921 6650', visitas: 3, gasto: 2870, ultima: 'hace 3 semanas', ultimoPedido: 'Tacos de hongos al pastor, Nieve de mamey', nota: 'Vegetariana' },
   { id: 'rios', nombre: 'Héctor Ríos', telefono: '55 8704 2219', visitas: 7, gasto: 9615, ultima: 'el domingo', ultimoPedido: 'Medio pollo al carbón, Café de olla' },
 ]
+/** Lo último que pidieron, con los ids de la carta de fábrica: con otra de muestra se lee lo que toma su lugar. */
+const PIDIERON: Readonly<Record<string, readonly string[]>> = {
+  robles: ['ribeye', 'tuetano', 'flan'],
+  ortiz: ['aguachile', 'margarita'],
+  luna: ['taco-ribeye', 'mezcal'],
+  vega: ['pulpo', 'jamaica'],
+  cano: ['arrachera', 'cerveza'],
+  paz: ['taco-hongos', 'nieve'],
+  rios: ['pollo', 'cafe'],
+}
+export const CLIENTES_EJEMPLO: readonly Cliente[] = MENU ? DE_FABRICA.map((c) => ({ ...c, ultimoPedido: (PIDIERON[c.id] ?? []).map((id) => platillo(deMuestra(id)).nombre).join(', ') })) : DE_FABRICA
 
 /** «5 visitas», «1 visita», «primera vez». */
 export const visitasDe = (c: Pick<Cliente, 'visitas'>) => (c.visitas === 0 ? 'primera vez' : c.visitas === 1 ? '1 visita' : `${c.visitas} visitas`)

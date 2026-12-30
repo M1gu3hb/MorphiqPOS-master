@@ -1,5 +1,7 @@
 import { MOTOR } from '~/site/datos/encendido'
 
+import { CATEGORIAS, platillo } from './menu'
+import { deMuestra, MENU } from './menus'
 import { negocio, partesDeDomicilio } from './negocio'
 
 // Datos de ejemplo, pero creíbles, para MorphiqPOS (punto de venta de un restaurante mexicano).
@@ -186,13 +188,22 @@ export const SALON = {
   estancia: 58,
 } as const
 
-export const PLATILLOS = [
+type LoMasVendido = Readonly<{ nombre: string; categoria: string; precio: number; vendidos: number }>
+const DE_FABRICA: readonly LoMasVendido[] = [
   { nombre: 'Tacos de rib eye a la brasa', categoria: 'Brasa', precio: 225, vendidos: 38 },
   { nombre: 'Esquites con mayonesa de chicatana', categoria: 'Entradas', precio: 118, vendidos: 31 },
   { nombre: 'Tuétano asado con salsa macha', categoria: 'Brasa', precio: 245, vendidos: 27 },
   { nombre: 'Aguachile negro de camarón', categoria: 'Del mar', precio: 268, vendidos: 24 },
   { nombre: 'Pulpo zarandeado', categoria: 'Del mar', precio: 395, vendidos: 17 },
-] as const
+]
+/** Con otra carta de muestra, los que toman su lugar: cuestan lo mismo y se vendieron igual. */
+const LOS_MAS_VENDIDOS = ['taco-ribeye', 'esquites', 'tuetano', 'aguachile', 'pulpo']
+export const PLATILLOS: readonly LoMasVendido[] = MENU
+  ? LOS_MAS_VENDIDOS.map((id, i) => {
+      const { nombre, categoria, precio } = platillo(deMuestra(id))
+      return { nombre, categoria: CATEGORIAS.find((c) => c.id === categoria)!.nombre, precio, vendidos: DE_FABRICA[i]!.vendidos }
+    })
+  : DE_FABRICA
 
 /** Quien atiende mesas. `nadie`: la mesa que todavía no tomó nadie; no es una persona que se pueda elegir. */
 export type Mesero = Readonly<{ nombre: string; corto: string; iniciales: string; propina: number; mesas: number; venta: number; nadie?: true }>

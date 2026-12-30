@@ -9,6 +9,7 @@ import { rutaActual } from '../router'
 import { alCambiarEnOtraPestana, prepararAcceso } from './acceso-servidor'
 import { prepararAlmacen } from './almacen-editado'
 import { traerAlmacen } from './almacen-vivo'
+import { traerAparatos } from './aparatos-vivos'
 import { cuidarLaVoz, empezarAvisos, mandarAvisos, traerAvisos } from './avisos-vivos'
 import { prepararCajas } from './cajas-ajustes'
 import { empezarCajas, noHayCajas, traerCajas, traerPrevio } from './cajas-vivas'
@@ -17,9 +18,11 @@ import { prepararAjustes } from './cocina-ajustes'
 import { empezarCocina, mandarToques, noHayComandas, traerCocina } from './cocina-viva'
 import { empezarCorte, traerCorte } from './corte-vivo'
 import { empezarTickets, ponerAlDiaLasVentas } from './tickets-vivos'
+import { traerDatos } from './datos-vivos'
 import { estado, sesion } from './estado'
 import { esDeGesto, olvidarGestos } from './gesto'
 import { hayDudas, hayQuePreguntar, recordarDudas, revisar, terminoLaSesion } from './intentos'
+import { atenderLoMio } from './lo-mio'
 import { olvidarLoTocado, ponerLugar, recordarLugar } from './lugar'
 import { hayDelNegocio, prepararNegocio, traerNegocio } from './negocio-del-motor'
 import { traerEspera } from './espera-viva'
@@ -33,7 +36,7 @@ import { cartaAlDia, empezarOrdenes, hayPorGuardar, mandarLoFormado, traerOrdene
 import { empezarPersonas, meLlamoDeOtroModo, traerPersonas } from './personas-vivas'
 import { traerRegistros } from './registros-vivos'
 import { personaDeSesion } from './puestos'
-import { anotarLoAprobado } from './tarjeta-viva'
+import { anotarLoAprobado, avisarDeLasTarjetas } from './tarjeta-viva'
 import { Todavia } from './todavia'
 import { empezarVenta, tocaTraerVenta, traerVenta } from './ventas-vivas'
 
@@ -111,6 +114,8 @@ export function arrancarMotor() {
   let negocio = -LO_MAS
   /** Y a quién se avisa y con qué suena. */
   let avisos = -LO_MAS
+  /** Hasta cuándo este aparato no se cuenta: el servidor contestó que no. */
+  let sinLoMio = 0
 
   // ── Lo que se está tocando ──
   const suDedo = dedo()
@@ -188,6 +193,7 @@ export function arrancarMotor() {
         cajas = -CADA_CAJA
         negocio = -LO_MAS
         avisos = -LO_MAS
+        sinLoMio = 0
         sinCocina = 0
         sinEspera = 0
         corte = -CADA_CAJA
@@ -200,6 +206,8 @@ export function arrancarMotor() {
     // Una tarjeta que ya pasó y no está en su cuenta: se anota con su misma clave, antes de que nadie la vuelva a cobrar.
     if (persona.rol !== 'cocina') await anotarLoAprobado()
     await mandarAvisos()
+    // Las que siguen en la terminal, si el servidor no lo sabe todavía. No detiene a lo demás.
+    if (persona.rol !== 'cocina') void avisarDeLasTarjetas(sola)
     // Lo que se quedó sin respuesta va primero: hay alguien esperando a saber si pasó.
     if (hayQuePreguntar() && !hayPorGuardar()) await revisar().catch((e: unknown) => {
       if (!esDeGesto(e)) throw e
@@ -211,6 +219,7 @@ export function arrancarMotor() {
     })
     void elNegocio(sola)
     void losAvisos(sola)
+    void loMio()
     if (persona.rol === 'cocina') {
       // Juntas: «Agotados» no espera a las comandas, ni al revés.
       const carta = laCarta(sola)
@@ -236,6 +245,8 @@ export function arrancarMotor() {
       if (rutaActual() === 'personas') await lasPersonas(sola)
       if (rutaActual() === 'registros') await losRegistros(sola)
       if (tocaElPortal(rutaActual())) await traerElPortal(rutaActual(), sola)
+      if (rutaActual() === 'datos') await losDatos(sola)
+      if (rutaActual() === 'aparatos') await losAparatos(sola)
       // Y lo de la pantalla que se está viendo: la cuenta de la mesa, o las bolsas.
       await traerOrdenes(cuandoSuelte, sola)
       if (rutaActual() === 'para-llevar' || esDeLlevar(estado.mesa)) await traerPedidos({ cuando: cuandoSuelte, sola })
@@ -326,6 +337,35 @@ export function arrancarMotor() {
   async function losRegistros(sola: boolean) {
     try {
       await traerRegistros(cuandoSuelte, sola)
+    } catch (e) {
+      if (!(e instanceof FalloMotor)) throw e
+    }
+  }
+
+  /** Este aparato dice qué tiene conectado, y prueba lo que le pidan desde otro. */
+  async function loMio() {
+    if (performance.now() < sinLoMio) return
+    try {
+      await atenderLoMio()
+    } catch (e) {
+      if (!(e instanceof FalloMotor)) throw e
+      if (![SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO'].includes(e.codigo)) sinLoMio = performance.now() + LO_MAS
+    }
+  }
+
+  /** Los aparatos, mientras se ven. */
+  async function losAparatos(sola: boolean) {
+    try {
+      await traerAparatos(cuandoSuelte, sola)
+    } catch (e) {
+      if (!(e instanceof FalloMotor)) throw e
+    }
+  }
+
+  /** Cuánto hay de cada cosa, mientras se ve. */
+  async function losDatos(sola: boolean) {
+    try {
+      await traerDatos(cuandoSuelte, sola)
     } catch (e) {
       if (!(e instanceof FalloMotor)) throw e
     }

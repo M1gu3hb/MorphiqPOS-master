@@ -43,7 +43,7 @@ export const SECCIONES: readonly Seccion[] = [
   { id: 'aparatos', nombre: 'Aparatos', icono: Tablet01Icon, pantalla: 'aparatos', abrir: () => navegar('aparatos') },
   { id: 'apariencia', nombre: 'Apariencia', icono: PaintBucketIcon, soloPortada: true, pantalla: 'apariencia', abrir: () => navegar('apariencia') },
   { id: 'avisos', nombre: 'Avisos y sonido', icono: VolumeHighIcon, pantalla: 'avisos', abrir: () => navegar('avisos') },
-  { id: 'datos', nombre: 'Datos', icono: ArchiveIcon, soloPortada: true, pantalla: 'datos', abrir: () => navegar('datos') },
+  { id: 'datos', nombre: 'Datos', icono: ArchiveIcon, soloPortada: true, pantalla: 'datos', deLaDireccion: true, abrir: () => navegar('datos') },
 ]
 
 /** La portada, con todas las secciones y la maqueta del negocio (P01). */
@@ -60,6 +60,6 @@ export const armaElMapa = (rol: Rol | undefined) => rol === 'duena' && conectada
 
 /** Lo que el menú enseña en `ruta`: lo de esta pantalla y lo más usado, sólo lo que ya se puede abrir. */
 export function menuDe(ruta: RutaId, secciones: readonly Seccion[] = SECCIONES) {
-  const listas = secciones.filter((s) => s.abrir && !s.soloPortada && (!s.pantalla || conectada(s.pantalla)) && !(s.deLaDireccion && soloLaVe()))
+  const listas = secciones.filter((s) => s.abrir && !(s.soloPortada && hayPortada) && (!s.pantalla || conectada(s.pantalla)) && !(s.deLaDireccion && soloLaVe()))
   return { deAqui: listas.filter((s) => s.de === ruta), usadas: listas.filter((s) => !s.de) }
 }

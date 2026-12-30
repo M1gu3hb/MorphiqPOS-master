@@ -34,6 +34,7 @@ export const AJUSTES = {
   dividir: true,
   alDividir: 'iguales',
   anotarBilletes: false,
+  cobroConTerminal: false,
   propina: { activa: true, sugeridas: [10, 15, 20], puesta: null, elige: 'cliente' },
   cuentasAbiertas: 0,
   descuentos: { activos: true, topes: Object.fromEntries(['mesero', 'cajero', 'gerente', 'administrador'].map((q) => [q, { puntosBase: 1000, centavos: null }])) },
@@ -49,6 +50,10 @@ export function servidorQueCobra(pines, ajustes = AJUSTES) {
     sinAplicar: [],
     /** Las que alguien dijo que no pasaron. */
     noPasaron: [],
+    /** Las que se mandaron a la terminal, cada una con quién la mandó. */
+    mandadas: [],
+    /** Lo que diría el corte: mandadas, sin su cobro y sin que nadie haya firmado que no. */
+    enLaTerminal: () => s.mandadas.filter(({ referencia }) => !s.noPasaron.includes(referencia) && ![...s.cuentas.values()].some((c) => c.pagos.some((p) => p.referencia === referencia))),
     /** Lo que salió al regresar, con sus billetes. */
     regresado: [],
     /** Cuántos quedaron de cada uno en esa caja, por lo anotado: lo que entró menos lo que salió. */
@@ -185,6 +190,11 @@ export function servidorQueCobra(pines, ajustes = AJUSTES) {
       const era = s.ajustes
       s.ajustes = { ...era, ...directo, propina: { ...era.propina, ...propina }, descuentos: { ...era.descuentos, ...descuentos, topes: { ...era.descuentos.topes, ...descuentos?.topes } } }
       return structuredClone(s.ajustes)
+    }],
+    'tarjeta-en-terminal': ['cuenta.tarjeta_en_terminal', ({ cuentaId, referencia, montoCentavos }, quien) => {
+      if (s.ajustes.cobran === 'caja' && quien.rol === 'mesero') throw new No('SIN_PERMISO', 'Aquí sólo cobra la caja.')
+      s.mandadas.push({ cuentaId, referencia, centavos: montoCentavos, quien: quien.quien })
+      return { referencia }
     }],
     'tarjeta-no-paso': ['cuenta.tarjeta_no_paso', ({ cuentaId, referencia }) => {
       if (s.cuentas.get(cuentaId).pagos.some((p) => p.referencia === referencia)) throw regla('TRANSICION_INVALIDA', 'Ese cobro sí quedó en la cuenta.')

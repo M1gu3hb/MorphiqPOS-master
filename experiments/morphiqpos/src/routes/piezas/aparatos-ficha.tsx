@@ -1,10 +1,10 @@
 import { CashierIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
-import { alCerrar, alQuitar as alQuitarlo, CONEXION, cuando, enLinea, esTarjeta, LARGO_NOMBRE, malNombre, porQueSeQueda, type Aparato, type DeMuestra } from '~/data/aparatos'
+import { alCerrar, CONEXION, cuando, enLinea, esTarjeta, LARGO_NOMBRE, malNombre, porQueSeQueda, type Aparato, type DeMuestra } from '~/data/aparatos'
 import { momento } from '~/momentos'
-import { cierraSesion, laEligeSuApp, ponCaja, ponImpresora, ponNombre } from '~/site/aparatos'
-import { cajasDelNegocio } from '~/site/cajas'
+import { useCajasDelNegocio } from '~/site/cajas'
+import { cierraSesion, diceAlQuitar, laEligeSuApp, ponCaja, ponImpresora, ponNombre } from '~/site/datos/aparatos'
 import { Cambia } from './aparatos-cambia'
 import { Boton } from '~/ui/controles'
 import { Estado } from '~/ui/estado'
@@ -19,13 +19,13 @@ type FichaProps = {
   a: DeMuestra
   lista: readonly DeMuestra[]
   guardado: (que: string) => ReactNode
-  cambia: (que: string, haz: () => boolean) => void
+  cambia: (que: string, haz: () => boolean | Promise<boolean>) => void
   alConectar: () => void
   alQuitar: () => void
 }
 
 export function Ficha({ a, lista, guardado, cambia, alConectar, alQuitar }: FichaProps) {
-  const { cajas } = cajasDelNegocio()
+  const { cajas } = useCajasDelNegocio()
   const suCaja = cajas.find((c) => c.id === a.cajaId)?.nombre ?? null
   const seQueda = porQueSeQueda(a, suCaja)
   const caja = useRef<HTMLDivElement>(null)
@@ -100,7 +100,7 @@ export function Ficha({ a, lista, guardado, cambia, alConectar, alQuitar }: Fich
       {!a.esEste && (
         <div data-e="quitar" className="at-raya">
           <Cambia clave={`${a.id}-${seQueda}`}>
-            <Dato titulo="¿Se perdió?" nota={seQueda ?? alQuitarlo(a)}>
+            <Dato titulo="¿Se perdió?" nota={seQueda ?? diceAlQuitar(a)}>
               {!seQueda && (
                 <Boton tono="secundario" talla="chico" onClick={alQuitar}>
                   {tarjeta ? 'Quitar terminal' : 'Quitar aparato'}

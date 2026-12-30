@@ -20,23 +20,25 @@ export type LoQueSeDevuelve = Readonly<{
   /** De cuál sale. Nula: no hay ninguna, y no hace falta. */
   cajaId: string | null
   motivo: string
+  /** De lo que salió del almacén, si se puede volver a vender. */
+  seVenden: readonly Readonly<{ renglonId: string; si: boolean }>[]
 }>
 
 export const devolver = /* @__PURE__ */ comando('devolverVenta', {
   ruta: 'devolver-venta',
   nombre: 'ventas.devolver',
-  arma: ({ venta: { cuentaId, folio }, version, porDevolver }: VentaEntera, { todo, piezas, propina, cajaId, motivo }: LoQueSeDevuelve) => ({
+  arma: ({ venta: { cuentaId, folio }, version, porDevolver }: VentaEntera, { todo, piezas, propina, cajaId, motivo, seVenden }: LoQueSeDevuelve) => ({
     sobre: cuentaId,
     cuerpo: {
       cuentaId,
       version,
       todo,
-      // Si se puede volver a vender lo propone el servidor; aquí no se pregunta.
       renglones: todo ? [] : porDevolver.flatMap(({ renglonId, seGuarda }) => (piezas[renglonId] ? [{ renglonId, cantidad: piezas[renglonId]!, seGuarda }] : [])),
       propinaCentavos: todo ? 0 : enCentavos(propina),
       por: [],
       cajaId,
       motivo,
+      seVenden,
     },
     si: `Se devolvió lo de ${folio}`,
     no: `No se devolvió nada de ${folio}`,

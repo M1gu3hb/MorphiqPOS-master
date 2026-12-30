@@ -11,16 +11,23 @@ export function Motivos<T extends string>({ titulo = 'Motivo', nota, opciones, v
         <span className="text-[0.9375rem] font-medium">{titulo}</span>
         {nota && <span className="a-etiqueta">{nota}</span>}
       </legend>
-      <div role="radiogroup" className="mt-2.5 flex flex-wrap gap-2">
-        {opciones.map((o, j) => {
-          const puesto = o === valor
-          return (
-            <button key={o} type="button" role="radio" aria-checked={puesto} tabIndex={puesto || ((valor === null || !opciones.includes(valor)) && j === 0) ? 0 : -1} onKeyDown={teclasRadio} onClick={() => alElegir(o)} data-talla="chica" className={cx('a-pestana', !puesto && 'a-hundido')}>
-              {o}
-            </button>
-          )
-        })}
-      </div>
+      <AUnToque opciones={opciones} valor={valor} alElegir={alElegir} className="mt-2.5" />
     </fieldset>
+  )
+}
+
+/** Los radios solos, sin título. `null`: nadie ha elegido, y así se ve. */
+export function AUnToque<T extends string>({ etiqueta, opciones, valor, alElegir, className }: { etiqueta?: string; opciones: readonly T[]; valor: T | null; alElegir: (m: T) => void; className?: string }) {
+  return (
+    <div role="radiogroup" aria-label={etiqueta} className={cx('flex flex-wrap gap-2', className)}>
+      {opciones.map((o, j) => {
+        const puesto = o === valor
+        return (
+          <button key={o} type="button" role="radio" aria-checked={puesto} tabIndex={puesto || ((valor === null || !opciones.includes(valor)) && j === 0) ? 0 : -1} onKeyDown={teclasRadio} onClick={() => alElegir(o)} data-talla="chica" className={cx('a-pestana', !puesto && 'a-hundido')}>
+            {o}
+          </button>
+        )
+      })}
+    </div>
   )
 }

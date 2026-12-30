@@ -8,7 +8,7 @@ import { delMotor } from '~/site/datos/caja-del-motor'
 import { conectada } from '~/site/datos/encendido'
 import { enCentavos } from '~/site/datos/traducir'
 import { lasQueBajaron, traducirCorte, type LoDelCorte, type PistaDelMotor } from '~/site/datos/traducir-corte'
-import { anticiposDelTurno, cajonDelTurno, cifrasDelTurno, pagosDelTurno, porAclararDelTurno, porCobrar, propinaEnElCajon, propinaPorEntregar, propinaPorProponer, ticketsDe, ultimoCorte, useSesion, type Turno } from '~/site/sesion'
+import { anticiposDelTurno, cajonDelTurno, cifrasDelTurno, noPasaronDelTurno, pagosDelTurno, porAclararDelTurno, porCobrar, propinaEnElCajon, propinaPorEntregar, propinaPorProponer, ticketsDe, ultimoCorte, useSesion, type Turno } from '~/site/sesion'
 import { useVentas, ventaDelTurno, ventasDelTurno } from '~/site/tickets'
 
 import type { ElConteo } from './corte-conteo'
@@ -57,6 +57,7 @@ function useDeAqui(turno: Turno, cocina: number): DelCorte {
     lasBajas: lasQueBajaron(bajas),
     anticipos: anticiposDelTurno(s),
     porAclarar: porAclararDelTurno(s),
+    noPasaron: noPasaronDelTurno(s),
     anotado,
     cuenta: cajonDelTurno(s),
     sinCobrar: porCobrar(s),
@@ -88,6 +89,7 @@ const NADA: LoDelCorte = {
   lasBajas: [],
   anticipos: { usado: 0, sobran: [] },
   porAclarar: [],
+  noPasaron: [],
   anotado: null,
   cuenta: { fondo: 0, ventas: 0, propinas: 0, movimientos: [], debeHaber: 0 },
   sinCobrar: [],

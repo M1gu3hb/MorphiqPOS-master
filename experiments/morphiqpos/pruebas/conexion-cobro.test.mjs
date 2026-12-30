@@ -53,15 +53,26 @@ const s = (ruta, cuerpo, pin = DUENA) => {
   assert.ok(r.ok, JSON.stringify(r.error))
   return r.datos
 }
+let enCamino = 0
 beforeEach(async () => {
   srv = servidorQueCobra({ ...PINES })
   srv.abreCaja('Caja')
   cuenta = srv.mesas[0].cuentaId
   consumo(cuenta, ['p-sopa', 2], ['p-filete'], ['p-refresco', 3])
   a = aparato('Caja', srv)
+  const { fetch } = a
+  a.fetch = (...x) => {
+    enCamino++
+    return fetch(...x).finally(() => enCamino--)
+  }
   m = await abre(a, CAJERA)
 })
-afterEach(() => m.tarjeta.ponerTerminal())
+// Lo que se mandó sin esperarlo (`tarjeta-en-terminal`) guarda en el aparato al volver: si llega tarde, cae en el de la prueba que sigue.
+afterEach(async () => {
+  m.tarjeta.ponerTerminal()
+  await cuando(() => !enCamino, 'lo que seguía en camino')
+  await new Promise((listo) => setImmediate(listo))
+})
 
 const TOTAL = 8350 * 2 + 31_500 + 4200 * 3
 const elegido = (mas) => ({ propina: { modo: 'pct', valor: 0 }, partes: 1, modo: 'iguales', reparto: {}, ...mas })

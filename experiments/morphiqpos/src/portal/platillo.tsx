@@ -2,10 +2,11 @@ import { Add01Icon, Cancel01Icon, MinusSignIcon } from '@hugeicons/core-free-ico
 import { useRef, useState } from 'react'
 
 import { alternada, cuantasSeEligen, diceQueFalta, MARCAS, type Opciones } from '~/data/menu'
+import { ALERGENOS } from '~/data/menus/tipos'
 import { useJalar } from '~/ui/jalar'
 
 import { Boton, flechas, Ico } from './base'
-import { faltaElegir, opcionesDe, precioDe } from './datos/carta'
+import { cabeEnFila, faltaElegir, opcionesDe, precioDe } from './datos/carta'
 import { pesos } from './datos/cuenta'
 import { TOPE } from './datos/esquema'
 import type { Foto, Grupo, Platillo } from './datos/tipos'
@@ -26,7 +27,7 @@ function UnGrupo({ g, elegidas, precios, alTocar }: { g: Grupo; elegidas: readon
   return (
     <fieldset className="p-grupo" data-g={g.id}>
       <legend>{nombre}</legend>
-      <div className={una ? 'p-seg' : quita ? 'p-sin' : 'p-extras'} role={una ? 'radiogroup' : 'group'} aria-label={nombre}>
+      <div className={una && cabeEnFila(g) ? 'p-seg' : quita ? 'p-sin' : 'p-extras'} role={una ? 'radiogroup' : 'group'} aria-label={nombre}>
         {g.opciones.map((x) => {
           const si = elegidas.includes(x.id)
           return (
@@ -73,6 +74,7 @@ export function HojaPlatillo({ p, foto, estilo, dicho, alCerrar, alAlergia, alSu
           {estilo.ve.fotos && p.foto && <FotoDe foto={p.foto} tallas="(max-width: 560px) 100vw, 33rem" className="p-hoja-foto" luego={false} />}
           <h2 id="p-hoja-titulo">{p.nombre}</h2>
           {p.nota && <p className="p-hoja-nota">{p.nota}</p>}
+          {p.alergenos && <p className="p-hoja-nota">Contiene {p.alergenos.map((a) => ALERGENOS[a]).join(', ')}.</p>}
           {p.peso && !p.agotado && foto.puede.pide && <p className="p-hoja-nota">Se cobra lo que pesa: pídeselo a tu mesero.</p>}
           {(marcas.length > 0 || p.agotado) && <p className="p-marcas">{p.agotado ? 'Se acabó por hoy' : marcas.join(' · ')}</p>}
           {!pide && estilo.ve.precios && <p className="p-hoja-precio">{pesos(p.precio)}</p>}
@@ -83,7 +85,7 @@ export function HojaPlatillo({ p, foto, estilo, dicho, alCerrar, alAlergia, alSu
               ))}
               <label className="p-campo">
                 <span>Algo más para la cocina</span>
-                <input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Los totopos aparte" maxLength={TOPE.nota} enterKeyHint="done" autoComplete="off" />
+                <input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="La salsa aparte" maxLength={TOPE.nota} enterKeyHint="done" autoComplete="off" />
               </label>
               <label className="p-campo" data-alergia={alergia.trim() ? '' : undefined}>
                 <span>Mis alergias</span>

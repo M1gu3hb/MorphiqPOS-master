@@ -183,6 +183,7 @@ export function deCualCaja({ cajas, regresaPor }: Pick<VentaEntera, 'cajas' | 'r
 /**
  * Lo que se separó y lo que sale con eso, en centavos: lo mismo que va a contestar el servidor. `partida`: se pagó en varias cajas
  * abiertas y de ninguna sale completo; es lo que alcanza en ésta. El servidor sólo la parte cuando se devuelve toda, con su propina.
+ * `preguntan`: de lo separado, lo que salió del almacén. Si se devuelve toda desde varias cajas, los platillos van con la última: antes no.
  */
 export function cuentasDeDevolver(v: Venta, { porDevolver, ...e }: Pick<VentaEntera, 'cajas' | 'regresaPor' | 'porDevolver'>, separadas: Devolucion['piezas'], conPropina: boolean) {
   const todo: Devolucion['piezas'] = Object.fromEntries(porDevolver.map((p) => [p.renglonId, p.cantidad]))
@@ -199,7 +200,9 @@ export function cuentasDeDevolver(v: Venta, { porDevolver, ...e }: Pick<VentaEnt
   const nadaDeAqui = queda + propinaQueda === 0
   const partida = valen > queda && (nadaDeAqui || !esTodo || propina < propinaQueda) ? queda : null
   const consumo = partida === null ? Math.min(queda, valen) : valen
-  return { caja, todo, piezas, esTodo, consumo, propina, propinaQueda, partida, salen: partida === null ? porDondeSale(pagos, consumo, propina) : [], yaDada: propina > 0 && pagos.some((p) => p.propinaYaEntregadaCentavos > 0) }
+  const faltaOtraCaja = esTodo && propina === propinaQueda && pagos.length < e.regresaPor.length
+  const preguntan = faltaOtraCaja ? [] : porDevolver.flatMap((p) => (p.pregunta && piezas[p.renglonId] ? [p.renglonId] : []))
+  return { caja, todo, piezas, esTodo, preguntan, consumo, propina, propinaQueda, partida, salen: partida === null ? porDondeSale(pagos, consumo, propina) : [], yaDada: propina > 0 && pagos.some((p) => p.propinaYaEntregadaCentavos > 0) }
 }
 
 type Cuentas = ReturnType<typeof cuentasDeDevolver>

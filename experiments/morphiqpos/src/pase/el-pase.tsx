@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 
-import type { Categoria } from '~/data/menu'
+import type { Dibujo } from '~/data/menu'
 import { usePrefs } from '~/site/prefs'
 import { dePaseDe } from '~/ui/quieta'
 import { useViva } from '~/ui/viva'
@@ -11,7 +11,7 @@ import type { Vestido } from './pase-viva'
 // El pase. Completo: el 3D vivo; se toca un carril para elegirlo y un platillo se lleva con el dedo a otro. Ligera:
 // las mismas comandas y los platillos ya dibujados, de frente; también sin tarjeta de video.
 
-type Props = { vestido: Vestido; alElegir: (id: string) => void; alMover: (c: Categoria, id: string) => void }
+type Props = { vestido: Vestido; alElegir: (id: string) => void; alMover: (c: Dibujo, id: string) => void }
 /** Menos que esto es un toque, no un arrastre. */
 const HOLGURA = 7
 
@@ -25,7 +25,7 @@ export function ElPase(p: Props) {
 function EnTresD({ vestido, alElegir, alMover, alFallar }: Props & { alFallar: () => void }) {
   const { tema, movimiento } = usePrefs()
   const { lienzo, viva: vivo, lista, viste } = useViva((con) => import('./pase-viva').then(({ montarPase }) => montarPase(con)), alFallar, () => ['pase', tema, vestido], () => (vestido.parte === 'estaciones' ? dePaseDe(vestido.cocina) : null))
-  const lleva = useRef<{ c: Categoria | null; x: number; y: number; va: boolean; estacion: string | null } | null>(null)
+  const lleva = useRef<{ c: Dibujo | null; x: number; y: number; va: boolean; estacion: string | null } | null>(null)
   useEffect(() => vivo?.quieto(movimiento === 'calma'), [vivo, movimiento])
   useEffect(() => (vivo ? viste(vivo.vestir(vestido, tema === 'dark')) : undefined), [vivo, viste, vestido, tema])
 

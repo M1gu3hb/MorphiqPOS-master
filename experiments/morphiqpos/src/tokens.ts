@@ -3,6 +3,8 @@
 // antes de pintar) y los números que usa el código (la malla del fondo, los resortes de los gestos).
 // Para iterar el estilo se toca este archivo y nada más.
 
+import { COLORES_DE_MENUS } from './data/menus/colores'
+
 export type Tema = 'light' | 'dark'
 export type Movimiento = 'calma' | 'normal' | 'viva'
 export type PaletaId = 'lima' | 'electrico' | 'cielo' | 'brasa' | 'uva' | 'humo'
@@ -178,7 +180,8 @@ export const TEMAS: Record<Tema, Record<string, string>> = {
 // Cada sección del menú lleva su gradiente (las tarjetas de Tomar orden van de `de` a `a`), su punto
 // (marca las líneas de la comanda y tiñe la gota que viaja a ella) y la tinta que se lee encima.
 // Claro: pasteles con la tinta oscura del tema. Oscuro: tonos hondos con tinta clara. La tinta sobre
-// `a` (el extremo más fuerte) pasa de 4.5:1 en los dos temas. Los ids son los de data/menu.ts.
+// `a` (el extremo más fuerte) pasa de 4.5:1 en los dos temas. Los ids son los de data/menu.ts. Los de las otras cartas de muestra
+// siguen la misma regla y viven con ellas (data/menus/colores.ts); con el motor no van.
 export const CATEGORIA_IDS = ['entradas', 'brasa', 'mar', 'tacos', 'postres', 'bebidas'] as const
 export type CategoriaColor = { de: string; a: string; punto: string; tinta: string }
 
@@ -561,10 +564,10 @@ export function tokensCss() {
   raiz['grano-fuerte'] = FONDO.granoFuerte
   raiz['t-pulso-fondo'] = `${FONDO.pulsoCss}ms`
   css.push(bloque(':root', raiz))
+  const colores: Readonly<Record<string, Record<Tema, CategoriaColor>>> = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? CATEGORIA_COLORES : { ...CATEGORIA_COLORES, ...COLORES_DE_MENUS }
   for (const tema of ['light', 'dark'] as const) {
     const categorias: Record<string, string> = {}
-    for (const id of CATEGORIA_IDS)
-      for (const [k, v] of Object.entries(CATEGORIA_COLORES[id][tema])) categorias[`cat-${id}-${k}`] = v
+    for (const [id, suyo] of Object.entries(colores)) for (const [k, v] of Object.entries(suyo[tema])) categorias[`cat-${id}-${k}`] = v
     css.push(bloque(`[data-theme=${tema}]`, { ...TEMAS[tema], ...categorias }))
     for (const id of PALETA_IDS) {
       const p = PALETAS[id][tema]
@@ -572,7 +575,7 @@ export function tokensCss() {
     }
   }
   // `data-categoria` en cualquier elemento le da `--a-cat-de`, `--a-cat-a`, `--a-cat-punto` y `--a-cat-tinta`.
-  for (const id of CATEGORIA_IDS)
+  for (const id of Object.keys(colores))
     css.push(bloque(`[data-categoria=${id}]`, { 'cat-de': `var(--a-cat-${id}-de)`, 'cat-a': `var(--a-cat-${id}-a)`, 'cat-punto': `var(--a-cat-${id}-punto)`, 'cat-tinta': `var(--a-cat-${id}-tinta)` }))
   // Material de tarjeta: lo de cada tema y los colores de cada paleta.
   for (const tema of ['light', 'dark'] as const) {

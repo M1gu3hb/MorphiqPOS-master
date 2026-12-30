@@ -1,8 +1,15 @@
-// La carta de ejemplo de MorphiqPOS y la comanda de ejemplo. Precios en pesos mexicanos.
+import { cartaDe, deMuestra, MENU, opcionesDeMuestra } from './menus'
+import type { Alergeno, CategoriaDeMenu, GrupoDeMenu } from './menus/tipos'
 
-export type Categoria = 'entradas' | 'brasa' | 'mar' | 'tacos' | 'postres' | 'bebidas'
+// La carta de ejemplo de MorphiqPOS y la comanda de ejemplo. Precios en pesos mexicanos. Ésta es la de fábrica; las otras que se
+// pueden enseñar en la demostración están en data/menus.
 
-export let CATEGORIAS: readonly { id: Categoria; nombre: string }[] = [
+/** Las seis partes de la carta de fábrica, que son también los seis dibujos de la casa. */
+export type Dibujo = 'entradas' | 'brasa' | 'mar' | 'tacos' | 'postres' | 'bebidas'
+export const DIBUJOS: readonly Dibujo[] = ['entradas', 'brasa', 'mar', 'tacos', 'postres', 'bebidas']
+export type Categoria = Dibujo | CategoriaDeMenu
+
+const CATEGORIAS_DE_FABRICA: readonly { id: Categoria; nombre: string }[] = [
   { id: 'entradas', nombre: 'Entradas' },
   { id: 'brasa', nombre: 'Brasa' },
   { id: 'mar', nombre: 'Del mar' },
@@ -10,6 +17,7 @@ export let CATEGORIAS: readonly { id: Categoria; nombre: string }[] = [
   { id: 'postres', nombre: 'Postres' },
   { id: 'bebidas', nombre: 'Bebidas' },
 ]
+export let CATEGORIAS: typeof CATEGORIAS_DE_FABRICA = MENU ? MENU.secciones.map(({ id, nombre }) => ({ id, nombre })) : CATEGORIAS_DE_FABRICA
 /** Sólo con el motor: las que de verdad tiene el negocio (site/datos/traducir-orden.ts). */
 export const ponerCategorias = (son: typeof CATEGORIAS) => {
   CATEGORIAS = son
@@ -17,7 +25,8 @@ export const ponerCategorias = (son: typeof CATEGORIAS) => {
 
 // ─── Modificadores ──────────────────────────────────────────────────────────
 
-export type GrupoId = 'termino' | 'picante' | 'guarnicion' | 'extras' | 'sin'
+type GrupoDeFabrica = 'termino' | 'picante' | 'guarnicion' | 'extras' | 'sin'
+export type GrupoId = GrupoDeFabrica | GrupoDeMenu
 
 export type Grupo = {
   nombre: string
@@ -34,7 +43,7 @@ export type Grupo = {
   seLee?: 'sin' | 'extras' | 'picante'
 }
 
-export const GRUPOS: Record<GrupoId, Grupo> = {
+const GRUPOS_DE_FABRICA: Record<GrupoDeFabrica, Grupo> = {
   termino: {
     nombre: 'Término',
     modo: 'una',
@@ -89,6 +98,9 @@ export const GRUPOS: Record<GrupoId, Grupo> = {
   },
 }
 
+/** Los de la carta que se enseña. Sólo los que alguno de sus platillos usa: preguntar por otro es un error. */
+export const GRUPOS = { ...GRUPOS_DE_FABRICA, ...MENU?.grupos } as Record<GrupoId, Grupo>
+
 // ─── Platillos ──────────────────────────────────────────────────────────────
 
 export type Marca = 'popular' | 'picante' | 'vegetariano' | 'nuevo'
@@ -107,6 +119,8 @@ export type Platillo = {
   precio: number
   nota: string
   marcas?: readonly Marca[]
+  /** Lo que trae y a alguien le puede hacer daño. Se lee en la ficha del Portal. */
+  alergenos?: readonly Alergeno[]
   grupos?: readonly GrupoId[]
   medidas?: readonly Medida[]
   peso?: PorPeso
@@ -125,8 +139,7 @@ export type CuentasDelPlatillo = { costo: number | null; falta: 'receta' | 'cost
 /** Tomar orden, el menú que la mesa abre con el QR y el de para llevar. */
 export type DondeSeVe = 'orden' | 'mesa' | 'llevar'
 
-/** La carta con la que abre el ejemplo. La que se usa en el turno es la viva (más abajo): precios, agotados, altas y bajas. */
-export const CARTA_INICIAL: readonly Platillo[] = [
+const CARTA_DE_FABRICA: readonly Platillo[] = [
   { id: 'esquites', nombre: 'Esquites con mayonesa de chicatana', categoria: 'entradas', precio: 118, nota: 'Elote tatemado, epazote y queso cotija', marcas: ['popular', 'vegetariano'], grupos: ['picante', 'sin'] },
   { id: 'guacamole', nombre: 'Guacamole al molcajete', categoria: 'entradas', precio: 142, nota: 'Con chicharrón de la casa y totopos', grupos: ['picante', 'sin'] },
   { id: 'queso', nombre: 'Queso fundido con chistorra', categoria: 'entradas', precio: 165, nota: 'Chihuahua y oaxaca, tortillas de harina', grupos: ['extras'] },
@@ -159,6 +172,9 @@ export const CARTA_INICIAL: readonly Platillo[] = [
   { id: 'margarita', nombre: 'Margarita de tamarindo', categoria: 'bebidas', precio: 168, nota: 'Tequila blanco, escarchada con chile', marcas: ['picante', 'nuevo'] },
   { id: 'cafe', nombre: 'Café de olla', categoria: 'bebidas', precio: 48, nota: 'Piloncillo y canela' },
 ]
+
+/** La carta con la que abre el ejemplo. La que se usa en el turno es la viva (más abajo): precios, agotados, altas y bajas. */
+export const CARTA_INICIAL: readonly Platillo[] = MENU ? cartaDe(MENU) : CARTA_DE_FABRICA
 
 // La carta viva: lo que la dueña cambia en «Negocio» y lo que cocina agota a media noche. Quien la pinta se
 // suscribe en `site/carta.ts`; aquí sólo vive el dato, para que `platillo(id)` lo encuentre desde cualquier lado.
@@ -194,7 +210,7 @@ const elegidasDe = (p: Platillo, opciones: Opciones) =>
     (opciones[g] ?? []).flatMap((id) => opcionesConRetiradas(g, [id]).filter((o) => o.id === id).map((o) => ({ g, o }))),
   )
 
-export const platillo = (id: string) => carta.find((p) => p.id === id) ?? CARTA_INICIAL.find((p) => p.id === id)!
+export const platillo = (id: string) => carta.find((p) => p.id === id) ?? CARTA_INICIAL.find((p) => p.id === id) ?? CARTA_DE_FABRICA.find((p) => p.id === id)!
 
 export const MARCAS: Record<Marca, string> = { popular: 'Popular', picante: 'Picante', vegetariano: 'Vegetariano', nuevo: 'Nuevo' }
 
@@ -325,8 +341,9 @@ export function resumenDe(l: Pick<Linea, 'platillo' | 'opciones' | 'nota' | 'dic
 /** La mesa del ejemplo: seis personas que ya llevan un rato. */
 export const MESA_EJEMPLO = 5
 
-const linea = (id: string, plat: string, cantidad: number, suyas: Opciones = {}, nota?: string): Linea => {
-  const opciones = { ...opcionesDe(platillo(plat)), ...suyas }
+const linea = (id: string, deFabrica: string, cantidad: number, suyas?: Opciones, nota?: string): Linea => {
+  const plat = deMuestra(deFabrica)
+  const opciones = { ...opcionesDe(platillo(plat)), ...opcionesDeMuestra(platillo(plat), suyas, GRUPOS) }
   return { id, platillo: plat, cantidad, opciones, nota, enviada: true, unitario: unitarioDe({ platillo: plat, opciones }) }
 }
 

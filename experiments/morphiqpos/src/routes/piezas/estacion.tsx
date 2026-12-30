@@ -3,6 +3,7 @@ import { useRef, useState, type ComponentProps, type ReactNode } from 'react'
 
 import type { Comanda } from '~/data/cocina'
 import { colgadas, montones } from '~/data/estacion'
+import { MENU } from '~/data/menus'
 import { guardarEstaciones, laEstacion, useEstaciones } from '~/site/estaciones'
 import { useEnLinea } from '~/site/idavuelta'
 import { MOTOR } from '~/site/datos/encendido'
@@ -45,7 +46,7 @@ function LaVoz() {
         <FilaInterruptor titulo="Leer las comandas al llegar" activo={cocina.lee} alCambiar={(lee) => guardarEstaciones({ ...cocina, lee })} />
         {cocina.lee && <FilaInterruptor titulo="Y cuando una se atrasa" activo={cocina.avisa} alCambiar={(avisa) => guardarEstaciones({ ...cocina, avisa })} />}
         <Deslizador etiqueta="Volumen" valor={volumen} paso={5} texto={`${volumen} por ciento`} alCambiar={(v) => setPersonal('volumen', v)} />
-        <Boton tono="secundario" talla="chico" antes={VolumeHighIcon} onClick={() => decir('Mesa siete. Dos de tacos de rib eye.', { ya: true })}>
+        <Boton tono="secundario" talla="chico" antes={VolumeHighIcon} onClick={() => decir(MENU ? `Mesa siete. Dos de ${MENU.pase.tacos.corto.toLowerCase()}.` : 'Mesa siete. Dos de tacos de rib eye.', { ya: true })}>
           Oír
         </Boton>
       </DesplegableCaja>

@@ -2,6 +2,7 @@ import { Add01Icon } from '@hugeicons/core-free-icons'
 import { memo } from 'react'
 
 import { platillo } from '~/data/menu'
+import { deMuestra } from '~/data/menus'
 import { mxn0 } from '~/data/restaurante'
 import { mesaDeMuestra } from '~/data/salon'
 import { ajustarColores, mallaCss } from '~/fondo/malla'
@@ -21,12 +22,14 @@ export type Vista = 'mesas' | 'orden' | 'cobrar'
 /** El color de cada pantalla, cuando cada una lleva el suyo. */
 export const colorDe = (v: Vista) => RUTAS[v].paleta
 
-const PIDIERON = [
-  ['guacamole', 1],
-  ['taco-ribeye', 2],
-  ['jamaica', 2],
-] as const
-const EN_CARTA = ['aguachile', 'taco-ribeye', 'tuetano', 'esquites', 'flan', 'jamaica'] as const
+const PIDIERON = (
+  [
+    ['guacamole', 1],
+    ['taco-ribeye', 2],
+    ['jamaica', 2],
+  ] as const
+).map(([id, n]) => [deMuestra(id), n] as const)
+const EN_CARTA = ['aguachile', 'taco-ribeye', 'tuetano', 'esquites', 'flan', 'jamaica'].map(deMuestra)
 const TOTAL = PIDIERON.reduce((a, [id, n]) => a + platillo(id).precio * n, 0)
 const SALON = (['comiendo', 'libre', 'cuenta', 'esperando', 'sentada', 'comiendo'] as const).map((e, i) => ({ ...mesaDeMuestra(e, i + 1), forma: i % 3 === 1 ? ('cuadrada' as const) : ('redonda' as const) }))
 

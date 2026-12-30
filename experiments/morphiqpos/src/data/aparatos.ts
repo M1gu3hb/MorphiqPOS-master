@@ -9,7 +9,7 @@ export type QuePrueba = 'impresora' | 'cajon' | 'cobro'
 /** En orden. Cada paso necesita el anterior. */
 export const PASOS = ['app', 'encuentra', 'acepta', 'sale'] as const
 export type Paso = (typeof PASOS)[number]
-export type Falla = 'sinApp' | 'noContesta' | 'sinImpresora' | 'apagada' | 'ocupada' | 'sinPapel' | 'tapa' | 'muda'
+export type Falla = 'sinApp' | 'noContesta' | 'sinImpresora' | 'apagada' | 'ocupada' | 'sinPapel' | 'tapa' | 'noSalio' | 'muda'
 export type SalioPrueba = Readonly<{ que: QuePrueba; paso: Paso; falla: Falla | null }>
 
 export type Impresora = Readonly<{ nombre: string; anchoMm: 58 | 80; por: Conexion }>
@@ -45,6 +45,7 @@ export const FALLAS: Record<Falla, Readonly<{ paso: Paso; dice: string; haz: str
   ocupada: { paso: 'acepta', dice: 'La impresora no aceptó el papel', haz: 'Apágala y préndela.' },
   sinPapel: { paso: 'sale', dice: 'Se quedó sin papel', haz: 'Ponle un rollo nuevo.' },
   tapa: { paso: 'sale', dice: 'Tiene la tapa abierta', haz: 'Ciérrala hasta que haga clic.' },
+  noSalio: { paso: 'sale', dice: 'No terminó de salir', haz: 'Revisa el rollo y que la tapa esté cerrada.' },
   muda: { paso: 'app', dice: 'La terminal no contestó', haz: 'Préndela y revisa que tenga internet.' },
 }
 /** Cómo se llama cada paso. */
@@ -100,8 +101,8 @@ const CIFRAS = 6
 export const codigoDeAlta = (azar: number) => String(Math.floor(Math.min(Math.max(azar, 0), 0.999999) * 10 ** CIFRAS)).padStart(CIFRAS, '0')
 /** «482 159»: en dos partes se copia sin equivocarse. */
 export const diceCodigo = (codigo: string) => `${codigo.slice(0, CIFRAS / 2)} ${codigo.slice(CIFRAS / 2)}`
-/** Lo que lleva el cuadro: abre MorphiqPOS en el aparato nuevo, ya con su código. */
-export const direccionDeAlta = (origen: string, codigo: string) => `${origen}/morphiqpos/?alta=${codigo}`
+/** Lo que lleva el cuadro: abre MorphiqPOS en el aparato nuevo, ya con su código. Sin él, se entra con el PIN de siempre. */
+export const direccionDeAlta = (origen: string, codigo?: string) => `${origen}/morphiqpos/${codigo ? `?alta=${codigo}` : ''}`
 
 /** Uno recién agregado: sin nadie adentro todavía, en línea y con un nombre que nadie tiene. */
 export const aparatoNuevo = (id: string, tipo: TipoDeAparato, sistema: string, hay: readonly string[]): Aparato => ({
@@ -178,5 +179,5 @@ export const APARATOS_DE_MUESTRA: readonly DeMuestra[] = [
   { id: 'cocina', nombre: 'Pantalla de cocina', tipo: 'terminal', sistema: 'Android, con la app', esEste: false, persona: { id: 'tomas', nombre: 'Tomás' }, haceMin: 0, cajaId: null, cajaAbierta: false, impresora: { nombre: 'Xprinter XP-80', anchoMm: 80, por: 'usb' }, cajon: false, sinMandar: 0, falla: 'sinPapel' },
   { id: 'itzel', nombre: 'Tableta de Itzel', tipo: 'tableta', sistema: 'Android, con la app', esEste: false, persona: { id: 'itzel', nombre: 'Itzel' }, haceMin: 0, cajaId: null, cajaAbierta: false, impresora: null, cajon: false, sinMandar: 0 },
   { id: 'ramiro', nombre: 'Teléfono de Ramiro', tipo: 'telefono', sistema: 'Android, con la app', esEste: false, persona: { id: 'ramiro', nombre: 'Ramiro' }, haceMin: 14, cajaId: null, cajaAbierta: false, impresora: { nombre: 'Portátil MTP-II', anchoMm: 58, por: 'bluetooth' }, cajon: false, sinMandar: 2, falla: 'noContesta' },
-  { ...aparatoNuevo('tarjeta', 'tarjeta', 'Serie 4418', []), nombre: 'Terminal 2' },
+  { id: 'tarjeta', nombre: 'Terminal 2', tipo: 'tarjeta', sistema: 'Serie 4418', esEste: false, persona: null, haceMin: 0, cajaId: null, cajaAbierta: false, impresora: null, cajon: false, sinMandar: 0 },
 ]

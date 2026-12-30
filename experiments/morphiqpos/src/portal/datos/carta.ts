@@ -26,6 +26,9 @@ export function opcionesLimpias(p: Platillo, o: Opciones): Opciones {
   return limpias
 }
 
+/** Donde se elige una: en una sola fila si caben en un teléfono sin apretarse; si no, en fichas de dos en dos, como los extras. */
+export const cabeEnFila = (g: Grupo) => g.opciones.length <= 4 && g.opciones.reduce((s, x) => s + x.nombre.length, 0) <= 36
+
 /** Los grupos obligatorios a los que les falta algo por elegir. */
 export const faltaElegir = (p: Platillo, o: Opciones) => (p.grupos ?? []).filter((g) => (o[g.id]?.length ?? 0) < (g.minimo ?? 0)).map((g) => g.id)
 

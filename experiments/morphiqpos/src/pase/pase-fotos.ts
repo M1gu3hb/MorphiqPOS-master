@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
-import { LAS_CATEGORIAS } from '~/data/estaciones'
+import { DIBUJOS } from '~/data/menu'
 import { cae, LEJOS, LIENZO, MIRA, type Sitio } from './frente'
 import { armarPase } from './pase'
 
@@ -69,7 +69,7 @@ export function capturar(noche: boolean): Foto[] {
   escena.updateMatrixWorld(true)
   const sueltas = [...[...platillos.values()].flatMap(({ g, sombra }) => [g as T.Object3D, sombra]), ...humo, bocina.g]
   toma('pase', 0, 0, (m) => !sueltas.some((s) => dentroDe(m, s)))
-  for (const k of LAS_CATEGORIAS) {
+  for (const k of DIBUJOS) {
     const { g, sombra } = platillos.get(k)!
     toma(k, 0.7, 0.07, (m) => m === sombra || dentroDe(m, g))
   }

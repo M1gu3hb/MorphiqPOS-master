@@ -74,6 +74,7 @@ function pantalla(v, n = 5) {
     partes: (k) => una((e) => e.props.etiqueta === 'Partes de la cuenta').props.alCambiar(k),
     varias,
     solo: (monto) => varias().props.alUsar('monto', monto),
+    toca: (lado, valor, n) => una((e) => e.props.b?.sumar).props.b.sumar(lado, valor, n),
     deja: () => una((e) => e.props.className === 'a-deja-cambio'),
     dice: () => leido(p.arbol()),
     recibo: () => una((e) => e.props.recibo)?.props.recibo,
@@ -305,18 +306,23 @@ test('en Ventas es un solo ticket con sus dos formas, y mientras falta una sigue
   assert.equal(suma(suyas[0].pagos.map((p) => p.total)), c.cuenta)
 })
 
-test('anotando billetes: con una parte en efectivo se anota lo de esa parte, y si dejan el cambio no se anota que se dio', async () => {
+test('anotando billetes: con cambio que dar sólo se anota si los tocan; con una parte en efectivo, lo de esa parte; y si dejan el cambio no se anota que se dio', async () => {
   const antes = localStorage.getItem('morphiqpos-ventas')
   localStorage.setItem('morphiqpos-ventas', JSON.stringify({ anotarBilletes: true }))
   try {
-    const v = await ventana()
-    const p = pantalla(v)
-    p.con('efectivo')
-    p.solo(300)
-    p.recibe(500)
-    p.cobrar()
-    p.pasan(6000)
-    const [una] = pagos(v)
+    const paga300 = async (toca) => {
+      const v = await ventana()
+      const p = pantalla(v)
+      p.con('efectivo')
+      p.solo(300)
+      p.recibe(500)
+      toca(p)
+      p.cobrar()
+      p.pasan(6000)
+      return [v, pagos(v)[0]]
+    }
+    assert.equal((await paga300(() => {}))[1].billetes, undefined)
+    const [v, una] = await paga300((p) => p.toca('entra', 500, 1))
     assert.deepEqual([centavos(una.total + una.propina), v.valeEn(una.billetes.entra), v.valeEn(una.billetes.sale)], [300, 500, 200])
     const w = await ventana()
     const q = pantalla(w)

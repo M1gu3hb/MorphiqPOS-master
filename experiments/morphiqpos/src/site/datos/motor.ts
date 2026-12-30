@@ -5,7 +5,7 @@ import { hayRed, ponerContesta } from '../idavuelta'
 // Cómo se le pide algo al motor: siempre POST a /api/motor/<acción>, con JSON y del mismo sitio. La cookie de la sesión
 // viaja sola y la pantalla nunca la ve. El negocio y la sucursal no se mandan: los sabe el servidor.
 
-export type Accion = 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta | DeAlmacen | DePersonas | DelPortal | 'registros' | 'exportar-registros' | DeAvisos
+export type Accion = 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta | DeAlmacen | DePersonas | DelPortal | 'registros' | 'exportar-registros' | DeAvisos | DeDatos | DeAparatos
 /** Lo que piden desde sus teléfonos, cómo es el portal y los códigos de las mesas (datos/pedido-del-motor.ts, puesto-del-motor.ts y codigos-del-motor.ts). */
 type DelPortal =
   | 'mandar-lo-que-pidieron' | 'portal-del-negocio' | 'fijar-portal' | 'codigos' | 'fijar-diseno-de-codigos' | 'cambiar-codigo' | 'regresar-codigo' | 'codigos-impresos' | 'codigos-no-salieron'
@@ -13,18 +13,18 @@ type DelPortal =
 type DeMesas =
   | 'equipo' | 'mapa' | 'guardar-mapa' | 'abrir-mesa' | 'liberar-mesa' | 'unir-mesas' | 'separar-mesas' | 'cambiar-mesa' | 'pasar-mesa'
   | 'reservar-mesa' | 'mover-reserva' | 'cancelar-reserva' | 'mesa-fuera' | 'mesa-en-servicio' | 'pedir-cuenta' | 'llevar-cuenta' | 'atender-mesa'
-  | 'cerrar-seccion' | 'marcar-mapa-de-siempre' | 'volver-al-mapa-de-siempre' | 'lista-de-espera' | 'anotar-en-espera' | 'sentar-de-espera' | 'quitar-de-espera'
-/** La orden y los pedidos para llevar (datos/comandos/orden.ts, llevar.ts y regresar.ts). */
+  | 'cerrar-seccion' | 'marcar-mapa-de-siempre' | 'volver-al-mapa-de-siempre' | 'lista-de-espera' | 'anotar-en-espera' | 'sentar-de-espera' | 'quitar-de-espera' | 'regresar-a-la-espera'
+/** La orden y los pedidos para llevar (datos/comandos/orden.ts, llevar.ts y regresar.ts), y el nombre de una cuenta (datos/nombre-de-cuenta.ts). */
 type DeOrden =
   | 'carta' | 'cuenta' | 'guardar-renglones' | 'enviar-cocina' | 'cancelar-renglon' | 'descuento' | 'cortesia' | 'regresar-renglon' | 'regresar-descuento'
-  | 'para-llevar' | 'abrir-para-llevar' | 'cambiar-para-llevar' | 'descartar-para-llevar' | 'entregar-para-llevar'
+  | 'para-llevar' | 'abrir-para-llevar' | 'cambiar-para-llevar' | 'descartar-para-llevar' | 'entregar-para-llevar' | 'nombrar-cuenta'
 /** Cobrar y sus ajustes (datos/comandos/cobro.ts, cobrar-vivo.ts y ventas-vivas.ts). */
-type DeCobro = 'cobrar' | 'dividir-cuenta' | 'cancelar-cobro' | 'devolver-pago' | 'tarjeta-no-paso' | 'ajustes-de-venta' | 'fijar-ajustes-de-venta'
+type DeCobro = 'cobrar' | 'dividir-cuenta' | 'cancelar-cobro' | 'devolver-pago' | 'tarjeta-en-terminal' | 'tarjeta-no-paso' | 'ajustes-de-venta' | 'fijar-ajustes-de-venta'
 /** Cocina y sus estaciones (datos/cocina-viva.ts y cocina-ajustes.ts). */
 type DeCocina = 'cocina' | 'mover-platillos' | 'regresar-platillos' | 'cancelacion-vista' | 'ajustes-de-cocina' | 'fijar-cocina'
 /** El corte y las cajas del negocio (datos/comandos/caja.ts, datos/corte-vivo.ts y datos/cajas-ajustes.ts). */
 type DeCaja =
-  | 'mover-caja' | 'deshacer-movimiento' | 'contar-caja' | 'cerrar-caja' | 'reabrir-caja' | 'traer-caja' | 'devolver-caja' | 'arreglar-terminal'
+  | 'mover-caja' | 'cambiar-billetes' | 'deshacer-movimiento' | 'contar-caja' | 'cerrar-caja' | 'reabrir-caja' | 'traer-caja' | 'devolver-caja' | 'arreglar-terminal'
   | 'corte-completo' | 'propinas' | 'entregar-propinas' | 'dar-propina' | 'dia'
   | 'cajas' | 'agregar-caja' | 'cambiar-caja' | 'ordenar-cajas' | 'quitar-caja' | 'fijar-fondo' | 'fijar-reglas-de-caja'
 /** Las ventas y el reporte (datos/tickets-vivos.ts, datos/ventas-del-motor.ts y datos/reporte-vivo.ts). */
@@ -44,6 +44,10 @@ type DeAlmacen =
 /** El equipo del negocio (datos/personas-vivas.ts). */
 type DePersonas =
   | 'personas' | 'anadir-persona' | 'nombrar-persona' | 'poner-puesto' | 'dar-pin' | 'ver-pin' | 'baja-de-persona' | 'regresar-persona' | 'deshacer-persona'
+/** Los datos del negocio (datos/datos-vivos.ts). */
+type DeDatos = 'datos' | 'sacar-datos' | 'traer-carta' | 'dejar-en-ceros'
+/** Los aparatos de la sucursal (datos/aparatos-vivos.ts y datos/lo-mio.ts). */
+type DeAparatos = 'aparatos' | 'fijar-aparato' | 'cerrar-sesion-de-aparato' | 'olvidar-aparato' | 'pide-prueba' | 'mi-aparato' | 'cuento-lo-mio'
 
 /** No contestó nadie: no hay red, o tardó de más. */
 export const SIN_RESPUESTA = 'SIN_RESPUESTA'

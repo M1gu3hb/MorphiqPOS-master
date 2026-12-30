@@ -14,8 +14,10 @@ export interface PlatilloPorDevolver {
    * lo de otra caja: entonces sale lo que quede.
    */
   readonly importeCentavos: number;
-  /** Se puede volver a vender: un refresco cerrado sí, un guiso no. Se propone; decide quien devuelve. */
+  /** Lo que se propondría: un refresco cerrado sí, un guiso no. Se conserva para la app de antes; ya no mueve nada. */
   readonly seGuarda: boolean;
+  /** Salió del almacén: al devolverlo hay que decir si se puede volver a vender, y se manda en `seVenden`. */
+  readonly pregunta: boolean;
 }
 
 export interface PagoPorDevolver {

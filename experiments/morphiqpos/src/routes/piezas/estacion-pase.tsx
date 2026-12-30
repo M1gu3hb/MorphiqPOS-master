@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { nombreDePieza, reloj, type Comanda, type Pieza } from '~/data/cocina'
 import { completa, enElPase, faltan } from '~/data/estacion'
 import { platillo } from '~/data/menu'
+import { dibujoDe } from '~/data/menus'
 import { aQueSeParece } from '~/data/parecido'
 import { deQuien, quienAtiende } from '~/site/comanda-dice'
 import { laEstacion } from '~/site/estaciones'
@@ -31,7 +32,7 @@ function Plato({ p, tema, calma }: { p: Pieza; tema: string; calma: boolean }) {
     img.current.animate([{ translate: `${x}px ${y}px`, scale: '0.5', opacity: 0 }, { opacity: 1, offset: 0.12 }, { translate: '0 0', scale: '1', opacity: 1 }], { duration: VUELO.ms, easing: VUELO.curva })
   }, [])
   const nombre = nombreDePieza(p)
-  const categoria = p.nombre === undefined ? platillo(p.platillo).categoria : aQueSeParece(p.nombre)
+  const categoria = p.nombre === undefined ? dibujoDe(platillo(p.platillo).categoria) : aQueSeParece(p.nombre)
   return (
     <span className="et-plato">
       <img ref={img} src={`/morphiqpos/assets/cocina/${tema}/${categoria}.webp`} width={350} height={227} alt={`${p.cantidad} ${nombre}`} draggable={false} />

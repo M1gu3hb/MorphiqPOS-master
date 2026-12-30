@@ -184,3 +184,17 @@ test('anotar billetes se guarda en el servidor, y al recargar sigue como se dejÃ
   await m.traerVenta()
   assert.equal(m.vc.ventasVivas().anotarBilletes, true)
 })
+
+test('cobro con terminal nace apagado, y se prende y se apaga en el servidor', async () => {
+  srv.ajustes.cobroConTerminal = undefined
+  await m.traerVenta()
+  assert.equal(m.vc.ventasVivas().cobroConTerminal, false)
+  for (const aparte of [true, false]) {
+    assert.equal(m.vc.ponerTerminalAparte(aparte).ok, true)
+    await pausa(700)
+    assert.equal(srv.ajustes.cobroConTerminal, aparte)
+    await m.traerVenta()
+    assert.equal(m.vc.ventasVivas().cobroConTerminal, aparte)
+  }
+  assert.deepEqual(cuerpos(), [{ cobroConTerminal: true }, { cobroConTerminal: false }])
+})

@@ -98,8 +98,8 @@ export function aparato(nombre, servidor) {
       return { status: r.ok ? 200 : (HTTP[r.error.codigo] ?? 422), headers: new Map([['date', new Date().toUTCString()]]), text: async () => JSON.stringify(r) }
     },
   }
-  /** Lo de un tema (`conexion-mesas.mjs`): `{ nombre, roles, hace }`. Con `nombre` es un comando, y su clave se hace una vez. */
-  function deTema({ nombre, roles, hace }, quien, cuerpo, clave) {
+  /** Lo de un tema (`conexion-mesas.mjs`): `{ nombre, roles, hace }`. Con `nombre` es un comando, y su clave se hace una vez. `seGuarda`: lo que contesta un reintento. */
+  function deTema({ nombre, roles, hace, seGuarda = (datos) => datos }, quien, cuerpo, clave) {
     if (roles && !roles.includes(quien.rol)) return no('SIN_PERMISO', 'Tu puesto no tiene permiso para hacer esto.')
     if (nombre && !clave) return no('IDEMPOTENCIA_REQUERIDA', 'Falta la clave.')
     const huella = JSON.stringify(cuerpo)
@@ -107,7 +107,7 @@ export function aparato(nombre, servidor) {
     if (previa) return previa.huella === huella ? si(previa.datos, true) : no('IDEMPOTENCIA_CONFLICTO', 'Los datos cambiaron a medio camino.')
     try {
       const datos = hace(cuerpo, quien, a.nombre)
-      if (nombre) servidor.hechas.set(clave, { huella, datos, de: quien.id })
+      if (nombre) servidor.hechas.set(clave, { huella, datos: seGuarda(datos), de: quien.id })
       return si(datos)
     } catch (e) {
       if (e.codigo) return no(e.codigo, e.message)
@@ -165,8 +165,9 @@ const enTexto = {
   },
 }
 
-/** La pantalla con el motor encendido. `abrir(aparato)` es abrir la página en él; otra vez, recargarla. `mas`: lo que además se saca. */
-export async function pantallaConMotor(mas = '') {
+/** La pantalla con el motor encendido. `abrir(aparato)` es abrir la página en él; otra vez, recargarla. `mas`: lo que además se saca. `react`: con
+ *  `conGanchos()` (pantalla-viva.mjs) además se puede tocar. */
+export async function pantallaConMotor(mas = '', { react = enTexto } = {}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'conexion-'))
   const contents = `
     export * from '~/site/sesion'
@@ -189,7 +190,7 @@ export async function pantallaConMotor(mas = '') {
   const archivo = path.join(dir, 'm.mjs')
   const TEMAS = ['mesas', 'orden', 'cocina', 'cobro', 'caja']
   const temas = { name: 'temas', setup: (b) => (b.onResolve({ filter: /todos-para-pruebas$/ }, () => ({ path: 'temas', namespace: 'temas' })), b.onLoad({ filter: /.*/, namespace: 'temas' }, () => ({ contents: TEMAS.map((t) => `export { ${t} } from '~/site/datos/comandos/${t}'`).join('\n'), resolveDir: SRC }))) }
-  await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: archivo, alias: { '~': SRC }, define: { __MOTOR__: 'true' }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, plugins: [enTexto, temas], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as traer } from 'node:module'; const require = traer(import.meta.url);" } })
+  await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', keepNames: react !== enTexto, outfile: archivo, alias: { '~': SRC }, define: { __MOTOR__: 'true' }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, plugins: [react, temas], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as traer } from 'node:module'; const require = traer(import.meta.url);" } })
   let serie = 0
   let ahora = null
   const usar = (a) => {

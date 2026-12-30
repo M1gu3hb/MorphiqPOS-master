@@ -16,7 +16,7 @@ import { alMoverseElDinero } from './dinero-movido'
 import { cobroPorSaberse, estado, poner, type EnTerminal, type Sesion } from './estado'
 import { esDeGesto, NoSePudo, NoSeSabe } from './gesto'
 import { claveNueva } from './intentos'
-import { SERVIDOR, SIN_RESPUESTA } from './motor'
+import { FalloMotor, pedir, SERVIDOR, SIN_RESPUESTA } from './motor'
 import { conTarjetas, idDeCuenta, leerParaCobrar } from './ordenes-vivas'
 
 // EL COBRO CON TARJETA, CON EL MOTOR. Hay dos dineros que tienen que acabar siendo uno: el que cobró el banco y el que se anota en la
@@ -33,6 +33,7 @@ import { conTarjetas, idDeCuenta, leerParaCobrar } from './ordenes-vivas'
 // · Lo que está en la terminal, y lo que ya pasó y falta anotar, se guarda en el aparato ANTES de seguir: sobrevive a una recarga. Van los
 //   montos y las claves de la cuenta; ningún nombre, teléfono ni dato de la tarjeta. Otra pestaña de la misma caja guarda las suyas en el
 //   mismo lugar: se juntan, y las de una se ven en la otra.
+// · El servidor también sabe que se mandó: si se apaga la caja a la mitad, el corte de cualquiera la enseña (`avisarMandada`).
 // · Quién contesta por la terminal es `lado`. Hoy es la persona, que ve el papel y dice si pasó: `aMano`. El día que haya una conectada, se
 //   pone con `ponerTerminal`, y todo lo demás es igual.
 
@@ -48,8 +49,8 @@ export const ponerTerminal = (otro: Lado = aMano) => void (lado = otro)
 export const laDicen = () => lado === aMano
 
 const CLAVE = 'morphiqpos-en-terminal'
-/** Lo que se guarda. `de`: quién dijo que pasó; con la sesión de otra persona no se manda solo. */
-type Guardado = Readonly<{ id: string; mesa: number; cuerpo: CuerpoDeCobro; cobro: CobroDeMesa; de: string; paso?: true }>
+/** Lo que se guarda. `de`: quién dijo que pasó; con la sesión de otra persona no se manda solo. `aviso`: con qué clave se le dice al servidor que se mandó, mientras no lo sepa. */
+type Guardado = Readonly<{ id: string; mesa: number; cuerpo: CuerpoDeCobro; cobro: CobroDeMesa; de: string; paso?: true; aviso?: string }>
 type Vivo = Readonly<{ en: EnTerminal; mesa: number; cuentaId: string; guardado?: Guardado; /** Se recuperó al recargar y su cuenta todavía no llega. */ sinCuenta?: true }>
 
 let vivos: ReadonlyMap<string, Vivo> = new Map()
@@ -229,9 +230,37 @@ export async function pasarTarjeta(toma: Toma): Promise<void> {
     traerDeOtras()
     throw new NoSePudo('No se mandó a la terminal', 'Esa cuenta ya tiene una tarjeta en la terminal, en otra pestaña de esta caja.', 'TRANSICION_INVALIDA')
   }
-  va(id, { duda: true }, { id, mesa: v.mesa, cuerpo, cobro: toma.cobro, de: quien() })
+  va(id, { duda: true }, { id, mesa: v.mesa, cuerpo, cobro: toma.cobro, de: quien(), aviso: claveNueva() })
   pedirla(id, 1)
+  void avisarMandada(id)
 }
+
+/** Con su propina: lo que se teclea en la terminal. */
+const montoDe = ({ pagos }: CuerpoDeCobro) => pagos.reduce((t, p) => t + p.montoCentavos + p.propinaCentavos, 0)
+const avisandose = new Set<string>()
+/** Le dice al servidor que se mandó. No es un gesto de nadie: el cobro no la espera, y si no llega se repite solo, con su misma clave. */
+async function avisarMandada(id: string, sola = false): Promise<void> {
+  const g = vivos.get(id)?.guardado
+  if (!g?.aviso || avisandose.has(id)) return
+  avisandose.add(id)
+  try {
+    await pedir('tarjeta-en-terminal', { cuentaId: g.cuerpo.cuentaId, referencia: referenciaDe(id), montoCentavos: montoDe(g.cuerpo) }, { sola, clave: g.aviso })
+  } catch (e) {
+    if (!(e instanceof FalloMotor)) throw e
+    if (SE_REPITE.includes(e.codigo)) return
+    // Contestó que no (aquí sólo cobra la caja, o la cuenta ya se cerró): repetirlo no lo cambia.
+  } finally {
+    avisandose.delete(id)
+  }
+  const ahora = vivos.get(id)?.guardado
+  if (ahora) va(id, {}, { ...ahora, aviso: undefined })
+}
+/** Las que se mandaron sin conexión, en cuanto vuelva. Lo llama datos/vigia.ts. */
+export async function avisarDeLasTarjetas(sola = false) {
+  for (const [id, { guardado }] of vivos) if (guardado?.aviso && guardado.de === quien()) await avisarMandada(id, sola)
+}
+/** La tiene este aparato: si pasó se dice en Cobrar, donde sigue su cobro. */
+export const laTieneEsteAparato = (referencia: string) => [...vivos.keys()].some((id) => referenciaDe(id) === referencia)
 
 function pedirla(id: string, intento: number) {
   const trabajo = vivos.get(id)!.en.vuelta.trabajo!
@@ -287,7 +316,8 @@ export const yaPaso = (n: number) => {
 // ─── A la cuenta ────────────────────────────────────────────────────────────
 
 /** Se puede volver a mandar: no llegó, no se supo, o ya no había sesión. */
-const seRepite = (e: NoSePudo | NoSeSabe) => e instanceof NoSeSabe || [SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO', 'COMANDO_EN_CURSO'].includes(e.codigo)
+const SE_REPITE: readonly string[] = [SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO', 'COMANDO_EN_CURSO']
+const seRepite = (e: NoSePudo | NoSeSabe) => e instanceof NoSeSabe || SE_REPITE.includes(e.codigo)
 /** La cuenta ya no es la misma que cuando se pasó la tarjeta. */
 const CAMBIO: readonly string[] = ['TOTAL_DESACTUALIZADO', 'PARTE_NO_DISPONIBLE', 'PAGO_NO_CUADRA']
 /** Ya no hay qué hacer desde aquí: la cuenta se cerró, o alguien dijo que no había pasado. */
@@ -407,7 +437,7 @@ export async function dijoQueNoPaso(n: number): Promise<void> {
   const { cuerpo } = v.guardado
   // Desde aquí, si el banco contesta que sí, ya es tarde.
   try {
-    await tarjetaNoPaso({ cuentaId: cuerpo.cuentaId, referencia: referenciaDe(id), montoCentavos: cuerpo.pagos.reduce((t, p) => t + p.montoCentavos + p.propinaCentavos, 0) }, laMesa(n))
+    await tarjetaNoPaso({ cuentaId: cuerpo.cuentaId, referencia: referenciaDe(id), montoCentavos: montoDe(cuerpo) }, laMesa(n))
   } catch (e) {
     // Sí estaba en la cuenta: otro aparato lo anotó. Se ve en ella.
     if (e instanceof NoSePudo && (e.regla ?? e.codigo) === 'TRANSICION_INVALIDA') {

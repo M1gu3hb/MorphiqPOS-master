@@ -129,9 +129,9 @@ test('todo lo del buscador existe: su sección, su papel, su renglón, su parte 
     if (a.lugar) assert.ok(a.lugar in lugaresDe(s.pantalla), `${a.id}: su lugar es de esa pantalla`)
   }
   for (const pantalla of Object.keys(m.PANTALLAS)) {
-    // El que se prende en el buscador o abre el panel no va a la pantalla.
+    // El que se prende en el buscador o abre el panel no va a la pantalla. «Cobro con terminal» sólo existe con el motor.
     const suyos = m.AJUSTES.filter((a) => pantallaDe(a) === pantalla && !a.prende && !a.panel)
-    assert.deepEqual(suyos.map((a) => a.lugar).sort(), Object.keys(lugaresDe(pantalla)).sort(), `${pantalla}: cada ajuste a su lugar, y ninguno sin ajuste`)
+    assert.deepEqual(suyos.map((a) => a.lugar).sort(), Object.keys(lugaresDe(pantalla)).filter((l) => l !== 'terminal').sort(), `${pantalla}: cada ajuste a su lugar, y ninguno sin ajuste`)
   }
 })
 

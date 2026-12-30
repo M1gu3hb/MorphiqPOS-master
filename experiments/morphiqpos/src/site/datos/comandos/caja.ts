@@ -5,6 +5,7 @@ import type { PropinaDe } from '~/data/cierre'
 
 import { nombreDeCaja } from '../../cajas'
 import { abiertaEnOtro, cajaPorAbrir, escogerCaja, traerCajas } from '../cajas-vivas'
+import type { EnElCajon } from '../billetes-vivos'
 import { alFirmar, cajaDelMovimiento, ponerAlDiaElCorte, soltarCerrada, trasFirmar } from '../corte-vivo'
 import { cajaDe, estado } from '../estado'
 import { NoSePudo } from '../gesto'
@@ -47,6 +48,19 @@ export const contarCaja = /* @__PURE__ */ comando('contarCaja', {
   arma: (lo: LoContado) => {
     const { cajaId } = laDeAqui('No se guardó lo que contaste')
     return { sobre: cajaId, cuerpo: { cajaId, ...conteo(lo) }, si: 'Se guardó lo que contaste', no: 'No se guardó lo que contaste' }
+  },
+  luego: ponerAlDiaElCorte,
+})
+
+/** Un billete por otros: no cambia lo que debe haber, sólo de cuáles. `de`: en qué caja fue, para deshacerlo en la misma. */
+export const cambiarBilletes = /* @__PURE__ */ comando('cambiarBilletes', {
+  ruta: 'cambiar-billetes',
+  nombre: 'caja.cambiar_billetes',
+  arma: (billetes: EnElCajon, de?: string) => {
+    const no = 'Los billetes no se cambiaron'
+    const { cajaId } = laDeAqui(no)
+    if (de !== undefined && de !== cajaId) throw new NoSePudo(no, 'Esa caja ya no está abierta en este aparato.', 'CAJA_NO_ABIERTA')
+    return { sobre: cajaId, cuerpo: { cajaId, billetes }, si: 'Los billetes se cambiaron', no }
   },
   luego: ponerAlDiaElCorte,
 })

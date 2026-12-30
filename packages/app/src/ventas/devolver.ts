@@ -1,5 +1,5 @@
 import type { FormaCobrada, VentaDevuelta } from '@morphiqpos/contracts';
-import { repoAnticipos, repoCobros, repoCuentas, repoDevoluciones, repoPropinas, repoVentaEntera } from '@morphiqpos/data';
+import { repoAnticipos, repoCobros, repoCuentas, repoDevoluciones, repoInsumos, repoPropinas, repoVentaEntera } from '@morphiqpos/data';
 import { exigirCajaDeHoy, exigirEfectivo, permisoEnLaCaja } from '@morphiqpos/domain/caja';
 import {
   SERIE_DE_DEVOLUCIONES,
@@ -25,13 +25,14 @@ import { exigirPermiso } from '../identidad/gerencia.ts';
 import { anotar } from '../inventario/operacion.ts';
 import { apartarCuenta, cuentaNoEncontrada, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
+import { loQueSeContesto, regresarAlAlmacen } from './al-almacen.ts';
 import { exigirVersion, noSePuede, versionEntrada } from './entrada.ts';
 import type { DetalleDeDevolucion } from './historia.ts';
 import type { PagoVigente } from './se-corrige.ts';
 import { alDiaConSuTarjeta } from './su-tarjeta.ts';
 import { conForma, porQueNoSeDevuelve, ventaEntera } from './venta-entera.ts';
 
-/** Devolver una venta ya cobrada: completa, unos platillos, o sólo la propina. */
+/** Devolver una venta ya cobrada: completa, unos platillos, o sólo la propina. Lo que se puede volver a vender regresa al almacén. */
 
 const DECIMALES = 4;
 /** Piezas o peso: hasta diezmilésimas, como se guardan. */
@@ -48,7 +49,13 @@ const entrada = z
     version: versionEntrada,
     /** Todo lo que quede, con su propina. */
     todo: z.boolean(),
+    /** `seGuarda` es de la app de antes, que sólo lo proponía: no mueve nada. */
     renglones: z.array(z.object({ renglonId: id, cantidad: cuantas, seGuarda: z.boolean() })).max(300),
+    /**
+     * De cada platillo que sale y `pregunta`, si se puede volver a vender. No se supone: si falta uno, no se devuelve nada. Sin
+     * la lista es la app de antes, que todavía no lo pregunta.
+     */
+    seVenden: z.array(z.object({ renglonId: id, si: z.boolean() })).max(300).optional(),
     propinaCentavos: centavosEntrada,
     /** Cuánto sale de cada pago, con su propina. Vacío: primero el efectivo. */
     por: z.array(z.object({ pagoId: id, centavos: centavosEntrada.min(1) })).max(50),
@@ -61,6 +68,10 @@ const entrada = z
   .refine(({ todo, renglones, propinaCentavos }) => !todo || (renglones.length === 0 && propinaCentavos === 0), {
     message: 'Si se devuelve todo, no se dice qué.',
     path: ['todo'],
+  })
+  .refine(({ seVenden = [] }) => new Set(seVenden.map((uno) => uno.renglonId)).size === seVenden.length, {
+    message: 'Ese platillo viene dos veces.',
+    path: ['seVenden'],
   });
 type Pedido = z.infer<typeof entrada>;
 
@@ -146,6 +157,8 @@ export const devolverVenta = definirComando({
     await repoPropinas.apartarPropinas(tx, organizacionId, { cuentaId });
     const { cuenta, ajustes } = await apartarCuenta(ctx, cuentaId);
     const { sucursalId } = cuenta;
+    // Antes que la caja, como quien compra o manda a cocina: así ninguno espera al otro.
+    await repoInsumos.apartarUniones(tx, organizacionId, 'mover');
     const vendido = await repoVentaEntera.leerVendido(tx, organizacionId, cuentaId);
     if (vendido === undefined) throw cuentaNoEncontrada();
     exigirVersion(vendido.version, pedido.version);
@@ -160,6 +173,7 @@ export const devolverVenta = definirComando({
     const porCaja = await separarPorCaja(ctx, ajustes, caja?.id ?? null, vigentes);
     exigirQueSeaDeAqui(porCaja);
     const { platillos, toca } = queSeRegresa(pedido, vendido, vigentes, porCaja.aqui);
+    const seVende = loQueSeContesto(pedido.seVenden, vendido, platillos);
     const salen = dePagos(porCaja, vigentes, toca, pedido.por);
     const enBilletes = salen.filter((pago) => pago.metodo === 'efectivo');
     // Lo de tarjeta o transferencia se regresa también sin caja abierta: no sale de ningún cajón.
@@ -185,7 +199,8 @@ export const devolverVenta = definirComando({
         nombre: vendido.renglones.find((renglon) => renglon.id === uno.id)?.nombre ?? '',
         cantidad: uno.cantidad,
         importe: aNumero(uno.importeCentavos),
-        seGuarda: pedido.renglones.find((renglon) => renglon.renglonId === uno.id)?.seGuarda ?? false,
+        seGuarda: seVende.get(uno.id) === true,
+        seVende: seVende.get(uno.id) ?? null,
       })),
       pagos: salen.map((pago) => ({
         id: pago.id,
@@ -209,6 +224,7 @@ export const devolverVenta = definirComando({
           empleadoId: empleoId,
           autorizaId,
           enParte: !completa || toca.consumoCentavos === 0n,
+          alAlmacen: detalle.platillos.some((uno) => uno.seVende === true),
           billetes,
           ahora,
         },
@@ -216,6 +232,7 @@ export const devolverVenta = definirComando({
         platillos,
       ),
     );
+    await regresarAlAlmacen(ctx, { cuentaId, sucursalId, operacionId: hecha.operacionId }, vendido, platillos, seVende);
     // Lo que había pagado su anticipo no se le da a nadie desde aquí: vuelve a sobrar, y gerencia dice qué se hace con él.
     for (const { id: pagoId, montoCentavos: centavos } of salen.filter((pago) => pago.metodo === 'anticipo')) {
       const sobra = await repoAnticipos.dejarDeUsar(tx, { organizacionId, cuentaId, pagoId, centavos, ahora });

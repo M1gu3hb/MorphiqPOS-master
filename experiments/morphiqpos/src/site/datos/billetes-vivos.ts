@@ -24,6 +24,8 @@ function siSuman({ entra, sale }: Billetes, neto: number): EnElCajon | undefined
 /** Los de un cobro: lo que dieron es lo recibido, y lo que se quedó es lo cobrado. */
 export const loQueEntro = (b: Billetes | undefined, { pagaCentavos, recibidoCentavos }: { pagaCentavos: number; recibidoCentavos: number }) =>
   b && cuadra((enCentavos(valeEn(b.entra)) - recibidoCentavos) / 100) ? siSuman(b, pagaCentavos) : undefined
+/** Unos por otros: entra lo mismo que sale. */
+export const losCambiados = (b: Billetes) => siSuman(b, 0)
 /** Los que se regresan: del cajón sale esa cantidad. */
 export const loQueSeRegresa = (b: Billetes | undefined, centavos: number) => (b && centavos > 0 ? siSuman(b, -centavos) : undefined)
 

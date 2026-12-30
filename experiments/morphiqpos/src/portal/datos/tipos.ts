@@ -1,4 +1,5 @@
 import type { Categoria, GrupoId, Marca, Opciones } from '~/data/menu'
+import type { Alergeno } from '~/data/menus/tipos'
 import type { Fase } from '~/site/idavuelta'
 
 import type { Hex } from '../colores'
@@ -12,7 +13,7 @@ import type { Guardado } from '../estilos'
 export type Grupo = { id: GrupoId; nombre: string; /** `una`: se elige exactamente una. */ modo: 'una' | 'varias'; minimo?: number; maximo?: number; opciones: readonly { id: string; nombre: string; precio?: number }[]; defecto?: string; /** Máximo una, y puede no ser ninguna. */ opcional?: true; /** Cómo se dice lo elegido, si el id del grupo no lo dice: «sin cebolla», «con queso». */ seLee?: 'sin' | 'extras' | 'picante' }
 /** La foto de un platillo: dos tamaños y su mancha, la misma foto muy desenfocada, que se ve mientras llega. */
 export type FotoPlatillo = { chica: string; grande: string; dia: string; noche: string; credito?: { autor: string; licencia: string; fuente: string } }
-export type Platillo = { id: string; nombre: string; categoria: Categoria; precio: number; nota: string; marcas?: readonly Marca[]; grupos?: readonly Grupo[]; /** Se cobra por lo que pesa: `precio` es el del kilo (o litro). Se ve, pero lo pide el mesero. */ peso?: 'g' | 'ml'; agotado?: boolean; foto?: FotoPlatillo }
+export type Platillo = { id: string; nombre: string; categoria: Categoria; precio: number; nota: string; marcas?: readonly Marca[]; /** Lo que puede hacer daño: se dice en su ficha. */ alergenos?: readonly Alergeno[]; grupos?: readonly Grupo[]; /** Se cobra por lo que pesa: `precio` es el del kilo (o litro). Se ve, pero lo pide el mesero. */ peso?: 'g' | 'ml'; agotado?: boolean; foto?: FotoPlatillo }
 
 // ─── La mesa ────────────────────────────────────────────────────────────────
 

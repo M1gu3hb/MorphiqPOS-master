@@ -2,6 +2,63 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 30 de diciembre de 2026 · Juntar, probar y corregir, sin desplegar
+
+Miguel pidió no gastar Vercel: los cambios suben a GitHub y el sitio se despliega una sola vez, cuando lo autorice. Lo de abajo, del 26 en adelante, está en el repo y todavía no en el sitio.
+
+- **El Portal abre con las cuatro cartas de muestra.** Con las tres nuevas decía que la cuenta ya se había cerrado. Al cambiar de carta, el teléfono que ya estaba abierto también cambia.
+- En la ficha del Portal las opciones largas van de dos en dos.
+- **Devolver al almacén** también una pieza que se canceló, se regresó y se juntó con otra mesa.
+- Pruebas nuevas: `devolver-lo-partido.integracion.ts`.
+
+## 26 de diciembre de 2026 · Tarjetas en la terminal, cambio de billetes y nombre de la cuenta
+
+Sólo se nota al construir con `MOTOR=1`.
+
+- **Tarjetas en la terminal.** Al mandarla, el servidor ya sabe de qué mesa, cuánto y quién. Corte enseña en cualquier caja las que nadie ha aclarado, y quien puede cobrar firma las que no pasaron.
+- **Lo que cobró cada persona** sale en el resumen del día.
+- **Un billete por otros**, en lo que entra y sale de la caja, con su «Deshacer». Pide «Anotar billetes al cobrar» encendido.
+- **La cuenta de una mesa lleva nombre.** Quien viene de la lista de espera ya lo trae.
+- **Sentar desde la espera se deshace** mientras no hayan pedido.
+- Pruebas nuevas: `conexion-cierre`, `conexion-nombre-y-espera` y `conexion-tarjeta-en-terminal`.
+
+## 26 de diciembre de 2026 · Devolver pregunta, billetes y terminal con su interruptor
+
+Tres decisiones de Miguel. Sólo se nota al construir con `MOTOR=1`. Sin migraciones.
+
+- **Al devolver se pregunta siempre «¿Se puede volver a vender?»**, por cada platillo que salió del almacén. Ninguna respuesta sale puesta, y sin contestar no se devuelve. Con «Sí» vuelve lo que había salido por lo devuelto, al mismo costo; con «No» no se mueve nada. Lo que no tiene receta ni existencia no pregunta. Queda en la historia de la venta, en Registros y en los movimientos del insumo («Se devolvió»). Si se deshace la devolución, sale otra vez.
+- **Billetes al cobrar:** se anotan sólo si alguien tocó un montón, o si no hubo cambio que dar. El cambio propuesto ya no se anota solo. La opción sigue en Ventas y cobro, apagada de fábrica.
+- **«Cobro con terminal»**, nuevo en Ventas y cobro, apagado de fábrica. Apagado, la tarjeta se cobra de un toque. Prendido, se dice «Ya pasó» o «No pasó». Apagarlo no esconde lo que quedó por decir ni lo que está por aclarar en el corte.
+- Pruebas nuevas: `devolver-al-almacen.integracion.ts`, `devolver-preguntando.test.mjs`, `cobro-con-terminal.test.mjs`.
+- **Falta:** cancelar el ticket completo recién cobrado todavía no pregunta ni regresa nada al almacén.
+
+## 26 de diciembre de 2026 · Tres cartas más para enseñar el punto de venta
+
+La demostración ya no enseña siempre el mismo restaurante. En **Personalización** hay una sección nueva, **Carta de muestra**, con cuatro: el restaurante de brasa de siempre, que sigue siendo el de fábrica, y tres nuevas.
+
+- **Taquería y cantina:** 83 platillos en 12 categorías.
+- **Trattoria italiana:** 77 platillos en 12 categorías.
+- **Mariscos y nikkei:** 78 platillos en 12 categorías, con cinco que se cobran por peso.
+
+Todo es inventado y sin fotos todavía. Cada platillo trae descripción, precio, estación, marcas y opciones; lo que lleva alérgenos lo dice en su ficha del Portal («Contiene pescado, soya.»). Los precios no llevan IVA.
+
+- Al cambiar, el turno de ejemplo vuelve a empezar con la carta elegida: mesas, cocina, para llevar, ventas, reportes, clientes y almacén. Los totales de ejemplo son los mismos con cualquiera.
+- Si hay cuentas abiertas, avisa cuántas y pide cerrarlas o reiniciar.
+- Con el motor encendido la sección no sale y las cartas no viajan en el archivo.
+- Una función traduce cada carta a lo que pide `crearCarta`, para darla de alta después en un negocio de verdad.
+- 29 colores de categoría nuevos, legibles en claro y en oscuro.
+- **Falta:** las fotos.
+
+## 26 de diciembre de 2026 · Datos y Aparatos, con el motor
+
+Con `MOTOR=1`, las dos pantallas leen y guardan en el servidor. Sin él se ven igual que antes.
+
+- **Datos**: sacar la carta, los clientes y las ventas; traer una carta de Excel viendo antes qué cambia; y dejar el negocio en ceros, que pide escribir su nombre y el PIN de quien lo hace.
+- **Aparatos**: cada tableta, teléfono o computadora se cuenta solo al entrar. Desde aquí se le pone nombre y caja, se le cierra la sesión, se quita o se prueba su impresora, aunque esté en otro lado.
+- La caja que le toca a un aparato es la primera que se ofrece ahí al abrir.
+- El código de seis cifras para agregar un aparato sigue sólo en la demostración: falta su parte en el servidor. Tampoco se pone la impresora desde aquí; la elige la app de cada uno.
+- Pruebas: `conexion-datos.test.mjs` y `conexion-aparatos.test.mjs`.
+
 ## 26 de diciembre de 2026 · El comensal pide desde su teléfono, con el motor
 
 Sólo se nota al construir con `MOTOR=1`. El portal nace apagado y se enciende en Portal QR. Para que un teléfono entre sin el código del sitio hace falta `PORTAL_ABIERTO=1`; viene cerrado.

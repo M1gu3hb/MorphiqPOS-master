@@ -1,12 +1,13 @@
 import { enCocina, nombreDePieza, porVer, type Comanda, type Pieza } from './cocina'
-import { platillo, type Categoria } from './menu'
+import { platillo, type Dibujo } from './menu'
+import { dibujoDe } from './menus'
 
 // LA PANTALLA DE UNA ESTACIÓN (P29), en cuentas: qué le toca, qué puede esperar para que la mesa salga junta, a quién detiene,
 // lo igual de varias mesas en un montón y cómo va cada pedido en el pase.
 
 /** Minutos que suele tardar cada parte de la carta (con el motor, la mediana de cada platillo). Las bebidas salen luego luego: ni esperan ni detienen. */
-const TARDA: Record<Categoria, number | null> = { entradas: 6, brasa: 12, mar: 8, tacos: 7, postres: 4, bebidas: null }
-const tardaDe = (p: Pieza) => (p.nombre === undefined ? TARDA[platillo(p.platillo).categoria] : (p.tarda ?? null))
+const TARDA: Record<Dibujo, number | null> = { entradas: 6, brasa: 12, mar: 8, tacos: 7, postres: 4, bebidas: null }
+const tardaDe = (p: Pieza) => (p.nombre === undefined ? TARDA[dibujoDe(platillo(p.platillo).categoria)] : (p.tarda ?? null))
 /** Las bebidas no hacen esperar a nadie. Con el motor, uno que no se sabe cuánto tarda sí cuenta. */
 const haceEsperar = (p: Pieza) => p.nombre !== undefined || tardaDe(p) !== null
 /** Con menos que esto no vale la pena decir que espere. */

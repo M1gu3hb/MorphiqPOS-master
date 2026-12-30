@@ -3,8 +3,8 @@ import { useMemo, useRef, useState } from 'react'
 import type { Traida } from '~/data/tablas'
 import { COLORES, type Carpeta, type ConArchivo } from '~/maqueta/archivo-pintado'
 import { momento } from '~/momentos'
-import * as d from '~/site/datos-del-negocio'
-import type { Cosa, Cuantos, DatosVivos } from '~/site/datos-del-negocio'
+import * as d from '~/site/datos/datos'
+import type { Cosa, Cuantos, DatosVivos } from '~/site/datos/datos'
 import { tomarLugar, useLlegar, type LugarDeDatos } from '~/site/lugar'
 import { pedirAutorizacion } from '~/ui/autorizar'
 
@@ -67,8 +67,8 @@ export function useEstado(vivos: DatosVivos) {
       setOcupado(false)
     }
   }
-  const revisar = (texto: string) => {
-    const r = d.revisarCarta(texto)
+  const revisar = async (texto: string) => {
+    const r = await d.revisarCarta(texto)
     if (!r.ok) return no(r.porque)
     momento('abrir')
     setNota(null)
@@ -98,7 +98,7 @@ export function useEstado(vivos: DatosVivos) {
         setNota({ tipo: 'hecho', dice: 'Descargado' })
       }),
     leer: (archivo: File | undefined) => (archivo ? hacer(async () => revisar(await archivo.text())) : undefined),
-    pegar: (texto: string) => revisar(texto),
+    pegar: (texto: string) => void hacer(() => revisar(texto)),
     ver(g: Grupo) {
       momento('opcion')
       setGrupo(g)

@@ -96,7 +96,7 @@ export async function ventaEntera(
     }),
   );
   const quedaVenta = no === null && suma(vigentes.map((pago) => pago.montoCentavos)) > 0n;
-  const seGuarda = new Set(vendido.renglones.flatMap((uno) => (uno.seGuarda ? uno.id : [])));
+  const renglones = new Map(vendido.renglones.map((uno) => [uno.id, uno]));
   return {
     venta,
     cuenta,
@@ -106,7 +106,8 @@ export async function ventaEntera(
       renglonId: uno.id,
       cantidad: Number(uno.cantidad),
       importeCentavos: aNumero(uno.importeCentavos),
-      seGuarda: seGuarda.has(uno.id),
+      seGuarda: renglones.get(uno.id)?.seGuarda ?? false,
+      pregunta: renglones.get(uno.id)?.gasto ?? false,
     })),
     regresaPor,
     cajas: no === null ? await cajasQueDevuelven(ctx, ajustes, conForma(vigentes)) : [],

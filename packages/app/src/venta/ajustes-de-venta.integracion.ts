@@ -53,6 +53,7 @@ const DE_FABRICA = {
   dividir: true,
   alDividir: 'iguales',
   anotarBilletes: false,
+  cobroConTerminal: false,
   propina: { activa: true, sugeridas: [10, 15, 20], puesta: 10, elige: 'cliente' },
   cuentasAbiertas: 0,
   descuentos: {

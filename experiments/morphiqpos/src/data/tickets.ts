@@ -2,6 +2,7 @@ import { METODOS, MOTIVOS_DESCUENTO, type Metodo } from './caja'
 import { conIva, SIN_IVA, type Iva } from './iva'
 import { bolsaDe, esDeLlevar } from './llevar'
 import { platillo } from './menu'
+import { deMuestra } from './menus'
 import { MESEROS } from './restaurante'
 
 // Una venta y lo que se le puede corregir. Reglas puras: qué queda por devolver y cuánto vale, por dónde sale el dinero y cómo
@@ -228,7 +229,8 @@ export function leerEjemplo(texto: string, dia: Venta['dia'], ultimo: number): V
   let folio = ultimo - filas.filter((f) => !f[7]?.startsWith('c:')).length
   return filas.map(([min, mesa, mesero, metodo, desc, propina, platos, paso], i) => {
     const renglones = platos!.split(',').map((p, j): RenglonDeVenta => {
-      const [cual, veces] = p.includes('*') ? [p.split('*')[1]!, Number(p.split('*')[0])] : [p, 1]
+      const [deFabrica, veces] = p.includes('*') ? [p.split('*')[1]!, Number(p.split('*')[0])] : [p, 1]
+      const cual = deMuestra(deFabrica)
       const { nombre, precio } = platillo(cual)
       return { id: `${j}`, platillo: cual, nombre, cant: veces, total: precio * veces }
     })
@@ -252,7 +254,7 @@ export function leerEjemplo(texto: string, dia: Venta['dia'], ultimo: number): V
     }
     const nada: Venta = { ...base, devoluciones: [], estado: sinCobrar ? 'cancelada' : 'cobrada', ...(sinCobrar && { motivo: a }) }
     if (clase !== 'd' && clase !== 'p') return nada
-    const piezas = clase === 'd' ? todoLoQueQueda(nada) : Object.fromEntries(renglones.filter((r) => r.platillo === a).map((r) => [r.id, 1]))
+    const piezas = clase === 'd' ? todoLoQueQueda(nada) : Object.fromEntries(renglones.filter((r) => r.platillo === deMuestra(a!)).map((r) => [r.id, 1]))
     const consumo = valeDevolver(nada, piezas)
     const motivo = (clase === 'd' ? a : b)!
     const una: Devolucion = { id: `${suyo}-d`, folio: suyo, hora: `${hora.slice(0, 3)}${dos(Math.min(59, (Number(min) % 60) + 6))}`, piezas, consumo, propina: 0, por: porDondeSale(nada, consumo), caja: 'Caja 1', motivo, quien: 'Miguel', autorizo: 'Maydana', hecha: true }

@@ -9,7 +9,7 @@ import { traducirDia } from '~/site/datos/traducir-corte'
 import { Boton } from '~/ui/controles'
 import { Hoja as Impresa } from '~/ui/escpos'
 import { msDeImpresion, trabajoNuevo, useImpresora } from '~/ui/impresora'
-import { partesDelDia, renglonesDe, type CorteDelDia } from '~/ui/papeles'
+import { partesDelDia, renglonesDe, type CobroDelDia, type CorteDelDia } from '~/ui/papeles'
 import { Tarjeta } from '~/ui/tarjeta'
 
 type LoDelDia = Readonly<{
@@ -20,6 +20,8 @@ type LoDelDia = Readonly<{
   anticipo?: number
   tickets?: number
   cortes: readonly (CorteDelDia & Readonly<{ hora: string }>)[]
+  /** Sólo con el motor: lo que cobró cada quien. */
+  personas?: readonly CobroDelDia[]
 }>
 
 /** Lo que se firmó en esta página. */
@@ -54,11 +56,13 @@ export function ElDia({ fecha }: { fecha: string }) {
   const dia = useDia(fecha)
   if (!dia) return null
   const { faltan, cortes, venta, anticipo, tickets } = dia
+  // Si cobró una sola persona, es lo mismo que ya dice arriba.
+  const personas = dia.personas && dia.personas.length > 1 ? dia.personas : []
   if (faltan.length) return <p className="di-falta">El día se cierra cuando cierre {new Intl.ListFormat('es-MX').format(faltan)}.</p>
   // Con una sola caja, su corte ya es el del día.
   if (cortes.length < 2) return null
   const imprimir = () => {
-    const partes = partesDelDia(cortes, fecha, tickets, anticipo)
+    const partes = partesDelDia(cortes, fecha, tickets, anticipo, personas)
     impresora.imprimir(trabajoNuevo(msDeImpresion(renglonesDe(partes)), { papel: (o) => new Impresa(partes, o) }))
   }
   return (
@@ -80,6 +84,23 @@ export function ElDia({ fecha }: { fecha: string }) {
           </li>
         ))}
       </ul>
+      {personas.length > 0 && (
+        <>
+          <h3 className="a-etiqueta">Lo que cobró cada quien{!!anticipo && ', con los anticipos'}</h3>
+          <ul>
+            {personas.map((p, i) => (
+              <li key={i}>
+                <span>
+                  <strong>{p.nombre}</strong>
+                  <small>{p.cuentas === 1 ? '1 cuenta' : `${p.cuentas} cuentas`}</small>
+                </span>
+                <span>{p.propina !== 0 && `Propina ${enDinero(p.propina)}`}</span>
+                <span className="tabular-nums">{mxn(p.venta)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {!!anticipo && <p className="a-etiqueta">Y {mxn(anticipo)} de anticipos, que ya habían pagado al reservar.</p>}
       <Boton tono="secundario" antes={PrinterIcon} cargando={impresora.fase === 'enviando' || impresora.fase === 'imprimiendo'} onClick={() => (impresora.fallo ? impresora.reintentar() : imprimir())}>
         {impresora.fallo ? 'Imprimir otra vez' : 'Imprimir el día'}

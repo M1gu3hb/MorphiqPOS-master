@@ -1,4 +1,5 @@
-import type { Opciones } from '~/data/menu'
+import { GRUPOS, type Opciones } from '~/data/menu'
+import { deMuestra, opcionesDeMuestra } from '~/data/menus'
 
 import { cartaDelMenu, opcionesLimpias, precioDe } from './carta'
 import { inicialDe } from './esquema'
@@ -29,10 +30,11 @@ export function mesaDeLaLamina({ ahora, visita }: { ahora: number; visita: strin
   const carta = cartaDelMenu()
   // En la carta de un negocio no están los de la lámina: cada quien pide de la suya.
   const hay = carta.filter((p) => !p.agotado && !p.peso)
-  const lineas = LLEVAN.flatMap(([id, de, platillo, cantidad, o = {}], i): LineaGuardada[] => {
+  const lineas = LLEVAN.flatMap(([id, de, deFabrica, cantidad, o = {}], i): LineaGuardada[] => {
+    const platillo = deMuestra(deFabrica)
     const p = carta.find((x) => x.id === platillo) ?? hay[i % hay.length]
     if (!p) return []
-    const opciones = opcionesLimpias(p, o)
+    const opciones = opcionesLimpias(p, opcionesDeMuestra({ ...p, grupos: p.grupos?.map((g) => g.id), peso: undefined }, o, GRUPOS) ?? {})
     return [{ id, de, platillo: p.id, cantidad, opciones, precio: precioDe(p, opciones) }]
   })
   return { ...mesaNueva({ n: MESA_DE_LA_LAMINA, ahora, visita, sillas: 6, mesero: 'Itzel' }), personas: GENTE.map((p) => ({ ...p, toco: ahora })), lineas }

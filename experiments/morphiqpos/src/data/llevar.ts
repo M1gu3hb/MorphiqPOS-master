@@ -1,4 +1,5 @@
-import { opcionesDe, platillo, resumenDe, unitarioDe, valorDe, type Categoria, type Linea, type Opciones } from './menu'
+import { GRUPOS, opcionesDe, platillo, resumenDe, unitarioDe, valorDe, type Dibujo, type Linea, type Opciones } from './menu'
+import { deMuestra, dibujoDe, opcionesDeMuestra } from './menus'
 import { AHORA } from './restaurante'
 
 // PARA LLEVAR. Un pedido es una bolsa con su etiqueta: a nombre de quién, para qué hora, qué lleva y si ya se pagó.
@@ -53,7 +54,9 @@ export const horaDe = (m: number) => {
 
 /** Con lo que trae de siempre el platillo, más lo que se eligió. */
 const completas = (l: Pick<LineaLlevar, 'platillo' | 'opciones'>): Opciones => ({ ...opcionesDe(platillo(l.platillo)), ...l.opciones })
-const L = (id: string, cantidad: number, lista = false, nota?: string, suyas?: Opciones): LineaLlevar => {
+const L = (deFabrica: string, cantidad: number, lista = false, nota?: string, elegidas?: Opciones): LineaLlevar => {
+  const id = deMuestra(deFabrica)
+  const suyas = opcionesDeMuestra(platillo(id), elegidas, GRUPOS)
   const opciones = completas({ platillo: id, opciones: suyas })
   return { platillo: id, cantidad, lista, opciones: suyas, nota, detalle: resumenDe({ platillo: id, opciones, nota }) || undefined, unitario: unitarioDe({ platillo: id, opciones }) }
 }
@@ -118,7 +121,7 @@ export const cuantoFalta = (para: number, ahora = MINUTO_AHORA) => {
 
 /** En qué se empaca cada sección: lo que se ve asomar de la bolsa. */
 export type Empaque = 'vaso' | 'caja' | 'tazon' | 'rollo'
-const EMPAQUE: Record<Categoria, Empaque> = { entradas: 'tazon', brasa: 'caja', mar: 'caja', tacos: 'rollo', postres: 'tazon', bebidas: 'vaso' }
-export const empaqueDe = (id: string) => EMPAQUE[platillo(id).categoria] ?? 'caja'
+const EMPAQUE: Record<Dibujo, Empaque> = { entradas: 'tazon', brasa: 'caja', mar: 'caja', tacos: 'rollo', postres: 'tazon', bebidas: 'vaso' }
+export const empaqueDe = (id: string) => EMPAQUE[dibujoDe(platillo(id).categoria)] ?? 'caja'
 
 export const PEDIDOS = PEDIDOS_EJEMPLO

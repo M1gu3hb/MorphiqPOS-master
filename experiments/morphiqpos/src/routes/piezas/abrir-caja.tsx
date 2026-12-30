@@ -6,7 +6,7 @@ import { inicialesDe, montosDe, otroDia, type CajaDelNegocio } from '~/data/caja
 import { enDinero } from '~/data/restaurante'
 import type { Cajon, Escena } from '~/maqueta/cajones-pintado'
 import { momento } from '~/momentos'
-import { cajaDeEsteAparato } from '~/site/aparatos'
+import { cajaDeEsteAparato } from '~/site/datos/aparatos'
 import { conCuantoAbre, useCajasDelNegocio } from '~/site/cajas'
 import { delMotor } from '~/site/datos/caja-del-motor'
 import { MOTOR } from '~/site/datos/encendido'

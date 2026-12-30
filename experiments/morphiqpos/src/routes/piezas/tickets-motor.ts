@@ -171,11 +171,13 @@ function useDevolver(v: Venta, alTerminar: (h: Hecho | null) => void): Devolvien
   const [separadas, setPiezas] = useState<Piezas>({})
   const [conPropina, setConPropina] = useState(false)
   const [motivo, setMotivo] = useState<string | null>(null)
+  const [seVenden, setSeVenden] = useState<Readonly<Record<string, boolean>>>({})
   const [pidiendo, setPidiendo] = useState(false)
   useSiPaso(useGesto('devolverVenta', v.id), () => alTerminar(null))
   const cuentas = cuentasDeDevolver(v, e ?? VACIA, separadas, conPropina)
   const { caja, todo, piezas, esTodo, consumo, propina, propinaQueda, partida, salen, yaDada } = cuentas
   const no = porQueNoSale(cuentas)
+  const preguntas = cuentas.preguntan.map((id) => ({ id, si: seVenden[id] ?? null }))
 
   /** Se cambia lo que se iba a pedir: el «no» de antes ya no es de esto. */
   const callar = () => gestos.olvidarElNo('devolverVenta', v.id)
@@ -185,15 +187,17 @@ function useDevolver(v: Venta, alTerminar: (h: Hecho | null) => void): Devolvien
     const { [id]: _, ...resto } = piezas
     const quedan = n ? { ...resto, [id]: n } : resto
     setPiezas(quedan)
+    // Lo que vuelve al ticket se lleva su respuesta: si se separa otra vez, se pregunta otra vez.
+    if (!n) setSeVenden(({ [id]: _suya, ...otras }) => otras)
     // Sin nada separado se empieza de nuevo: la propina vuelve a quedarse con quien atendió.
     if (!Object.keys(quedan).length) setConPropina(false)
   }
   const monto = consumo + propina
   const confirmar = async () => {
-    if (!e || !monto || !motivo || no || pidiendo) return
+    if (!e || !monto || !motivo || no || pidiendo || preguntas.some((p) => p.si === null)) return
     setPidiendo(true)
     try {
-      const pide = { todo: esTodo && propina === propinaQueda, piezas, propina: propina / 100, cajaId: caja?.id ?? null, motivo }
+      const pide = { todo: esTodo && propina === propinaQueda, piezas, propina: propina / 100, cajaId: caja?.id ?? null, motivo, seVenden: preguntas.map(({ id, si }) => ({ renglonId: id, si: si === true })) }
       if (await conPermiso('devolverVenta', v.id, `Devolver ${mxn(monto / 100)} · ${v.folio}`, esDeGerencia(), () => devolver(e, pide))) return alTerminar(null)
     } catch (x) {
       yaSeDijo(x)
@@ -211,6 +215,7 @@ function useDevolver(v: Venta, alTerminar: (h: Hecho | null) => void): Devolvien
       setPiezas({})
       setConPropina(false)
       setMotivo(null)
+      setSeVenden({})
     },
     ponerTodo: () => {
       callar()
@@ -233,6 +238,11 @@ function useDevolver(v: Venta, alTerminar: (h: Hecho | null) => void): Devolvien
     caja: caja?.nombre,
     motivo,
     setMotivo,
+    preguntas,
+    contestar: (id, si) => {
+      callar()
+      setSeVenden((antes) => ({ ...antes, [id]: si }))
+    },
     confirmar,
     pidiendo,
   }

@@ -13,11 +13,13 @@ import { conGerencia } from '~/site/gerencia'
 import { personaActual } from '~/site/persona'
 import { conLimite, llevaRetirado, pideSalida } from '~/site/reglas-caja'
 import { navegar } from '~/site/router'
+import { useVentaGuardada } from '~/site/venta-guardada'
 import { cajaDe, cancelarTicket, cobroAbierto, deshacerMovimiento, esDeGesto, faltaDevolver, devueltoDelTicket, gestos, mesaConFolio, noAlcanzaParaCancelar, noAlcanzaParaDeshacer, pagosDelTurno, partesPagadas, porDeshacer, reabrirTurno, registrarMovimiento, sesion, ticketsDe, usarCaja, useGesto, useSesion, type NoAlcanza, type Pago, type Ticket } from '~/site/sesion'
 
 import { pedirAutorizacion, quienFirma } from './autorizar'
 import { avisar } from './aviso'
 import { cx } from './base'
+import { LosQueCambian, PieDelCambio, useCambioDeBilletes } from './cobro/cambiar-billetes'
 import { Boton, Segmentado } from './controles'
 import { EnDuda, revisarYa, useSiPaso } from './en-duda'
 import { Teclado, teclear } from './entradas'
@@ -141,7 +143,9 @@ const CLASES = [
   { value: 'salida', label: 'Salida' },
   { value: 'entrada', label: 'Entrada' },
 ] as const
-type Clase = (typeof CLASES)[number]['value']
+/** Un billete por otros: sólo con el motor, y si el negocio los anota. */
+const CON_BILLETES = [...CLASES, { value: 'billetes', label: 'Billetes' }] as const
+type Clase = (typeof CON_BILLETES)[number]['value']
 
 /** Registrar efectivo que sale del cajón (un proveedor, un retiro) o que entra sin ser venta. `enCajon`: lo que debe haber ahora; `null`, a quien está no le toca verlo. `debe`: lo que se le debe al equipo. `porProponer`: lo suyo que se le puede dar sin tocar el fondo. */
 export function HojaMovimiento({ abierta: pedida, alCerrar: alSalir, enCajon, debe, porProponer }: { abierta: boolean; alCerrar: () => void; enCajon: number | null; debe: number; porProponer: number }) {
@@ -154,7 +158,12 @@ export function HojaMovimiento({ abierta: pedida, alCerrar: alSalir, enCajon, de
     ponerCambio(null)
     alSalir()
   }
-  const [clase, setClase] = useState<Clase>('salida')
+  const [elegida, setClase] = useState<Clase>('salida')
+  const seCambian = useVentaGuardada().anotarBilletes && !!delMotor
+  const porOtros = useCambioDeBilletes(abierta, alCerrar)
+  // Si dejan de anotarse mientras la hoja está abierta, vuelve a lo de siempre.
+  const clase = elegida === 'billetes' && !seCambian ? 'salida' : elegida
+  const deBilletes = clase === 'billetes'
   const [concepto, setConcepto] = useState<string | null>(null)
   const [escrito, setEscrito] = useState('')
   /** La cantidad la puso la hoja: la primera tecla empieza otra. */
@@ -230,8 +239,11 @@ export function HojaMovimiento({ abierta: pedida, alCerrar: alSalir, enCajon, de
       abierta={abierta}
       alCerrar={alCerrar}
       titulo="Efectivo que entra o sale"
-      nota="Lo que no es venta: se suma o se resta de lo que debe haber en el cajón."
+      nota={deBilletes ? 'Un billete por otros: lo que debe haber en el cajón no cambia.' : 'Lo que no es venta: se suma o se resta de lo que debe haber en el cajón.'}
       pie={
+        deBilletes ? (
+          <PieDelCambio c={porOtros} />
+        ) : (
         <>
           <p className={cx('a-etiqueta mr-auto min-w-0 text-pretty', (deMas || noPaso) && 'text-alerta')} role="status">
             {noPaso ? `${enDuda ? 'No sabemos si se anotó. ' : ''}${gesto!.porque}` : sinDeuda ? 'No se deben propinas.' : deMas ? `${deMas}.` : !monto ? 'Escribe cuánto.' : !concepto ? 'Elige el concepto.' : [enCajon !== null && `Queda en el cajón ${mxn(centavos(enCajon + (clase === 'salida' ? -monto : monto)))}${quedanAdeber > 0 ? `; se quedan debiendo ${mxn(quedanAdeber)}` : ''}`, pidePin && `${yaVan}Lo autoriza gerencia con su PIN.`].filter(Boolean).join('. ')}
@@ -240,12 +252,13 @@ export function HojaMovimiento({ abierta: pedida, alCerrar: alSalir, enCajon, de
             {enDuda ? 'Revisar' : `Registrar ${clase}`}
           </Boton>
         </>
+        )
       }
     >
       <div className="grid gap-5">
         <Segmentado
           etiqueta="Entrada o salida"
-          opciones={CLASES}
+          opciones={seCambian ? CON_BILLETES : CLASES}
           valor={clase}
           alCambiar={(c) => {
             callar()
@@ -256,6 +269,7 @@ export function HojaMovimiento({ abierta: pedida, alCerrar: alSalir, enCajon, de
           talla="md"
           className="w-fit"
         />
+        {deBilletes ? <LosQueCambian c={porOtros} /> : <>
         <div>
           <p className="a-etiqueta">{clase === 'salida' ? 'Sale del cajón' : 'Entra al cajón'}</p>
           <Tecleada texto={vistoDe(escrito || '0')} apagada={escrito === ''} prefijo={clase === 'salida' ? '−$' : '+$'} anuncio={escrito === '' ? 'Sin monto' : `${clase === 'salida' ? 'Sale' : 'Entra'} ${mxn(monto)}`} />
@@ -266,6 +280,7 @@ export function HojaMovimiento({ abierta: pedida, alCerrar: alSalir, enCajon, de
             setPropuesto(false)
             setEscrito((e) => teclear(propuesto ? '' : e, t))
           }} />
+        </>}
       </div>
     </Hoja>
   )

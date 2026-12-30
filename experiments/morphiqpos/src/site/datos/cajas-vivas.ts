@@ -7,7 +7,7 @@ import { nombreDeCaja, ponerCajasDelMotor } from '../cajas'
 import { cajaDe, estado, poner, type Turno } from './estado'
 import { pedir } from './motor'
 import { horaEnCorto } from './traducir-corte'
-import { traducirCajas, traducirReglas } from './traducir'
+import { idDeCaja, traducirCajas, traducirReglas } from './traducir'
 
 // LAS CAJAS QUE MANDA EL MOTOR, puestas donde la pantalla las lee: cuáles hay (site/cajas.ts) y cómo está cada una
 // (datos/estado.ts). Igual que las mesas (datos/mesas-vivas.ts): cuándo se piden lo decide datos/vigia.ts, y la última
@@ -27,6 +27,12 @@ let lugares: ReadonlyMap<string, number> = new Map()
 let previo: Readonly<{ cajaId: string; nombre: string; turno: Turno }> | null = null
 /** Se le hizo su corte aquí: sigue debajo de la pantalla hasta que se escoja otra. */
 let recienCerrada: string | null = null
+
+/** La que le toca a este aparato, si tiene una; si no, la primera libre: así las ordena el servidor. */
+export function primeraLibre(): string | null {
+  const [suya] = llegado?.cajas.libres ?? []
+  return suya ? idDeCaja(suya.lugar, '') : null
+}
 
 /** Alguien empieza: nada de lo de antes; si acaba de recargar, lo que recuerda la pestaña. Va después de `empezarSalon`, que deja todo vacío. */
 export function empezarCajas(persona: Persona) {

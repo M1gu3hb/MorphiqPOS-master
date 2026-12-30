@@ -1,4 +1,6 @@
-import { cartaViva, CATEGORIAS, type Categoria, type Platillo } from '~/data/menu'
+import { cartaViva, CATEGORIAS, DIBUJOS, type Categoria, type Platillo } from '~/data/menu'
+import { aparteDe, MENU } from '~/data/menus'
+import type { EstacionDeMenu } from '~/data/menus/tipos'
 
 // LAS ESTACIONES DE LA COCINA (P07): cuáles hay, qué prepara cada una, a qué minuto se pone roja una comanda y si este
 // aparato las lee. Aquí, puras cuentas: cada cambio recibe cómo está y contesta cómo queda. Guardarla es de site/estaciones.ts.
@@ -41,7 +43,7 @@ export type Como = 'bien' | 'apurar' | 'tarde'
 export const comoVa = (minuto: number, c: Pick<Cocina, 'ambar' | 'roja'>): Como => (minuto >= c.roja ? 'tarde' : minuto >= c.ambar ? 'apurar' : 'bien')
 export const DICHO: Record<Como, string> = { bien: 'En tiempo', apurar: 'Apurar', tarde: 'Atrasada' }
 
-export const DE_FABRICA: Cocina = {
+const DE_LA_CASA: Cocina = {
   estaciones: [
     { id: 'brasa', nombre: 'Brasa', color: '#f2743a' },
     { id: 'linea', nombre: 'Línea', color: '#2f7d74', general: true },
@@ -54,8 +56,19 @@ export const DE_FABRICA: Cocina = {
   avisa: false,
   porEstacion: false,
 }
+const nombreEn = (id: string) => MENU?.estaciones[id as EstacionDeMenu] ?? id
+/** Con otra carta de muestra son las mismas tres, con el nombre que les toca en esa cocina: los ids no cambian. */
+export const DE_FABRICA: Cocina = MENU
+  ? {
+      ...DE_LA_CASA,
+      estaciones: DE_LA_CASA.estaciones.map((e) => ({ ...e, nombre: nombreEn(e.id) })),
+      de: Object.fromEntries(MENU.secciones.map((s) => [s.id, s.estacion])),
+      ...(Object.keys(aparteDe(MENU)).length && { aparte: aparteDe(MENU) }),
+    }
+  : DE_LA_CASA
 
-export const loDe = (c: Cocina, id: string) => LAS_CATEGORIAS.filter((k) => c.de[k] === id)
+/** De los seis dibujos del pase, los que prepara esta estación (pase/del-negocio.ts). */
+export const loDe = (c: Cocina, id: string) => DIBUJOS.filter((k) => c.de[k] === id)
 /** Las partes de la carta, en su orden: las del negocio o las de ejemplo. */
 export const partesDe = (c: Cocina): readonly Readonly<{ id: string; nombre: string }>[] => c.partes ?? CATEGORIAS
 const nombreDeParte = (c: Cocina, id: string) => partesDe(c).find((p) => p.id === id)?.nombre ?? ''

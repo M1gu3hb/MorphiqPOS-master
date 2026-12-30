@@ -3,7 +3,8 @@ import { encode } from 'uqr'
 
 import { ALTAS, aparatoNuevo, codigoDeAlta, diceCodigo, direccionDeAlta, dondeVa, paraImpresora, type Alta, type Aparato, type DeMuestra, type Encontrada } from '~/data/aparatos'
 import { momento } from '~/momentos'
-import { agrega, busca, conecta, esperaAlNuevo, laEligeSuApp, ponImpresora, ponNombre } from '~/site/aparatos'
+import { agrega, busca, conecta, esperaAlNuevo, laEligeSuApp, LLEVA_CODIGO, LO_QUE_SE_AGREGA, ponImpresora, ponNombre } from '~/site/datos/aparatos'
+import { despues } from '~/site/datos/gesto'
 import { usePrefs } from '~/site/prefs'
 import { TONOS_MAQUETA } from '~/tokens'
 import { useMedia, vars } from '~/ui/base'
@@ -40,7 +41,9 @@ export function AltaDeAparato({ pide, ...resto }: Props) {
 }
 
 function Paso({ abierta, pide, lista, caso, alCerrar, alListo }: Omit<Props, 'pide'> & { pide: PideAlta; abierta: boolean }) {
-  const [que, setQue] = useState<Alta | null>(pide.que)
+  // Con una sola cosa que agregar no se pregunta cuál.
+  const unica = LO_QUE_SE_AGREGA.length === 1
+  const [que, setQue] = useState<Alta | null>(unica ? LO_QUE_SE_AGREGA[0]! : pide.que)
   const [fase, setFase] = useState<Fase>('espera')
   const [hay, setHay] = useState<{ lista: readonly Encontrada[]; termino: boolean }>({ lista: [], termino: false })
   const [vuelta, setVuelta] = useState(0)
@@ -68,7 +71,7 @@ function Paso({ abierta, pide, lista, caso, alCerrar, alListo }: Omit<Props, 'pi
   // Lo que espera o busca, mientras la hoja esté abierta y no se haya tocado nada.
   useEffect(() => {
     if (!abierta || !que) return
-    deja.current = que === 'aparato' ? esperaAlNuevo((tipo, sistema) => llegaUno(aparatoNuevo(`ap-${codigo}`, tipo, sistema, nombres))) : busca(que, caso, (l, termino) => setHay({ lista: l, termino }))
+    deja.current = que === 'aparato' ? esperaAlNuevo((x) => llegaUno({ ...aparatoNuevo(x.id ?? `ap-${codigo}`, x.tipo, x.sistema, nombres), ...(x.nombre && { nombre: x.nombre }) })) : busca(que, caso, (l, termino) => setHay({ lista: l, termino }))
     return () => deja.current?.()
   }, [abierta, que, vuelta])
 
@@ -104,8 +107,8 @@ function Paso({ abierta, pide, lista, caso, alCerrar, alListo }: Omit<Props, 'pi
       <Continuo className="al-abajo">
         {que === 'aparato' && fase !== 'lista' && (
           <p key="codigo" className="al-codigo">
-            <span>Con la cámara de la tableta o del teléfono. O abre ahí MorphiqPOS y escribe</span>
-            <strong>{diceCodigo(codigo)}</strong>
+            <span>Con la cámara de la tableta o del teléfono. {LLEVA_CODIGO ? 'O abre ahí MorphiqPOS y escribe' : 'Luego entra ahí con tu PIN.'}</span>
+            {LLEVA_CODIGO && <strong>{diceCodigo(codigo)}</strong>}
           </p>
         )}
         {que === 'impresora' && fase === 'espera' && (
@@ -130,7 +133,7 @@ function Paso({ abierta, pide, lista, caso, alCerrar, alListo }: Omit<Props, 'pi
         )}
         {fase === 'lista' && nuevo && (
           <div key="nombre" className="al-nombre">
-            <Nombre a={{ ...nuevo, nombre: lista.find((x) => x.id === nuevo.id)?.nombre ?? nuevo.nombre }} otros={lista.filter((x) => x.id !== nuevo.id).map((x) => x.nombre)} alPoner={(n) => setNoGuardo(!ponNombre(nuevo.id, n))} />
+            <Nombre a={{ ...nuevo, nombre: lista.find((x) => x.id === nuevo.id)?.nombre ?? nuevo.nombre }} otros={lista.filter((x) => x.id !== nuevo.id).map((x) => x.nombre)} alPoner={(n) => despues(ponNombre(nuevo.id, n), () => setNoGuardo(false), () => setNoGuardo(true))} />
             <p>Tócalo para cambiarle el nombre.</p>
           </div>
         )}
@@ -151,7 +154,7 @@ function Paso({ abierta, pide, lista, caso, alCerrar, alListo }: Omit<Props, 'pi
                 <Boton onClick={() => alListo(nuevo?.id ?? donde)}>Listo</Boton>
               ) : (
                 <>
-                  <Boton tono="fantasma" disabled={fase === 'conecta'} onClick={atras}>
+                  <Boton tono="fantasma" disabled={fase === 'conecta'} onClick={unica ? alCerrar : atras}>
                     Atrás
                   </Boton>
                   {hay.termino && !hay.lista.length && que !== 'aparato' && <Boton onClick={otraVez}>Buscar otra vez</Boton>}
@@ -251,7 +254,7 @@ function Escena({ que, fase, de, codigo, ancho58, nombre, escoge }: EscenaProps)
 
 /** El código en su placa blanca, de día y de noche: así lo lee cualquier cámara. */
 function Codigo({ codigo, hay }: { codigo: string; hay: boolean }) {
-  const [cuadros] = useState(() => encode(direccionDeAlta(location.origin, codigo), { ecc: 'M', border: 0 }).data)
+  const [cuadros] = useState(() => encode(direccionDeAlta(location.origin, LLEVA_CODIGO ? codigo : undefined), { ecc: 'M', border: 0 }).data)
   const d = cuadros.flatMap((fila, y) => fila.map((lleno, x) => (lleno ? `M${x} ${y}h1v1h-1z` : ''))).join('')
   return (
     <span className="al-placa" data-hay={hay ? '' : undefined}>

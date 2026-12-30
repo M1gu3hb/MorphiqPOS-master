@@ -87,6 +87,47 @@ export async function leerGasto(
   return rows[0] ?? { gasta: [], regresado: false };
 }
 
+export interface GastoVendido extends GastoDeInsumo {
+  readonly renglonId: string;
+  /** Al que salió. Cero: no se sabía. */
+  readonly costo: number;
+}
+
+/**
+ * Lo que gastó una pieza de unos renglones y a qué costo salió del almacén. Si un insumo se unió a otro, el que se
+ * quedó. El renglón que se partió al cancelar no tiene su propia salida: vale la de su cuenta, y si esa cuenta se juntó
+ * con otra, no se sabe.
+ */
+export async function gastoConCosto(
+  tx: Transaccion,
+  organizacionId: string,
+  renglonIds: readonly string[],
+): Promise<readonly GastoVendido[]> {
+  const { rows } = await sql<GastoVendido>`
+    with recursive suyo as (
+      select l.id as renglon_id, l.orden_id, g."insumoId" as id, g.cantidad
+        from orden_lineas l, jsonb_to_recordset(l.gasto) as g("insumoId" uuid, cantidad text)
+       where l.organizacion_id = ${organizacionId} and l.id = any(${renglonIds as string[]}::uuid[]) and not l.gasto_regresado
+    ), va as (
+      select i.id as era, i.id, i.unido_a from insumos i where i.id in (select id from suyo)
+      union
+      select va.era, i.id, i.unido_a from va join insumos i on i.id = va.unido_a
+    )
+    select s.renglon_id as "renglonId", va.id as "insumoId", s.cantidad, coalesce(salio.costo, 0) as costo
+      from suyo s
+      join va on va.era = s.id and va.unido_a is null
+      left join lateral (
+        select m.costo_exacto_dmc::float8 as costo from movimientos_stock m
+         where m.organizacion_id = ${organizacionId} and m.insumo_id = s.id and m.tipo = 'salida_venta'
+           and (m.renglon_id = s.renglon_id or (m.referencia_tipo = 'orden' and m.referencia_id = s.orden_id))
+         order by m.renglon_id is not distinct from s.renglon_id desc, m.created_at desc
+         limit 1
+      ) salio on true
+     order by s.renglon_id, va.id
+  `.execute(tx);
+  return rows;
+}
+
 export async function marcarRegresado(
   tx: Transaccion,
   organizacionId: string,

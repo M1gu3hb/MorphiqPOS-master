@@ -24,7 +24,7 @@ export function queDia(t: number, hoy: number): string {
 export const queHora = (t: number) => new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })
 export const conMayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 
-const COMO: Record<Operacion['tipo'], string> = { venta: 'Se vendió', cancelacion: 'Se canceló', compra: 'Se compró', gasto: 'Gasto', conteo: 'Se contó', merma: 'Se tiró', consumo: 'Lo comió el equipo', entrada: 'Entró', pago: 'Pago' }
+const COMO: Record<Operacion['tipo'], string> = { venta: 'Se vendió', cancelacion: 'Se canceló', devolucion: 'Se devolvió', compra: 'Se compró', gasto: 'Gasto', conteo: 'Se contó', merma: 'Se tiró', consumo: 'Lo comió el equipo', entrada: 'Entró', pago: 'Pago' }
 /** «Cuadra», «Faltan 320 g». El primero no se compara con nada: es lo que había. */
 export function comoCuadro(a: Almacen, i: InsumoDelAlmacen, conteo: string): { dice: string; falta: boolean; cuadra: boolean; valor: number | null } {
   const { primero, diferencia, valor } = loQueNoCuadro(a, i.id, conteo)

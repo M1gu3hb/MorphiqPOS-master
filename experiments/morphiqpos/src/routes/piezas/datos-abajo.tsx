@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { mxn } from '~/data/restaurante'
-import type { Cuantos } from '~/site/datos-del-negocio'
+import type { Cuantos } from '~/site/datos/datos'
 import { Boton } from '~/ui/controles'
 import { Tarjeta } from '~/ui/tarjeta'
 

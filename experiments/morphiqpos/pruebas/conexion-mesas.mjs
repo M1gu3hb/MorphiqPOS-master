@@ -226,6 +226,23 @@ export function conMesas(srv, { mesas, zonas = [{ id: SALA, nombre: 'Sala', orde
       g.estado = regresar ? 'esperando' : 'abandono'
       return { id }
     }),
+    'regresar-a-la-espera': comando('espera.regresar', ({ id }) => {
+      const g = enLista(id)
+      if (g.estado === 'abandono') niega('GRUPO_YA_NO_ESPERA', 'Ese grupo ya no está en la lista.')
+      if (g.estado === 'sentado') {
+        const m = t.mesas.find((x) => x.cuentaId === g.cuentaId) ?? niega('GRUPO_YA_NO_ESPERA', 'A ese grupo ya lo sentaron.')
+        if (m.consumoCentavos || m.conPedido) niega('MESA_NO_LIBERABLE', `La mesa ${m.numero} tiene una cuenta por cobrar.`)
+        t.mesas.filter((x) => x === m || x.unidaA === m.id).forEach((x) => Object.assign(x, VACIA))
+      }
+      g.estado = 'esperando'
+      return { id }
+    }),
+    cuenta: { roles: DEL_PISO, hace: ({ cuentaId }) => ({ id: cuentaId, nombre: conCuenta(cuentaId).nombreDeCuenta ?? null }) },
+    'nombrar-cuenta': comando('cuenta.nombrar', ({ cuentaId, nombre }) => {
+      const m = t.mesas.find((x) => x.cuentaId === cuentaId) ?? niega('ORDEN_NO_EDITABLE', 'Esa cuenta ya se cobró o se canceló.')
+      m.nombreDeCuenta = nombre?.trim() || null
+      return { id: cuentaId, nombre: m.nombreDeCuenta }
+    }),
     negocio: { roles: TODOS, hace: () => structuredClone(t.negocio) },
     'guardar-negocio': comando(
       'negocio.guardar',

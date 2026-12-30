@@ -93,7 +93,7 @@ export const seAcabaDe = (x: PorAtender): DelServidor['seAcaba'] => x.insumos.ma
 // ─── Lo que le ha pasado a uno ──────────────────────────────────────────────
 
 /** Lo que se deshace desde otro lado (una venta) o ya es lo que se deshizo, no lleva botón. */
-const NO_ES_DE_AQUI: ReadonlySet<string> = new Set(['venta', 'cancelacion', 'deshecho'])
+const NO_ES_DE_AQUI: ReadonlySet<string> = new Set(['venta', 'cancelacion', 'devolucion', 'deshecho'])
 /** Cómo salió cada conteo. El primero no se compara con nada: es lo que había. */
 export const conteosDe = (x: MovimientosDeInsumo): DelServidor['conteos'] =>
   Object.fromEntries(x.movimientos.flatMap((m) => (m.tipo === 'conteo' && m.operacionId ? [[m.operacionId, { primero: Number(m.cantidad) === Number(m.quedo), diferencia: m.cantidad, valor: m.valorCentavos }]] : [])))

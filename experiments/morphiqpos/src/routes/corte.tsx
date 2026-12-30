@@ -21,7 +21,7 @@ import { pedirMesa } from '~/site/qr'
 import { comisionDe, comoSaleElCorte } from '~/site/reglas-caja'
 import { cuidaElLibroDesdeCorte } from '~/site/reservas-en-linea'
 import { asomar, navegar } from '~/site/router'
-import { anotarCorte, cajaQueCobra, cerrarTurno, elegirMesa, mesasPorSaberse, noPasaronDelTurno, useGesto, useSesion, type Turno } from '~/site/sesion'
+import { anotarCorte, cajaQueCobra, cerrarTurno, elegirMesa, mesasPorSaberse, useGesto, useSesion, type Turno } from '~/site/sesion'
 import { verVentas } from '~/site/tickets'
 import { RESORTES, resorteCss } from '~/tokens'
 import { avisar } from '~/ui/aviso'
@@ -32,7 +32,7 @@ import { revisarYa, yaSeDijo } from '~/ui/en-duda'
 import { Cifra } from '~/ui/cifra'
 import { EscenaCorte, type PasoCierre } from '~/ui/cobro/corte'
 import { useGuion, type Paso } from '~/ui/cobro/guion'
-import { enElPapel, PorAclararDeLaTerminal } from '~/ui/cobro/por-aclarar'
+import { enElPapel, nadieHaDicho, PorAclararDeLaTerminal } from '~/ui/cobro/por-aclarar'
 import { Boton, BotonEnlace, Segmentado } from '~/ui/controles'
 import { Impresion } from '~/ui/impresion'
 import { useImpresora } from '~/ui/impresora'
@@ -339,7 +339,7 @@ function CorteDe({ turno, cierre, ponCierre, firma, alVerCajas }: { turno: Turno
 
   // De dónde sale cada cifra: corte-datos.ts. Mientras se firma no cambian: son las que se aprobaron.
   const { valor: d, congelar, soltar } = useCongelado(useDelCorte(turno, cocina))
-  const { venta, propina, porMetodo, propinasEfectivo, propinasTarjeta, enTerminal, personas, bajas, lasBajas, anotado, delEquipo, anticipos, porAclarar, sinCobrar } = d
+  const { venta, propina, porMetodo, propinasEfectivo, propinasTarjeta, enTerminal, personas, bajas, lasBajas, anotado, delEquipo, anticipos, porAclarar, noPasaron, sinSaberse, sinCobrar } = d
   /** Sin él (con el motor, a ciegas) no se enseña: `visto` lo dice. */
   const esperado = d.esperado ?? 0
   /** La parte de la venta que se cobró con `m` (0 si todavía no hay venta, o si se devolvió más de lo que entró). */
@@ -423,7 +423,9 @@ function CorteDe({ turno, cierre, ponCierre, firma, alVerCajas }: { turno: Turno
   const lasDos = porVer.length > 1
   /** Ni sin saber si pasó un cobro suyo con tarjeta: si se cierra, ese dinero no cae en ningún corte. */
   const enLaTerminal = mesasPorSaberse(s)[0]
-  const noPasaron = noPasaronDelTurno(s)
+  /** Con el motor, la misma con quién y cuándo la mandó. Se dice una vez: abajo, junto a «Ver el cobro». */
+  const suEnvio = enLaTerminal === undefined ? undefined : s.enTerminal?.[enLaTerminal]?.vuelta.trabajo?.id
+  const esaMisma = suEnvio === undefined ? undefined : sinSaberse?.find((x) => x.referencia === delMotor?.referenciaDe(suEnvio))
   const verCobro = () => {
     elegirMesa(enLaTerminal!)
     navegar('cobrar')
@@ -695,7 +697,7 @@ function CorteDe({ turno, cierre, ponCierre, firma, alVerCajas }: { turno: Turno
                 {!delMotor && <FilaInterruptor titulo="Enviar el resumen al dueño" nota="Por WhatsApp, con la venta y la diferencia." activo={enviar} alCambiar={setEnviar} />}
                 <FilaInterruptor titulo="Dejar el cajón abierto" nota="Para sacar el depósito del banco." activo={cajon} alCambiar={setCajon} />
               </div>
-              <PorAclararDeLaTerminal aprobados={porAclarar} dichos={noPasaron} />
+              <PorAclararDeLaTerminal aprobados={porAclarar} dichos={noPasaron} pendientes={sinSaberse?.filter((x) => x !== esaMisma)} />
               {anticipos.sobran.map((x, i) => (
                 <p key={i} className="a-etiqueta mb-4 text-center text-pretty text-alerta">
                   Sobran {mxn(x.monto)} del anticipo de {x.quien}. No se regresan solos: lo resuelve gerencia.
@@ -731,7 +733,7 @@ function CorteDe({ turno, cierre, ponCierre, firma, alVerCajas }: { turno: Turno
               ) : enLaTerminal !== undefined ? (
                 <div className="mb-4 grid justify-items-center gap-2.5 text-center">
                   <p id="corte-falta" className="a-etiqueta text-pretty text-alerta">
-                    Todavía no se sabe si pasó la tarjeta de {laMesa(enLaTerminal)}.
+                    {esaMisma ? nadieHaDicho(esaMisma) : `Todavía no se sabe si pasó la tarjeta de ${laMesa(enLaTerminal)}.`}
                   </p>
                   <Boton tono="secundario" talla="chico" onClick={verCobro}>
                     Ver el cobro

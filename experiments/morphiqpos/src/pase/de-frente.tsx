@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 
-import type { Categoria } from '~/data/menu'
+import type { Dibujo } from '~/data/menu'
 import { usePrefs } from '~/site/prefs'
 
 import { comoVa, loDe, REGLA } from '~/data/estaciones'
@@ -117,7 +117,7 @@ function pinta(c: CanvasRenderingContext2D, fotos: Fotos, { cocina, parte, elegi
 /** Lo que se ve en el teléfono: el carril elegido, con sus vecinos asomados. */
 const corta = (n: number) => Math.round(Math.max(4.9, anchoDe(n) + 0.9) * 200)
 
-export function PaseDeFrente({ vestido, alElegir }: { vestido: Vestido; alElegir: (id: string) => void; alMover: (c: Categoria, id: string) => void }) {
+export function PaseDeFrente({ vestido, alElegir }: { vestido: Vestido; alElegir: (id: string) => void; alMover: (c: Dibujo, id: string) => void }) {
   const { tema } = usePrefs()
   const lienzo = useRef<HTMLCanvasElement>(null)
   const [lista, setLista] = useState(false)

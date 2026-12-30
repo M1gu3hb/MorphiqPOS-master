@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-import type { Categoria } from '~/data/menu'
+import type { Dibujo } from '~/data/menu'
 import { GIRO, type Taller } from '~/maqueta/taller'
 
 // UN PLATILLO POR PARTE DE LA CARTA, hecho con formas. Se reconoce de lejos: es lo que brinca de un carril a otro.
@@ -97,4 +97,4 @@ function jamaica(t: Taller) {
   })
 }
 
-export const PLATOS: Readonly<Record<Categoria, (t: Taller) => void>> = { entradas: guacamole, brasa: arrachera, mar: aguachile, tacos, postres: flan, bebidas: jamaica }
+export const PLATOS: Readonly<Record<Dibujo, (t: Taller) => void>> = { entradas: guacamole, brasa: arrachera, mar: aguachile, tacos, postres: flan, bebidas: jamaica }

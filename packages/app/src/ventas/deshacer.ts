@@ -5,19 +5,22 @@ import {
   repoCobros,
   repoCuentas,
   repoDevoluciones,
+  repoInsumos,
   repoPropinas,
   type repoOperaciones,
 } from '@morphiqpos/data';
 
 import { anotar } from '../inventario/operacion.ts';
 import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
+import { volverASacar } from './al-almacen.ts';
 import { noSePuede } from './entrada.ts';
 import { comoSeDeshaceLaDevolucion } from './historia.ts';
 import { alDiaConSuTarjeta } from './su-tarjeta.ts';
 
 /**
- * Se deshace una devolución: el dinero vuelve a su caja y la venta queda cobrada como antes. Sólo la última, y
- * mientras nadie haya firmado un corte con ella ni la haya regresado en la terminal.
+ * Se deshace una devolución: el dinero vuelve a su caja, la venta queda cobrada como antes y lo que había vuelto al
+ * almacén sale otra vez. Sólo la última, y mientras nadie haya firmado un corte con ella ni la haya regresado en la
+ * terminal.
  */
 export async function deshacerDevolucion(
   ctx: Contexto,
@@ -28,6 +31,7 @@ export async function deshacerDevolucion(
   if (cuentaId === null) throw noSePuede('No se sabe de qué venta es.');
   await repoPropinas.apartarPropinas(tx, organizacionId, { cuentaId });
   const { cuenta, ajustes } = await apartarCuenta(ctx, cuentaId);
+  await repoInsumos.apartarUniones(tx, organizacionId, 'mover');
   const antes = await repoDevoluciones.devolucionesDeLaOperacion(tx, organizacionId, operacionId);
   const cajas = antes.flatMap((una) => una.cajaId ?? []);
   await repoCajas.apartarCajas(tx, organizacionId, [...new Set(cajas)], 'mover');
@@ -50,6 +54,7 @@ export async function deshacerDevolucion(
 
   const { operacionId: contraria } = await anotar(ctx, 'devolucion', { cuentaId, deshaceId: operacionId });
   await repoDevoluciones.quitarDevolucion(tx, organizacionId, operacionId);
+  await volverASacar(ctx, { cuentaId, operacionId, contraria });
   await repoPropinas.deberLaQueVolvio(tx, organizacionId, cuentaId);
   // De una que ya se había devuelto pudo regresarse sólo la propina: ésa sigue devuelta.
   const vigentes = await repoCobros.pagosVigentes(tx, organizacionId, cuentaId);

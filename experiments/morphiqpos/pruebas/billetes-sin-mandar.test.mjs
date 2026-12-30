@@ -1,5 +1,6 @@
-// Anotar billetes al cobrar, cuando además se pregunta por lo que nadie mandó a cocina: por «Cobrar exacto» nadie los contó y no
-// se anota ninguno; con lo recibido escrito, se anotan contra lo que de verdad se cobró. Cobrar, de verdad y sin navegador.
+// Anotar billetes al cobrar: lo propuesto es una cuenta, no lo que pasó. Se anota si alguien tocó un montón, o si no hubo cambio que
+// dar; por «Cobrar exacto» nadie los contó. Y cuando además se pregunta por lo que nadie mandó a cocina, van contra lo que de verdad se
+// cobró. Cobrar, de verdad y sin navegador.
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
@@ -20,11 +21,14 @@ const CAMBIA = {
 let dir, serie = 0, guardado = {}
 before(async () => {
   Object.assign(globalThis, { document: nada, window: globalThis, innerWidth: 390, innerHeight: 844, location: { pathname: '/morphiqpos/cobrar', search: '', hash: '' }, history: nada, matchMedia: () => nada, removeEventListener() {}, addEventListener() {} })
-  globalThis.localStorage = { getItem: (k) => guardado[k] ?? null, setItem: (k, v) => void (guardado[k] = v), removeItem: (k) => delete guardado[k] }
+  globalThis.sessionStorage = globalThis.localStorage = { getItem: (k) => guardado[k] ?? null, setItem: (k, v) => void (guardado[k] = v), removeItem: (k) => delete guardado[k] }
   dir = await mkdtemp(path.join(os.tmpdir(), 'billetes-sin-mandar-'))
   const contents = `export * from '~/site/sesion'; export { entrar } from '~/site/persona'; export { equipo } from '~/data/personal'; export { loQueDieron, valeEn } from '~/data/billetes'
-    import { vivir } from 'react'; import Cobrar from '~/routes/cobrar'
-    export const abrir = () => vivir(Cobrar, ['ConMesa', 'Cuenta'])`
+    import { createElement, vivir } from 'react'; import Cobrar from '~/routes/cobrar'; import { ConBilletes } from '~/ui/cobro/billetes'; import { useRegreso } from '~/ui/cobro/billetes-de-regreso'
+    export { recordarBilletes } from '~/site/datos/billetes-vivos'
+    export const abrir = () => vivir(Cobrar, ['ConMesa', 'Cuenta'])
+    export const gaveta = (b) => vivir(function Gavetas() { return createElement(ConBilletes, { b, recibido: 1, cambio: 1 }) }, ['ConBilletes', 'DosMontones']).arbol()
+    export const regresa = (pagos) => { let r; vivir(function Regresa() { r = useRegreso(pagos); return null }); return r }`
   await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', keepNames: true, outfile: path.join(dir, 'm.mjs'), alias: { '~': SRC }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, plugins: [conGanchos(CAMBIA)], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as __c } from 'node:module'; const require = __c(import.meta.url)" } })
 })
 after(() => rm(dir, { recursive: true, force: true }))
@@ -53,9 +57,16 @@ async function conFlanSinMandar({ anotar = true } = {}) {
   const p = v.abrir()
   const una = (f) => piezas(p.arbol()).find(f)
   const boton = (que) => una((e) => e.type?.name === 'BotonLiquido' && que.test(texto(e).replace(/\s+/g, ' ').trim()))
+  const enLaGaveta = () => una((e) => e.props.billetes?.sumar).props.billetes
   const hoja = () => una((e) => e.type?.name === 'NadieLoMando').props
   return {
     v, hoja, conFlan, sinFlan,
+    /** Toca `n` veces un montón, como en la gaveta. */
+    toca: (lado, valor, n = 1) => {
+      for (let k = 0; k < Math.abs(n); k++) enLaGaveta().sumar(lado, valor, Math.sign(n))
+    },
+    /** Lo que dice el frente de la gaveta. */
+    frente: () => piezas(v.gaveta(enLaGaveta())).find((e) => e.type?.name === 'Gaveta').props.resumen,
     recibe: (monto) => una((e) => e.props.setEscrito).props.setEscrito(() => String(monto)),
     enDos: () => una((e) => e.props.etiqueta === 'Partes de la cuenta').props.alCambiar(2),
     exacto: () => boton(/^Cobrar exacto/).props.onClick(),
@@ -80,9 +91,9 @@ for (const [que, como, cuanto] of [['alMandar', 'Mandarlo y cobrar', 'conFlan'],
     c.salir()
   })
 
-  test(`con lo recibido escrito y «${como}»: los billetes son los que dieron, y el cambio, el de lo que se cobró`, async () => {
+  test(`con los billetes tocados y «${como}»: los billetes son los que dieron, y el cambio, el de lo que se cobró`, async () => {
     const c = await conFlanSinMandar()
-    c.recibe(3000)
+    c.toca('entra', 1000, 3)
     c.cobrar()
     assert.deepEqual([c.hoja().abierta, c.pagos().length], [true, 0], 'primero se pregunta')
     c.decide(que)
@@ -99,8 +110,8 @@ test('el «exacto» es de ese cobro: el de la otra parte sí anota sus billetes,
   c.exacto()
   c.decide('alMandar')
   assert.deepEqual(c.pagos().map((x) => x.billetes), [undefined])
-  c.recibe(3000)
-  assert.equal(c.pagos().length, 1, 'escribir lo recibido no cobra')
+  c.toca('entra', 1000, 3)
+  assert.equal(c.pagos().length, 1, 'tocar los billetes no cobra')
   c.cobrar()
   const [, otra] = c.pagos()
   assert.deepEqual(vale(c.v, otra.billetes), [3000, centavos(3000 - otra.total)])
@@ -109,9 +120,57 @@ test('el «exacto» es de ese cobro: el de la otra parte sí anota sus billetes,
 
 test('con el ajuste apagado no se anota nada, tampoco al decidir lo que nadie mandó', async () => {
   const c = await conFlanSinMandar({ anotar: false })
-  c.recibe(3000)
+  c.recibe(c.conFlan)
   c.cobrar()
   c.decide('alMandar')
   assert.deepEqual(c.pagos().map((x) => [x.total, x.billetes]), [[c.conFlan, undefined]])
   c.salir()
+})
+
+// ─── Lo que nadie tocó ──────────────────────────────────────────────────────
+
+const cobrado = (c) => (c.cobrar(), c.decide('alMandar'), c.pagos()[0])
+const AL_TOCAR = 'Toca los que fueron'
+
+test('con cambio que dar y sin tocar ningún montón, se cobra y no se anota: con cuáles se dio, nadie lo dijo', async () => {
+  const c = await conFlanSinMandar()
+  c.recibe(3000)
+  assert.equal(c.frente(), AL_TOCAR)
+  const pago = cobrado(c)
+  assert.deepEqual([pago.total, pago.billetes], [c.conFlan, undefined])
+  c.salir()
+})
+
+test('sin cambio que dar no hay qué escoger: lo recibido se anota aunque nadie toque nada', async () => {
+  const c = await conFlanSinMandar()
+  c.recibe(c.conFlan)
+  assert.notEqual(c.frente(), AL_TOCAR)
+  assert.deepEqual(vale(c.v, cobrado(c).billetes), [c.conFlan, 0])
+  c.salir()
+})
+
+test('basta tocar un montón, de cualquiera de los dos lados; si luego cambia el monto, ya no vale', async () => {
+  for (const toca of [(c) => c.toca('entra', 1000, 3), (c) => (c.recibe(3000), c.toca('sale', 10, 1), c.toca('sale', 10, -1))]) {
+    const c = await conFlanSinMandar()
+    toca(c)
+    assert.notEqual(c.frente(), AL_TOCAR)
+    // Lo que nadie mandó ya va en la cuenta: el cambio es el mismo antes y después de decidirlo.
+    const pago = cobrado(c)
+    assert.deepEqual(vale(c.v, pago.billetes), [3000, centavos(3000 - c.conFlan)])
+    c.salir()
+  }
+  const c = await conFlanSinMandar()
+  c.toca('entra', 1000, 3)
+  c.recibe(5000)
+  assert.deepEqual([c.frente(), cobrado(c).billetes], [AL_TOCAR, undefined])
+  c.salir()
+})
+
+test('al regresar un pago: los mismos si se anotaron; si no, sólo los que alguien toque', async () => {
+  const { v, salir } = await conFlanSinMandar()
+  const pago = { id: 'p-1', metodo: 'efectivo', montoCentavos: 30_000, propinaCentavos: 0, devuelto: false }
+  assert.equal(v.regresa([pago]).billetes, undefined)
+  v.recordarBilletes('p-1', { entra: { 500: 1 }, sale: { 200: 1 } })
+  assert.deepEqual(v.regresa([pago]).billetes, { entra: { 200: 1 }, sale: { 500: 1 } })
+  salir()
 })

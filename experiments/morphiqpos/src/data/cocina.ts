@@ -2,7 +2,8 @@ import { estacionDe } from '~/site/estaciones'
 import type { Fase } from '~/site/idavuelta'
 
 import { cuentaDe, lineasDeCuenta, PEDIDOS, type Pedido } from './llevar'
-import { COMANDA_EJEMPLO, MESA_EJEMPLO, opcionesDe, platillo, resumenDe, type Linea, type Opciones } from './menu'
+import { COMANDA_EJEMPLO, GRUPOS, MESA_EJEMPLO, opcionesDe, platillo, resumenDe, type Linea, type Opciones } from './menu'
+import { deMuestra, MENU, opcionesDeMuestra } from './menus'
 import { meseroDe } from './salon'
 
 // La cocina de ejemplo de MorphiqPOS: las comandas que están en curso a las 19:40. Sus estaciones y sus minutos son los de
@@ -122,14 +123,18 @@ export function comandaDe(mesa: number, haceSegundos: number, recetas: readonly 
     entro,
     llego: entro + 900,
     vista: tomada ? entro + Math.min(20, haceSegundos / 2) * 1000 : undefined,
-    piezas: recetas.map(([plat, cantidad, opciones, nota, hecha], k) => ({
-      id: `${id}-${k}`,
-      platillo: plat,
-      cantidad,
-      detalle: resumenDe({ platillo: plat, opciones: { ...opcionesDe(platillo(plat)), ...opciones }, nota }),
-      hecha: !!hecha,
-      estacion: estacionDe(plat),
-    })),
+    piezas: recetas.map(([deFabrica, cantidad, opciones, nota, hecha], k) => {
+      const plat = deMuestra(deFabrica)
+      const suyas = opcionesDeMuestra(platillo(plat), opciones, GRUPOS)
+      return {
+        id: `${id}-${k}`,
+        platillo: plat,
+        cantidad,
+        detalle: resumenDe({ platillo: plat, opciones: { ...opcionesDe(platillo(plat)), ...suyas }, nota }),
+        hecha: !!hecha,
+        estacion: estacionDe(plat),
+      }
+    }),
   }
 }
 
@@ -189,7 +194,7 @@ const deMesas = (): Comanda[] => [
     [
       ['taco-ribeye', 2],
       ['taco-lechon', 1, { picante: ['bravo'] }],
-      ['cerveza', 3, undefined, 'Dos IPA y una stout'],
+      ['cerveza', 3, undefined, MENU ? 'Van primero' : 'Dos IPA y una stout'],
     ],
     { tomada: false },
   ),

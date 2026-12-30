@@ -34,6 +34,7 @@ export const LUGARES: Readonly<Record<LugarDeVentas, { parte: Parte; foco: strin
   cobran: { parte: 'cobro', foco: '.ac-pie [aria-checked=true]' },
   formas: { parte: 'cobro', foco: '[data-regla=efectivo] button' },
   billetes: { parte: 'cobro', foco: '[data-regla=billetes] button' },
+  terminal: { parte: 'cobro', foco: '[data-regla=terminal] button' },
   dividir: { parte: 'cobro', foco: '[data-regla=dividir] button' },
   iva: { parte: 'iva', foco: '[data-regla=iva] button' },
 }
@@ -193,6 +194,7 @@ export function useEstado(ventas: VentasVivas) {
     },
     forma: (f: FormaDePago, si: boolean) => void hacer(() => v.ponerForma(f, si), { suena: si ? 'encender' : 'apagar', en: f }),
     billetes: (anota: boolean) => void hacer(() => v.ponerBilletes(anota), { suena: anota ? 'encender' : 'apagar' }),
+    terminal: (aparte: boolean) => void hacer(() => v.ponerTerminalAparte(aparte), { suena: aparte ? 'encender' : 'apagar' }),
     dividir: (como: AjustesDeVenta['alDividir']) => void hacer(() => v.ponerAlDividir(como)),
 
     // ── El IVA: se ve antes de guardarse ──

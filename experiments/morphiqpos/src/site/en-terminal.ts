@@ -30,7 +30,7 @@ import { terminalSimulada, type Cobro, type FalloTerminal } from './terminal'
 // cobro en camino no recibe otro. Todo esto vive en la página: al cerrarla o recargarla se pregunta antes.
 //
 // CON EL MOTOR es otro archivo, datos/tarjeta-viva.ts: ahí el cobro se guarda en el aparato y cuenta cuando el servidor lo anota.
-// La pantalla usa el mismo `useTerminal`.
+// La pantalla usa el mismo `useTerminal`. Con «Cobro con terminal» apagado (Ventas y cobro) la tarjeta no pasa por aquí: se anota de un toque.
 
 type VueltaDeCobro = Vuelta<Cobro, FalloTerminal>
 /** Lo que el banco aprobó y falta anotar, por su id. */

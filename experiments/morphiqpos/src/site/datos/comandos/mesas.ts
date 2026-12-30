@@ -33,7 +33,7 @@ function laDe(n: number, no: string) {
   if (!m) throw YA_NO(n, no)
   return m
 }
-function cuentaDe(n: number, no: string) {
+export function cuentaDe(n: number, no: string) {
   const { cuenta } = laDe(n, no)
   if (!cuenta) throw YA_NO(n, no)
   return cuenta
@@ -263,6 +263,14 @@ export const mesas = () => {
     luego: () => Promise.all([traerMesas(), traerEspera()]),
   })
 
+  /** Deshace haberlos sentado, de un solo paso: suelta su mesa y vuelven a su lugar, o no pasa nada de las dos cosas. */
+  const regresarALaEspera = comando('regresarALaEspera', {
+    ruta: 'regresar-a-la-espera',
+    nombre: 'espera.regresar',
+    arma: (_antes: Mesa, { id }: EnEspera) => ({ sobre: id, cuerpo: { id }, si: 'El grupo volvió a la lista de espera', no: 'El grupo no volvió a la lista de espera' }),
+    luego: () => Promise.all([traerMesas(), traerEspera()]),
+  })
+
   // ─── Deshacer ───
   // Con el motor no se regresa a una foto de antes, que borraría lo que hizo otro: se hace lo contrario, y el servidor dice si
   // todavía se puede. Lo que no tiene contrario (liberar una mesa, juntar dos cuentas) la pantalla no lo ofrece.
@@ -305,6 +313,7 @@ export const mesas = () => {
     anotarEspera,
     quitarEspera,
     regresarEspera,
+    regresarALaEspera,
     sentarEspera,
     /** El editor lo pone y sigue; guardarlo y lo que falle es de datos/guardar-mapa.ts. */
     ponerMapa: (antes: Mapa, mapa: Mapa) => cambiarMapa(antes, mapa),

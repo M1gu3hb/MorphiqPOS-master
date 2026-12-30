@@ -11,6 +11,9 @@ type Dicho = { titulo: string; detalle?: string; tono?: 'alerta' | 'bien' }
 /** El banco ya cobró: de aquí en adelante no se pasa otra vez. */
 export const yaCobro = ({ fallo }: Pick<EnQueVa, 'fallo'>) => fallo === 'sinAnotar' || fallo === 'porAclarar'
 
+/** Con «Cobro con terminal» apagado: se anota de un toque, cuando ya salió aprobada. */
+export const DE_UN_TOQUE = { titulo: 'Cóbrala en la terminal', detalle: 'Cuando salga aprobada, toca «Cobrar».', anotando: 'Anotando el cobro…' }
+
 export function diceTarjeta({ fase, fallo, trabajo, porque }: EnQueVa): Dicho {
   const cuanto = trabajo ? mxn(trabajo.monto) : ''
   switch (fase) {

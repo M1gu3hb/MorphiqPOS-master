@@ -1,4 +1,6 @@
 import { comprar, contar, pasaEn, porComprar, proveedorDe, sacar, sumaDe, vender, veces, type Almacen, type Envase, type InsumoDelAlmacen, type LugarId, type Pago, type Proveedor, type Renglon } from './almacen'
+import { GRUPOS } from './menu'
+import { deMuestra, MENU } from './menus'
 
 // El almacén de la demostración. Todo inventado: nombres, teléfonos y precios. No se escriben existencias: se simulan dos
 // semanas de vender y comprar con las mismas reglas que usa el negocio, así lo que hay, lo que se debe y la historia cuadran.
@@ -90,6 +92,8 @@ const receta = (texto: string): readonly Renglon[] =>
     return { de: prep ? 'preparacion' : 'insumo', id, cantidad, mermaPb: Number(merma ?? 0) * 100, cuando: llevar ? 'llevar' : 'siempre' }
   })
 
+const enRenglones = (son: Readonly<Record<string, string>>) => Object.fromEntries(Object.entries(son).map(([id, r]) => [id, receta(r)]))
+
 const LLEVA = ', 1 cajita*'
 const RECETAS: Readonly<Record<string, string>> = {
   esquites: '1.5 elote, 30 mayonesa, 20 cotija, 30 limon, 4 chiles, 3 sal' + LLEVA,
@@ -126,6 +130,8 @@ const RECETAS: Readonly<Record<string, string>> = {
   'extras/macha': '30 @macha',
   'extras/tortillas': '4 tortilla-maiz',
 }
+/** Los extras que gastan lo mismo en cualquier carta. */
+const DE_TODAS = ['extras/aguacate', 'extras/tortillas']
 /** Entró a la carta esta semana: todavía nadie le escribe su receta. */
 export const SIN_RECETA: readonly string[] = ['betabel']
 
@@ -137,7 +143,8 @@ const PREPARACIONES: Almacen['preparaciones'] = [
 ]
 
 /** Cuántos salen en un día parejo, y cuánto pesa cada día de la semana, de domingo a sábado. */
-const VENDIDOS: Readonly<Record<string, number>> = { esquites: 9, guacamole: 8, queso: 5, sopa: 6, tuetano: 6, ribeye: 5, arrachera: 8, pollo: 4, aguachile: 7, pulpo: 4, tostada: 6, pescado: 1, 'taco-ribeye': 10, 'taco-lechon': 6, 'taco-hongos': 5, 'taco-camaron': 7, flan: 7, churros: 6, nieve: 4, jamaica: 14, mezcal: 8, cerveza: 22, margarita: 9, cafe: 12 }
+const DE_FABRICA: Readonly<Record<string, number>> = { esquites: 9, guacamole: 8, queso: 5, sopa: 6, tuetano: 6, ribeye: 5, arrachera: 8, pollo: 4, aguachile: 7, pulpo: 4, tostada: 6, pescado: 1, 'taco-ribeye': 10, 'taco-lechon': 6, 'taco-hongos': 5, 'taco-camaron': 7, flan: 7, churros: 6, nieve: 4, jamaica: 14, mezcal: 8, cerveza: 22, margarita: 9, cafe: 12 }
+const VENDIDOS = MENU ? Object.fromEntries(Object.entries(MENU.recetas).map(([id, [alDia]]) => [id, alDia])) : DE_FABRICA
 const PESA = [1.2, 0.7, 0.8, 0.9, 1, 1.3, 1.4]
 const DIAS_DE_ANTES = 16
 
@@ -146,8 +153,21 @@ const CONTADO: Readonly<Record<string, string>> = { arrachera: '2800', camaron: 
 
 const sumaDePesos = (n: number) => Math.round(n * 100)
 
+/** Lo que se usa en la carta que se enseña: con otra de muestra, sus recetas y sólo los insumos y preparaciones que gastan. */
+function deLaCarta() {
+  if (!MENU) return { recetas: enRenglones(RECETAS), preparaciones: PREPARACIONES, compras: COMPRAS }
+  const deExtras = Object.fromEntries(Object.entries(RECETAS).filter(([id]) => DE_TODAS.includes(id) && GRUPOS.extras.opciones.some((o) => `extras/${o.id}` === id)))
+  const recetas = enRenglones({ ...Object.fromEntries(Object.entries(MENU.recetas).map(([id, [, lleva]]) => [id, lleva])), ...deExtras })
+  const gastan = (de: readonly (readonly Renglon[])[], clase: Renglon['de']) => new Set(de.flat().filter((r) => r.de === clase).map((r) => r.id))
+  const preparaciones = PREPARACIONES.filter((p) => gastan(Object.values(recetas), 'preparacion').has(p.id))
+  const usados = gastan([...Object.values(recetas), ...preparaciones.map((p) => p.renglones)], 'insumo')
+  const propias = MENU.insumos.map(([proveedor, lugar, ...fila]) => [proveedor, lugar, [fila]] as const)
+  return { recetas, preparaciones, compras: [...COMPRAS, ...propias].map(([proveedor, lugar, filas]) => [proveedor, lugar, filas.filter(([id]) => usados.has(id))] as const) }
+}
+
 function vacio(): Almacen {
-  const insumos = COMPRAS.flatMap(([proveedor, lugar, filas]) =>
+  const { recetas, preparaciones, compras } = deLaCarta()
+  const insumos = compras.flatMap(([proveedor, lugar, filas]) =>
     filas.map(([id, nombre, unidad, presentacion, trae, pesos, envase, color]): InsumoDelAlmacen => ({
       id, nombre, unidad, existencia: '0', costo: pesos === null ? null : Math.round((pesos * 1e6) / trae), minimo: null,
       presentacion: { nombre: presentacion, trae: String(trae) }, proveedor, lugar, envase, color, lleno: String(trae), contado: null,
@@ -156,8 +176,8 @@ function vacio(): Almacen {
   const sal: InsumoDelAlmacen = { id: 'sal', nombre: 'Sal', unidad: 'g', existencia: null, costo: 1200, minimo: null, presentacion: { nombre: 'Costal', trae: '10000' }, proveedor: 'centro', lugar: 'secos', envase: 'frasco', color: '#f5f3ee', lleno: '10000', contado: null }
   return {
     insumos: [...insumos, sal],
-    recetas: Object.fromEntries(Object.entries(RECETAS).map(([id, r]) => [id, receta(r)])),
-    preparaciones: PREPARACIONES,
+    recetas,
+    preparaciones,
     proveedores: PROVEEDORES,
     operaciones: [],
     porPagar: [],
@@ -197,10 +217,10 @@ export function almacenDeMuestra(hoy: number): Almacen {
     }
     const pesa = PESA[new Date(hora(dia, 12)).getDay()] ?? 1
     a = vender(a, Object.entries(VENDIDOS).map(([platillo, n]) => ({ platillo, veces: Math.round(n * pesa) })), { cuando: hora(dia, 22), quien: '', dice: 'Ventas del día' })
-    if (dia === -3) a = sacar(a, { platillo: 'ribeye' }, '1', 'merma', { cuando: hora(dia, 21, 15), quien: 'Ramiro Cárdenas', dice: 'Se quemó' }).almacen
-    if (dia === -2) a = sacar(a, { platillo: 'pollo' }, '3', 'consumo', { cuando: hora(dia, 17, 5), quien: 'Ramiro Cárdenas', dice: 'Comida del personal' }).almacen
+    if (dia === -3) a = sacar(a, { platillo: deMuestra('ribeye') }, '1', 'merma', { cuando: hora(dia, 21, 15), quien: 'Ramiro Cárdenas', dice: 'Se quemó' }).almacen
+    if (dia === -2) a = sacar(a, { platillo: deMuestra('pollo') }, '3', 'consumo', { cuando: hora(dia, 17, 5), quien: 'Ramiro Cárdenas', dice: 'Comida del personal' }).almacen
   }
-  for (const [id, hay] of Object.entries(CONTADO)) a = contar(a, id, hay, { cuando: hora(0, 9, 10), quien: 'Miguel Solís', dice: 'Conteo' }).almacen
+  for (const [id, hay] of Object.entries(CONTADO)) if (a.insumos.some((i) => i.id === id)) a = contar(a, id, hay, { cuando: hora(0, 9, 10), quien: 'Miguel Solís', dice: 'Conteo' }).almacen
   // Lo que ya venció se pagó en su día; queda por pagar lo de estos días.
   return { ...a, insumos: a.insumos.map((i) => ({ ...i, existencia: i.existencia === null ? null : sumaDe(i.existencia) })) }
 }

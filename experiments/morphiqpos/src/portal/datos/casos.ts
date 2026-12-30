@@ -1,3 +1,5 @@
+import { deMuestra, MENU } from '~/data/menus'
+
 import { CANDADO_POS, CLAVE_CONFIG, guardaCuenta, type Entorno } from './almacen'
 import { creaAparato } from './aparato'
 import { cartaDelMenu } from './carta'
@@ -18,10 +20,10 @@ const caja = () => {
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }
 }
 
-const LARGO: Platillo = { id: 'largo', nombre: 'Chamorro de cerdo confitado en pulque con mole de olla de la abuela', categoria: 'brasa', precio: 128_450_000, nota: 'Para seis personas. Se hornea dieciocho horas; pídelo con un día de anticipación y avisa cuántos vienen', marcas: ['popular', 'picante', 'nuevo'] }
+const LARGO: Platillo = { id: 'largo', nombre: 'Chamorro de cerdo confitado en pulque con mole de olla de la abuela', categoria: MENU?.secciones.find((s) => s.parece === 'brasa')?.id ?? 'brasa', precio: 128_450_000, nota: 'Para seis personas. Se hornea dieciocho horas; pídelo con un día de anticipación y avisa cuántos vienen', marcas: ['popular', 'picante', 'nuevo'] }
 const cartaDe = (caso: Caso) => {
   const c = cartaDelMenu()
-  return caso === 'largo' ? [LARGO, ...c.filter((p) => p.categoria === 'brasa')] : caso === 'una' ? c.filter((p) => p.id === 'flan') : c
+  return caso === 'largo' ? [LARGO, ...c.filter((p) => p.categoria === LARGO.categoria)] : caso === 'una' ? c.filter((p) => p.id === deMuestra('flan')) : c
 }
 
 /** La mesa, con su pedido en la parada `fase`. */
@@ -44,7 +46,7 @@ function mesaDe(caso: Caso, e: Estado): Estado {
     case 'mudada':
       return { ...pedida(e, 'encurso', 5), mesa: { ...e.mesa, n: 12, nombre: 'Mesa 12' }, dice: { que: 'mudada', cuando: e.toco } }
     case 'acabo':
-      return { ...e, dice: { que: 'acabo', platillos: ['flan'], cuando: e.toco } }
+      return { ...e, dice: { que: 'acabo', platillos: [deMuestra('flan')], cuando: e.toco } }
     case 'esperando':
       return { ...e, estado: 'sin-abrir' }
     case 'cerrada':
@@ -79,7 +81,7 @@ export function puertaDeCaso(caso: Caso): Puerta {
   const [disco, propio, ahora] = [caja(), caja(), Date.now()]
   const mesa = mesaDe(caso, mesaDeLaLamina({ ahora, visita: 'v-caso' }))
   // Para ver «se acabó» en lo que se está juntando.
-  const seAcabo = caso === 'acabo' ? { ribeye: { agotado: true }, esquites: { precio: 13_500 } } : {}
+  const seAcabo = caso === 'acabo' ? { [deMuestra('ribeye')]: { agotado: true }, [deMuestra('esquites')]: { precio: 13_500 } } : {}
   disco.setItem(CLAVE_CODIGOS, JSON.stringify({ de: { [MESA_DE_LA_LAMINA]: mesa.visita }, carta: seAcabo }))
   if (caso === 'solo-ver') disco.setItem(CLAVE_CONFIG, JSON.stringify({ puede: { pide: false } }))
   if (caso === 'apagado') disco.setItem(CLAVE_CONFIG, JSON.stringify({ puede: { encendido: false } }))

@@ -62,6 +62,8 @@ export interface InventarioEnPantalla {
 export type TipoDeMovimiento =
   | 'venta'
   | 'cancelacion'
+  /** Se devolvió ya cobrado y se puede volver a vender. */
+  | 'devolucion'
   | 'compra'
   | 'conteo'
   | 'merma'

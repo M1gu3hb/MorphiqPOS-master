@@ -122,6 +122,12 @@ export function regresarEspera(e: EnEspera) {
   if (estado.espera?.some((x) => x.id === e.id)) return
   poner({ ...estado, espera: porLlegada([...(estado.espera ?? []), e]) })
 }
+/** Deshace haberlos sentado: su mesa vuelve a como estaba y ellos a su lugar en la fila. `false`: ya pasó algo más en ella. */
+export function regresarALaEspera(antes: Mesa, grupo: EnEspera) {
+  if (!restaurarMesa(antes, 'sentada')) return false
+  regresarEspera(grupo)
+  return true
+}
 /** Se sientan: la mesa se abre con ellos y salen de la lista. `false` si la mesa ya no está libre o ellos ya no esperan. */
 export function sentarEspera(id: string, n: number) {
   const e = estado.espera?.find((x) => x.id === id)

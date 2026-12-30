@@ -2,7 +2,7 @@ import { Add01Icon, CreditCardPosIcon, PrinterIcon } from '@hugeicons/core-free-
 import type { ReactNode } from 'react'
 
 import { cuando, DICE_PASO, enLinea, esTarjeta, FALLAS, hastaDonde, PASOS, type DeMuestra, type QuePrueba, type SalioPrueba } from '~/data/aparatos'
-import { laEligeSuApp } from '~/site/aparatos'
+import { laEligeSuApp } from '~/site/datos/aparatos'
 import { usePrefs } from '~/site/prefs'
 import { TONOS_MAQUETA } from '~/tokens'
 import { cx, useMedia, vars } from '~/ui/base'

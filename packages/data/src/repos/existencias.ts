@@ -13,6 +13,7 @@ export type TipoDeMovimientoDeStock =
   | 'entrada_compra'
   | 'salida_venta'
   | 'cancelacion'
+  | 'devolucion'
   | 'ajuste'
   | 'merma'
   | 'salida_consumo_interno'
@@ -31,8 +32,8 @@ export interface MovimientoDeStock {
   readonly nota?: string | null;
   /** Vacío: ahora. */
   readonly ocurrioEn?: Date;
-  /** Lo que costó esto en particular. Vacío: lo que el insumo cuesta en este momento. */
-  readonly costo?: number;
+  /** Lo que costó esto en particular. Nulo: no se sabía. Vacío: lo que el insumo cuesta en este momento. */
+  readonly costo?: number | null;
 }
 
 export interface DondeSeMueve {
@@ -119,6 +120,7 @@ export async function moverExistencia(
       nota: uno.nota ?? null,
       ocurrio_en: (uno.ocurrioEn ?? ahora).toISOString(),
       costo: uno.costo ?? null,
+      con_costo: uno.costo !== undefined,
     })),
   );
   await apartarExistencias(
@@ -128,11 +130,11 @@ export async function moverExistencia(
   );
   await sql`
     with pedidos as (
-      select f.*, i.unidad_base, coalesce(f.costo, i.costo_exacto_dmc) as costo_exacto_dmc
+      select f.*, i.unidad_base, case when f.con_costo then f.costo else i.costo_exacto_dmc end as costo_exacto_dmc
         from jsonb_to_recordset(${filas}::jsonb) as f(
           orden int, insumo_id uuid, tipo text, cantidad numeric, operacion_id uuid, renglon_id uuid,
           referencia_tipo text, referencia_id uuid, motivo text, nota text, ocurrio_en timestamptz,
-          costo bigint)
+          costo bigint, con_costo boolean)
         join insumos i on i.id = f.insumo_id and i.organizacion_id = ${organizacionId} and i.lleva_cuenta
        where f.cantidad <> 0
     ), compensados as (
@@ -211,6 +213,39 @@ export async function loQueMovio(
      group by m.insumo_id, m.almacen_id
     having sum(m.cantidad) <> 0
      order by m.insumo_id
+  `.execute(tx);
+  return rows;
+}
+
+export interface MovimientoHecho {
+  readonly insumoId: string;
+  readonly almacenId: string;
+  readonly renglonId: string | null;
+  readonly cantidad: string;
+  /** Nulo: no se sabía. */
+  readonly costo: number | null;
+  readonly ocurrioEn: Date;
+}
+
+/** Cada movimiento de una operación, con su costo. Si un insumo se unió a otro después, el que se quedó. */
+export async function movimientosDe(
+  tx: Transaccion,
+  organizacionId: string,
+  operacionId: string,
+): Promise<readonly MovimientoHecho[]> {
+  const { rows } = await sql<MovimientoHecho>`
+    with recursive suyo as (
+      select * from movimientos_stock m where m.organizacion_id = ${organizacionId} and m.operacion_id = ${operacionId}
+    ), va as (
+      select i.id as era, i.id, i.unido_a from insumos i where i.id in (select insumo_id from suyo)
+      union
+      select va.era, i.id, i.unido_a from va join insumos i on i.id = va.unido_a
+    )
+    select va.id as "insumoId", s.almacen_id as "almacenId", s.renglon_id as "renglonId",
+           trim_scale(s.cantidad)::text as cantidad, s.costo_exacto_dmc::float8 as costo,
+           coalesce(s.ocurrio_en, s.created_at) as "ocurrioEn"
+      from suyo s join va on va.era = s.insumo_id and va.unido_a is null
+     order by s.id
   `.execute(tx);
   return rows;
 }

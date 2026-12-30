@@ -18,6 +18,7 @@ import {
   gastaUno,
   losQueUsan,
   margenPb,
+  parteDe,
   nivelDe,
   precioParaMargen,
   sinCosto,
@@ -120,6 +121,16 @@ describe('cantidades', () => {
     expect(sumaDe()).toBe('0');
     expect(veces('0.35', '3')).toBe('1.05');
     expect(veces('200', '-1')).toBe('-200');
+  });
+
+  it('en las partes que sea, lo de cada una suma justo lo que se gastó', () => {
+    const [todas, gasto] = ['3', '100'];
+    const partes = ['0', '1', '2'].map((ya) => parteDe(gasto, { todas, ya, estas: '1' }));
+    expect(partes).toEqual(['33.3333', '33.3334', '33.3333']);
+    expect(sumaDe(...partes)).toBe(gasto);
+    expect(parteDe(gasto, { todas, ya: '0', estas: todas })).toBe(gasto);
+    expect(parteDe('0.25', { todas: '0.5', ya: '0.2', estas: '0.3' })).toBe('0.15');
+    expect(parteDe(gasto, { todas, ya: '1', estas: '0' })).toBe('0');
   });
 });
 

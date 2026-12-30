@@ -282,6 +282,20 @@ test('lista de espera: se anotan en orden, se sientan donde caben, y deshacer lo
   assert.match(texto(v.pantalla()), /Espera 3/)
 })
 
+test('deshacer haberlos sentado va junto: si su mesa ya pidió, ni ella se suelta ni ellos vuelven a la lista', async () => {
+  const v = await ventana()
+  const [grupo] = v.sesion().espera, [una, otra] = libres(v), antes = de(v, una)
+  v.sentarEspera(grupo.id, una)
+  assert.equal(v.regresarALaEspera(antes, grupo), true)
+  assert.deepEqual([de(v, una).estado, v.sesion().espera[0].id], ['libre', grupo.id])
+  const asi = de(v, otra)
+  v.sentarEspera(grupo.id, otra)
+  v.agregar(otra, 'flan', {})
+  v.enviarACocina(otra)
+  assert.equal(v.regresarALaEspera(asi, grupo), false)
+  assert.ok(!v.sesion().espera.some((g) => g.id === grupo.id))
+})
+
 test('la pareja del ejemplo sigue igual, y crece', async () => {
   const v = await ventana()
   const grupo = v.grupoDe(v.sesion().mesas, 1)

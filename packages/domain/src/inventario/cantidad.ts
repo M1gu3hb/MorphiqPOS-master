@@ -25,6 +25,18 @@ export const sumaDe = (...cantidades: readonly Cantidad[]): Cantidad =>
 export const veces = (cantidad: Cantidad, cuantas: Cantidad): Cantidad =>
   aTexto(redondear(aDiezmilesimas(cantidad) * aDiezmilesimas(cuantas), ESCALA_CANTIDAD));
 
+/**
+ * Lo que toca a `estas` piezas de algo que gastó `gasto` entre `todas`, después de las que `ya` se contaron. En las partes que
+ * sea, suman justo lo que gastó: cada una es la diferencia entre dos acumulados.
+ */
+export function parteDe(
+  gasto: Cantidad,
+  { todas, ya, estas }: { readonly todas: Cantidad; readonly ya: Cantidad; readonly estas: Cantidad },
+): Cantidad {
+  const hasta = (cuantas: bigint) => redondear(aDiezmilesimas(gasto) * cuantas, aDiezmilesimas(todas));
+  return aTexto(hasta(aDiezmilesimas(ya) + aDiezmilesimas(estas)) - hasta(aDiezmilesimas(ya)));
+}
+
 /** Por cuánto se dice el precio de un insumo: el kilo, el litro o la pieza. */
 export const POR_CUANTO: Record<Unidad, { readonly cantidad: Cantidad; readonly dice: string }> = {
   g: { cantidad: '1000', dice: 'el kilo' },

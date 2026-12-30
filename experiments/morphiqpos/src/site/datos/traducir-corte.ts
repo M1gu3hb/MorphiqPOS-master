@@ -1,4 +1,4 @@
-import type { CajaEnPantalla, CorteCompleto, DiaEnPantalla, FormaDePago, MovimientoEnPantalla, PistaDelConteo, PropinasEnPantalla } from '@morphiqpos/contracts'
+import type { CajaEnPantalla, CorteCompleto, DiaEnPantalla, FormaDePago, MovimientoEnPantalla, PistaDelConteo, PropinasEnPantalla, TarjetaPorAclarar } from '@morphiqpos/contracts'
 
 import type { Anotado } from '~/data/billetes'
 import { porMetodo, type Metodo } from '~/data/caja'
@@ -9,7 +9,7 @@ import { nombreLimpio } from '~/data/personal'
 import type { DatosCorte } from '~/ui/papeles'
 
 import { enCentavos, enPesos } from './traducir'
-import type { anticiposDelTurno, PorAclarar } from './estado'
+import type { anticiposDelTurno, NoPaso, PorAclarar } from './estado'
 
 // EL CORTE DEL MOTOR, COMO LO CONOCE LA PANTALLA: en pesos y con sus nombres. No se vuelve a sumar nada que el servidor ya haya
 // sumado: la venta, las propinas y lo que debe haber son las suyas, y por eso la pantalla, el corte y el día dicen lo mismo.
@@ -24,6 +24,10 @@ export type DeLaCaja = Readonly<{ cajaId: string; caja: CajaEnPantalla; completo
 export type DelCajonEnPantalla = Readonly<{ id: string; hora?: string; concepto: string; monto: number; para?: string; quien?: string; autorizo?: string; deshace?: string }>
 /** Lo que falta aclarar de la terminal. `id`: con qué se dice que ya se arregló (sólo con el motor). */
 export type PorAclararAqui = PorAclarar & Readonly<{ id?: string }>
+/** La que alguien dijo que no pasó. `dia`: si no fue hoy, «ayer» o «el viernes». */
+export type NoPasoAqui = NoPaso & Readonly<{ dia?: string }>
+/** La que se mandó a la terminal y nadie ha dicho si pasó. `quien` la mandó; con lo demás se firma que no pasó. */
+export type SinSaberse = NoPasoAqui & Readonly<{ cuentaId: string; referencia: string; centavos: number }>
 /** Una cuenta que sigue abierta. `detiene`: con ella no se cierra la última caja. */
 export type SigueAbierta = Readonly<{ id: string; mesa: number; monto: number; detiene: boolean }>
 
@@ -60,6 +64,9 @@ export type LoDelCorte = Readonly<{
   lasBajas: readonly Readonly<{ nombre: string; monto: number }>[]
   anticipos: ReturnType<typeof anticiposDelTurno>
   porAclarar: readonly PorAclararAqui[]
+  noPasaron: readonly NoPasoAqui[]
+  /** Sólo con el motor: las de cualquier aparato que nadie ha aclarado. No detienen el cierre. */
+  sinSaberse?: readonly SinSaberse[]
   anotado: Anotado | null
   /** El cajón, renglón por renglón, para el papel. */
   cuenta: NonNullable<DatosCorte['cajon']>
@@ -99,6 +106,22 @@ export function sinLoQueSeCuenta(caja: CajaEnPantalla): Readonly<{ caja: CajaEnP
 
 const lugarDe = (mesa: number | null) => (mesa === null ? { mesa: 0, lugar: 'Para llevar' } : { mesa })
 const porcentaje = (puntos: number) => `${(puntos / 100).toLocaleString('es-MX', { maximumFractionDigits: 2 })} %`
+
+/** `hasta`: cuándo se firmó el corte, o ahora. */
+const traducirTarjeta = (hasta: Date) => (t: TarjetaPorAclarar): SinSaberse => {
+  const dia = diaDe(new Date(t.hora))
+  return {
+    id: t.referencia,
+    ...lugarDe(t.mesa),
+    monto: enPesos(t.centavos),
+    quien: corto(t.quien, 'Alguien'),
+    hora: horaEnCorto(t.hora),
+    ...(dia !== diaDe(hasta) && { dia: otroDia(dia, hasta).corto }),
+    cuentaId: t.cuentaId,
+    referencia: t.referencia,
+    centavos: t.centavos,
+  }
+}
 
 function lasBajasDe({ caja, completo }: DeLaCaja): Bajas {
   return {
@@ -206,6 +229,7 @@ export function traducirCorte(d: DeLaCaja): LoDelCorte {
   const deAntes = enPesos(del('propina_guardada'))
   const [ventasEfectivo, propinasEfectivo] = [enPesos(del('ventas')), enPesos(del('propinas'))]
   const esperado = corte ? enPesos(corte.esperadoCentavos) : null
+  const tarjetaAqui = traducirTarjeta(caja.cierre ? new Date(caja.cierre.cerradaEn) : new Date())
   return {
     listo: true,
     esperado,
@@ -230,6 +254,8 @@ export function traducirCorte(d: DeLaCaja): LoDelCorte {
     lasBajas: lasQueBajaron(bajas),
     anticipos: { usado: enPesos(anticipo), sobran: [], ...(seQuedan.length > 0 && { seQuedan }) },
     porAclarar: completo.pendientes.flatMap((p) => (p.que === 'terminal' ? [{ id: p.intentoId, ...lugarDe(p.mesa), monto: enPesos(p.centavos), hora: horaEnCorto(p.desde) }] : [])),
+    noPasaron: completo.noPasaron.map(tarjetaAqui),
+    sinSaberse: completo.enLaTerminal.map(tarjetaAqui),
     anotado: loAnotadoDe(caja),
     cuenta: { fondo: fondo ?? 0, deAntes, ventas: ventasEfectivo, propinas: propinasEfectivo, movimientos: movimientos.map(({ concepto, monto }) => ({ concepto, monto })), debeHaber: esperado ?? 0 },
     sinCobrar: abiertas.filter((x) => x.detiene).map((x) => x.mesa),
@@ -241,6 +267,8 @@ export function traducirCorte(d: DeLaCaja): LoDelCorte {
 // ─── Lo firmado ─────────────────────────────────────────────────────────────
 
 const porAclararEnPapel = (x: PorAclarar) => ({ concepto: x.lugar ?? `Mesa ${x.mesa}`, monto: x.monto })
+/** «Mesa 4, Rocío 13:05», y con su día si fue otro. */
+export const noPasoEnPapel = (x: NoPasoAqui) => ({ concepto: `${x.lugar ?? `Mesa ${x.mesa}`}, ${[x.quien, x.dia, x.hora].filter(Boolean).join(' ')}`, monto: x.monto })
 
 /** El corte como quedó escrito en el servidor. Lo que se eligió al firmar (imprimir, el cajón) lo pone la pantalla. */
 export function traducirCierre(d: DeLaCaja) {
@@ -275,7 +303,7 @@ export function traducirCierre(d: DeLaCaja) {
     deposito: enPesos(cierre.retiradoCentavos),
     fondo: enPesos(cierre.fondoDeMananaCentavos),
     porAclarar: c.porAclarar.map(porAclararEnPapel),
-    noPasaron: [],
+    noPasaron: c.noPasaron.map(noPasoEnPapel),
     anticipos: c.anticipos,
   }
 }
@@ -291,6 +319,8 @@ export function traducirDia(dia: DiaEnPantalla) {
     anticipo: enPesos(anticipo),
     propina: enPesos(dia.propinaCentavos),
     tickets: dia.cuentasCobradas - dia.cuentasCanceladas,
+    /** Lo que cobró cada quien, de mayor a menor. Aquí sí va lo que ya se había pagado al reservar: lo cobró quien cerró la cuenta. */
+    personas: dia.personas.map((p) => ({ nombre: corto(p.nombre, 'Alguien'), cuentas: p.cuentas, venta: enPesos(p.ventaCentavos), propina: enPesos(p.propinaCobradaCentavos) })),
     cajas: dia.cajas.flatMap((c) =>
       c.cerradaEn === null
         ? []

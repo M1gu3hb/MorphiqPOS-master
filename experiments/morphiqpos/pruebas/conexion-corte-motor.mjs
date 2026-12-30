@@ -22,6 +22,13 @@ export function conCorte(s) {
     conteos: {},
     cerradas: [],
     pendientes: [],
+    /** Las tarjetas: las que nadie ha dicho si pasaron, y las que alguien firmó que no. */
+    enLaTerminal: [],
+    noPasaron: [],
+    /** Con qué billetes se cambió, y cuántos hay de cada uno (nulo: algo quedó sin anotar y no se sabe). */
+    anotarBilletes: true,
+    cambiados: [],
+    hay: null,
     descartadas: 0,
   }
   s.corte = c
@@ -130,7 +137,38 @@ export function conCorte(s) {
   s.temas = {
     ...s.temas,
     caja: { hace: ({ cajaId }, quien, en) => s.ver(en, quien.rol, cajaId) },
-    'corte-completo': { ...deLaCaja, hace: () => ({ pendientes: c.pendientes, cancelado: [], descuentos: [], seQuedan: [] }) },
+    'corte-completo': { ...deLaCaja, hace: ({ cajaId }) => ({ pendientes: c.pendientes, cancelado: [], descuentos: [], seQuedan: [], noPasaron: c.noPasaron, enLaTerminal: c.cerradas.some((a) => a.id === cajaId) ? [] : c.enLaTerminal }) },
+    'tarjeta-no-paso': {
+      nombre: 'cuenta.tarjeta_no_paso',
+      roles: [...GERENCIA, 'cajero', 'mesero'],
+      hace({ cuentaId, referencia, montoCentavos }, quien) {
+        const suya = c.enLaTerminal.find((x) => x.referencia === referencia)
+        c.enLaTerminal = c.enLaTerminal.filter((x) => x !== suya)
+        if (c.siQuedo?.includes(referencia)) throw regla('TRANSICION_INVALIDA', 'Ese cobro sí quedó en la cuenta.')
+        c.noPasaron.push({ folio: null, mesa: null, ...suya, cuentaId, referencia, centavos: montoCentavos, hora: new Date().toISOString(), quien: quien.quien })
+        return {}
+      },
+    },
+    'cambiar-billetes': {
+      nombre: 'caja.cambiar_billetes',
+      ...deLaCaja,
+      hace({ cajaId, billetes: { entran, salen } }, quien) {
+        if (!c.anotarBilletes) throw Object.assign(new Error('Aquí no se anota con qué billetes se paga.'), { codigo: 'SIN_PERMISO' })
+        const a = abierta(cajaId)
+        const vale = (l) => suma(l, (x) => x.denominacionCentavos * x.piezas)
+        if (entran.length + salen.length === 0) throw regla('IMPORTE_INVALIDO', 'Di qué billetes entran y cuáles salen.')
+        if (vale(entran) !== vale(salen)) throw regla('IMPORTE_INVALIDO', 'Lo que entra y lo que sale no valen lo mismo.')
+        // A quien cuenta a ciegas no se le contesta: probando números sabría cuánto hay.
+        if (!enPantalla(a, quien.rol).aCiegas) {
+          if (vale(salen) > esperado(a)) throw regla('IMPORTE_INVALIDO', 'En la caja no hay tanto dinero para dar.')
+          const falta = c.hay && salen.find((x) => x.piezas > (c.hay[x.denominacionCentavos] ?? 0))
+          if (falta) throw regla('IMPORTE_INVALIDO', 'En la caja no hay tantos de esos para dar.', { denominacionCentavos: String(falta.denominacionCentavos), hay: c.hay[falta.denominacionCentavos] ?? 0 })
+        }
+        c.cambiados.push({ caja: a.id, entran, salen, quien: quien.quien })
+        for (const [lista, signo] of [[entran, 1], [salen, -1]]) for (const x of lista) if (c.hay) c.hay[x.denominacionCentavos] = (c.hay[x.denominacionCentavos] ?? 0) + signo * x.piezas
+        return enPantalla(a, quien.rol)
+      },
+    },
     propinas: {
       ...deLaCaja,
       hace: ({ cajaId }) => {
@@ -150,7 +188,7 @@ export function conCorte(s) {
     },
     dia: {
       ...deLaCaja,
-      hace: () => ({ fecha: '2026-12-25', cerrado: s.abiertas.length === 0, cajas: [...c.cerradas, ...s.abiertas].map((a) => ({ cajaId: a.id, nombre: s.nombres[a.lugar - 1], folio: a.cierre?.folio ?? null, cerradaEn: a.cierre?.cerradaEn ?? null, ventaCentavos: a.cierre ? suma(deCaja(a.id).cobros, (x) => x.venta) : null, propinaCentavos: a.cierre ? suma(deCaja(a.id).cobros, (x) => x.propina) : null, diferenciaCentavos: a.cierre?.diferenciaCentavos ?? null, retiradoCentavos: a.cierre?.retiradoCentavos ?? null })), formasDePago: [], ventaCentavos: suma(c.cobros, (x) => x.venta), propinaCentavos: suma(c.cobros, (x) => x.propina), cuentasCobradas: c.cobros.length, cuentasCanceladas: 0, diferenciaCentavos: 0, retiradoCentavos: 0 }),
+      hace: () => ({ fecha: '2026-12-25', cerrado: s.abiertas.length === 0, cajas: [...c.cerradas, ...s.abiertas].map((a) => ({ cajaId: a.id, nombre: s.nombres[a.lugar - 1], folio: a.cierre?.folio ?? null, cerradaEn: a.cierre?.cerradaEn ?? null, ventaCentavos: a.cierre ? suma(deCaja(a.id).cobros, (x) => x.venta) : null, propinaCentavos: a.cierre ? suma(deCaja(a.id).cobros, (x) => x.propina) : null, diferenciaCentavos: a.cierre?.diferenciaCentavos ?? null, retiradoCentavos: a.cierre?.retiradoCentavos ?? null })), formasDePago: [], ventaCentavos: suma(c.cobros, (x) => x.venta), propinaCentavos: suma(c.cobros, (x) => x.propina), personas: c.personas ?? [], propinas: [], cuentasCobradas: c.cobros.length, cuentasCanceladas: 0, diferenciaCentavos: 0, retiradoCentavos: 0 }),
     },
     equipo: { hace: (_, quien) => ({ equipo: Object.values(s.pines).map((p) => ({ id: p.id, nombre: p.quien, eresTu: p.id === quien.id })) }) },
     'mover-caja': {

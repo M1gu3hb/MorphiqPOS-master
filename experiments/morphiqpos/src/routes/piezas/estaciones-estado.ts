@@ -5,7 +5,7 @@ import { momento, type MomentoId } from '~/momentos'
 import { dibujosDe, paraElPase } from '~/pase/del-negocio'
 import { frase } from '~/pase/muestra'
 import type { Vestido } from '~/pase/pase-viva'
-import type { Categoria } from '~/data/menu'
+import type { Dibujo } from '~/data/menu'
 import { MOTOR } from '~/site/datos/encendido'
 import { esDeGesto } from '~/site/datos/gesto'
 import { guardarEstaciones, soltarEstaciones, traerEstaciones, useEstaciones } from '~/site/estaciones'
@@ -97,7 +97,7 @@ export function useEstado() {
       guardar({ ...cocina, de: { ...cocina.de, [c]: ya ? general.id : id } }, 'opcion')
     },
     /** Desde el pase se mueve un dibujo: es de una parte de la carta. */
-    moverDibujo(k: Categoria, id: string) {
+    moverDibujo(k: Dibujo, id: string) {
       const c = dibujosDe(cocina)[k]
       if (c) al.preparar(c, id)
     },

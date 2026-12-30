@@ -2,13 +2,15 @@ import { useSyncExternalStore } from 'react'
 
 import { COLORES, DE_FABRICA, generalDe, leerCocina, vaA, type Cocina, type Estacion } from '~/data/estaciones'
 import { platillo } from '~/data/menu'
+import { MENU } from '~/data/menus'
 
 import { MOTOR } from './datos/encendido'
 
 // Las estaciones de la cocina y sus minutos, como están guardados en este equipo. Las lee la configuración, la Cocina de diario
 // y la pantalla de cada estación: hay una sola verdad. La voz va aparte, porque es de este aparato y no del negocio.
 
-export const CLAVE_DE_ESTACIONES = 'morphiqpos-estaciones'
+/** Cada carta de muestra guarda las suyas: preparan secciones distintas. */
+export const CLAVE_DE_ESTACIONES = MENU ? `morphiqpos-estaciones-${MENU.id}` : 'morphiqpos-estaciones'
 const CLAVE_DE_VOZ = 'morphiqpos-voz-de-cocina'
 
 const deAqui = (clave: string): Record<string, unknown> | null => {

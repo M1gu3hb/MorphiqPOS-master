@@ -1,5 +1,6 @@
 import { MOTIVOS_CANCELAR, MOTIVOS_CORTESIA, MOTIVOS_DESCUENTO } from './caja'
 import { CARTA_INICIAL, CATEGORIAS } from './menu'
+import { deMuestra, dibujoDe } from './menus'
 import { DIAS, MESEROS, PAGOS, PLATILLOS, SEMANA } from './restaurante'
 
 // Los reportes de la dueña: la semana y el mes, por día, por mesero, por platillo y por forma de pago, y lo que se
@@ -88,7 +89,7 @@ function meserosDe(periodo: Periodo, venta: number, dias: number): FilaMesero[] 
 }
 
 const nombreCategoria = (id: string) => CATEGORIAS.find((c) => c.id === id)?.nombre ?? id
-const deCarta = (id: string) => CARTA_INICIAL.find((p) => p.id === id)!
+const deCarta = (id: string) => CARTA_INICIAL.find((p) => p.id === deMuestra(id))!
 
 /** Además de los cinco de «El día», los que les siguen; y los tres que menos salen. Unidades de un día como hoy. */
 const SIGUEN: readonly [string, number][] = [
@@ -103,9 +104,10 @@ const LENTOS: readonly [string, number][] = [
 ]
 
 /** De cada peso vendido, cuánto se va en insumos. Con el servidor sale de la receta (P18). */
-const INSUMOS: Record<string, number> = { Entradas: 0.27, Brasa: 0.39, 'Del mar': 0.36, Tacos: 0.31, Postres: 0.24, Bebidas: 0.21 }
+const DE_CADA_PESO = { entradas: 0.27, brasa: 0.39, mar: 0.36, tacos: 0.31, postres: 0.24, bebidas: 0.21 }
+const INSUMOS: Record<string, number> = Object.fromEntries(CATEGORIAS.map((c) => [c.nombre, DE_CADA_PESO[dibujoDe(c.id)]]))
 /** A la nieve le falta su receta: su costo no se inventa. */
-const SIN_RECETA = 'Nieve de mamey'
+const SIN_RECETA = deCarta('nieve')?.nombre
 
 function platillosDe(periodo: Periodo, factor: number) {
   const vaiven = periodo === 'semana' ? [1, 1.04, 0.95, 1.08, 0.92, 1.1, 0.97, 1.02] : [1.02, 0.97, 1.05, 0.98, 1.03, 0.94, 1.06, 0.99]

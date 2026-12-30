@@ -11,6 +11,8 @@ export interface RenglonCobrado {
   readonly importeCentavos: bigint;
   readonly devuelta: string;
   readonly seGuarda: boolean;
+  /** Salió algo del almacén por él, y no ha vuelto. */
+  readonly gasto: boolean;
 }
 
 export interface VentaCobrada {
@@ -40,7 +42,8 @@ export async function leerVendido(
     select l.id, l.producto_nombre as nombre, l.cantidad::text, l.total_centavos as "importeCentavos",
            coalesce((select sum(x.cantidad) from devoluciones_lineas x where x.orden_linea_id = l.id), 0)::text as devuelta,
            coalesce(l.area_preparacion_snapshot, 'ninguno') = 'ninguno'
-             or coalesce(p.estrategia_consumo = 'sku', false) as "seGuarda"
+             or coalesce(p.estrategia_consumo = 'sku', false) as "seGuarda",
+           coalesce(jsonb_array_length(l.gasto) > 0, false) and not l.gasto_regresado as gasto
       from orden_lineas l left join productos p on p.id = l.producto_id
      where l.organizacion_id = ${organizacionId} and l.orden_id = ${cuentaId} and l.anulada_en is null
      order by l.orden_visual, l.created_at, l.id
