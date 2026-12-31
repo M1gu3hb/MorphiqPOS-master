@@ -1,6 +1,6 @@
 import type { Escribir, Frase, Frases } from '../frase.ts';
 import { junto, laCuenta, lasMesas } from '../frase.ts';
-import { dinero, esCierto, numero, numeros, texto, unId } from '../leer-rastro.ts';
+import { dinero, esCierto, lista, numero, numeros, texto, unId } from '../leer-rastro.ts';
 
 /** Las tarjetas de cliente y las reservas en línea. El nombre y el teléfono del cliente nunca se dicen aquí. */
 
@@ -41,6 +41,31 @@ export const FRASES_DE_TARJETAS: Frases = {
   'fidelidad.del_equipo': () => ajuste('tarjeta_del_equipo', 'dijo que una tarjeta es de alguien del equipo'),
   'fidelidad.guardar': () => ajuste('tarjetas', 'cambió el programa de clientes'),
   'fidelidad.guardar_cara': () => ajuste('tarjetas', 'cambió cómo se ve la tarjeta de cliente'),
+};
+
+const QUE_SE_CORRIGE: Readonly<Record<string, string>> = { nombre: 'El nombre', telefono: 'El teléfono', notas: 'La nota' };
+const susCuentas = (p: unknown, como: string): string | null => {
+  const cuentas = numero(p, 'cuentas');
+  if (cuentas === null || cuentas === 0) return null;
+  return cuentas === 1 ? `1 cuenta quedó ${como}` : `${String(cuentas)} cuentas quedaron ${como}`;
+};
+
+/** La lista de clientes: qué se hizo con una ficha, sin decir de quién es. */
+export const FRASES_DE_LA_LISTA: Frases = {
+  'cliente.anadir': () => ajuste('cliente', 'dio de alta a un cliente'),
+  'cuenta.cliente_nuevo': (una) => {
+    const { hilo, dicha } = laCuenta(una, unId(una.p, 'entrada.cuentaId'));
+    return { ...ajuste('cliente', `dio de alta al cliente de ${dicha}`), hilos: [hilo] };
+  },
+  'cliente.corregir': ({ p }) => {
+    const cuales = lista(p, 'cambio').flatMap((uno) => QUE_SE_CORRIGE[String(uno)] ?? []);
+    return cuales.length === 0 ? null : { ...ajuste('cliente', 'corrigió la ficha de un cliente'), detalle: junto(...cuales) };
+  },
+  'cliente.unir': ({ p }) => ({
+    ...ajuste('cliente', 'unió dos fichas del mismo cliente'),
+    detalle: susCuentas(p, 'en la que se conservó'),
+  }),
+  'cliente.borrar': ({ p }) => ({ ...ajuste('cliente_borrado', 'borró a un cliente'), detalle: susCuentas(p, 'sin nombre') }),
 };
 
 const DIA_EN_MINUTOS = 24 * 60;

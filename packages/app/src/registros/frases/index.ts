@@ -3,7 +3,7 @@ import { FRASES_DEL_ALMACEN, FRASES_DEL_CATALOGO } from './almacen.ts';
 import { FRASES_DE_CAJA, FRASES_DE_LAS_CAJAS } from './caja.ts';
 import { FRASES_DE_CANCELACIONES } from './cancelaciones.ts';
 import { FRASES_DE_LA_CARTA } from './carta.ts';
-import { FRASES_DE_RESERVAS, FRASES_DE_TARJETAS } from './clientes.ts';
+import { FRASES_DE_LA_LISTA, FRASES_DE_RESERVAS, FRASES_DE_TARJETAS } from './clientes.ts';
 import { FRASES_DEL_NEGOCIO, FRASES_DE_PERSONAS } from './negocio.ts';
 import { FRASES_DE_VENTA } from './venta.ts';
 
@@ -17,6 +17,7 @@ export const FRASES: Frases = {
   ...FRASES_DEL_CATALOGO,
   ...FRASES_DE_LA_CARTA,
   ...FRASES_DE_TARJETAS,
+  ...FRASES_DE_LA_LISTA,
   ...FRASES_DE_RESERVAS,
   ...FRASES_DE_PERSONAS,
   ...FRASES_DEL_NEGOCIO,
@@ -43,5 +44,6 @@ export const NO_SE_CUENTAN: Readonly<Record<string, string>> = {
   'reservas.avisar': 'Todavía no manda nada: contesta que falta con quién.',
   'reservas.dinero': 'Lo contesta el proveedor: se ve en su reserva.',
   'cuenta.nombrar': 'Pone o quita un nombre, que aquí no se dice.',
+  'cuenta.poner_cliente': 'Pone o quita a un cliente, que aquí no se dice.',
   'para_llevar.cambiar': 'Corrige un nombre o un teléfono, que aquí no se dicen.',
 };

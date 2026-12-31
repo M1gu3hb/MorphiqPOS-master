@@ -7,7 +7,10 @@ import { deMuestra, MENU } from './menus'
 export type Cliente = {
   id: string
   nombre: string
+  /** Vacío: no lo dejó, o a quien mira no le toca completo. */
   telefono: string
+  /** Sus últimas cuatro cifras, cuando completo no se puede ver. */
+  termina?: string
   visitas: number
   /** Lo que ha dejado en total, sin propina. */
   gasto: number
@@ -16,6 +19,8 @@ export type Cliente = {
   ultimoPedido: string
   /** Lo que conviene saber al sentarlo. */
   nota?: string
+  /** La mesa donde está ahora. */
+  mesa?: number
 }
 
 const DE_FABRICA: readonly Cliente[] = [
@@ -49,4 +54,26 @@ export function buscarClientes(lista: readonly Cliente[], texto: string) {
   if (!q) return lista
   const digitos = q.replace(/\D/g, '')
   return lista.filter((c) => llano(c.nombre).includes(q) || (digitos.length >= 2 && c.telefono.replace(/\D/g, '').includes(digitos)))
+}
+
+/** «55 2718 4406», o lo que se pueda ver de él. */
+export const telefonoDe = (c: Pick<Cliente, 'telefono' | 'termina'>) => c.telefono || (c.termina ? `termina en ${c.termina}` : 'Sin teléfono')
+/** Las diez cifras, como se leen. */
+export const comoTelefono = (cifras: string) => cifras.replace(/\D/g, '').replace(/^(\d{2})(\d{4})(\d{4})$/, '$1 $2 $3')
+
+const SEMANA = ['el domingo', 'el lunes', 'el martes', 'el miércoles', 'el jueves', 'el viernes', 'el sábado']
+const elDia = (ms: number) => {
+  const d = new Date(ms)
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000
+}
+const varios = (n: number, uno: string, muchos: string) => `hace ${n === 1 ? uno : `${n} ${muchos}`}`
+/** Cuándo vino la última vez, como se dice: «ayer», «el jueves», «hace 2 semanas». */
+export function vinoHace(ms: number, ahora = Date.now()) {
+  const dias = elDia(ahora) - elDia(ms)
+  if (dias <= 0) return 'hoy'
+  if (dias === 1) return 'ayer'
+  if (dias < 7) return SEMANA[new Date(ms).getDay()]
+  if (dias < 31) return varios(Math.floor(dias / 7), 'una semana', 'semanas')
+  if (dias < 365) return varios(Math.floor(dias / 30.5), 'un mes', 'meses')
+  return varios(Math.floor(dias / 365), 'un año', 'años')
 }

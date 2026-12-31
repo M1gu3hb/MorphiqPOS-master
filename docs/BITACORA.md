@@ -2,6 +2,19 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 30 de diciembre de 2026 · Clientes, con el motor
+
+Con `MOTOR=1`, la pantalla Clientes de Negocio y el botón «Cliente» de Cobrar leen y guardan en el servidor. Sin él se ven igual que antes.
+
+- **Lista**: se busca por nombre o por teléfono y llega de treinta en treinta. Cada quien con sus visitas, lo que ha dejado y lo último que pidió.
+- **Ficha**: además, lo que más pide y sus últimas visitas. Los números salen de sus cuentas pagadas, menos lo devuelto y sin propina; ningún contador se guarda aparte.
+- **Alta y corrección**: si el teléfono ya es de otra ficha, se dice de quién y se elige: usar la que está, unirlas o dejar las dos. Nada se une solo.
+- **En la cuenta**: se pone, se cambia y se quita mientras no se cobre, y esa venta cuenta para su historia. Al juntar dos mesas, la que queda conserva al cliente.
+- **Borrar**: se van el nombre, el teléfono y la nota; las ventas se quedan completas y sin nombre. Pide confirmación y lo hace la dirección.
+- El teléfono completo lo ve gerencia; los demás, los últimos cuatro.
+- Se pide al entrar, al volver a la pestaña y después de cada cambio. No hay consulta por reloj.
+- Pruebas: `clientes.integracion.ts`, `en-la-cuenta.integracion.ts` y `conexion-clientes.test.mjs`.
+
 ## 30 de diciembre de 2026 · Juntar, probar y corregir, sin desplegar
 
 Miguel pidió no gastar Vercel: los cambios suben a GitHub y el sitio se despliega una sola vez, cuando lo autorice. Lo de abajo, del 26 en adelante, está en el repo y todavía no en el sitio.

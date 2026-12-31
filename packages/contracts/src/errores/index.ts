@@ -275,6 +275,12 @@ export const CODIGOS_ERROR = {
   /** Falta decir por qué: cancelar, dar una cortesía, mover el cajón, sacar una mesa de servicio. */
   MOTIVO_OBLIGATORIO: 'MOTIVO_OBLIGATORIO',
 
+  // --- clientes ---
+  /** No existe, se borró, se unió a otro o es de otro negocio: se ven igual. */
+  CLIENTE_NO_ENCONTRADO: 'CLIENTE_NO_ENCONTRADO',
+  /** Ese teléfono ya es de otro cliente. Se usa el que está, se unen o se dejan los dos: lo decide quien lo pide. */
+  CLIENTE_YA_ESTA: 'CLIENTE_YA_ESTA',
+
   // --- entrar ---
   /** Ese PIN ya lo usa otra persona del negocio: aquí se entra sólo con el PIN. */
   PIN_REPETIDO: 'PIN_REPETIDO',

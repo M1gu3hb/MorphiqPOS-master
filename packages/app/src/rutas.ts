@@ -33,6 +33,9 @@ import { quitarGrupo, volverGrupo } from './carta/quitar-grupo.ts';
 import { quitarSeccion, volverSeccion } from './carta/quitar-seccion.ts';
 import { guardarSeccion, ordenarSecciones } from './carta/secciones.ts';
 import { verCartaParaEditar, verFichaDePlatillo } from './carta/ver.ts';
+import { anadirCliente, borrarCliente, corregirCliente, unirClientes } from './clientes/cambiar.ts';
+import { ponerCliente, ponerClienteNuevo } from './clientes/en-la-cuenta.ts';
+import { verCliente, verClientes } from './clientes/ver.ts';
 import { conectarTelefono, desconectarTelefono, verTelefonos } from './cocina/conectar-telefono.ts';
 import { fijarCocina, verAjustesDeCocina } from './cocina/configurar.ts';
 import { moverPlatillos, regresarPlatillos, verCancelacion } from './cocina/mover.ts';
@@ -219,6 +222,8 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'dividir-cuenta': rutaDeComando(dividirCuenta),
   cobrar: rutaDeComando(cobrar),
   'nombrar-cuenta': rutaDeComando(nombrarCuenta),
+  'cliente-de-la-cuenta': rutaDeComando(ponerCliente),
+  'cliente-nuevo-en-la-cuenta': rutaDeComando(ponerClienteNuevo),
   'tarjeta-en-terminal': rutaDeComando(tarjetaEnTerminal),
   'tarjeta-no-paso': rutaDeComando(tarjetaNoPaso),
   'cancelar-cobro': rutaDeComando(cancelarCobro),
@@ -398,6 +403,13 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'registro-de-tarjetas': rutaDeComando(verRegistro),
   'como-va-la-tarjeta': rutaDeComando(verComoVa),
   'borrar-tarjeta': rutaDeComando(borrarTarjeta),
+
+  clientes: rutaDeComando(verClientes),
+  cliente: rutaDeComando(verCliente),
+  'anadir-cliente': rutaDeComando(anadirCliente),
+  'corregir-cliente': rutaDeComando(corregirCliente),
+  'unir-clientes': rutaDeComando(unirClientes),
+  'borrar-cliente': rutaDeComando(borrarCliente),
   'tarjeta-del-equipo': rutaDeComando(ponerDelEquipo),
   'cara-de-tarjeta': rutaDeComando(verCara),
   'guardar-cara-de-tarjeta': rutaDeComando(guardarCara),

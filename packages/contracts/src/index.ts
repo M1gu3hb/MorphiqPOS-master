@@ -9,6 +9,7 @@ export * from './pantalla/caja.ts';
 export * from './pantalla/cajas-del-negocio.ts';
 export * from './pantalla/carta.ts';
 export * from './pantalla/carta-para-editar.ts';
+export * from './pantalla/clientes.ts';
 export * from './pantalla/cocina.ts';
 export * from './pantalla/estaciones.ts';
 export * from './pantalla/colores-de-caja.ts';

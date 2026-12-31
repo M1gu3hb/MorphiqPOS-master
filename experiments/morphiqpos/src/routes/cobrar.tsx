@@ -17,6 +17,7 @@ import { usePropinaDelPortal } from '~/portal/pos/propina'
 import { useCarta } from '~/site/carta'
 import { avisarCobrado, avisarSiCambio } from '~/site/cobrado'
 import { cobroDe, cobroSin, pagaSolo, porMandar, propinaDe, terminarCobro, tomarCobro, type Ajuste, type Toma } from '~/site/cobro'
+import { useClienteDeMesa } from '~/site/datos/clientes'
 import { alDia, cobrarVivo, sobreDe, type Queda } from '~/site/datos/cobrar-vivo'
 import { esDeGesto, NoSeSabe as SinRespuesta } from '~/site/datos/gesto'
 import { tomarAnotado } from '~/site/datos/tarjeta-viva'
@@ -41,7 +42,7 @@ import { PALETAS, RESORTES, resorteCss, type PaletaId } from '~/tokens'
 import { avisar } from '~/ui/aviso'
 import { cx, Ico, useMedia, vars } from '~/ui/base'
 import { Cifra } from '~/ui/cifra'
-import { clienteDeMesa, HojaCliente } from '~/ui/cuenta/cliente'
+import { HojaCliente } from '~/ui/cuenta/cliente'
 import { HojaDescuento, nombreDescuento, pctTexto } from '~/ui/cuenta/descuento'
 import { HojaRepartir } from '~/ui/cuenta/repartir'
 import { BotonEnvio } from '~/ui/boton-envio'
@@ -845,7 +846,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
   // Apagadas no se ofrecen. Lo que una cuenta ya trae, o la mesa ya eligió, se termina.
   const conPropina = venta.propina.activa || !!eligio || montoPropina > 0
   const sePuedeDividir = venta.dividir || partes > 1
-  const cliente = clienteDeMesa(s, mesa.n)
+  const cliente = useClienteDeMesa(mesa.n)
   const lineas = lineasDe(s, mesa.n)
   const previo = s.previo[mesa.n] ?? 0
   const sinEnviar = piezasDe(lineas.filter((l) => !l.enviada))

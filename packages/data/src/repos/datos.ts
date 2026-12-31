@@ -74,30 +74,6 @@ export async function folioQueSigue(
   return fila?.siguiente ?? null;
 }
 
-export interface ClienteParaSacar {
-  readonly nombre: string;
-  readonly telefono: string | null;
-  readonly correo: string | null;
-  readonly visitas: number;
-  readonly gastadoCentavos: bigint;
-}
-
-export async function clientesParaSacar(
-  tx: Transaccion,
-  organizacionId: string,
-  cuantos: number,
-): Promise<readonly ClienteParaSacar[]> {
-  return tx
-    .selectFrom('clientes')
-    .select(['nombre', 'telefono', 'correo', 'total_visitas as visitas', 'total_consumido_centavos as gastadoCentavos'])
-    .where('organizacion_id', '=', organizacionId)
-    .where('activo', '=', true)
-    .orderBy('nombre')
-    .orderBy('id')
-    .limit(cuantos)
-    .execute();
-}
-
 export interface PlatilloTraido {
   readonly id: string;
   readonly nombre: string;

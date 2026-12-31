@@ -69,7 +69,7 @@ export async function leerCuenta(
                            from portal_visitas v
                           where v.orden_id = o.id and v.propina_modo is not null
                             and o.estado in ('cuenta_solicitada', 'parcialmente_pagada', 'pagada')),
-      'mesaId', o.mesa_id, 'personas', o.personas, 'nombre', o.cliente_nombre,
+      'mesaId', o.mesa_id, 'personas', o.personas, 'nombre', o.cliente_nombre, 'clienteId', o.cliente_id,
       'atiende', pa.nombre,
       'abiertaEn', to_char(o.created_at at time zone 'UTC', ${UTC}),
       'mesas', (select coalesce(json_agg(m.numero order by m.numero), '[]')

@@ -20,8 +20,8 @@ const TODAS = [
   { value: 'equipo', label: 'Equipo' },
   { value: 'clientes', label: 'Clientes' },
 ] as const
-/** Con el motor, por ahora, los reportes y la carta: lo demás todavía no trabaja con el servidor. */
-const VISTAS = MOTOR ? TODAS.filter((x) => x.value === 'reportes' || x.value === 'carta') : TODAS
+/** Con el motor, el equipo está en su propia pantalla (Personas). */
+const VISTAS = MOTOR ? TODAS.filter((x) => x.value !== 'equipo') : TODAS
 
 const CLAVE = 'morphiqpos-negocio'
 const QUE: Record<Vista, string> = {

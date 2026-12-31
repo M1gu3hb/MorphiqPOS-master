@@ -1,5 +1,5 @@
 import { CODIGOS_ERROR, ErrorDominio, LO_QUE_SE_SACA, type DatosSacados, type LoQueSeSaca, type TablaParaExcel } from '@morphiqpos/contracts';
-import { repoDatos, repoListaDeVentas, repoPlatillos } from '@morphiqpos/data';
+import { repoClientes, repoListaDeVentas, repoPlatillos } from '@morphiqpos/data';
 import { entenderBusqueda, folioVisible } from '@morphiqpos/domain/venta';
 import { z } from 'zod';
 
@@ -30,7 +30,7 @@ async function laCarta({ tx, ambito, ahora }: Contexto): Promise<TablaParaExcel>
 }
 
 async function losClientes({ tx, ambito }: Contexto): Promise<TablaParaExcel> {
-  const clientes = await repoDatos.clientesParaSacar(tx, ambito.organizacionId, TOPE + 1);
+  const clientes = await repoClientes.clientesParaSacar(tx, ambito.organizacionId, TOPE + 1);
   if (clientes.length > TOPE) throw sonMuchos('clientes');
   return [
     ['Nombre', 'Teléfono', 'Correo', 'Visitas', 'Ha gastado'],

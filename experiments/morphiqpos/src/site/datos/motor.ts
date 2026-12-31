@@ -5,7 +5,7 @@ import { hayRed, ponerContesta } from '../idavuelta'
 // Cómo se le pide algo al motor: siempre POST a /api/motor/<acción>, con JSON y del mismo sitio. La cookie de la sesión
 // viaja sola y la pantalla nunca la ve. El negocio y la sucursal no se mandan: los sabe el servidor.
 
-export type Accion = 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta | DeAlmacen | DePersonas | DelPortal | 'registros' | 'exportar-registros' | DeAvisos | DeDatos | DeAparatos
+export type Accion = 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta | DeAlmacen | DePersonas | DelPortal | 'registros' | 'exportar-registros' | DeAvisos | DeDatos | DeAparatos | DeClientes
 /** Lo que piden desde sus teléfonos, cómo es el portal y los códigos de las mesas (datos/pedido-del-motor.ts, puesto-del-motor.ts y codigos-del-motor.ts). */
 type DelPortal =
   | 'mandar-lo-que-pidieron' | 'portal-del-negocio' | 'fijar-portal' | 'codigos' | 'fijar-diseno-de-codigos' | 'cambiar-codigo' | 'regresar-codigo' | 'codigos-impresos' | 'codigos-no-salieron'
@@ -44,6 +44,8 @@ type DeAlmacen =
 /** El equipo del negocio (datos/personas-vivas.ts). */
 type DePersonas =
   | 'personas' | 'anadir-persona' | 'nombrar-persona' | 'poner-puesto' | 'dar-pin' | 'ver-pin' | 'baja-de-persona' | 'regresar-persona' | 'deshacer-persona'
+/** Los clientes (datos/clientes-vivos.ts). */
+type DeClientes = 'clientes' | 'cliente' | 'anadir-cliente' | 'corregir-cliente' | 'unir-clientes' | 'borrar-cliente' | 'cliente-de-la-cuenta' | 'cliente-nuevo-en-la-cuenta'
 /** Los datos del negocio (datos/datos-vivos.ts). */
 type DeDatos = 'datos' | 'sacar-datos' | 'traer-carta' | 'dejar-en-ceros'
 /** Los aparatos de la sucursal (datos/aparatos-vivos.ts y datos/lo-mio.ts). */

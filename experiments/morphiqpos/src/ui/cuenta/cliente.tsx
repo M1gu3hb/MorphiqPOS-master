@@ -1,11 +1,13 @@
 import { Search01Icon, UserAdd01Icon, UserIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useId, useRef, useState } from 'react'
 
-import { buscarClientes, visitasDe, type Cliente } from '~/data/clientes'
+import { comoTelefono, telefonoDe, visitasDe, type Cliente } from '~/data/clientes'
 import { mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
+import { conElMotor, useClienteDeMesa, useClientes } from '~/site/datos/clientes'
+import { despues, useGesto } from '~/site/datos/gesto'
 import { laMesa } from '~/site/nombres'
-import { altaCliente, nombreDeMesa, ponerCliente, useSesion } from '~/site/sesion'
+import { altaCliente, nombreDeMesa, ponerCliente } from '~/site/sesion'
 
 import { avisar } from '../aviso'
 import { cx, Ico } from '../base'
@@ -13,12 +15,10 @@ import { Boton } from '../controles'
 import { CAMPO } from '../entradas'
 import { Estado } from '../estado'
 import { Hoja } from '../hoja'
+import { YaEsCliente } from './ya-es-cliente'
 
 // El cliente de la cuenta: se busca por nombre o por teléfono, o se da de alta ahí mismo. Con cliente, la cuenta
 // lleva su nombre, el ticket por WhatsApp sabe a qué número va y la visita cuenta al cobrar.
-
-/** El cliente de una mesa, si tiene. */
-export const clienteDeMesa = (s: { clientes: readonly Cliente[]; clienteDe: Readonly<Record<number, string>> }, mesa: number) => s.clientes.find((c) => c.id === s.clienteDe[mesa]) ?? null
 
 function Ficha({ c, elegido, alElegir }: { c: Cliente; elegido: boolean; alElegir: () => void }) {
   return (
@@ -29,7 +29,7 @@ function Ficha({ c, elegido, alElegir }: { c: Cliente; elegido: boolean; alElegi
           <span className="a-etiqueta shrink-0 tabular-nums">{visitasDe(c)}</span>
         </span>
         <span className="a-etiqueta mt-0.5 block tabular-nums">
-          {c.telefono}
+          {telefonoDe(c)}
           {c.visitas > 0 && ` · vino ${c.ultima} · ${mxn0(c.gasto)} en total`}
         </span>
         {c.ultimoPedido && <span className="mt-1.5 block text-[0.8125rem] text-pretty text-suave">Pidió: {c.ultimoPedido}</span>}
@@ -47,12 +47,15 @@ function Ficha({ c, elegido, alElegir }: { c: Cliente; elegido: boolean; alElegi
 }
 
 export function HojaCliente({ abierta, alCerrar, mesa }: { abierta: boolean; alCerrar: () => void; mesa: number }) {
-  const s = useSesion()
-  const actual = clienteDeMesa(s, mesa)
+  const actual = useClienteDeMesa(mesa)
   const [texto, setTexto] = useState('')
   const [alta, setAlta] = useState(false)
   const [nombre, setNombre] = useState('')
   const [telefono, setTelefono] = useState('')
+  /** Con el motor: ese teléfono ya es de este otro, o por qué no se guardó. */
+  const [yaEs, setYaEs] = useState<Cliente | null>(null)
+  const [no, setNo] = useState('')
+  const [guardando, setGuardando] = useState(false)
   const buscar = useRef<HTMLInputElement>(null)
   const id = useId()
   useEffect(() => {
@@ -61,14 +64,19 @@ export function HojaCliente({ abierta, alCerrar, mesa }: { abierta: boolean; alC
     setAlta(false)
     setNombre('')
     setTelefono('')
+    setYaEs(null)
+    setNo('')
   }, [abierta])
 
-  const lista = buscarClientes(s.clientes, texto)
+  const { clientes: lista, trayendo, porque, faltanCifras, mas } = useClientes(texto, abierta && !alta)
+  const poniendo = useGesto('ponerCliente', String(mesa))?.fase === 'enviando'
   const poner = (c: Cliente | null) => {
-    ponerCliente(mesa, c?.id ?? null)
-    momento('opcion')
-    alCerrar()
-    if (c) avisar({ titulo: `La cuenta de ${laMesa(mesa)} es de ${c.nombre}`, detalle: c.visitas ? `${visitasDe(c)} · vino ${c.ultima}` : 'Primera visita', icono: UserIcon })
+    if (poniendo) return
+    despues(ponerCliente(mesa, c?.id ?? null), () => {
+      momento('opcion')
+      alCerrar()
+      if (c) avisar({ titulo: `La cuenta de ${laMesa(mesa)} es de ${c.nombre}`, detalle: c.visitas ? `${visitasDe(c)} · vino ${c.ultima}` : 'Primera visita', icono: UserIcon })
+    })
   }
   const abrirAlta = () => {
     // Lo que se buscó ya es el nombre (o el teléfono, si son números).
@@ -78,13 +86,26 @@ export function HojaCliente({ abierta, alCerrar, mesa }: { abierta: boolean; alC
     setAlta(true)
   }
   const telefonoBien = telefono.replace(/\D/g, '').length === 10
-  const guardar = () => {
-    if (!nombre.trim() || !telefonoBien) return
-    const nuevo = altaCliente({ nombre: nombre.trim(), telefono: telefono.replace(/\D/g, '').replace(/(\d{2})(\d{4})(\d{4})/, '$1 $2 $3') })
-    ponerCliente(mesa, nuevo)
+  const guardado = () => {
     momento('agregar')
     alCerrar()
     avisar({ titulo: `${nombre.trim()} ya es cliente`, detalle: `La cuenta de ${laMesa(mesa)} va a su nombre`, icono: UserAdd01Icon })
+  }
+  const guardar = async (aparte = false) => {
+    if (!nombre.trim() || !telefonoBien || guardando) return
+    const datos = { nombre: nombre.trim(), telefono: comoTelefono(telefono) }
+    if (!conElMotor) {
+      ponerCliente(mesa, altaCliente(datos))
+      return guardado()
+    }
+    setNo('')
+    setGuardando(true)
+    const r = await conElMotor.nuevoEnLaCuenta(mesa, datos, aparte)
+    setGuardando(false)
+    if (r.ok) return guardado()
+    momento('atencion')
+    if (r.yaEs) setYaEs(r.yaEs)
+    else setNo(r.porque)
   }
 
   return (
@@ -92,19 +113,19 @@ export function HojaCliente({ abierta, alCerrar, mesa }: { abierta: boolean; alC
       abierta={abierta}
       alCerrar={alCerrar}
       titulo={alta ? 'Cliente nuevo' : 'Cliente de la cuenta'}
-      nota={alta ? 'Con su teléfono le llega el ticket por WhatsApp.' : `${nombreDeMesa(mesa)} · busca por nombre o teléfono`}
+      nota={alta ? (conElMotor ? 'Con su teléfono lo encuentras la próxima vez.' : 'Con su teléfono le llega el ticket por WhatsApp.') : `${nombreDeMesa(mesa)} · busca por nombre o teléfono`}
       pie={
         alta ? (
           <>
             <Boton tono="fantasma" onClick={() => setAlta(false)} className="mr-auto">
               Volver a buscar
             </Boton>
-            <Boton disabled={!nombre.trim() || !telefonoBien} onClick={guardar}>
+            <Boton disabled={!nombre.trim() || !telefonoBien || yaEs !== null} cargando={guardando} onClick={() => void guardar()}>
               Guardar y poner en la cuenta
             </Boton>
           </>
         ) : actual ? (
-          <Boton tono="fantasma" onClick={() => poner(null)} className="mr-auto">
+          <Boton tono="fantasma" cargando={poniendo} onClick={() => poner(null)} className="mr-auto">
             Quitar a {actual.nombre.split(' ')[0]} de la cuenta
           </Boton>
         ) : undefined
@@ -122,11 +143,43 @@ export function HojaCliente({ abierta, alCerrar, mesa }: { abierta: boolean; alC
             <label htmlFor={`${id}-t`} className="text-[0.9375rem] font-medium">
               Teléfono
             </label>
-            <input id={`${id}-t`} type="tel" name="telefono" inputMode="tel" autoComplete="off" spellCheck={false} value={telefono} maxLength={14} onChange={(e) => setTelefono(e.target.value)} placeholder="10 dígitos…" aria-describedby={`${id}-ta`} className={cx(CAMPO, 'mt-2 tabular-nums')} />
+            <input
+              id={`${id}-t`}
+              type="tel"
+              name="telefono"
+              inputMode="tel"
+              autoComplete="off"
+              spellCheck={false}
+              value={telefono}
+              maxLength={14}
+              onChange={(e) => {
+                setTelefono(e.target.value)
+                setYaEs(null)
+                setNo('')
+              }}
+              placeholder="10 dígitos…"
+              aria-describedby={`${id}-ta`}
+              className={cx(CAMPO, 'mt-2 tabular-nums')}
+            />
             <p id={`${id}-ta`} className="a-etiqueta mt-1.5">
-              {telefono && !telefonoBien ? 'Son 10 dígitos.' : 'Sólo se usa para mandarle su ticket.'}
+              {telefono && !telefonoBien ? 'Son 10 dígitos.' : conElMotor ? 'Sólo se usa para encontrarlo.' : 'Sólo se usa para mandarle su ticket.'}
             </p>
           </div>
+          {yaEs && (
+            <YaEsCliente c={yaEs}>
+              <Boton tono="secundario" cargando={poniendo} onClick={() => poner(yaEs)}>
+                Poner a {yaEs.nombre.split(' ')[0]}
+              </Boton>
+              <Boton tono="fantasma" cargando={guardando} onClick={() => void guardar(true)}>
+                Son dos personas
+              </Boton>
+            </YaEsCliente>
+          )}
+          {no && (
+            <p role="alert">
+              <Estado tono="alerta">{no}</Estado>
+            </p>
+          )}
         </div>
       ) : (
         <div className="grid gap-4">
@@ -134,6 +187,11 @@ export function HojaCliente({ abierta, alCerrar, mesa }: { abierta: boolean; alC
             <Ico icon={Search01Icon} size={18} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-suave" />
             <input ref={buscar} type="search" name="cliente" aria-label="Buscar cliente por nombre o teléfono" autoComplete="off" spellCheck={false} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Nombre o teléfono…" className={cx(CAMPO, 'pl-10')} />
           </div>
+          {porque && lista.length > 0 && (
+            <p role="status" className="a-etiqueta text-pretty">
+              Esto es lo último que se vio. {porque}
+            </p>
+          )}
           {lista.length > 0 ? (
             <ul className="grid gap-2">
               {lista.map((c) => (
@@ -141,11 +199,28 @@ export function HojaCliente({ abierta, alCerrar, mesa }: { abierta: boolean; alC
               ))}
             </ul>
           ) : (
-            <p className="a-etiqueta text-pretty">Nadie con «{texto.trim()}». Si es su primera visita, dalo de alta: toma diez segundos.</p>
+            <p role="status" className="a-etiqueta text-pretty">
+              {trayendo
+                ? 'Buscando…'
+                : porque
+                  ? `No se pudo buscar. ${porque}`
+                  : faltanCifras
+                    ? 'Escribe los diez números de su teléfono, o los últimos cuatro.'
+                    : texto.trim()
+                      ? `Nadie con «${texto.trim()}». Si es su primera visita, dalo de alta: toma diez segundos.`
+                      : 'Todavía no hay clientes. Da de alta al primero: toma diez segundos.'}
+            </p>
           )}
-          <Boton tono="secundario" antes={UserAdd01Icon} onClick={abrirAlta} className="justify-self-start">
-            {texto.trim() ? `Dar de alta «${texto.trim()}»` : 'Dar de alta un cliente'}
-          </Boton>
+          <div className="flex flex-wrap items-center gap-2">
+            <Boton tono="secundario" antes={UserAdd01Icon} onClick={abrirAlta}>
+              {texto.trim() ? `Dar de alta «${texto.trim()}»` : 'Dar de alta un cliente'}
+            </Boton>
+            {mas && (
+              <Boton tono="fantasma" onClick={() => void mas()}>
+                Ver más
+              </Boton>
+            )}
+          </div>
         </div>
       )}
     </Hoja>

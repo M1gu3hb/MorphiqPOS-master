@@ -25,13 +25,16 @@ export interface TopeRebasado {
  * y pasarían las veinte. Al vencer la ventana, la cuenta vuelve a uno.
  */
 export async function contarIntento(topes: readonly Tope[]): Promise<TopeRebasado | null> {
-  return conTransaccion(async (tx) => {
-    for (const { clave, intentos: maximo, ventanaSegundos } of topes) {
-      const { intentos, esperaSegundos } = await sumar(tx, clave, ventanaSegundos);
-      if (intentos > maximo) return { clave, esperaSegundos, primero: intentos === maximo + 1 };
-    }
-    return null;
-  });
+  return conTransaccion((tx) => contarIntentoEn(tx, topes));
+}
+
+/** Lo mismo, dentro de la transacción de una acción: si se deshace, ese intento no queda contado. */
+export async function contarIntentoEn(tx: Transaccion, topes: readonly Tope[]): Promise<TopeRebasado | null> {
+  for (const { clave, intentos: maximo, ventanaSegundos } of topes) {
+    const { intentos, esperaSegundos } = await sumar(tx, clave, ventanaSegundos);
+    if (intentos > maximo) return { clave, esperaSegundos, primero: intentos === maximo + 1 };
+  }
+  return null;
 }
 
 async function sumar(tx: Transaccion, clave: string, ventanaSegundos: number) {

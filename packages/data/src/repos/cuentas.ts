@@ -403,10 +403,20 @@ export async function absorberCuenta(
     .where('hasta', 'is', null)
     .execute();
   await guardarPartes(tx, organizacionId, absorbida.id, []);
+  // Si la que queda no traía cliente, es el de ésta: la visita sigue siendo suya.
+  await sql`
+    update ordenes q set cliente_id = v.cliente_id
+      from ordenes v
+     where q.organizacion_id = ${organizacionId} and v.organizacion_id = ${organizacionId}
+       and q.id = ${queda.id} and v.id = ${absorbida.id} and q.cliente_id is null and v.cliente_id is not null
+  `.execute(tx);
   await tx
     .updateTable('ordenes')
     .set({
       estado: 'absorbida',
+      cliente_id: null,
+      // Ya no se ve en ningún lado, y sin su cliente no habría cómo encontrarla el día que se borre.
+      cliente_nombre: null,
       union_id: queda.unionId,
       subtotal_centavos: 0n,
       descuento_centavos: 0n,

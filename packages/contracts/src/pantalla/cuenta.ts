@@ -69,6 +69,8 @@ export interface CuentaEnPantalla {
   readonly paraLlevar: DatosParaLlevar | null;
   readonly personas: number;
   readonly nombre: string | null;
+  /** De qué cliente es la visita. Nulo si a nadie se le ha puesto. Quién es se lee aparte: aquí no se copia. */
+  readonly clienteId?: string | null;
   readonly atiende: string | null;
   readonly abiertaEn: string;
   readonly renglones: readonly RenglonEnPantalla[];

@@ -235,7 +235,8 @@ test('se ve la carta del servidor, con lo que no se vende y lo que se quitó', (
   assert.match(html, /5 platillos/)
   assert.match(html, /Deja 70 % · hay para 14/)
   assert.match(html, /Sin receta/)
-  assert.doesNotMatch(html, /Equipo|Clientes/)
+  assert.match(html, /Reportes Carta Clientes/)
+  assert.doesNotMatch(html, /Equipo/)
 })
 
 test('un precio se ve al instante, se guarda una vez y se deshace', async () => {
