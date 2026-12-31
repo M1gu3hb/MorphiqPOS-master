@@ -1,11 +1,12 @@
 import { ArrowRight01Icon, Call02Icon, Cancel01Icon, Clock01Icon, CreditCardIcon, MoreHorizontalIcon, NoteEditIcon, Tick02Icon, WifiOff01Icon } from '@hugeicons/core-free-icons'
-import type { PagoEnPantalla } from '@morphiqpos/contracts'
+import type { PagoEnPantalla, RenglonEnPantalla } from '@morphiqpos/contracts'
 import { useState, type MouseEvent } from 'react'
 
 import type { Billetes } from '~/data/billetes'
 import { comoSeLlama, cuantoFalta, estaLista, horaDe, prisaDe, seDevuelve, seOlvido, sinMandar, totalPedido, valorHecho, type LineaLlevar, type Pedido } from '~/data/llevar'
 import { platillo } from '~/data/menu'
 import { enDinero } from '~/data/restaurante'
+import type { SeVenden } from '~/site/datos/ventas-del-motor'
 import { centavos } from '~/site/sesion'
 import { Ico } from '~/ui/base'
 import { diceFaltaDevolver } from '~/ui/caja'
@@ -13,6 +14,7 @@ import { ConQueRegresas, useRegreso } from '~/ui/cobro/billetes-de-regreso'
 import { Boton } from '~/ui/controles'
 import { Menu, MenuBoton, MenuLista, MenuOpcion, MenuRaya } from '~/ui/menus'
 import { Motivos } from '~/ui/motivos'
+import { OtraVez, useOtraVez } from '~/ui/otra-vez'
 import { Tarjeta } from '~/ui/tarjeta'
 
 import { conEspacios } from './datos'
@@ -182,11 +184,17 @@ export function FichaDeBolsa({ p, fallo, cobra, ...a }: { p: Pedido; /** Se quis
 const PORQUES = ['No vino por él', 'Ya no lo quiso', 'Nos equivocamos'] as const
 
 const useConQueRegresa = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? useRegreso : () => null
+const useSiSeVende = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? useOtraVez : () => null
 const NINGUNO: readonly PagoEnPantalla[] = []
+const NADA: readonly RenglonEnPantalla[] = []
 
-/** Se cancela entera: qué pasa con el dinero y con lo que ya se cocinó, antes de hacerlo. `pagos`: con qué se pagó. Sólo con el motor. */
-export function CancelarBolsa({ p, pagos = NINGUNO, no, alDejar, alCancelar }: { p: Pedido; pagos?: readonly PagoEnPantalla[]; /** Por qué no se puede devolver. */ no?: string; alDejar: () => void; alCancelar: (motivo: string, boton: HTMLElement, billetes?: Billetes) => void }) {
+/**
+ * Se cancela entera: qué pasa con el dinero y con lo que ya se cocinó, antes de hacerlo. Sólo con el motor, `pagos`: con qué se pagó, y
+ * `renglones`: lo que lleva. De la ya pagada se dice si lo que salió del almacén se puede volver a vender.
+ */
+export function CancelarBolsa({ p, pagos = NINGUNO, renglones = NADA, no, alDejar, alCancelar }: { p: Pedido; pagos?: readonly PagoEnPantalla[]; renglones?: readonly RenglonEnPantalla[]; /** Por qué no se puede devolver. */ no?: string; alDejar: () => void; alCancelar: (motivo: string, boton: HTMLElement, seVenden: SeVenden, billetes?: Billetes) => void }) {
   const regreso = useConQueRegresa(pagos)
+  const suComida = useSiSeVende(p.pagado ? renglones : NADA)
   const [motivo, setMotivo] = useState<(typeof PORQUES)[number] | null>(seOlvido(p) ? PORQUES[0] : null)
   const total = enDinero(p.pagado ? seDevuelve(p) : totalPedido(p))
   const hecho = valorHecho(p)
@@ -211,6 +219,7 @@ export function CancelarBolsa({ p, pagos = NINGUNO, no, alDejar, alCancelar }: {
           </div>
         )}
       </dl>
+      {suComida && <OtraVez className="mb-5" preguntas={suComida.preguntas} alContestar={suComida.alContestar} />}
       <Motivos titulo="¿Por qué?" opciones={PORQUES} valor={motivo} alElegir={setMotivo} />
       {regreso && <ConQueRegresas r={regreso} />}
       {no && (
@@ -222,7 +231,7 @@ export function CancelarBolsa({ p, pagos = NINGUNO, no, alDejar, alCancelar }: {
         <Boton tono="secundario" onClick={alDejar}>
           Regresar
         </Boton>
-        <Boton className="flex-1" disabled={!motivo || !!no} onClick={(e) => motivo && alCancelar(motivo, e.currentTarget, regreso?.billetes)}>
+        <Boton className="flex-1" disabled={!motivo || !!no || suComida?.falta} onClick={(e) => motivo && alCancelar(motivo, e.currentTarget, suComida?.seVenden ?? [], regreso?.billetes)}>
           {p.pagado ? `Devolver ${total}` : 'Cancelar el pedido'}
         </Boton>
       </footer>

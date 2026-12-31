@@ -141,8 +141,9 @@ export function traducirHistoria({ historia }: VentaEntera): PasoLeido[] {
 
 // ─── Devolver ───────────────────────────────────────────────────────────────
 
-/** Una parte de lo que sale. `anticipo`: no sale de aquí, lo resuelve gerencia. */
-export type SaleDe = Readonly<{ metodo: FormaCobrada; centavos: number }>
+type CajaDeVenta = VentaEntera['cajas'][number]
+/** Una parte de lo que sale. `anticipo`: no sale de aquí, lo resuelve gerencia. `caja`: de cuál cajón, si sale efectivo de varios. */
+export type SaleDe = Readonly<{ metodo: FormaCobrada; centavos: number; caja?: string }>
 const EN_ORDEN: readonly FormaCobrada[] = ['efectivo', 'tarjeta', 'transferencia', 'anticipo']
 const llenar = (caben: readonly number[], total: number) => {
   let falta = total
@@ -153,21 +154,32 @@ const llenar = (caben: readonly number[], total: number) => {
   })
 }
 
-/** Por dónde sale, como lo reparte el servidor cuando no se le dice (packages/domain/src/venta/devolver.ts): primero el efectivo, y la propina de donde se dejó. */
-export function porDondeSale(quedan: readonly PagoPorDevolver[], consumoCentavos: number, propinaCentavos: number): SaleDe[] {
-  const pagos = EN_ORDEN.flatMap((m) => quedan.filter((p) => p.metodo === m))
+type SaleDeUno = Readonly<{ pago: PagoPorDevolver; centavos: number }>
+/**
+ * Cuánto sale de cada pago, como lo reparte el servidor cuando no se le dice (packages/domain/src/venta/devolver.ts): primero el efectivo,
+ * y la propina de donde se dejó. Lo de `otras` cajas, cuando en la primera ya no alcanza; el anticipo, al último.
+ */
+function deCadaPago(quedan: readonly PagoPorDevolver[], otras: readonly PagoPorDevolver[], consumoCentavos: number, propinaCentavos: number): SaleDeUno[] {
+  const enOrden = (suyos: readonly PagoPorDevolver[]) => EN_ORDEN.flatMap((m) => suyos.filter((p) => p.metodo === m))
+  const todos = [...enOrden(quedan), ...enOrden(otras)]
+  const pagos = [...todos.filter((p) => esForma(p.metodo)), ...todos.filter((p) => !esForma(p.metodo))]
   const consumo = llenar(pagos.map((p) => p.quedaCentavos), consumoCentavos)
   const propina = llenar(pagos.map((p) => p.propinaQuedaCentavos), propinaCentavos)
-  return EN_ORDEN.flatMap((metodo) => {
-    const centavos = suma(pagos.map((p, i) => (p.metodo === metodo ? consumo[i]! + propina[i]! : 0)))
-    return centavos > 0 ? [{ metodo, centavos }] : []
-  })
+  return pagos.map((pago, i) => ({ pago, centavos: consumo[i]! + propina[i]! })).filter((x) => x.centavos > 0)
 }
+/** Por forma de pago. El efectivo de varios cajones, cada uno aparte. */
+function juntar(salen: readonly SaleDeUno[], cajaDe: (p: PagoPorDevolver) => CajaDeVenta | null = () => null): SaleDe[] {
+  const de = (m: FormaCobrada) => salen.filter((x) => x.pago.metodo === m)
+  const cajones = [...new Set(de('efectivo').map((x) => cajaDe(x.pago)))]
+  const enUno = (metodo: FormaCobrada, suyos: readonly SaleDeUno[], caja?: string): SaleDe[] => (suyos.length ? [{ metodo, centavos: suma(suyos.map((x) => x.centavos)), ...(caja !== undefined && { caja }) }] : [])
+  return EN_ORDEN.flatMap((m) => (m === 'efectivo' && cajones.length > 1 ? cajones.flatMap((c) => enUno(m, de(m).filter((x) => cajaDe(x.pago) === c), c?.nombre)) : enUno(m, de(m))))
+}
+export const porDondeSale = (quedan: readonly PagoPorDevolver[], consumoCentavos: number, propinaCentavos: number): SaleDe[] => juntar(deCadaPago(quedan, [], consumoCentavos, propinaCentavos))
 
 /**
- * De cuál caja sale: de la que recibió esos pagos, si sigue abierta; si no, de ésta o de otra abierta. Lo que entró en otra caja
- * abierta se devuelve desde ella, en otro paso: entre varias, de la que alcance para `cuanto`. `null`: no hay ninguna abierta, y lo
- * de tarjeta se puede regresar así.
+ * De cuál caja sale: de la que recibió esos pagos, si sigue abierta; si no, de ésta o de otra abierta. Entre varias, de la que
+ * alcance para `cuanto`; lo que falte sale de las demás, de cada una lo suyo. `null`: no hay ninguna abierta, y lo de tarjeta se puede
+ * regresar así.
  */
 export function deCualCaja({ cajas, regresaPor }: Pick<VentaEntera, 'cajas' | 'regresaPor'>, cuanto = 0) {
   const suyos = (id: string | undefined) => regresaPor.filter((p) => p.cajaId === null || p.cajaId === id)
@@ -181,9 +193,11 @@ export function deCualCaja({ cajas, regresaPor }: Pick<VentaEntera, 'cajas' | 'r
 }
 
 /**
- * Lo que se separó y lo que sale con eso, en centavos: lo mismo que va a contestar el servidor. `partida`: se pagó en varias cajas
- * abiertas y de ninguna sale completo; es lo que alcanza en ésta. El servidor sólo la parte cuando se devuelve toda, con su propina.
- * `preguntan`: de lo separado, lo que salió del almacén. Si se devuelve toda desde varias cajas, los platillos van con la última: antes no.
+ * Lo que se separó y lo que sale con eso, en centavos: lo mismo que va a contestar el servidor. Si se pagó en varias cajas abiertas, de
+ * cada una sale lo que entró en ella; entonces `por` dice cuánto de cada pago. `partida`: una de ésas se quedó abierta de otro día y sin
+ * ella no alcanza; es lo que hay en las demás. El servidor sólo la parte cuando se devuelve toda, con su propina.
+ * `esperaCorte`: en la de otro día sólo queda propina, y se pide también. `atras`: lo que se queda por devolver en ella. `preguntan`: de
+ * lo separado, lo que salió del almacén; si se parte, van con lo último.
  */
 export function cuentasDeDevolver(v: Venta, { porDevolver, ...e }: Pick<VentaEntera, 'cajas' | 'regresaPor' | 'porDevolver'>, separadas: Devolucion['piezas'], conPropina: boolean) {
   const todo: Devolucion['piezas'] = Object.fromEntries(porDevolver.map((p) => [p.renglonId, p.cantidad]))
@@ -194,33 +208,64 @@ export function cuentasDeDevolver(v: Venta, { porDevolver, ...e }: Pick<VentaEnt
   const quedaEnTodas = suma(e.regresaPor.map((p) => p.quedaCentavos))
   const valen = esTodo ? quedaEnTodas : Math.min(quedaEnTodas, enCentavos(valeDevolver(v, piezas)))
   const { caja, pagos } = deCualCaja(e, valen)
-  const queda = suma(pagos.map((p) => p.quedaCentavos))
-  const propinaQueda = suma(pagos.map((p) => p.propinaQuedaCentavos))
+  const cajaDe = (p: PagoPorDevolver) => e.cajas.find((c) => c.id === p.cajaId) ?? (p.cajaId === null ? caja : null)
+  const otros = e.regresaPor.filter((p) => !pagos.includes(p) && cajaDe(p))
+  const deHoy = [...pagos, ...otros]
+  const queda = suma(deHoy.map((p) => p.quedaCentavos))
+  const propinaDeHoy = suma(deHoy.map((p) => p.propinaQuedaCentavos))
+  const propinaAtras = valen > queda ? 0 : suma(e.regresaPor.filter((p) => !deHoy.includes(p)).map((p) => p.propinaQuedaCentavos))
+  const propinaQueda = propinaDeHoy + propinaAtras
   const propina = conPropina ? propinaQueda : 0
-  const nadaDeAqui = queda + propinaQueda === 0
+  const nadaDeAqui = queda + propinaDeHoy === 0
   const partida = valen > queda && (nadaDeAqui || !esTodo || propina < propinaQueda) ? queda : null
+  const esperaCorte = propina > 0 && propinaAtras > 0
   const consumo = partida === null ? Math.min(queda, valen) : valen
-  const faltaOtraCaja = esTodo && propina === propinaQueda && pagos.length < e.regresaPor.length
-  const preguntan = faltaOtraCaja ? [] : porDevolver.flatMap((p) => (p.pregunta && piezas[p.renglonId] ? [p.renglonId] : []))
-  return { caja, todo, piezas, esTodo, preguntan, consumo, propina, propinaQueda, partida, salen: partida === null ? porDondeSale(pagos, consumo, propina) : [], yaDada: propina > 0 && pagos.some((p) => p.propinaYaEntregadaCentavos > 0) }
+  const pideTodo = esTodo && propina === propinaQueda
+  const preguntan = pideTodo && queda < quedaEnTodas ? [] : porDevolver.flatMap((p) => (p.pregunta && piezas[p.renglonId] ? [p.renglonId] : []))
+  const deCada = partida === null && !esperaCorte ? deCadaPago(pagos, otros, consumo, propina) : []
+  const cajasDe = (suyos: readonly SaleDeUno[]) => [...new Set(suyos.map((x) => cajaDe(x.pago)))]
+  return {
+    caja,
+    todo,
+    piezas,
+    esTodo,
+    pideTodo,
+    preguntan,
+    consumo,
+    propina,
+    propinaQueda,
+    partida,
+    esperaCorte,
+    atras: pideTodo && partida === null && !esperaCorte ? suma(e.regresaPor.filter((p) => !deHoy.includes(p)).map((p) => p.quedaCentavos + p.propinaQuedaCentavos)) : 0,
+    salen: juntar(deCada, cajaDe),
+    por: deCada.some((x) => otros.includes(x.pago)) ? deCada.map((x) => ({ pagoId: x.pago.pagoId, centavos: x.centavos })) : [],
+    /** De las que dan efectivo, en la que no alcanza. El servidor lo dice de todo lo suyo, con su propina: de una parte contesta él. */
+    corta: pideTodo ? cajasDe(deCada.filter((x) => x.pago.metodo === 'efectivo')).find((c) => c && !c.alcanza) : undefined,
+    /** En cuáles queda lo de la terminal o el banco. */
+    cortes: cajasDe(deCada.filter((x) => x.pago.metodo === 'tarjeta' || x.pago.metodo === 'transferencia')),
+    yaDada: propina > 0 && deHoy.some((p) => p.propinaYaEntregadaCentavos > 0),
+  }
 }
 
 type Cuentas = ReturnType<typeof cuentasDeDevolver>
-/**
- * Por qué no se puede pedir así. `alcanza` lo dice el servidor para devolver todo, con su propina: si ésa se queda, o si es una parte,
- * quizá sí alcance, y contesta él.
- */
-export function porQueNoSale({ caja, partida, salen, esTodo, propina, propinaQueda }: Cuentas): 'partida' | 'cerrada' | 'falta' | null {
-  if (partida !== null) return 'partida'
+/** Por qué no se puede pedir así. */
+export function porQueNoSale({ caja, partida, esperaCorte, salen, corta }: Cuentas): 'partida' | 'cerrada' | 'falta' | null {
+  if (partida !== null || esperaCorte) return 'partida'
   if (!salen.some((x) => x.metodo === 'efectivo')) return null
   if (!caja) return 'cerrada'
-  return esTodo && propina === propinaQueda && !caja.alcanza ? 'falta' : null
+  return corta ? 'falta' : null
 }
+/** La caja de la que se habla: la que no alcanza, o de la que sale. Sin nombre: la de otro día, que primero hace su corte. */
+export const deCualSeHabla = ({ caja, corta, esperaCorte }: Cuentas) => (esperaCorte ? undefined : (corta ?? caja)?.nombre)
 
 /** En el corte de quién sale lo de la terminal o el banco, si no es el de este aparato: a quien lo firma se le va a restar de su venta. */
-export function enCualCorte({ caja, salen }: Cuentas): string | undefined {
-  if (!salen.some((x) => x.metodo === 'tarjeta' || x.metodo === 'transferencia') || caja?.esTuya) return undefined
-  return caja ? `Sale en el corte de ${caja.nombre}.` : 'Sale en el siguiente corte.'
+export function enCualCorte({ cortes, atras }: Cuentas): string | undefined {
+  const ajenas = cortes.filter((c) => !c?.esTuya)
+  const dice = [
+    ajenas.length > 0 && (ajenas.includes(null) ? 'Sale en el siguiente corte.' : `Sale en el corte de ${ajenas.map((c) => c!.nombre).join(' y en el de ')}.`),
+    atras > 0 && `Quedan ${mxn(enPesos(atras))}: esa caja es de otro día, y primero hace su corte.`,
+  ].filter(Boolean)
+  return dice.length ? dice.join(' ') : undefined
 }
 
 // ─── Lo del día ─────────────────────────────────────────────────────────────

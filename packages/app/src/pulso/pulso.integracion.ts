@@ -51,8 +51,8 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(cerrarDb);
 
-/** Sin la hora en que se contestó. */
-const sinHora = (datos: unknown) => ({ ...(datos as object), ahora: undefined });
+/** Sin la hora ni el minuto en que se contestó: entre una y otra puede cambiar. */
+const sinHora = (datos: unknown) => ({ ...(datos as object), ahora: undefined, min: undefined });
 const de = (accion: string, cuerpo: Record<string, unknown> = {}, version?: string): PreguntaDelPulso => ({
   accion,
   cuerpo,

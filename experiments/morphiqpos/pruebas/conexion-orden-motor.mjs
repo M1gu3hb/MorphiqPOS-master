@@ -94,7 +94,7 @@ export function servidorConCuentas(pines) {
     const total = base - monto
     const pagado = c.pagos.reduce((t, p) => t + p.montoCentavos, 0)
     return structuredClone({
-      id: c.id, estado: c.estado, mesas: c.mesas ?? [], paraLlevar: c.paraLlevar, personas: 2, abiertaEn: c.abiertaEn, renglones: c.renglones.map((r) => ({ ...r, valorCentavos: r.precioCentavos * r.cantidad, importeCentavos: r.precioCentavos * r.cantidad })),
+      id: c.id, estado: c.estado, mesas: c.mesas ?? [], paraLlevar: c.paraLlevar, personas: 2, abiertaEn: c.abiertaEn, renglones: c.renglones.map((r) => ({ delAlmacen: 0, ...r, valorCentavos: r.precioCentavos * r.cantidad, importeCentavos: r.precioCentavos * r.cantidad })),
       subtotalCentavos: subtotal, cortesiasCentavos: cortesias, descuento: d && { ...d, montoCentavos: monto, topado: false }, iva: { puntosBase: 1600, incluido: true }, impuestosCentavos: 0, totalCentavos: total, partes: [], pagos: c.pagos, faltaCentavos: Math.max(0, total - pagado), anticipo: null, folio: '',
     })
   }

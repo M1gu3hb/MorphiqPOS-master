@@ -68,7 +68,8 @@ export function exigirSiEsAjena(ctx: Contexto, caja: repoCajas.CajaGuardada): vo
 /**
  * Elige la caja y la aparta. Va después de la cuenta y sus mesas, y antes de los folios.
  *
- * Se vuelve a leer ya apartada: si alguien la cerró mientras tanto, aquí se ve cerrada.
+ * Se vuelve a leer ya apartada: si alguien la cerró mientras tanto, aquí se ve cerrada. `tambien`: otras de las que hace falta sacar;
+ * se apartan juntas y en orden, para que dos que sacan de las mismas no se esperen uno al otro.
  */
 export async function apartarCaja(
   ctx: Contexto,
@@ -76,6 +77,7 @@ export async function apartarCaja(
   sucursalId: string,
   cajaId: string | undefined,
   para: 'cobrar' | 'mover',
+  tambien: readonly string[] = [],
 ): Promise<repoCajas.CajaGuardada | null> {
   const { tx } = ctx;
   const { organizacionId } = ctx.ambito;
@@ -88,7 +90,7 @@ export async function apartarCaja(
     const pedida = await repoCajas.leerCaja(tx, organizacionId, cajaId);
     return pedida?.sucursalId === sucursalId ? pedida : null;
   }
-  await repoCajas.apartarCajas(tx, organizacionId, [caja.id], para);
+  await repoCajas.apartarCajas(tx, organizacionId, [caja.id, ...tambien], para);
   const apartada = await repoCajas.leerCaja(tx, organizacionId, caja.id);
   // Quien no tiene caja cobra en la que diga: meter dinero no lleva permiso. Sacarlo, sí.
   const leToca = para === 'cobrar' && posibles.includes(caja);

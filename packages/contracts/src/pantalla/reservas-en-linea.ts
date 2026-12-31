@@ -149,13 +149,20 @@ export interface PorRevisarDeReserva {
 /** Por qué no se da esa hora o esa mesa. */
 export type PorqueNoHayLugar = 'dia-cerrado' | 'muy-pronto' | 'muy-lejos' | 'lleno' | 'ganada' | 'no-cabe';
 
-/** Cómo está la página de una sucursal. `pausada` dice cómo se llama y su teléfono; la que nunca se publicó no existe. */
+/** Lo de siempre de la casa: con esto se dibuja la reserva que alguien ya tiene. */
+type LaCasa = {
+  readonly negocio: { readonly nombre: string; readonly domicilio: string; readonly contacto: string };
+  readonly zona: string;
+  readonly cara: AspectoDelPortal['guardado'];
+  /** Si el teléfono se comprueba con un código. Si no, se manda escrito al apartar. */
+  readonly comprueba: boolean;
+} & Pick<AjustesDeReservas, 'textos' | 'maxPersonas' | 'tolerancia'>;
+
+/** Cómo está la página de una sucursal. En `pausada` no se dice nada de lo que se puede apartar; la que nunca se publicó no existe. */
 export type CasaDeReservas =
-  | { readonly estado: 'pausada'; readonly negocio: { readonly nombre: string; readonly contacto: string } }
+  | ({ readonly estado: 'pausada' } & LaCasa)
   | ({
       readonly estado: 'abierta';
-      readonly negocio: { readonly nombre: string; readonly domicilio: string; readonly contacto: string };
-      readonly zona: string;
       /** Primer y último día que se puede escoger. */
       readonly desde: string;
       readonly hasta: string;
@@ -166,10 +173,7 @@ export type CasaDeReservas =
       readonly mapa: MapaDeReservas | null;
       /** Sólo si se escoge la zona. */
       readonly zonas: readonly { readonly id: string; readonly nombre: string }[];
-      readonly cara: AspectoDelPortal['guardado'];
-      /** Si el teléfono se comprueba con un código. Si no, se manda escrito al apartar. */
-      readonly comprueba: boolean;
-    } & Pick<AjustesDeReservas, 'textos' | 'preguntas' | 'elige' | 'maxPersonas' | 'tolerancia' | 'guardaDias' | 'semana'>);
+    } & LaCasa & Pick<AjustesDeReservas, 'preguntas' | 'elige' | 'guardaDias' | 'semana'>);
 
 // ── Apartar ─────────────────────────────────────────────────────────────────
 

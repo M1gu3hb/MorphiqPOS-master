@@ -96,7 +96,7 @@ export function LaMia({ h, mia, ahora, alIr }: { h: Hilo; mia: Mia; ahora: () =>
           )}
         </div>
       )}
-      {!mia.puede.cancelar && !mia.puede.pagar && mia.estado !== 'sentada' && (
+      {!mia.puede.cancelar && !mia.puede.pagar && mia.estado !== 'sentada' && casa.estado === 'abierta' && (
         <Boton ancho onClick={h.otra}>
           Otra reserva
         </Boton>
@@ -115,7 +115,7 @@ export function LaMia({ h, mia, ahora, alIr }: { h: Hilo; mia: Mia; ahora: () =>
             </>
           ) : (
             <>
-              {mia.puede.cambiar && (
+              {mia.puede.cambiar && casa.estado === 'abierta' && (
                 <button type="button" className="r-liga" onClick={h.empiezaCambio}>
                   Cambiar
                 </button>

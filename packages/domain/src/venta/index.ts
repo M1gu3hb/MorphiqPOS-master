@@ -47,6 +47,7 @@ export {
   type PagoValidado,
 } from './pagos.ts';
 export {
+  lasQueFaltan,
   loQueQueda,
   loQueVale,
   porDondeRegresa,

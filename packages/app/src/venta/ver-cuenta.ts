@@ -100,8 +100,13 @@ function loPagado(
         : falta(parte.totalCentavos, vigentes.filter((pago) => pago.parte === parte.indice)),
     })),
     pagos: pagos.map((pago) => {
-      const { cajaAbierta: _caja, propinaEntregada: _propina, ...visto } = pago;
-      return { ...visto, sePuedeQuitar: porCobrar ? comoSeQuita(ctx, ajustes, pago) : 'no' };
+      const { cajaAbierta, propinaEntregada: _propina, ...visto } = pago;
+      const sePuedeQuitar = porCobrar ? comoSeQuita(ctx, ajustes, pago) : 'no';
+      return {
+        ...visto,
+        caja: cajaAbierta && { id: cajaAbierta.id, nombre: cajaAbierta.nombre },
+        sePuedeQuitar,
+      };
     }),
   };
 }

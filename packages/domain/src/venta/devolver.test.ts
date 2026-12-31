@@ -1,7 +1,7 @@
 import { CODIGOS_ERROR } from '@morphiqpos/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { loQueQueda, loQueVale, porDondeRegresa, propinaYaEntregadaDe } from './devolver.ts';
+import { lasQueFaltan, loQueQueda, loQueVale, porDondeRegresa, propinaYaEntregadaDe } from './devolver.ts';
 
 const codigo = (hace: () => unknown) => {
   try {
@@ -40,6 +40,17 @@ describe('lo que queda por devolver', () => {
   it('quita lo que ya se regresó, y un renglón que se regresó entero ya no sale', () => {
     const quedan = loQueQueda([renglon('tacos', '3', 10_000n, '1'), renglon('agua', '1', 2_500n, '1')], 12_500n);
     expect(quedan).toEqual([{ id: 'tacos', cantidad: '2.0000', importeCentavos: 6_667n }]);
+  });
+});
+
+describe('las piezas que faltan por regresar', () => {
+  it('cuenta también las de cortesía, y no las que ya se regresaron', () => {
+    const vendido = [renglon('tacos', '3', 10_000n, '1'), renglon('agua', '1', 2_500n, '1'), renglon('pastel', '1', 0n), renglon('queso', '0.2500', 900n)];
+    expect(lasQueFaltan(vendido)).toEqual([
+      { id: 'tacos', cantidad: '2.0000', importeCentavos: 0n },
+      { id: 'pastel', cantidad: '1.0000', importeCentavos: 0n },
+      { id: 'queso', cantidad: '0.2500', importeCentavos: 0n },
+    ]);
   });
 });
 

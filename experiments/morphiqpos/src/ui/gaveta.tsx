@@ -1,7 +1,7 @@
 import { ArrowDown01Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
-import { cuantasSon, type Piezas } from '~/data/billetes'
+import { cuantasSon, type Anotado, type Piezas } from '~/data/billetes'
 import { DENOMINACIONES, nombreDe, type Denominacion } from '~/data/caja'
 import { altoDe } from '~/data/cierre'
 import { enDinero } from '~/data/restaurante'
@@ -79,9 +79,11 @@ type DelCajon = {
   raya?: { nivel: number; cuadra: boolean }
   /** Lo que se anotó al cobrar, para verlo junto a lo contado. */
   anotado?: Piezas
+  /** De eso, cuántas entraron y cuántas salieron. Sólo con el motor. */
+  movidas?: Anotado['movidas']
 }
 
-export function Cajon({ etiqueta, piezas, elegida, alElegir, alSumar, alTeclear, seVe, raya, anotado }: DelCajon) {
+export function Cajon({ etiqueta, piezas, elegida, alElegir, alSumar, alTeclear, seVe, raya, anotado, movidas }: DelCajon) {
   /** La última que se puso o se quitó: cae encima de su montón, o se va por arriba. */
   const [va, setVa] = useState({ valor: 0, n: 0, vez: 0 })
   const mover = (valor: number, n: number) => {
@@ -110,9 +112,11 @@ export function Cajon({ etiqueta, piezas, elegida, alElegir, alSumar, alTeclear,
     const { alto, hueco } = seVe?.(d, n) ?? { alto: altoDe(n) }
     const nombre = nombreDe(d)
     const nota = anotado?.[d.valor] ?? 0
+    const [entro, salio] = [movidas?.entraron[d.valor] ?? 0, movidas?.salieron[d.valor] ?? 0]
+    const deLosDos = entro > 0 && salio > 0
     return (
       <div key={d.valor} className="mo" data-monton={d.valor} data-tipo={d.tipo} data-elegida={elegida === d.valor ? '' : undefined} data-hay={n > 1 ? '' : n ? 'una' : undefined} style={vars({ '--mo': COLOR[d.valor]!, '--alto': alto })}>
-        <button type="button" className="mo-suma" aria-label={`Sumar uno de ${nombre}. ${n ? `Hay ${n}, ${enDinero(n * d.valor)}` : 'Sin contar'}${nota ? `. Anotados al cobrar: ${nota}` : ''}`} onFocus={() => alElegir(d.valor)} onClick={() => mover(d.valor, 1)}>
+        <button type="button" className="mo-suma" aria-label={`Sumar uno de ${nombre}. ${n ? `Hay ${n}, ${enDinero(n * d.valor)}` : 'Sin contar'}${deLosDos ? `. Anotados: entraron ${entro}, salieron ${salio}, quedan ${nota}` : nota ? `. Anotados al cobrar: ${nota}` : ''}`} onFocus={() => alElegir(d.valor)} onClick={() => mover(d.valor, 1)}>
           <span aria-hidden className="mo-lugar">
             <i className="mo-pila">
               <b>{corto(d)}</b>
@@ -136,7 +140,18 @@ export function Cajon({ etiqueta, piezas, elegida, alElegir, alSumar, alTeclear,
         </button>
         {anotado && (
           <small aria-hidden className="mo-anotado">
-            {nota > 0 ? `+${nota}` : nota < 0 ? `−${-nota}` : '\u00a0'}
+            {deLosDos ? (
+              <>
+                <span>+{entro}</span> <span>−{salio}</span>
+                <strong>= {nota < 0 ? `−${-nota}` : nota}</strong>
+              </>
+            ) : nota > 0 ? (
+              `+${nota}`
+            ) : nota < 0 ? (
+              `−${-nota}`
+            ) : (
+              '\u00a0'
+            )}
           </small>
         )}
       </div>

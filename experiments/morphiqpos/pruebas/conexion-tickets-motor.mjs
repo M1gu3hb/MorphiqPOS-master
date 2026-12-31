@@ -1,5 +1,5 @@
-// Las ventas del servidor de mentira (conexion-motor.mjs): encontrarlas, ver una, devolverla, deshacerlo, corregir cómo se pagó y decir que
-// ya se regresó en la terminal. Sólo lo que hace falta para ver qué hace la pantalla cuando la red falla: los importes de verdad los
+// Las ventas del servidor de mentira (conexion-motor.mjs): encontrarlas, ver una, devolverla, deshacerlo, corregir cómo se pagó, regresar un
+// pago de la que se sigue cobrando y decir que ya se regresó en la terminal. Sólo lo que hace falta para ver qué hace la pantalla cuando la red falla: los importes de verdad los
 // reparte el motor, y contra él corre la caminata del guion.
 import { regla } from './conexion-corte-motor.mjs'
 
@@ -43,6 +43,7 @@ export function conVentas(s) {
     return v
   }
   const total = (v) => suma(v.renglones, (r) => r.importe)
+  const vigentes = (v) => v.pagos.filter((p) => !p.devuelto)
   const vivas = (v) => v.devs.filter((d) => !d.deshecha)
   const piezasFuera = (v, id) => suma(vivas(v), (d) => d.piezas[id] ?? 0)
   const queda = (v, p) => ({ monto: p.monto - suma(vivas(v), (d) => d.de[p.id]?.monto ?? 0), propina: p.propina - suma(vivas(v), (d) => d.de[p.id]?.propina ?? 0) })
@@ -56,11 +57,11 @@ export function conVentas(s) {
     atiende: v.atiende,
     cobro: v.cobro,
     totalCentavos: total(v),
-    propinaCentavos: suma(v.pagos, (p) => p.propina),
-    faltaCentavos: v.estado === 'abierta' ? total(v) - suma(v.pagos, (p) => p.monto) : 0,
+    propinaCentavos: suma(vigentes(v), (p) => p.propina),
+    faltaCentavos: v.estado === 'abierta' ? total(v) - suma(vigentes(v), (p) => p.monto) : 0,
     devueltoCentavos: suma(vivas(v), (d) => d.consumo),
     propinaDevueltaCentavos: suma(vivas(v), (d) => d.propina),
-    metodos: [...new Set(v.pagos.map((p) => p.metodo))],
+    metodos: [...new Set(vigentes(v).map((p) => p.metodo))],
     dice: v.renglones.map((r) => (r.cantidad > 1 ? `${r.cantidad} ${r.nombre}` : r.nombre)).join(', '),
     coincide,
   })
@@ -82,14 +83,18 @@ export function conVentas(s) {
     const quedan = v.pagos.map((p) => ({ p, ...queda(v, p) })).filter((x) => x.monto + x.propina > 0)
     const cobrada = v.estado === 'cobrada' || v.estado === 'parte'
     const ultima = vivas(v).at(-1)
-    const renglones = v.renglones.map((r) => ({ id: r.id, productoId: null, nombre: r.nombre, cantidad: r.cantidad, precioCentavos: Math.round(r.importe / r.cantidad), valorCentavos: r.importe, importeCentavos: r.importe, opciones: [], nota: null, vaDespues: false, enviado: true, ronda: 1, estado: 'entregado', cancelado: null, cortesia: null }))
+    const renglones = v.renglones.map((r) => ({ id: r.id, productoId: null, nombre: r.nombre, cantidad: r.cantidad, precioCentavos: Math.round(r.importe / r.cantidad), valorCentavos: r.importe, importeCentavos: r.importe, opciones: [], nota: null, vaDespues: false, enviado: true, ronda: 1, estado: 'entregado', cancelado: null, cortesia: null, delAlmacen: r.pregunta && v.estado !== 'devuelta' ? r.cantidad - piezasFuera(v, r.id) : 0 }))
+    // Mientras se sigue cobrando, el efectivo de esta caja sale de un toque; lo demás, con gerencia.
+    const deQuien = (p) => c.cajas.find((x) => x.id === p.caja)
+    const sePuedeQuitar = (p) => (v.estado !== 'abierta' || p.devuelto ? 'no' : p.metodo === 'efectivo' && deQuien(p)?.de === 'Mostrador' ? 'toque' : 'permiso')
+    const pagos = v.pagos.map((p) => ({ id: p.id, parte: p.parte ?? null, metodo: p.metodo, montoCentavos: p.monto, propinaCentavos: p.propina, cobro: v.cobro, cobradoEn: p.cuando ?? v.cuando, devuelto: Boolean(p.devuelto), caja: deQuien(p) ? { id: p.caja, nombre: deQuien(p).nombre } : null, sePuedeQuitar: sePuedeQuitar(p) }))
     return {
       venta: enLista(v),
-      cuenta: { id: v.id, estado: v.estado, mesaId: null, mesas: [], paraLlevar: null, personas: 2, nombre: null, atiende: v.atiende, abiertaEn: v.cuando, renglones, subtotalCentavos: total(v), cortesiasCentavos: 0, descuento: null, impuestosCentavos: 0, impuestoIncluido: true, iva: { puntosBase: 0, incluido: true }, totalCentavos: total(v), vecesImpresa: 0, partes: [], faltaCentavos: 0, anticipo: null, folio: v.folio, pagos: v.pagos.map((p) => ({ id: p.id, parte: null, metodo: p.metodo, montoCentavos: p.monto, propinaCentavos: p.propina, devuelto: false })) },
+      cuenta: { id: v.id, estado: v.estado, mesaId: null, mesas: [], paraLlevar: null, personas: 2, nombre: null, atiende: v.atiende, abiertaEn: v.cuando, renglones, subtotalCentavos: total(v), cortesiasCentavos: 0, descuento: null, impuestosCentavos: 0, impuestoIncluido: true, iva: { puntosBase: 0, incluido: true }, totalCentavos: total(v), vecesImpresa: 0, partes: [], faltaCentavos: enLista(v).faltaCentavos, anticipo: null, folio: v.folio, pagos },
       cobradaEn: null,
       seDevuelve: cobrada ? true : { no: 'Ya se devolvió.' },
       porDevolver: cobrada ? v.renglones.map((r) => ({ renglonId: r.id, cantidad: r.cantidad - piezasFuera(v, r.id), importeCentavos: r.importe, seGuarda: false, pregunta: r.pregunta })).filter((r) => r.cantidad > 0) : [],
-      regresaPor: cobrada ? quedan.map(({ p, monto, propina }) => ({ pagoId: p.id, cajaId: c.cajas.some((x) => x.id === p.caja) ? p.caja : null, metodo: p.metodo, quedaCentavos: monto, propinaQuedaCentavos: propina, propinaYaEntregadaCentavos: p.entregada, seCorrige: v.corrige ?? 'toque' })) : [],
+      regresaPor: cobrada ? quedan.map(({ p, monto, propina }) => ({ pagoId: p.id, cajaId: c.cajas.some((x) => x.id === p.caja) || c.deAyer?.includes(p.caja) ? p.caja : null, metodo: p.metodo, quedaCentavos: monto, propinaQuedaCentavos: propina, propinaYaEntregadaCentavos: p.entregada, seCorrige: p.corrige ?? v.corrige ?? 'toque' })) : [],
       cajas: c.cajas.map(({ id, nombre, de, alcanza }) => ({ id, nombre, esTuya: de === 'Mostrador', alcanza })),
       seCorrige: v.corrige === 'no' ? { no: 'Su caja ya hizo el corte.' } : true,
       historia: v.historia.map((p) => ({ ...p, deshacer: ultima && p.operacionId === ultima.id ? (c.deshacer ? { sinPinHasta: new Date(Date.now() + 60_000).toISOString() } : { no: 'La caja de donde salió ya hizo su corte. Cóbrala otra vez.' }) : null })),
@@ -141,14 +146,18 @@ export function conVentas(s) {
     },
     'devolver-venta': {
       nombre: 'ventas.devolver',
-      hace: ({ cuentaId, version, todo, renglones, propinaCentavos, cajaId, motivo, seVenden, pinDeGerencia }, quien) => {
+      hace: ({ cuentaId, version, todo, renglones, propinaCentavos, por = [], cajaId, motivo, seVenden, pinDeGerencia }, quien) => {
         const autorizo = autoriza(pinDeGerencia, quien)
         const v = una(cuentaId)
         estaIgual(v, version)
-        const deEsa = v.pagos.filter((p) => p.caja === (cajaId ?? 'caja-1'))
+        // Con `por` salen los que nombra, de la caja donde entró cada uno; sin él, sólo los de una.
+        const nombrados = v.pagos.filter((p) => por.some((x) => x.pagoId === p.id))
+        const deEsa = nombrados.length ? nombrados : v.pagos.filter((p) => p.caja === (cajaId ?? 'caja-1'))
+        const ajena = nombrados.find((p) => p.caja !== cajaId && !c.cajas.some((x) => x.id === p.caja))
+        if (ajena) throw regla('IMPORTE_INVALIDO', 'Ese pago entró en una caja de otro día.')
         const quedan = EN_ORDEN.flatMap((m) => deEsa.filter((p) => p.metodo === m)).map((p) => ({ p, ...queda(v, p) }))
-        // Pagada en varias cajas y devuelta toda: los platillos van con la última.
-        const conPlatillos = !todo || v.pagos.every((p) => deEsa.includes(p) || queda(v, p).monto + queda(v, p).propina === 0)
+        // Devuelta toda y pagada en varias: los platillos van con lo último que se cobró por ellos.
+        const conPlatillos = !todo || v.pagos.every((p) => deEsa.includes(p) || queda(v, p).monto === 0)
         const piezas = Object.fromEntries(!conPlatillos ? [] : todo ? v.renglones.map((r) => [r.id, r.cantidad - piezasFuera(v, r.id)]) : renglones.map((r) => [r.renglonId, r.cantidad]))
         const callado = v.renglones.find((r) => r.pregunta && piezas[r.id] && !seVenden.some((x) => x.renglonId === r.id))
         if (callado) throw regla('IMPORTE_INVALIDO', `Falta decir si se puede volver a vender: ${callado.nombre}.`)
@@ -156,8 +165,12 @@ export function conVentas(s) {
         let falta = todo || completa ? suma(quedan, (x) => x.monto) : suma(v.renglones, (r) => Math.round((r.importe * (piezas[r.id] ?? 0)) / r.cantidad))
         let propina = todo ? suma(quedan, (x) => x.propina) : propinaCentavos
         const d = { id: `op-${++n}`, dia: elDia(), piezas, de: {}, consumo: falta, propina }
+        if (nombrados.length && suma(por, (x) => x.centavos) !== falta + propina) throw regla('IMPORTE_INVALIDO', 'Lo que sale de cada pago no suma lo que se devuelve.')
         for (const x of quedan) {
-          const [monto, suya] = [Math.min(falta, x.monto), Math.min(propina, x.propina)]
+          const suyo = por.find((y) => y.pagoId === x.p.id)?.centavos
+          const monto = Math.min(falta, x.monto, suyo ?? falta)
+          const suya = suyo === undefined ? Math.min(propina, x.propina) : suyo - monto
+          if (suya > x.propina) throw regla('IMPORTE_INVALIDO', 'De ese pago ya no queda tanto.')
           falta -= monto
           propina -= suya
           d.de[x.p.id] = { monto, propina: suya }
@@ -193,6 +206,22 @@ export function conVentas(s) {
         Object.assign(p, { metodo, propina: propinaCentavos })
         v.version++
         return entera(v)
+      },
+    },
+    'devolver-pago': {
+      nombre: 'cuenta.devolver_pago',
+      hace: ({ cuentaId, pagoId, motivo, cajaId, pinDeGerencia }, quien) => {
+        const v = una(cuentaId)
+        const p = vigentes(v).find((x) => x.id === pagoId)
+        if (v.estado !== 'abierta' || !p) throw regla('TRANSICION_INVALIDA', 'Ese pago ya no está en la cuenta.')
+        if (p.caja !== cajaId && c.cajas.some((x) => x.id === p.caja)) throw regla('IMPORTE_INVALIDO', 'Ese pago entró en otra caja: se regresa desde ella.')
+        if (entera(v).cuenta.pagos.find((x) => x.id === pagoId).sePuedeQuitar !== 'toque') {
+          autoriza(pinDeGerencia, quien)
+          if (!motivo) throw regla('MOTIVO_REQUERIDO', 'Falta el motivo.')
+        }
+        p.devuelto = true
+        v.version++
+        return { cuenta: entera(v).cuenta }
       },
     },
     'terminal-regresada': {

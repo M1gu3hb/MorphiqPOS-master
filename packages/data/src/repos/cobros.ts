@@ -114,6 +114,8 @@ export async function devolverPagos(
     readonly motivo: string;
     readonly empleadoId: string;
     readonly autorizaId: string;
+    /** Algo de la cuenta se puede volver a vender: regresó al almacén. */
+    readonly alAlmacen: boolean;
     /** En cuáles se regresó el efectivo, todo junto. */
     readonly billetes: BilletesAnotados | null;
     readonly ahora: Date;
@@ -139,8 +141,7 @@ export async function devolverPagos(
         motivo: datos.motivo,
         empleado_id: datos.empleadoId,
         autoriza_id: datos.autorizaId,
-        // La comida ya se hizo: nada vuelve al almacén.
-        regresa_al_inventario: false,
+        regresa_al_inventario: datos.alAlmacen,
         billetes: pago === elPrimero ? enSuColumna(datos.billetes) : null,
         created_at: datos.ahora,
       })),

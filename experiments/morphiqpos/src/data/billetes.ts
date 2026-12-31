@@ -60,6 +60,8 @@ type Cobro = Readonly<{ folio: string; metodo: Metodo; total: number; propina: n
 export type Anotado = Readonly<{
   /** Lo que quedó en el cajón de cada una. Puede ser menos que cero: se dio de cambio lo que ya estaba. */
   piezas: Piezas
+  /** Todas las que entraron y las que salieron de cada una, aunque ya no quede ninguna. Sólo con el motor. */
+  movidas?: Readonly<{ entraron: Piezas; salieron: Piezas }>
   /** Lo que valen juntas. */
   vale: number
   cobros: number

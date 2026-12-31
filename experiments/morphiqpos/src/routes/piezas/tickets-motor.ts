@@ -1,4 +1,4 @@
-import type { VentaDeLaLista, VentaEntera } from '@morphiqpos/contracts'
+import type { PagoPorDevolver, VentaDeLaLista, VentaEntera } from '@morphiqpos/contracts'
 import { useEffect, useMemo, useState } from 'react'
 
 import { METODOS, type Metodo } from '~/data/caja'
@@ -7,15 +7,16 @@ import { mxn } from '~/data/restaurante'
 import { buscarVentas, type Hallada, type Venta } from '~/data/tickets'
 import { FalloMotor } from '~/site/datos/motor'
 import { consultar, ESTADOS, hayMas, mirar, ticketsVivos, traerMas, traerVenta, traerVentas, useTicketsVivos, type TicketsVivos } from '~/site/datos/tickets-vivos'
+import { horaEnCorto } from '~/site/datos/traducir-corte'
 import { hoyDeTrabajo } from '~/site/datos/traducir-reporte'
-import { cuentasDeDevolver, enCualCorte, porQueNoSale, traducirDeLista, traducirDia, traducirHallada, traducirHistoria, traducirVenta } from '~/site/datos/traducir-ventas'
+import { cuentasDeDevolver, deCualSeHabla, enCualCorte, porQueNoSale, traducirDeLista, traducirDia, traducirHallada, traducirHistoria, traducirVenta } from '~/site/datos/traducir-ventas'
 import { abrirVenta, corregir, deshacer, devolver, yaSeRegreso } from '~/site/datos/ventas-del-motor'
 import { conGerencia } from '~/site/gerencia'
 import { personaActual } from '~/site/persona'
 import { gestos, useGesto } from '~/site/sesion'
 import { useSiPaso, yaSeDijo } from '~/ui/en-duda'
 
-import type { Devolviendo, Hecho, Piezas } from './tickets-estado'
+import type { Corrigiendo, Devolviendo, Hecho, Piezas } from './tickets-estado'
 import type { DelDia, ElTicket, Filtro, Lista } from './tickets-lista'
 
 // VENTAS CON EL MOTOR: qué sale en la tira, el ticket que se está viendo y lo que se le puede hacer, con lo que contestó el servidor.
@@ -175,7 +176,7 @@ function useDevolver(v: Venta, alTerminar: (h: Hecho | null) => void): Devolvien
   const [pidiendo, setPidiendo] = useState(false)
   useSiPaso(useGesto('devolverVenta', v.id), () => alTerminar(null))
   const cuentas = cuentasDeDevolver(v, e ?? VACIA, separadas, conPropina)
-  const { caja, todo, piezas, esTodo, consumo, propina, propinaQueda, partida, salen, yaDada } = cuentas
+  const { caja, todo, piezas, esTodo, pideTodo, consumo, propina, propinaQueda, partida, salen, por, yaDada } = cuentas
   const no = porQueNoSale(cuentas)
   const preguntas = cuentas.preguntan.map((id) => ({ id, si: seVenden[id] ?? null }))
 
@@ -197,7 +198,7 @@ function useDevolver(v: Venta, alTerminar: (h: Hecho | null) => void): Devolvien
     if (!e || !monto || !motivo || no || pidiendo || preguntas.some((p) => p.si === null)) return
     setPidiendo(true)
     try {
-      const pide = { todo: esTodo && propina === propinaQueda, piezas, propina: propina / 100, cajaId: caja?.id ?? null, motivo, seVenden: preguntas.map(({ id, si }) => ({ renglonId: id, si: si === true })) }
+      const pide = { todo: pideTodo, piezas, propina: propina / 100, cajaId: caja?.id ?? null, por, motivo, seVenden: preguntas.map(({ id, si }) => ({ renglonId: id, si: si === true })) }
       if (await conPermiso('devolverVenta', v.id, `Devolver ${mxn(monto / 100)} · ${v.folio}`, esDeGerencia(), () => devolver(e, pide))) return alTerminar(null)
     } catch (x) {
       yaSeDijo(x)
@@ -231,11 +232,11 @@ function useDevolver(v: Venta, alTerminar: (h: Hecho | null) => void): Devolvien
     yaDada,
     corte: enCualCorte(cuentas),
     monto: monto / 100,
-    por: salen.flatMap(({ metodo, centavos: n }) => (metodo === 'anticipo' ? [] : [{ metodo, monto: n / 100 }])),
+    por: salen.flatMap(({ metodo, centavos: n, caja: cajon }) => (metodo === 'anticipo' ? [] : [{ metodo, monto: n / 100, caja: cajon }])),
     delAnticipo: (salen.find((x) => x.metodo === 'anticipo')?.centavos ?? 0) / 100,
     no,
     ...(partida !== null && { enCaja: partida / 100 }),
-    caja: caja?.nombre,
+    caja: deCualSeHabla(cuentas),
     motivo,
     setMotivo,
     preguntas,
@@ -250,33 +251,51 @@ function useDevolver(v: Venta, alTerminar: (h: Hecho | null) => void): Devolvien
 
 // ─── Corregir cómo se pagó ──────────────────────────────────────────────────
 
-/** Con varios pagos no se sabría cuál: sólo se corrige la de un pago, como sin el motor. */
-const elPagoDe = (e: VentaEntera) => {
-  const suyos = e.regresaPor.filter((p) => p.metodo !== 'anticipo')
-  return e.venta.estado === 'cobrada' && suyos.length === 1 ? { ...suyos[0]!, metodo: suyos[0]!.metodo as Metodo } : null
+/** Con los que se cobró. El anticipo no: lo resuelve gerencia. */
+const losPagosDe = (e: VentaEntera) => (e.venta.estado === 'cobrada' ? e.regresaPor.flatMap((p) => (p.metodo === 'anticipo' ? [] : [{ ...p, metodo: p.metodo }])) : [])
+/** Cómo se distingue cada uno: cuánto y con qué; si dos se leen igual, de qué parte fue o a qué hora; y si ni así, cuál de ellos. */
+export function comoSeLlaman(suyos: readonly PagoPorDevolver[], { pagos }: VentaEntera['cuenta']): string[] {
+  const seRepite = (n: string, i: number, todos: readonly string[]) => todos.some((x, j) => j !== i && x === n)
+  const cortos = suyos.map((p) => `${mxn((p.quedaCentavos + p.propinaQuedaCentavos) / 100)} ${p.metodo === 'anticipo' ? 'anticipo' : METODOS[p.metodo].nombre.toLowerCase()}`)
+  const largos = cortos.map((n, i) => {
+    const suyo = pagos.find((p) => p.id === suyos[i]!.pagoId)
+    return suyo && seRepite(n, i, cortos) ? `${n}, ${suyo.parte === null ? horaEnCorto(suyo.cobradoEn) : `parte ${suyo.parte}`}` : n
+  })
+  return largos.map((n, i) => (seRepite(n, i, largos) ? `${n} (${largos.slice(0, i + 1).filter((x) => x === n).length})` : n))
 }
 
-function useCorregir(v: Venta, alTerminar: (h: Hecho | null) => void) {
+function useCorregir(v: Venta, alTerminar: (h: Hecho | null) => void): string | null | Corrigiendo {
   const { enteras } = useTicketsVivos()
+  const [escogido, setEscogido] = useState<string | null>(null)
   const e = enteras.get(v.id)
-  const pago = e ? elPagoDe(e) : null
-  if (!e || !pago) return null
-  if (pago.seCorrige === 'no') return e.seCorrige === true ? null : e.seCorrige.no
-  const pide = async (cambio: { metodo: Metodo; propina: number }, como: VentaEntera) => {
-    const suyo = elPagoDe(como)
+  const suyos = e ? losPagosDe(e) : []
+  if (!e || !suyos.length) return null
+  const seCorrigen = suyos.filter((p) => p.seCorrige !== 'no')
+  if (!seCorrigen.length) return e.seCorrige === true ? null : e.seCorrige.no
+  const pago = suyos.length === 1 ? suyos[0] : seCorrigen.find((p) => p.pagoId === escogido)
+  const nombres = comoSeLlaman(suyos, e.cuenta)
+  const nombreDe = (id: string | undefined) => nombres[suyos.findIndex((p) => p.pagoId === id)]
+  const pide = async (pagoId: string, cambio: { metodo: Metodo; propina: number }, como: VentaEntera) => {
+    const suyo = losPagosDe(como).find((p) => p.pagoId === pagoId)
     if (!suyo || (cambio.metodo === suyo.metodo && centavos(cambio.propina) === suyo.propinaQuedaCentavos)) return false
-    return await conPermiso('corregirPago', v.id, `Corregir el pago · ${v.folio}`, suyo.seCorrige === 'toque' || esDeGerencia(), () => corregir(como, suyo.pagoId, cambio))
+    return await conPermiso('corregirPago', v.id, `Corregir el pago · ${v.folio}`, suyo.seCorrige === 'toque' || esDeGerencia(), () => corregir(como, pagoId, cambio))
   }
-  const antes = { metodo: pago.metodo, propina: pago.propinaQuedaCentavos / 100 }
   return {
-    pago: antes,
-    minima: pago.propinaYaEntregadaCentavos / 100,
-    corregir: async (cambio: { metodo: Metodo; propina: number }) => {
-      if (!(await pide(cambio, e).catch(yaSeDijo))) return callado(traerVenta(v.id))
+    ...(suyos.length > 1 && {
+      entre: { opciones: seCorrigen.map((p) => nombreDe(p.pagoId)!), valor: nombreDe(pago?.pagoId) ?? null, escoger: (cual) => setEscogido(seCorrigen.find((p) => nombreDe(p.pagoId) === cual)?.pagoId ?? null) },
+    }),
+    ...(pago && { pago: { metodo: pago.metodo, propina: pago.propinaQuedaCentavos / 100 } }),
+    minima: (pago?.propinaYaEntregadaCentavos ?? 0) / 100,
+    corregir: async (cambio) => {
+      if (!pago) return
+      const { pagoId } = pago
+      const antes = { metodo: pago.metodo, propina: pago.propinaQuedaCentavos / 100 }
+      if (!(await pide(pagoId, cambio, e).catch(yaSeDijo))) return callado(traerVenta(v.id))
+      const cual = suyos.length > 1 ? `El de ${mxn((pago.quedaCentavos + pago.propinaQuedaCentavos) / 100)} quedó` : 'Quedó'
       alTerminar({
-        que: cambio.metodo !== antes.metodo ? `Quedó como ${METODOS[cambio.metodo].nombre.toLowerCase()}.` : `Quedó con ${mxn(cambio.propina)} de propina.`,
+        que: cambio.metodo !== antes.metodo ? `${cual} como ${METODOS[cambio.metodo].nombre.toLowerCase()}.` : `${cual} con ${mxn(cambio.propina)} de propina.`,
         // Desde como esté ahora: su versión ya es otra.
-        deshacer: () => void pide(antes, ticketsVivos().enteras.get(v.id)!).catch(yaSeDijo),
+        deshacer: () => void pide(pagoId, antes, ticketsVivos().enteras.get(v.id)!).catch(yaSeDijo),
       })
     },
   }

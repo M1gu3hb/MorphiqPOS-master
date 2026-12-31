@@ -6,6 +6,8 @@ import { pasosDe, queFalta, VACIO, yaNoSeDa, type Borrador, type Vista } from '.
 // EL HILO DE LA PÁGINA: en qué paso va, lo que ya escogió y lo que contesta la puerta. Las piezas sólo dibujan.
 
 const clave = () => crypto.randomUUID()
+/** Con el servidor cada pregunta viaja y cuesta: sólo se pregunta lo que se está viendo. */
+const VIAJA = typeof __MOTOR__ !== 'undefined' && __MOTOR__
 
 /** Pide algo y lo vuelve a pedir si cambian los datos. Mientras llega lo nuevo se queda lo de antes: nada parpadea. */
 function useTrae<T>(puerta: Puerta, pide: (() => Promise<T>) | null, de: string): T | null {
@@ -17,7 +19,7 @@ function useTrae<T>(puerta: Puerta, pide: (() => Promise<T>) | null, de: string)
     let vale = true
     void pide().then((es) => vale && pon({ de, es }))
     return () => void (vale = false)
-  }, [puerta, de, vez])
+  }, [puerta, de, vez, !!pide])
   return hay?.de === de ? hay.es : null
 }
 
@@ -47,9 +49,10 @@ export function useReserva(puerta: Puerta, { inicio, conRuta }: { inicio?: Inici
     if (mia) cambia((e) => (e.vista === 'mia' || !e.mia ? { mia, vista: 'mia' } : {}))
     return mia
   }, [puerta])
+  const [busca, ponBusca] = useState(!!inicio?.llave)
   useEffect(() => {
     const llave = inicio?.llave
-    if (llave) void lee(llave).then((m) => m || cambia({ no: { ok: false, porque: 'no-encontrada' } }))
+    if (llave) void lee(llave).then((m) => (ponBusca(false), m || cambia({ no: { ok: false, porque: 'no-encontrada' } })))
   }, [])
   useEffect(() => {
     const otra = () => vivo.current.mia && void puerta.mia(vivo.current.mia.llave).then((mia) => mia && cambia({ mia }))
@@ -69,16 +72,29 @@ export function useReserva(puerta: Puerta, { inicio, conRuta }: { inicio?: Inici
   }, [conRuta])
 
   const { b, mueve } = s
+  const enLaSuya = s.vista === 'mia' || busca
+  const escoge = !VIAJA || (!enLaSuya && casa.estado === 'abierta')
   const con = mueve ? { mueve: mueve.llave } : {}
-  const dias = useTrae(puerta, () => puerta.dias({ personas: b.personas, ...con }), `${b.personas}|${mueve?.llave}`)
-  const horas = useTrae<readonly HoraLibre[]>(puerta, b.dia ? () => puerta.horas({ personas: b.personas, dia: b.dia!, ...con }) : null, `${b.personas}|${b.dia}|${mueve?.llave}`)
-  const lugares = useTrae<Lugares>(puerta, b.dia && b.min !== null ? () => puerta.lugares({ personas: b.personas, dia: b.dia!, min: b.min!, ...con }) : null, `${b.personas}|${b.dia}|${b.min}|${mueve?.llave}`)
+  const dias = useTrae(puerta, escoge ? () => puerta.dias({ personas: b.personas, ...con }) : null, `${b.personas}|${mueve?.llave}`)
+  const horas = useTrae<readonly HoraLibre[]>(puerta, escoge && b.dia ? () => puerta.horas({ personas: b.personas, dia: b.dia!, ...con }) : null, `${b.personas}|${b.dia}|${mueve?.llave}`)
+  const lugares = useTrae<Lugares>(puerta, escoge && !(VIAJA && casa.elige === 'asignan') && b.dia && b.min !== null ? () => puerta.lugares({ personas: b.personas, dia: b.dia!, min: b.min!, ...con }) : null, `${b.personas}|${b.dia}|${b.min}|${mueve?.llave}`)
   const [mias, ponMias] = useState<readonly Mia[]>([])
+  const leeMias = !VIAJA || (!enLaSuya && (casa.estado === 'abierta' || casa.estado === 'cerrada'))
   useEffect(() => {
+    if (!leeMias) return
     const f = () => void puerta.mias().then(ponMias)
     f()
     return puerta.alCambiar(f)
-  }, [puerta])
+  }, [puerta, leeMias])
+  useEffect(() => puerta.enLaSuya?.(s.vista === 'mia'), [puerta, s.vista])
+  // En pausa no se aparta, pero quien ya tiene su reserva la ve. Si estaba apartando otra o cambiando la suya, se le dice que eso no.
+  useEffect(() => {
+    if (!VIAJA || casa.estado !== 'cerrada' || enLaSuya) return
+    let vale = true
+    const { mueve } = vivo.current
+    void (mueve ? Promise.resolve([mueve]) : puerta.mias()).then(([suya]) => vale && suya && va('mia', { mia: suya, mueve: null, no: vivo.current.b.dia ? { ok: false, porque: 'cerrada' } : null }))
+    return () => void (vale = false)
+  }, [puerta, casa.estado, enLaSuya])
 
   // Al regresar y cambiar cuántos son, su hora puede ya no darse: se vuelve a preguntar. Si otro se la gana mientras escribe no se le
   // quita de las manos: eso lo contesta la puerta al apartar, con algo parecido.

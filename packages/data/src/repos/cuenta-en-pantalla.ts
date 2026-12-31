@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
 import type { AnticipoGuardado } from './anticipos.ts';
+import { nombreDelLugar } from './cajas-del-negocio.ts';
 import { prometidaDe } from './para-llevar.ts';
 import { COMO_COMENSAL } from './portal-en-piso.ts';
 import { medidaDe, pesoDe } from './renglones.ts';
@@ -17,9 +18,9 @@ type LoQueDiceUnaRegla =
   | 'pagos'
   | 'anticipo';
 
-export type PagoLeido = Omit<PagoEnPantalla, 'sePuedeQuitar'> & {
+export type PagoLeido = Omit<PagoEnPantalla, 'sePuedeQuitar' | 'caja'> & {
   /** La caja donde entró, si sigue sin su corte. */
-  readonly cajaAbierta: { readonly terminalId: string; readonly abiertaEn: string } | null;
+  readonly cajaAbierta: { readonly id: string; readonly nombre: string; readonly terminalId: string; readonly abiertaEn: string } | null;
   readonly propinaEntregada: boolean;
 };
 
@@ -110,9 +111,13 @@ export async function leerCuenta(
                           'cobradoEn', to_char(g.created_at at time zone 'UTC', ${UTC}),
                           'devuelto', g.estado = 'reembolsado' or exists (
                             select 1 from devoluciones d where d.pago_id = g.id),
-                          'cajaAbierta', (select json_build_object('terminalId', c.terminal_id,
+                          'cajaAbierta', (select json_build_object('id', c.id, 'terminalId', c.terminal_id,
+                              'nombre', coalesce(c.nombre_de_caja, ${nombreDelLugar(sql`c.lugar`)}, t.nombre),
                               'abiertaEn', to_char(c.abierta_en at time zone 'UTC', ${UTC}))
-                            from sesiones_caja c where c.id = g.sesion_caja_id and c.cerrada_en is null),
+                            from sesiones_caja c join terminales t on t.id = c.terminal_id
+                            left join cajas k on k.sucursal_id = c.sucursal_id and k.lugar = c.lugar
+                            left join configuracion cf on cf.organizacion_id = c.organizacion_id
+                           where c.id = g.sesion_caja_id and c.cerrada_en is null),
                           'propinaEntregada', g.propina_centavos > 0 and (
                             g.propina_entregada_en is not null or o.propina_liquidacion_id is not null
                             or exists (select 1 from propinas_entregadas e where e.pago_id = g.id
@@ -134,6 +139,9 @@ export async function leerCuenta(
           'cortesia', case when r.cortesia_motivo is null then null
                            else json_build_object('motivo', r.cortesia_motivo,
                                                   'autorizo', r.autorizo) end,
+          'delAlmacen', case when o.estado <> 'reembolsada' and r.anulada_en is null and not r.gasto_regresado and jsonb_array_length(r.gasto) > 0
+            then r.cantidad - coalesce((select sum(x.cantidad) from devoluciones_lineas x where x.orden_linea_id = r.id), 0)
+            else 0 end,
           'portal', (select json_build_object('renglonId', t.id, 'ronda', t.ronda_id, 'de', t.lugar_id,
                                               'agotado', coalesce(x.agotado_hasta > ${ahora}, false))
                        from portal_renglones t join productos x on x.id = t.producto_id

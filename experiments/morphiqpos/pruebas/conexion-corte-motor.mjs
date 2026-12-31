@@ -29,6 +29,8 @@ export function conCorte(s) {
     anotarBilletes: true,
     cambiados: [],
     hay: null,
+    /** Lo que se ha anotado de cada uno, como lo dice el corte. Nulo: nada. */
+    billetes: null,
     descartadas: 0,
   }
   s.corte = c
@@ -84,7 +86,7 @@ export function conCorte(s) {
             cuentasCanceladas: 0,
             cajon: [{ concepto: 'fondo', montoCentavos: a.fondo }, ...(ef ? [{ concepto: 'ventas', montoCentavos: ef.ventaCentavos }, { concepto: 'propinas', montoCentavos: ef.propinaCentavos }] : []), ...movs.map((m) => ({ concepto: m.tipo, montoCentavos: m.monto }))],
             esperadoCentavos: esperado(a),
-            billetes: null,
+            billetes: c.billetes,
           },
       conteo,
       movimientos: movs.map((m) => ({ id: m.id, tipo: m.tipo, montoCentavos: m.monto, motivo: m.motivo, quien: m.quien, autorizo: m.autorizo ?? null, hora: m.hora, deshecho: movs.some((x) => x.deshace === m.id), deshaceId: m.deshace ?? null })),

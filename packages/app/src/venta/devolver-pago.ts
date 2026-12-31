@@ -67,7 +67,7 @@ export const devolverPago = definirComando({
     const apartada = await apartarCaja(ctx, ajustes, sucursalId, entrada.cajaId, 'mover');
     exigirCajaDeHoy(apartada && comoCajaDelTurno(apartada), ahora, ajustes);
     const caja = exigirCaja(apartada);
-    exigirQueSeaDeAqui(await separarPorCaja(ctx, ajustes, caja.id, [pago]));
+    exigirQueSeaDeAqui(await separarPorCaja(ctx, ajustes, [caja.id], [pago]));
 
     const donde = { organizacionId, sucursalId };
     const entregadas = await repoPropinas.yaEntregadas(tx, donde, cuentaId, ahora);
@@ -85,7 +85,7 @@ export const devolverPago = definirComando({
     await ctx.paso('devolver_pago', () =>
       repoCobros.devolverPagos(
         tx,
-        { ...donde, cuentaId, cajaId: caja.id, motivo, empleadoId: empleoId, autorizaId, billetes, ahora },
+        { ...donde, cuentaId, cajaId: caja.id, motivo, empleadoId: empleoId, autorizaId, alAlmacen: false, billetes, ahora },
         [{ ...pago, propinaEntregadaCentavos }],
       ),
     );

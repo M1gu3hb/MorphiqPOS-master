@@ -2,6 +2,30 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 31 de diciembre de 2026 · Dinero: dos cajas al centavo, un pago de varios y el almacén al cancelar
+
+Sólo se nota al construir con `MOTOR=1`. Sin migraciones.
+
+- **Corte: cuántos billetes entraron y cuántos salieron** de cada montón, además de los que quedan: «+3 −1 = 2». Sigue plegado, y sólo con «Anotar billetes» prendido.
+- **Ventas: regresar un pago de una cuenta abierta.** «Lo que ya pagó» abre los pagos de esa cuenta; el que se regresa se vuelve a deber. Sale de la caja donde entró, y si no es la de este aparato, lo dice.
+- **Ventas: corregir uno de varios pagos.** Primero se dice cuál y luego cómo fue. El otro no se toca, y se deshace igual.
+- **Devolver lo que se pagó en dos cajas abiertas** es un solo paso: de cada caja sale lo que entró en ella, también su propina, y el papel dice cuánto de cuál. Antes eran dos pasos, y si en la otra sólo quedaba propina, los platillos no se daban por devueltos. Si una de las cajas se quedó abierta de otro día, sigue siendo en dos: primero hace su corte.
+- **Cancelar lo ya pagado pregunta «¿Se puede volver a vender?»**, igual que devolver: en el recibo de Cobrar y en una bolsa. Con «Sí» vuelve al almacén al costo con que salió. Si la cuenta se vuelve a cobrar no se pregunta: ahí la comida se sigue vendiendo.
+- **«Devolver» siempre a la vista**, con cualquier número de platillos: mientras su botón no cabe en la pantalla, lo trae una píldora como la de Cobrar. Si falta contestar algo, lleva a eso.
+- Registros dice qué volvió al almacén al cancelar y cuánto salió de cada caja.
+- Pruebas nuevas: `devolver-de-dos-cajas.integracion.ts`, `cancelar-y-almacen.integracion.ts`, `cancelar-preguntando.test.mjs`.
+- Con esto se cierran tres «Falta» de abajo: el almacén al cancelar el ticket recién cobrado, cancelar un pago de una cuenta abierta y corregir una venta pagada de varias formas.
+- **Falta:** cancelar un platillo que la cocina ya empezó, en una cuenta o una bolsa sin pagar, lo sigue dando por perdido sin preguntar.
+
+## 31 de diciembre de 2026 · Reservas en línea: pausa, consultas y llaves
+
+Con `MOTOR=1`. Sin él, nada cambia. Sin migraciones ni archivos nuevos.
+
+- **En pausa**, quien ya tiene su reserva la sigue viendo y la puede cancelar. No se aparta ni se cambia. Quien no tiene ninguna ve lo de siempre: «Ahora no se puede reservar en línea.» Si la dueña nunca la publicó, no se abre nada.
+- **La página del cliente pregunta menos.** Sólo consulta su reserva mientras espera que el restaurante le conteste. Ya confirmada, una vez al volver a la pestaña. Escondida o sin internet, nunca. Una visita completa baja de 22 consultas a 12.
+- **La llave de una reserva deja de abrir 30 días después de su hora** y contesta lo mismo que una que no existe. El restaurante conserva la reserva el tiempo que haya dicho.
+- Pruebas: siete nuevas en `conexion-reservas-publica.test.mjs`; en `sin-comprobar.integracion.ts`, una nueva y la de la pausa ampliada.
+
 ## 31 de diciembre de 2026 · Las pantallas abiertas le preguntan mucho menos al servidor
 
 Sólo se nota al construir con `MOTOR=1`. Sin migraciones. En el restaurante no cambia nada a la vista.

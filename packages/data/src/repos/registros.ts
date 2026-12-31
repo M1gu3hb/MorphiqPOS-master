@@ -96,7 +96,8 @@ export async function delHilo(
   const porNombre =
     clave === null || vida === null
       ? sql`false`
-      : sql`(a.created_at between ${vida.desde} and ${vida.hasta} and a.payload ->> ${clave} = ${id})`;
+      : sql`(a.created_at between ${vida.desde} and ${vida.hasta} and (a.payload ->> ${clave} = ${id}
+                or a.payload -> 'pagos' @> ${JSON.stringify([{ [clave]: id }])}::jsonb))`;
   const { rows } = await sql<RastroLeido>`
     select ${COLUMNAS} from auditoria a
      where ${deAqui(donde)}

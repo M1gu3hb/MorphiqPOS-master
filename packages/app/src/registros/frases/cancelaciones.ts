@@ -1,4 +1,5 @@
-import type { Frases } from '../frase.ts';
+import { enPesos } from '../../entradas.ts';
+import type { Frases, ParaEscribir } from '../frase.ts';
 import { conSigno, junto, laCaja, laCuenta, platillos } from '../frase.ts';
 import { dinero, esCierto, lista, numero, sumaDe, texto, unId } from '../leer-rastro.ts';
 
@@ -6,6 +7,24 @@ import { dinero, esCierto, lista, numero, sumaDe, texto, unId } from '../leer-ra
 
 const menos = (centavos: bigint | null) => (centavos === null ? null : -centavos);
 const PREPARADOS: readonly (string | null)[] = ['listo', 'entregado'];
+const enPalabras = (unos: readonly unknown[]) => platillos(unos.map((uno) => ({ nombre: texto(uno, 'nombre'), cantidad: numero(uno, 'cantidad') })));
+/** De lo que se devolvió o se canceló ya cobrado, lo que se puede volver a vender. */
+const volvio = (p: unknown) => {
+  const vuelven = enPalabras(lista(p, 'platillos').filter((uno) => esCierto(uno, 'seVende')));
+  return vuelven && `Volvió al almacén: ${vuelven}`;
+};
+/** De cuáles cajas salió lo devuelto y, si fueron varias, cuánto de cada una. */
+function susCajas(una: ParaEscribir) {
+  const pagos = lista(una.p, 'pagos').filter((pago) => unId(pago, 'cajaId') !== null);
+  const suyas = [...new Set(pagos.map((pago) => unId(pago, 'cajaId')))].map((id) => {
+    const deElla = pagos.filter((pago) => unId(pago, 'cajaId') === id);
+    const salio = sumaDe(deElla.flatMap((pago) => [dinero(pago, 'monto'), dinero(pago, 'propina')]));
+    return { ...laCaja(una, id), salio };
+  });
+  if (suyas.length === 0) return { hilos: [laCaja(una, unId(una.p, 'cajaId')).hilo], reparto: null };
+  const reparto = suyas.length > 1 && suyas.map(({ salio, nombre }) => `${enPesos(salio)} de ${nombre}`).join(' y ');
+  return { hilos: suyas.map(({ hilo }) => hilo), reparto };
+}
 
 export const FRASES_DE_CANCELACIONES: Frases = {
   'orden.cancelar': (una) => {
@@ -50,7 +69,7 @@ export const FRASES_DE_CANCELACIONES: Frases = {
       familia: 'cancelacion',
       que: 'cobro_cancelado',
       dice: `canceló el cobro de ${dicha}`,
-      detalle: folio,
+      detalle: junto(folio, volvio(p)),
       motivo: texto(p, 'motivo'),
       centavos: -sumaDe(regreso),
       hilos: [hilo, laCaja(una, unId(p, 'cajaId')).hilo],
@@ -72,19 +91,16 @@ export const FRASES_DE_CANCELACIONES: Frases = {
   'ventas.devolver': (una) => {
     const { p } = una;
     const { hilo, dicha } = laCuenta(una, una.rastro.entidadId);
-    const enPalabras = (unos: ReturnType<typeof lista>) =>
-      platillos(unos.map((uno) => ({ nombre: texto(uno, 'nombre'), cantidad: numero(uno, 'cantidad') })));
-    const suyos = lista(p, 'platillos');
-    const que = esCierto(p, 'completa') ? 'todo' : enPalabras(suyos) || 'una parte';
-    const vuelven = enPalabras(suyos.filter((uno) => esCierto(uno, 'seVende')));
+    const cajas = susCajas(una);
+    const que = esCierto(p, 'completa') ? 'todo' : enPalabras(lista(p, 'platillos')) || 'una parte';
     return {
       familia: 'cancelacion',
       que: 'devolucion',
       dice: `devolvió ${que} de ${dicha}`,
-      detalle: junto(texto(p, 'comprobante'), vuelven && `Volvió al almacén: ${vuelven}`),
+      detalle: junto(texto(p, 'comprobante'), cajas.reparto, volvio(p)),
       motivo: texto(p, 'motivo'),
       centavos: -sumaDe([dinero(p, 'consumo'), dinero(p, 'propina')]),
-      hilos: [hilo, laCaja(una, unId(p, 'cajaId')).hilo],
+      hilos: [hilo, ...cajas.hilos],
       hizo: `operacion:${unId(p, 'operacionId') ?? ''}`,
     };
   },

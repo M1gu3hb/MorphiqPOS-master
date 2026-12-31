@@ -23,6 +23,8 @@ import { PapelDeDevolucion } from './piezas/tickets-devolver'
 import { lugarDeVenta, papelDe, useAbierta, useDevolver, type Hecho } from './piezas/tickets-estado'
 import { useLista, useTicket, useVer, type ElTicket, type Filtro } from './piezas/tickets-lista'
 import { CorregirPago } from './piezas/tickets-pago'
+import { DevolverAMano } from './piezas/tickets-a-mano'
+import { LoQueYaPago } from './piezas/tickets-abierta'
 import { TicketDeVenta } from './piezas/tickets-papel'
 import { Relevo } from './piezas/tickets-relevo'
 import { Tira } from './piezas/tickets-tira'
@@ -120,26 +122,36 @@ function LaVenta({ v, alVolver }: { v: Venta; alVolver: () => void }) {
     d.vaciar()
     setVa({ ...nada, devuelve: true })
   }
-  return (
+  /** Los dos «Devolver»: el de al lado del ticket y el del papel. Uno todavía se está yendo cuando el otro ya llegó. */
+  const [enTicket, setEnTicket] = useState<HTMLButtonElement | null>(null)
+  const [enPapel, setEnPapel] = useState<HTMLButtonElement | null>(null)
+  const suelta = (
     <Suelta i={1} className="ve-derecha">
       <Boton tono="secundario" talla="chico" antes={ArrowLeft01Icon} className="ve-volver" onClick={alVolver}>
         Ventas
       </Boton>
       <TicketDeVenta v={v} devolviendo={va.devuelve ? { ...d, mover } : undefined} />
       <Relevo clave={va.devuelve ? 'devolver' : v.estado === 'abierta' || v.estado === 'cancelada' ? v.estado : 'cobrada'}>
-        {va.devuelve ? <PapelDeDevolucion v={v} d={{ ...d, mover }} alSalir={() => setVa(nada)} /> : (
+        {va.devuelve ? <PapelDeDevolucion v={v} d={{ ...d, mover }} alSalir={() => setVa(nada)} alVerBoton={setEnPapel} /> : (
           <div className="ve-lado">
-            <AlLado key={v.id} v={v} hecho={va.hecho} alHacer={termina} alDeshacer={() => setVa(nada)} alDevolver={devolver} />
+            <AlLado key={v.id} v={v} hecho={va.hecho} alHacer={termina} alDeshacer={() => setVa(nada)} alDevolver={devolver} alVerBoton={setEnTicket} />
             {!MOTOR && <Historia key={`historia ${v.id}`} v={v} />}
           </div>
         )}
       </Relevo>
     </Suelta>
   )
+  if (typeof __MOTOR__ === 'undefined' || !__MOTOR__) return suelta
+  return (
+    <>
+      {suelta}
+      <DevolverAMano boton={va.devuelve ? enPapel : enTicket} d={va.devuelve ? d : undefined} alDevolver={devolver} />
+    </>
+  )
 }
 
 /** Lo que se puede hacer con ella, y lo que le ha pasado. */
-function AlLado({ v, hecho: acaba, alHacer, alDeshacer, alDevolver }: { v: Venta; hecho: Hecho | null; alHacer: (h: Hecho | null) => void; alDeshacer: () => void; alDevolver: () => void }) {
+function AlLado({ v, hecho: acaba, alHacer, alDeshacer, alDevolver, alVerBoton }: { v: Venta; hecho: Hecho | null; alHacer: (h: Hecho | null) => void; alDeshacer: () => void; alDevolver: () => void; alVerBoton: (boton: HTMLButtonElement | null) => void }) {
   const impresora = useImpresora()
   const t = useTicket(v)
   const hecho = acaba ?? t.hecho
@@ -163,6 +175,7 @@ function AlLado({ v, hecho: acaba, alHacer, alDeshacer, alDevolver }: { v: Venta
             </Boton>
           )}
           {!MOTOR && <HojaTickets abierta={pagos && v.pagos.length > 0} mesa={v.mesa} alCerrar={() => setPagos(false)} />}
+          {typeof __MOTOR__ !== 'undefined' && __MOTOR__ && <LoQueYaPago v={v} />}
         </>
       ) : v.estado === 'cancelada' ? (
         <p className="ve-dice">Se canceló sin cobrar.{v.motivo && ` ${v.motivo}.`}</p>
@@ -180,7 +193,7 @@ function AlLado({ v, hecho: acaba, alHacer, alDeshacer, alDevolver }: { v: Venta
           <CorregirPago v={v} alTerminar={alHacer} />
           {typeof t.seDevuelve === 'string' && <p className="ve-dice">{t.seDevuelve}</p>}
           {t.seDevuelve === true && (
-            <Boton tono="secundario" disabled={!t.llego} onClick={alDevolver}>
+            <Boton ref={alVerBoton} tono="secundario" disabled={!t.llego} onClick={alDevolver}>
               Devolver
             </Boton>
           )}

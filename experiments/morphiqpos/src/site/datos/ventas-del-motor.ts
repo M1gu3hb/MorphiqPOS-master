@@ -11,6 +11,8 @@ import { enCentavos } from './traducir'
 //
 // `sobre` es la venta: dos toques en «Devolver» son uno, y otro intento, aunque se haya escogido otra cosa, primero aclara el de antes.
 
+/** De lo que salió del almacén, si se puede volver a vender. */
+export type SeVenden = readonly Readonly<{ renglonId: string; si: boolean }>[]
 export type LoQueSeDevuelve = Readonly<{
   /** Todo lo que queda, con su propina. */
   todo: boolean
@@ -19,15 +21,16 @@ export type LoQueSeDevuelve = Readonly<{
   propina: number
   /** De cuál sale. Nula: no hay ninguna, y no hace falta. */
   cajaId: string | null
+  /** Cuánto de cada pago, si sale de varias cajas: de cada una, lo suyo. Sin él lo reparte el servidor, todo de `cajaId`. */
+  por?: readonly Readonly<{ pagoId: string; centavos: number }>[]
   motivo: string
-  /** De lo que salió del almacén, si se puede volver a vender. */
-  seVenden: readonly Readonly<{ renglonId: string; si: boolean }>[]
+  seVenden: SeVenden
 }>
 
 export const devolver = /* @__PURE__ */ comando('devolverVenta', {
   ruta: 'devolver-venta',
   nombre: 'ventas.devolver',
-  arma: ({ venta: { cuentaId, folio }, version, porDevolver }: VentaEntera, { todo, piezas, propina, cajaId, motivo, seVenden }: LoQueSeDevuelve) => ({
+  arma: ({ venta: { cuentaId, folio }, version, porDevolver }: VentaEntera, { todo, piezas, propina, cajaId, por = [], motivo, seVenden }: LoQueSeDevuelve) => ({
     sobre: cuentaId,
     cuerpo: {
       cuentaId,
@@ -35,7 +38,7 @@ export const devolver = /* @__PURE__ */ comando('devolverVenta', {
       todo,
       renglones: todo ? [] : porDevolver.flatMap(({ renglonId, seGuarda }) => (piezas[renglonId] ? [{ renglonId, cantidad: piezas[renglonId]!, seGuarda }] : [])),
       propinaCentavos: todo ? 0 : enCentavos(propina),
-      por: [],
+      por,
       cajaId,
       motivo,
       seVenden,

@@ -1,8 +1,10 @@
-import { repoExistencias, repoGastoVendido, type repoVentaEntera } from '@morphiqpos/data';
+import { repoExistencias, repoGastoVendido, repoVentaEntera } from '@morphiqpos/data';
 import { parteDe, veces } from '@morphiqpos/domain/inventario';
-import type { ParteDeRenglon } from '@morphiqpos/domain/venta';
+import { lasQueFaltan, type ParteDeRenglon } from '@morphiqpos/domain/venta';
+import { z } from 'zod';
 
-import type { Contexto } from '../mesas/apartar.ts';
+import { id } from '../entradas.ts';
+import { cuentaNoEncontrada, type Contexto } from '../mesas/apartar.ts';
 import { noSePuede } from './entrada.ts';
 
 /**
@@ -10,10 +12,16 @@ import { noSePuede } from './entrada.ts';
  * volver a vender. Con «Sí» vuelve lo que había salido por él; con «No» se perdió, y no se mueve nada.
  */
 
-export interface Respuesta {
-  readonly renglonId: string;
-  readonly si: boolean;
-}
+/**
+ * De cada platillo que deja de venderse y salió del almacén, si se puede volver a vender. No se supone: si falta uno, no se hace nada.
+ * Sin la lista es la app de antes, que todavía no lo pregunta.
+ */
+export const seVendenEntrada = z
+  .array(z.object({ renglonId: id, si: z.boolean() }))
+  .max(300)
+  .refine((unas) => new Set(unas.map((una) => una.renglonId)).size === unas.length, { message: 'Ese platillo viene dos veces.' })
+  .optional();
+export type Respuesta = NonNullable<z.infer<typeof seVendenEntrada>>[number];
 /** Nulo: no se preguntó. Ese platillo no salió del almacén, o lo devolvió la app de antes. */
 export type SeVende = ReadonlyMap<string, boolean | null>;
 
@@ -36,10 +44,29 @@ export function loQueSeContesto(
   );
 }
 
-/** Vuelve al almacén lo de los que dijeron que sí, al costo con que salió. Dice si volvió algo. */
+/** Lo que deja de venderse al cancelar una cuenta ya pagada: todo lo que no se había devuelto, también lo de cortesía. */
+export async function loQueDejaDeVenderse({ tx, ambito }: Contexto, cuentaId: string, respuestas: readonly Respuesta[] | undefined) {
+  const vendido = await repoVentaEntera.leerVendido(tx, ambito.organizacionId, cuentaId);
+  if (vendido === undefined) throw cuentaNoEncontrada();
+  const platillos = lasQueFaltan(vendido.renglones);
+  const seVende = loQueSeContesto(respuestas, vendido, platillos);
+  return {
+    vendido,
+    platillos,
+    seVende,
+    /** Para el rastro: de cuáles se preguntó, y qué se dijo. */
+    contestado: platillos.flatMap(({ id: renglonId, cantidad }) => {
+      const si = seVende.get(renglonId) ?? null;
+      const nombre = vendido.renglones.find((uno) => uno.id === renglonId)?.nombre ?? '';
+      return si === null ? [] : [{ id: renglonId, nombre, cantidad, seVende: si }];
+    }),
+  };
+}
+
+/** Vuelve al almacén lo de los que dijeron que sí, al costo con que salió. `operacionId` nulo: se canceló la cuenta entera, y no se deshace. */
 export async function regresarAlAlmacen(
   { tx, ambito, ahora }: Contexto,
-  { cuentaId, sucursalId, operacionId }: { readonly cuentaId: string; readonly sucursalId: string; readonly operacionId: string },
+  { cuentaId, sucursalId, operacionId }: { readonly cuentaId: string; readonly sucursalId: string; readonly operacionId: string | null },
   vendido: Pick<repoVentaEntera.VentaCobrada, 'renglones'>,
   platillos: readonly ParteDeRenglon[],
   seVende: SeVende,

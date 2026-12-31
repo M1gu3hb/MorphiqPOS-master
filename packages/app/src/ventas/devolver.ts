@@ -1,5 +1,5 @@
-import type { FormaCobrada, VentaDevuelta } from '@morphiqpos/contracts';
-import { repoAnticipos, repoCobros, repoCuentas, repoDevoluciones, repoInsumos, repoPropinas, repoVentaEntera } from '@morphiqpos/data';
+import type { VentaDevuelta } from '@morphiqpos/contracts';
+import { repoAnticipos, repoCajas, repoCobros, repoCuentas, repoDevoluciones, repoInsumos, repoPropinas, repoVentaEntera } from '@morphiqpos/data';
 import { exigirCajaDeHoy, exigirEfectivo, permisoEnLaCaja } from '@morphiqpos/domain/caja';
 import {
   SERIE_DE_DEVOLUCIONES,
@@ -14,10 +14,11 @@ import {
 } from '@morphiqpos/domain/venta';
 import { z } from 'zod';
 
+import type { Ajustes } from '../ajustes.ts';
 import { alRegresar, sinLoQueNoSeAnota } from '../caja/billetes.ts';
 import { corteDe } from '../caja/corte.ts';
 import { exigirQueSeaDeAqui, separarPorCaja, type PagosPorCaja } from '../caja/de-su-caja.ts';
-import { apartarCaja, comoCajaDelTurno, exigirCaja } from '../caja/elegir.ts';
+import { apartarCaja, comoCajaDelTurno, exigirCaja, exigirSiEsAjena } from '../caja/elegir.ts';
 import { billetesEntrada } from '../caja/entradas.ts';
 import { definirComando } from '../definicion.ts';
 import { aNumero, centavosEntrada, id } from '../entradas.ts';
@@ -25,7 +26,7 @@ import { exigirPermiso } from '../identidad/gerencia.ts';
 import { anotar } from '../inventario/operacion.ts';
 import { apartarCuenta, cuentaNoEncontrada, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
-import { loQueSeContesto, regresarAlAlmacen } from './al-almacen.ts';
+import { loQueSeContesto, regresarAlAlmacen, seVendenEntrada } from './al-almacen.ts';
 import { exigirVersion, noSePuede, versionEntrada } from './entrada.ts';
 import type { DetalleDeDevolucion } from './historia.ts';
 import type { PagoVigente } from './se-corrige.ts';
@@ -51,13 +52,10 @@ const entrada = z
     todo: z.boolean(),
     /** `seGuarda` es de la app de antes, que sólo lo proponía: no mueve nada. */
     renglones: z.array(z.object({ renglonId: id, cantidad: cuantas, seGuarda: z.boolean() })).max(300),
-    /**
-     * De cada platillo que sale y `pregunta`, si se puede volver a vender. No se supone: si falta uno, no se devuelve nada. Sin
-     * la lista es la app de antes, que todavía no lo pregunta.
-     */
-    seVenden: z.array(z.object({ renglonId: id, si: z.boolean() })).max(300).optional(),
+    /** De cada platillo que sale y `pregunta`. */
+    seVenden: seVendenEntrada,
     propinaCentavos: centavosEntrada,
-    /** Cuánto sale de cada pago, con su propina. Vacío: primero el efectivo. */
+    /** Cuánto sale de cada pago, con su propina, y de la caja donde entró cada uno. Vacío: primero el efectivo de `cajaId`. */
     por: z.array(z.object({ pagoId: id, centavos: centavosEntrada.min(1) })).max(50),
     /** De cuál sale el efectivo. Nula: la de este aparato. */
     cajaId: id.nullable(),
@@ -68,10 +66,6 @@ const entrada = z
   .refine(({ todo, renglones, propinaCentavos }) => !todo || (renglones.length === 0 && propinaCentavos === 0), {
     message: 'Si se devuelve todo, no se dice qué.',
     path: ['todo'],
-  })
-  .refine(({ seVenden = [] }) => new Set(seVenden.map((uno) => uno.renglonId)).size === seVenden.length, {
-    message: 'Ese platillo viene dos veces.',
-    path: ['seVenden'],
   });
 type Pedido = z.infer<typeof entrada>;
 
@@ -80,7 +74,8 @@ const elMenor = (a: bigint, b: bigint) => (a < b ? a : b);
 
 /**
  * Qué platillos y cuánto dinero. Con el último platillo sale lo que quede cobrado, al centavo. Si se devuelve todo y
- * una parte entró en otra caja abierta, de ésta sale lo suyo; los platillos se dan por devueltos con lo último.
+ * una parte entró en otra caja abierta que no se nombró, de aquí sale lo suyo; los platillos se dan por devueltos cuando ya no
+ * queda nada de su precio, aunque allá quede propina.
  */
 function queSeRegresa(
   { todo, renglones, propinaCentavos }: Pedido,
@@ -94,7 +89,7 @@ function queSeRegresa(
     const consumoCentavos = suma(aqui.map((pago) => pago.montoCentavos));
     const propina = suma(aqui.map((pago) => pago.propinaCentavos));
     return {
-      platillos: aqui.length === vigentes.length ? quedan : [],
+      platillos: consumoCentavos === queda ? quedan : [],
       toca: { consumoCentavos, propinaCentavos: propina },
     };
   }
@@ -117,27 +112,68 @@ function queSeRegresa(
   };
 }
 
-/**
- * De cuáles pagos sale. Lo que entró en otra caja que sigue abierta sale de ella: si hace falta algo de allá, se dice
- * cuál es.
- */
+/** De cuáles pagos sale. Si hace falta algo que entró en otra caja abierta y no se nombró, se dice cuál es. */
 function dePagos(
   { aqui, enOtrasCajas }: PagosPorCaja<PagoVigente>,
-  vigentes: readonly PagoVigente[],
   toca: LoQueSeRegresa,
   por: Pedido['por'],
 ): readonly PagoPorRegresar[] {
-  const esDeAlla = (pagoId: string) => !aqui.some((pago) => pago.id === pagoId);
   const haceFaltaDeAlla =
     toca.consumoCentavos > suma(aqui.map((pago) => pago.montoCentavos)) ||
-    toca.propinaCentavos > suma(aqui.map((pago) => pago.propinaCentavos)) ||
-    por.some(({ pagoId }) => vigentes.some((pago) => pago.id === pagoId) && esDeAlla(pagoId));
+    toca.propinaCentavos > suma(aqui.map((pago) => pago.propinaCentavos));
   if (haceFaltaDeAlla) exigirQueSeaDeAqui({ aqui: [], enOtrasCajas });
   return porDondeRegresa(
     aqui,
     toca,
     por.map(({ pagoId, centavos }) => ({ pagoId, centavos: BigInt(centavos) })),
   );
+}
+
+type Caja = repoCajas.CajaGuardada;
+interface LasQueDan {
+  /** La que se pidió, o la de este aparato. Nula: no hay ninguna abierta. */
+  readonly caja: Caja | null;
+  readonly todas: readonly Caja[];
+  /** De cuál sale un pago: de la suya, si es una de éstas; si ya hizo su corte, de `caja`. */
+  readonly de: (pagoId: string) => Caja | null;
+}
+
+/** La caja de donde sale y, además, las de los pagos que se nombraron: así una sola devolución saca de cada una lo suyo. */
+async function apartarLasQueDan(
+  ctx: Contexto,
+  ajustes: Ajustes,
+  sucursalId: string,
+  { cajaId, por }: Pedido,
+  vigentes: readonly PagoVigente[],
+): Promise<LasQueDan> {
+  const { tx, ambito, ahora } = ctx;
+  const nombrados = vigentes.filter((pago) => por.some(({ pagoId }) => pagoId === pago.id));
+  const suyas = [...new Set(nombrados.flatMap((pago) => pago.cajaId ?? []))];
+  const caja = await apartarCaja(ctx, ajustes, sucursalId, cajaId ?? undefined, 'mover', suyas);
+  const otras: Caja[] = [];
+  for (const id of suyas.filter((una) => una !== caja?.id)) {
+    const una = await repoCajas.leerCaja(tx, ambito.organizacionId, id);
+    // La que ya hizo su corte no cambia.
+    if (una?.cierre !== null) continue;
+    exigirSiEsAjena(ctx, una);
+    otras.push(una);
+  }
+  const todas = [...(caja === null ? [] : [caja]), ...otras];
+  for (const una of todas) exigirCajaDeHoy(comoCajaDelTurno(una), ahora, ajustes);
+  const donde = new Map(vigentes.map((pago) => [pago.id, otras.find((una) => una.id === pago.cajaId) ?? caja]));
+  return { caja, todas, de: (pagoId) => donde.get(pagoId) ?? null };
+}
+
+/** Lo que sale en billetes cabe en cada cajón. Lo de tarjeta o transferencia se regresa también sin caja abierta. */
+async function exigirQueAlcancen(ctx: Contexto, salen: readonly PagoPorRegresar[], de: LasQueDan['de']): Promise<number> {
+  const enBilletes = salen.filter((pago) => pago.metodo === 'efectivo');
+  const cajones = new Map(enBilletes.map((pago) => de(pago.id)).map((caja) => [caja?.id, exigirCaja(caja)]));
+  for (const caja of cajones.values()) {
+    const suyos = enBilletes.filter((pago) => de(pago.id)?.id === caja.id);
+    const sale = suma(suyos.map((pago) => pago.montoCentavos + pago.propinaCentavos));
+    exigirEfectivo(sale, (await corteDe(ctx, caja)).esperadoCentavos);
+  }
+  return cajones.size;
 }
 
 export const devolverVenta = definirComando({
@@ -167,31 +203,22 @@ export const devolverVenta = definirComando({
     if (no !== null) throw noSePuede(no);
     const vigentes = conForma(cobrados);
 
-    const caja = await apartarCaja(ctx, ajustes, sucursalId, pedido.cajaId ?? undefined, 'mover');
-    const exigirla = () => exigirCajaDeHoy(caja && comoCajaDelTurno(caja), ahora, ajustes);
-    if (caja !== null) exigirla();
-    const porCaja = await separarPorCaja(ctx, ajustes, caja?.id ?? null, vigentes);
+    const { caja, todas, de } = await apartarLasQueDan(ctx, ajustes, sucursalId, pedido, vigentes);
+    const porCaja = await separarPorCaja(ctx, ajustes, todas.map((una) => una.id), vigentes);
     exigirQueSeaDeAqui(porCaja);
     const { platillos, toca } = queSeRegresa(pedido, vendido, vigentes, porCaja.aqui);
     const seVende = loQueSeContesto(pedido.seVenden, vendido, platillos);
-    const salen = dePagos(porCaja, vigentes, toca, pedido.por);
-    const enBilletes = salen.filter((pago) => pago.metodo === 'efectivo');
-    // Lo de tarjeta o transferencia se regresa también sin caja abierta: no sale de ningún cajón.
-    if (enBilletes.length > 0) {
-      exigirla();
-      exigirEfectivo(
-        suma(enBilletes.map((pago) => pago.montoCentavos + pago.propinaCentavos)),
-        (await corteDe(ctx, exigirCaja(caja))).esperadoCentavos,
-      );
-    }
+    const salen = dePagos(porCaja, toca, pedido.por);
+    const cajones = await exigirQueAlcancen(ctx, salen, de);
     const billetes = alRegresar(ajustes, pedido.billetes, salen);
+    if (billetes !== null && cajones > 1) throw noSePuede('Sale efectivo de dos cajas: así no se anotan los billetes.');
 
     const queda = suma(vigentes.map((pago) => pago.montoCentavos)) - toca.consumoCentavos;
     const completa = queda === 0n;
     const folio = await repoCuentas.tomarFolio(tx, organizacionId, sucursalId, SERIE_DE_DEVOLUCIONES);
     const detalle: DetalleDeDevolucion = {
       comprobante: folioVisible(SERIE_DE_DEVOLUCIONES, folio, ajustes.prefijo),
-      completa: completa && pedido.todo && vigentes.every((pago) => !pago.enParte),
+      completa: completa && pedido.todo && porCaja.enOtrasCajas.length === 0 && vigentes.every((pago) => !pago.enParte),
       consumo: aNumero(toca.consumoCentavos),
       propina: aNumero(toca.propinaCentavos),
       platillos: platillos.map((uno) => ({
@@ -207,6 +234,7 @@ export const devolverVenta = definirComando({
         metodo: pago.metodo,
         monto: aNumero(pago.montoCentavos),
         propina: aNumero(pago.propinaCentavos),
+        cajaId: de(pago.id)?.id ?? null,
       })),
     };
     const hecha = await anotar(ctx, 'devolucion', { cuentaId, nota: motivo, detalle });
@@ -218,7 +246,6 @@ export const devolverVenta = definirComando({
           organizacionId,
           sucursalId,
           cuentaId,
-          cajaId: caja?.id ?? null,
           operacionId: hecha.operacionId,
           motivo,
           empleadoId: empleoId,
@@ -228,7 +255,7 @@ export const devolverVenta = definirComando({
           billetes,
           ahora,
         },
-        salen.map((sale) => conLoQueTenia(sale, vigentes, entregadas)),
+        salen.map((sale) => ({ ...conLoQueTenia(sale, vigentes, entregadas), cajaId: de(sale.id)?.id ?? null })),
         platillos,
       ),
     );
@@ -254,7 +281,7 @@ export const devolverVenta = definirComando({
     return {
       ...hecha,
       venta: await ventaEntera(ctx, cuentaId, ajustes, 'todas'),
-      salio: repartidoPorForma(salen, caja?.nombre ?? null),
+      salio: repartidoPorForma(salen, de),
       comprobante: detalle.comprobante,
     };
   },
@@ -264,7 +291,7 @@ function conLoQueTenia(
   sale: PagoPorRegresar,
   vigentes: readonly PagoVigente[],
   entregadas: ReadonlyMap<string, bigint>,
-): repoDevoluciones.PagoRegresado {
+): Omit<repoDevoluciones.PagoRegresado, 'cajaId'> {
   const tenia = vigentes.find((pago) => pago.id === sale.id) ?? sale;
   return {
     pagoId: sale.id,
@@ -279,15 +306,14 @@ function conLoQueTenia(
   };
 }
 
-const repartidoPorForma = (salen: readonly PagoPorRegresar[], caja: string | null): VentaDevuelta['salio'] =>
-  [...new Set(salen.map((pago): FormaCobrada => pago.metodo))].map((metodo) => ({
-    metodo,
-    centavos: aNumero(
-      suma(
-        salen
-          .filter((pago) => pago.metodo === metodo)
-          .map((pago) => pago.montoCentavos + pago.propinaCentavos),
-      ),
-    ),
-    deCaja: metodo === 'efectivo' ? caja : null,
-  }));
+/** Una por forma de pago y, si es efectivo, por cajón. */
+function repartidoPorForma(salen: readonly PagoPorRegresar[], de: LasQueDan['de']): VentaDevuelta['salio'] {
+  const cajon = (pago: PagoPorRegresar) => (pago.metodo === 'efectivo' ? de(pago.id) : null);
+  const partes = new Map<string, VentaDevuelta['salio'][number]>();
+  for (const pago of salen) {
+    const cual = `${pago.metodo} ${cajon(pago)?.id ?? ''}`;
+    const centavos = (partes.get(cual)?.centavos ?? 0) + aNumero(pago.montoCentavos + pago.propinaCentavos);
+    partes.set(cual, { metodo: pago.metodo, centavos, deCaja: cajon(pago)?.nombre ?? null });
+  }
+  return [...partes.values()];
+}

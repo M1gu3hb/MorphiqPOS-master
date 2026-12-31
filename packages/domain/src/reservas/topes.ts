@@ -28,6 +28,8 @@ export const TOPES_RESERVA = {
   /** Pasado, las que siguen las contesta el restaurante aunque confirme solo. */
   nuevasPorNegocioDiezMin: 30,
   cambiosPorReserva: 4,
+  /** Cuántos días después de la reserva la sigue abriendo su llave. */
+  llaveDias: 30,
   nombre: 60,
   respuesta: 140,
   personas: 20,

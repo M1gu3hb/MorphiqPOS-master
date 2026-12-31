@@ -96,7 +96,7 @@ export function servidorQueCobra(pines, ajustes = AJUSTES) {
       folio: c.folio ?? '',
       propinaElegida: c.propinaElegida ?? null,
       partes: (c.partes ?? []).map((p) => ({ ...p, faltaCentavos: p.pagada || !abierta ? 0 : p.totalCentavos - suma(vigentes(c).filter((x) => x.parte === p.indice).map((x) => x.montoCentavos)) })),
-      pagos: c.pagos.map(({ cajaId, billetes: _, ...p }) => ({ ...p, sePuedeQuitar: !abierta || p.devuelto ? 'no' : p.metodo === 'efectivo' && !p.propinaCentavos && s.abiertas.some((a) => a.id === cajaId && (!quien || a.aparato === quien.aparato || s.abiertas.length === 1)) ? 'toque' : 'permiso' })),
+      pagos: c.pagos.map(({ cajaId, billetes: _, ...p }) => ({ ...p, caja: s.abiertas.filter((a) => a.id === cajaId).map((a) => ({ id: a.id, nombre: s.nombres[a.lugar - 1] }))[0] ?? null, sePuedeQuitar: !abierta || p.devuelto ? 'no' : p.metodo === 'efectivo' && !p.propinaCentavos && s.abiertas.some((a) => a.id === cajaId && (!quien || a.aparato === quien.aparato || s.abiertas.length === 1)) ? 'toque' : 'permiso' })),
     }
   }
   /** Lo que se mueva en una cuenta con pagos le quita la división, como allá. */
@@ -216,7 +216,7 @@ export function servidorQueCobra(pines, ajustes = AJUSTES) {
       if (!vigentes(c).length) c.estado = 'confirmada'
       return { cuenta: s.ver(cuentaId, quien) }
     }],
-    'cancelar-cobro': ['cuenta.cancelar_cobro', ({ cuentaId, motivo, cajaId, billetes }, quien, pin) => {
+    'cancelar-cobro': ['cuenta.cancelar_cobro', ({ cuentaId, motivo, cajaId, billetes, seVenden }, quien, pin) => {
       const c = s.cuentas.get(cuentaId)
       s.conPin(quien, pin)
       if (motivo.length < 4) throw new No('ENTRADA_INVALIDA', 'Falta el motivo.')
@@ -226,6 +226,9 @@ export function servidorQueCobra(pines, ajustes = AJUSTES) {
       const caja = laCaja(cajaId)
       const van = todos.filter((p) => p.cajaId === caja.id || !s.abiertas.some((a) => a.id === p.cajaId))
       const otras = [...new Set(todos.filter((p) => !van.includes(p)).map((p) => p.cajaId))]
+      // La comida deja de venderse con lo último: de lo que salió del almacén se contesta. La app de antes no manda la lista.
+      const callado = c.estado === 'pagada' && !otras.length && seVenden && s.vivos(cuentaId).find((r) => r.delAlmacen > 0 && !seVenden.some((x) => x.renglonId === r.id))
+      if (callado) throw regla('IMPORTE_INVALIDO', `Falta decir si se puede volver a vender: ${callado.nombre}.`)
       const salen = losBilletes(s.ajustes.anotarBilletes, billetes, -suma(van.filter((p) => p.metodo === 'efectivo').map((p) => p.montoCentavos + p.propinaCentavos)))
       s.regresado.push({ cajaId: caja.id, billetes: salen })
       van.forEach((p) => (p.devuelto = true))

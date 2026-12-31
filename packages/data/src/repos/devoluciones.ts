@@ -70,6 +70,8 @@ export async function ticketsDevueltos(
 /** Lo que se regresa de un pago. `entero`: con esto ya no le queda nada. */
 export interface PagoRegresado {
   readonly pagoId: string;
+  /** De cuál caja sale. Nula: no había ninguna abierta y salió por la terminal o el banco. */
+  readonly cajaId: string | null;
   readonly entero: boolean;
   readonly metodo: FormaCobrada;
   /** Sin la propina. */
@@ -79,8 +81,8 @@ export interface PagoRegresado {
 }
 
 /**
- * Anota lo que se regresó de una venta: una por pago, y los platillos en la primera. El pago no se toca: el corte
- * donde entró no cambia.
+ * Anota lo que se regresó de una venta: una por pago, cada una en el corte de su caja, y los platillos en la primera. El
+ * pago no se toca: el corte donde entró no cambia.
  */
 export async function anotarDevolucion(
   tx: Transaccion,
@@ -88,8 +90,6 @@ export async function anotarDevolucion(
     readonly organizacionId: string;
     readonly sucursalId: string;
     readonly cuentaId: string;
-    /** Nula: no había caja abierta y todo salió por la terminal o el banco. */
-    readonly cajaId: string | null;
     readonly operacionId: string;
     readonly motivo: string;
     readonly empleadoId: string;
@@ -98,7 +98,7 @@ export async function anotarDevolucion(
     readonly enParte: boolean;
     /** Algo de lo devuelto se puede volver a vender: regresó al almacén. */
     readonly alAlmacen: boolean;
-    /** En cuáles se regresó el efectivo, todo junto. */
+    /** En cuáles se regresó el efectivo, todo junto: entonces sale de una sola caja. */
     readonly billetes: BilletesAnotados | null;
     readonly ahora: Date;
   },
@@ -117,7 +117,7 @@ export async function anotarDevolucion(
         organizacion_id: datos.organizacionId,
         sucursal_id: datos.sucursalId,
         orden_id: datos.cuentaId,
-        sesion_caja_id: datos.cajaId,
+        sesion_caja_id: pago.cajaId,
         pago_id: pago.entero ? pago.pagoId : null,
         de_pago_id: pago.entero ? null : pago.pagoId,
         operacion_id: datos.operacionId,

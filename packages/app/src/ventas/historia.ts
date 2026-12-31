@@ -32,7 +32,16 @@ export const detalleDeDevolucion = z.object({
       seVende: z.boolean().nullish(),
     }),
   ),
-  pagos: z.array(z.object({ id: z.string(), metodo: z.string(), monto: z.number(), propina: z.number() })),
+  pagos: z.array(
+    z.object({
+      id: z.string(),
+      metodo: z.string(),
+      monto: z.number(),
+      propina: z.number(),
+      /** De cuál caja salió. Sin él: de la que dice su devolución. */
+      cajaId: z.string().nullish(),
+    }),
+  ),
 });
 export type DetalleDeDevolucion = z.infer<typeof detalleDeDevolucion>;
 

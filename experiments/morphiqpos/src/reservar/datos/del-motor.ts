@@ -23,7 +23,7 @@ export type Aparato = Readonly<{
 }>
 type Contesta = Readonly<{ ok: true } & Record<string, unknown>> | No
 
-/** Cada cuánto se vuelve a leer una reserva abierta, y qué tan vieja puede ser la casa al regresar (ms). */
+/** Cada cuánto se vuelve a leer la que espera que le contesten, y qué tan vieja puede ser la casa al regresar (ms). */
 const RELEE = 20_000
 const CASA_FRESCA = 30_000
 /** Lo más que se espera entre un intento y otro (ms). */
@@ -77,11 +77,11 @@ export function creaPuertaDelMotor({ enlace, aparato: t, dibuja }: { enlace: str
     avisa()
   }
   async function traduce(c: CasaDeReservas): Promise<Casa> {
-    if (c.estado === 'pausada') return { ...SIN_CASA, estado: 'cerrada', negocio: { ...SIN_CASA.negocio, nombre: c.negocio.nombre, telefono: c.negocio.contacto } }
-    const { negocio, mapa, plano: _, cara, comprueba, semana: __, zonas, ...demas } = c
+    const suNegocio = { nombre: c.negocio.nombre, domicilio: c.negocio.domicilio, telefono: c.negocio.contacto, horario: '' }
+    if (c.estado === 'pausada') return { ...SIN_CASA, ...c, estado: 'cerrada', cara: leerEstilo(c.cara), negocio: suNegocio }
+    const { negocio: ___, mapa, plano: _, cara, comprueba, semana: __, zonas, ...demas } = c
     return {
-      ...demas, estado: 'abierta', comprueba, cara: leerEstilo(cara),
-      negocio: { nombre: negocio.nombre, domicilio: negocio.domicilio, telefono: negocio.contacto, horario: '' },
+      ...demas, estado: 'abierta', comprueba, cara: leerEstilo(cara), negocio: suNegocio,
       zonas: zonas.map((z) => ({ ...z, nombre: z.nombre || 'Salón' })),
       plano: mapa ? (await dibuja())(c) : null,
     }
@@ -102,7 +102,13 @@ export function creaPuertaDelMotor({ enlace, aparato: t, dibuja }: { enlace: str
     avisa()
     return true
   }
-  const espera = (vez: number) => new Promise<void>((si) => t.luego(si, Math.min(LO_MAS, 1000 * 2 ** Math.min(vez, 4))))
+  const aqui = () => t.seVe() && t.hayRed()
+  const esperanVolver = new Set<() => void>()
+  /** Cada vez un poco más. Escondida o sin internet no se insiste: se espera a que regrese. */
+  const espera = async (vez: number) => {
+    await new Promise<void>((si) => t.luego(si, Math.min(LO_MAS, 1000 * 2 ** Math.min(vez, 4))))
+    if (!aqui()) await new Promise<void>((si) => esperanVolver.add(si))
+  }
   /** Lo que sólo se lee se vuelve a pedir solo hasta que conteste: mientras, la página dice que no se pudo. */
   async function insiste(accion: string, cuerpo: object, sigue = () => true): Promise<Contesta> {
     for (let vez = 0; sigue(); vez++) {
@@ -126,15 +132,25 @@ export function creaPuertaDelMotor({ enlace, aparato: t, dibuja }: { enlace: str
   let listo = () => {}
   const lista = new Promise<void>((si) => (listo = si))
   void abre()
+  /** Cuándo regresó por última vez, y si lo que ve es una reserva ya hecha. */
+  let volvio = -Infinity
+  let enSuya = false
   t.alVolver(() => {
-    if (!t.seVe() || !de || t.ahora() - en < CASA_FRESCA) return
+    if (!aqui()) return
+    volvio = t.ahora()
+    esperanVolver.forEach((sigue) => sigue())
+    esperanVolver.clear()
+    if (!de) return
+    // Ahí sólo cambia la reserva. Lo de la casa se lee al salir de ella.
+    if (enSuya && casa.estado === 'abierta') return avisa()
+    if (t.ahora() - en < CASA_FRESCA) return
     en = t.ahora()
     // Aunque la casa sea la misma, lo libre pudo cambiar.
     void traeCasa().then(avisa)
   })
   /** Se cerró mientras alguien escogía: se vuelve a leer para decirlo. */
   const siCerro = (r: Contesta) => {
-    if (!r.ok && r.porque === 'cerrada') void traeCasa()
+    if (!r.ok && r.porque === 'cerrada' && casa.estado !== 'no-existe') void traeCasa()
     return r
   }
   const turnos: Record<string, number> = {}
@@ -149,25 +165,34 @@ export function creaPuertaDelMotor({ enlace, aparato: t, dibuja }: { enlace: str
 
   type Leida = { mia: Mia | null; en: number; viaje: Promise<Mia | null> | null }
   const leidas = new Map<string, Leida>()
+  /** La que ya pasó o se canceló no se vuelve a consultar: se quita de este teléfono. Su enlace la sigue abriendo. */
+  const suelta = (llave: string) => {
+    if (suyo.llaves.includes(llave)) guarda({ ...suyo, llaves: suyo.llaves.filter((x) => x !== llave) })
+  }
   const anota = (mia: Mia) => {
     leidas.set(mia.llave, { mia, en: t.ahora(), viaje: null })
-    if (!suyo.llaves.includes(mia.llave)) guarda({ ...suyo, llaves: [mia.llave, ...suyo.llaves].slice(0, LAS_MAS) })
+    if (!mia.puede.cancelar) suelta(mia.llave)
+    else if (!suyo.llaves.includes(mia.llave)) guarda({ ...suyo, llaves: [mia.llave, ...suyo.llaves].slice(0, LAS_MAS) })
   }
+  /** Sólo si todavía le van a contestar, o si acaba de regresar a la página. Escondida o sin internet, nunca. */
+  const tocaLeer = ({ mia, en }: Leida) => aqui() && (mia?.estado === 'por-contestar' ? t.ahora() : volvio) - en >= RELEE
   function mia(llave: string): Promise<Mia | null> {
     const x = leidas.get(llave)
     if (x?.viaje) return x.mia ? Promise.resolve(x.mia) : x.viaje
-    if (x && (t.ahora() - x.en < RELEE || !t.seVe())) return Promise.resolve(x.mia)
+    if (x && !tocaLeer(x)) return Promise.resolve(x.mia)
     const antes = x?.mia ?? null
     const esta: Leida = { mia: antes, en: x?.en ?? -Infinity, viaje: null }
     leidas.set(llave, esta)
     esta.viaje = (async () => {
       // La primera vez se insiste: sin internet no se puede decir que no existe.
-      const r = antes ? await t.pide('rl-mia', { llave }) : await insiste('rl-mia', { llave })
+      const r = siCerro(antes ? await t.pide('rl-mia', { llave }) : await insiste('rl-mia', { llave }))
       if (leidas.get(llave) !== esta) return leidas.get(llave)?.mia ?? null
       const yaNoEsta = !r.ok && r.porque === 'no-encontrada'
       const nueva = r.ok ? (r.mia as Mia) : yaNoEsta ? null : antes
-      if (yaNoEsta && suyo.llaves.includes(llave)) guarda({ ...suyo, llaves: suyo.llaves.filter((x) => x !== llave) })
+      if (yaNoEsta || (nueva && !nueva.puede.cancelar)) suelta(llave)
       leidas.set(llave, { mia: nueva, en: t.ahora(), viaje: null })
+      // Quien la está viendo se entera en ese momento.
+      if (enSuya && antes && JSON.stringify(nueva) !== JSON.stringify(antes)) avisa()
       return nueva
     })()
     return antes ? Promise.resolve(antes) : esta.viaje
@@ -201,6 +226,11 @@ export function creaPuertaDelMotor({ enlace, aparato: t, dibuja }: { enlace: str
 
   return {
     lista, mia, mias,
+    enLaSuya(si) {
+      if (enSuya === si) return
+      enSuya = si
+      if (!si && de && t.ahora() - en >= CASA_FRESCA) void traeCasa()
+    },
     casa: () => casa,
     alCambiar(f) {
       oyen.add(f)

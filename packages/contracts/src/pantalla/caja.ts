@@ -98,6 +98,9 @@ export interface BilletesDelCorte {
   /** De mayor a menor. Sólo las que se anotaron o se contaron. */
   readonly piezas: readonly {
     readonly denominacionCentavos: number;
+    /** Todas las anotadas, también las del fondo y las que se cambiaron por otras: entraron menos salieron es `deberiaHaber`. */
+    readonly entraron: number;
+    readonly salieron: number;
     /** Va en negativo si se dieron las que ya estaban y nadie anotó, o las cambió quien cuenta a ciegas. */
     readonly deberiaHaber: number;
     /** Nulo mientras no se cierra, o si no se sabe: se contó de un jalón, o las monedas juntas. */

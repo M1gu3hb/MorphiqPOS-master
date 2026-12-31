@@ -16,10 +16,12 @@ const CASA = {
   textos: { titulo: 'Reserva', bienvenida: '', gracias: '' }, preguntas: [], elige: 'zona', maxPersonas: 8, desde: '2027-01-01', hasta: '2027-02-01', tolerancia: 15,
   cancelaHoras: null, guardaDias: 90, plano: null, mapa: null, comprueba: false, semana: [], zonas: [{ id: 'z1', nombre: '' }],
 }
+const { negocio, zona, cara, textos, maxPersonas, tolerancia, comprueba } = CASA
+const EN_PAUSA = { estado: 'pausada', negocio, zona, cara, textos, maxPersonas, tolerancia, comprueba }
 const mia = (llave, mas = {}) => ({ llave, folio: 'AB2C', dia: '2027-01-08', min: 1200, dura: 90, personas: 2, nombre: 'Ana', estado: 'confirmada', puede: { cancelar: true, cambiar: true }, ...mas })
 const PEDIDO = { intento: 'i-1', personas: 2, dia: '2027-01-08', min: 1200, lugar: null, respuestas: {}, nombre: 'Ana' }
 
-let guardado, pidio, contesta, red, reloj, vuelve, esperan
+let guardado, pidio, contesta, red, ve, reloj, vuelve, esperan
 const pasan = async (n = 30) => {
   for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r))
 }
@@ -32,7 +34,7 @@ const aparato = () => ({
     return structuredClone(typeof r === 'function' ? r(cuerpo) : (r ?? { ok: false, porque: 'fallo' }))
   },
   disco: { getItem: (k) => guardado.get(k) ?? null, setItem: (k, v) => void guardado.set(k, v), removeItem: (k) => void guardado.delete(k) },
-  hayRed: () => red, seVe: () => true, alVolver: (f) => ((vuelve = f), () => {}), ahora: () => reloj, luego: (f) => void esperan.push(f),
+  hayRed: () => red, seVe: () => ve, alVolver: (f) => ((vuelve = f), () => {}), ahora: () => reloj, luego: (f) => void esperan.push(f),
 })
 const corre = async () => {
   esperan.splice(0).forEach((f) => f())
@@ -45,7 +47,7 @@ async function abre(enlace = 'fonda') {
 }
 const van = (accion) => pidio.filter(([a]) => a === accion).map(([, c]) => c)
 beforeEach(() => {
-  ;[guardado, pidio, red, reloj, esperan] = [new Map(), [], true, 1_000_000, []]
+  ;[guardado, pidio, red, ve, reloj, esperan] = [new Map(), [], true, true, 1_000_000, []]
   contesta = { 'rl-casa': { ok: true, ...CASA } }
 })
 
@@ -58,9 +60,10 @@ test('la casa llega del servidor: sin mapa, y con su nombre la sección que no t
 test('una página que no existe y una en pausa no enseñan nada más', async () => {
   contesta['rl-casa'] = { ok: false, porque: 'cerrada' }
   assert.equal((await abre()).casa().estado, 'no-existe')
-  contesta['rl-casa'] = { ok: true, estado: 'pausada', negocio: { nombre: 'Fonda de prueba', contacto: '5500000000' } }
-  const { estado, negocio, plano, zonas } = (await abre()).casa()
+  contesta['rl-casa'] = { ok: true, ...EN_PAUSA }
+  const { estado, negocio, plano, zonas, tolerancia, textos } = (await abre()).casa()
   assert.deepEqual([estado, negocio.telefono, plano, zonas], ['cerrada', '5500000000', null, []])
+  assert.deepEqual([negocio.domicilio, tolerancia, textos.titulo], ['Calle 1', 15, 'Reserva'], 'con qué dibujar la que alguien ya tenía')
 })
 
 test('sin internet al abrir lo dice, y al volver se abre sola', async () => {
@@ -142,6 +145,133 @@ test('al volver a abrir se consulta con su llave; cancelarla la quita de las suy
   assert.equal((await p.cancelar({ llave: 'llave-1' })).ok, true)
   assert.deepEqual(van('rl-cancelar'), [{ llave: 'llave-1' }])
   assert.deepEqual(await p.mias(), [])
+})
+
+// ─── Cuándo se vuelve a preguntar ───────────────────────────────────────────
+
+const SEGUNDO = 1000
+/** Ese rato con la página abierta: cada cinco segundos la página pregunta por la suya. */
+const mira = async (p, segundos, llave = 'llave-1') => {
+  for (let i = 0; i < segundos; i += 5) {
+    reloj += 5 * SEGUNDO
+    await p.mia(llave)
+    await pasan(6)
+  }
+}
+/** Regresa a la pestaña. */
+const regresa = async (p, llave = 'llave-1') => {
+  ve = true
+  vuelve()
+  await pasan()
+  await p.mia(llave)
+  await pasan()
+}
+const con = async (estado) => {
+  contesta['rl-mia'] = { ok: true, mia: mia('llave-1', { estado }) }
+  const p = await abre()
+  await p.mia('llave-1')
+  p.enLaSuya(true)
+  pidio.length = 0
+  return p
+}
+
+test('la que espera respuesta se consulta cada veinte segundos, y al contestarla se deja de preguntar', async () => {
+  const p = await con('por-contestar')
+  let cambio = 0
+  p.alCambiar(() => cambio++)
+  await mira(p, 60)
+  assert.deepEqual([van('rl-mia').length, pidio.length, cambio], [3, 3, 0])
+  contesta['rl-mia'] = { ok: true, mia: mia('llave-1') }
+  await mira(p, 20)
+  assert.deepEqual([(await p.mia('llave-1')).estado, cambio], ['confirmada', 1], 'se entera en ese momento')
+  pidio.length = 0
+  await mira(p, 600)
+  assert.equal(pidio.length, 0)
+})
+
+test('ya confirmada sólo se consulta al volver a la pestaña, y nada más ella', async () => {
+  const p = await con('confirmada')
+  await mira(p, 600)
+  assert.equal(pidio.length, 0)
+  ve = false
+  vuelve()
+  await mira(p, 60)
+  await regresa(p)
+  assert.deepEqual(pidio, [['rl-mia', { llave: 'llave-1' }]])
+  // El navegador avisa dos veces de lo mismo, y mirar otra pestaña un segundo no es irse.
+  await regresa(p)
+  await mira(p, 5)
+  await regresa(p)
+  await mira(p, 600)
+  assert.equal(pidio.length, 1)
+})
+
+test('escondida o sin internet no pregunta nunca, ni la que espera; al regresar, sí', async () => {
+  const p = await con('por-contestar')
+  ve = false
+  await mira(p, 600)
+  assert.equal(pidio.length, 0)
+  ve = true
+  red = false
+  await mira(p, 600)
+  vuelve()
+  await mira(p, 60)
+  assert.equal(pidio.length, 0)
+  red = true
+  await regresa(p)
+  assert.equal(van('rl-mia').length, 1)
+})
+
+test('lo que no contesta tampoco se insiste escondida o sin internet', async () => {
+  const p = await abre()
+  contesta['rl-horas'] = { ok: false, porque: 'fallo' }
+  const horas = p.horas({ personas: 2, dia: '2027-01-08' })
+  await pasan()
+  ve = false
+  for (let i = 0; i < 5; i++) await corre()
+  assert.equal(van('rl-horas').length, 1)
+  contesta['rl-horas'] = { ok: true, horas: [] }
+  ve = true
+  vuelve()
+  await pasan()
+  assert.deepEqual([await horas, van('rl-horas').length], [[], 2])
+})
+
+test('al salir de su reserva se vuelve a leer la casa, si ya pasó un rato', async () => {
+  const p = await con('confirmada')
+  p.enLaSuya(false)
+  assert.equal(van('rl-casa').length, 0)
+  p.enLaSuya(true)
+  reloj += 31 * SEGUNDO
+  p.enLaSuya(false)
+  await pasan()
+  assert.equal(van('rl-casa').length, 1)
+})
+
+test('en pausa la suya se sigue viendo; si se apagó del todo, no', async () => {
+  guardado.set('morphiqpos-reservar-fonda', JSON.stringify({ telefono: '5511112222', nombre: 'Ana', llaves: ['llave-1'] }))
+  contesta['rl-casa'] = { ok: true, ...EN_PAUSA }
+  contesta['rl-mia'] = { ok: true, mia: mia('llave-1', { puede: { cancelar: true, cambiar: false } }) }
+  const p = await abre()
+  assert.deepEqual([p.casa().estado, (await p.mias()).map((x) => x.folio)], ['cerrada', ['AB2C']])
+  contesta['rl-casa'] = contesta['rl-mia'] = { ok: false, porque: 'cerrada' }
+  p.enLaSuya(true)
+  reloj += 31 * SEGUNDO
+  await regresa(p)
+  assert.equal(p.casa().estado, 'no-existe')
+})
+
+test('la que ya pasó o se canceló no se vuelve a consultar cada vez que se abre la página', async () => {
+  guardado.set('morphiqpos-reservar-fonda', JSON.stringify({ telefono: '5511112222', nombre: 'Ana', llaves: ['llave-1', 'pasada'] }))
+  contesta['rl-mia'] = ({ llave }) => ({ ok: true, mia: mia(llave, llave === 'pasada' ? { estado: 'sentada', puede: { cancelar: false, cambiar: false } } : {}) })
+  await (await abre()).mias()
+  assert.equal(van('rl-mia').length, 2)
+  pidio.length = 0
+  const p = await abre()
+  assert.deepEqual((await p.mias()).map((x) => x.llave), ['llave-1'])
+  assert.deepEqual(van('rl-mia'), [{ llave: 'llave-1' }])
+  // Con su enlace se sigue abriendo.
+  assert.equal((await p.mia('pasada')).estado, 'sentada')
 })
 
 test('«usar otro» no deja nada en el teléfono', async () => {

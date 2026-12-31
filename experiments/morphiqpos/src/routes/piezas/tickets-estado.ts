@@ -164,9 +164,10 @@ export type Devolviendo = {
   /** En cuál corte sale lo que no es efectivo, si no es el de este aparato. */
   corte?: string
   monto: number
-  por: readonly { metodo: Metodo; monto: number }[]
+  /** `caja`: de cuál cajón, si sale efectivo de varios. Sólo con el motor. */
+  por: readonly { metodo: Metodo; monto: number; caja?: string }[]
   delAnticipo: number
-  /** `partida`: se pagó en varias cajas abiertas y de ninguna sale completo. Sólo con el motor. */
+  /** `partida`: una de las cajas donde se pagó es de otro día, y sin ella no alcanza. Sólo con el motor. */
   no: 'cerrada' | 'falta' | 'partida' | null
   enCaja?: number
   caja: string | undefined
@@ -178,6 +179,8 @@ export type Devolviendo = {
   confirmar: () => Promise<void>
   pidiendo: boolean
 }
+/** Ya se dijo todo lo que hace falta para pedirla. */
+export const listaParaPedir = (d: Devolviendo, enLinea: boolean) => d.monto > 0 && d.motivo !== null && !d.no && enLinea && !d.preguntas?.some((p) => p.si === null)
 export const useDevolver: (v: Venta, alTerminar: (h: Hecho | null) => void) => Devolviendo = ventasDelMotor ? ventasDelMotor.useDevolver : useDevolverAqui
 
 function useCorregirAqui(v: Venta, alTerminar: (h: Hecho | null) => void) {
@@ -197,8 +200,15 @@ function useCorregirAqui(v: Venta, alTerminar: (h: Hecho | null) => void) {
   }
   return { pago, minima, corregir }
 }
-/** Corregir cómo se anotó el pago. Un texto dice por qué ya no se puede; `null`: no hay un solo pago que corregir. */
-export const useCorregir: (v: Venta, alTerminar: (h: Hecho | null) => void) => string | null | { pago: { metodo: Metodo; propina: number }; minima: number; corregir: (cambio: { metodo: Metodo; propina: number }) => Promise<unknown> } = ventasDelMotor ? ventasDelMotor.useCorregir : useCorregirAqui
+/** `entre`: se pagó con varios, y primero se dice cuál; mientras, no hay `pago`. Sólo con el motor. */
+export type Corrigiendo = {
+  entre?: { opciones: readonly string[]; valor: string | null; escoger: (cual: string | null) => void }
+  pago?: { metodo: Metodo; propina: number }
+  minima: number
+  corregir: (cambio: { metodo: Metodo; propina: number }) => Promise<unknown>
+}
+/** Corregir cómo se anotó el pago. Un texto dice por qué ya no se puede; `null`: no hay pago que corregir. */
+export const useCorregir: (v: Venta, alTerminar: (h: Hecho | null) => void) => string | null | Corrigiendo = ventasDelMotor ? ventasDelMotor.useCorregir : useCorregirAqui
 
 export const quedaCobrado = (v: Venta) => centavos(totalDeVenta(v) - devueltoDe(v))
 

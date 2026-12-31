@@ -457,6 +457,21 @@ test('la que no tiene mesero: se dice de quién es y ya se puede dar', async () 
   assert.deepEqual(suya().personas.map((p) => [p.id, p.falta]), [['m', 50]])
 })
 
+test('billetes: cada montón dice cuántos entraron, cuántos salieron y cuántos quedan; sin nada anotado, no dice nada', async () => {
+  const montones = () => Object.fromEntries([...m.verCorte().matchAll(/data-monton="([\d.]+)"(.*?)(?=data-monton=|class="mo-raya")/gs)].map(([, valor, html]) => [valor, texto(/class="mo-anotado">(.*?)<\/small>/s.exec(html)?.[1] ?? '').replace(/\s+/g, ' ').trim()]))
+  await abre()
+  assert.doesNotMatch(m.verCorte(), /mo-anotado/)
+  const una = (denominacionCentavos, entraron, salieron) => ({ denominacionCentavos, entraron, salieron, deberiaHaber: entraron - salieron, contadas: null })
+  srv.corte.billetes = { piezas: [una(500_00, 3, 1), una(200_00, 0, 2), una(100_00, 4, 4), una(50_00, 1, 3), una(20_00, 5, 0)], cobrosAnotados: 6, anotadoCentavos: 600_00, sinAnotar: [], sueltosCentavos: 0 }
+  await m.vivo.traerCorte()
+  const { 500: quinientos, 200: doscientos, 100: cien, 50: cincuenta, 20: veinte, 10: diez } = montones()
+  assert.deepEqual([quinientos, doscientos, cien, cincuenta, veinte, diez], ['+3 −1 = 2', '−2', '+4 −4 = 0', '+1 −3 = −2', '+5', ''])
+  assert.match(m.verCorte(), /Anotados: entraron 3, salieron 1, quedan 2/)
+  lee(/lo que entró y lo que salió, anotado en 6 cobros: \$600 de \$1,500/)
+  // La gaveta sigue cerrada hasta que alguien la jala.
+  assert.match(m.verCorte(), /ga-frente[^>]*aria-expanded="false"/)
+})
+
 test('la terminal por aclarar se quita al decir cómo se arregló', async () => {
   await abre(DUENA)
   srv.corte.pendientes = [{ que: 'terminal', intentoId: 'i1', cuentaId: 'q1', folio: null, mesa: 4, mesas: [4], desde: new Date().toISOString(), pagos: [], centavos: 350_00 }]

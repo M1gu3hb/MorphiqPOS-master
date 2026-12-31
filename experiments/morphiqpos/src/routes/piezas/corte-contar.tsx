@@ -49,7 +49,7 @@ function LoAnotado({ de, esperado }: { de: Anotado; esperado: number }) {
   const sinSaber = Math.round((esperado - de.vale) * 100) / 100
   return (
     <p className="co-anotado">
-      Abajo de cada montón, lo anotado{de.cobros > 0 && ` en ${de.cobros === 1 ? 'un cobro' : `${de.cobros} cobros`}`}: {enDinero(de.vale)} de {enDinero(esperado)}.
+      Abajo de cada montón, {de.movidas ? 'lo que entró y lo que salió, anotado' : 'lo anotado'}{de.cobros > 0 && ` en ${de.cobros === 1 ? 'un cobro' : `${de.cobros} cobros`}`}: {enDinero(de.vale)} de {enDinero(esperado)}.
       {!cuadra(sinSaber) && ' Lo demás es el fondo y lo que se cobró o salió sin anotar.'}
     </p>
   )
@@ -91,7 +91,7 @@ export function Contar({ c, esperado, pistas, anotado, gesto, alEntregar }: { c:
         }}
         resumen={son > 0 && `${son} ${son === 1 ? 'pieza' : 'piezas'} · ${enDinero(c.enPiezas)}`}
       >
-        <Cajon etiqueta="El cajón, montón por montón" piezas={c.piezas} elegida={c.elegida} alElegir={c.elegir} alSumar={c.sumar} alTeclear={c.pulsar} anotado={c.visto ? anotado?.piezas : undefined} {...comparar(c, esperado)} />
+        <Cajon etiqueta="El cajón, montón por montón" piezas={c.piezas} elegida={c.elegida} alElegir={c.elegir} alSumar={c.sumar} alTeclear={c.pulsar} anotado={c.visto ? anotado?.piezas : undefined} movidas={c.visto ? anotado?.movidas : undefined} {...comparar(c, esperado)} />
         {anotado && c.visto && <LoAnotado de={anotado} esperado={esperado} />}
       </Gaveta>
       <div className="co-teclas">

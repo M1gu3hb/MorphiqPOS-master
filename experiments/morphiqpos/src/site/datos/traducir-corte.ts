@@ -199,8 +199,10 @@ const traducirMovimiento = (m: MovimientoEnPantalla): DelCajonEnPantalla => ({
 function loAnotadoDe({ corte }: CajaEnPantalla): Anotado | null {
   const b = corte?.billetes
   if (!b) return null
+  const de = (cuales: 'deberiaHaber' | 'entraron' | 'salieron') => Object.fromEntries(b.piezas.filter((p) => p[cuales] !== 0).map((p) => [enPesos(p.denominacionCentavos), p[cuales]]))
   return {
-    piezas: Object.fromEntries(b.piezas.filter((p) => p.deberiaHaber !== 0).map((p) => [enPesos(p.denominacionCentavos), p.deberiaHaber])),
+    piezas: de('deberiaHaber'),
+    movidas: { entraron: de('entraron'), salieron: de('salieron') },
     vale: enPesos(b.anotadoCentavos),
     cobros: b.cobrosAnotados,
     mal: [],

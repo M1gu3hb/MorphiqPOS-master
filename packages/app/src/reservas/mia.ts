@@ -1,6 +1,6 @@
 import type { MiReserva } from '@morphiqpos/contracts';
 import { conTransaccion, repoReservasEnLinea, type Transaccion } from '@morphiqpos/data';
-import { cancelaGratisHasta, cuentaHoy, estadoDe, quePuede } from '@morphiqpos/domain/reservas';
+import { cancelaGratisHasta, cuentaHoy, estadoDe, quePuede, TOPES_RESERVA } from '@morphiqpos/domain/reservas';
 import { z } from 'zod';
 
 import { definirPublica, Negado, type ContextoPublico } from '../publico/accion.ts';
@@ -13,6 +13,7 @@ import { personaDe, seComprueba } from './quien.ts';
 
 export type Guardada = repoReservasEnLinea.ReservaGuardada;
 export const llaveEntrada = z.string().min(1).max(120);
+const LO_QUE_ABRE = TOPES_RESERVA.llaveDias * 86_400_000;
 
 /** Nunca publicada contesta igual que una que no existe. En pausa no se aparta nada, pero lo ya apartado se puede ver y cancelar. */
 export async function exigirCasa(tx: Transaccion, { negocio, ahora }: ContextoPublico, enPausa = false): Promise<Casa> {
@@ -31,6 +32,7 @@ export function comoMia(ctx: ContextoPublico, casa: Casa, reserva: Guardada): Mi
   const cuenta = cuentaHoy(reserva, ahora);
   const espera = ['por-pagar', 'por-contestar'].includes(estadoDe(reserva, ahora));
   const { mesa, dondeId: mesaId } = reserva;
+  const puede = quePuede(reserva, cuenta, { zona, ahora, bloqueado: reserva.bloqueada, siempreSeRevisa: casa.ajustes.siempre.revisa });
   return {
     llave: llaveDe(secreto, negocio.organizacionId, reserva),
     folio: reserva.folio,
@@ -46,13 +48,14 @@ export function comoMia(ctx: ContextoPublico, casa: Casa, reserva: Guardada): Mi
     garantizada: cuenta.garantizada,
     hasta: espera ? (reserva.vence?.getTime() ?? null) : null,
     cancelaHasta: cancelaGratisHasta(reserva, zona)?.getTime() ?? null,
-    puede: quePuede(reserva, cuenta, { zona, ahora, bloqueado: reserva.bloqueada, siempreSeRevisa: casa.ajustes.siempre.revisa }),
+    // En pausa se cancela, pero no se cambia.
+    puede: { ...puede, cambiar: puede.cambiar && casa.estado === 'publicada' },
     devuelto: cuenta.devuelto,
     dinero: cuenta.dinero,
   };
 }
 
-/** La de esa llave. La que ya se borró, la de otra sucursal y la inventada contestan lo mismo. `leer`: o tomarla, para cambiarla. */
+/** La de esa llave. La que ya se borró, la que pasó hace mucho, la de otra sucursal y la inventada contestan lo mismo. `leer`: o tomarla, para cambiarla. */
 export async function abrir(
   tx: Transaccion,
   ctx: ContextoPublico,
@@ -62,9 +65,10 @@ export async function abrir(
   const { organizacionId, sucursalId } = ctx.negocio;
   const cual = reservaDeLaLlave(ctx.secreto, organizacionId, llave);
   const reserva = cual === null ? null : await leer(tx, organizacionId, cual.id);
-  if (reserva === null || reserva.vuelta !== cual?.vuelta || reserva.sucursalId !== sucursalId || reserva.nombre === null) {
-    throw new Negado('no-encontrada');
-  }
+  const abre =
+    reserva !== null && reserva.vuelta === cual?.vuelta && reserva.sucursalId === sucursalId && reserva.nombre !== null &&
+    ctx.ahora.getTime() <= reserva.inicia.getTime() + LO_QUE_ABRE;
+  if (!abre) throw new Negado('no-encontrada');
   return reserva;
 }
 

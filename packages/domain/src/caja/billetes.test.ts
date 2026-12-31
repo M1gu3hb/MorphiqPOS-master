@@ -30,7 +30,7 @@ describe('unos billetes por otros', () => {
   it('sólo se da de lo que hay; con algo sin anotar, nada más de lo que debe haber', () => {
     const { salen } = anota({}, { 10_000: 3 });
     const hay = (deberiaHaber: number, sinAnotar: readonly bigint[] = []) => ({
-      piezas: [{ denominacionCentavos: 10_000n, deberiaHaber, contadas: null }],
+      piezas: [{ denominacionCentavos: 10_000n, entraron: deberiaHaber, salieron: 0, deberiaHaber, contadas: null }],
       sinAnotar: sinAnotar.map((centavos) => ({ concepto: 'cobros' as const, cuantos: 1, centavos })),
     });
     expect(() => exigirQueHaya(salen, hay(3), 30_000n)).not.toThrow();
@@ -126,11 +126,13 @@ describe('cuánto debería haber de cada uno', () => {
     const corte = billetesDelCorte(movido, null);
     expect(corte).toEqual({
       piezas: [
-        { denominacionCentavos: 20_000n, deberiaHaber: -1, contadas: null },
-        { denominacionCentavos: 10_000n, deberiaHaber: -2, contadas: null },
-        { denominacionCentavos: 200n, deberiaHaber: -1, contadas: null },
-        { denominacionCentavos: 100n, deberiaHaber: -1, contadas: null },
-        { denominacionCentavos: 50n, deberiaHaber: -1, contadas: null },
+        // El de $500 entró en un cobro y salió en un retiro: no queda ninguno, y se dice que pasó por aquí.
+        { denominacionCentavos: 50_000n, entraron: 1, salieron: 1, deberiaHaber: 0, contadas: null },
+        { denominacionCentavos: 20_000n, entraron: 0, salieron: 1, deberiaHaber: -1, contadas: null },
+        { denominacionCentavos: 10_000n, entraron: 1, salieron: 3, deberiaHaber: -2, contadas: null },
+        { denominacionCentavos: 200n, entraron: 0, salieron: 1, deberiaHaber: -1, contadas: null },
+        { denominacionCentavos: 100n, entraron: 0, salieron: 1, deberiaHaber: -1, contadas: null },
+        { denominacionCentavos: 50n, entraron: 0, salieron: 1, deberiaHaber: -1, contadas: null },
       ],
       cobrosAnotados: 2,
       anotadoCentavos: -40_350n,
@@ -143,6 +145,21 @@ describe('cuánto debería haber de cada uno', () => {
     });
     const juntos = (corte?.anotadoCentavos ?? 0n) + (corte?.sueltosCentavos ?? 0n);
     expect(juntos + 100_000n + 9_633n - 3_000n).toBe(suma(movido));
+  });
+
+  it('cuántos entraron y cuántos salieron de cada uno, con el fondo y los que se cambiaron por otros', () => {
+    const movido = [
+      movio('fondo', 40_000n, anota({ 10_000: 4 })),
+      movio('cobros', 60_000n, anota({ 50_000: 2 }, { 10_000: 4 })),
+      movio('cobros', 15_000n, anota({ 10_000: 2 }, { 5_000: 1 })),
+      movio('movimientos', 0n, anota({ 10_000: 5 }, { 50_000: 1 })),
+    ];
+    const cuantos = billetesDelCorte(movido, null)?.piezas.map((una) => [Number(una.denominacionCentavos), una.entraron, una.salieron, una.deberiaHaber]);
+    expect(cuantos).toEqual([
+      [50_000, 2, 1, 1],
+      [10_000, 11, 4, 7],
+      [5_000, 0, 1, -1],
+    ]);
   });
 
   it('lo anotado vale mientras lo que se cobró siga igual', () => {

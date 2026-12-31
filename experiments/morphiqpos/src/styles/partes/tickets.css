@@ -489,6 +489,47 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+/* «Devolver» cuando su botón no se ve (tickets-a-mano.tsx): la píldora de Orden y de Cobrar, sobre la barra. Con el ticket a un lado, debajo
+   del papel de la devolución. */
+.ve-a-mano-hueco {
+  display: contents;
+}
+.ve-a-mano[data-de='papel'] {
+  display: flex;
+}
+@media (min-width: 700px) {
+  .ve-a-mano[data-de='ticket'] {
+    display: none;
+  }
+}
+@media (min-width: 1024px) and (orientation: landscape) {
+  .ve-derecha:has(+ .ve-a-mano-hueco) {
+    grid-area: 1 / 2;
+  }
+  /* Con las columnas de la venta, para caer debajo de su papel. */
+  .ve-a-mano-hueco {
+    display: grid;
+    grid-template-columns: 340px minmax(0, 300px);
+    gap: 0 34px;
+    position: relative;
+    grid-area: 1 / 2;
+    align-self: end;
+    height: 120px;
+    overflow: clip;
+    pointer-events: none;
+  }
+  .ve-a-mano[data-de='papel'] {
+    position: absolute;
+    grid-column: 2;
+    inset: auto 0 24px;
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 699px) {
+  .ve[data-ver='tira'] .ve-a-mano {
+    display: none;
+  }
+}
 /* Lo de al lado: lo que se va se funde en su lugar mientras llega lo que sigue. */
 .ve-relevo {
   position: relative;
@@ -594,9 +635,13 @@
 .ve-corregir {
   width: 340px;
 }
-.ve-corregir form {
+.ve-corregir form,
+.ve-corregir-pago {
   display: grid;
   gap: 10px;
+}
+.ve-corregir-pago {
+  gap: 12px;
 }
 .ve-corregir label {
   display: grid;
@@ -620,6 +665,10 @@
     gap: 0 22px;
     margin-left: -34px;
     padding-left: 34px;
+  }
+  .ve-a-mano-hueco {
+    grid-template-columns: minmax(270px, 330px) minmax(200px, 1fr);
+    gap: 0 22px;
   }
   .ve-ticket {
     width: 100%;

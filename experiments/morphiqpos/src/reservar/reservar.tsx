@@ -166,7 +166,9 @@ export function Reservar(p: DeReservar) {
     raiz.current?.querySelector<HTMLElement>('.r-panel:not([data-sale]) h2')?.focus({ preventScroll: true })
   }, [clave])
 
-  if (casa.estado !== 'abierta')
+  // En pausa sólo se ve la que ya se tenía.
+  const enPausa = typeof __MOTOR__ !== 'undefined' && __MOTOR__ && casa.estado === 'cerrada'
+  if (casa.estado !== 'abierta' && !(enPausa && boleto))
     return (
       <div className="r" {...atributos(v, tema)} data-vista="parado" style={vars(v.vars)} ref={raiz}>
         <Fondo vista="dia" tema={v.tema} uno={v.estilo.color.de !== 'secciones'} />

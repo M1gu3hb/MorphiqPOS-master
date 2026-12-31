@@ -25,8 +25,24 @@ before(
       export { valeDevolver, totalDeVenta, devueltoDe } from '~/data/tickets'
       export { enCsv, faltanFormas } from '~/data/reportes'
       export { conGerencia } from '~/site/gerencia'
+      export { regresarPago } from '~/ui/cobro/pagos'
+      export { comoSeLlaman } from '~/routes/piezas/tickets-motor'
+      import { useCorregir } from '~/routes/piezas/tickets-estado'
+      import { LoQueYaPago } from '~/routes/piezas/tickets-abierta'
       import Ventas from '~/routes/ventas'
       export const verVentas = () => renderToStaticMarkup(createElement(Ventas))
+      export const verLoPagado = (v) => renderToStaticMarkup(createElement(LoQueYaPago, { v }))
+      /** Lo que ofrece «Corregir el pago», con uno ya escogido, y lo que dejó dicho al terminar. */
+      export const alCorregir = (v, cual) => {
+        const visto = { dejo: null, falta: cual }
+        renderToStaticMarkup(createElement(() => {
+          visto.c = useCorregir(v, (h) => (visto.dejo = h))
+          if (visto.falta) visto.c.entre.escoger(visto.falta)
+          visto.falta = undefined
+          return null
+        }))
+        return visto
+      }
     `)),
 )
 after(() => pantalla.cerrar())
@@ -255,7 +271,7 @@ test('deshacer regresa lo que había; si su caja ya hizo el corte, el servidor d
   assert.equal(m.lee.traducirHistoria(entera(v)).at(-1).dice, 'Dora deshizo la devolución.')
 })
 
-test('de cuál caja sale: de la que lo cobró si sigue abierta; lo de otra caja no se junta', async () => {
+test('de cuál caja sale primero: de ésta, si aquí se cobró algo; si la suya ya hizo el corte, también de ésta', async () => {
   lo.cajas.push({ id: 'caja-2', nombre: 'Barra', de: 'Otro', alcanza: true })
   const v = lo.cobra([['Tacos', 1, 200_00]], [['efectivo', 150_00, 0, 'caja-2']])
   v.pagos.push({ id: 'p-9', metodo: 'efectivo', monto: 50_00, propina: 0, caja: 'caja-1', entregada: 0 })
@@ -303,7 +319,7 @@ test('lo de la terminal, desde un aparato sin caja: dice en el corte de cuál sa
   assert.equal(await corte(), 'Sale en el siguiente corte.')
 })
 
-test('pagada en dos cajas abiertas: unas piezas salen de la que alcance; si ninguna alcanza lo dice, y todo sí se puede', async () => {
+test('pagada en dos cajas abiertas: unas piezas salen de la que alcance; si no, de cada una lo suyo, y se dice cuánto de cuál', async () => {
   lo.cajas.push({ id: 'caja-2', nombre: 'Barra', de: 'Otro', alcanza: true })
   const v = lo.cobra([['Tacos', 4, 400_00]], [['efectivo', 120_00, 10_00], ['efectivo', 280_00, 0, 'caja-2']])
   await entra(m, DUENA)
@@ -311,16 +327,66 @@ test('pagada en dos cajas abiertas: unas piezas salen de la que alcance; si ning
   const t = m.lee.traducirVenta(e, HOY)
   const separa = (n, conPropina = false) => m.lee.cuentasDeDevolver(t, e, { [v.renglones[0].id]: n }, conPropina)
   const [uno, dos, tres, sinPropina, todo] = [separa(1), separa(2), separa(3), separa(4), separa(4, true)]
-  assert.deepEqual([uno.caja.nombre, uno.consumo, uno.partida], ['Caja 1', 100_00, null])
-  assert.deepEqual([dos.caja.nombre, dos.consumo, dos.partida], ['Barra', 200_00, null])
-  // Tres piezas no caben en ninguna: se dice lo que valen y cuánto sale de ésta.
-  assert.deepEqual([tres.caja.nombre, tres.consumo, tres.partida, tres.salen], ['Caja 1', 300_00, 120_00, []])
-  // Completa y dejando la propina tampoco: el servidor sólo la parte entre cajas cuando se devuelve toda.
-  assert.deepEqual([sinPropina.consumo, sinPropina.partida], [400_00, 120_00])
-  assert.deepEqual([todo.caja.nombre, todo.consumo, todo.propina, todo.partida], ['Caja 1', 120_00, 10_00, null])
+  // Cabe en una sola: el servidor lo reparte, como siempre.
+  assert.deepEqual([uno.caja.nombre, uno.consumo, uno.partida, uno.por], ['Caja 1', 100_00, null, []])
+  assert.deepEqual([dos.caja.nombre, dos.consumo, dos.partida, dos.por], ['Barra', 200_00, null, []])
+  // Tres piezas no caben en ninguna: lo de ésta y lo que falte de la otra.
+  const [aqui, alla] = v.pagos.map((p) => p.id)
+  assert.deepEqual([tres.consumo, tres.partida, tres.salen], [300_00, null, [{ metodo: 'efectivo', centavos: 120_00, caja: 'Caja 1' }, { metodo: 'efectivo', centavos: 180_00, caja: 'Barra' }]])
+  assert.deepEqual(tres.por, [{ pagoId: aqui, centavos: 120_00 }, { pagoId: alla, centavos: 180_00 }])
+  assert.deepEqual([sinPropina.consumo, sinPropina.propina, sinPropina.pideTodo, sinPropina.por.map((x) => x.centavos)], [400_00, 0, false, [120_00, 280_00]])
+  assert.deepEqual([todo.consumo, todo.propina, todo.pideTodo, todo.por.map((x) => x.centavos)], [400_00, 10_00, true, [130_00, 280_00]])
   // Entró en una que se quedó abierta de otro día: el servidor no la ofrece, y de ninguna sale nada.
   const deAyer = m.lee.cuentasDeDevolver(t, { ...e, cajas: [], regresaPor: e.regresaPor.map((p) => ({ ...p, cajaId: 'de-ayer' })) }, { [v.renglones[0].id]: 4 }, true)
   assert.deepEqual([deAyer.caja, deAyer.partida, deAyer.consumo], [null, 0, 400_00])
+})
+
+test('la propina repartida entre dos cajas: se devuelve todo de una vez, y de cada pago sale lo suyo al centavo', async () => {
+  lo.cajas.push({ id: 'caja-2', nombre: 'Barra', de: 'Otro', alcanza: true })
+  // El consumo entró aquí; en la otra sólo quedó propina.
+  const v = lo.cobra([['Tacos', 3, 100_01, true]], [['efectivo', 100_01, 5_05], ['tarjeta', 0, 9_99, 'caja-2']])
+  await entra(m, DUENA)
+  const e = await ve(v)
+  const c = m.lee.cuentasDeDevolver(m.lee.traducirVenta(e, HOY), e, { [v.renglones[0].id]: 3 }, true)
+  assert.deepEqual([c.consumo, c.propina, c.pideTodo, c.partida, m.lee.porQueNoSale(c)], [100_01, 15_04, true, null, null])
+  assert.deepEqual(c.preguntan, [v.renglones[0].id])
+  assert.equal(m.lee.enCualCorte(c), 'Sale en el corte de Barra.')
+  await m.pide.devolver(e, { todo: c.pideTodo, piezas: c.piezas, propina: c.propina / 100, cajaId: c.caja.id, por: c.por, motivo: 'Llegó mal', seVenden: [{ renglonId: v.renglones[0].id, si: true }] })
+  assert.deepEqual(v.devs[0].de, { [v.pagos[0].id]: { monto: 100_01, propina: 5_05 }, [v.pagos[1].id]: { monto: 0, propina: 9_99 } })
+  assert.equal(m.lee.traducirVenta(entera(v), HOY).estado, 'devuelta')
+})
+
+test('en la otra caja no alcanza: dice cuál, y una de otro día no se vacía a medias sin decirlo', async () => {
+  lo.cajas.push({ id: 'caja-2', nombre: 'Barra', de: 'Otro', alcanza: false })
+  const v = lo.cobra([['Tacos', 2, 200_00]], [['efectivo', 50_00], ['efectivo', 150_00, 20_00, 'caja-2']])
+  await entra(m, DUENA)
+  const e = await ve(v)
+  const t = m.lee.traducirVenta(e, HOY)
+  const las = (con, conPropina, piezas = 2) => m.lee.cuentasDeDevolver(t, con, { [v.renglones[0].id]: piezas }, conPropina)
+  const todo = las(e, true)
+  assert.deepEqual([m.lee.porQueNoSale(todo), m.lee.deCualSeHabla(todo)], ['falta', 'Barra'])
+  // De una parte contesta el servidor: `alcanza` es de todo lo suyo.
+  assert.equal(m.lee.porQueNoSale(las(e, false)), null)
+  // Ésa se quedó abierta de otro día.
+  const sinBarra = { ...e, cajas: e.cajas.filter((c) => c.id !== 'caja-2') }
+  const una = las(sinBarra, false, 1)
+  assert.deepEqual([una.partida, m.lee.porQueNoSale(una)], [50_00, 'partida'])
+  // Todo sí: primero lo de ésta, y los platillos van con lo último. Se dice lo que se queda.
+  const entero = las(sinBarra, false)
+  assert.deepEqual([entero.partida, entero.consumo, entero.pideTodo, entero.preguntan], [null, 50_00, true, []])
+  assert.equal(m.lee.enCualCorte(entero), 'Quedan $170.00: esa caja es de otro día, y primero hace su corte.')
+})
+
+test('en la de otro día sólo quedó propina: con ella espera a su corte; sin ella, lo demás sí sale', async () => {
+  const v = lo.cobra([['Tacos', 2, 200_00, true]], [['efectivo', 200_00], ['tarjeta', 0, 20_00, 'de-ayer']])
+  lo.deAyer = ['de-ayer']
+  await entra(m, DUENA)
+  const e = await ve(v)
+  const las = (conPropina) => m.lee.cuentasDeDevolver(m.lee.traducirVenta(e, HOY), e, { [v.renglones[0].id]: 2 }, conPropina)
+  const [con, sin] = [las(true), las(false)]
+  assert.deepEqual([m.lee.porQueNoSale(con), m.lee.deCualSeHabla(con), con.salen, con.atras], ['partida', undefined, [], 0])
+  assert.deepEqual([m.lee.porQueNoSale(sin), sin.pideTodo, sin.consumo, sin.salen], [null, false, 200_00, [{ metodo: 'efectivo', centavos: 200_00 }]])
+  assert.deepEqual(sin.preguntan, [v.renglones[0].id])
 })
 
 test('primero sale el efectivo; lo de tarjeta queda por regresar hasta que alguien dice que ya', async () => {
@@ -353,6 +419,93 @@ test('corregir cómo pagó: una vez, con lo que se ve, y sin poder repetirse a c
   const pago = m.lee.traducirVenta(entera(v), HOY).pagos[0]
   assert.deepEqual([pago.metodo, pago.propina], ['tarjeta', 45.5])
   assert.equal(a.mandadas('corregir-pago').at(-1).cuerpo.propinaCentavos, 45_50)
+})
+
+test('con varias formas: primero se dice cuál pago, se corrige sólo ése y al deshacer queda como estaba', async () => {
+  const v = lo.cobra([['Tacos', 4, 400_00]], [['efectivo', 150_00, 10_00], ['tarjeta', 250_00]])
+  await entra(m, CAJERA)
+  await ve(v)
+  const como = (cual) => m.alCorregir(m.lee.traducirVenta(entera(v), HOY), cual)
+  const { c } = como()
+  assert.deepEqual([c.entre.opciones, c.entre.valor, c.pago], [['$160.00 efectivo', '$250.00 tarjeta'], null, undefined])
+  assert.deepEqual(como('$160.00 efectivo').c.pago, { metodo: 'efectivo', propina: 10 })
+  const son = () => v.pagos.map((p) => [p.metodo, p.monto, p.propina])
+  const suyo = como('$250.00 tarjeta')
+  assert.deepEqual([suyo.c.entre.valor, suyo.c.pago], ['$250.00 tarjeta', { metodo: 'tarjeta', propina: 0 }])
+  await suyo.c.corregir({ metodo: 'transferencia', propina: 0 })
+  assert.deepEqual(son(), [['efectivo', 150_00, 10_00], ['transferencia', 250_00, 0]])
+  assert.equal(suyo.dejo.que, 'El de $250.00 quedó como transferencia.')
+  assert.deepEqual(como().c.entre.opciones, ['$160.00 efectivo', '$250.00 transferencia'])
+  await suyo.dejo.deshacer()
+  for (let i = 0; i < 50 && v.pagos[1].metodo !== 'tarjeta'; i++) await new Promise((listo) => setTimeout(listo, 5))
+  assert.deepEqual(son(), [['efectivo', 150_00, 10_00], ['tarjeta', 250_00, 0]])
+  await m.pide.corregir(entera(v), v.pagos[1].id, { metodo: 'transferencia', propina: 0 })
+  // El de una caja que ya hizo su corte no se ofrece; si ninguno se puede, dice por qué.
+  v.pagos[0].corrige = 'no'
+  await ve(v)
+  assert.deepEqual(como().c.entre.opciones, ['$250.00 transferencia'])
+  v.corrige = 'no'
+  v.pagos[0].corrige = undefined
+  await ve(v)
+  assert.equal(como().c, 'Su caja ya hizo el corte.')
+})
+
+test('con un solo pago no se pregunta cuál', async () => {
+  const v = cena()
+  await entra(m, CAJERA)
+  await ve(v)
+  const { c } = m.alCorregir(m.lee.traducirVenta(entera(v), HOY))
+  assert.deepEqual([c.entre, c.pago], [undefined, { metodo: 'efectivo', propina: 50 }])
+})
+
+test('dos pagos que se leen igual se distinguen: por su parte, por su hora o por su orden', () => {
+  const de = (parte, cobradoEn, i) => ({ id: `p${i}`, parte, cobradoEn })
+  const llama = (pagos) => m.comoSeLlaman(pagos.map(({ id }) => ({ pagoId: id, metodo: 'efectivo', quedaCentavos: 100_00, propinaQuedaCentavos: 0 })), { pagos })
+  const hora = (h) => new Date(2026, 11, 20, h, 5).toISOString()
+  assert.deepEqual(llama([de(1, hora(14), 0), de(2, hora(14), 1)]), ['$100.00 efectivo, parte 1', '$100.00 efectivo, parte 2'])
+  assert.equal(new Set(llama([de(null, hora(14), 0), de(null, hora(15), 1)])).size, 2)
+  assert.equal(new Set(llama([de(null, hora(14), 0), de(null, hora(14), 1), de(null, hora(14), 2)])).size, 3)
+})
+
+// ─── La que se sigue cobrando ───────────────────────────────────────────────
+
+test('una cuenta abierta: un pago se regresa desde Ventas, de la caja donde entró, y la lista lo vuelve a deber', async () => {
+  lo.cajas.push({ id: 'caja-2', nombre: 'Barra', de: 'Otro', alcanza: true })
+  const v = lo.cobra([['Pozole', 1, 120_00]], [['efectivo', 20_00], ['tarjeta', 50_00, 5_00, 'caja-2']], { estado: 'abierta' })
+  await entra(m, CAJERA)
+  await m.vivo.consultar({ filtro: 'abiertas', busca: '' })
+  const suya = () => m.vivo.ticketsVivos().hallado[0].paginas[0].ventas[0]
+  // De la lista ya se sabe que pagó algo; hasta que llega su ticket no se abre.
+  assert.match(m.verLoPagado(m.lee.traducirDeLista(suya(), HOY)), /disabled=""[^>]*>.*Lo que ya pagó/)
+  const e = await ve(v)
+  const hoja = texto(m.verLoPagado(m.lee.traducirVenta(e, HOY)))
+  assert.match(hoja, /Lo que ya pagó/)
+  // Este aparato no tiene caja: de cada uno se dice en cuál entró.
+  assert.match(hoja, /\$20\.00 Efectivo · Caro Prueba · entró en Caja 1/)
+  assert.match(hoja, /\$55\.00 Tarjeta · propina \$5\.00 · Caro Prueba · entró en Barra/)
+  const [efectivo, tarjeta] = e.cuenta.pagos
+  const nadaMas = async (centavos) => {
+    for (let i = 0; i < 100 && suya().faltaCentavos !== centavos; i++) await new Promise((r) => setTimeout(r, 20))
+    assert.equal(suya().faltaCentavos, centavos)
+  }
+  // El efectivo, de un toque: no lleva motivo.
+  await m.regresarPago(v.id, efectivo)
+  await nadaMas(70_00)
+  assert.equal(entera(v).cuenta.pagos[0].devuelto, true)
+  // Lo de la tarjeta lleva a gerencia, y sale de la suya.
+  assert.equal((await fallo(m.regresarPago(v.id, tarjeta, 'Se cobró doble'))).regla, 'PIN_DE_GERENCIA_REQUERIDO')
+  await m.conPin(GERENTE, () => m.regresarPago(v.id, tarjeta, 'Se cobró doble'))
+  await nadaMas(120_00)
+  assert.equal(a.mandadas('devolver-pago').at(-1).cuerpo.cajaId, 'caja-2')
+  // Ya no hay nada que regresar.
+  assert.doesNotMatch(texto(m.verLoPagado(m.lee.traducirVenta(entera(v), HOY)).split('<dialog')[0]), /Lo que ya pagó/)
+})
+
+test('el anticipo no se regresa desde aquí: lo resuelve gerencia', async () => {
+  const v = lo.cobra([['Pozole', 1, 120_00]], [['anticipo', 20_00]], { estado: 'abierta' })
+  await entra(m, CAJERA)
+  const e = await ve(v)
+  assert.doesNotMatch(texto(m.verLoPagado(m.lee.traducirVenta(e, HOY)).split('<dialog')[0]), /Lo que ya pagó/)
 })
 
 // ─── De quién es ────────────────────────────────────────────────────────────

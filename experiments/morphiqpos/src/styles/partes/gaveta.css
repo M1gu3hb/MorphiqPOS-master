@@ -448,6 +448,14 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+/* Cuántos entraron y cuántos salieron; abajo, los que quedan. */
+.mo-anotado span {
+  white-space: nowrap;
+}
+.mo-anotado strong {
+  display: block;
+  font-weight: 600;
+}
 @container (max-width: 290px) {
   .mo-cuantas,
   .mo-cuantas em {

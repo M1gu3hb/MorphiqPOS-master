@@ -105,6 +105,8 @@ export interface LoQueSeConto {
 export interface BilletesDelCorte {
   readonly piezas: readonly {
     readonly denominacionCentavos: bigint;
+    readonly entraron: number;
+    readonly salieron: number;
     readonly deberiaHaber: number;
     readonly contadas: number | null;
   }[];
@@ -152,28 +154,34 @@ export function billetesDelCorte(
 }
 
 function deCadaUna(anotados: readonly LoQueSeMovio[], contado: LoQueSeConto | null): BilletesDelCorte['piezas'] {
-  const deberia = new Map<bigint, number>();
-  const pon = (piezas: readonly PiezasContadas[], signo: 1 | -1) => {
-    for (const { denominacionCentavos, piezas: cuantas } of piezas) {
-      const denominacion = BigInt(denominacionCentavos);
-      deberia.set(denominacion, (deberia.get(denominacion) ?? 0) + signo * cuantas);
-    }
-  };
-  for (const { billetes } of anotados) {
-    pon(billetes?.entran ?? [], 1);
-    pon(billetes?.salen ?? [], -1);
-  }
+  const entraron = juntas(anotados.flatMap(({ billetes }) => billetes?.entran ?? []));
+  const salieron = juntas(anotados.flatMap(({ billetes }) => billetes?.salen ?? []));
   const contadas = new Map((contado?.piezas ?? []).map((una) => [BigInt(una.denominacionCentavos), una.piezas]));
   // Si lo contado por piezas es todo, la que no aparece es que no hay. Si no, estaba entre lo que se contó junto.
   const seContoTodo = contado !== null && valeJunto(contado.piezas) === contado.contadoCentavos;
-  return [...new Set([...deberia.keys(), ...contadas.keys()])]
+  return [...new Set([...entraron.keys(), ...salieron.keys(), ...contadas.keys()])]
     .sort((a, b) => Number(b - a))
-    .map((denominacionCentavos) => ({
-      denominacionCentavos,
-      deberiaHaber: deberia.get(denominacionCentavos) ?? 0,
-      contadas: contadas.get(denominacionCentavos) ?? (seContoTodo ? 0 : null),
-    }))
-    .filter((una) => una.deberiaHaber !== 0 || (una.contadas ?? 0) !== 0);
+    .map((denominacionCentavos) => {
+      const [entro, salio] = [entraron.get(denominacionCentavos) ?? 0, salieron.get(denominacionCentavos) ?? 0];
+      return {
+        denominacionCentavos,
+        entraron: entro,
+        salieron: salio,
+        deberiaHaber: entro - salio,
+        contadas: contadas.get(denominacionCentavos) ?? (seContoTodo ? 0 : null),
+      };
+    })
+    .filter((una) => una.entraron + una.salieron > 0 || (una.contadas ?? 0) !== 0);
+}
+
+/** Cuántas son de cada una. */
+function juntas(piezas: readonly PiezasContadas[]): ReadonlyMap<bigint, number> {
+  const son = new Map<bigint, number>();
+  for (const { denominacionCentavos, piezas: cuantas } of piezas) {
+    const denominacion = BigInt(denominacionCentavos);
+    son.set(denominacion, (son.get(denominacion) ?? 0) + cuantas);
+  }
+  return son;
 }
 
 /** Sin revisar: lo guardado ya se revisó, y ver un corte no se detiene por esto. */

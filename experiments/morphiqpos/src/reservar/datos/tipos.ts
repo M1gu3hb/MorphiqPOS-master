@@ -71,7 +71,7 @@ export type ZonaDelPlano = Readonly<{ id: string; nombre: string; piso: string; 
 export type Plano = Readonly<{ pisos: readonly Readonly<{ id: string; nombre: string; alto: number }>[]; zonas: readonly ZonaDelPlano[]; mesas: readonly MesaDelPlano[] }>
 
 export type Casa = Readonly<{
-  /** `cerrada`: en pausa; dice cómo se llama y su teléfono. `no-existe`: también la que nunca se ha publicado. */
+  /** `cerrada`: en pausa; dice cómo se llama y su teléfono, y quien ya tenía su reserva la sigue viendo. `no-existe`: también la que nunca se ha publicado. */
   estado: 'abierta' | 'cerrada' | 'no-existe' | /** Todavía no contesta. */ 'sin-red'
   negocio: Readonly<{ nombre: string; domicilio: string; telefono: string; horario: string; logo?: Readonly<{ claro: string; oscuro: string }> }>
   zona: string
@@ -182,6 +182,8 @@ export type Puerta = {
   mia: (llave: string) => Promise<Mia | null>
   /** Las vivas de este aparato. */
   mias: () => Promise<readonly Mia[]>
+  /** Si lo que se está viendo es una reserva ya hecha: mientras, lo demás no hace falta. */
+  enLaSuya?: (si: boolean) => void
   cambiar: (p: Pedido & { llave: string }) => Promise<R<{ mia: Mia }>>
   cancelar: (p: { llave: string; intento: string }) => Promise<R<{ mia: Mia }>>
   /** Contesta la dirección del proveedor de pago: la tarjeta se escribe allá, nunca aquí. */

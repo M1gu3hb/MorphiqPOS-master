@@ -54,6 +54,11 @@ export interface RenglonEnPantalla extends Partial<ComoVaElRenglon> {
   readonly estado: EstadoDelPlatillo;
   readonly cancelado: { readonly motivo: string } | null;
   readonly cortesia: { readonly motivo: string; readonly autorizo: string } | null;
+  /**
+   * Cuántas piezas salieron del almacén y no han vuelto. Si la cuenta se cancela ya cobrada, de ellas se pregunta si se pueden volver a
+   * vender. Cero: no hay qué preguntar.
+   */
+  readonly delAlmacen: number;
   /** Nulo, o sin decir, si lo tomó el mesero. */
   readonly portal?: RenglonDelPortal | null;
 }
@@ -147,6 +152,8 @@ export interface PagoEnPantalla {
   readonly cobro: string | null;
   readonly cobradoEn: string;
   readonly devuelto: boolean;
+  /** La caja donde entró, si no ha hecho su corte: de ella se regresa. Nula: ya lo hizo, y sale de la de este aparato. */
+  readonly caja: { readonly id: string; readonly nombre: string } | null;
   /**
    * Cómo lo quita este aparato mientras la cuenta se sigue cobrando. `toque`: es efectivo de su caja, sin corte.
    * `permiso`: gerencia y un motivo. `no`: ya se devolvió, o la cuenta ya se cobró y lo que toca es cancelar.

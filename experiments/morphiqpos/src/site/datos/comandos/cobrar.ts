@@ -2,6 +2,7 @@ import type { EnElCajon } from '../billetes-vivos'
 import type { CuerpoDeCobro } from '../cobrar-vivo'
 import type { Division } from '../cobro-vivo'
 import { alMoverseElDinero } from '../dinero-movido'
+import type { SeVenden } from '../ventas-del-motor'
 import { comando } from './comando'
 
 // COBRAR Y DEVOLVER. Un cobro no se arma aquí: primero se vuelve a leer la cuenta, y si ya no es la que se le dijo al cliente, no se
@@ -51,13 +52,16 @@ export const devolverPago = /* @__PURE__ */ comando('devolverPago', {
   luego: () => alMoverseElDinero(),
 })
 
-/** Todo lo que se cobró de una cuenta. Lo de otra caja abierta no se toca: se cancela desde ella. */
+/**
+ * Todo lo que se cobró de una cuenta. Lo de otra caja abierta no se toca: se cancela desde ella. `seVenden`: de lo que salió del almacén, si se
+ * puede volver a vender. Va siempre, aunque no haya nada que decir: si falta uno, el servidor dice cuál en vez de darlo por perdido.
+ */
 export const cancelarCobro = /* @__PURE__ */ comando('cancelarCobro', {
   ruta: 'cancelar-cobro',
   nombre: 'cuenta.cancelar_cobro',
-  arma: ({ cuentaId, motivo, cajaId, billetes }: { cuentaId: string; motivo: string; cajaId?: string; billetes?: EnElCajon }, dice: string, contesta?: (datos: unknown) => void) => ({
+  arma: ({ cuentaId, motivo, cajaId, billetes, seVenden }: { cuentaId: string; motivo: string; cajaId?: string; billetes?: EnElCajon; seVenden: SeVenden }, dice: string, contesta?: (datos: unknown) => void) => ({
     sobre: cuentaId,
-    cuerpo: { cuentaId, motivo, ...(cajaId && { cajaId }), ...(billetes && { billetes }) },
+    cuerpo: { cuentaId, motivo, seVenden, ...(cajaId && { cajaId }), ...(billetes && { billetes }) },
     contesta,
     si: `Se canceló el cobro de ${dice}`,
     no: `No se canceló el cobro de ${dice}`,

@@ -17,25 +17,28 @@ export const casaDeReservas = definirPublica({
   ejecutar: async ({ negocio, ahora, proveedores }): Promise<{ datos: CasaDeReservas }> =>
     conTransaccion(async (tx) => {
       const casa = await leerCasa(tx, negocio, ahora);
-      const [nombre, contacto] = [negocio.nombre, negocio.telefono ?? ''];
-      if (casa.estado === 'pausada') return { datos: { estado: 'pausada', negocio: { nombre, contacto } } };
-      if (casa.estado !== 'publicada') throw new Negado('cerrada');
+      if (casa.estado === 'apagada') throw new Negado('cerrada');
       const { textos, preguntas, elige, maxPersonas, tolerancia, guardaDias, semana, antes, cancela } = casa.ajustes;
+      const laCasa = {
+        negocio: { nombre: negocio.nombre, domicilio: negocio.direccion ?? '', contacto: negocio.telefono ?? '' },
+        zona: casa.negocio.zona,
+        cara: casa.ajustes.cara ?? casa.negocio.aspecto.guardado,
+        comprueba: seComprueba(proveedores),
+        textos, maxPersonas, tolerancia,
+      };
+      if (casa.estado === 'pausada') return { datos: { estado: 'pausada', ...laCasa } };
       const plano = elige === 'asignan' ? null : planoEnLinea(casa.ajustes, await leerPlano(tx, casa));
       return {
         datos: {
           estado: 'abierta',
-          negocio: { nombre, domicilio: negocio.direccion ?? '', contacto },
-          zona: casa.negocio.zona,
+          ...laCasa,
           desde: casa.pared.dia,
           hasta: sumaDias(casa.pared.dia, antes.maximoDias),
           cancelaHoras: cancela.cobra ? cancela.horas : null,
           plano: elige === 'mapa' ? plano : null,
           mapa: elige === 'mapa' ? await leerMapa(tx, casa) : null,
           zonas: elige === 'zona' ? (plano?.zonas ?? []).map(({ id, nombre: suyo }) => ({ id, nombre: suyo })) : [],
-          textos, preguntas, elige, maxPersonas, tolerancia, guardaDias, semana,
-          cara: casa.ajustes.cara ?? casa.negocio.aspecto.guardado,
-          comprueba: seComprueba(proveedores),
+          preguntas, elige, guardaDias, semana,
         },
       };
     }),

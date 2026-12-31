@@ -4,9 +4,11 @@ import { useState, type FormEvent } from 'react'
 import { METODOS, type Metodo } from '~/data/caja'
 import { mxn } from '~/data/restaurante'
 import type { Venta } from '~/data/tickets'
+import { Continuo } from '~/ui/continuo'
 import { Boton, Segmentado } from '~/ui/controles'
 import { CAMPO } from '~/ui/entradas'
 import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableTitulo } from '~/ui/menus'
+import { AUnToque } from '~/ui/motivos'
 
 import { useCorregir, type Hecho } from './tickets-estado'
 
@@ -25,45 +27,74 @@ export function CorregirPago({ v, alTerminar }: { v: Venta; alTerminar: (h: Hech
   const [escrita, setEscrita] = useState<string | null>(null)
   if (c === null) return null
   if (typeof c === 'string') return <p className="ve-dice">{c}</p>
-  const { pago, minima, corregir } = c
+  const { pago, minima, corregir, entre } = c
   const abrir = (si: boolean) => {
     setEscrita(null)
+    // Con varios, cada vez se dice cuál: tocar la forma ya lo corrige.
+    if (si) entre?.escoger(null)
     setAbierto(si)
   }
-  const propina = escrita === null ? pago.propina : leerPropina(escrita)
+  const suya = pago?.propina ?? 0
+  const propina = escrita === null ? suya : leerPropina(escrita)
   const baja = propina !== null && propina < minima
   const vale = propina !== null && !baja
-  const guardar = (metodo: Metodo = pago.metodo) => {
-    if (!vale) return
+  const guardar = (metodo = pago?.metodo) => {
+    if (!vale || !metodo) return
     // Primero se quita la caja: la hoja del PIN no puede quedar debajo.
     abrir(false)
     void corregir({ metodo, propina })
   }
+  const elPago = pago && (
+    <>
+      <Segmentado etiqueta="Cómo pagó" talla="md" opciones={FORMAS} valor={pago.metodo} alCambiar={guardar} />
+      <form
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault()
+          guardar()
+        }}
+      >
+        <label>
+          Propina
+          <input className={CAMPO} inputMode="decimal" autoComplete="off" value={escrita ?? (suya ? suya.toFixed(2) : '')} placeholder="0" aria-invalid={!vale || undefined} onChange={(e) => setEscrita(e.currentTarget.value)} />
+        </label>
+        {!vale && (
+          <p className="ve-no" role="status">
+            {baja ? `Ya se entregaron ${mxn(minima)}. Para bajarla, primero deshaz esa entrega en Corte.` : 'Escribe sólo la cantidad.'}
+          </p>
+        )}
+        <Boton talla="chico" disabled={!vale || propina === suya} onClick={() => guardar()}>
+          Guardar la propina
+        </Boton>
+      </form>
+    </>
+  )
   return (
     <Desplegable open={abierto} onOpenChange={abrir}>
       <DesplegableBoton icono={Edit02Icon}>Corregir el pago</DesplegableBoton>
       <DesplegableCaja sobre="edge" align="start" className="ve-corregir">
-        <DesplegableTitulo>Cómo pagó</DesplegableTitulo>
-        <Segmentado etiqueta="Cómo pagó" talla="md" opciones={FORMAS} valor={pago.metodo} alCambiar={guardar} />
-        <form
-          onSubmit={(e: FormEvent) => {
-            e.preventDefault()
-            guardar()
-          }}
-        >
-          <label>
-            Propina
-            <input className={CAMPO} inputMode="decimal" autoComplete="off" value={escrita ?? (pago.propina ? pago.propina.toFixed(2) : '')} placeholder="0" aria-invalid={!vale || undefined} onChange={(e) => setEscrita(e.currentTarget.value)} />
-          </label>
-          {!vale && (
-            <p className="ve-no" role="status">
-              {baja ? `Ya se entregaron ${mxn(minima)}. Para bajarla, primero deshaz esa entrega en Corte.` : 'Escribe sólo la cantidad.'}
-            </p>
-          )}
-          <Boton talla="chico" disabled={!vale || propina === pago.propina} onClick={() => guardar()}>
-            Guardar la propina
-          </Boton>
-        </form>
+        <DesplegableTitulo>{entre ? 'Cuál pago se corrige' : 'Cómo pagó'}</DesplegableTitulo>
+        {entre ? (
+          <>
+            <AUnToque
+              etiqueta="Cuál pago se corrige"
+              opciones={entre.opciones}
+              valor={entre.valor}
+              alElegir={(cual) => {
+                setEscrita(null)
+                entre.escoger(cual)
+              }}
+            />
+            <Continuo>
+              {elPago && (
+                <div key="pago" className="ve-corregir-pago">
+                  {elPago}
+                </div>
+              )}
+            </Continuo>
+          </>
+        ) : (
+          elPago
+        )}
       </DesplegableCaja>
     </Desplegable>
   )

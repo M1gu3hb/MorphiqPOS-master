@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, ReactNode, RefAttributes } from 'react'
 
 import { GlassLayer, GlassTabs, type GlassTabOption } from '@/components/liquid-glass'
 import { Enlace } from '~/site/router'
@@ -40,7 +40,8 @@ export type BotonProps = {
   cargando?: boolean
   /** Para la muestra: enseña «encima» o «presionado» sin cursor. */
   forzar?: 'encima' | 'presionado'
-} & ButtonHTMLAttributes<HTMLButtonElement>
+} & ButtonHTMLAttributes<HTMLButtonElement> &
+  RefAttributes<HTMLButtonElement>
 
 type Vestido = Pick<BotonProps, 'tono' | 'talla' | 'icono' | 'antes' | 'cargando' | 'forzar'>
 

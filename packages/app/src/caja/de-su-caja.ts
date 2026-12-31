@@ -7,25 +7,26 @@ import type { Contexto } from '../mesas/apartar.ts';
 import { esperaSuCorte } from './elegir.ts';
 
 export interface PagosPorCaja<P> {
-  /** Los que salen de esta caja: los suyos, y los de una que ya hizo su corte. */
+  /** Los que salen de estas cajas: los suyos, y los de una que ya hizo su corte. */
   readonly aqui: readonly P[];
   readonly enOtrasCajas: readonly PorDevolverEnOtraCaja[];
 }
 
 /**
  * Cada pago se devuelve desde la caja donde entró: ahí está su dinero. Los de otra que sigue abierta no se tocan
- * y se dice cuánto es y dónde. Si aquélla ya hizo su corte, no cambia: sale de ésta.
+ * y se dice cuánto es y dónde. Si aquélla ya hizo su corte, no cambia: sale de ésta. `deEstas`: de cuáles se saca; vacío
+ * si no hay ninguna abierta.
  */
 export async function separarPorCaja<P extends repoCobros.PagoCobrado>(
   { tx, ambito, ahora }: Contexto,
   ajustes: Ajustes,
-  cajaId: string | null,
+  deEstas: readonly string[],
   pagos: readonly P[],
 ): Promise<PagosPorCaja<P>> {
   const otras = new Map<string, repoCajas.CajaGuardada>();
   for (const id of new Set(pagos.map((pago) => pago.cajaId))) {
     const caja =
-      id === null || id === cajaId
+      id === null || deEstas.includes(id)
         ? null
         : await repoCajas.leerCaja(tx, ambito.organizacionId, id);
     if (caja?.cierre === null) otras.set(caja.id, caja);

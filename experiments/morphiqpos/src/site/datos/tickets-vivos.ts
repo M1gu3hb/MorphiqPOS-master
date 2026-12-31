@@ -184,3 +184,5 @@ export async function traerVenta(cuentaId: string, cuando?: () => Promise<void>,
 export async function ponerAlDiaLasVentas(cuando?: () => Promise<void>, sola = false) {
   await Promise.all([traerVentas(cuando, sola), mirando !== null && traerVenta(mirando, cuando, sola)])
 }
+/** Se movió dinero de una cuenta. Sólo si hay un ticket a la vista: fuera de Ventas no se pide nada. */
+export const siSeVeUna = async () => void (mirando !== null && (await ponerAlDiaLasVentas()))

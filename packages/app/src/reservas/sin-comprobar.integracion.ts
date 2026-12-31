@@ -231,12 +231,42 @@ describe('cuántas se pueden', () => {
   });
 });
 
-it('en pausa no se aparta, y lo apartado se puede cancelar', async () => {
+it('en pausa no se aparta ni se cambia; la que ya se tenía se ve y se cancela, y apagada del todo no se abre nada', async () => {
+  const suyo = r.celular();
+  const [mia, otra] = [miaDe(await suyo.pedir('rl-apartar', cita())), miaDe(await suyo.pedir('rl-apartar', cita({ min: alas(15) })))];
+  const abierta = await suyo.pedir('rl-casa', {}, { metodo: 'GET' });
+  await r.como('Gerente').hace(pausar, { si: true });
+  // Con qué dibujar su reserva, y nada de lo que se podría apartar.
+  const { cuerpo } = await suyo.pedir('rl-casa', {}, { metodo: 'GET' });
+  expect(Object.keys(cuerpo).sort()).toEqual(['cara', 'comprueba', 'estado', 'maxPersonas', 'negocio', 'ok', 'textos', 'tolerancia', 'zona']);
+  expect(abierta.cuerpo).toMatchObject({ ...cuerpo, estado: 'abierta' });
+  expect(await suyo.pedir('rl-apartar', cita({ min: alas(18) }))).toMatchObject(no('cerrada'));
+  const cambio = { intento: randomUUID(), llave: mia.llave, personas: 3, dia: HOY, min: alas(21), lugar: null, respuestas: {} };
+  expect(await suyo.pedir('rl-cambiar', cambio)).toMatchObject(no('cerrada'));
+  expect(miaDe(await suyo.pedir('rl-mia', { llave: mia.llave }))).toMatchObject({ estado: 'confirmada', personas: 2, puede: { cambiar: false, cancelar: true } });
+  expect(miaDe(await suyo.pedir('rl-cancelar', { llave: mia.llave })).estado).toBe('cancelada');
+  await sql`update reservas_ajustes set estado = 'apagada' where sucursal_id = ${s.negocio.sucursalId}`.execute(obtenerDb());
+  for (const accion of ['rl-mia', 'rl-cancelar']) expect(await suyo.pedir(accion, { llave: otra.llave })).toMatchObject({ estado: 404, ...no('cerrada') });
+  expect((await r.guardada(otra.folio)).estado).toBe('confirmada');
+});
+
+it('treinta días después de la reserva su llave ya no abre, y contesta lo mismo que una que no existe', async () => {
   const suyo = r.celular();
   const mia = miaDe(await suyo.pedir('rl-apartar', cita()));
-  await r.como('Gerente').hace(pausar, { si: true });
-  expect(await suyo.pedir('rl-apartar', cita({ min: alas(15) }))).toMatchObject(no('cerrada'));
-  expect(miaDe(await suyo.pedir('rl-cancelar', { llave: mia.llave })).estado).toBe('cancelada');
+  const inventada = `${mia.llave.slice(0, -1)}${mia.llave.endsWith('A') ? 'B' : 'A'}`;
+  // Son las doce y es para las ocho de la noche.
+  r.pasan((8 + T.llaveDias * 24) * 60);
+  expect(miaDe(await suyo.pedir('rl-mia', { llave: mia.llave })).folio).toBe(mia.folio);
+  r.pasan(1);
+  const cambio = { intento: randomUUID(), personas: 2, dia: HOY, min: alas(21), lugar: null, respuestas: {} };
+  for (const [accion, cuerpo] of [['rl-mia', {}], ['rl-cancelar', {}], ['rl-cambiar', cambio], ['rl-dias', { personas: 2 }]] as const) {
+    const con = (llave: string) => suyo.pedir(accion, { ...cuerpo, [accion === 'rl-dias' ? 'mueve' : 'llave']: llave });
+    const vieja = await con(mia.llave);
+    expect(vieja).toMatchObject({ estado: 404, ...no('no-encontrada') });
+    expect(vieja).toEqual(await con(inventada));
+  }
+  // El restaurante la conserva lo que haya dicho que guarda.
+  expect((await r.guardada(mia.folio)).nombre).toBe('Ana Pérez');
 });
 
 it('el rastro no dice con qué teléfono', async () => {

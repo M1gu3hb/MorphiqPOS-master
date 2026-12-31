@@ -66,6 +66,14 @@ export function loQueQueda(
     }));
 }
 
+/** Las piezas que no se han regresado, se hayan cobrado o no: al cancelar la cuenta entera, lo de cortesía también deja de venderse. */
+export function lasQueFaltan(renglones: readonly RenglonVendido[]): readonly ParteDeRenglon[] {
+  return renglones.flatMap(({ id, cantidad, devuelta }) => {
+    const faltan = aDiezmilesimas(cantidad) - aDiezmilesimas(devuelta);
+    return faltan > 0n ? [{ id, cantidad: deDiezmilesimas(faltan), importeCentavos: centavos(0n) }] : [];
+  });
+}
+
 /** Cuánto valen esos platillos. No se regresa más de lo que queda, ni lo que no se cobró. */
 export function loQueVale(
   renglones: readonly RenglonVendido[],

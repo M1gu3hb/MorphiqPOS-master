@@ -61,10 +61,14 @@ async function billetes(): Promise<BilletesDelCorte | null> {
   const sinAnotar = suyos.sinAnotar.reduce((suma, uno) => suma + uno.centavos, 0);
   expect(suyos.anotadoCentavos + sinAnotar + suyos.sueltosCentavos).toBe(esperadoCentavos);
   expect(suyos.piezas.reduce((suma, una) => suma + una.denominacionCentavos * una.deberiaHaber, 0)).toBe(suyos.anotadoCentavos);
+  expect(suyos.piezas.every((una) => una.entraron - una.salieron === una.deberiaHaber)).toBe(true);
   return suyos;
 }
+/** De cuáles quedan; las que entraron y salieron completas no. */
 const debeHaber = async (): Promise<Cuantas> =>
-  Object.fromEntries(((await billetes())?.piezas ?? []).map((una) => [una.denominacionCentavos, una.deberiaHaber]));
+  Object.fromEntries(
+    ((await billetes())?.piezas ?? []).filter((una) => una.deberiaHaber !== 0).map((una) => [una.denominacionCentavos, una.deberiaHaber]),
+  );
 const esperado = async () => (await cajaConCorte(s)).corte.esperadoCentavos;
 const DE_LA_SOPA = { 10_000: 1, 200: -1, 100: -1, 50: -1 };
 const guardado = async (tabla: 'pagos' | 'movimientos_caja' | 'devoluciones' | 'sesiones_caja') =>
@@ -425,12 +429,26 @@ describe('encendido', () => {
     });
     expect(caja.cierre).toMatchObject({ esperadoCentavos: corte.esperadoCentavos });
     expect(caja.corte?.billetes?.piezas).toEqual([
-      { denominacionCentavos: 20_000, deberiaHaber: 2, contadas: 2 },
-      { denominacionCentavos: 10_000, deberiaHaber: 1, contadas: 1 },
-      { denominacionCentavos: 5_000, deberiaHaber: 2, contadas: 1 },
-      { denominacionCentavos: 200, deberiaHaber: -1, contadas: null },
-      { denominacionCentavos: 100, deberiaHaber: -1, contadas: null },
-      { denominacionCentavos: 50, deberiaHaber: -1, contadas: null },
+      { denominacionCentavos: 20_000, entraron: 2, salieron: 0, deberiaHaber: 2, contadas: 2 },
+      { denominacionCentavos: 10_000, entraron: 1, salieron: 0, deberiaHaber: 1, contadas: 1 },
+      { denominacionCentavos: 5_000, entraron: 2, salieron: 0, deberiaHaber: 2, contadas: 1 },
+      { denominacionCentavos: 200, entraron: 0, salieron: 1, deberiaHaber: -1, contadas: null },
+      { denominacionCentavos: 100, entraron: 0, salieron: 1, deberiaHaber: -1, contadas: null },
+      { denominacionCentavos: 50, entraron: 0, salieron: 1, deberiaHaber: -1, contadas: null },
+    ]);
+  });
+
+  it('dice cuántos entraron y cuántos salieron, aunque de ésos ya no quede ninguno', async () => {
+    await abrir({ piezas: piezas({ 50_000: 1 }) });
+    await cobrada(1, CIEN);
+    await cajero().hace(moverCaja, { tipo: 'gasto', montoCentavos: 10_000, motivo: 'Hielo', billetes: anota({}, { 10_000: 1 }) });
+    const cuantos = (await billetes())?.piezas.map((una) => [una.denominacionCentavos, una.entraron, una.salieron]);
+    expect(cuantos).toEqual([
+      [50_000, 1, 0],
+      [10_000, 1, 1],
+      [200, 0, 1],
+      [100, 0, 1],
+      [50, 0, 1],
     ]);
   });
 
