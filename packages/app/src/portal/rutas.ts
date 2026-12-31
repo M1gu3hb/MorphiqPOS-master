@@ -1,4 +1,4 @@
-import type { MesaDelComensal, NoDelPortal, SiCambio } from '@morphiqpos/contracts';
+import type { MesaDelComensal, NoDelPortal, RespuestaDeLaMesa, SiCambio } from '@morphiqpos/contracts';
 import { conTransaccion, obtenerDb, repoLimite, repoPortal } from '@morphiqpos/data';
 
 import { direccionDe, redDe } from '../http/cabeceras.ts';
@@ -6,7 +6,7 @@ import type { Llamada, Ruta, Salida } from '../http/puerta.ts';
 import { bien, elNegocio, leer, siSeCruza, siSePasa } from '../http/sin-sesion.ts';
 import { verCarta } from './carta.ts';
 import { correr, type Telefono } from './correr.ts';
-import { codigoEntrada, consultaEntrada, FORMA_DEL_CODIGO, gestoEntrada } from './entrada.ts';
+import { codigoEntrada, consultaDeMesaEntrada, consultaEntrada, FORMA_DEL_CODIGO, gestoEntrada } from './entrada.ts';
 import { hacerGesto } from './gestos.ts';
 import {
   topesDeCodigosQueNoSon,
@@ -103,6 +103,7 @@ async function quienConsulta(
 
 export const rutaMesaDelComensal: Ruta = async (llamada) => {
   const { entrada, correlationId } = llamada;
+  const ahora = new Date().toISOString();
   const consulta = await quienConsulta(llamada);
   if ('seFrena' in consulta) return consulta.seFrena;
   const { suyo } = consulta;
@@ -111,7 +112,14 @@ export const rutaMesaDelComensal: Ruta = async (llamada) => {
     suyo === null
       ? sinLugar('cerrada')
       : await correr(suyo.telefono, (ctx) => verMesa(ctx, suyo.telefono.huella));
-  return bien(soloSiCambio(mesa, leer(consultaEntrada, entrada)?.version), correlationId);
+  const tiene = leer(consultaDeMesaEntrada, entrada);
+  const carta = suyo === null || tiene?.carta === undefined ? null : await verCarta(suyo.telefono);
+  const contesta: RespuestaDeLaMesa = {
+    ...soloSiCambio(mesa, tiene?.version),
+    ahora,
+    ...(carta !== null && { carta: soloSiCambio(carta, tiene?.carta ?? undefined) }),
+  };
+  return bien(contesta, correlationId);
 };
 
 export const rutaCartaDelComensal: Ruta = async (llamada) => {

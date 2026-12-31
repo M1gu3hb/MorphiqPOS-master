@@ -2,6 +2,22 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 31 de diciembre de 2026 · Las pantallas abiertas le preguntan mucho menos al servidor
+
+Sólo se nota al construir con `MOTOR=1`. Sin migraciones. En el restaurante no cambia nada a la vista.
+
+- **Una llamada por vuelta.** Todo lo que una pantalla abierta pregunta sola (mesas, comandas, cajas, lista de espera, carta, almacén, corte, personas…) va junto en `pulso`, cada 4.5 segundos. El servidor contesta completo sólo lo que cambió.
+- **Con los permisos de siempre.** El pulso sólo junta lecturas que ya existían; cada una se revisa igual que pedida sola. No cuenta como uso de la sesión si nadie tocó nada.
+- **Todos a la misma hora.** Los aparatos se acomodan al reloj del servidor y preguntan en el mismo momento.
+- **El teléfono del comensal** pregunta por su mesa y por la carta en la misma llamada.
+- **La conexión a la base se suelta a los 0.5 segundos** sin uso; antes, a los 10. Mientras hay una abierta, Vercel cobra la función como encendida.
+- **De noche, casi nada.** Con el negocio cerrado según su horario, sin nada abierto y cinco minutos sin que nadie la toque, la pantalla se duerme: pregunta una vez cada diez minutos, por si su sesión ya terminó. Al tocarla, al regresar a ella o una hora antes de abrir, despierta y se pone al día. Cocina no se duerme. Sin horario puesto, o con el de fábrica, ninguna se duerme.
+- **Tras un rechazo espera más.** Si el servidor falla, la pantalla espera el doble en vez de pedir cada cosa por su lado; si contestó que no, un minuto. El teléfono espera lo que le digan, o 20 segundos.
+- Pruebas nuevas: `pulso.test.mjs`, `conexion-pulso.test.mjs`, `pulso.test.ts`, `pulso.integracion.ts`, `cliente.test.ts` y `cliente.integracion.ts`.
+- **Al salir una persona** se olvida todo lo que su pantalla tenía a la mano, aunque otra entre enseguida.
+- **La huella que se guarda de cada acción** lleva el sello del servidor.
+- **Falta:** comprobar en el panel de Vercel cuánto bajó de verdad, cuando se publique.
+
 ## 30 de diciembre de 2026 · Reservas en línea, con el motor
 
 Las pantallas ya aprobadas funcionan con datos de verdad al construir con `MOTOR=1`. Sin él, nada cambia. Sin migraciones.

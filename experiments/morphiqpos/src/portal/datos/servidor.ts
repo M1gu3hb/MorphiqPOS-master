@@ -1,5 +1,6 @@
-import type { CartaDelComensal, MesaDelComensal, RespuestaDelPortal, SiCambio } from '@morphiqpos/contracts'
+import type { CartaDelComensal, ConsultaDeLaMesa, MesaDelComensal, RespuestaDeLaMesa, RespuestaDelPortal, SiCambio } from '@morphiqpos/contracts'
 
+import { COMPAS, creaCompas } from '~/data/compas'
 import { ponerCategorias, ponerGrupos } from '~/data/menu'
 
 import type { Contesta, Telefono } from './telefono'
@@ -13,8 +14,8 @@ import type { Foto, No, Pide, Puerta } from './tipos'
 //   servidor contesta: sin internet, con la respuesta perdida o recargando, sale otra vez con la misma clave y cuenta una.
 // · El precio, lo que se acabó y en qué va el pedido los dice siempre el servidor.
 
-/** Cada cuánto se pregunta cómo va la mesa, y cada cuánto se revisa la carta (ms). */
-const CADA = 4_000
+/** Cada cuánto se pregunta cómo va la mesa, y cada cuánto se revisa la carta con ella, en la misma llamada (ms). */
+const CADA = COMPAS
 const CADA_CARTA = 45_000
 /** Lo más que se espera para volver a intentar. */
 const LO_MAS = 20_000
@@ -46,6 +47,7 @@ export function creaServidor({ llave, telefono: t }: { /** La que trae la direcc
   /** Lo guardado no ha podido salir: entonces sí se enseña como va a quedar. */
   let atorada = false
   let cerrada = false
+  const compas = creaCompas(t.ahora)
   let foto = arma()
 
   function sinRedAhora() {
@@ -86,25 +88,38 @@ export function creaServidor({ llave, telefono: t }: { /** La que trae la direcc
     refresca()
   }
   const siSeNota = () => foto.sinRed !== sinRedAhora() && refresca()
-  async function traeMesa(): Promise<Contesta<unknown>> {
+  /** `conCarta`: de paso, si cambió. */
+  async function traeMesa(conCarta = false): Promise<Contesta<unknown>> {
     const de = turno
-    const r = await pide<SiCambio<MesaDelComensal>>('mesa-del-comensal', mesa ? { version: mesa.version } : {})
+    const consulta: ConsultaDeLaMesa = { ...(mesa && { version: mesa.version }), ...(conCarta && { carta: version ?? null }) }
+    const llegoAlla = compas.sale()
+    const r = await pide<RespuestaDeLaMesa>('mesa-del-comensal', consulta)
+    if (!r.ok || cerrada) {
+      siSeNota()
+      return r
+    }
+    const { ahora, carta, ...m } = r.datos
+    llegoAlla(Date.parse(ahora))
+    if (carta) ponCarta(carta)
     // Mientras contestaba, un gesto ya trajo la mesa como quedó: ésta es de antes.
-    if (!cerrada && r.ok && !('igual' in r.datos) && de === turno) pon(r.datos)
+    if (!('igual' in m) && de === turno) pon(m)
     else siSeNota()
     return r
   }
   async function traeCarta(): Promise<Contesta<unknown>> {
     const r = await pide<SiCambio<CartaDelComensal>>('carta-del-comensal', version === undefined ? {} : { version })
-    if (r.ok) cartaEn = t.ahora()
-    if (r.ok && !('igual' in r.datos)) {
-      version = r.datos.version
-      menu = menuDe(r.datos)
-      ponerCategorias(menu.categorias)
-      ponerGrupos(menu.grupos)
-      refresca()
-    } else siSeNota()
+    if (r.ok) ponCarta(r.datos)
+    siSeNota()
     return r
+  }
+  function ponCarta(c: SiCambio<CartaDelComensal>) {
+    cartaEn = t.ahora()
+    if ('igual' in c) return
+    version = c.version
+    menu = menuDe(c)
+    ponerCategorias(menu.categorias)
+    ponerGrupos(menu.grupos)
+    refresca()
   }
 
   // ─── Llegar ───────────────────────────────────────────────────────────────
@@ -153,16 +168,21 @@ export function creaServidor({ llave, telefono: t }: { /** La que trae la direcc
   // ─── Preguntar cómo va ────────────────────────────────────────────────────
 
   let quita = () => {}
+  /** Contestó que no: lo que pidió esperar, o lo más que se espera (ms). */
+  let freno = 0
   /** Quien ya no tiene lugar en esta mesa no pregunta: para volver a sentarse hay que leer el código. */
   const yaNo = () => cerrada || !mesa?.yo || mesa.parada === 'cerrada' || mesa.parada === 'codigo-viejo'
+  const puede = () => t.seVe() && t.hayRed()
   function late() {
     quita()
-    if (!yaNo()) quita = t.luego(() => void (t.seVe() && t.hayRed() ? unaVuelta() : Promise.resolve()).finally(late), fallas ? cuanto({ ok: false, codigo: '' }) + CADA : CADA)
+    if (!yaNo()) quita = t.luego(() => void (puede() ? unaVuelta() : Promise.resolve()).finally(late), freno || (fallas ? cuanto({ ok: false, codigo: '' }) + CADA : puede() ? compas.falta() : CADA))
   }
   async function unaVuelta() {
     const habia = seAcabo()
-    if (!(await traeMesa()).ok || yaNo()) return
-    if (!menu || t.ahora() - cartaEn > CADA_CARTA || seAcabo() !== habia) await traeCarta()
+    const r = await traeMesa(!menu || t.ahora() - cartaEn > CADA_CARTA)
+    freno = r.ok || [...SE_PERDIO, 'CONFLICTO_ESTADO'].includes(r.codigo) ? 0 : (r.espera ?? 0) * 1000 || LO_MAS
+    if (!r.ok || yaNo()) return
+    if (!menu || seAcabo() !== habia) await traeCarta()
     if (cola.length && !vaciando) await vacia()
   }
   /** Lo que dice que la carta cambió: renglones que ya no están como se sumaron, o el portal que se apagó y volvió. */

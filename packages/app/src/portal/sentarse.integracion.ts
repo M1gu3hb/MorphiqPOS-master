@@ -340,7 +340,7 @@ it('sólo lo que cambió se manda otra vez', async () => {
   const p = await portalDePrueba();
   const uno = await p.sentado(1);
   const { version } = await uno.mira();
-  expect(datosDe(await uno.pedir('mesa-del-comensal', { version }))).toEqual({ igual: true });
+  expect(datosDe(await uno.pedir('mesa-del-comensal', { version }))).toEqual({ igual: true, ahora: expect.any(String) });
   await uno.hace({ que: 'nombre', nombre: '  Rocío \n ' });
   const despues = datosDe(await uno.pedir('mesa-del-comensal', { version }));
   expect(despues).toMatchObject({ gente: [{ nombre: 'Rocío' }] });
@@ -349,4 +349,22 @@ it('sólo lo que cambió se manda otra vez', async () => {
   expect(datosDe(await uno.pedir('carta-del-comensal', { version: carta.version }))).toEqual({
     igual: true,
   });
+});
+
+it('con la mesa se pregunta también si cambió la carta, y sólo a quien tiene lugar', async () => {
+  const p = await portalDePrueba();
+  const uno = await p.sentado(1);
+  const carta = await uno.carta();
+  const { version } = await uno.mira();
+  const pide = async (entrada: object) => datosDe<Record<string, unknown>>(await uno.pedir('mesa-del-comensal', entrada));
+  expect(await pide({ version })).not.toHaveProperty('carta');
+  expect((await pide({ version, carta: null }))['carta']).toEqual(carta);
+  expect(await pide({ version, carta: carta.version })).toEqual({ igual: true, ahora: expect.any(String), carta: { igual: true } });
+  await p.ajustar({ llamar: false });
+  expect((await pide({ version, carta: carta.version }))['carta']).toMatchObject({ puede: { llamar: false } });
+
+  const nadie = p.telefono();
+  const suya = datosDe(await nadie.pedir('mesa-del-comensal', { carta: null }));
+  expect(suya).toMatchObject({ parada: 'cerrada', yo: null });
+  expect(suya).not.toHaveProperty('carta');
 });

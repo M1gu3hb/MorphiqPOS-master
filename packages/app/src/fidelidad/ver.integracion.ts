@@ -154,7 +154,7 @@ describe('el registro', () => {
       organizacionId: s.negocio.organizacionId, sucursalId: null, terminalId: null, rol: 'gerente' as const,
       identidadId: suyo?.identidadId ?? '', empleoId: suyo?.empleoId ?? '',
     };
-    const suelto = { ambito, autoriza: null, idempotencyKey: crypto.randomUUID() };
+    const suelto = { ambito, autoriza: null, idempotencyKey: crypto.randomUUID(), pimienta: 'p'.repeat(32) };
     expect(await comando(verRegistro, { ...suelto, entrada: { desde: null } })).toMatchObject({ ok: false });
     expect(await comando(verComoVa, { ...suelto, entrada: {} })).toMatchObject({ ok: false });
   });

@@ -121,3 +121,18 @@ Las siete preguntas de `docs/02` §5, en una tabla por pieza. «Igual», «corre
 ### 8. Negocio de demostración — rehecha
 Crea un negocio nuevo cada vez, sólo en una base de esta computadora. Los PIN se enseñan una vez y no se guardan.
 Correrlo dos veces crea dos negocios. Del viejo no se trajo nada.
+
+### 9. El pulso — nueva
+Todo lo que una pantalla abierta pregunta sola va en una llamada, `pulso`, cada 4.5 segundos. Lo que no cambió se contesta con «sigue igual».
+
+| Pregunta | Respuesta |
+| --- | --- |
+| Regla | Sólo las lecturas de `packages/app/src/pulso/lecturas.ts`. Cada una pasa por el mismo envoltorio que pedida sola |
+| Quién puede | Quien pueda cada lectura. A quien no, el mismo «no» de siempre, traiga la versión que traiga |
+| Dos toques / dos aparatos | Sólo lee. Todos preguntan a la misma hora del servidor: así se enciende una vez para todos |
+| Se va la red | La pantalla espera, igual que antes. Si el servidor falla, espera el doble; si vuelve a fallar sólo el pulso, cada cosa se pide sola durante un minuto. Si contestó que no, espera un minuto |
+| Cuándo no pregunta | Escondida, sin sesión, o dormida: el negocio cerrado según su horario, nada abierto y cinco minutos sin que nadie la toque. Dormida pregunta una vez cada diez minutos, para volver a la entrada si su sesión ya venció o la cerraron. Cocina no se duerme |
+| Corte y registros | Lo mismo que pidiendo cada cosa sola |
+| Dependencias | Ninguna, ni migración |
+
+**Lo que cuesta:** en Vercel se cobra el tiempo que la función sigue encendida, y sigue encendida hasta que se cierra la última conexión a la base (`ESPERA_SIN_USO_MS`, en `packages/data/src/cliente.ts`). Una llamada nueva que se repita sola debe entrar al pulso, no llevar su propio reloj.

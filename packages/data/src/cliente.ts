@@ -21,6 +21,13 @@ pg.types.setTypeParser(DATE, (valor: string) => valor);
 
 const CONEXIONES_POR_OMISION = 10;
 
+/**
+ * Cuánto se guarda una conexión sin uso. En Vercel la función sigue encendida, y se cobra, hasta que se cierra la última: con
+ * 10 s bastaba una consulta cada 10 s para que no se apagara nunca. Medio segundo alcanza para que lo que se pide seguido
+ * use la misma.
+ */
+const ESPERA_SIN_USO_MS = 500;
+
 /** Cada función de Vercel abre su propio grupo; `MORPHIQPOS_DB_POOL_MAX` lo baja donde haga falta. */
 function maximoDeConexiones(): number {
   const pedido = Number.parseInt(process.env['MORPHIQPOS_DB_POOL_MAX'] ?? '', 10);
@@ -35,7 +42,7 @@ export function configuracionDe(cadena: string): pg.PoolConfig {
     max: maximoDeConexiones(),
     // Menos de lo que aguanta el intermediario de Supabase: si cierra él primero, la siguiente
     // consulta se encuentra una conexión muerta.
-    idleTimeoutMillis: 10_000,
+    idleTimeoutMillis: ESPERA_SIN_USO_MS,
     keepAlive: true,
     keepAliveInitialDelayMillis: 5_000,
     connectionTimeoutMillis: 10_000,

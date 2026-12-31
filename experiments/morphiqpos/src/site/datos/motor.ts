@@ -1,11 +1,12 @@
-import type { Resultado } from '@morphiqpos/contracts'
+import type { ErrorComando, Resultado } from '@morphiqpos/contracts'
 
 import { hayRed, ponerContesta } from '../idavuelta'
+import { delEspejo, recordar, vaUnCambio } from './espejo'
 
 // Cómo se le pide algo al motor: siempre POST a /api/motor/<acción>, con JSON y del mismo sitio. La cookie de la sesión
 // viaja sola y la pantalla nunca la ve. El negocio y la sucursal no se mandan: los sabe el servidor.
 
-export type Accion = 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta | DeAlmacen | DePersonas | DelPortal | 'registros' | 'exportar-registros' | DeAvisos | DeDatos | DeAparatos | DeClientes | DeReservas
+export type Accion = 'pulso' | 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta | DeAlmacen | DePersonas | DelPortal | 'registros' | 'exportar-registros' | DeAvisos | DeDatos | DeAparatos | DeClientes | DeReservas
 /** Lo que piden desde sus teléfonos, cómo es el portal y los códigos de las mesas (datos/pedido-del-motor.ts, puesto-del-motor.ts y codigos-del-motor.ts). */
 type DelPortal =
   | 'mandar-lo-que-pidieron' | 'portal-del-negocio' | 'fijar-portal' | 'codigos' | 'fijar-diseno-de-codigos' | 'cambiar-codigo' | 'regresar-codigo' | 'codigos-impresos' | 'codigos-no-salieron'
@@ -108,6 +109,24 @@ const TOPE = 10_000
  */
 export async function pedir<T>(accion: Accion, cuerpo: object = {}, { sola = false, clave }: { sola?: boolean; clave?: string } = {}): Promise<{ datos: T; hora: number }> {
   if (!hayRed()) throw new FalloMotor(SIN_RESPUESTA, '', { noSalio: true })
+  // Lo que se pide solo y ya llegó junto en el pulso de esta vuelta (datos/pulso.ts) no se vuelve a pedir.
+  const ya = sola && !clave ? delEspejo(accion, cuerpo) : undefined
+  if (ya && 'no' in ya) throw falloDe(ya.no)
+  if (ya) return { datos: ya.datos as T, hora: ya.hora }
+  const termino = clave ? vaUnCambio() : undefined
+  let contesto = true
+  try {
+    return await alServidor<T>(accion, cuerpo, sola, clave)
+  } catch (e) {
+    contesto = e instanceof FalloMotor && ![SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO'].includes(e.codigo)
+    throw e
+  } finally {
+    termino?.()
+    if (contesto && !clave) recordar(accion, cuerpo)
+  }
+}
+
+async function alServidor<T>(accion: Accion, cuerpo: object, sola: boolean, clave?: string): Promise<{ datos: T; hora: number }> {
   const corta = new AbortController()
   const reloj = window.setTimeout(() => corta.abort(), TOPE)
   let r: Response
@@ -133,11 +152,17 @@ export async function pedir<T>(accion: Accion, cuerpo: object = {}, { sola = fal
   if (c?.ok && clave) oyen.get(accion)?.(c.datos)
   if (c?.ok) return { datos: c.datos, hora: Date.parse(r.headers.get('date') ?? '') || Date.now() }
   if (!c?.error || r.status >= 500) throw new FalloMotor(SERVIDOR)
-  const { esperaSegundos, regla: cual, motivo, fueraDeHorario, quedoAnotado, enLaCarta } = c.error.datos ?? {}
+  throw falloDe(c.error)
+}
+
+/** El «no» del servidor, como lo entiende la pantalla. */
+function falloDe(error: ErrorComando): FalloMotor {
+  if (error.codigo === 'ERROR_INTERNO') return new FalloMotor(SERVIDOR)
+  const { esperaSegundos, regla: cual, motivo, fueraDeHorario, quedoAnotado, enLaCarta } = error.datos ?? {}
   // Una nota o un gasto que ya está trae además por qué: «folio_repetido». Es lo que se pregunta. Y la sección que se quiere
   // quitar, cuántos platillos tiene: falta decir a cuál pasan.
   const regla = motivo ?? (typeof enLaCarta === 'number' ? 'FALTA_A_CUAL' : cual)
-  throw new FalloMotor(c.error.codigo, c.error.mensaje, { ...(typeof esperaSegundos === 'number' && { esperaSegundos }), ...(typeof regla === 'string' && { regla }), ...(fueraDeHorario === true && { fueraDeHorario }), ...(quedoAnotado === true && { quedoAnotado }) })
+  return new FalloMotor(error.codigo, error.mensaje, { ...(typeof esperaSegundos === 'number' && { esperaSegundos }), ...(typeof regla === 'string' && { regla }), ...(fueraDeHorario === true && { fueraDeHorario }), ...(quedoAnotado === true && { quedoAnotado }) })
 }
 
 function leer<T>(texto: string): Resultado<T> | null {

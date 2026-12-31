@@ -43,7 +43,7 @@ it('sólo las mesas activas de su sucursal, con quién las atiende y desde cuán
     .execute();
 
   const ver = (sucursalId: string | null) =>
-    comando(verSalon, { entrada: {}, ambito: negocio.ambito('dueno', { sucursalId }) });
+    comando(verSalon, { entrada: {}, ambito: negocio.ambito('dueno', { sucursalId }), pimienta: 'p'.repeat(32) });
 
   const aqui = await ver(negocio.sucursalId);
   if (!aqui.ok) throw new Error(aqui.error.codigo);

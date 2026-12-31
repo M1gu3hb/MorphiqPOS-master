@@ -140,6 +140,7 @@ export async function servicioDePrueba(): Promise<Servicio> {
         entrada,
         ambito,
         autoriza,
+        pimienta: 'p'.repeat(32),
         idempotencyKey: senas.clave ?? randomUUID(),
       });
     return {

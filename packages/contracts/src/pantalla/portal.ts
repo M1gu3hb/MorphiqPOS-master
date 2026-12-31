@@ -188,6 +188,19 @@ export interface RespuestaDelPortal {
 /** Lo que contestan `mesa-del-comensal` y `carta-del-comensal`. */
 export type SiCambio<T extends { readonly version: number }> = { readonly igual: true } | T;
 
+/** Lo que pide `mesa-del-comensal`. */
+export interface ConsultaDeLaMesa {
+  readonly version?: number;
+  /** De paso, si cambió la carta: la versión que ya se tiene, o nulo si ninguna. Sin esto no se busca. */
+  readonly carta?: number | null;
+}
+export type RespuestaDeLaMesa = SiCambio<MesaDelComensal> & {
+  /** La hora del servidor cuando llegó la pregunta: con ella, todos los aparatos preguntan en el mismo momento. */
+  readonly ahora: string;
+  /** Sólo si se preguntó por ella. */
+  readonly carta?: SiCambio<CartaDelComensal>;
+};
+
 export interface PlatilloDelPortal {
   readonly id: string;
   readonly nombre: string;

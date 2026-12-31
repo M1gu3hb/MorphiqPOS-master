@@ -8,6 +8,7 @@ const SUELTO = 1200
 export function dedo(ahora = () => performance.now()) {
   let abajo = false
   let ultimo = -SUELTO
+  let regreso = -SUELTO
   let toques = 0
   return {
     toca(e: Pick<Event, 'type' | 'isTrusted'>) {
@@ -17,8 +18,13 @@ export function dedo(ahora = () => performance.now()) {
       toques++
     },
     /** Se fue a otra ventana con el dedo puesto: ya no se sabrá cuándo lo suelta. */
-    suelta: () => void (abajo = false),
+    suelta: () => {
+      abajo = false
+      regreso = ahora()
+    },
     puesto: () => abajo || ahora() - ultimo < SUELTO,
+    /** Cuánto lleva sin que nadie la toque ni regrese a ella (ms). */
+    quieta: () => ahora() - Math.max(ultimo, regreso),
     /** Cuántos van: con eso se le dice al servidor si alguien está usando la pantalla. */
     toques: () => toques,
   }

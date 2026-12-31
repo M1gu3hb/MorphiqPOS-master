@@ -44,6 +44,10 @@ function servidor() {
     precioDe: (l) => s.platillo(l.platillo).precio + s.platillo(l.platillo).grupos.flatMap((g) => g.opciones.filter((o) => l.opciones[g.id]?.includes(o.id))).reduce((t, o) => t + o.precioCentavos, 0),
     cambia: () => void v++,
     cambiaLaCarta: () => void (c++, v++),
+    /** Cambió algo que no está en su cuenta: la mesa sigue igual. */
+    cambiaSoloLaCarta: () => void c++,
+    /** Su reloj. El del teléfono va por su lado. */
+    hora: Date.now,
   }
   let n = 0
   function gesto(g) {
@@ -96,7 +100,11 @@ function servidor() {
       if (s.ajustes.encendido) s.yo ??= 'yo-1'
       return { no: null, mesa: s.mesa() }
     },
-    'mesa-del-comensal': ({ version }) => (version === v ? { igual: true } : s.yo ? s.mesa() : { ...s.mesa(), parada: 'cerrada', mesa: { nombre: '', sillas: 0, mesero: '', abierta: false } }),
+    'mesa-del-comensal': ({ version, carta }) => ({
+      ...(version === v ? { igual: true } : s.yo ? s.mesa() : { ...s.mesa(), parada: 'cerrada', mesa: { nombre: '', sillas: 0, mesero: '', abierta: false } }),
+      ahora: new Date(s.hora()).toISOString(),
+      ...(carta !== undefined && s.yo && { carta: RUTAS['carta-del-comensal']({ version: carta }) }),
+    }),
     'carta-del-comensal': ({ version }) => {
       if (!s.yo) throw 'NO_ENCONTRADO'
       return version === c ? { igual: true } : { version: c, negocio: { nombre: 'Fonda de prueba', lugar: 'Centro' }, guardado: { diseno: 'color', cambios: { orden: ['sec-2', 'sec-1'] } }, colores: { 'sec-1': '#7a2233' }, puede: s.ajustes, secciones: s.carta }
@@ -104,10 +112,11 @@ function servidor() {
     'gesto-del-comensal': (g) => ({ no: gesto(g), mesa: s.mesa() }),
   }
   s.atiende = async (accion, cuerpo) => {
-    s.pedidas.push({ accion, ...structuredClone(cuerpo) })
+    s.pedidas.push({ accion, ...structuredClone(cuerpo), a: s.hora() })
     const pasa = accion === 'gesto-del-comensal' || s.cortaTodo ? s.corta.shift() : undefined
     if (pasa === 'ida') return { ok: false, codigo: 'SIN_RESPUESTA' }
     if (pasa === 'cruce') return { ok: false, codigo: 'CONFLICTO_ESTADO' }
+    if (s.dice) return { ok: false, codigo: s.dice, ...(s.espera && { espera: s.espera }) }
     let datos
     try {
       datos = structuredClone(RUTAS[accion](structuredClone(cuerpo)))
@@ -131,12 +140,15 @@ function telefono(s, antes = {}) {
   let ids = antes.ids ?? 0
   const relojes = new Set()
   const [red, vista] = [new Set(), new Set()]
+  s.hora = () => 1_700_000_001_234 + ahora
   const t = {
-    disco: antes.disco ?? caja(), propio: antes.propio ?? caja(), hay: true,
+    disco: antes.disco ?? caja(), propio: antes.propio ?? caja(), hay: true, escondido: false,
     pide: (a, c) => (t.hay ? s.atiende(a, c) : Promise.resolve({ ok: false, codigo: 'SIN_RESPUESTA' })),
-    hayRed: () => t.hay, oyeRed: (f) => (red.add(f), () => red.delete(f)), seVe: () => true, oyeVista: (f) => (vista.add(f), () => vista.delete(f)),
+    hayRed: () => t.hay, oyeRed: (f) => (red.add(f), () => red.delete(f)), seVe: () => !t.escondido, oyeVista: (f) => (vista.add(f), () => vista.delete(f)),
     ahora: () => ahora,
+    despierta: 0,
     luego(f, ms) {
+      t.despierta++
       const r = { f, a: ahora + ms }
       relojes.add(r)
       return () => relojes.delete(r)
@@ -146,6 +158,10 @@ function telefono(s, antes = {}) {
     red(si) {
       t.hay = si
       red.forEach((f) => f())
+    },
+    esconde(si) {
+      t.escondido = si
+      vista.forEach((f) => f())
     },
     async pasan(ms) {
       const hasta = ahora + ms
@@ -205,7 +221,7 @@ test('se suma, se pide y se ve cómo va; el precio es el del servidor y va lo qu
   assert.equal(f().porSalir, false)
   s.rondas[0].fase = 'encurso'
   s.cambia()
-  await t.pasan(4_100)
+  await t.pasan(4_600)
   assert.equal(f().fase, 'encurso')
   p.cierra()
 })
@@ -368,12 +384,70 @@ test('apagan el portal con el teléfono abierto y lo vuelven a encender: se ente
   const { s, t, p, f } = await sentado()
   s.ajustes = { ...s.ajustes, encendido: false }
   s.cambiaLaCarta()
-  await t.pasan(4_100)
+  await t.pasan(4_600)
   assert.equal(f().parada, 'apagado')
   s.ajustes = { ...s.ajustes, encendido: true }
   s.cambiaLaCarta()
-  await t.pasan(4_100)
+  await t.pasan(4_600)
   assert.equal(f().parada, null)
+  p.cierra()
+})
+
+test('quieto, una llamada por vuelta y a la hora en punto del servidor; la carta va en la misma', async () => {
+  const { s, t, p, f } = await sentado()
+  const antes = s.pedidas.length
+  await t.pasan(120_000)
+  const van = s.pedidas.slice(antes)
+  assert.deepEqual([...new Set(van.map((x) => x.accion))], ['mesa-del-comensal'])
+  assert.ok(van.length <= 27, `${van.length} en dos minutos`)
+  // La primera todavía no sabe qué hora es allá.
+  assert.ok(van.slice(1).every((x) => x.a % 4_500 === 0), van.map((x) => x.a % 4_500).join())
+  assert.equal(van.filter((x) => 'carta' in x).length, 2)
+  s.platillo('p-arr').precio = 29000
+  s.cambiaSoloLaCarta()
+  await t.pasan(50_000)
+  assert.equal(f().carta[1].precio, 29000)
+  assert.ok(s.pedidas.slice(antes).every((x) => x.accion === 'mesa-del-comensal'))
+  p.cierra()
+})
+
+test('si el servidor le dice que espere, espera lo que le dijo; si sólo dice que no, veinte segundos', async () => {
+  const { s, t, p } = await sentado()
+  const cuantas = async (ms) => {
+    const van = s.pedidas.length
+    await t.pasan(ms)
+    return s.pedidas.length - van
+  }
+  await cuantas(10_000)
+  Object.assign(s, { dice: 'DEMASIADOS_INTENTOS', espera: 60 })
+  assert.equal(await cuantas(4_600), 1)
+  assert.equal(await cuantas(55_000), 0)
+  assert.equal(await cuantas(5_000), 1)
+  Object.assign(s, { dice: 'NO_ENCONTRADO', espera: undefined })
+  await cuantas(60_000)
+  assert.equal(await cuantas(60_000), 3)
+  // Ya lo atiende: otra vez a su paso.
+  s.dice = undefined
+  await cuantas(20_000)
+  assert.ok((await cuantas(45_000)) >= 10)
+  p.cierra()
+})
+
+test('escondido no pregunta nada, y al volver a verlo se pone al día sin esperar su vuelta', async () => {
+  const { s, t, p, f } = await sentado()
+  await t.pasan(10_000)
+  t.esconde(true)
+  const van = s.pedidas.length
+  const desde = t.despierta
+  await t.pasan(600_000)
+  assert.equal(s.pedidas.length, van)
+  assert.ok(t.despierta - desde <= 600 / 4.5 + 1, `su reloj despertó ${t.despierta - desde} veces en diez minutos`)
+  s.parada = 'cerrada'
+  s.cambia()
+  t.esconde(false)
+  await t.pasan(0)
+  assert.equal(s.pedidas.length, van + 1)
+  assert.equal(f().parada, 'cerrada')
   p.cierra()
 })
 

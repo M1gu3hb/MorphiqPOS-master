@@ -64,6 +64,7 @@ export function rutaDeComando<E extends ZodType, S>(
         ambito,
         autoriza,
         correlationId,
+        pimienta: entorno.pimienta,
         ...(clave === null ? {} : { idempotencyKey: clave }),
       }),
     });

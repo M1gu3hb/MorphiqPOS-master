@@ -9,6 +9,7 @@ import { ambitoDeCajero, BaseFalsa, type TxFalsa } from './pruebas/dobles.ts';
 
 const ORDEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const CLAVE = 'clave-de-prueba';
+const PIMIENTA = 'p'.repeat(32);
 
 let base: BaseFalsa;
 /** Lo que recibió el cuerpo cada vez que corrió. */
@@ -51,6 +52,7 @@ function correr(cambios: Partial<PeticionComando> = {}, definicion: typeof cobra
     entrada: { ordenId: ORDEN },
     ambito: ambitoDeCajero(),
     idempotencyKey: CLAVE,
+    pimienta: PIMIENTA,
     ...cambios,
   });
 }
@@ -98,7 +100,7 @@ describe('la entrada', () => {
 
 describe('tocar dos veces', () => {
   it('escribir sin clave no se permite; leer no la pide', async () => {
-    const sinClave = { entrada: { ordenId: ORDEN }, ambito: ambitoDeCajero() };
+    const sinClave = { entrada: { ordenId: ORDEN }, ambito: ambitoDeCajero(), pimienta: PIMIENTA };
     const comando = crearComando({
       repositorio: base.repositorio,
       conTransaccion: base.conTransaccion,
@@ -114,6 +116,13 @@ describe('tocar dos veces', () => {
     expect(dos).toMatchObject({ datos: { hecho: true } });
     expect(base.auditoria).toHaveLength(1);
     expect(base.reintentos).toHaveLength(2);
+  });
+
+  it('la huella guardada lleva el secreto del servidor: con otro, la misma entrada ya no es la misma', async () => {
+    await correr();
+    expect(codigoDe(await correr({ pimienta: 'q'.repeat(32) }))).toBe('IDEMPOTENCIA_CONFLICTO');
+    expect(codigoDe(await correr())).toBe('ok');
+    expect(corridas).toHaveLength(1);
   });
 
   it('lo que se enseña una sola vez no se guarda: el reintento contesta sin eso', async () => {

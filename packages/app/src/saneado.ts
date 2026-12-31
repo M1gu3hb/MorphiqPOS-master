@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 
 /**
  * Lo que se guarda en la auditoría no lleva secretos ni el teléfono de un cliente: alguien la va a leer,
@@ -59,6 +59,15 @@ export function payloadDeAuditoria(
 /** La huella de una entrada. `{a,b}` y `{b,a}` son la misma petición y dan la misma. */
 export function huella(valor: unknown): string {
   return createHash('sha256').update(canonico(valor)).digest('hex');
+}
+
+/**
+ * La que se guarda en la base: sellada con el secreto del servidor. Lo que se teclea cabe en pocas
+ * combinaciones, y sin sello la huella se podría cotejar con cada una.
+ */
+export function huellaSellada(valor: unknown, pimienta: string): string {
+  const llave = createHmac('sha256', pimienta).update('huella-de-accion').digest();
+  return createHmac('sha256', llave).update(canonico(valor)).digest('hex');
 }
 
 function canonico(valor: unknown): string {

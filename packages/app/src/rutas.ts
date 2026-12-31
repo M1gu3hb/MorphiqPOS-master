@@ -134,6 +134,7 @@ import {
   rutaSentarse,
 } from './portal/rutas.ts';
 import { ponerEnlace, verEnlace } from './publico/enlace.ts';
+import { rutaPulso } from './pulso/pulso.ts';
 import { ponerCosto } from './recetas/costo.ts';
 import { guardarPreparacion, guardarReceta } from './recetas/guardar.ts';
 import { recetasPorEscribir, verPreparaciones, verReceta } from './recetas/ver.ts';
@@ -171,6 +172,8 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   sucursales: rutaDeComando(verSucursales),
   'elegir-sucursal': rutaElegirSucursal,
   intento: rutaDeComando(verIntento),
+  // Lo que una pantalla abierta pregunta sola, junto.
+  pulso: rutaPulso,
 
   mesas: rutaDeComando(verSalon),
   mapa: rutaDeComando(verMapa),

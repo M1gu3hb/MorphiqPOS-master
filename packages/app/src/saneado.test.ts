@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { huella, payloadDeAuditoria, sanear } from './saneado.ts';
+import { huella, huellaSellada, payloadDeAuditoria, sanear } from './saneado.ts';
 
 describe('lo que se guarda no lleva secretos', () => {
   it('los tapa a cualquier profundidad y deja lo que sólo se parece', () => {
@@ -49,5 +49,14 @@ describe('la huella de una petición', () => {
   it('no depende del orden de los campos, y sí del dinero', () => {
     expect(huella({ a: 1n, b: [2] })).toBe(huella({ b: [2], a: 1n, c: undefined }));
     expect(huella({ a: 1n })).not.toBe(huella({ a: 2n }));
+  });
+
+  it('la que se guarda depende del secreto: sin él no se puede cotejar con lo que se tecleó', () => {
+    const [una, otra] = ['p'.repeat(32), 'q'.repeat(32)];
+    const entrada = { telefono: '5512345678', b: 1n };
+    expect(huellaSellada(entrada, una)).toMatch(/^[0-9a-f]{64}$/);
+    expect(huellaSellada(entrada, una)).toBe(huellaSellada({ b: 1n, telefono: '5512345678' }, una));
+    expect(huellaSellada(entrada, una)).not.toBe(huellaSellada(entrada, otra));
+    expect(huellaSellada(entrada, una)).not.toBe(huella(entrada));
   });
 });

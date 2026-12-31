@@ -81,7 +81,9 @@ export function aparato(nombre, servidor) {
     mandadas: (ruta) => servidor.llego.filter((x) => x.aparato === nombre && x.ruta === ruta),
     async fetch(url, { headers, body }) {
       const ruta = url.replace('/api/motor/', '')
-      const modo = a.red[ruta] ?? a.red.todo ?? 'bien'
+      // Si a algo de lo que va junto le va mal, no hay pulso: así cada cosa se pide sola y le pasa lo que diga su ruta.
+      const juntas = ruta === 'pulso' && JSON.parse(body).pide.some((x) => a.red[x.accion]) ? 'noHay' : undefined
+      const modo = a.red[ruta] ?? a.red.todo ?? juntas ?? 'bien'
       await new Promise((listo) => setImmediate(listo))
       if (modo === 'noLlega') throw new TypeError('sin red')
       if (modo?.espera) await modo.espera
@@ -93,7 +95,7 @@ export function aparato(nombre, servidor) {
       }
       servidor.llego.push({ aparato: nombre, ruta, cuerpo, clave: headers['idempotency-key'], cabeceras: headers })
       // `yaSalio`: contesta cuando quien lo mandó ya cerró su sesión.
-      const r = modo === 'cae' ? no('ERROR_INTERNO', 'Algo falló de nuestro lado.') : modo?.yaSalio ? no('NO_AUTENTICADO', 'Tu acceso cambió.') : atender(ruta, cuerpo, headers)
+      const r = modo === 'cae' ? no('ERROR_INTERNO', 'Algo falló de nuestro lado.') : modo === 'noHay' ? no('NO_ENCONTRADO', 'No existe.') : modo?.yaSalio ? no('NO_AUTENTICADO', 'Tu acceso cambió.') : atender(ruta, cuerpo, headers)
       if (modo === 'pierde') throw new TypeError('se perdió')
       return { status: r.ok ? 200 : (HTTP[r.error.codigo] ?? 422), headers: new Map([['date', new Date().toUTCString()]]), text: async () => JSON.stringify(r) }
     },
@@ -124,6 +126,17 @@ export function aparato(nombre, servidor) {
     if (ruta === 'salir') return ((a.sesion = null), si({}))
     if (!(sesion ?? a.sesion)) return no('NO_AUTENTICADO', 'La sesión terminó. Vuelve a entrar.')
     const { quien, rol, id } = sesion ?? a.sesion
+    // Lo que la pantalla pregunta junto (datos/pulso.ts): cada cosa se anota también con su nombre, con `enPulso`.
+    if (ruta === 'pulso') {
+      const van = cuerpo.pide.map(({ accion, cuerpo: suyo, version }) => {
+        servidor.llego.push({ aparato: nombre, ruta: accion, cuerpo: suyo, cabeceras: headers, enPulso: true })
+        const r = atender(accion, suyo, {}, sesion)
+        if (!r.ok) return { error: r.error }
+        const nueva = JSON.stringify({ ...r.datos, ahora: undefined })
+        return nueva === version ? { igual: true } : { version: nueva, datos: r.datos }
+      })
+      return si({ ahora: new Date().toISOString(), de: id, van })
+    }
     const tema = servidor.temas?.[ruta]
     if (tema) return deTema(tema, sesion ?? a.sesion, cuerpo, headers['idempotency-key'])
     // Lo que cada tema le suma al servidor (conexion-orden-motor.mjs).

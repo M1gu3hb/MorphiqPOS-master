@@ -1,5 +1,6 @@
 import type { SesionEnPantalla } from '@morphiqpos/contracts'
 
+import { COMPAS } from '~/data/compas'
 import { esDeLlevar } from '~/data/llevar'
 import { avisar } from '~/ui/aviso'
 
@@ -19,11 +20,13 @@ import { empezarCocina, mandarToques, noHayComandas, traerCocina } from './cocin
 import { empezarCorte, traerCorte } from './corte-vivo'
 import { empezarTickets, ponerAlDiaLasVentas } from './tickets-vivos'
 import { traerDatos } from './datos-vivos'
+import { REVISA, SE_ASOMA, seDuerme } from './descanso'
+import { olvidarEspejo } from './espejo'
 import { estado, sesion } from './estado'
 import { esDeGesto, olvidarGestos } from './gesto'
 import { hayDudas, hayQuePreguntar, recordarDudas, revisar, terminoLaSesion } from './intentos'
 import { atenderLoMio } from './lo-mio'
-import { olvidarLoTocado, ponerLugar, recordarLugar } from './lugar'
+import { elHorarioDeAqui, olvidarLoTocado, ponerLugar, recordarLugar } from './lugar'
 import { hayDelNegocio, prepararNegocio, traerNegocio } from './negocio-del-motor'
 import { traerEspera } from './espera-viva'
 import { traerElPortal, tocaElPortal } from './al-ver-el-portal'
@@ -34,6 +37,7 @@ import { empezarLlevar, traerPedidos } from './llevar-vivos'
 import { FalloMotor, pedir, SERVIDOR, SIN_RESPUESTA } from './motor'
 import { cartaAlDia, empezarOrdenes, hayPorGuardar, mandarLoFormado, traerOrdenes } from './ordenes-vivas'
 import { empezarPersonas, meLlamoDeOtroModo, traerPersonas } from './personas-vivas'
+import { faltaParaLaSiguiente, pulsar } from './pulso'
 import { traerRegistros } from './registros-vivos'
 import { personaDeSesion } from './puestos'
 import { anotarLoAprobado, avisarDeLasTarjetas } from './tarjeta-viva'
@@ -50,10 +54,10 @@ import { empezarVenta, tocaTraerVenta, traerVenta } from './ventas-vivas'
 //   aunque las mesas sigan a la vista. Tocar la pantalla sí cuenta, aunque lo tocado no le pida nada al servidor.
 // · Lo que llega no le arranca a nadie lo que está tocando: espera a que suelte.
 
-/** Cada cuánto se preguntan las mesas y las comandas (ms). */
-const CADA = 5000
+/** Cada cuánto se preguntan las mesas y las comandas (ms), y lo demás de la vuelta con ellas (datos/pulso.ts). */
+const CADA = COMPAS
 /** Cada cuánto, además, cómo están las cajas: así la que abrió otro aparato se ve aquí sin tocar nada (ms). */
-const CADA_CAJA = 15_000
+const CADA_CAJA = 3 * CADA - 500
 /** Si no contesta, cada vez se espera más, hasta esto (ms). */
 const LO_MAS = 60_000
 /** Seguidas sin contestar para decir «Sin conexión»: una sola puede ser un tropiezo. */
@@ -119,7 +123,17 @@ export function arrancarMotor() {
 
   // ── Lo que se está tocando ──
   const suDedo = dedo()
-  const { toca } = suDedo
+  /** El negocio cerró y no hay nada vivo: no pregunta, hasta que alguien la toque o regrese a ella (datos/descanso.ts). */
+  let dormida = false
+  /** Cuándo empezó la última vuelta. */
+  let ultima = 0
+  // Cocina no se duerme: nadie la toca, y es la que avisa de un pedido fuera de hora.
+  const puedeDormir = () => rutaActual() !== 'cocina' && personaActual()?.rol !== 'cocina' && seDuerme({ horario: elHorarioDeAqui(), vivo: estado, quieta: suDedo.quieta(), cuando: new Date() })
+  const toca = (e: Event) => {
+    suDedo.toca(e)
+    if (dormida) yaMismo(false)
+    dormida = false
+  }
   let toquesContados = 0
   const TOQUES = ['pointerdown', 'pointerup', 'pointercancel', 'keydown'] as const
   const tocando = () => suDedo.puesto() || menuQueDetiene()
@@ -143,10 +157,14 @@ export function arrancarMotor() {
     const { fase, persona } = puerta()
     if (fase === 'entrando') return programar(400)
     if (fase !== 'dentro' || !persona || preguntando) return
+    if (dormida && !quienEs && puedeDormir() && performance.now() - ultima < SE_ASOMA) return programar(REVISA)
     preguntando = true
+    ultima = performance.now()
     let sigue = CADA
     try {
       await preguntar()
+      dormida = puedeDormir()
+      sigue = faltaParaLaSiguiente()
       fallos = 0
       yaDicho = ''
     } catch (e) {
@@ -163,7 +181,7 @@ export function arrancarMotor() {
   async function preguntar() {
     let persona = personaActual()!
     const van = suDedo.toques()
-    const sola = van === toquesContados
+    let sola = van === toquesContados
     if (quienEs || meLlamoDeOtroModo()) {
       const { datos } = await pedir<SesionEnPantalla>('sesion', {}, { sola })
       if (!sigueSiendo(persona.id)) return
@@ -185,6 +203,7 @@ export function arrancarMotor() {
         empezarLlevar()
         empezarCocina(real)
         if (esOtra) {
+          olvidarEspejo()
           olvidarGestos()
           olvidarLoTocado()
           empezarAvisos()
@@ -217,6 +236,12 @@ export function arrancarMotor() {
       // El servidor tropezó con uno: se repite en la siguiente vuelta, y mientras se sigue viendo lo demás.
       if (!(e instanceof FalloMotor) || ![SERVIDOR, 'COMANDO_EN_CURSO'].includes(e.codigo)) throw e
     })
+    // Todo lo que sigue, en una sola llamada. Si alguien había tocado algo, ésa ya lo contó como uso.
+    if (await pulsar(persona.id, sola)) {
+      toquesContados = van
+      sola = true
+    }
+    if (!sigueSiendo(persona.id)) return
     void elNegocio(sola)
     void losAvisos(sola)
     void loMio()

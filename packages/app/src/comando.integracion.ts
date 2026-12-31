@@ -12,6 +12,7 @@ import { negocioDePrueba, type NegocioDePrueba } from './pruebas/negocio.ts';
 
 /** El envoltorio contra Postgres de verdad: lo que un doble no puede asegurar. */
 
+const PIMIENTA = 'p'.repeat(32);
 let negocio: NegocioDePrueba;
 beforeAll(async () => {
   negocio = await negocioDePrueba();
@@ -60,6 +61,7 @@ const correr = (datos: Partial<z.input<typeof entrada>>, clave: string, rol: Rol
     entrada: { zona: 'Zona', ...datos },
     ambito: negocio.ambito(rol),
     idempotencyKey: clave,
+    pimienta: PIMIENTA,
   });
 
 const zonasLlamadas = async (nombre: string) =>
@@ -172,6 +174,7 @@ describe('el negocio y la sucursal', () => {
         entrada: { zona: 'Desde la otra', mesaId },
         ambito: negocio.ambito(rol, { sucursalId: otra.id }),
         idempotencyKey: randomUUID(),
+        pimienta: PIMIENTA,
       });
       expect(r).toMatchObject({ ok: true, datos: { mesa: null } });
     }
@@ -184,6 +187,7 @@ describe('el negocio y la sucursal', () => {
         entrada: { zona: 'No' },
         ambito: otro.ambito('cajero'),
         idempotencyKey: randomUUID(),
+        pimienta: PIMIENTA,
       });
     const cambiar = (cambio: { giro: string; paquete: string } | { activa: boolean }) =>
       obtenerDb()

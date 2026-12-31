@@ -8,7 +8,7 @@ import { fallo, validar } from './errores.ts';
 import { Cruce, PasoInexistente, Rechazo, Reintento, SinRastro, type Rastro } from './fallos.ts';
 import { claseDelFallo, correlationIdDe, registrar } from './observabilidad.ts';
 import type { RepositorioComandos } from './repositorio.ts';
-import { huella } from './saneado.ts';
+import { huellaSellada } from './saneado.ts';
 import { dentroDeLaSucursal, fronteraDelAmbito } from './sucursal/frontera.ts';
 
 /**
@@ -34,6 +34,8 @@ export interface PeticionComando {
   /** Quien puso su PIN para autorizarla, ya comprobado. */
   readonly autoriza?: Autoriza | null;
   readonly idempotencyKey?: string;
+  /** El secreto del servidor con el que se sella la huella de la entrada. */
+  readonly pimienta: string;
   readonly correlationId?: string;
   /** Sólo en pruebas: corta la acción en ese paso. */
   readonly interrumpirEn?: string;
@@ -97,7 +99,7 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
 
       const validada = validar(definicion.entrada, peticion.entrada);
       if (!validada.ok) throw new Rechazo('ENTRADA_INVALIDA', null, validada.error);
-      huellaEntrada = huella(validada.datos);
+      huellaEntrada = huellaSellada(validada.datos, peticion.pimienta);
 
       // Sólo para lo que escribe: guardar la respuesta de una lectura la congelaría.
       const clave = escribe ? claveValida(peticion.idempotencyKey) : null;

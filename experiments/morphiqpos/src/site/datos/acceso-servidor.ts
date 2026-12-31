@@ -6,6 +6,7 @@ import { empezarAvisos } from './avisos-vivos'
 import { empezarCajas, olvidarCajas, traerCajas } from './cajas-vivas'
 import { empezarCorte } from './corte-vivo'
 import { empezarTickets } from './tickets-vivos'
+import { olvidarEspejo } from './espejo'
 import { olvidarGestos } from './gesto'
 import { olvidarLoTocado, ponerLugar } from './lugar'
 import { empezarCocina, olvidarCocina } from './cocina-viva'
@@ -92,6 +93,7 @@ export const servidor: Puerta = {
         servidor.cerrarSesion()
         return { persona: null, aviso: 'Tu puesto todavía no tiene pantalla aquí' }
       }
+      olvidarEspejo()
       ponerLugar(datos)
       canal?.postMessage('entró')
       empezarSalon(persona)
@@ -116,6 +118,7 @@ export const servidor: Puerta = {
     }
   },
   cerrarSesion() {
+    olvidarEspejo()
     olvidarOrdenes()
     olvidarLoTocado()
     empezarLlevar()

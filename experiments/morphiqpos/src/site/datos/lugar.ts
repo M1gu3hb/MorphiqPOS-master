@@ -1,4 +1,4 @@
-import type { NegocioEnPantalla, SesionEnPantalla } from '@morphiqpos/contracts'
+import type { HorarioDelNegocio, NegocioEnPantalla, SesionEnPantalla } from '@morphiqpos/contracts'
 
 import { DE_FABRICA } from '~/data/papel'
 import { papelElegido, ponerPapel } from '~/ui/impresora'
@@ -21,6 +21,9 @@ const NADA: Lugar = { sucursal: '', nombre: '', domicilio: '', telefono: '', men
 /** Lo último que dijo el servidor. */
 let aqui: Lugar = NADA
 export const loDelServidor = () => aqui
+/** A qué horas abre cada día. Nulo: no lo ha puesto, o todavía no llega. */
+let horario: HorarioDelNegocio | null = null
+export const elHorarioDeAqui = () => horario
 /** Lo que se cambió en esta pantalla y el servidor todavía no tiene (datos/negocio-del-motor.ts): lo que llega no lo pisa. */
 export const tocados = new Set<DatoDelNegocio>()
 
@@ -70,10 +73,13 @@ function poner(l: Lugar) {
 /** Lo que contesta la sesión. Si es otro restaurante u otra sucursal, lo que se sabía del de antes no vale. */
 export function ponerLugar({ negocio: nombre, sucursal }: Pick<SesionEnPantalla, 'negocio' | 'sucursal'>) {
   const suya = sucursal ?? ''
+  if (aqui.nombre !== nombre || aqui.sucursal !== suya) horario = null
   poner(aqui.nombre === nombre && aqui.sucursal === suya ? aqui : { ...NADA, nombre, sucursal: suya })
 }
-export const llegoDelNegocio = ({ nombre, direccion, telefono, papel }: NegocioEnPantalla) =>
+export function llegoDelNegocio({ nombre, direccion, telefono, papel, ...suyo }: NegocioEnPantalla) {
+  horario = suyo.horario ?? null
   poner({ sucursal: aqui.sucursal, nombre, domicilio: direccion ?? '', telefono: telefono ?? '', mensaje: papel.mensaje, ancho: String(papel.anchoMm) })
+}
 /** Lo que el servidor acaba de guardar. */
 export const quedoDelNegocio = (cambio: Partial<Lugar>) => poner({ ...aqui, ...cambio })
 
