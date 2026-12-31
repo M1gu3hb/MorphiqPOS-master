@@ -10,7 +10,8 @@ const DICE: Readonly<Record<PorqueNoReserva, string>> = {
   ocupada: 'Esa mesa ya está ocupada a esa hora.',
   'mesas-juntas': 'Su mesa está junta con otra: primero sepáralas.',
   'sin-direccion': 'Falta la dirección de la página.',
-  'sin-mensajes': 'Falta quien mande los mensajes para comprobar teléfonos.',
+  'sin-pagina': 'Falta la dirección de internet donde se abre la página. La pone quien instala el sistema.',
+  'sin-mensajes': 'Falta quien mande los mensajes.',
   'sin-cobro': 'Falta con quién cobrar los anticipos.',
 };
 

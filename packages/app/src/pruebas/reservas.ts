@@ -7,7 +7,8 @@ import { sql } from 'kysely';
 
 import { configurarCon } from '../reservas/configurar.ts';
 import type { Cobrador } from '../publico/cobrador.ts';
-import { paginasDe, type Celular } from './publico.ts';
+import type { Proveedores } from '../publico/proveedores.ts';
+import { ORIGEN, paginasDe, type Celular } from './publico.ts';
 import type { OtrasSenas, Quien, Servicio } from './servicio.ts';
 
 /** Un restaurante con su página de reservas abierta. Es jueves 4 de marzo de 2027, a mediodía. */
@@ -18,13 +19,19 @@ const MINUTO = 60_000;
 export const alas = (horas: number, minutos = 0): number => horas * 60 + minutos;
 
 /** Como si ya hubiera con quién mandar los mensajes. */
-export const { guardarAjustes, publicar } = configurarCon({ mandar: async () => undefined, esPersona: async () => true, cobrar: null });
+export const { guardarAjustes, publicar } = configurarCon({ mandar: async () => undefined, esPersona: async () => true, cobrar: null }, ORIGEN);
 
-export async function conReservas(s: Servicio, cambios: Partial<AjustesDeReservas> = {}, cobrar: Cobrador | null = null) {
+export async function conReservas(
+  s: Servicio,
+  cambios: Partial<AjustesDeReservas> = {},
+  cobrar: Cobrador | null = null,
+  /** Otros: por ejemplo, sin con quién mandar mensajes. */
+  proveedores: Partial<Proveedores> = {},
+) {
   let ahora = MEDIODIA;
   const como = (quien: Quien, senas: OtrasSenas = {}) => s.como(quien, { ahora, ...senas });
-  const paginas = await paginasDe(s, { reloj: () => ahora, proveedores: { cobrar } });
-  const suyos = configurarCon({ mandar: async () => undefined, esPersona: async () => true, cobrar });
+  const paginas = await paginasDe(s, { reloj: () => ahora, proveedores: { cobrar, ...proveedores } });
+  const suyos = configurarCon({ mandar: async () => undefined, esPersona: async () => true, cobrar }, ORIGEN);
   const configurar = async (otros: Partial<AjustesDeReservas>) => {
     const { rows } = await sql<{ version: number }>`
       select version from reservas_ajustes where sucursal_id = ${s.negocio.sucursalId}`.execute(obtenerDb());

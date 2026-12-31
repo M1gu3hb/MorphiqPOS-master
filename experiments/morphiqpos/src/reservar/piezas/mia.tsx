@@ -47,9 +47,10 @@ export function LaMia({ h, mia, ahora, alIr }: { h: Hilo; mia: Mia; ahora: () =>
     const r = await h.paga(con)
     if (r?.ok) alIr(r.url)
   }
+  const avisan = casa.comprueba === false ? 'Aquí mismo vas a ver qué te contestan.' : 'Te avisamos con un mensaje.'
   const dice = {
     'por-pagar': mia.pide.cobro === 'garantia' ? `Falta tu tarjeta. No se cobra nada hoy: sólo si no llegas${tarde ? ' o cancelas' : ''}, ${pesos(mia.pide.total)}.` : `Falta el anticipo de ${pesos(mia.pide.total)}. Se descuenta de tu cuenta.${tarde ? ' Si cancelas, no se devuelve.' : ''}`,
-    'por-contestar': mia.hasta ? `Te contestan antes de las ${diceHora(paredDe(mia.hasta, casa.zona).min)}. Te avisamos con un mensaje.` : 'Te avisamos con un mensaje.',
+    'por-contestar': mia.hasta ? `Te contestan antes de las ${diceHora(paredDe(mia.hasta, casa.zona).min)}. ${avisan}` : avisan,
     confirmada: casa.textos.gracias || `Tu mesa se guarda ${casa.tolerancia} minutos.`,
     sentada: '',
     'no-llego': casa.negocio.telefono ? `¿Pasó algo? Llama al ${casa.negocio.telefono}.` : '',

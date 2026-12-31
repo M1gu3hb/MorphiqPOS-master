@@ -7,6 +7,7 @@ import { conForma } from '~/reservar/datos/ajustes'
 import { sumaDias } from '~/reservar/datos/fechas'
 import { TOPES } from '~/reservar/datos/topes'
 import type { Ajustes, Cuando, Dia, FormaDeTrabajar, Regla } from '~/reservar/datos/tipos'
+import { seCobra, SIN_COBRO } from '~/site/reservas-en-linea'
 import { Ico, teclasRadio, vars } from '~/ui/base'
 import { Calendario } from '~/ui/calendario'
 import { Segmentado } from '~/ui/controles'
@@ -105,6 +106,7 @@ export function PanelForma({ a, hoy, guardado, alPoner }: DePanel) {
             aria-checked={i === aqui}
             tabIndex={i === Math.max(0, aqui) ? 0 : -1}
             onKeyDown={teclasRadio}
+            disabled={f.id === 'anticipo' && i !== aqui && !seCobra()}
             onClick={() => {
               if (i === aqui) return
               momento('opcion')
@@ -113,7 +115,7 @@ export function PanelForma({ a, hoy, guardado, alPoner }: DePanel) {
           >
             <Dibujo de={f.id} />
             <b>{f.nombre}</b>
-            <small>{f.dice}</small>
+            <small>{f.id === 'anticipo' && !seCobra() ? SIN_COBRO : f.dice}</small>
           </button>
         ))}
       </div>
@@ -130,7 +132,7 @@ export function PanelForma({ a, hoy, guardado, alPoner }: DePanel) {
             </button>
           </Frase>
         ))}
-        <Frase que="Quien ya faltó" dice={a.siFalto.pide === 'nada' ? 'igual que todos' : a.siFalto.pide === 'reviso' ? 'tú la contestas' : `deja ${diceMonto(a.siFalto.monto)}`} guardado={guardado('siFalto')}>
+        <Frase que="Quien ya faltó" dice={a.siFalto.pide === 'nada' ? 'igual que todos' : sePide(a) === 'reviso' ? 'tú la contestas' : `deja ${diceMonto(a.siFalto.monto)}`} guardado={guardado('siFalto')}>
           <DeQuienFalto a={a} alPoner={alPoner} />
         </Frase>
         <div className="rl-otra">
@@ -138,7 +140,8 @@ export function PanelForma({ a, hoy, guardado, alPoner }: DePanel) {
             type="button"
             disabled={a.reglas.length >= 12}
             onClick={() => {
-              const r = reglaNueva(a)
+              const suya = reglaNueva(a)
+              const r: Regla = seCobra() ? suya : { ...suya, trato: { revisa: true, cobro: 'nada' } }
               momento('agregar')
               ponNueva(r.id)
               pon('nueva', conRegla(a, r), r)
@@ -154,6 +157,9 @@ export function PanelForma({ a, hoy, guardado, alPoner }: DePanel) {
   )
 }
 
+/** Sin con quién cobrar, a quien le tocaría dejar anticipo lo contesta el restaurante. Así lo hace también el servidor. */
+const sePide = (a: Ajustes) => (a.siFalto.pide === 'anticipo' && !seCobra() ? 'reviso' : a.siFalto.pide)
+
 function DeQuienFalto({ a, alPoner }: Pick<DePanel, 'a' | 'alPoner'>): ReactNode {
   const f = a.siFalto
   const pon = (x: Partial<Ajustes['siFalto']>) => alPoner('siFalto', { ...a, siFalto: { ...f, ...x } })
@@ -166,12 +172,13 @@ function DeQuienFalto({ a, alPoner }: Pick<DePanel, 'a' | 'alPoner'>): ReactNode
         opciones={[
           { value: 'nada', label: 'Lo mismo' },
           { value: 'reviso', label: 'La contestas' },
-          { value: 'anticipo', label: 'Anticipo' },
+          ...(seCobra() ? [{ value: 'anticipo', label: 'Anticipo' } as const] : []),
         ]}
-        valor={f.pide}
+        valor={sePide(a)}
         alCambiar={(pide) => (momento('opcion'), pon({ pide }))}
       />
-      {f.pide === 'anticipo' && <DelMonto m={f.monto} alPoner={(monto) => pon({ monto })} />}
+      {!seCobra() && <p>{SIN_COBRO}</p>}
+      {sePide(a) === 'anticipo' && <DelMonto m={f.monto} alPoner={(monto) => pon({ monto })} />}
       {f.pide !== 'nada' && (
         <Renglon nombre="Desde cuántas faltas">
           <Contador etiqueta="Faltas" min={1} max={9} valor={f.desde} alCambiar={(desde) => pon({ desde })} />

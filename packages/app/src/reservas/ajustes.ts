@@ -3,6 +3,7 @@ import { esDia, RESERVAS_DE_FABRICA, TOPES_RESERVA } from '@morphiqpos/domain/re
 import { z } from 'zod';
 
 import { idsEntrada } from '../carta/entradas.ts';
+import { guardadoEntrada } from '../portal/aspecto.ts';
 
 /** Lo que el negocio elige para reservar en línea, revisado campo por campo: la página la ve cualquiera. */
 
@@ -67,6 +68,8 @@ export const ajustesEntrada = z.strictObject({
   preguntas: z.array(z.enum(PREGUNTAS_DE_RESERVA)).max(PREGUNTAS_DE_RESERVA.length).refine(sinRepetir).readonly(),
   textos: z.strictObject({ titulo: texto(40), bienvenida: texto(140), gracias: texto(140) }),
   guardaDias: entero(1, 365),
+  // Lo guardado antes de que se pudiera escoger no la trae.
+  cara: guardadoEntrada.nullable().default(null),
 }) satisfies z.ZodType<AjustesDeReservas>;
 
 /** Los guardados. Unos que ya no se entienden valen como los de fábrica. */

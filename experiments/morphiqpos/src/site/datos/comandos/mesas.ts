@@ -6,12 +6,14 @@ import type { Mapa } from '~/data/mapa'
 import { nombreLimpio } from '~/data/personal'
 import { MESEROS } from '~/data/restaurante'
 import type { Mesa } from '~/data/salon'
+import { momento } from '~/momentos'
+import { avisar } from '~/ui/aviso'
 
 import { personaActual } from '../../persona'
 import type { Puerto } from '../../sesion'
 import { traerEspera } from '../espera-viva'
 import { estado, nombreDeMesa, type EnEspera } from '../estado'
-import { NoSePudo } from '../gesto'
+import { despues, NoSePudo } from '../gesto'
 import { cambiarMapa, empezarAGuardar, traerMapa, type CambiosDelMapa } from '../guardar-mapa'
 import { abreHoy, empleoDe, idDeMesa, mesaDelMotor, traerMesas } from '../mesas-vivas'
 import { Todavia } from '../todavia'
@@ -60,18 +62,33 @@ function aNombreDe({ deFijo }: Pick<MesaDelSalon, 'deFijo'>, mesero: number, no:
 
 export const mesas = () => {
   // ─── Abrir y soltar ───
-  const abrirMesa = comando('abrirMesa', {
+  const abrir = comando('abrirMesa', {
     ruta: 'abrir-mesa',
     nombre: 'mesa.abrir',
-    /** `mesero`: su lugar en la lista; el primero es quien entró. Quien la apartó se sienta solo. */
-    arma: (n: number, personas: number, mesero: number, _reserva?: unknown) => {
+    /** `mesero`: su lugar en la lista; el primero es quien entró. Quien la apartó se sienta solo. `aunqueReservada`: alguien dijo que sí. */
+    arma: (n: number, personas: number, mesero: number, aunqueReservada?: boolean) => {
       const no = `${nombreDeMesa(n)} no se abrió`
       const m = laDe(n, no)
       const meseroId = aNombreDe(m, mesero, no)
-      return { sobre: String(n), cuerpo: { mesaId: m.id, personas, ...(meseroId && { meseroId }) }, si: `${nombreDeMesa(n)} se abrió`, no }
+      return { sobre: String(n), cuerpo: { mesaId: m.id, personas, ...(meseroId && { meseroId }), ...(aunqueReservada && { aunqueReservada }) }, si: `${nombreDeMesa(n)} se abrió`, no }
     },
     luego,
   })
+  /**
+   * La que reservaron en línea para más tarde se ve libre, y el servidor avisa si los que llegan la alcanzarían. Quien atiende decide:
+   * lo dice el aviso, y ahí mismo se puede abrir. No es que haya pasado: contesta que no.
+   */
+  const abrirMesa = (n: number, personas: number, mesero: number, _reserva?: unknown): Promise<void> =>
+    abrir(n, personas, mesero).catch((e: unknown) => {
+      if (!(e instanceof NoSePudo) || e.codigo !== 'MESA_NO_DISPONIBLE' || !mesaDelMotor(n)?.enLinea?.length) throw e
+      avisar({
+        titulo: e.titulo,
+        detalle: e.detalle,
+        tono: 'alerta',
+        accion: { texto: 'Abrir de todos modos', alHacer: () => despues(abrir(n, personas, mesero, true), () => momento('abrirMesa')) },
+      })
+      return false as unknown as void
+    })
   const liberar = comando('liberarMesa', {
     ruta: 'liberar-mesa',
     nombre: 'mesa.liberar',

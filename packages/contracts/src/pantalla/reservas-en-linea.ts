@@ -1,3 +1,6 @@
+import type { AspectoDelPortal } from './portal-del-negocio.ts';
+import type { MesaDelSalon, PisoDelSalon, ZonaDelSalon } from './salon.ts';
+
 /**
  * Reservar en línea: lo que el negocio eligió, lo que ve quien reserva y el libro del restaurante.
  *
@@ -67,6 +70,8 @@ export interface AjustesDeReservas {
   readonly textos: { readonly titulo: string; readonly bienvenida: string; readonly gracias: string };
   /** Días que se guardan los datos de la persona después de la visita. */
   readonly guardaDias: number;
+  /** Cómo se ve la página. Nulo: igual que su portal. */
+  readonly cara: AspectoDelPortal['guardado'] | null;
 }
 
 // ── Lo que ve cualquiera ────────────────────────────────────────────────────
@@ -82,6 +87,16 @@ export interface MesaDelPlano {
 export interface PlanoDeReservas {
   readonly zonas: readonly { readonly id: string; readonly nombre: string; readonly pisoId: string | null }[];
   readonly mesas: readonly MesaDelPlano[];
+}
+
+/**
+ * Dónde está cada mesa, para dibujar el mismo mapa del restaurante. De una que no se da en línea sólo va su hueco, y de ninguna lo
+ * que pasa en ella.
+ */
+export interface MapaDeReservas {
+  readonly pisos: readonly PisoDelSalon[];
+  readonly zonas: readonly Pick<ZonaDelSalon, 'id' | 'nombre' | 'pisoId'>[];
+  readonly mesas: readonly Pick<MesaDelSalon, 'id' | 'numero' | 'zonaId' | 'capacidad' | 'forma' | 'tamano' | 'x' | 'y' | 'acomodo'>[];
 }
 
 export interface DiaLibre {
@@ -148,8 +163,12 @@ export type CasaDeReservas =
       readonly cancelaHoras: number | null;
       /** Sólo si se escoge en el mapa: sin nada de lo que pasa en las mesas. */
       readonly plano: PlanoDeReservas | null;
+      readonly mapa: MapaDeReservas | null;
       /** Sólo si se escoge la zona. */
       readonly zonas: readonly { readonly id: string; readonly nombre: string }[];
+      readonly cara: AspectoDelPortal['guardado'];
+      /** Si el teléfono se comprueba con un código. Si no, se manda escrito al apartar. */
+      readonly comprueba: boolean;
     } & Pick<AjustesDeReservas, 'textos' | 'preguntas' | 'elige' | 'maxPersonas' | 'tolerancia' | 'guardaDias' | 'semana'>);
 
 // ── Apartar ─────────────────────────────────────────────────────────────────
@@ -222,6 +241,10 @@ export interface LibroDeReservas {
   /** El día en que está abierto el negocio, y el que se pidió. */
   readonly hoy: string;
   readonly dia: string;
+  /** Qué minuto del día es ahora, y lo que hace falta para saber quién va tarde y qué mesa sigue apartada a otra hora. */
+  readonly min: number;
+  readonly tolerancia: number;
+  readonly dura: AjustesDeReservas['dura'];
   readonly reservas: readonly ReservaDelLibro[];
   /** Lo que espera respuesta, de cualquier día. */
   readonly porContestar: readonly ReservaDelLibro[];
@@ -258,6 +281,12 @@ export interface AjustesDeReservasGuardados {
   readonly version: number;
   readonly estado: LibroDeReservas['estado'];
   readonly enlace: string | null;
+  /** La dirección completa que se le da a la gente. Nula si todavía no hay dónde abrirla. */
+  readonly direccion: string | null;
+  /** Si ya hay con quién cobrar los anticipos. */
+  readonly cobra: boolean;
+  /** Si ya hay quien mande el código con que se comprueba el teléfono. */
+  readonly comprueba: boolean;
 }
 
 export interface TelefonoBloqueado {
@@ -270,4 +299,4 @@ export interface TelefonoBloqueado {
 /** Por qué no se hizo algo en el libro o en los ajustes. Va en `datos.porque`. */
 export type PorqueNoReserva =
   | 'no-esta' | 'ya-no-se-puede' | 'otro-dia' | 'temprano' | 'sin-mesa' | 'ocupada' | 'mesas-juntas'
-  | 'sin-direccion' | 'sin-mensajes' | 'sin-cobro';
+  | 'sin-direccion' | 'sin-pagina' | 'sin-mensajes' | 'sin-cobro';

@@ -72,7 +72,7 @@ export type Plano = Readonly<{ pisos: readonly Readonly<{ id: string; nombre: st
 
 export type Casa = Readonly<{
   /** `cerrada`: en pausa; dice cómo se llama y su teléfono. `no-existe`: también la que nunca se ha publicado. */
-  estado: 'abierta' | 'cerrada' | 'no-existe'
+  estado: 'abierta' | 'cerrada' | 'no-existe' | /** Todavía no contesta. */ 'sin-red'
   negocio: Readonly<{ nombre: string; domicilio: string; telefono: string; horario: string; logo?: Readonly<{ claro: string; oscuro: string }> }>
   zona: string
   cara: Guardado
@@ -91,6 +91,8 @@ export type Casa = Readonly<{
   plano: Plano | null
   /** Sólo si se escoge la zona. */
   zonas: readonly Readonly<{ id: string; nombre: string }>[]
+  /** `false`: no hay quien mande un código ni un aviso. */
+  comprueba?: boolean
 }>
 
 export type DiaLibre = Readonly<{ dia: Dia; hay: 'si' | 'lleno' | 'cerrado' }>
@@ -170,6 +172,10 @@ export type Puerta = {
   /** El teléfono comprobado de este aparato, tapado. `null`: falta comprobarlo. */
   conocido: () => { a: string; nombre: string } | null
   olvidar: () => void
+  /** Mientras no haya quien mande el código: el teléfono va escrito con la reserva. */
+  escrito?: (telefono: string) => void
+  /** Lo que se está preguntando no contesta; se vuelve a intentar solo. */
+  caida?: () => boolean
   codigo: (p: { telefono: string; reto: string; intento: string }) => Promise<R<Envio>>
   comprobar: (p: { envio: string; codigo: string }) => Promise<R<{ a: string }>>
   apartar: (p: Pedido) => Promise<R<{ mia: Mia }>>

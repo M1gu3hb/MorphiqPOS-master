@@ -5,7 +5,8 @@ import { encode } from 'uqr'
 
 import { momento } from '~/momentos'
 import type { Publicacion } from '~/reservar/datos/tipos'
-import { direccionDe, ponPublicacion } from '~/site/reservas-en-linea'
+import { direccionDe, ponPublicacion, useCarga } from '~/site/reservas-en-linea'
+import { esDeGesto } from '~/site/datos/gesto'
 import { Ico } from '~/ui/base'
 import { Boton } from '~/ui/controles'
 import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableTitulo } from '~/ui/menus'
@@ -14,7 +15,9 @@ import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableTitulo } fro
 
 export function Publicar({ p, puede }: { p: Publicacion; /** Sin mesas, sin horario o sin lugares no hay qué reservar: por qué. */ puede: string | null }) {
   const [copiado, ponCopiado] = useState<'si' | 'no' | null>(null)
-  const [falla, ponFalla] = useState(false)
+  const [falla, ponFalla] = useState<string | null>(null)
+  const [va, ponVa] = useState<Publicacion['estado'] | null>(null)
+  const { sinPagina } = useCarga()
   useEffect(() => {
     if (!copiado) return
     const t = setTimeout(() => ponCopiado(null), 2200)
@@ -22,9 +25,15 @@ export function Publicar({ p, puede }: { p: Publicacion; /** Sin mesas, sin hora
   }, [copiado])
   const url = direccionDe(p)
   const pon = (estado: Publicacion['estado']) => {
+    const queda = (porque: string | null) => {
+      ponFalla(porque)
+      momento(porque === null ? (estado === 'publicada' ? 'encender' : 'apagar') : 'error')
+    }
     const bien = ponPublicacion(estado)
-    ponFalla(!bien)
-    momento(bien ? (estado === 'publicada' ? 'encender' : 'apagar') : 'error')
+    if (typeof bien === 'boolean') return queda(bien ? null : 'Este aparato no lo dejó guardar.')
+    ponFalla(null)
+    ponVa(estado)
+    bien.then(() => queda(null), (e: unknown) => queda(esDeGesto(e) ? `${e.titulo}. ${e.detalle}` : 'No se pudo. Inténtalo otra vez.')).finally(() => ponVa(null))
   }
   const copia = () =>
     navigator.clipboard.writeText(url).then(
@@ -35,7 +44,7 @@ export function Publicar({ p, puede }: { p: Publicacion; /** Sin mesas, sin hora
   return (
     <div className="rl-publicar" data-estado={p.estado}>
       {abierta ? (
-        <div className="rl-enlace">
+        <div className="rl-enlace" data-cabe={typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? '' : undefined}>
           <button type="button" onClick={() => void copia()} aria-label="Copiar el enlace">
             <span>
               {copiado === 'no' ? 'No se pudo copiar' : copiado ? 'Enlace copiado' : `reservar / ${p.enlace}`}
@@ -51,13 +60,13 @@ export function Publicar({ p, puede }: { p: Publicacion; /** Sin mesas, sin hora
           </Desplegable>
         </div>
       ) : (
-        <Boton disabled={!!puede} onClick={() => pon('publicada')}>
+        <Boton disabled={!!puede || !!va} onClick={() => pon('publicada')}>
           {p.estado === 'pausada' ? 'Volver a abrir' : 'Publicar'}
         </Boton>
       )}
-      <p role="status" data-importa={falla || puede ? '' : undefined}>
-        {falla ? 'Este aparato no lo dejó guardar.' : (puede ?? (abierta ? 'Abierta: ya pueden reservar.' : p.estado === 'pausada' ? 'En pausa: ven tu teléfono para llamarte.' : 'Apagada: nadie la ve.'))}
-        {abierta && (
+      <p role="status" data-importa={!va && (falla || sinPagina || puede) ? '' : undefined}>
+        {va ? (va === 'publicada' ? 'Abriendo tu página…' : 'Pausando…') : (falla ?? sinPagina ?? puede ?? (abierta ? 'Abierta: ya pueden reservar.' : p.estado === 'pausada' ? 'En pausa: ven tu teléfono para llamarte.' : 'Apagada: nadie la ve.'))}
+        {abierta && !va && (
           <button type="button" onClick={() => pon('pausada')}>
             Pausar
           </button>

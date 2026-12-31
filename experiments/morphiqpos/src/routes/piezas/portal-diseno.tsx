@@ -170,7 +170,8 @@ function OtroColor({ suyo, tema, alPoner }: { suyo: Hex | null; tema: Tema; alPo
   )
 }
 
-export function Resto({ e, conLogo, alPoner }: { e: Estilo; conLogo: boolean; alPoner: Pone }) {
+/** `sinFotos`: donde se guarda todavía no caben imágenes; se dice y no se ofrece. */
+export function Resto({ e, conLogo, alPoner, sinFotos = false }: { e: Estilo; conLogo: boolean; alPoner: Pone; sinFotos?: boolean }) {
   const archivo = useRef<HTMLInputElement>(null)
   const [falla, setFalla] = useState(false)
   return (
@@ -186,7 +187,7 @@ export function Resto({ e, conLogo, alPoner }: { e: Estilo; conLogo: boolean; al
         </Grupo>
         <Prende
           titulo="Tu logo"
-          nota={!conLogo ? 'Súbelo en «El negocio» y sale aquí.' : e.logo ? 'En lugar del nombre.' : 'Va el nombre en letras.'}
+          nota={sinFotos ? 'Todavía no sale en esta página.' : !conLogo ? 'Súbelo en «El negocio» y sale aquí.' : e.logo ? 'En lugar del nombre.' : 'Va el nombre en letras.'}
           activo={e.logo && conLogo}
           apagado={!conLogo}
           alCambiar={(si) => {
@@ -197,10 +198,10 @@ export function Resto({ e, conLogo, alPoner }: { e: Estilo; conLogo: boolean; al
         <div className="pq-portada">
           <span>
             <b>Foto de portada</b>
-            <small>{falla ? 'Ese archivo no se pudo abrir. Usa un JPG o un PNG.' : e.portada ? 'Sale arriba de la carta.' : 'Opcional. Una foto ancha de tu lugar.'}</small>
+            <small>{sinFotos ? 'Todavía no se puede poner en esta página.' : falla ? 'Ese archivo no se pudo abrir. Usa un JPG o un PNG.' : e.portada ? 'Sale arriba de la carta.' : 'Opcional. Una foto ancha de tu lugar.'}</small>
           </span>
           {e.portada && <img src={e.portada} alt="La portada" />}
-          <span className="pq-portada-botones">
+          {!sinFotos && (<span className="pq-portada-botones">
             <Boton tono="secundario" talla="chico" antes={ImageUpload01Icon} onClick={() => archivo.current?.click()}>
               {e.portada ? 'Cambiar' : 'Elegir foto'}
             </Boton>
@@ -216,7 +217,7 @@ export function Resto({ e, conLogo, alPoner }: { e: Estilo; conLogo: boolean; al
                 Quitar
               </Boton>
             )}
-          </span>
+          </span>)}
           <input
             ref={archivo}
             type="file"

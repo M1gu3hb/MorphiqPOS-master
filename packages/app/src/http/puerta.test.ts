@@ -13,6 +13,7 @@ const entorno: Entorno = {
   cookiesSeguras: false,
   secretoDeClientes: null,
   origenDeClientes: null,
+  reservasAbiertas: false,
 };
 
 const bien = (datos: unknown): Resultado<unknown> => ({

@@ -60,17 +60,20 @@ export interface TopePublico {
   readonly ventanaSegundos: number;
 }
 
-export const clavesDe = ({ secreto, negocio }: Pick<ContextoPublico, 'secreto' | 'negocio'>, topes: readonly TopePublico[]) =>
+/** De qué negocio es la cuenta. */
+export interface DondeSeCuenta {
+  readonly secreto: string;
+  readonly negocio: Pick<repoPublico.NegocioDelEnlace, 'organizacionId'>;
+}
+
+export const clavesDe = ({ secreto, negocio }: DondeSeCuenta, topes: readonly TopePublico[]) =>
   topes.map(({ de, ...tope }) => ({
     ...tope,
     clave: huellaDe(secreto, 'tope', negocio.organizacionId, `${de}:${String(tope.ventanaSegundos)}`),
   }));
 
 /** Cuenta en su propia transacción: así queda contado aunque después se conteste que no. */
-export async function respetar(
-  ctx: Pick<ContextoPublico, 'secreto' | 'negocio'>,
-  topes: readonly TopePublico[],
-): Promise<void> {
+export async function respetar(ctx: DondeSeCuenta, topes: readonly TopePublico[]): Promise<void> {
   const rebasado = await repoLimite.contarIntento(clavesDe(ctx, topes));
   if (rebasado !== null) throw new Negado('espera', { espera: rebasado.esperaSegundos });
 }

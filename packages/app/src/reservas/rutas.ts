@@ -1,19 +1,19 @@
 import { obtenerDb, repoIdentidad } from '@morphiqpos/data';
 
-import type { Ruta } from '../http/puerta.ts';
+import type { Llamada, Ruta } from '../http/puerta.ts';
 import { rutaDeComando } from '../http/ruta.ts';
 import { SIN_PROVEEDORES } from '../publico/proveedores.ts';
 import { resolverAnticipo, verAnticiposPorResolver } from './anticipos.ts';
 import {
   aceptar, avisar, cancelarDesdeElLibro, cobrarGarantia, levantar, noLlego, ponerMesa, rechazar, reintentarDinero, sentar, siLlego,
 } from './atender.ts';
-import { bloquear, configurarCon, desbloquear, pausar, verAjustesDeReservas, verBloqueados } from './configurar.ts';
+import { bloquear, configurarCon, desbloquear, dondeSeAbre, pausar, verAjustesDeReservas, verBloqueados } from './configurar.ts';
 import { ponerAlCorriente } from './dinero.ts';
 import { cuentaDeDias, verLibro } from './libro.ts';
 
 /** Lo del punto de venta. Las de la página de los clientes están en `publico/rutas.ts`: es otra puerta. */
 
-const { guardarAjustes, publicar } = configurarCon(SIN_PROVEEDORES);
+const configurar = (llamada: Llamada) => configurarCon(SIN_PROVEEDORES, dondeSeAbre(llamada.entorno));
 
 /** Ya guardado, se le pide al proveedor que lo mueva. Si no contesta, queda escrito y se le vuelve a pedir en la siguiente. */
 const moviendoElDinero = (ruta: Ruta): Ruta => async (llamada) => {
@@ -40,9 +40,9 @@ export const RUTAS_DE_RESERVAS: Readonly<Record<string, Ruta>> = {
   'reservas-no-llego': rutaDeComando(noLlego),
   'reservas-si-llego': rutaDeComando(siLlego),
   'reservas-avisar': rutaDeComando(avisar),
-  'reservas-ajustes': rutaDeComando(verAjustesDeReservas),
-  'reservas-guardar-ajustes': rutaDeComando(guardarAjustes),
-  'reservas-publicar': rutaDeComando(publicar),
+  'reservas-ajustes': (llamada) => rutaDeComando(verAjustesDeReservas(dondeSeAbre(llamada.entorno), SIN_PROVEEDORES))(llamada),
+  'reservas-guardar-ajustes': (llamada) => rutaDeComando(configurar(llamada).guardarAjustes)(llamada),
+  'reservas-publicar': (llamada) => rutaDeComando(configurar(llamada).publicar)(llamada),
   'reservas-pausar': rutaDeComando(pausar),
   'reservas-bloquear': rutaDeComando(bloquear),
   'reservas-desbloquear': rutaDeComando(desbloquear),

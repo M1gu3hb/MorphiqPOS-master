@@ -11,6 +11,7 @@ export const entornoDe = (slug: string): Entorno => ({
   cookiesSeguras: false,
   secretoDeClientes: 'c'.repeat(32),
   origenDeClientes: null,
+  reservasAbiertas: false,
 });
 
 /** Un navegador contra la puerta de verdad: guarda las cookies que le mandan. */

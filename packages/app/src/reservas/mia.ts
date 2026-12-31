@@ -4,10 +4,10 @@ import { cancelaGratisHasta, cuentaHoy, estadoDe, quePuede } from '@morphiqpos/d
 import { z } from 'zod';
 
 import { definirPublica, Negado, type ContextoPublico } from '../publico/accion.ts';
-import { huellaDe } from '../publico/llaves.ts';
 import { exigirTelefono } from '../publico/telefono.ts';
 import { leerCasa, type Casa } from './casa.ts';
 import { llaveDe, reservaDeLaLlave } from './llave.ts';
+import { personaDe, seComprueba } from './quien.ts';
 
 /** La reserva vista por quien la hizo: sin su teléfono y sin nada de cómo trabaja el restaurante. */
 
@@ -21,10 +21,12 @@ export async function exigirCasa(tx: Transaccion, { negocio, ahora }: ContextoPu
   throw new Negado('cerrada');
 }
 
-export const personaDe = (ctx: ContextoPublico, telefono: string): string =>
-  huellaDe(ctx.secreto, 'telefono', ctx.negocio.organizacionId, telefono);
+/** Por qué se le pide algo. Que ese teléfono ya faltó sólo se le dice a quien comprobó que es suyo. */
+const loQueSeLePide = ({ proveedores }: ContextoPublico, { pide }: Guardada): MiReserva['pide'] =>
+  pide.porque === 'falto' && !seComprueba(proveedores) ? { ...pide, porque: 'siempre' } : pide;
 
-export function comoMia({ secreto, negocio, ahora }: ContextoPublico, casa: Casa, reserva: Guardada): MiReserva {
+export function comoMia(ctx: ContextoPublico, casa: Casa, reserva: Guardada): MiReserva {
+  const { secreto, negocio, ahora } = ctx;
   const { zona } = casa.negocio;
   const cuenta = cuentaHoy(reserva, ahora);
   const espera = ['por-pagar', 'por-contestar'].includes(estadoDe(reserva, ahora));
@@ -39,7 +41,7 @@ export function comoMia({ secreto, negocio, ahora }: ContextoPublico, casa: Casa
     dura: reserva.hasta - reserva.min,
     lugar: { zona: reserva.zona ?? '', ...(reserva.laEligio && mesa !== null && mesaId !== null && { mesa, mesaId }) },
     nombre: reserva.nombre ?? '',
-    pide: reserva.pide,
+    pide: loQueSeLePide(ctx, reserva),
     pagado: cuenta.pagado,
     garantizada: cuenta.garantizada,
     hasta: espera ? (reserva.vence?.getTime() ?? null) : null,

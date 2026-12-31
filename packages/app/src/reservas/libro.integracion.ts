@@ -8,6 +8,7 @@ import { abrirMesa } from '../mesas/abrir.ts';
 import { reservarMesa } from '../mesas/reservas.ts';
 import { unirMesas } from '../mesas/unir.ts';
 import { ponerEnlace } from '../publico/enlace.ts';
+import { ORIGEN } from '../pruebas/publico.ts';
 import { SIN_PROVEEDORES } from '../publico/proveedores.ts';
 import { guardarRenglones } from '../orden/guardar.ts';
 import { regla } from '../pruebas/atender.ts';
@@ -47,8 +48,9 @@ describe('ver el libro', () => {
   it('quién viene y a qué hora; el teléfono completo, sólo gerencia', async () => {
     const { mia } = await r.apartada(ANA, { respuestas: { ocasion: 'Cumple' } });
     await r.apartada(BETO, { dia: '2027-03-05' });
-    const { reservas, hoy, dia, estado } = await libro();
-    expect({ hoy, dia, estado }).toEqual({ hoy: HOY, dia: HOY, estado: 'publicada' });
+    const { reservas, porContestar, porRevisar, ...casa } = await libro();
+    expect(casa).toEqual({ hoy: HOY, dia: HOY, estado: 'publicada', min: alas(12), tolerancia: 15, dura: { chica: 90, grande: 120, grandeDesde: 5 } });
+    expect([porContestar, porRevisar]).toEqual([[], []]);
     expect(reservas).toMatchObject([
       { folio: mia.folio, nombre: 'Ana Pérez', telefono: '•••• 4567', min: alas(20), dura: 90, respuestas: { ocasion: 'Cumple' }, faltas: 0, visitas: 0 },
     ]);
@@ -325,15 +327,20 @@ describe('a quién ya no se le reserva', () => {
 });
 
 describe('los ajustes', () => {
-  it('de fábrica apagadas; publicar pide su dirección y con quién mandar mensajes', async () => {
+  it('de fábrica apagadas; publicar pide su dirección y que haya dónde abrirla, y no con quién mandar mensajes', async () => {
     const otro = await servicioDePrueba();
     const dueña = otro.como('Dueña');
-    expect(await dueña.hace(verAjustesDeReservas, {})).toEqual({ ajustes: RESERVAS_DE_FABRICA, version: 0, estado: 'apagada', enlace: null });
+    const ver = verAjustesDeReservas(ORIGEN, SIN_PROVEEDORES);
+    expect(await dueña.hace(ver, {})).toEqual({ ajustes: RESERVAS_DE_FABRICA, version: 0, estado: 'apagada', enlace: null, direccion: null, cobra: false, comprueba: false });
     expect(await dueña.intenta(publicar, { si: true })).toMatchObject(porque('sin-direccion'));
-    await dueña.hace(ponerEnlace, { enlace: `libro-${otro.negocio.sucursalId.slice(0, 8)}` });
-    expect(await dueña.intenta(configurarCon(SIN_PROVEEDORES).publicar, { si: true })).toMatchObject(porque('sin-mensajes'));
-    expect(await dueña.hace(publicar, { si: true })).toEqual({ estado: 'publicada' });
-    expect(await dueña.hace(verAjustesDeReservas, {})).toMatchObject({ version: 1, estado: 'publicada' });
+    const enlace = `libro-${otro.negocio.sucursalId.slice(0, 8)}`;
+    await dueña.hace(ponerEnlace, { enlace });
+    const [cerrado, abierto] = [configurarCon(SIN_PROVEEDORES, null), configurarCon(SIN_PROVEEDORES, ORIGEN)];
+    expect(await dueña.intenta(cerrado.publicar, { si: true })).toMatchObject(porque('sin-pagina'));
+    expect(await dueña.hace(verAjustesDeReservas(null, SIN_PROVEEDORES), {})).toMatchObject({ estado: 'apagada', enlace, direccion: null });
+    expect(await dueña.hace(abierto.publicar, { si: true })).toEqual({ estado: 'publicada' });
+    expect(await dueña.hace(ver, {})).toMatchObject({ direccion: `${ORIGEN}/r/${enlace}` });
+    expect(await dueña.hace(ver, {})).toMatchObject({ version: 1, estado: 'publicada' });
     expect(await dueña.hace(publicar, { si: false })).toEqual({ estado: 'apagada' });
     expect(await otro.como('Gerente').intenta(pausar, { si: true })).toMatchObject(porque('ya-no-se-puede'));
   });
@@ -347,8 +354,21 @@ describe('los ajustes', () => {
     expect(await r.como('Dueña').intenta(guardarAjustes, { ajustes: conAnticipo, version: 2 })).toMatchObject(porque('sin-cobro'));
   });
 
+  it('la cara de la página se guarda, y lo guardado antes de que hubiera vale como la de su portal', async () => {
+    const cara = { diseno: 'barra', cambios: { forma: 'recta', saludo: 'Buenas' } } as const;
+    await r.configurar({ cara });
+    const ver = verAjustesDeReservas(ORIGEN, SIN_PROVEEDORES);
+    expect((await r.como('Gerente').hace(ver, {})).ajustes.cara).toEqual(cara);
+    const casa = async () => (await r.celular().pedir('rl-casa', {}, { metodo: 'GET' })).cuerpo;
+    expect(await casa()).toMatchObject({ cara });
+    await sql`update reservas_ajustes set ajustes = ajustes - 'cara' where sucursal_id = ${s.negocio.sucursalId}`.execute(obtenerDb());
+    expect((await r.como('Gerente').hace(ver, {})).ajustes).toMatchObject({ cara: null, elige: 'asignan' });
+    expect(await casa()).toMatchObject({ cara: { diseno: 'color', cambios: {} } });
+  });
+
   it('lo que no se entiende no se guarda', async () => {
     const malos = [
+      { cara: { diseno: 'otro', cambios: {} } }, { cara: { diseno: 'color', cambios: { portada: 'javascript:alert(1)' } } },
       { cada: 20 }, { dura: { chica: 50, grande: 120, grandeDesde: 5 } }, { maxPersonas: 21 }, { cerrados: ['2027-02-30'] },
       { semana: [] }, { textos: { titulo: '<b>hola</b>', bienvenida: '', gracias: '' } }, { preguntas: ['tarjeta'] },
       { semana: Array.from({ length: 7 }, () => [{ desde: 780, hasta: 1_000 }, { desde: 900, hasta: 1_200 }]) }, { otra: 1 },

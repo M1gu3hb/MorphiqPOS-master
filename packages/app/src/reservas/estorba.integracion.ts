@@ -146,9 +146,9 @@ describe('en el salón', () => {
     const { mia } = await r.apartada(BETO, enSuMesa(1, { min: alas(14), personas: 3, nombre: 'Beto Ruiz' }));
     await r.apartada('5599999999', enSuMesa(2, { dia: '2027-03-05' }));
     const enLaMesa = async (numero: number) => (await mesera().hace(verSalon, {})).mesas.find((una) => una.numero === numero)?.enLinea;
-    const suya = { id: ana.id, hora: '20:00', nombre: 'Ana Pérez', personas: 2 };
+    const suya = { id: ana.id, hora: '20:00', nombre: 'Ana Pérez', personas: 2, confirmada: true };
     const { id } = await r.guardada(mia.folio);
-    expect(await enLaMesa(1)).toEqual([{ id, hora: '14:00', nombre: 'Beto Ruiz', personas: 3 }, suya]);
+    expect(await enLaMesa(1)).toEqual([{ id, hora: '14:00', nombre: 'Beto Ruiz', personas: 3, confirmada: true }, suya]);
     expect(await enLaMesa(2)).toEqual([]);
     await mesera().hace(cancelarDesdeElLibro, { id });
     expect(await enLaMesa(1)).toEqual([suya]);

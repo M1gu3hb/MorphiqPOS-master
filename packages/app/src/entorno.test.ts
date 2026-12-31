@@ -67,4 +67,11 @@ describe('la configuración del servidor', () => {
     for (const mala of [{ CLIENTES_URL: 'https://pos.example/t' }, alterna]) expect(() => con(mala)).toThrow('CLIENTES_URL');
     expect(() => con({ CLIENTES_URL: 'https://clientes.example', CLIENTES_SECRET: '' })).toThrow('CLIENTES_SECRET');
   });
+
+  it('la página de reservaciones no se abre sola: se pide, y necesita dónde', () => {
+    const con = (mas: object) => leerEntorno({ ...bueno, CLIENTES_SECRET: 'c'.repeat(32), ...mas }).reservasAbiertas;
+    const CLIENTES_URL = 'https://clientes.example';
+    expect([con({}), con({ CLIENTES_URL }), con({ RESERVAS_ABIERTAS: '1' }), con({ CLIENTES_URL, RESERVAS_ABIERTAS: 'no' })]).toEqual([false, false, false, false]);
+    expect(con({ CLIENTES_URL, RESERVAS_ABIERTAS: '1' })).toBe(true);
+  });
 });

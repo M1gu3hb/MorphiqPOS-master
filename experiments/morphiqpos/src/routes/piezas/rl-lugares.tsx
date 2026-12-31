@@ -6,6 +6,7 @@ import { alturaDelPiso, encuadra, faltaAlDedo, PUNTO } from '~/reservar/escena'
 import { TOPES } from '~/reservar/datos/topes'
 import type { Ajustes, ComoSeElige, Plano } from '~/reservar/datos/tipos'
 import { Sillas } from '~/reservar/piezas/mapa'
+import { seCobra, SIN_COBRO } from '~/site/reservas-en-linea'
 import { teclasRadio, vars } from '~/ui/base'
 import { Segmentado } from '~/ui/controles'
 import { Contador, Interruptor } from '~/ui/entradas'
@@ -27,7 +28,7 @@ const GRATIS = [1, 2, 4, 6, 12, 24, 48, 72]
 
 export function PanelLugares({ a, plano, guardado, alPoner }: DePanel) {
   const r = repartoDe(a, plano)
-  const { cancela } = a
+  const cancela = { ...a.cancela, cobra: a.cancela.cobra && seCobra() }
   return (
     <>
       <div className="pq-grupo">
@@ -56,8 +57,9 @@ export function PanelLugares({ a, plano, guardado, alPoner }: DePanel) {
         </div>
         <Frase que="Cancelar" dice={cancela.cobra ? `es gratis hasta ${diceHoras(cancela.horas)} antes` : 'siempre es gratis'} guardado={guardado('cancela')}>
           <Renglon nombre="Cobrar si cancelan tarde">
-            <Interruptor etiqueta="Cobrar si cancelan tarde" activo={cancela.cobra} alCambiar={(cobra) => (momento(cobra ? 'encender' : 'apagar'), alPoner('cancela', { ...a, cancela: { ...cancela, cobra } }, 'quien'))} />
+            <Interruptor etiqueta="Cobrar si cancelan tarde" activo={cancela.cobra} disabled={!seCobra()} alCambiar={(cobra) => (momento(cobra ? 'encender' : 'apagar'), alPoner('cancela', { ...a, cancela: { ...cancela, cobra } }, 'quien'))} />
           </Renglon>
+          {!seCobra() && <p>{SIN_COBRO}</p>}
           {cancela.cobra && (
             <>
               <Renglon nombre="Se cancela gratis hasta">

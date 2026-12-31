@@ -1,10 +1,10 @@
 import { ArrowRight01Icon, MinusSignIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 
 import { momento } from '~/portal/momentos'
 import { CampoCodigo, PedirOtro, useComprobar } from '~/publico/comprobar'
 import { dice, type R as DelTelefono } from '~/publico/pasos'
-import { comoSeDice } from '~/publico/telefono'
+import { comoSeDice, sirveTelefono } from '~/publico/telefono'
 import type { Tema } from '~/tokens'
 
 import { instanteDe, nombreDelDia, numeroDelDia } from './datos/fechas'
@@ -65,6 +65,19 @@ export function Reservar(p: DeReservar) {
   const hoja = altoDeHoja({ ...mide, alto, cima })
   const escena = useMemo(() => escenaDe({ ...mide, hoja, cima }), [mide, hoja, cima])
 
+  // Con los nombres de verdad, el que no cabe se achica hasta caber. El que cabe se ve como siempre.
+  const elNombre = useRef<HTMLHeadingElement>(null)
+  const [cabeNombre, ponCabeNombre] = useState(1)
+  useLayoutEffect(() => {
+    if (!(typeof __MOTOR__ !== 'undefined' && __MOTOR__)) return
+    const f = () => {
+      const e = elNombre.current
+      if (e?.scrollWidth) ponCabeNombre(Math.min(1, (vista === 'personas' ? e.parentElement! : e).clientWidth / e.scrollWidth))
+    }
+    f()
+    void document.fonts.ready.then(f)
+  }, [mide.w, vista, casa.negocio.nombre, casa.estado, v.estilo.letra, h.mias.length])
+
   // ── La hora ──
   const horas = h.horas ?? SIN_HORAS
   const [pasa, ponPasa] = useState<Min | null>(null)
@@ -124,6 +137,10 @@ export function Reservar(p: DeReservar) {
     }
     momento('enviar')
     if (conocido) void aparta()
+    else if (puerta.escrito && sirveTelefono(c.telefono)) {
+      puerta.escrito(c.telefono)
+      void aparta()
+    }
     else void (enCodigo ? c.comprueba() : c.pide())
   }
 
@@ -175,7 +192,7 @@ export function Reservar(p: DeReservar) {
       <Fondo vista={vista} tema={v.tema} uno={v.estilo.color.de !== 'secciones'} />
       {v.estilo.portada && <img className="r-portada" data-ve={portada ? '' : undefined} src={v.estilo.portada} alt="" />}
       <header className="r-cabeza">
-        <h1>{logo ? <img src={logo} alt={negocio.nombre} /> : negocio.nombre}</h1>
+        <h1 ref={elNombre} style={cabeNombre < 1 ? vars({ '--cabe': cabeNombre }) : undefined}>{logo ? <img src={logo} alt={negocio.nombre} /> : negocio.nombre}</h1>
         {negocio.domicilio && <p className="r-donde">{negocio.domicilio.split('\n')[0]}</p>}
         {vista !== 'mia' && !sinNombre && h.mias[0] && !h.mueve && (
           <button type="button" className="r-tuya" onClick={() => (momento('opcion'), h.ve(h.mias[0]))}>
@@ -245,12 +262,14 @@ export function Reservar(p: DeReservar) {
           {vista === 'dia' && (
             <div className="r-paso">
               <h2 tabIndex={-1}>{pregunta('dia', casa)}</h2>
+              <NoContesta puerta={puerta} />
               {h.dias && (v.traza.dia === 'lista' ? <ListaDeDias dias={h.dias} dia={b.dia} alElegir={(dia) => h.sigue({ dia, min: null, lugar: null, cualquiera: false })} /> : <Semanas dias={h.dias} dia={b.dia} alElegir={(dia) => h.sigue({ dia, min: null, lugar: null, cualquiera: false })} />)}
             </div>
           )}
           {vista === 'hora' && (
             <div className="r-paso">
               <h2 tabIndex={-1}>{pregunta('hora', casa)}</h2>
+              <NoContesta puerta={puerta} />
               {h.horas && !horas.some((x) => x.hay !== 'no') ? (
                 <>
                   <p>Ese día ya no queda lugar para {dicePersonas(b.personas)}.</p>
@@ -276,6 +295,7 @@ export function Reservar(p: DeReservar) {
           {vista === 'lugar' && (
             <div className="r-paso">
               <h2 tabIndex={-1}>{pregunta('lugar', casa)}</h2>
+              <NoContesta puerta={puerta} />
               {casa.plano ? (
                 <>
                   <p className="r-renglon" aria-live="polite">
@@ -347,6 +367,17 @@ const sabe = (x: PorqueNo): x is (typeof SABE_DECIR)[number] => SABE_DECIR.some(
 const esNo = <T,>(r: R<T>): r is No => !r.ok
 const delTelefono = <T,>(r: R<T>): DelTelefono<T> => (esNo(r) ? { ok: false, porque: sabe(r.porque) ? r.porque : 'fallo', espera: r.espera, quedan: r.quedan } : r)
 const atributos = (v: ReturnType<typeof vestir>, tema: Tema) => ({ ...v.atributos, 'data-theme': v.tema, 'data-tema-telefono': tema })
+
+const SIEMPRE_CONTESTA = () => false
+/** Lo que hay libre todavía no llega. */
+function NoContesta({ puerta }: { puerta: Puerta }) {
+  const caida = useSyncExternalStore(puerta.alCambiar, puerta.caida ?? SIEMPRE_CONTESTA)
+  return caida ? (
+    <div className="r-no" role="alert">
+      <p>No se pudo ver qué hay libre. Se vuelve a intentar solo.</p>
+    </div>
+  ) : null
+}
 
 /** No se pudo, y a un toque lo que más se parece. */
 function NoSePudo({ h }: { h: ReturnType<typeof useReserva> }) {

@@ -4,12 +4,13 @@ import { momento } from '~/momentos'
 import { cambiarDiseno, cambiarEstilo, DISENOS, estiloDe, LETRAS, ORDEN_DISENOS, type Cambios, type Estilo, type Guardado, type LetraId } from '~/portal/estilos'
 import { COLOR_DE_CASA } from '~/portal/disenos'
 import { LARGO_TEXTO, limpio } from '~/reservar/datos/ajustes'
-import { entornoDeMuestra } from '~/reservar/datos'
-import { caraDelPortal, type Config } from '~/reservar/datos/config'
+import type { Config } from '~/reservar/datos/config'
 import { puertaDeMuestra } from '~/reservar/datos/muestra'
 import type { Ajustes, Pregunta } from '~/reservar/datos/tipos'
 import { Reservar } from '~/reservar/reservar'
 import { traeLetra } from '~/reservar/vestir'
+import { MOTOR } from '~/site/datos/encendido'
+import { comoSeVe, entornoDeLaVista, laCaraDelPortal } from '~/site/vista-de-reservas'
 import type { Tema } from '~/tokens'
 import { teclasRadio } from '~/ui/base'
 import { CAMPO } from '~/ui/entradas'
@@ -33,7 +34,7 @@ const TEXTOS: readonly { id: keyof Ajustes['textos']; nombre: string; pista: str
 ]
 
 export function PanelCara({ a, guardado, alPoner, tema, conLogo }: DePanel & { tema: Tema; conLogo: boolean }) {
-  const [portal] = useState(() => caraDelPortal(localStorage))
+  const [portal] = useState(laCaraDelPortal)
   const g = a.cara ?? portal
   const e = estiloDe(g)
   useEffect(() => (Object.keys(LETRAS) as LetraId[]).forEach(traeLetra), [])
@@ -59,7 +60,7 @@ export function PanelCara({ a, guardado, alPoner, tema, conLogo }: DePanel & { t
         </Muestras>
       </Grupo>
       <div className="pq-mas">
-        <Resto e={e} conLogo={conLogo} alPoner={cambia} />
+        <Resto e={e} conLogo={conLogo} alPoner={cambia} sinFotos={MOTOR} />
         {guardado('forma') || guardado('logo') || guardado('portada') || guardado('diseno') || guardado('cara')}
         {a.cara && (
           <button type="button" className="pq-volver" onClick={() => (momento('deshacer'), pon('cara', null))}>
@@ -104,8 +105,8 @@ const INICIO = { vista: 'personas' } as const
 /** El diseño en chiquito, con la página de verdad. No se toca: es la muestra. */
 const Mini = memo(function Mini({ a, g, tema }: { a: Ajustes; g: Guardado; tema: Tema }) {
   const c = useMemo<Config>(() => ({ ajustes: { ...a, cara: g }, publicacion: { estado: 'publicada', enlace: 'ejemplo' } }), [a, g])
-  const [ahora] = useState(() => entornoDeMuestra().ahora)
-  const [puerta] = useState(() => puertaDeMuestra(entornoDeMuestra(), c, ahora))
+  const [ahora] = useState(() => entornoDeLaVista().ahora)
+  const [puerta] = useState(() => puertaDeMuestra(entornoDeLaVista(), c, ahora, comoSeVe()))
   useLayoutEffect(() => puerta.viste(c), [puerta, c])
   return (
     <span className="pq-mini" inert aria-hidden>

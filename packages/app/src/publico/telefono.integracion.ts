@@ -12,6 +12,7 @@ import { atender } from '../pruebas/atender.ts';
 import { cobrada, encender, SECRETO } from '../pruebas/fidelidad.ts';
 import { paginasDe, type OtrasPaginas } from '../pruebas/publico.ts';
 import { servicioDePrueba, type Servicio } from '../pruebas/servicio.ts';
+import { clavesDe } from './accion.ts';
 import { ponerEnlace } from './enlace.ts';
 import { NoSeMando } from './proveedores.ts';
 import { RUTAS_PUBLICAS } from './rutas.ts';
@@ -57,6 +58,20 @@ describe('la puerta', () => {
     const otro = await servicioDePrueba();
     const { enlace } = await paginasDe(otro);
     expect(await enTodas({}, { enlace })).toEqual(deFabrica);
+  });
+
+  it('la red que se pasa espera, también si pregunta por una casa que no existe; y ya pasada no se vuelve a la base', async () => {
+    const { celular } = await abiertas();
+    const suyo = celular('203.0.113.40');
+    const una = (enlace: string) => suyo.pedir('tarjeta-mia', {}, { enlace });
+    const salen = await Promise.all(Array.from({ length: 120 }, (_, n) => una(`no-hay-${String(n)}`)));
+    expect(new Set(salen.map(({ estado }) => estado))).toEqual(new Set([404]));
+    expect(await una('no-hay-otra')).toMatchObject({ estado: 429, ...no('espera') });
+    const [suya] = clavesDe({ secreto: SECRETO, negocio: { organizacionId: 'puerta' } }, [{ de: 'red:203.0.113.40', intentos: 120, ventanaSegundos: 60 }]);
+    const { numAffectedRows } = await sql`delete from limite_tasa where clave = ${suya?.clave}`.execute(obtenerDb());
+    expect(numAffectedRows).toBe(1n);
+    expect(await suyo.pedir('tarjeta-mia')).toMatchObject({ estado: 429, ...no('espera') });
+    expect(await celular().pedir('tarjeta-mia')).toMatchObject({ estado: 401 });
   });
 
   it('con el programa apagado no hay tarjeta ni se manda un código', async () => {

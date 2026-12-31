@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 
 import { grupoDe } from '~/data/grupos'
+import { CAE_MINUTOS } from '~/data/horas'
 import { enServicio } from '~/data/restaurante'
 import { subyacente, type Mesa } from '~/data/salon'
 import { momento } from '~/momentos'
@@ -16,6 +17,9 @@ import type { DelLibro, Dia, No } from '~/reservar/datos/tipos'
 import { avisar, cerrarAviso } from '~/ui/aviso'
 
 import { alCambiarSesion, poner } from './datos/estado'
+import { useGesto } from './datos/gesto'
+import { ACCIONES_EN_LINEA, aceptaEnElMotor, bloqueaEnElMotor, cancelaEnElMotor, desbloqueaEnElMotor, estorbosDelMotor, minutoDeAhora, noEranEnElMotor, noLlegoEnElMotor, numeroDeMesa, poneMesaEnElMotor, rechazaEnElMotor, seLePuedeDar, sientaEnElMotor, siLlegoEnElMotor, verElLibro } from './datos/libro-del-motor'
+import { elLibro, oyeElLibro } from './datos/libro-vivo'
 import { dejaAnticipo, quitarAnticipo, yaEntro } from './anticipo-en-la-cuenta'
 import { laMesa } from './nombres'
 import { reservasEnLinea } from './reservas-en-linea'
@@ -23,9 +27,7 @@ import { abrirMesa, hayDinero, liberarMesa, moverReserva, reservarMesa, restaura
 
 // LAS RESERVAS QUE ENTRAN EN LÍNEA, EN EL PUNTO DE VENTA. El libro lo escriben la página y esta pantalla; el mapa de mesas sigue siendo
 // el de siempre. Lo que está por llegar cae solo en su mesa, y lo que se hace en la mesa (sentar, mover, liberar) se anota en el libro.
-
-/** Con cuánto tiempo cae en el mapa: antes, la mesa todavía alcanza para alguien más. */
-export const CAE_MINUTOS = 90
+// Con el motor el libro es el del servidor (datos/libro-vivo.ts) y cada cosa que se hace es un comando suyo (datos/libro-del-motor.ts).
 
 let libro: Libro | null = null
 let version = 0
@@ -178,6 +180,8 @@ function abre(): Libro {
 let arrancado: Promise<unknown> | null = null
 /** Empieza a cuidar el libro. Una vez por visita, y sólo si el negocio ya publicó su página. */
 export function cuidaElLibro(): Promise<unknown> {
+  // Con el motor llega solo, con las mesas.
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return Promise.resolve()
   return (arrancado ??= (async () => {
     const l = abre()
     // La gente de ejemplo se guarda la primera vez: si no, cada lectura inventaría otra.
@@ -190,13 +194,18 @@ export function cuidaElLibro(): Promise<unknown> {
   })())
 }
 
-export type EnElLibro = Readonly<{ hoy: Dia; min: number; tolerancia: number; contestar: readonly DelLibro[]; revisar: readonly DelLibro[]; del: (dia: Dia) => readonly DelLibro[]; cuenta: (dias: readonly Dia[]) => ReturnType<typeof S.cuentaDias>; bloqueados: () => readonly S.Bloqueado[] }>
+/** `falta`: con el motor, ese día todavía no llega o no se pudo traer. */
+export type EnElLibro = Readonly<{ hoy: Dia; min: number; tolerancia: number; contestar: readonly DelLibro[]; revisar: readonly DelLibro[]; del: (dia: Dia) => readonly DelLibro[]; cuenta: (dias: readonly Dia[]) => ReturnType<typeof S.cuentaDias>; bloqueados: () => readonly Pick<S.Bloqueado, 'bloqueo' | 'quien'>[]; falta?: (dia: Dia) => 'buscando' | 'no' | null }>
 const suscribe = (f: () => void) => {
   oyen.add(f)
   return () => void oyen.delete(f)
 }
-/** El libro, como se le enseña a esta persona. `null`: todavía no se publica la página. */
-export function useLibroEnLinea(completo: boolean): EnElLibro | null {
+const useDelMotor = (_completo: boolean): EnElLibro | null => {
+  const v = useSyncExternalStore(oyeElLibro, elLibro, elLibro)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `v` es lo que se lee adentro
+  return useMemo(verElLibro, [v])
+}
+function useDeMuestra(completo: boolean): EnElLibro | null {
   const v = useSyncExternalStore(suscribe, () => version)
   return useMemo(() => {
     if (!v || reservasEnLinea().publicacion.estado === 'apagada') return null
@@ -205,9 +214,15 @@ export function useLibroEnLinea(completo: boolean): EnElLibro | null {
     return { hoy: pared.dia, min: pared.min, tolerancia: ajustes.tolerancia, contestar: l.lee(S.porContestar, { completo }), revisar: l.lee(S.porRevisar, { completo }), del: (dia) => l.lee(S.libro, { dia, completo }), cuenta: (dias) => l.lee(S.cuentaDias, { dias }), bloqueados: () => l.lee((b) => S.bloqueados(b), null) }
   }, [v, completo])
 }
+/** El libro, como se le enseña a esta persona. `null`: todavía no se publica la página. */
+export const useLibroEnLinea = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? useDelMotor : useDeMuestra
+const useCualquiera = (id: string | undefined) => ACCIONES_EN_LINEA.map((a) => useGesto(a, id ?? '')?.fase === 'enviando').includes(true)
+/** ¿Se le está haciendo algo a esa reserva? En la demostración todo pasa al instante. */
+export const useEnCamino: (id: string | undefined) => boolean = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? useCualquiera : () => false
 
 /** La hora de la reserva en línea que ya tiene cada mesa en ese rato, para no apartarla dos veces. Con la página apagada no hay ninguna. */
 export function estorbosEnLinea(hora: number | string, personas: number, menos?: string): (n: number) => string | null {
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return estorbosDelMotor(hora, personas, menos)
   if (!arrancado || reservasEnLinea().publicacion.estado === 'apagada') return () => null
   const ids = new Map(mapaDe(localStorage).mesas.map((m) => [m.n, m.id]))
   const [h, m = 0] = typeof hora === 'string' ? hora.split(':').map(Number) : [0, hora]
@@ -220,9 +235,10 @@ export function estorbosEnLinea(hora: number | string, personas: number, menos?:
   }, null)
 }
 /** Esas mesas, si los sentaran ahora mismo. */
-export const estorbosAhora = (r: DelLibro) => estorbosEnLinea(abre().ctx().pared.min, r.personas, r.id)
+export const estorbosAhora = (r: DelLibro) => estorbosEnLinea(typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? minutoDeAhora() : abre().ctx().pared.min, r.personas, r.id)
 /** ¿Se le puede dar esa mesa a la hora de su reserva? */
 export function sePuedeDar(id: string): (n: number) => boolean {
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return seLePuedeDar(id)
   const ids = new Map(mapaDe(localStorage).mesas.map((m) => [m.n, m.id]))
   return abre().lee((b, c) => (n: number) => ids.has(n) && S.seLePuedeDar(b, c, { id, mesa: ids.get(n)! }), null)
 }
@@ -257,6 +273,7 @@ export async function sientaReserva(r: DelLibro, donde?: number): Promise<boolea
     avisar({ titulo: ajena ? `Esa mesa ya la reservaron para las ${ajena}` : m ? 'Esa mesa está ocupada' : 'Todavía no tiene mesa', tono: 'alerta' })
     return false
   }
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return sientaEnElMotor(r, m.n, como === 'con-gente' && !sinAbrir(m))
   // Lo que se hace aquí ya se anota aquí: el mapa no lo cuenta otra vez.
   enElMapa = new Map([...enElMapa].filter(([id]) => id !== r.id))
   const abrio = como === 'lista' || sinAbrir(m)
@@ -267,11 +284,14 @@ export async function sientaReserva(r: DelLibro, donde?: number): Promise<boolea
 const cuentaDel = (folio: string) => Object.entries(sesion().anticipos ?? {}).find(([, a]) => a.folio === folio)?.[0]
 /** ¿Todavía se puede decir que no eran ellos? Con su anticipo ya usado, o su cuenta cobrándose, no. */
 export function puedeVolver(r: DelLibro): boolean {
+  // Si su cuenta ya se cobró, el servidor dice que no.
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return true
   const n = cuentaDel(r.folio)
   return n === undefined ? !yaEntro(r.folio) : !hayDinero(sesion(), Number(n))
 }
 /** No eran ellos: vuelve a esperarse en la mesa que tenía, con su anticipo. `antes`: cómo estaba la mesa, si se abrió para ellos. */
 export async function noEranEllos(r: DelLibro, antes?: Mesa): Promise<boolean> {
+  if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) return noEranEnElMotor(r.id)
   const n = cuentaDel(r.folio)
   const quito = n === undefined ? !yaEntro(r.folio) : quitarAnticipo(Number(n), r.folio)
   if (!quito || (antes && !restaurarMesa(antes, 'sentada'))) {
@@ -295,14 +315,14 @@ async function conAviso<D>(f: Accion<D, Hecho>, d: D, bien: Parameters<typeof mo
   if (!r.ok) avisar({ titulo: DICE[r.porque] ?? 'Esa reserva ya cambió', tono: 'mal' })
   return r.ok
 }
-export const aceptaReserva = (id: string) => conAviso(S.acepta, { id }, 'reserva')
-export const rechazaReserva = (id: string) => conAviso(S.rechaza, { id }, 'cancelado')
-export const cancelaReserva = (id: string) => conAviso(S.cancelaCasa, { id }, 'cancelado')
-export const noLlegoReserva = (id: string) => conAviso(S.noLlego, { id }, 'opcion')
-export const siLlegoReserva = (id: string) => conAviso(S.siLlego, { id }, 'deshacer')
+export const aceptaReserva = (id: string) => (typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? aceptaEnElMotor(id) : conAviso(S.acepta, { id }, 'reserva'))
+export const rechazaReserva = (id: string) => (typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? rechazaEnElMotor(id) : conAviso(S.rechaza, { id }, 'cancelado'))
+export const cancelaReserva = (id: string) => (typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? cancelaEnElMotor(id) : conAviso(S.cancelaCasa, { id }, 'cancelado'))
+export const noLlegoReserva = (id: string) => (typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? noLlegoEnElMotor(id) : conAviso(S.noLlego, { id }, 'opcion'))
+export const siLlegoReserva = (id: string) => (typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? siLlegoEnElMotor(id) : conAviso(S.siLlego, { id }, 'deshacer'))
 export const cobraGarantiaDe = (id: string) => conAviso(S.cobraGarantia, { id }, 'cobro')
 /** Le pone una mesa a la que se quedó sin ella. */
-export const poneMesaDe = (id: string, n: number) => conAviso(S.poneMesa, { id, mesa: idDe(n) ?? '' }, 'mudanza')
+export const poneMesaDe = (id: string, n: number) => (typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? poneMesaEnElMotor(id, n) : conAviso(S.poneMesa, { id, mesa: idDe(n) ?? '' }, 'mudanza'))
 /** Vuelve a pedir lo que no salió, o devuelve lo que no debía quedarse. Contesta si ya quedó. */
 export async function arreglaDinero(id: string): Promise<boolean> {
   const r = await haz(reintentaDinero, { id })
@@ -311,6 +331,6 @@ export async function arreglaDinero(id: string): Promise<boolean> {
   if (!quedo) avisar({ titulo: r.ok ? 'Otra vez no salió' : 'Esa reserva ya cambió', detalle: r.ok ? 'Inténtalo más tarde' : undefined, tono: 'mal' })
   return quedo
 }
-export const bloqueaReserva = (id: string) => conAviso(S.bloquea, { id }, 'opcion')
-export const desbloquea = (bloqueo: string) => conAviso(S.desbloquea, { bloqueo }, 'deshacer')
-export const mesaDelLibro = (r: DelLibro) => (r.mesa ? (numeroDe(r.mesa.id) ?? null) : null)
+export const bloqueaReserva = (id: string) => (typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? bloqueaEnElMotor(id) : conAviso(S.bloquea, { id }, 'opcion'))
+export const desbloquea = (bloqueo: string) => (typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? desbloqueaEnElMotor(bloqueo) : conAviso(S.desbloquea, { bloqueo }, 'deshacer'))
+export const mesaDelLibro = (r: DelLibro) => (!r.mesa ? null : typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? numeroDeMesa(r.mesa.id) : (numeroDe(r.mesa.id) ?? null))

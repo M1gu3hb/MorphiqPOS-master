@@ -1,4 +1,4 @@
-import type { AjustesDeReservas, PlanoDeReservas } from '@morphiqpos/contracts';
+import type { AjustesDeReservas, MapaDeReservas, PlanoDeReservas } from '@morphiqpos/contracts';
 import { repoReservasEnLinea, repoSalon, type Transaccion } from '@morphiqpos/data';
 import {
   acabaElDia,
@@ -14,7 +14,7 @@ import {
 } from '@morphiqpos/domain/reservas';
 
 import { leerAjustes, type Ajustes } from '../ajustes.ts';
-import { acomodoVigente } from '../mapa/acomodo.ts';
+import { acomodoVigente, comoSalon } from '../mapa/acomodo.ts';
 import { ajustesEn } from './ajustes.ts';
 
 /** La sucursal vista por las reservas: cómo trabaja, sus mesas, y todo lo que ya las ocupa. */
@@ -62,6 +62,16 @@ export async function leerPlano(tx: Transaccion, { donde, negocio }: Casa): Prom
       forma: acomodoVigente(mesa, mesa.acomodo)?.banco === true ? 'banco' : mesa.forma,
       sillas: mesa.capacidad,
     })),
+  };
+}
+
+/** El mismo salón, para dibujarlo: dónde está cada mesa y nada de lo que pasa en ella. */
+export async function leerMapa(tx: Transaccion, { donde, negocio }: Casa): Promise<MapaDeReservas> {
+  const { pisos, zonas, mesas } = comoSalon(await repoSalon.leerSalon(tx, donde.organizacionId, donde.sucursalId, negocio.hoy));
+  return {
+    pisos: pisos.map(({ id, nombre, orden }) => ({ id, nombre, orden })),
+    zonas: zonas.map(({ id, nombre, pisoId }) => ({ id, nombre, pisoId })),
+    mesas: mesas.map(({ id, numero, zonaId, capacidad, forma, tamano, x, y, acomodo }) => ({ id, numero, zonaId, capacidad, forma, tamano, x, y, acomodo })),
   };
 }
 

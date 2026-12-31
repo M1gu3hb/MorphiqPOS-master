@@ -5,6 +5,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { moverReserva, reservarMesa } from '../mesas/reservas.ts';
 import { alas, conReservas, HOY, MEDIODIA } from '../pruebas/reservas.ts';
 import { servicioDePrueba, type OtrasSenas, type Quien, type Servicio } from '../pruebas/servicio.ts';
+import { SIN_PROVEEDORES } from '../publico/proveedores.ts';
 import { verAjustesDeReservas } from '../reservas/configurar.ts';
 import { verSalon } from '../salon/ver-salon.ts';
 import { guardarNegocio, verNegocio } from './datos.ts';
@@ -99,6 +100,7 @@ const reservar = (hora: string, mas: object = {}, senas: OtrasSenas = {}) =>
   como('Mesera', senas).intenta(reservarMesa, { mesaId: s.mesa(1), hora, ...PARA, ...mas });
 const horario = (entrada: { semana?: unknown; cerrados?: unknown; version?: number }, quien: Quien = 'Dueña') =>
   como(quien).intenta(guardarHorario, { semana: deUnaA(alas(23)), cerrados: [], version: 0, ...entrada });
+const deReservas = verAjustesDeReservas(null, SIN_PROVEEDORES);
 const cerrado = { ok: false, error: { datos: { regla: 'MESA_NO_DISPONIBLE', fueraDeHorario: true } } };
 
 describe('el horario del negocio', () => {
@@ -106,7 +108,7 @@ describe('el horario del negocio', () => {
     const semana = deUnaA(alas(26));
     expect(await horario({ semana, cerrados: ['2027-12-25'] })).toMatchObject({ ok: true, datos: { version: 1 } });
     expect((await ver()).horario).toEqual({ semana, cerrados: ['2027-12-25'], version: 1 });
-    const suyos = await como('Gerente').hace(verAjustesDeReservas, {});
+    const suyos = await como('Gerente').hace(deReservas, {});
     // Ponerlo no abre las reservas en línea ni les cambia lo demás.
     expect(suyos).toMatchObject({ version: 1, estado: 'apagada', ajustes: { semana, cerrados: ['2027-12-25'], elige: 'asignan' } });
 
@@ -115,7 +117,7 @@ describe('el horario del negocio', () => {
     expect(ahora).toEqual({ semana: deUnaA(alas(22)), cerrados: [], version: 2 });
     expect(await horario({ version: 1 })).toMatchObject({ ok: false, error: { codigo: 'CONFLICTO_ESTADO' } });
     expect(await horario({ version: 2 })).toMatchObject({ ok: true });
-    expect(await r.como('Gerente').hace(verAjustesDeReservas, {})).toMatchObject({ estado: 'publicada', ajustes: { elige: 'mapa' } });
+    expect(await r.como('Gerente').hace(deReservas, {})).toMatchObject({ estado: 'publicada', ajustes: { elige: 'mapa' } });
     expect(await anotado('negocio.guardar_horario')).toMatchObject([{ version: 3 }, { version: 1 }]);
   });
 

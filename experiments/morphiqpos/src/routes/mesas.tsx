@@ -34,7 +34,8 @@ import { Hoja } from '~/ui/hoja'
 import { LectorQr } from '~/ui/lector-qr'
 import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableNota, DesplegableTitulo, Menu, MenuBoton, MenuGrupo, MenuLista, MenuOpcion, MenuRaya, MenuRotulo, MenuSub, MenuSubBoton, MenuSubLista } from '~/ui/menus'
 import { FiguraMesa, MesaObjeto } from '~/ui/mesa'
-import { estorbosEnLinea } from '~/site/libro-en-linea'
+import { estorbosEnLinea, useEnCamino } from '~/site/libro-en-linea'
+import { mueveEnElMotor, sientaEnElMapa } from '~/site/datos/libro-del-motor'
 import { CancelaEnLinea, EnLinea, SonEllos } from '~/ui/mesas/en-linea'
 import { PideLaMesa } from '~/ui/mesas/pide-la-mesa'
 import { SeAcaboYaCobrado } from '~/ui/mesas/ya-cobrado'
@@ -717,6 +718,7 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
   const mesero = escogido ?? (soloYo || MESEROS[mesa.mesero]?.nadie ? (quien?.mesero ?? 0) : mesa.mesero)
   // Con el motor, mientras el servidor contesta su botón gira y no se toca dos veces.
   const [abre, limpia, regresa, pide, lleva, atiende, cancela] = GESTOS.map((g) => useGesto(g, String(mesa.n))?.fase === 'enviando')
+  const seSienta = useEnCamino(mesa.reserva?.enLinea)
   const confirmando = useGesto('confirmarPedido', typeof __MOTOR__ !== 'undefined' && __MOTOR__ && pedido ? sobreDelPedido(mesa.n) : '')?.fase === 'enviando'
   const v = estadoVisual(mesa)
   const p = TONO[mesa.estado]
@@ -847,9 +849,10 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
         <div className="mt-8 flex flex-wrap gap-3">
           <Boton
             icono={ArrowRight01Icon}
-            cargando={abre}
+            cargando={abre || seSienta}
             onClick={() => {
-              despues(abrirMesa(mesa.n, Math.min(mesa.reserva!.personas, mesa.sillas), MOTOR ? mesero : mesa.mesero), () => {
+              const { enLinea } = mesa.reserva!
+              despues(typeof __MOTOR__ !== 'undefined' && __MOTOR__ && enLinea ? sientaEnElMapa(enLinea, mesa.n) : abrirMesa(mesa.n, Math.min(mesa.reserva!.personas, mesa.sillas), MOTOR ? mesero : mesa.mesero), () => {
                 momento('abrirMesa')
                 avisar({ titulo: `${nombreDeMesa(mesa.n)} abierta`, detalle: `${mesa.reserva!.nombre}, ${personas(mesa.reserva!.personas)}`, icono: Table01Icon, accion: alTerminar || MOTOR ? undefined : { texto: 'Deshacer', alHacer: () => void restaurarMesa(mesa, 'sentada') } })
               })
@@ -1228,7 +1231,7 @@ function Resumen({ s, alElegir, alReservar }: { s: Sesion; alElegir: (m: Mesa) =
               Nueva
             </Boton>
           </div>
-          {!MOTOR && <EnLinea />}
+          <EnLinea />
           {reservas.length === 0 ? (
             <p className="mt-3 text-[0.875rem] text-pretty text-suave">Nadie ha reservado. Con «Nueva» se guarda una mesa a nombre de alguien, a su hora.</p>
           ) : (
@@ -1376,7 +1379,7 @@ export default function Mesas() {
     requestAnimationFrame(() => plano.current?.scrollIntoView({ block: 'nearest', behavior: seMueve() ? 'smooth' : 'auto' }))
   }
   const cancelarMudanza = useCallback(() => setMudanza(null), [])
-  const enCamino = [useGesto('moverCuenta', String(mudanza?.de ?? '')), useGesto('moverReserva', String(mudanza?.de ?? '')), useGesto('sentarEspera', mudanza?.que === 'espera' ? mudanza.grupo.id : '')]
+  const enCamino = [useGesto('mesaEnLinea', seMuda?.reserva?.enLinea ?? ''), useGesto('moverCuenta', String(mudanza?.de ?? '')), useGesto('moverReserva', String(mudanza?.de ?? '')), useGesto('sentarEspera', mudanza?.que === 'espera' ? mudanza.grupo.id : '')]
   const seEstaMudando = enCamino.some((g) => g?.fase === 'enviando')
   const mudar = (m: Mesa) => {
     // La primera que se tocó sigue en camino: otra mesa no la cambia a media respuesta.
@@ -1428,7 +1431,8 @@ export default function Mesas() {
       })
     } else {
       const reserva = s.mesas.find((x) => x.n === de)?.reserva
-      despues(moverReserva(de, m.n), () => {
+      const mueve = (desde: number, a: number) => (typeof __MOTOR__ !== 'undefined' && __MOTOR__ && reserva?.enLinea ? mueveEnElMotor(reserva.enLinea, a) : moverReserva(desde, a))
+      despues(mueve(de, m.n), () => {
         momento('reserva')
         termina()
         if (ancha) setElegida(m.n)
@@ -1438,7 +1442,7 @@ export default function Mesas() {
           icono: Calendar03Icon,
           accion: {
             texto: 'Deshacer',
-            alHacer: () => despues(moverReserva(m.n, de), () => setElegida((n) => (n === m.n ? de : n))),
+            alHacer: () => despues(mueve(m.n, de), () => setElegida((n) => (n === m.n ? de : n))),
           },
         })
       })

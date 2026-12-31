@@ -1,17 +1,18 @@
 import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { momento } from '~/momentos'
 import { caminoDe, type PasoDelCamino } from '~/reservar/config-dice'
-import { entornoDeMuestra } from '~/reservar/datos'
 import { ZONA_DE_MUESTRA, type Config } from '~/reservar/datos/config'
 import { paredDe } from '~/reservar/datos/fechas'
-import { mapaDe, planoDe } from '~/reservar/datos/plano'
 import type { Ajustes } from '~/reservar/datos/tipos'
+import { alVerElPortal } from '~/site/datos/al-ver-el-portal'
+import { MOTOR } from '~/site/datos/encendido'
 import { useNegocio } from '~/site/negocio-vivo'
 import { usePrefs } from '~/site/prefs'
-import { guardaAjustes, useReservasEnLinea } from '~/site/reservas-en-linea'
+import { guardaAjustes, useCarga, useReservasEnLinea } from '~/site/reservas-en-linea'
 import { Enlace } from '~/site/router'
+import { entornoDeLaVista, usePlanoDeCasa } from '~/site/vista-de-reservas'
 import { Ico } from '~/ui/base'
 import { Segmentado } from '~/ui/controles'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
@@ -37,13 +38,16 @@ const PESTANAS: readonly { value: Pestana; label: string }[] = [
 const EMPIEZA: Record<Pestana, PasoDelCamino> = { forma: 'personas', horario: 'dia', lugares: 'lugar', cara: 'personas' }
 const PERSONAS = 4
 
-type Toque = { que: string; antes: Ajustes; bien: boolean }
+type Toque = { que: string; antes: Ajustes; nuevo: Ajustes; bien: boolean }
 
 function useCambios(c: Config) {
-  const [toque, ponToque] = useState<Toque | null>(null)
+  const [ultimo, ponToque] = useState<Toque | null>(null)
+  const { guarda } = useCarga()
+  // Con el motor, si el servidor dijo que no, tampoco se guardó.
+  const toque = ultimo && { ...ultimo, bien: ultimo.bien && guarda !== 'no' }
   const cambia = (que: string, nuevo: Ajustes) => {
     const bien = guardaAjustes(c.ajustes, nuevo)
-    ponToque((t) => ({ que, antes: t?.que === que ? t.antes : c.ajustes, bien }))
+    ponToque((t) => ({ que, antes: t?.que === que ? t.antes : c.ajustes, nuevo, bien }))
     if (!bien) momento('error')
   }
   /** Lo que va junto al ajuste que se acaba de tocar. */
@@ -51,13 +55,14 @@ function useCambios(c: Config) {
     if (toque?.que !== que) return null
     return (
       <span className="pq-guardado">
-        {toque.bien ? <span>Guardado</span> : <b role="alert">No se guardó</b>}
+        {toque.bien ? <span>{guarda === 'guardando' ? 'Guardando…' : 'Guardado'}</span> : <b role="alert">No se guardó</b>}
         <button
           type="button"
           onClick={() => {
-            if (!toque.bien) return ponToque({ ...toque, bien: guardaAjustes(toque.antes, c.ajustes) })
+            if (!toque.bien) return ponToque({ ...toque, bien: guardaAjustes(toque.antes, toque.nuevo) })
             momento('deshacer')
-            guardaAjustes(c.ajustes, toque.antes)
+            // Con el motor, sólo lo que se tocó aquí: lo que guardaron en otra computadora se queda.
+            guardaAjustes(MOTOR ? toque.nuevo : c.ajustes, toque.antes)
             ponToque(null)
           }}
         >
@@ -66,7 +71,7 @@ function useCambios(c: Config) {
       </span>
     )
   }
-  return { cambia, guardado, toque }
+  return { cambia, guardado, dice: toque?.bien ? (guarda === 'guardando' ? 'Guardando…' : 'Guardado') : '' }
 }
 
 export default function ReservasEnLinea() {
@@ -74,11 +79,13 @@ export default function ReservasEnLinea() {
   const n = useNegocio()
   const { version, tema } = usePrefs()
   const { ajustes: a, publicacion } = c
-  const { cambia, guardado, toque } = useCambios(c)
+  const { cambia, guardado, dice } = useCambios(c)
+  const { cargando } = useCarga()
+  useEffect(alVerElPortal, [])
   const [pestana, ponPestana] = useState<Pestana>('forma')
   const [m, ponM] = useState<Muestra>({ paso: 'personas', personas: PERSONAS, vez: 0 })
-  const [plano] = useState(() => planoDe(mapaDe(localStorage)))
-  const hoy = useMemo(() => paredDe(entornoDeMuestra().ahora(), ZONA_DE_MUESTRA).dia, [])
+  const plano = usePlanoDeCasa()
+  const hoy = useMemo(() => paredDe(entornoDeLaVista().ahora(), ZONA_DE_MUESTRA).dia, [])
   /** Lleva el teléfono a ese paso. Si ese paso ya no toca, al que sigue. */
   const ensena = (paso: PasoDelCamino, de: Ajustes = a, personas = m.personas) => {
     const camino = caminoDe(de, { personas })
@@ -90,7 +97,7 @@ export default function ReservasEnLinea() {
     if (paso) ensena(paso, nuevo, personas)
   }
   const panel = { a, plano, hoy, guardado, alPoner }
-  const puede = !plano.mesas.length ? 'Primero acomoda tus mesas.' : a.semana.every((t) => !t.length) ? 'Falta decir qué días abres.' : a.enLinea === 0 ? 'Falta dar lugares en línea.' : null
+  const puede = cargando ?? (!plano.mesas.length ? 'Primero acomoda tus mesas.' : a.semana.every((t) => !t.length) ? 'Falta decir qué días abres.' : a.enLinea === 0 ? 'Falta dar lugares en línea.' : null)
 
   return (
     <div className="rl" data-version={version} data-pestana={pestana} data-estado={publicacion.estado}>
@@ -104,7 +111,7 @@ export default function ReservasEnLinea() {
       </Suelta>
       <figure className="rl-mesa" aria-label="Así la ve tu cliente">
         <Camino a={a} m={m} alIr={(p) => (momento('opcion'), ensena(p))} />
-        <Telefono c={c} m={m} tema={tema} alPaso={(paso) => ponM((x) => ({ ...x, paso }))} />
+        <Telefono key={MOTOR ? `${cargando ? 'trayendo' : 'listo'} ${n.nombre}` : undefined} c={c} m={m} tema={tema} alPaso={(paso) => ponM((x) => ({ ...x, paso }))} />
       </figure>
       <Tarjeta i={1} className="rl-panel">
         <Segmentado
@@ -117,15 +124,15 @@ export default function ReservasEnLinea() {
           }}
           className="rl-ancho"
         />
-        <div key={pestana} className="rl-dentro a-desliza">
+        <div key={pestana} className="rl-dentro a-desliza" inert={!!cargando}>
           {pestana === 'forma' && <PanelForma {...panel} />}
           {pestana === 'horario' && <PanelHorario {...panel} />}
           {pestana === 'lugares' && <PanelLugares {...panel} />}
-          {pestana === 'cara' && <PanelCara {...panel} tema={tema} conLogo={!!n.logo} />}
+          {pestana === 'cara' && <PanelCara {...panel} tema={tema} conLogo={!MOTOR && !!n.logo} />}
         </div>
       </Tarjeta>
       <span role="status" className="sr-only">
-        {toque?.bien ? 'Guardado' : ''}
+        {dice}
       </span>
     </div>
   )

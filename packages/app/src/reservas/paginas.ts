@@ -4,8 +4,9 @@ import { diasDe, esDia, horasDe, lugaresDe, planoEnLinea, sinCobrar, sumaDias, T
 import { z } from 'zod';
 
 import { definirPublica, Negado, type ContextoPublico } from '../publico/accion.ts';
-import { consultaDe, leerCasa, leerPlano } from './casa.ts';
+import { consultaDe, leerCasa, leerMapa, leerPlano } from './casa.ts';
 import { abrir, exigirCasa, llaveEntrada } from './mia.ts';
+import { seComprueba } from './quien.ts';
 
 /** Lo que ve cualquiera antes de reservar: la casa, los días, las horas y qué lugar está libre. Nada de quién viene. */
 
@@ -13,7 +14,7 @@ export const casaDeReservas = definirPublica({
   nombre: 'rl-casa',
   seGuarda: 60,
   entrada: z.object({}),
-  ejecutar: async ({ negocio, ahora }): Promise<{ datos: CasaDeReservas }> =>
+  ejecutar: async ({ negocio, ahora, proveedores }): Promise<{ datos: CasaDeReservas }> =>
     conTransaccion(async (tx) => {
       const casa = await leerCasa(tx, negocio, ahora);
       const [nombre, contacto] = [negocio.nombre, negocio.telefono ?? ''];
@@ -30,8 +31,11 @@ export const casaDeReservas = definirPublica({
           hasta: sumaDias(casa.pared.dia, antes.maximoDias),
           cancelaHoras: cancela.cobra ? cancela.horas : null,
           plano: elige === 'mapa' ? plano : null,
+          mapa: elige === 'mapa' ? await leerMapa(tx, casa) : null,
           zonas: elige === 'zona' ? (plano?.zonas ?? []).map(({ id, nombre: suyo }) => ({ id, nombre: suyo })) : [],
           textos, preguntas, elige, maxPersonas, tolerancia, guardaDias, semana,
+          cara: casa.ajustes.cara ?? casa.negocio.aspecto.guardado,
+          comprueba: seComprueba(proveedores),
         },
       };
     }),

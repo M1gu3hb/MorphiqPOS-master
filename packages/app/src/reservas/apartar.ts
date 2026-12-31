@@ -3,7 +3,7 @@ import { conTransaccion, repoLimite, repoReservasEnLinea, type Transaccion } fro
 import { limpiarNombre } from '@morphiqpos/domain/publico';
 import {
   alSoltarla, cancelaGratisHasta, comoQueda, cuentaDe, DIAS_PARECIDOS, duraPara, losQueSeEnciman, quePide, sinCobrar, sitioPara, sumaDias,
-  TOPES_RESERVA as T, type HoraDePared, type Sitio,
+  TOPES_RESERVA as T, type HoraDePared, type SinSitio, type Sitio,
 } from '@morphiqpos/domain/reservas';
 import { z } from 'zod';
 
@@ -11,12 +11,12 @@ import { id } from '../entradas.ts';
 import { redDe } from '../http/cabeceras.ts';
 import { anotar, clavesDe, definirPublica, enTransaccion, Negado, respetar, type ContextoPublico, type TopePublico } from '../publico/accion.ts';
 import { huellaDe } from '../publico/llaves.ts';
-import { exigirTelefono } from '../publico/telefono.ts';
 import { consultaDe, horarioDe, zonaGuardada, type Casa } from './casa.ts';
 import { ponerAlCorriente, ponerPagos } from './dinero.ts';
 import { folioNuevo } from './llave.ts';
-import { abrir, comoMia, exigirCasa, llaveEntrada, personaDe, type Guardada } from './mia.ts';
+import { abrir, comoMia, exigirCasa, llaveEntrada, type Guardada } from './mia.ts';
 import { diaEntrada, minEntrada, personas } from './paginas.ts';
+import { personaDe, quienAparta, seComprueba, suAparato } from './quien.ts';
 
 /**
  * Apartar, cambiar y cancelar desde la página. Nada de lo que ya se había enseñado se da por bueno: con la persona y el
@@ -25,7 +25,8 @@ import { diaEntrada, minEntrada, personas } from './paginas.ts';
 
 const HORA = 3_600;
 const DIA = 24 * HORA;
-const OLEADA = 600_000;
+const DIEZ_MINUTOS = 600;
+const OLEADA = DIEZ_MINUTOS * 1_000;
 
 const cita = {
   /** Repetido, contesta lo de la primera vez. */
@@ -55,17 +56,37 @@ function exigirSinEncimar(suyas: readonly Guardada[], casa: Casa, { dia, min, pe
   if (losQueSeEnciman(deEllas, pedida).length > 0) throw new Negado('ya-tienes');
 }
 
+/** Con los días que se le pueden proponer si ése ya no se puede. */
+async function verSitio(tx: Transaccion, casa: Casa, pedida: CitaPedida, menos: string | null): Promise<Sitio | SinSitio> {
+  const hasta = sumaDias(pedida.dia, DIAS_PARECIDOS);
+  const consulta = await consultaDe(tx, casa, pedida.personas, { desde: pedida.dia, hasta, menos });
+  return sitioPara(consulta, pedida, pedida.lugar);
+}
+const sinSitio = ({ porque, parecidas }: SinSitio): Negado => new Negado(porque, parecidas === undefined ? {} : { parecidas });
+
 /** La mesa que le toca, con lo de este instante. Los días ya van apartados. */
 async function buscarSitio(tx: Transaccion, casa: Casa, pedida: CitaPedida, menos: string | null): Promise<Sitio> {
   await repoReservasEnLinea.soltarVencidas(tx, casa.donde, pedida.dia, casa.ahora);
-  // Con los días que se le pueden proponer si ése ya no se puede.
-  const hasta = sumaDias(pedida.dia, DIAS_PARECIDOS);
-  const consulta = await consultaDe(tx, casa, pedida.personas, { desde: pedida.dia, hasta, menos });
-  const sitio = sitioPara(consulta, pedida, pedida.lugar);
+  const sitio = await verSitio(tx, casa, pedida, menos);
   if ('mesa' in sitio) return sitio;
-  const { porque, parecidas } = sitio;
-  throw new Negado(porque, parecidas === undefined ? {} : { parecidas });
+  throw sinSitio(sitio);
 }
+
+/**
+ * Lo que a la vista no se puede se contesta sin apartar el día y sin mirar de quién es el teléfono: a todos igual. Si mientras tanto se
+ * guardó esa misma petición, contesta ésa. Nulo: parece que sí se puede.
+ */
+async function siNoSePuede(tx: Transaccion, casa: Casa, pedida: CitaPedida, laMisma: () => Promise<Guardada | null>): Promise<Guardada | null> {
+  const sitio = await verSitio(tx, casa, pedida, null);
+  if ('mesa' in sitio) return null;
+  const ya = await laMisma();
+  if (ya === null) throw sinSitio(sitio);
+  return ya;
+}
+
+/** Va antes que todo y no se devuelve, salga o no. */
+const contarElIntento = (ctx: ContextoPublico, que: string): Promise<void> =>
+  respetar(ctx, [{ de: `reservas:${que}:${redDe(ctx.direccion)}`, intentos: T.intentosPorRed, ventanaSegundos: DIEZ_MINUTOS }]);
 
 /** La base tiene la última palabra: si alguien más ya tiene esa mesa, nadie la aparta dos veces. */
 async function ocupar(tx: Transaccion, casa: Casa, reservaId: string, sitio: Sitio, pedida: CitaPedida): Promise<void> {
@@ -89,15 +110,20 @@ const citaPara = (casa: Casa, pedida: CitaPedida, { mesa, laEligio }: Sitio, pid
 const intentoDe = ({ secreto, negocio }: ContextoPublico, deQuien: string, intento: string): string =>
   huellaDe(secreto, 'intento', negocio.organizacionId, `reserva:${deQuien}:${intento}`);
 
-/** Se cuenta antes, y se devuelve si no se apartó: quien probó una hora que se acababa de llenar no gasta de las suyas. */
-async function conTopes<R>(ctx: ContextoPublico, topes: readonly TopePublico[], hacer: () => Promise<R>): Promise<R> {
+/**
+ * Se cuenta antes, y se devuelve si no se apartó: quien probó una hora que se acababa de llenar no gasta de las suyas. A quien se le
+ * dijo que llame, con un teléfono sin comprobar, sí se le cuenta en su red.
+ */
+async function conTopes<R>(ctx: ContextoPublico, deLaRed: TopePublico, demas: readonly TopePublico[], hacer: () => Promise<R>): Promise<R> {
+  const topes = [deLaRed, ...demas];
   await respetar(ctx, topes).catch((error: unknown) => {
     throw error instanceof Negado ? new Negado('llama') : error;
   });
   try {
     return await hacer();
   } catch (error) {
-    const claves = clavesDe(ctx, topes).map(({ clave }) => clave);
+    const seQueda = error instanceof Negado && error.no.porque === 'llama' && !seComprueba(ctx.proveedores);
+    const claves = clavesDe(ctx, seQueda ? demas : topes).map(({ clave }) => clave);
     await enTransaccion((tx) => repoLimite.devolverIntento(tx, claves));
     throw error;
   }
@@ -128,39 +154,53 @@ export const apartar = definirPublica({
     nombre: z.string().max(200).transform((texto) => limpiarNombre(texto, T.nombre)).pipe(z.string().min(1)),
     /** Qué aviso de privacidad vio. */
     aviso: z.string().regex(/^[\w.-]{1,40}$/),
+    /** Sólo se lee mientras no haya con quién comprobarlo: si lo hay, es el que comprobó ese aparato. */
+    telefono: z.string().max(40).optional(),
   }),
-  ejecutar: async (ctx, { intento, nombre, aviso, ...pedida }): Promise<{ datos: { mia: MiReserva } }> => {
+  ejecutar: async (ctx, { intento, nombre, aviso, telefono: escrito, ...pedida }): Promise<{ datos: { mia: MiReserva }; cookies?: readonly string[] }> => {
     const { negocio, ahora, direccion, proveedores } = ctx;
     const { organizacionId } = negocio;
+    await contarElIntento(ctx, 'apartar');
     const { quien, yaEsta } = await conTransaccion(async (tx) => {
       const casa = await exigirCasa(tx, ctx);
-      const suyo = await exigirTelefono(tx, ctx);
-      const intentoHuella = intentoDe(ctx, suyo.telefono, intento);
-      const ya = await repoReservasEnLinea.porIntento(tx, organizacionId, intentoHuella);
-      return { quien: personaDe(ctx, suyo.telefono), yaEsta: ya === null ? null : comoMia(ctx, casa, ya) };
+      const suyo = await quienAparta(tx, ctx, escrito);
+      const intentoHuella = intentoDe(ctx, suyo.persona, intento);
+      const laMisma = () => repoReservasEnLinea.porIntento(tx, organizacionId, intentoHuella);
+      const ya = (await laMisma()) ?? (suyo.comprobado ? null : await siNoSePuede(tx, casa, pedida, laMisma));
+      return { quien: suyo, yaEsta: ya === null ? null : comoMia(ctx, casa, ya) };
     });
     if (yaEsta !== null) return { datos: { mia: yaEsta } };
 
-    return conTopes(
+    const aparato = quien.comprobado ? null : suAparato(ctx);
+    const salida = await conTopes(
       ctx,
+      { de: `reservas:${redDe(direccion)}`, intentos: T.nuevasPorRedHora, ventanaSegundos: HORA },
+      // La de todo el negocio va al último: quien ya se pasó de lo suyo no la gasta.
       [
-        { de: `reservas:${redDe(direccion)}`, intentos: T.nuevasPorRedHora, ventanaSegundos: HORA },
-        { de: `reservas:telefono:${quien}`, intentos: T.nuevasPorTelefonoDia, ventanaSegundos: DIA },
+        ...(aparato === null
+          ? []
+          : [
+              { de: `reservas:dia:${redDe(direccion)}`, intentos: T.nuevasPorRedDia, ventanaSegundos: DIA },
+              { de: `reservas:aparato:${aparato.huella}`, intentos: T.nuevasPorAparatoDia, ventanaSegundos: DIA },
+            ]),
+        { de: `reservas:telefono:${quien.persona}`, intentos: T.nuevasPorTelefonoDia, ventanaSegundos: DIA },
+        ...(aparato === null ? [] : [{ de: 'reservas:sin-comprobar', intentos: T.nuevasSinComprobarHora, ventanaSegundos: HORA }]),
       ],
       () =>
         enTransaccion(async (tx) => {
-          const { telefono } = await exigirTelefono(tx, ctx);
-          const persona = await repoReservasEnLinea.apartarPersona(tx, organizacionId, personaDe(ctx, telefono), ahora);
+          const { telefono, persona: suHuella, comprobado } = await quienAparta(tx, ctx, escrito);
+          const persona = await repoReservasEnLinea.apartarPersona(tx, organizacionId, suHuella, ahora);
           // Bloqueada, o con las que se permiten: que hable con el restaurante. No se dice cuál de las dos.
           if (persona.bloqueada) throw new Negado('llama');
-          const intentoHuella = intentoDe(ctx, telefono, intento);
+          const intentoHuella = intentoDe(ctx, suHuella, intento);
           await repoReservasEnLinea.apartarDias(tx, negocio.sucursalId, [pedida.dia]);
           const casa = await exigirCasa(tx, ctx);
           // Dos iguales en el mismo instante: la segunda contesta lo de la primera.
           const ya = await repoReservasEnLinea.porIntento(tx, organizacionId, intentoHuella);
           if (ya !== null) return { datos: { mia: comoMia(ctx, casa, ya) } };
-          const suyas = await repoReservasEnLinea.porVenirDe(tx, organizacionId, personaDe(ctx, telefono), ahora);
-          exigirSinEncimar(suyas, casa, pedida);
+          const suyas = await repoReservasEnLinea.porVenirDe(tx, organizacionId, suHuella, ahora);
+          // Que ese teléfono ya tiene mesa a esa hora sólo se le dice a quien comprobó que es suyo.
+          if (comprobado) exigirSinEncimar(suyas, casa, pedida);
           if (suyas.length >= T.vivasPorTelefono) throw new Negado('llama');
 
           const sitio = await buscarSitio(tx, casa, pedida, null);
@@ -189,6 +229,7 @@ export const apartar = definirPublica({
           return { datos: { mia: comoMia(ctx, casa, await leida(tx, organizacionId, reservaId)) } };
         }),
     );
+    return { ...salida, ...(aparato !== null && { cookies: aparato.cookies }) };
   },
 });
 
@@ -196,8 +237,9 @@ export const apartar = definirPublica({
 export const cambiar = definirPublica({
   nombre: 'rl-cambiar',
   entrada: z.object({ ...cita, llave: llaveEntrada }),
-  ejecutar: async (ctx, { llave, intento, ...pedida }): Promise<{ datos: { mia: MiReserva } }> =>
-    enTransaccion(async (tx) => {
+  ejecutar: async (ctx, { llave, intento, ...pedida }): Promise<{ datos: { mia: MiReserva } }> => {
+    await contarElIntento(ctx, 'cambiar');
+    return enTransaccion(async (tx) => {
       const { ahora, negocio, proveedores } = ctx;
       const { organizacionId, sucursalId } = negocio;
       const suya = await abrir(tx, ctx, llave, repoReservasEnLinea.tomarReserva);
@@ -207,8 +249,10 @@ export const cambiar = definirPublica({
       if (suya.cambioHuella === cambioHuella) return { datos: { mia: comoMia(ctx, casa, suya) } };
       const tiene = cuentaDe(suya.pide, suya.pagos);
       if (!comoMia(ctx, casa, suya).puede.cambiar) throw new Negado('ya-no-se-puede');
-      const porVenir = await repoReservasEnLinea.porVenirDe(tx, organizacionId, personaDe(ctx, suya.telefono ?? ''), ahora);
-      exigirSinEncimar(porVenir.filter((una) => una.id !== suya.id), casa, pedida);
+      if (seComprueba(proveedores)) {
+        const porVenir = await repoReservasEnLinea.porVenirDe(tx, organizacionId, personaDe(ctx, suya.telefono ?? ''), ahora);
+        exigirSinEncimar(porVenir.filter((una) => una.id !== suya.id), casa, pedida);
+      }
 
       const sitio = await buscarSitio(tx, casa, pedida, suya.id);
       const queda = quePide(casa.ajustes, pedida, suya.faltas);
@@ -235,7 +279,8 @@ export const cambiar = definirPublica({
         estado,
       });
       return { datos: { mia: comoMia(ctx, casa, await leida(tx, organizacionId, suya.id)) } };
-    }),
+    });
+  },
 });
 
 /** También en pausa, y también a quien se bloqueó: una mesa que no se va a usar siempre se puede soltar. */
@@ -244,6 +289,7 @@ export const cancelar = definirPublica({
   entrada: z.object({ llave: llaveEntrada }),
   ejecutar: async (ctx, { llave }): Promise<{ datos: { mia: MiReserva } }> => {
     const { proveedores, correlationId, ahora, negocio: { organizacionId } } = ctx;
+    await contarElIntento(ctx, 'cancelar');
     const salida = await enTransaccion(async (tx) => {
       const casa = await exigirCasa(tx, ctx, true);
       const suya = await abrir(tx, ctx, llave, repoReservasEnLinea.tomarReserva);

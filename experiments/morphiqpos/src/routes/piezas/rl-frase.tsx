@@ -6,6 +6,7 @@ import { conCobro, DIAS, SEMANA } from '~/reservar/config-dice'
 import { MONTO_DE_FABRICA } from '~/reservar/datos/ajustes'
 import { TOPES } from '~/reservar/datos/topes'
 import type { Monto, Trato } from '~/reservar/datos/tipos'
+import { seCobra, SIN_COBRO } from '~/site/reservas-en-linea'
 import { Ico } from '~/ui/base'
 import { Segmentado } from '~/ui/controles'
 import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableTitulo } from '~/ui/menus'
@@ -94,18 +95,21 @@ export function DelTrato({ t, alPoner }: { t: Trato; alPoner: (t: Trato) => void
         valor={t.revisa ? 'yo' : 'sola'}
         alCambiar={(v) => (momento('opcion'), alPoner({ ...t, revisa: v === 'yo' }))}
       />
-      <Segmentado
-        etiqueta="Qué deja"
-        talla="md"
-        className="rl-ancho"
-        opciones={[
-          { value: 'nada', label: 'Nada' },
-          { value: 'anticipo', label: 'Anticipo' },
-          { value: 'garantia', label: 'Su tarjeta' },
-        ]}
-        valor={t.cobro}
-        alCambiar={(v) => (momento('opcion'), alPoner(conCobro(t, v)))}
-      />
+      {seCobra() || t.cobro !== 'nada' ? (
+        <Segmentado
+          etiqueta="Qué deja"
+          talla="md"
+          className="rl-ancho"
+          opciones={[
+            { value: 'nada', label: 'Nada' },
+            { value: 'anticipo', label: 'Anticipo' },
+            { value: 'garantia', label: 'Su tarjeta' },
+          ]}
+          valor={t.cobro}
+          alCambiar={(v) => (momento('opcion'), alPoner(conCobro(t, v)))}
+        />
+      ) : null}
+      {!seCobra() && <p>Anticipo o su tarjeta: {SIN_COBRO.charAt(0).toLowerCase() + SIN_COBRO.slice(1)}</p>}
       {t.cobro !== 'nada' && <DelMonto m={t.monto ?? MONTO_DE_FABRICA} alPoner={(monto) => alPoner({ ...t, monto })} />}
       {t.cobro === 'garantia' && <p>No se cobra nada: sólo si no llega.</p>}
     </>

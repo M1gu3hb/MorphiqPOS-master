@@ -89,7 +89,7 @@ export function Quien({ casa, nombre, respuestas, alCambiar, conocido, alOlvidar
               {{ nota: 'Agregar una nota', alergias: 'Avisar de una alergia', correo: 'Dejar tu correo', ocasion: '' }[p]}
             </button>
           ))}
-        <Privacidad negocio={casa.negocio.nombre} domicilio={casa.negocio.domicilio} contacto={casa.negocio.telefono} para="reserva" dias={casa.guardaDias} />
+        <Privacidad negocio={casa.negocio.nombre} domicilio={casa.negocio.domicilio} contacto={casa.negocio.telefono} para="reserva" dias={casa.guardaDias} sinCodigo={casa.comprueba === false} />
       </div>
     </div>
   )

@@ -54,6 +54,18 @@ describe('lo que ve cualquiera', () => {
     expect(JSON.stringify(plano)).not.toContain('libre');
   });
 
+  it('el mapa dice dónde está cada mesa y nada de lo que pasa en ella', async () => {
+    await r.configurar({ elige: 'mapa' });
+    const mapaDe = async () => ((await r.celular().pedir('rl-casa', {}, { metodo: 'GET' })).cuerpo as unknown as { mapa: { mesas: readonly object[] } }).mapa;
+    const vacio = await mapaDe();
+    const [una = {}] = vacio.mesas;
+    expect(Object.keys(una).sort()).toEqual(['acomodo', 'capacidad', 'forma', 'id', 'numero', 'tamano', 'x', 'y', 'zonaId']);
+    await r.como('Mesera').hace(abrirMesa, { mesaId: s.mesa(1), personas: 2 });
+    expect(await mapaDe()).toEqual(vacio);
+    await r.configurar({ elige: 'zona' });
+    expect((await r.celular().pedir('rl-casa', {}, { metodo: 'GET' })).cuerpo).toMatchObject({ plano: null, mapa: null });
+  });
+
   it('las horas que faltan, y un día que no abre', async () => {
     const hoy = await horas();
     expect(hoy[0]).toMatchObject({ min: alas(13), hay: 'si', pide: { cobro: 'nada', revisa: false } });

@@ -159,7 +159,7 @@ function ponerLlegado(): boolean {
   const aqui = (n: number) => suyo.get(t.ids.get(n) ?? '') ?? n
   const vivas = new Map(t.mesas.map((m) => [t.ids.get(m.n), { ...m, ...(m.unidaCon !== undefined && { unidaCon: aqui(m.unidaCon) }), ...(m.grupo && { grupo: m.grupo.map(aqui) }) }]))
   // De una sección cerrada, sólo las que siguen en uso, llaman o esperan a quien las apartó: nadie las deja sin atender.
-  const enUso = new Set(llegado.salon.mesas.filter((m) => m.estado !== 'libre' || m.reserva || m.unidaA || m.llamada).map((m) => m.id))
+  const enUso = new Set(llegado.salon.mesas.filter((m) => m.estado !== 'libre' || m.reserva || m.enLinea?.length || m.unidaA || m.llamada).map((m) => m.id))
   const mesas = mapa.mesas
     .filter((m) => estaAbierta(mapa, m.zona) || enUso.has(m.id))
     .map((m): Mesa => {

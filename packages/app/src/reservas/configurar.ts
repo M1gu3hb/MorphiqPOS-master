@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
 import { Rechazo } from '../fallos.ts';
+import type { Entorno } from '../entorno.ts';
 import { DE_GERENCIA } from '../inventario/roles.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
@@ -14,6 +15,7 @@ import type { Proveedores } from '../publico/proveedores.ts';
 import { ajustesEntrada } from './ajustes.ts';
 import { leerCasa, type Casa } from './casa.ts';
 import { noReserva } from './no-se-puede.ts';
+import { seComprueba } from './quien.ts';
 
 /** Cómo reserva la gente en esta sucursal, y si su página está abierta. Nada de esto le cambia a quien ya reservó. */
 
@@ -22,7 +24,11 @@ const COMUN = { entidad: 'reservas_ajustes', escribe: true, modulo: 'mesas' } as
 export const casaDe = ({ tx, ambito, ahora }: Contexto): Promise<Casa> =>
   leerCasa(tx, { organizacionId: ambito.organizacionId, sucursalId: sucursalDe(ambito) }, ahora);
 
-export const verAjustesDeReservas = definirComando({
+/** Dónde se abren las páginas de los clientes. Nulo: todavía en ningún lado. */
+export type DondeSeAbre = string | null;
+export const dondeSeAbre = ({ reservasAbiertas, origenDeClientes }: Entorno): DondeSeAbre => (reservasAbiertas ? origenDeClientes : null);
+
+export const verAjustesDeReservas = (abre: DondeSeAbre, proveedores: Proveedores) => definirComando({
   nombre: 'reservas.ajustes',
   entidad: 'reservas_ajustes',
   escribe: false,
@@ -32,7 +38,8 @@ export const verAjustesDeReservas = definirComando({
   ejecutar: async (ctx: Contexto): Promise<AjustesDeReservasGuardados> => {
     const { ajustes, version, estado, donde } = await casaDe(ctx);
     const enlace = await repoPublico.leerEnlace(ctx.tx, donde.organizacionId, donde.sucursalId);
-    return { ajustes, version, estado, enlace };
+    const direccion = abre === null || enlace === null ? null : `${abre}/r/${enlace}`;
+    return { ajustes, version, estado, enlace, direccion, cobra: proveedores.cobrar !== null, comprueba: seComprueba(proveedores) };
   },
 });
 
@@ -46,8 +53,8 @@ export async function guardar({ tx, ambito, ahora }: Contexto, { donde }: Casa, 
   });
 }
 
-/** Las que dependen de con quién se contrató. Hoy no hay con quién: publicar contesta qué falta. */
-export const configurarCon = ({ mandar, esPersona, cobrar }: Proveedores) => ({
+/** Las que dependen de con quién se contrató, y de que la página tenga dónde abrirse. */
+export const configurarCon = ({ cobrar }: Proveedores, abre: DondeSeAbre) => ({
   guardarAjustes: definirComando({
     ...COMUN,
     nombre: 'reservas.guardar_ajustes',
@@ -76,7 +83,7 @@ export const configurarCon = ({ mandar, esPersona, cobrar }: Proveedores) => ({
       const { organizacionId, sucursalId } = casa.donde;
       if (si) {
         if ((await repoPublico.leerEnlace(tx, organizacionId, sucursalId)) === null) throw noReserva('sin-direccion');
-        if (mandar === null || esPersona === null) throw noReserva('sin-mensajes');
+        if (abre === null) throw noReserva('sin-pagina');
         if (cobrar === null && pideDinero(casa.ajustes)) throw noReserva('sin-cobro');
         // Se publica lo que está viendo, aunque nunca le haya cambiado nada.
         if (casa.version === 0) await guardar(ctx, casa, casa.ajustes, 0);

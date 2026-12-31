@@ -17,6 +17,8 @@ export interface Entorno {
   readonly secretoDeClientes: string | null;
   /** La dirección de las páginas de los clientes, que no es la del punto de venta. Nulo: ninguna está abierta. */
   readonly origenDeClientes: string | null;
+  /** Si la página de reservaciones se abre ahí. Apagada mientras no se pida. */
+  readonly reservasAbiertas: boolean;
 }
 
 /** Lo que falta o está mal. Su mensaje nombra variables, nunca valores: se puede anotar. */
@@ -65,6 +67,7 @@ const esquema = z
     NODE_ENV: z.string().default('development'),
     CLIENTES_SECRET: z.preprocess(vacia, secreto.optional()),
     CLIENTES_URL: z.preprocess(vacia, direccion.optional()),
+    RESERVAS_ABIERTAS: z.string().default(''),
   })
   .refine((e) => e.PIN_PEPPER !== e.SESSION_SECRET, { path: ['PIN_PEPPER'] })
   .refine((e) => ![e.PIN_PEPPER, e.SESSION_SECRET].includes(e.CLIENTES_SECRET ?? ''), { path: ['CLIENTES_SECRET'] })
@@ -89,5 +92,6 @@ export function leerEntorno(variables: Readonly<Record<string, string | undefine
     cookiesSeguras: data.NODE_ENV === 'production' && data.APP_URL.startsWith('https:'),
     secretoDeClientes: data.CLIENTES_SECRET ?? null,
     origenDeClientes: data.CLIENTES_URL ?? null,
+    reservasAbiertas: data.CLIENTES_URL !== undefined && data.RESERVAS_ABIERTAS === '1',
   };
 }

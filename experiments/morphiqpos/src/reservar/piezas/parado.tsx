@@ -19,6 +19,11 @@ export const Parado = ({ casa }: { casa: Casa }) => (
           </a>
         )}
       </>
+    ) : casa.estado === 'sin-red' ? (
+      <>
+        <h1>No se pudo abrir</h1>
+        <p role="status">Revisa tu internet. Se vuelve a intentar solo.</p>
+      </>
     ) : (
       <>
         <h1>Aquí no hay nada</h1>

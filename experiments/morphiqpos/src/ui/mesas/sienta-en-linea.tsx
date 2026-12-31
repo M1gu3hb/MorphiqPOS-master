@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { subyacente, type Mesa } from '~/data/salon'
 import { momento } from '~/momentos'
 import type { DelLibro } from '~/reservar/datos/tipos'
-import { comoEsta, estorbosAhora, mesaDelLibro, poneMesaDe, sePuedeDar, sientaReserva } from '~/site/libro-en-linea'
+import { comoEsta, estorbosAhora, mesaDelLibro, poneMesaDe, sePuedeDar, sientaReserva, useEnCamino, useLibroEnLinea } from '~/site/libro-en-linea'
 import { laMesa, LaMesa } from '~/site/nombres'
 import { useSalon } from '~/site/sesion'
 
@@ -26,6 +26,9 @@ function porque(m: Mesa | undefined, r: DelLibro): string {
 /** Los botones de quien se espera; `children`, los demás de su renglón. */
 export function Sienta({ r, esHoy, children }: { r: DelLibro; esHoy: boolean; children?: ReactNode }) {
   const { mesas } = useSalon()
+  // Lo que llegue mientras se escoge también cuenta: puede ser otra reserva para esa misma mesa.
+  const libro = useLibroEnLinea(false)
+  const manda = useEnCamino(r.id)
   const [que, ponQue] = useState<Que | null>(null)
   /** Lo último que se escogía: se queda escrito mientras se pliega. */
   const [vista, ponVista] = useState<Que | null>(null)
@@ -46,7 +49,7 @@ export function Sienta({ r, esHoy, children }: { r: DelLibro; esHoy: boolean; ch
         return como === 'con-gente' || (como === 'lista' && cabe && !estorba!(m.n)) ? [[m.n, como]] : []
       }),
     )
-  }, [vista, mesas, r])
+  }, [vista, mesas, r, libro])
   // Si mientras la mesa cambió, hay que volver a escogerla: el botón nunca dice otra cosa debajo del dedo.
   const va = elegida && cuales.get(elegida.n) === elegida.como ? elegida : null
   const hayLibre = [...cuales.values()].includes('lista')
@@ -98,7 +101,7 @@ export function Sienta({ r, esHoy, children }: { r: DelLibro; esHoy: boolean; ch
       </div>
       <div ref={pie} className="flex scroll-mb-10 flex-wrap items-center gap-2 empty:hidden">
         {(llega || que) && (
-          <Boton aria-disabled={que && !va ? true : undefined} onClick={() => void hace()}>
+          <Boton aria-disabled={que && !va ? true : undefined} cargando={manda} onClick={() => void hace()}>
             {dice}
           </Boton>
         )}

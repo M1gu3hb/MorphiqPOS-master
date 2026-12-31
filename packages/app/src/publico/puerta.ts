@@ -47,8 +47,15 @@ const ESTADO: Readonly<Record<PorqueNoPublico, number>> = {
 };
 
 const MAXIMO_BYTES = 16 * 1024;
-/** Holgado: en el restaurante todos salen por la misma red. Lo que cuesta dinero tiene además los suyos. */
-const POR_RED = { intentos: 600, ventanaSegundos: 60 };
+/** Caben varias personas a la vez: en el restaurante todos salen por la misma red. Lo que cuesta dinero tiene además los suyos. */
+const POR_RED = [
+  { intentos: 120, ventanaSegundos: 60 },
+  { intentos: 600, ventanaSegundos: 600 },
+];
+/** Se cuenta antes de buscar de quién es el enlace. */
+const LA_PUERTA = { organizacionId: 'puerta' };
+/** Las redes que ya se pasaron, y hasta cuándo: mientras, se les contesta sin ir a la base. La cuenta de verdad la lleva la base. */
+const LAS_QUE_SE_RECUERDAN = 5_000;
 
 export function crearPuertaPublica(
   acciones: Readonly<Record<string, AccionPublica>>,
@@ -57,6 +64,22 @@ export function crearPuertaPublica(
   reloj: () => Date = () => new Date(),
 ) {
   const lista = new Map(Object.entries(acciones));
+  const pasadas = new Map<string, number>();
+
+  async function contarLaRed(secreto: string, red: string): Promise<void> {
+    const faltan = Math.ceil(((pasadas.get(red) ?? 0) - Date.now()) / 1_000);
+    if (faltan > 0) throw new Negado('espera', { espera: faltan });
+    pasadas.delete(red);
+    try {
+      await respetar({ secreto, negocio: LA_PUERTA }, POR_RED.map((tope) => ({ ...tope, de: `red:${red}` })));
+    } catch (error) {
+      if (error instanceof Negado) {
+        if (pasadas.size >= LAS_QUE_SE_RECUERDAN) pasadas.clear();
+        pasadas.set(red, Date.now() + (error.no.espera ?? 1) * 1_000);
+      }
+      throw error;
+    }
+  }
 
   async function correr(accion: string, enlace: string, peticion: PeticionHttp, correlationId: string) {
     const suya = lista.get(accion);
@@ -67,12 +90,11 @@ export function crearPuertaPublica(
     if (metodo !== (porGet ? 'GET' : 'POST')) throw new Negado('datos');
     if (!porGet) exigirQueSeaDeAhi(peticion, origen);
 
-    const negocio = sirveEnlace(enlace)
-      ? await conTransaccion((tx) => repoPublico.leerDelEnlace(tx, organizacion, enlace))
-      : null;
-    if (negocio === null) throw new Negado('cerrada');
+    if (!sirveEnlace(enlace)) throw new Negado('cerrada');
     const direccion = direccionDe(cabeceras);
-    await respetar({ secreto, negocio }, [{ ...POR_RED, de: `red:${redDe(direccion)}` }]);
+    await contarLaRed(secreto, redDe(direccion));
+    const negocio = await conTransaccion((tx) => repoPublico.leerDelEnlace(tx, organizacion, enlace));
+    if (negocio === null) throw new Negado('cerrada');
 
     const crudo = porGet ? {} : await peticion.leerCuerpo().catch(() => undefined);
     const entrada = suya.entrada.safeParse(crudo);

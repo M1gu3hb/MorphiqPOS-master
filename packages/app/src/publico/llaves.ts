@@ -21,5 +21,8 @@ export function esLaMisma(una: string, otra: string): boolean {
 export const alAzar = (bytes: number): string => randomBytes(bytes).toString('base64url');
 
 /** `__Host-`: el navegador no deja que otra página de otro dominio la ponga ni la cambie. Una por negocio. */
-export const cookieDelTelefono = (organizacionId: string): string =>
-  `__Host-tel-${createHash('sha256').update(organizacionId).digest('hex').slice(0, 8)}`;
+const cookieDe = (que: string, organizacionId: string): string =>
+  `__Host-${que}-${createHash('sha256').update(organizacionId).digest('hex').slice(0, 8)}`;
+export const cookieDelTelefono = (organizacionId: string): string => cookieDe('tel', organizacionId);
+/** Sólo cuenta cuántas veces ha apartado ese aparato. */
+export const cookieDeQuienReserva = (organizacionId: string): string => cookieDe('rl', organizacionId);

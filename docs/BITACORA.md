@@ -2,6 +2,20 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 30 de diciembre de 2026 · Reservas en línea, con el motor
+
+Las pantallas ya aprobadas funcionan con datos de verdad al construir con `MOTOR=1`. Sin él, nada cambia. Sin migraciones.
+
+- **Configuración:** se guarda sola en el servidor y la ven las demás computadoras. Si dos la cambian a la vez, cada quien conserva lo que tocó; si se va la red a la mitad, se guarda al volver.
+- **La página de los clientes** vive en `/r/<nombre del negocio>`, en una dirección distinta de la del punto de venta. Enseña las horas de verdad, aparta y da su folio. Desde esa misma página se consulta, se cambia y se cancela.
+- **En Mesas** llegan solas con lo demás, sin preguntar por su cuenta: se aceptan, se sientan, se mudan o se cancelan, y la mesa queda apartada en el mapa hora y media antes.
+- Dos personas por la misma mesa a la misma hora: sólo una la aparta; a la otra se le dice y se le propone algo parecido.
+- **Apagadas de fábrica.** Además de publicarlas, el servidor necesita `CLIENTES_URL`, `CLIENTES_SECRET` y, nuevo, `RESERVAS_ABIERTAS=1`.
+- **Anticipo:** apagado, y la configuración dice que todavía no hay con quién cobrar en línea. Tampoco se mandan mensajes: el cliente ve en su página qué le contestaron.
+- El teléfono que escribe el cliente sirve para que el restaurante le llame. Con él no se abre ninguna reserva.
+- Con el motor, el logotipo y la foto de portada todavía no salen en la página: falta dónde guardarlos.
+- Pruebas nuevas: `conexion-reservas.test.mjs`, `conexion-reservas-publica.test.mjs`, `sin-comprobar.integracion.ts`.
+
 ## 30 de diciembre de 2026 · Clientes, con el motor
 
 Con `MOTOR=1`, la pantalla Clientes de Negocio y el botón «Cliente» de Cobrar leen y guardan en el servidor. Sin él se ven igual que antes.

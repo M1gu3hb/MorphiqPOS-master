@@ -68,6 +68,26 @@
   font-weight: 500;
   white-space: nowrap;
 }
+/* Con los nombres de verdad, el enlace largo se corta a la vista; se copia entero. */
+.rl-publicar:has(> [data-cabe]) {
+  grid-template-columns: minmax(0, auto);
+}
+.rl-enlace[data-cabe] {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (min-width: 1024px) and (orientation: landscape) {
+  .rl-enlace[data-cabe] {
+    max-width: 244px;
+  }
+}
+.rl-enlace[data-cabe] > button:first-child {
+  min-width: 0;
+}
+.rl-enlace[data-cabe] > button:first-child > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 @keyframes rl-llega {
   from {
     opacity: 0;
@@ -305,6 +325,10 @@
   padding-inline: 12px;
   border-radius: 24px;
   text-align: left;
+}
+.rl-formas button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 .rl-formas b {
   align-self: end;

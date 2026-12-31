@@ -93,7 +93,8 @@ export async function leerSalon(
                                and r.estado = 'apartada' and r.dia = ${hoy}::date),
                 'enLinea', (select coalesce(json_agg(json_build_object(
                                      'id', l.id, 'hora', to_char(time '00:00' + l.desde * interval '1 minute', 'HH24:MI'),
-                                     'nombre', coalesce(l.nombre, ''), 'personas', l.personas) order by l.desde), '[]')
+                                     'nombre', coalesce(l.nombre, ''), 'personas', l.personas,
+                                     'confirmada', l.estado = 'confirmada') order by l.desde), '[]')
                               from reservas_linea l
                              where l.sucursal_id = ${sucursalId} and l.dia = ${hoy}::date and l.mesa_id = de_aqui.id
                                and (l.estado = 'confirmada' or (l.estado in ('por-pagar', 'por-contestar')

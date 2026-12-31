@@ -2,10 +2,11 @@ import type { ListaDeEspera } from '@morphiqpos/contracts'
 
 import { personaActual } from '../persona'
 import { estado, poner, type EnEspera } from './estado'
+import { olvidarLibro, traerLibro } from './libro-vivo'
 import { pedir } from './motor'
 
 // QUIÉN ESPERA MESA, como lo dice el servidor. Se pide al abrir Mesas y con cada vuelta (datos/vigia.ts). Los nombres viven sólo en
-// la página abierta: ni se guardan en el aparato ni en la pestaña, y al salir se van.
+// la página abierta: ni se guardan en el aparato ni en la pestaña, y al salir se van. Lo reservado en línea viene en la misma vuelta.
 
 let pedidas = 0
 let puestas = 0
@@ -13,7 +14,7 @@ let puestas = 0
 export async function traerEspera(sola = false): Promise<void> {
   const de = personaActual()?.id
   const turno = ++pedidas
-  const { datos } = await pedir<ListaDeEspera>('lista-de-espera', {}, { sola })
+  const [{ datos }] = await Promise.all([pedir<ListaDeEspera>('lista-de-espera', {}, { sola }), traerLibro({ sola })])
   // Ya es de otra persona, se cerró la sesión, o llegó después de una más nueva.
   if (!de || personaActual()?.id !== de || turno < puestas) return
   puestas = turno
@@ -26,6 +27,7 @@ export async function traerEspera(sola = false): Promise<void> {
 
 /** Alguien sale, o entra otra persona. */
 export function olvidarEspera() {
+  olvidarLibro()
   puestas = pedidas + 1
   if (estado.espera) poner({ ...estado, espera: undefined })
 }

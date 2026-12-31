@@ -12,6 +12,8 @@ export const config = {
     '/morphiqpos', '/morphiqpos/', '/morphiqpos/index', '/morphiqpos/index.html', '/morphiqpos/:page',
     // El código de cada mesa abre el portal (reescritura en vercel.json): va tras la misma puerta.
     '/m/:llave',
+    // La página donde la gente aparta su mesa (reescritura en vercel.json): igual.
+    '/r/:enlace',
     // La app firmada de Android: sólo con acceso. Ruta exacta: una versión nueva se agrega aquí junto con su archivo.
     '/morphiqpos/assets/app/Morphiq-POS-1.0.2.apk',
   ],
@@ -34,6 +36,7 @@ export function hasAccess(cookieHeader, root) {
 export default function middleware(request) {
   // La carta de una mesa la abre el cliente, sin el código del sitio: sólo si aquí se encendió.
   if (process.env.PORTAL_ABIERTO === '1' && /^\/m\/[\w-]{8,64}$/.test(new URL(request.url).pathname)) return next();
+  if (process.env.RESERVAS_ABIERTAS === '1' && /^\/r\/[a-z0-9-]{4,40}$/.test(new URL(request.url).pathname)) return next();
   const root = process.env.LAB_KEY || process.env.BLOB_READ_WRITE_TOKEN || '';
   if (hasAccess(request.headers.get('cookie'), root)) return next();
   return rewrite(new URL('/gate', request.url), { headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });

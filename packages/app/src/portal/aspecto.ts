@@ -23,7 +23,7 @@ export const hexEntrada = z
 
 /** La dirección de una foto: de este sitio o segura, y sin nada que se pueda colar en un estilo. */
 const FOTO = /^(?:\/(?!\/)|https:\/\/)[^\s"'()<>\\]+$/;
-const secciones = z.array(id).max(TOPES_DEL_ASPECTO.secciones);
+const secciones = z.array(id).max(TOPES_DEL_ASPECTO.secciones).readonly();
 
 const cambios = z
   .strictObject({

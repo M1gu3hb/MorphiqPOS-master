@@ -1,6 +1,7 @@
 import type { CajasEnPantalla, EstadoDeMesa, FormaDeMesa, LlamadaDeMesa, MesaDelSalon, ReglasDeCaja, Salon, ZonaDelSalon } from '@morphiqpos/contracts'
 
 import { COLORES_DE_CAJA, diaDe, type CajaDelNegocio, type Reglas } from '~/data/cajas'
+import { CAE_MINUTOS, minutoDeLaNoche } from '~/data/horas'
 import { deCorto, nombreLimpio } from '~/data/personal'
 import type { EstadoMesa, Mesero } from '~/data/restaurante'
 import { TAMANO, type Forma, type Mesa, type Zona, type Zonas } from '~/data/salon'
@@ -39,12 +40,18 @@ const ESTADO: Readonly<Record<EstadoDeMesa, EstadoMesa>> = {
 /** Uno que esta versión no conoce no se da por libre: se enseña ocupada, que es lo que no hace daño. */
 export const estadoDe = (e: EstadoDeMesa): EstadoMesa => ESTADO[e] ?? 'comiendo'
 /** El estado con lo que además dice la mesa: sin gente puede estar fuera de servicio o apartada; con la cuenta pedida, tenerla ya. */
-function estadoConTodo(m: MesaDelSalon): EstadoMesa {
+function estadoConTodo(m: MesaDelSalon, viene: unknown): EstadoMesa {
   const suyo = estadoDe(m.estado)
   if (suyo === 'cuenta' && m.cuentaEnMesa) return 'cobrar'
   // Con gente sentada manda la gente. Una por limpiar se limpia antes de esperar a quien la apartó.
   if (SIN_GENTE.has(suyo) && m.fuera) return 'fuera'
-  return suyo === 'libre' && m.reserva ? 'reservada' : suyo
+  return suyo === 'libre' && (m.reserva || viene) ? 'reservada' : suyo
+}
+/** La que ya está por llegar de las que entraron en línea. Las de más tarde no apartan la mesa todavía, y sin confirmar tampoco. */
+function porLlegar(m: MesaDelSalon, ahora: number) {
+  const reloj = new Date(ahora)
+  const ya = minutoDeLaNoche(reloj.getHours() * 60 + reloj.getMinutes())
+  return m.enLinea?.find((r) => r.confirmada && minutoDeLaNoche(r.hora) - ya <= CAE_MINUTOS)
 }
 const SIN_GENTE: ReadonlySet<EstadoMesa> = new Set<EstadoMesa>(['libre', 'reservada', 'limpiar', 'fuera'])
 
@@ -193,7 +200,8 @@ export function traducirSalon(salon: Salon, { ahora, yo, meseros: antes = [] }: 
 
   const mesas = salon.mesas.map((m): Mesa => {
     const zona = zonaDe.get(m.numero)!
-    const suyo = estadoConTodo(m)
+    const viene = porLlegar(m, ahora)
+    const suyo = estadoConTodo(m, viene)
     const grupo = conQuien.get(m.id)
     const sumada = grupo !== undefined && m.unidaA !== null && m.unidaA !== m.id
     const sola = SIN_GENTE.has(suyo)
@@ -213,7 +221,10 @@ export function traducirSalon(salon: Salon, { ahora, yo, meseros: antes = [] }: 
       comensales: sola ? 0 : m.personas,
       minutos: sola ? 0 : minutosDesde(m.ocupadaDesde, ahora),
       consumo: sola ? 0 : enPesos(m.consumoCentavos),
-      ...(suyo === 'reservada' && m.reserva && { reserva: { hora: m.reserva.hora, nombre: m.reserva.nombre, personas: m.reserva.personas } }),
+      ...(suyo === 'reservada' && m.reserva
+        ? { reserva: { hora: m.reserva.hora, nombre: m.reserva.nombre, personas: m.reserva.personas } }
+        : // Con gente también se dice: pueden ser ellos.
+          viene && (suyo === 'reservada' || !sola) && { reserva: { hora: viene.hora, nombre: viene.nombre, personas: viene.personas, enLinea: viene.id } }),
       ...(suyo === 'fuera' && m.fuera && { motivo: m.fuera }),
       parcial: true,
     }

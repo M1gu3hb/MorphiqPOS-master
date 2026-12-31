@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 
 import { caminoDe, type PasoDelCamino } from '~/reservar/config-dice'
-import { entornoDeMuestra } from '~/reservar/datos'
 import type { Config } from '~/reservar/datos/config'
 import { diaDeSemana } from '~/reservar/datos/fechas'
 import { puertaDeMuestra, type PuertaDeMuestra } from '~/reservar/datos/muestra'
@@ -11,6 +10,7 @@ import { VACIO, type Borrador, type Vista } from '~/reservar/pasos'
 import { proponeHora } from '~/reservar/piezas/hora'
 import { proponeMesa } from '~/reservar/piezas/mapa'
 import { Reservar, type Lleva } from '~/reservar/reservar'
+import { comoSeVe, entornoDeLaVista } from '~/site/vista-de-reservas'
 import type { Tema } from '~/tokens'
 
 // EL TELÉFONO. Adentro va la página de verdad, contestada en memoria: se puede reservar en ella y no llega a ningún lado. Se pone
@@ -57,8 +57,8 @@ export type Muestra = Readonly<{ paso: PasoDelCamino; personas: number; vez: num
 const VISTA_DE: Partial<Record<PasoDelCamino, Vista>> = { contesta: 'mia', cobro: 'mia', listo: 'mia' }
 
 export function Telefono({ c, m, tema, alPaso }: { c: Config; m: Muestra; tema: Tema; /** Se movió por dentro. */ alPaso?: (p: PasoDelCamino) => void }) {
-  const [ahora] = useState(() => entornoDeMuestra().ahora)
-  const [puerta] = useState(() => puertaDeMuestra(entornoDeMuestra(), c, ahora))
+  const [ahora] = useState(() => entornoDeLaVista().ahora)
+  const [puerta] = useState(() => puertaDeMuestra(entornoDeLaVista(), c, ahora, comoSeVe()))
   useLayoutEffect(() => puerta.viste(c), [puerta, c])
   const [lleva, ponLleva] = useState<Lleva | undefined>()
   const vez = useRef(0)

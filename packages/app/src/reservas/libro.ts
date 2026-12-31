@@ -59,6 +59,9 @@ export const verLibro = definirComando({
       estado: casa.estado,
       hoy,
       dia,
+      min: casa.pared.min,
+      tolerancia: casa.ajustes.tolerancia,
+      dura: casa.ajustes.dura,
       // Quien no pagó a tiempo no le interesa a nadie, salvo que haya dinero por arreglar.
       reservas: delDia
         .filter((una) => una.estado !== 'por-pagar' || estadoDe(una, ahora) !== 'vencida' || cuentaHoy(una, ahora).dinero !== 'bien')

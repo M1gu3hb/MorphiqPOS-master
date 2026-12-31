@@ -5,7 +5,9 @@ import type { Mesa } from '~/data/salon'
 import { momento } from '~/momentos'
 import { diaCompleto, enHora, nombreDelDia, numeroDelDia, sumaDias } from '~/reservar/datos/fechas'
 import type { DelLibro, Dia } from '~/reservar/datos/tipos'
-import { aceptaReserva, arreglaDinero, bloqueaReserva, cancelaReserva, cobraGarantiaDe, comoEsta, cuidaElLibro, desbloquea, noEranEllos, noLlegoReserva, puedeVolver, rechazaReserva, siLlegoReserva, sientaReserva, useLibroEnLinea, type EnElLibro } from '~/site/libro-en-linea'
+import { aceptaReserva, arreglaDinero, bloqueaReserva, cancelaReserva, cobraGarantiaDe, comoEsta, cuidaElLibro, desbloquea, noEranEllos, noLlegoReserva, puedeVolver, rechazaReserva, siLlegoReserva, sientaReserva, useEnCamino, useLibroEnLinea, type EnElLibro } from '~/site/libro-en-linea'
+import { MOTOR } from '~/site/datos/encendido'
+import { verDelLibro } from '~/site/datos/libro-vivo'
 import { laMesa } from '~/site/nombres'
 import { usePersona } from '~/site/persona'
 import { useReservasEnLinea } from '~/site/reservas-en-linea'
@@ -50,7 +52,8 @@ const RESPUESTAS = { ocasion: 'Celebran', alergias: 'Alergias', nota: 'Nota', co
 
 export function EnLinea() {
   const { publicacion } = useReservasEnLinea()
-  const publicada = publicacion.estado !== 'apagada'
+  // Con el motor lo dice el libro: quien atiende el piso no ve la configuración.
+  const publicada = MOTOR || publicacion.estado !== 'apagada'
   useEffect(() => void (publicada && cuidaElLibro()), [publicada])
   const completo = usePersona()?.rol === 'duena'
   const l = useLibroEnLinea(completo)
@@ -75,7 +78,17 @@ export function EnLinea() {
 function Libro({ l, completo }: { l: EnElLibro; completo: boolean }) {
   const [dia, ponDia] = useState<Dia>(l.hoy)
   const [abierta, ponAbierta] = useState<string | null>(l.contestar[0]?.id ?? null)
-  const cuenta = l.cuenta(Array.from({ length: DIAS }, (_, i) => sumaDias(l.hoy, i)))
+  const dias = Array.from({ length: DIAS }, (_, i) => sumaDias(l.hoy, i))
+  // Con el motor, los demás días se traen mientras el libro está abierto.
+  const sonDias = dias.join()
+  useEffect(() => {
+    if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) {
+      verDelLibro({ dia, dias: sonDias.split(','), bloqueados: completo })
+      return () => verDelLibro(null)
+    }
+  }, [dia, sonDias, completo])
+  const falta = l.falta?.(dia)
+  const cuenta = l.cuenta(dias)
   const delDia = l.del(dia).filter((r) => r.estado !== 'por-contestar')
   const fila = (r: DelLibro, conDia = false) => <Renglon key={r.id} r={r} l={l} conDia={conDia} completo={completo} abierta={abierta === r.id} alAbrir={() => (momento('opcion'), ponAbierta((x) => (x === r.id ? null : r.id)))} />
   const bloqueados = completo ? l.bloqueados() : []
@@ -103,7 +116,7 @@ function Libro({ l, completo }: { l: EnElLibro; completo: boolean }) {
             </button>
           ))}
         </div>
-        {delDia.length === 0 ? <p className="mt-5 text-[0.9375rem]">Nadie ha reservado para {dia === l.hoy ? 'hoy' : `el ${nombreDelDia(dia)}`}.</p> : <ul className="mt-3 divide-y divide-raya">{delDia.map((r) => fila(r))}</ul>}
+        {falta ? <p role="status" className="mt-5 text-[0.9375rem]">{falta === 'no' ? 'No se pudieron traer las reservas de ese día. Se vuelve a intentar solo.' : 'Trayendo las reservas de ese día…'}</p> : delDia.length === 0 ? <p className="mt-5 text-[0.9375rem]">Nadie ha reservado para {dia === l.hoy ? 'hoy' : `el ${nombreDelDia(dia)}`}.</p> : <ul className="mt-3 divide-y divide-raya">{delDia.map((r) => fila(r))}</ul>}
       </section>
       {bloqueados.length > 0 && (
         <section>
@@ -157,6 +170,7 @@ function Abierta({ r, l, completo }: { r: DelLibro; l: EnElLibro; completo: bool
   const tarde = r.dia < l.hoy || (esHoy && l.min >= r.min + l.tolerancia)
   const viva = ['por-contestar', 'por-pagar', 'confirmada'].includes(r.estado)
   const arregla = porArreglar(r)
+  const va = useEnCamino(r.id)
   return (
     <div className="grid gap-3 pb-5 text-[0.9375rem]">
       {(r.telefono || Object.keys(r.respuestas).length > 0) && (
@@ -186,25 +200,27 @@ function Abierta({ r, l, completo }: { r: DelLibro; l: EnElLibro; completo: bool
       <Otros viva={viva} r={r} esHoy={esHoy}>
         {r.estado === 'por-contestar' && (
           <>
-            <Boton onClick={() => void aceptaReserva(r.id)}>Aceptar</Boton>
-            <Boton tono="secundario" onClick={() => void conPermiso({ que: `Rechazar la reserva de ${r.nombre}`, detalle: SE_DEVUELVE, centavos: r.pagado, hacer: () => rechazaReserva(r.id) })}>
+            <Boton cargando={va} onClick={() => void aceptaReserva(r.id)}>
+              Aceptar
+            </Boton>
+            <Boton tono="secundario" disabled={va} onClick={() => void conPermiso({ que: `Rechazar la reserva de ${r.nombre}`, detalle: SE_DEVUELVE, centavos: r.pagado, hacer: () => rechazaReserva(r.id) })}>
               Rechazar
             </Boton>
           </>
         )}
         {r.estado === 'confirmada' && tarde && (
-          <Boton tono="secundario" onClick={() => void noLlegoReserva(r.id)}>
+          <Boton tono="secundario" cargando={va} onClick={() => void noLlegoReserva(r.id)}>
             No llegó
           </Boton>
         )}
         {completo && !arregla && r.estado === 'no-llego' && r.garantizada && r.pide.total > 0 && <Boton onClick={() => void cobraGarantiaDe(r.id)}>Cobrar {pesos(r.pide.total)}</Boton>}
         {r.estado === 'no-llego' && esHoy && !r.enCorte && (
-          <Boton tono="secundario" onClick={() => void siLlegoReserva(r.id)}>
+          <Boton tono="secundario" cargando={va} onClick={() => void siLlegoReserva(r.id)}>
             Sí llegó
           </Boton>
         )}
         {r.estado === 'sentada' && esHoy && puedeVolver(r) && (
-          <Boton tono="secundario" onClick={() => void noEranEllos(r)}>
+          <Boton tono="secundario" cargando={va} onClick={() => void noEranEllos(r)}>
             No eran ellos
           </Boton>
         )}
@@ -213,10 +229,10 @@ function Abierta({ r, l, completo }: { r: DelLibro; l: EnElLibro; completo: bool
       {((viva && r.estado !== 'por-contestar') || (completo && r.telefono)) && (
         <div className="-mt-1 flex flex-wrap gap-x-6">
           {viva && r.estado !== 'por-contestar' && (
-            <Cancela que={porRegresar(r) ? `Cancelar y devolver ${pesos(porRegresar(r))}` : 'Cancelar la reserva'} alHacer={() => void cancela(r)} />
+            <Cancela que={porRegresar(r) ? `Cancelar y devolver ${pesos(porRegresar(r))}` : 'Cancelar la reserva'} va={va} alHacer={() => void cancela(r)} />
           )}
           {completo && r.telefono && (
-            <button type="button" className={LIGA} onClick={() => void bloqueaReserva(r.id)}>
+            <button type="button" className={LIGA} disabled={va} onClick={() => void bloqueaReserva(r.id)}>
               Que ya no reserve
             </button>
           )}
@@ -256,6 +272,7 @@ function useSuReserva({ reserva }: Mesa): DelLibro | undefined {
 /** Se sentaron en la mesa que esperaba una reserva: si son ellos, se dice aquí y su anticipo entra a esta cuenta. */
 export function SonEllos({ mesa }: { mesa: Mesa }) {
   const r = useSuReserva(mesa)
+  const va = useEnCamino(r?.id)
   if (r?.estado !== 'confirmada' || comoEsta(mesa, r) !== 'con-gente') return null
   return (
     <div className="mt-6 flex items-center justify-between gap-3 rounded-control bg-hundido px-4 py-3">
@@ -263,7 +280,7 @@ export function SonEllos({ mesa }: { mesa: Mesa }) {
         La espera <span className="font-medium">{r.nombre}</span>
         <span className="a-etiqueta mt-0.5 block tabular-nums">{[enHora(r.min), r.personas === 1 ? '1 persona' : `${r.personas} personas`, r.pagado && `ya dejó ${pesos(r.pagado)}`].filter(Boolean).join(', ')}</span>
       </p>
-      <Boton tono="secundario" talla="chico" className="shrink-0" onClick={() => void sientaReserva(r, mesa.n)}>
+      <Boton tono="secundario" talla="chico" className="shrink-0" cargando={va} onClick={() => void sientaReserva(r, mesa.n)}>
         Son ellos
       </Boton>
     </div>
@@ -272,16 +289,21 @@ export function SonEllos({ mesa }: { mesa: Mesa }) {
 /** Cancelar en el mapa la que entró en línea: la cancela en el libro, y se devuelve lo que pagó. No tiene vuelta. */
 export function CancelaEnLinea({ mesa, alTerminar }: { mesa: Mesa; alTerminar?: () => void }) {
   const r = useSuReserva(mesa)
+  const va = useEnCamino(mesa.reserva?.enLinea)
+  const yaNoViene = (detalle: string) => {
+    alTerminar?.()
+    avisar({ titulo: `Reserva de ${laMesa(mesa.n)} cancelada`, detalle, tono: 'alerta', icono: Calendar03Icon })
+  }
   const [segura, toca] = useSegura(() => {
+    const { enLinea, nombre, hora } = mesa.reserva ?? {}
+    // Con el motor, el libro puede llegar un instante después que la mesa: con lo que ella dice basta.
+    if (MOTOR && !r && enLinea) return void cancelaReserva(enLinea).then((ya) => ya && yaNoViene(`${nombre}, ${hora}`))
     // Ya no está en el libro: no hay a quién devolverle, sólo se suelta la mesa.
     if (!r) return void (liberarMesa(mesa.n) && alTerminar?.())
-    void cancela(r, () => {
-      alTerminar?.()
-      avisar({ titulo: `Reserva de ${laMesa(mesa.n)} cancelada`, detalle: porRegresar(r) ? `A ${r.nombre} se le devuelven ${pesos(porRegresar(r))}` : `${r.nombre}, ${enHora(r.min)}`, tono: 'alerta', icono: Calendar03Icon })
-    })
+    void cancela(r, () => yaNoViene(porRegresar(r) ? `A ${r.nombre} se le devuelven ${pesos(porRegresar(r))}` : `${r.nombre}, ${enHora(r.min)}`))
   })
   return (
-    <Boton tono="fantasma" aria-live="polite" onClick={toca}>
+    <Boton tono="fantasma" aria-live="polite" cargando={va} onClick={toca}>
       {!segura ? 'Cancelar reserva' : r && porRegresar(r) ? `Sí, devolver ${pesos(porRegresar(r))}` : 'Sí, cancelarla'}
     </Boton>
   )
@@ -297,11 +319,11 @@ function useSegura(alHacer: () => void): readonly [boolean, () => void] {
   }, [segura])
   return [segura, () => (segura ? alHacer() : (momento('atencion'), ponSegura(true)))]
 }
-function Cancela({ que, alHacer }: { que: string; alHacer: () => void }) {
+function Cancela({ que, va, alHacer }: { que: string; va: boolean; alHacer: () => void }) {
   const [segura, toca] = useSegura(alHacer)
   return (
-    <button type="button" aria-live="polite" className={cx(LIGA, segura && 'text-[var(--a-mal-texto)]')} onClick={toca}>
-      {segura ? 'Sí, cancelarla' : que}
+    <button type="button" aria-live="polite" className={cx(LIGA, segura && 'text-[var(--a-mal-texto)]')} disabled={va} onClick={toca}>
+      {va ? 'Un momento…' : segura ? 'Sí, cancelarla' : que}
     </button>
   )
 }

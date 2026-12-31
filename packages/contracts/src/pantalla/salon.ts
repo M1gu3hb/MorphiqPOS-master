@@ -107,11 +107,16 @@ export interface MesaDelSalon {
    * Quienes la reservaron en línea para hoy y todavía no se sientan, por hora. A diferencia de `reserva`, puede haber varias,
    * y sólo estorban a su hora: para sentar a otros que la alcancen hay que decir `aunqueReservada`.
    */
-  readonly enLinea?: readonly ReservaEnPantalla[];
+  readonly enLinea?: readonly ReservaEnLineaDeMesa[];
   /** Por qué está fuera de servicio, si lo está. */
   readonly fuera: string | null;
   /** Pidieron o llaman desde sus teléfonos. Nula, o sin decir, si no hay nada que atender. */
   readonly llamada?: LlamadaDeMesa | null;
+}
+
+/** Sin confirmar, la mesa ya se le guarda, y todavía falta contestarle o que pague. */
+export interface ReservaEnLineaDeMesa extends ReservaEnPantalla {
+  readonly confirmada: boolean;
 }
 
 export interface ReservaEnPantalla {

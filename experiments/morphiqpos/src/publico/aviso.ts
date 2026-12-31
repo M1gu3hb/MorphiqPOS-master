@@ -9,6 +9,8 @@ export type Aviso = Readonly<{
   para: 'tarjeta' | 'reserva'
   /** Cuántos días se guardan los datos: lo elige cada negocio. */
   dias: number
+  /** El teléfono va escrito, sin código: tampoco hay quien mande un aviso. */
+  sinCodigo?: boolean
 }>
 export type Parrafo = Readonly<{ titulo: string; texto: string }>
 
@@ -29,12 +31,12 @@ const USOS: Record<Aviso['para'], { que: string; para: string; no: string; desde
   },
 }
 
-export function avisoDe({ negocio, domicilio, contacto, para, dias }: Aviso): readonly Parrafo[] {
+export function avisoDe({ negocio, domicilio, contacto, para, dias, sinCodigo = false }: Aviso): readonly Parrafo[] {
   const u = USOS[para]
   return [
     { titulo: 'Quién los guarda', texto: `${negocio}${domicilio ? `, ${domicilio}` : ''}.` },
-    { titulo: 'Qué se guarda', texto: `${u.que} Tu teléfono se comprueba con un código, para que nadie más use el tuyo.` },
-    { titulo: 'Para qué', texto: `${u.para} ${u.no} No se venden ni se comparten con otros negocios.` },
+    { titulo: 'Qué se guarda', texto: sinCodigo ? u.que : `${u.que} Tu teléfono se comprueba con un código, para que nadie más use el tuyo.` },
+    { titulo: 'Para qué', texto: `${sinCodigo ? 'Para guardar tu mesa y llamarte si algo cambia.' : u.para} ${u.no} No se venden ni se comparten con otros negocios.` },
     { titulo: 'Cuánto tiempo', texto: `${dias} ${dias === 1 ? 'día' : 'días'} ${u.desde}. Después se borran solos.` },
     { titulo: 'Verlos, corregirlos o borrarlos', texto: `${u.borrar} También puedes pedirlo a ${negocio}: ${contacto}.` },
   ]

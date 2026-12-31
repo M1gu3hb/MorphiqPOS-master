@@ -15,6 +15,13 @@ const dos = (n: number) => String(n).padStart(2, '0')
 export const enHora = (min: number) => `${dos(Math.floor(min / 60) % 24)}:${dos(min % 60)}`
 /** Al revés: «20:30» → 1230. */
 export const deHora = (hora: string) => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5))
+/** Lo de la madrugada es de la noche que va acabando: «00:30» → 1470. */
+export function minutoDeLaNoche(hora: string | number) {
+  const min = typeof hora === 'string' ? deHora(hora) : hora
+  return min < 5 * 60 ? min + DIA : min
+}
+/** Con cuánto tiempo cae en el mapa una reserva en línea: antes, la mesa todavía alcanza para alguien más. */
+export const CAE_MINUTOS = 90
 
 const HORA = String.raw`(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)?\s*(?:hrs?\.?|h\.?)?`
 const TRAMO = new RegExp(String.raw`${HORA}\s*(?:-|–|—|\ba\b|hasta)\s*(?:las?\s+)?${HORA}`, 'gi')

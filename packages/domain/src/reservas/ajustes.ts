@@ -25,6 +25,7 @@ export const RESERVAS_DE_FABRICA: AjustesDeReservas = {
   preguntas: ['ocasion', 'nota'],
   textos: { titulo: '', bienvenida: '', gracias: '' },
   guardaDias: 90,
+  cara: null,
 };
 
 /** ¿Alguna de sus reglas pide dinero? Sin con quién cobrarlo, eso no se publica. */

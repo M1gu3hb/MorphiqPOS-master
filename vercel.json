@@ -12,6 +12,10 @@
       "destination": "/morphiqpos/portal"
     },
     {
+      "source": "/r/:enlace",
+      "destination": "/morphiqpos/reservas"
+    },
+    {
       "source": "/morphiqpos/:page",
       "destination": "/morphiqpos"
     }
