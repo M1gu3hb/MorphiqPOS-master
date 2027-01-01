@@ -25,7 +25,7 @@ let puestas = 0
 async function pedirlo(sola = false): Promise<void> {
   const de = personaActual()?.id
   const turno = ++pedidas
-  const { datos } = await pedir<NegocioEnPantalla>('negocio', {}, { sola })
+  const { datos } = await pedir<NegocioEnPantalla>('negocio', {}, { sola, seRepite: sola })
   // Ya es de otra persona, se cerró la sesión, o llegó después de una más nueva.
   if (!de || personaActual()?.id !== de || turno < puestas) return
   puestas = turno

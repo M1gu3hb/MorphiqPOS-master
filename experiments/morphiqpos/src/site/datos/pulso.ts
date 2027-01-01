@@ -38,7 +38,7 @@ export async function pulsar(de: string, sola: boolean): Promise<boolean> {
   const pide = porPreguntar(de)
   if (!pide.length) return false
   try {
-    const { datos, hora } = await pedir<PulsoEnPantalla>('pulso', { pide }, { sola })
+    const { datos, hora } = await pedir<PulsoEnPantalla>('pulso', { pide }, { sola, seRepite: true })
     llegoAlla(Date.parse(datos.ahora))
     // En otra pestaña entró alguien más: lo que contestó es de esa persona.
     if (datos.de !== de) return false

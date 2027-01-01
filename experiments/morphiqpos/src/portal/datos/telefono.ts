@@ -1,3 +1,5 @@
+import { TOPE } from '~/data/aguante'
+
 // EL TELÉFONO Y SU CONEXIÓN CON EL SERVIDOR. Quién es este teléfono lo dice una cookie que la página no puede leer: aquí nunca
 // se guarda ni se manda una llave.
 
@@ -7,7 +9,8 @@ export type Accion = 'sentarse' | 'mesa-del-comensal' | 'carta-del-comensal' | '
 export type Contesta<T> = { ok: true; datos: T } | { ok: false; codigo: string; /** Cuántos segundos hay que esperar. */ espera?: number }
 /** En las pruebas es de mentira. */
 export type Telefono = {
-  pide: <T>(accion: Accion, cuerpo: object) => Promise<Contesta<T>>
+  /** `tope`: cuánto se le espera (ms). */
+  pide: <T>(accion: Accion, cuerpo: object, tope?: number) => Promise<Contesta<T>>
   /** Lo comparten las pestañas de este teléfono; `propio` es sólo de ésta. */
   disco: Caja
   propio: Caja
@@ -24,12 +27,9 @@ export type Telefono = {
   recargada: () => boolean
 }
 
-/** Lo que se espera una respuesta (ms). */
-const TOPE = 10_000
-
-async function pide<T>(accion: Accion, cuerpo: object): Promise<Contesta<T>> {
+async function pide<T>(accion: Accion, cuerpo: object, tope = TOPE): Promise<Contesta<T>> {
   const corta = new AbortController()
-  const reloj = setTimeout(() => corta.abort(), TOPE)
+  const reloj = setTimeout(() => corta.abort(), tope)
   try {
     const r = await fetch(`/api/motor/${accion}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'content-type': 'application/json', 'x-morphiqpos-request': '1' }, body: JSON.stringify(cuerpo), signal: corta.signal })
     const c = (await r.json()) as { ok?: boolean; datos?: T; error?: { codigo?: string; datos?: { esperaSegundos?: unknown } } }

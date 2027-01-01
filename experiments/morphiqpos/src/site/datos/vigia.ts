@@ -1,5 +1,6 @@
 import type { SesionEnPantalla } from '@morphiqpos/contracts'
 
+import { PRONTO } from '~/data/aguante'
 import { COMPAS } from '~/data/compas'
 import { esDeLlevar } from '~/data/llevar'
 import { avisar } from '~/ui/aviso'
@@ -190,7 +191,7 @@ export function arrancarMotor() {
     const van = suDedo.toques()
     let sola = van === toquesContados
     if (quienEs || meLlamoDeOtroModo()) {
-      const { datos } = await pedir<SesionEnPantalla>('sesion', {}, { sola })
+      const { datos } = await pedir<SesionEnPantalla>('sesion', {}, { sola, seRepite: true })
       if (!sigueSiendo(persona.id)) return
       quienEs = false
       const real = personaDeSesion(datos)
@@ -463,6 +464,8 @@ export function arrancarMotor() {
     if (codigo === SIN_RESPUESTA || codigo === SERVIDOR) {
       fallos++
       if (fallos >= SIN_CONTESTAR) ponerContesta(false)
+      // Se perdió una sola pregunta: se repite pronto. Si tronó, o era algo que se guardaba, se le deja respirar.
+      if (fallos === 1 && e instanceof FalloMotor && e.mas.otraPronto) return PRONTO
       return Math.min(SIN_RESPUESTA_LO_MAS, sigue * 2 ** fallos)
     }
     // Contestó que no (su puesto, su plan, su sucursal, el código del sitio): se dice una vez, con sus palabras.

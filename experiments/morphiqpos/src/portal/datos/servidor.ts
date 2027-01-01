@@ -1,5 +1,6 @@
 import type { CartaDelComensal, ConsultaDeLaMesa, MesaDelComensal, RespuestaDeLaMesa, RespuestaDelPortal, SiCambio } from '@morphiqpos/contracts'
 
+import { creaAguante, PRONTO } from '~/data/aguante'
 import { COMPAS, creaCompas } from '~/data/compas'
 import { ponerCategorias, ponerGrupos } from '~/data/menu'
 
@@ -15,6 +16,7 @@ import type { Foto, No, Pide, Puerta } from './tipos'
 // · El precio, lo que se acabó y en qué va el pedido los dice siempre el servidor.
 // · Si el negocio cambia su carta, su diseño, sus colores, su nombre o qué se puede, se ve en la siguiente pregunta: la mesa va con la
 //   versión de lo que aquí se ve, y si ya no es ésa la carta viene en la misma respuesta.
+// · Esa pregunta sólo lee: si se pierde una, se repite pronto (data/aguante.ts). Los gestos esperan lo suyo.
 
 /** Cada cuánto se pregunta cómo va la mesa, y cada cuánto se revisa la carta con ella, en la misma llamada (ms). */
 const CADA = COMPAS
@@ -60,6 +62,7 @@ export function creaServidor({ llave, telefono: t }: { /** La que trae la direcc
   let atorada = false
   let cerrada = false
   const compas = creaCompas(t.ahora)
+  const aguante = creaAguante()
   let foto = arma()
 
   function sinRedAhora() {
@@ -78,8 +81,8 @@ export function creaServidor({ llave, telefono: t }: { /** La que trae la direcc
 
   // ─── Pedir y poner ────────────────────────────────────────────────────────
 
-  async function pide<T>(accion: Parameters<Telefono['pide']>[0], cuerpo: object): Promise<Contesta<T>> {
-    const r = await t.pide<T>(accion, cuerpo)
+  async function pide<T>(accion: Parameters<Telefono['pide']>[0], cuerpo: object, tope?: number): Promise<Contesta<T>> {
+    const r = await t.pide<T>(accion, cuerpo, tope)
     fallas = !r.ok && SE_PERDIO.includes(r.codigo) ? fallas + 1 : 0
     return r
   }
@@ -107,7 +110,10 @@ export function creaServidor({ llave, telefono: t }: { /** La que trae la direcc
     const de = turno
     const consulta: ConsultaDeLaMesa = { ...(mesa && { version: mesa.version }), ...(conCarta ? { carta: version ?? null } : vista !== undefined && { vista }) }
     const llegoAlla = compas.sale()
-    const r = await pide<RespuestaDeLaMesa>('mesa-del-comensal', consulta)
+    const salio = t.ahora()
+    const r = await pide<RespuestaDeLaMesa>('mesa-del-comensal', consulta, aguante.cuanto())
+    if (!r.ok && r.codigo === 'SIN_RESPUESTA') aguante.sePerdio(t.ahora() - salio)
+    else aguante.llego(t.ahora() - salio)
     if (!r.ok || cerrada) {
       siSeNota()
       return r
@@ -195,9 +201,15 @@ export function creaServidor({ llave, telefono: t }: { /** La que trae la direcc
   /** Quien ya no tiene lugar en esta mesa no pregunta: para volver a sentarse hay que leer el código. */
   const yaNo = () => cerrada || seCallo() || (!mesa?.yo && !loApagaron()) || mesa?.parada === 'cerrada' || mesa?.parada === 'codigo-viejo'
   const puede = () => t.seVe() && t.hayRed()
+  /** Cuánto falta para la que sigue (ms). Si lo único que falló fue la pregunta de hace un momento, se repite pronto. */
+  function falta(): number {
+    if (freno) return freno
+    if (fallas === 1 && aguante.sePuedePronto() && puede()) return PRONTO
+    return fallas ? cuanto({ ok: false, codigo: '' }) + CADA : puede() ? compas.falta() : CADA
+  }
   function late() {
     quita()
-    if (!yaNo()) quita = t.luego(() => void (puede() ? unaVuelta() : Promise.resolve()).finally(late), freno || (fallas ? cuanto({ ok: false, codigo: '' }) + CADA : puede() ? compas.falta() : CADA))
+    if (!yaNo()) quita = t.luego(() => void (puede() ? unaVuelta() : Promise.resolve()).finally(late), falta())
   }
   async function unaVuelta() {
     const habia = seAcabo()

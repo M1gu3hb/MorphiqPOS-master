@@ -2,6 +2,15 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 1 de enero de 2027 · Una respuesta perdida ya no deja esperando
+
+Se nota sólo al construir con `MOTOR=1`. Sin migraciones y sin más llamadas.
+
+- **Con internet flojo se ve antes lo nuevo.** Si se pierde una sola respuesta, el teléfono del comensal se pone al día en 7.5 segundos (antes 17) y los aparatos del negocio en 7.5 a 9.5 (antes 14 a 20).
+- **Preguntar cómo va todo ya no espera diez segundos:** si en seis no contestan, se repite pronto. Pedir, pagar, llamar y guardar siguen con sus diez segundos y su clave.
+- **No martilla.** Desde la segunda falla seguida se espera lo mismo que antes, y lo que falla al instante tampoco se repite de más.
+- **Si el servidor está lento para todos, no se queda sin enterarse:** después de una perdida se le espera hasta diez segundos, y así sigue mientras tarde.
+
 ## 1 de enero de 2027 · Detalles que salieron al ensayar con varios aparatos
 
 Sin migraciones.

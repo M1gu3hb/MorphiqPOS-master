@@ -1,5 +1,7 @@
 import type { ErrorComando, Resultado } from '@morphiqpos/contracts'
 
+import { creaAguante, PRONTO, TOPE } from '~/data/aguante'
+
 import { hayRed, ponerContesta } from '../idavuelta'
 import { delEspejo, recordar, vaUnCambio } from './espejo'
 
@@ -84,6 +86,8 @@ export class FalloMotor extends Error {
       dato?: number | string
       /** No llegó a salir de este aparato: seguro que no pasó. */
       noSalio?: true
+      /** Sólo preguntaba, y se perdió después de esperarla: se puede repetir pronto. */
+      otraPronto?: true
     }> = {},
   ) {
     super(mensaje)
@@ -105,15 +109,21 @@ const oyen = new Map<Accion, (datos: unknown) => void>()
 /** Lo que contesta una acción, para quien además de ponerse al día necesita algo de ahí: qué operación se podrá deshacer. */
 export const alContestar = (accion: Accion, oir: (datos: unknown) => void) => void oyen.set(accion, oir)
 
-/** Lo más que se espera una respuesta (ms). */
-const TOPE = 10_000
+/** Cuánto se le espera a cada pregunta, según cómo le ha ido. */
+const aguantes = new Map<Accion, ReturnType<typeof creaAguante>>()
+function aguanteDe(accion: Accion) {
+  const suyo = aguantes.get(accion) ?? creaAguante()
+  aguantes.set(accion, suyo)
+  return suyo
+}
 
 /**
  * Pide algo. Devuelve los datos y la hora del servidor: los minutos de las mesas se cuentan con su reloj, no con el de aquí.
  * `sola`: la pantalla lo pide sin que nadie haya tocado nada; se contesta igual, pero no alarga la sesión de gerencia.
  * `clave`: la de intento, en todo lo que cambia algo. La pone datos/intentos.ts.
+ * `seRepite`: es una pregunta chica que de todos modos se vuelve a hacer: si se pierde, se deja de esperar antes (data/aguante.ts).
  */
-export async function pedir<T>(accion: Accion, cuerpo: object = {}, { sola = false, clave }: { sola?: boolean; clave?: string } = {}): Promise<{ datos: T; hora: number }> {
+export async function pedir<T>(accion: Accion, cuerpo: object = {}, { sola = false, clave, seRepite = false }: { sola?: boolean; clave?: string; seRepite?: boolean } = {}): Promise<{ datos: T; hora: number }> {
   if (!hayRed()) throw new FalloMotor(SIN_RESPUESTA, '', { noSalio: true })
   // Lo que se pide solo y ya llegó junto en el pulso de esta vuelta (datos/pulso.ts) no se vuelve a pedir.
   const ya = sola && !clave ? delEspejo(accion, cuerpo) : undefined
@@ -123,7 +133,7 @@ export async function pedir<T>(accion: Accion, cuerpo: object = {}, { sola = fal
   const salio = performance.now()
   let contesto = true
   try {
-    return await alServidor<T>(accion, cuerpo, sola, clave)
+    return await alServidor<T>(accion, cuerpo, { sola, clave, aguante: seRepite ? aguanteDe(accion) : undefined })
   } catch (e) {
     contesto = e instanceof FalloMotor && ![SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO'].includes(e.codigo)
     throw e
@@ -133,9 +143,11 @@ export async function pedir<T>(accion: Accion, cuerpo: object = {}, { sola = fal
   }
 }
 
-async function alServidor<T>(accion: Accion, cuerpo: object, sola: boolean, clave?: string): Promise<{ datos: T; hora: number }> {
+type Como = Readonly<{ sola: boolean; clave?: string; aguante?: ReturnType<typeof creaAguante> }>
+async function alServidor<T>(accion: Accion, cuerpo: object, { sola, clave, aguante }: Como): Promise<{ datos: T; hora: number }> {
   const corta = new AbortController()
-  const reloj = window.setTimeout(() => corta.abort(), TOPE)
+  const reloj = window.setTimeout(() => corta.abort(), aguante?.cuanto() ?? TOPE)
+  const salio = performance.now()
   let r: Response
   let texto: string
   try {
@@ -148,8 +160,11 @@ async function alServidor<T>(accion: Accion, cuerpo: object, sola: boolean, clav
       signal: corta.signal,
     })
     texto = await r.text()
+    aguante?.llego(performance.now() - salio)
   } catch {
-    throw new FalloMotor(SIN_RESPUESTA)
+    const espero = performance.now() - salio
+    aguante?.sePerdio(espero)
+    throw new FalloMotor(SIN_RESPUESTA, '', !clave && espero >= PRONTO ? { otraPronto: true } : {})
   } finally {
     window.clearTimeout(reloj)
   }

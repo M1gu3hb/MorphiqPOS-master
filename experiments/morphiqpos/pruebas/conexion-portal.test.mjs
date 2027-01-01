@@ -148,7 +148,20 @@ function telefono(s, antes = {}) {
   s.hora = () => 1_700_000_001_234 + ahora
   const t = {
     disco: antes.disco ?? caja(), propio: antes.propio ?? caja(), hay: true, escondido: false,
-    pide: (a, c) => (t.hay ? s.atiende(a, c) : Promise.resolve({ ok: false, codigo: 'SIN_RESPUESTA' })),
+    /** Lo que tarda cada respuesta (ms). `Infinity`: se pierde. */
+    tarda: () => 0,
+    /** Cuántas se dejaron de esperar. */
+    cortadas: 0,
+    /** `tope`: lo que se le espera; si no se dice, diez segundos. */
+    async pide(a, c, tope = 10_000) {
+      if (!t.hay) return { ok: false, codigo: 'SIN_RESPUESTA' }
+      const ms = t.tarda(a)
+      const r = await s.atiende(a, c)
+      if (ms) await new Promise((f) => relojes.add({ f, a: ahora + Math.min(ms, tope) }))
+      if (ms <= tope) return r
+      t.cortadas++
+      return { ok: false, codigo: 'SIN_RESPUESTA' }
+    },
     hayRed: () => t.hay, oyeRed: (f) => (red.add(f), () => red.delete(f)), seVe: () => !t.escondido, oyeVista: (f) => (vista.add(f), () => vista.delete(f)),
     oyeToque: (f) => (toques.add(f), () => toques.delete(f)),
     ahora: () => ahora,
@@ -594,6 +607,128 @@ test('sin red al llegar: espera, y entra en cuanto vuelve', async () => {
   await t.pasan(30_000)
   assert.equal(p.foto().trayendo, false)
   assert.equal(p.foto().carta.length, 2)
+  p.cierra()
+})
+
+/** Avanza de a poquito hasta que pase, y dice cuánto tardó (ms). */
+async function cuanto(t, ya, tope = 120_000) {
+  let van = 0
+  for (; !ya() && van < tope; van += 100) await t.pasan(100)
+  return van
+}
+/** La pregunta que sigue se pierde, y justo antes el negocio cambió de nombre: cuánto tarda en verse desde que salió la perdida (ms). */
+async function seVePerdiendoUna({ s, t, f }, nombre) {
+  let salieron = 0
+  t.tarda = () => (salieron++ ? 500 : Infinity)
+  s.viste({ negocio: nombre })
+  await cuanto(t, () => salieron)
+  return cuanto(t, () => f().negocio.nombre === nombre)
+}
+
+test('se pierde una pregunta: se repite pronto, y lo que cambió se ve en menos de nueve segundos', async () => {
+  const x = await sentado()
+  await x.t.pasan(20_000)
+  for (const nombre of ['La Casa Nueva', 'La de Siempre', 'Otra Vez']) {
+    const ms = await seVePerdiendoUna(x, nombre)
+    assert.ok(ms <= 9_000, `${nombre}: ${ms} ms`)
+    assert.equal(x.f().sinRed, false, 'una sola es un tropiezo')
+    await x.t.pasan(20_000)
+  }
+  x.p.cierra()
+})
+
+test('se pierde una y se esconde la página: su reloj no despierta más seguido', async () => {
+  const { t, p } = await sentado()
+  await t.pasan(20_000)
+  t.tarda = () => Infinity
+  await cuanto(t, () => t.cortadas)
+  t.esconde(true)
+  const desde = t.despierta
+  await t.pasan(600_000)
+  assert.ok(t.despierta - desde <= 600 / 4.5 + 1, `despertó ${t.despierta - desde} veces en diez minutos`)
+  p.cierra()
+})
+
+test('si falla al instante, espera como siempre: repetirla enseguida caería en el mismo tropiezo', async () => {
+  const { s, t, p } = await sentado()
+  await t.pasan(20_000)
+  const antes = s.pedidas.length
+  Object.assign(s, { cortaTodo: true, corta: Array(4).fill('ida') })
+  await t.pasan(45_000)
+  const van = s.pedidas.slice(antes).map((x) => x.a)
+  assert.deepEqual(van.slice(1, 4).map((a, i) => a - van[i]), [6_500, 8_500, 12_500])
+  p.cierra()
+})
+
+test('se pierden todas: desde la segunda la espera crece como siempre, y no martilla', async () => {
+  const { s, t, p, f } = await sentado()
+  t.tarda = () => 500
+  await t.pasan(20_000)
+  t.tarda = () => Infinity
+  const antes = s.pedidas.length
+  await t.pasan(200_000)
+  const van = s.pedidas.slice(antes).map((x) => x.a)
+  // Lo que se le espera a cada una, y lo que se deja pasar después.
+  assert.deepEqual(van.slice(1, 7).map((a, i) => a - van[i]), [6_000 + 1_000, 10_000 + 8_500, 10_000 + 12_500, 10_000 + 20_500, 10_000 + 24_500, 10_000 + 24_500])
+  assert.equal(f().sinRed, true)
+  p.cierra()
+})
+
+test('el servidor está lento para todos: no lo deja hablando solo, se entera y no pregunta dos veces por cada una', async () => {
+  for (const lento of [6_500, 7_000, 9_500]) {
+    const x = await sentado()
+    const { s, t, p, f } = x
+    t.tarda = () => 500
+    await t.pasan(20_000)
+    t.tarda = () => lento
+    const antes = s.pedidas.length
+    for (const nombre of ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco']) {
+      s.viste({ negocio: nombre })
+      // Lo peor: cambió cuando ya iba una, ésa se corta, y lo dice la que sigue.
+      const ms = await cuanto(t, () => f().negocio.nombre === nombre)
+      assert.ok(ms <= 2 * lento + 8_000, `a los ${lento}, «${nombre}» tardó ${ms}`)
+      assert.equal(f().sinRed, false)
+    }
+    await t.pasan(600_000)
+    assert.ok(t.cortadas <= 1, `a los ${lento} dejó de esperar ${t.cortadas} de ${s.pedidas.length - antes}`)
+    // En cuanto se le pasa, otra vez una perdida cuesta poco.
+    t.tarda = () => 500
+    await t.pasan(30_000)
+    const ms = await seVePerdiendoUna(x, 'Ya rápido')
+    assert.ok(ms <= 9_000, `${ms} ms`)
+    p.cierra()
+  }
+})
+
+test('un gesto se espera sus diez segundos y repite su clave; que se pierda no hace preguntar más seguido', async () => {
+  const { s, t, p } = await sentado()
+  await t.pasan(20_000)
+  const gesto = (ms) => (a) => (a === 'gesto-del-comensal' ? ms : 500)
+  t.tarda = gesto(9_500)
+  const uno = p.hacer(sumar('p-gua'))
+  await t.pasan(30_000)
+  assert.equal(await uno, null)
+  assert.deepEqual([s.gestos().length, t.cortadas], [1, 0])
+  t.tarda = gesto(Infinity)
+  const antes = s.pedidas.length
+  const dos = p.hacer(sumar('p-gua'))
+  await t.pasan(60_000)
+  assert.equal(await dos, null)
+  const [a, b] = s.gestos().slice(1)
+  assert.equal(a.intento, b.intento)
+  assert.equal(b.a - a.a, 12_000)
+  const preguntas = s.pedidas.slice(antes).filter((x) => x.accion === 'mesa-del-comensal').length
+  assert.ok(preguntas <= 14, `${preguntas} en un minuto`)
+  p.cierra()
+})
+
+test('sin fallas, las mismas llamadas por hora', async () => {
+  const { s, t, p } = await sentado()
+  t.tarda = () => 500
+  await t.pasan(20_000)
+  const antes = s.pedidas.length
+  await t.pasan(3_600_000)
+  assert.equal(s.pedidas.length - antes, 800)
   p.cierra()
 })
 
