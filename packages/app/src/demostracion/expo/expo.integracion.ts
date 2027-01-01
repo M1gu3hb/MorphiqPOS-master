@@ -20,7 +20,7 @@ import { comoDueno } from '../../pruebas/dueno.ts';
 import { crearNegocio } from '../negocio.ts';
 import { RESTAURANTE_DE_DEMOSTRACION } from '../restaurante.ts';
 import { masTarde } from './calendario.ts';
-import { llenar, type PorLlenar } from './expo.ts';
+import { darUnaVuelta, llenar, type PorLlenar } from './expo.ts';
 import { suPlan } from './plan-guardado.ts';
 import { abrirNegocio, abrirTaller, aparatosDe, NEGOCIO_DE_PRUEBA, type Taller } from './taller.ts';
 import type { CuentaServida } from './ventas.ts';
@@ -92,6 +92,8 @@ async function retrato(): Promise<Readonly<Record<string, unknown>>> {
 }
 
 
+/** Arriba de ayer, y sin dispararse: cuánto, a cada segundo, lo cuida `los-dos-dias.test.ts`. */
+const seVeBien = (va: number) => va >= 5 && va <= 50;
 /** Lo que corre el guion dice cuánto va arriba de ayer. */
 async function cuantoVa(ahora: Date): Promise<number> {
   const dicho: string[] = [];
@@ -188,17 +190,28 @@ describe('llenar el negocio de prueba', () => {
     expect({ ...(await retrato()), registros: lleno['registros'] }).toEqual(lleno);
   }, UN_RATO_MS);
 
-  it('el día de la expo va del 5 al 25 % arriba de ayer, con una sola cosa que mirar y el equipo con su nombre', async () => {
+  it('el día de la expo va arriba de ayer, con una sola cosa que mirar y el equipo con su nombre', async () => {
     const dicho: string[] = [];
     await correr({ ahora: EN_LA_EXPO, para: null, avisa: (texto) => dicho.push(texto) });
     const [, va] = /Hoy va ([\d.]+) % arriba de ayer/.exec(dicho.join('\n')) ?? [];
-    expect(Number(va)).toBeGreaterThanOrEqual(5);
-    expect(Number(va)).toBeLessThanOrEqual(25);
+    expect([va, seVeBien(Number(va))]).toEqual([va, true]);
     expect(await paraMirar(PARA)).toEqual({ descuentos: 1, hechos: 0 });
     expect(await paraMirar('2026-12-17')).toEqual({ descuentos: 0, hechos: 1 });
     expect((await nombres()).filter((nombre) => /prueba|^Meser/.test(nombre))).toEqual([]);
     expect(await nombres()).toContain('Ofelia Cantoral');
     expect(await quienDescuenta()).toEqual(['Ximena Tovar']);
+  }, UN_RATO_MS);
+
+  it('todo el día, cada vuelta pone lo que ya terminó y no repite nada; a las 22:40 ya no toca, y otro día se niega', async () => {
+    const vuelta = (ahora: Date) => darUnaVuelta({ entorno, ahora, para: null, avisa: () => undefined });
+    const antes = await retrato();
+    const quedo = await vuelta(EN_LA_EXPO);
+    expect(quedo).toMatchObject({ falta: [] });
+    expect(seVeBien(quedo?.va ?? NaN)).toBe(true);
+    expect(await retrato()).toEqual(antes);
+    expect(await vuelta(new Date(`${PARA}T22:40:00-06:00`))).toBeNull();
+    await expect(vuelta(AHORA)).rejects.toThrow('es para el día de la expo');
+    expect(await retrato()).toEqual(antes);
   }, UN_RATO_MS);
 
   it('si durante la visita cambian precios, carta, nombres y mesas, las demás corridas siguen el plan de la primera', async () => {
@@ -222,7 +235,7 @@ describe('llenar el negocio de prueba', () => {
     for (const minutos of [5, 10, 30, 120, 300, 510]) {
       const ahora = masTarde(EN_LA_EXPO, minutos);
       const va = await cuantoVa(ahora);
-      if (!(va >= 5 && va <= 25)) mal.push({ minutos, va });
+      if (!seVeBien(va)) mal.push({ minutos, va });
       const tocan = plan.filter(({ dia }) => dia.terminaEn <= ahora);
       const ya = await escritas();
       expect(ya).toEqual(tocan.map(comoEscrita).toSorted((a, b) => (a.id < b.id ? -1 : 1)));
@@ -279,7 +292,7 @@ describe('llenar el negocio de prueba', () => {
     expect(await retrato()).toMatchObject({ en_negativo: 0, abiertas: 0 });
   }, UN_RATO_MS);
 
-  it('si la carta cambia la noche antes, sólo se planea lo que alcanza: no se salta ninguna y sigue del 5 al 25 % arriba', async () => {
+  it('si la carta cambia la noche antes, sólo se planea lo que alcanza: no se salta ninguna y sigue arriba', async () => {
     await vaciar();
     await correr();
     const vendidos = await conTransaccion((tx) =>
@@ -296,7 +309,7 @@ describe('llenar el negocio de prueba', () => {
     const mal: unknown[] = [];
     for (const hora of ['09:00', '11:00', '13:00', '15:00', '18:00', '21:00', '23:30']) {
       const va = await cuantoVa(new Date(`${PARA}T${hora}:00-06:00`));
-      if (!(va >= 5 && va <= 25)) mal.push({ hora, va });
+      if (!seVeBien(va)) mal.push({ hora, va });
     }
     expect(mal).toEqual([]);
     const plan = await conTaller(EN_LA_EXPO, async (taller) => suPlan(taller, PARA));

@@ -8,7 +8,8 @@ import { azarDe } from '../viva/azar.ts';
 import { loQueSeCancela } from '../viva/cocinar.ts';
 import { ABRE_LA_CAJA, cobradaEn, type CuentaDelDia, type LoQueHay } from '../viva/dia.ts';
 import { calendarioPara } from './calendario.ts';
-import { loDeAyer, loQueSuma, planearLaExpo, planearLaVispera, semillaDe } from './los-dos-dias.ts';
+import { loDeAyer, loQueSuma, planearLaExpo, planearLaVispera, SE_ADELANTA, semillaDe } from './los-dos-dias.ts';
+import { CADA_MS } from './todo-el-dia.ts';
 
 /** El día de la expo junto a su víspera, con la carta y las mesas de la demostración, sin la base. */
 
@@ -49,12 +50,16 @@ const UN_DIA = 1_440 * MINUTO;
 /** Tres semanas de fechas: la expo puede caer en cualquier día de la semana. */
 const FECHAS = Array.from({ length: 21 }, (_, i) => sumaDias('2027-01-02', i));
 
+/** Armar una víspera tarda: cada una, una vez. */
+const visperas = new Map<string, readonly CuentaDelDia[]>();
+
 /** `deHoy`: la carta del día de la expo, si cambió en la noche. */
 function losDos(para: string, { deHoy = CARTA, almacen = null }: { readonly deHoy?: typeof CARTA; readonly almacen?: LoQueHay | null } = {}) {
   const calendario = calendarioPara(para, 'America/Mexico_City');
   const por = (dia: string, carta = CARTA) => ({ semilla: 'tepalcate', dia, abreEn: calendario.a(dia, ABRE_LA_CAJA), salon: MESAS, carta, puede: PUEDE });
   const ayer = por(calendario.dia(1));
-  const vispera = planearLaVispera(ayer);
+  const vispera = visperas.get(para) ?? planearLaVispera(ayer);
+  visperas.set(para, vispera);
   const expo = planearLaExpo({ ...por(para, deHoy), almacen }, loDeAyer(ayer, vispera));
   const suma = (dia: string, cuentas: readonly CuentaDelDia[], carta: typeof CARTA) => cuentas.map((una, i) => ({ una, centavos: loQueSuma(carta, una.plan, semillaDe('tepalcate', dia, i)) ?? NaN }));
   return { calendario, vispera: suma(calendario.dia(1), vispera, CARTA), expo: suma(para, expo, deHoy) };
@@ -63,16 +68,58 @@ type Dias = ReturnType<typeof losDos>;
 
 const total = (de: Dias['expo'], sirve: (una: CuentaDelDia) => boolean) => de.reduce((van, { una, centavos }) => van + (sirve(una) ? centavos : 0), 0);
 
-/** Los minutos en que no va del 5 al 25 % arriba de ayer, contando sólo lo que ya terminó. */
-function seSale({ calendario, vispera, expo }: Dias, para: string): readonly string[] {
-  const fuera: string[] = [];
-  for (let t = calendario.a(para, '09:00').getTime(); t <= calendario.a(para, '23:30').getTime(); t += MINUTO) {
-    const llevaba = total(vispera, (una) => cobradaEn(una).getTime() <= t - UN_DIA);
-    const va = total(expo, ({ terminaEn }) => terminaEn.getTime() <= t) / llevaba;
-    if (!(va >= 1.05 && va <= 1.25)) fuera.push(`${new Date(t).toISOString()} ${va.toFixed(3)}`);
-  }
-  return fuera;
+const SEGUNDOS = 86_400;
+const DE_VISITA = { desde: 9 * 3_600, hasta: 22.5 * 3_600 } as const;
+/** Lo que tarda una vuelta del guion con la base lejos, en segundos. */
+const TARDA = 20;
+/** Cada cuánto se corre, en segundos. */
+const CADA = CADA_MS / 1_000;
+
+/** Cuánto se lleva cobrado en cada segundo del día. */
+function alSegundo(abre: number, de: readonly { readonly en: number; readonly centavos: number }[]): readonly number[] {
+  const enOrden = de.toSorted((a, b) => a.en - b.en);
+  let [van, cual] = [0, 0];
+  return Array.from({ length: SEGUNDOS }, (_, segundo) => {
+    for (let uno = enOrden[cual]; uno !== undefined && uno.en <= abre + segundo * 1_000; uno = enOrden[cual]) {
+      van += uno.centavos;
+      cual += 1;
+    }
+    return van;
+  });
 }
+
+interface SeVe {
+  /** Lo más bajo y lo más alto que Día diría de las 9:00 a las 22:30: 1 es igual que ayer. */
+  readonly bajo: number;
+  readonly alto: number;
+  /** Qué parte del tiempo diría «abajo de ayer». */
+  readonly abajo: number;
+}
+
+/**
+ * Lo que Día diría en cada segundo, y no sólo al acabar de correr: lo de ayer cuenta al segundo, y lo de hoy es lo que alcanzó a escribir la última vuelta.
+ * Como no se sabe a qué segundo cae cada una, se miran todos. `pierde`: cuántas vueltas seguidas no se hicieron.
+ */
+function loQueSeVe({ calendario, vispera, expo }: Dias, para: string, { cada = CADA, pierde = 0 } = {}): SeVe {
+  const abre = calendario.a(para, '00:00').getTime();
+  const ayer = alSegundo(abre, vispera.map(({ una, centavos }) => ({ en: cobradaEn(una).getTime() + UN_DIA, centavos })));
+  const hoy = alSegundo(abre, expo.map(({ una, centavos }) => ({ en: una.terminaEn.getTime(), centavos })));
+  let [bajo, alto, abajo, todo] = [Infinity, 0, 0, 0];
+  for (let segundo = DE_VISITA.desde; segundo <= DE_VISITA.hasta; segundo += 1) {
+    for (let atraso = TARDA; atraso <= TARDA + cada; atraso += 1) {
+      const va = (hoy[segundo - atraso - pierde * cada] ?? NaN) / (ayer[segundo] ?? NaN);
+      bajo = Math.min(bajo, va);
+      alto = Math.max(alto, va);
+      abajo += va < 1 ? 1 : 0;
+      todo += 1;
+    }
+  }
+  return { bajo, alto, abajo: abajo / todo };
+}
+/** Lo más que se ve arriba, en los dos o tres minutos en que ayer todavía no cobra la cuenta que hoy ya se cobró. */
+const SIN_DISPARARSE = 1.5;
+const nuncaAbajo = ({ bajo, alto }: SeVe) => ({ bajo: bajo >= 1.05 ? 'bien' : bajo, alto: alto <= SIN_DISPARARSE ? 'bien' : alto });
+const BIEN = { bajo: 'bien', alto: 'bien' } as const;
 
 /** Lo que se cobró en cada hora del día. */
 function porHora({ calendario }: Dias, dia: string, de: Dias['expo']): readonly number[] {
@@ -86,13 +133,14 @@ describe.each(FECHAS)('con la expo el %s', (para) => {
   const dias = losDos(para);
   const { calendario, vispera, expo } = dias;
 
-  it('a cualquier minuto desde las 9 va del 5 al 25 % arriba de ayer, contando sólo lo que ya terminó', () => {
-    expect(seSale(dias, para)).toEqual([]);
+  it('a cualquier segundo de la visita va arriba de ayer, sin dispararse, y aunque se pierda una vuelta', () => {
+    expect(nuncaAbajo(loQueSeVe(dias, para))).toEqual(BIEN);
+    expect(loQueSeVe(dias, para, { pierde: 1 }).bajo).toBeGreaterThanOrEqual(1);
   });
 
   it('también si en la noche subieron unos precios y se sacó un platillo', () => {
     const otra = PLATILLOS.filter((_, i) => i % 9 !== 4).map((uno, i) => (i % 5 === 2 ? { ...uno, precioCentavos: uno.precioCentavos + 1_400n } : uno));
-    expect(seSale(losDos(para, { deHoy: { orden: otra, llevar: otra } }), para)).toEqual([]);
+    expect(nuncaAbajo(loQueSeVe(losDos(para, { deHoy: { orden: otra, llevar: otra } }), para))).toEqual(BIEN);
   });
 
   it('lo más fuerte de los dos días es la comida', () => {
@@ -127,6 +175,17 @@ describe.each(FECHAS)('con la expo el %s', (para) => {
   });
 });
 
+it('lo que se adelanta alcanza para una vuelta perdida y lo que tarda la otra', () => {
+  expect(SE_ADELANTA).toBeGreaterThanOrEqual(2 * CADA_MS + TARDA * 1_000);
+});
+
+it('la medida sí se da cuenta: si se corriera cada cinco minutos, o si hoy terminara junto con ayer, diría «abajo»', () => {
+  const dias = losDos('2027-01-08');
+  expect(loQueSeVe(dias, '2027-01-08', { cada: 300 }).bajo).toBeLessThan(1);
+  const juntas = dias.expo.map(({ una, centavos }) => ({ centavos, una: { ...una, terminaEn: new Date(una.terminaEn.getTime() + SE_ADELANTA) } }));
+  expect(loQueSeVe({ ...dias, expo: juntas }, '2027-01-08').abajo).toBeGreaterThan(0);
+});
+
 it('el descuento grande no cae en una mesa que siempre atiende otra persona', () => {
   const calendario = calendarioPara('2027-01-08', 'America/Mexico_City');
   const deQuien = (numero: number) => (numero % 6 === 0 ? 'ella' : 'otra persona');
@@ -145,7 +204,9 @@ it('el descuento grande no cae en una mesa que siempre atiende otra persona', ()
 });
 
 it('con las mismas fechas salen siempre los mismos dos días', () => {
-  expect(losDos('2027-01-08')).toMatchObject({ vispera: losDos('2027-01-08').vispera, expo: losDos('2027-01-08').expo });
+  const una = losDos('2027-01-08');
+  visperas.clear();
+  expect(losDos('2027-01-08')).toMatchObject({ vispera: una.vispera, expo: una.expo });
 });
 
 describe('con lo que hay en el almacén', () => {
@@ -156,11 +217,11 @@ describe('con lo que hay en el almacén', () => {
   const [elMasPedido = ''] = PLATILLOS.map(({ id }) => id).toSorted((a, b) => pedidos(b, deSobra) - pedidos(a, deSobra));
   const conSolo = (hay: number): LoQueHay => ({ hay: new Map([[elMasPedido, hay]]), gasta: (plan) => new Map([[elMasPedido, cuantos(elMasPedido, plan)]]) });
 
-  it('no se planea más de lo que alcanza, y el día sigue del 5 al 25 % arriba', () => {
+  it('no se planea más de lo que alcanza, y el día sigue arriba', () => {
     expect(pedidos(elMasPedido, deSobra)).toBeGreaterThan(2);
     const justo = losDos(para, { almacen: conSolo(2) });
     expect(pedidos(elMasPedido, justo)).toBeLessThanOrEqual(2);
-    expect(seSale(justo, para)).toEqual([]);
+    expect(nuncaAbajo(loQueSeVe(justo, para))).toEqual(BIEN);
   });
 
   it('si alcanza para todo, sale el mismo día que sin mirarlo', () => {

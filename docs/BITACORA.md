@@ -2,6 +2,12 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 1 de enero de 2027 · Hoy siempre arriba de ayer, y un solo comando para el día de la visita
+
+- **En el negocio de prueba, hoy nunca se ve abajo de ayer.** Las cuentas de hoy terminan al menos dos minutos y medio antes que las de ayer: alcanza aunque se pierda una vuelta del guion. Y ayer ya no trae cobros tan grandes que disparen lo de hoy. La prueba mira cada segundo de las 9:00 a las 22:30, en 21 fechas.
+- **`node scripts/expo.mjs --todo-el-dia` lo deja corriendo solo.** Pone las ventas al día cada minuto, dice la hora y el porcentaje en una línea, sigue si se va el internet y se detiene a las 22:40, antes del corte.
+- **Mesas ya no dice «Nadie ha reservado» cuando alguien viene más tarde.** Si hay reservas en línea para hoy y todavía no toca apartar su mesa, dice «Ninguna mesa está apartada todavía».
+
 ## 1 de enero de 2027 · La carta se actualiza sola mientras la dueña la edita
 
 Se nota sólo al construir con `MOTOR=1`. Sin migraciones y sin más llamadas.

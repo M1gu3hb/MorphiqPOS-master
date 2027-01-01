@@ -5,7 +5,7 @@ import type { Mesa } from '~/data/salon'
 import { momento } from '~/momentos'
 import { diaCompleto, enHora, nombreDelDia, numeroDelDia, sumaDias } from '~/reservar/datos/fechas'
 import type { DelLibro, Dia } from '~/reservar/datos/tipos'
-import { aceptaReserva, arreglaDinero, bloqueaReserva, cancelaReserva, cobraGarantiaDe, comoEsta, cuidaElLibro, desbloquea, noEranEllos, noLlegoReserva, puedeVolver, rechazaReserva, siLlegoReserva, sientaReserva, useEnCamino, useLibroEnLinea, type EnElLibro } from '~/site/libro-en-linea'
+import { aceptaReserva, arreglaDinero, bloqueaReserva, cancelaReserva, cobraGarantiaDe, comoEsta, cuidaElLibro, desbloquea, hayPorLlegar, noEranEllos, noLlegoReserva, puedeVolver, rechazaReserva, siLlegoReserva, sientaReserva, useEnCamino, useLibroEnLinea, type EnElLibro } from '~/site/libro-en-linea'
 import { MOTOR } from '~/site/datos/encendido'
 import { verDelLibro } from '~/site/datos/libro-vivo'
 import { laMesa } from '~/site/nombres'
@@ -72,6 +72,16 @@ export function EnLinea() {
         <Libro l={l} completo={completo} />
       </Hoja>
     </>
+  )
+}
+
+/** Cuando el mapa no aparta ninguna. Las de en línea caen en su mesa poco antes de su hora: mientras, no se puede decir que nadie ha reservado. */
+export function NingunaApartada() {
+  const l = useLibroEnLinea(usePersona()?.rol === 'duena')
+  return (
+    <p className="mt-3 text-[0.875rem] text-pretty text-suave">
+      {l && hayPorLlegar(l.del(l.hoy)) ? 'Ninguna mesa está apartada todavía.' : 'Nadie ha reservado.'} Con «Nueva» se guarda una mesa a nombre de alguien, a su hora.
+    </p>
   )
 }
 

@@ -196,6 +196,8 @@ export function cuidaElLibro(): Promise<unknown> {
 
 /** `falta`: con el motor, ese día todavía no llega o no se pudo traer. */
 export type EnElLibro = Readonly<{ hoy: Dia; min: number; tolerancia: number; contestar: readonly DelLibro[]; revisar: readonly DelLibro[]; del: (dia: Dia) => readonly DelLibro[]; cuenta: (dias: readonly Dia[]) => ReturnType<typeof S.cuentaDias>; bloqueados: () => readonly Pick<S.Bloqueado, 'bloqueo' | 'quien'>[]; falta?: (dia: Dia) => 'buscando' | 'no' | null }>
+/** Si alguien tiene lugar y todavía no llega. Sin confirmar también: su mesa ya se le guarda. */
+export const hayPorLlegar = (delDia: readonly Pick<DelLibro, 'estado'>[]) => delDia.some(({ estado }) => estado === 'confirmada' || estado === 'por-contestar' || estado === 'por-pagar')
 const suscribe = (f: () => void) => {
   oyen.add(f)
   return () => void oyen.delete(f)

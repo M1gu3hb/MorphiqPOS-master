@@ -41,6 +41,13 @@ test('la que espera respuesta no aparta mesa en el mapa', () => {
   assert.equal(mesaCon(r.id), undefined)
 })
 
+test('no se dice que nadie ha reservado mientras alguien esté por llegar', () => {
+  const dia = (...estados) => m.hayPorLlegar(estados.map((estado) => ({ estado })))
+  assert.equal(dia(), false)
+  assert.equal(dia('cancelada', 'rechazada', 'vencida', 'no-llego', 'sentada'), false)
+  for (const e of ['confirmada', 'por-contestar', 'por-pagar']) assert.equal(dia('cancelada', e), true, e)
+})
+
 test('el piso que lee la página no cuenta dos veces la que entró en línea', () => {
   const piso = JSON.parse(cajon.get('morphiqpos-reservas-piso'))
   assert.ok(piso.mesas.find((x) => x.reserva?.enLinea === deHoy().id))

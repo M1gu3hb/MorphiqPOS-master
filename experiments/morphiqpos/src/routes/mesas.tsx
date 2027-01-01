@@ -36,7 +36,7 @@ import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableNota, Desple
 import { FiguraMesa, MesaObjeto } from '~/ui/mesa'
 import { estorbosEnLinea, useEnCamino } from '~/site/libro-en-linea'
 import { mueveEnElMotor, sientaEnElMapa } from '~/site/datos/libro-del-motor'
-import { CancelaEnLinea, EnLinea, SonEllos } from '~/ui/mesas/en-linea'
+import { CancelaEnLinea, EnLinea, NingunaApartada, SonEllos } from '~/ui/mesas/en-linea'
 import { PideLaMesa } from '~/ui/mesas/pide-la-mesa'
 import { SeAcaboYaCobrado } from '~/ui/mesas/ya-cobrado'
 import { HojaReserva, personas } from '~/ui/mesas/reserva'
@@ -1233,7 +1233,7 @@ function Resumen({ s, alElegir, alReservar }: { s: Sesion; alElegir: (m: Mesa) =
           </div>
           <EnLinea />
           {reservas.length === 0 ? (
-            <p className="mt-3 text-[0.875rem] text-pretty text-suave">Nadie ha reservado. Con «Nueva» se guarda una mesa a nombre de alguien, a su hora.</p>
+            <NingunaApartada />
           ) : (
             <ul className="mt-2 grid gap-1">
               {reservas.map((m) => (

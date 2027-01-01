@@ -4,14 +4,17 @@
 //   node scripts/expo.mjs --ensayo                 dice qué haría, sin escribir nada
 //   node scripts/expo.mjs                          lo llena para hoy; si ya se había empezado, sigue donde iba
 //   node scripts/expo.mjs --para 2027-01-08        lo llena para ese día: se corre la víspera, y otra vez esa mañana
+//   node scripts/expo.mjs --todo-el-dia            el día de la visita: lo pone al día cada minuto y se detiene solo a las 22:40
 //   node scripts/expo.mjs --de-nuevo --para …      antes lo vacía: pide una conexión que pueda borrar (DATABASE_URL_DUENO)
 import { readFile } from 'node:fs/promises';
+import { setTimeout as espera } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
 import pg from 'pg';
 
-import { llenar, NoSeLlena } from '../packages/app/src/demostracion/expo/expo.ts';
+import { darUnaVuelta, llenar, NoSeLlena } from '../packages/app/src/demostracion/expo/expo.ts';
 import { NoSalio } from '../packages/app/src/demostracion/expo/taller.ts';
+import { HayOtra, todoElDia } from '../packages/app/src/demostracion/expo/todo-el-dia.ts';
 import { ErrorDeEntorno, leerEntorno } from '../packages/app/src/entorno.ts';
 import { configuracionDe } from '../packages/data/src/cliente.ts';
 import { cerrarDb } from '../packages/data/src/index.ts';
@@ -21,6 +24,7 @@ const { values: pide } = parseArgs({
     ensayo: { type: 'boolean', default: false },
     para: { type: 'string' },
     'de-nuevo': { type: 'boolean', default: false },
+    'todo-el-dia': { type: 'boolean', default: false },
   },
 });
 const reloj = new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
@@ -43,34 +47,66 @@ async function vaciar(entorno) {
   }
 }
 
-/** Dos corridas a la vez se estorban. El candado dura lo que esta conexión. */
-async function soloUno() {
+/** Una conexión aparte, sólo para `hacer`. Si se cae, lo dice la consulta que iba. */
+async function conOtra(hacer) {
   const conexion = new pg.Client(configuracionDe(process.env.DATABASE_URL));
   conexion.on('error', () => undefined);
-  await conexion.connect();
-  await conexion.query('begin');
-  const { rows } = await conexion.query("select pg_try_advisory_xact_lock(hashtext('guion-de-la-expo')) as es_mio");
-  if (rows[0].es_mio) return () => conexion.end().catch(() => undefined);
-  await conexion.end();
-  throw new NoSeLlena('Ya hay otra corrida de este guion contra esta base. Espera a que termine; si se cortó, en unos minutos se suelta.');
+  try {
+    await conexion.connect();
+    return await hacer(conexion);
+  } finally {
+    await conexion.end().catch(() => undefined);
+  }
 }
 
-let suelta = async () => undefined;
+/** Dos corridas a la vez se estorban. El candado dura lo que esa conexión. */
+const soloUno = (hacer) =>
+  conOtra(async (conexion) => {
+    await conexion.query('begin');
+    const { rows } = await conexion.query("select pg_try_advisory_xact_lock(hashtext('guion-de-la-expo')) as es_mio");
+    if (!rows[0].es_mio) throw new HayOtra();
+    return hacer();
+  });
+
+const contesta = () =>
+  conOtra((conexion) => conexion.query('select 1')).then(
+    () => true,
+    () => false,
+  );
+
+/** La primera vuelta cuenta todo lo que hace; las demás, una línea. */
+function repetir(entorno) {
+  let yaSalioUna = false;
+  return todoElDia({
+    async vuelta(empieza) {
+      const quedo = await soloUno(() => darUnaVuelta({ entorno, ahora: empieza, para: pide.para ?? null, avisa: yaSalioUna ? () => undefined : avisa }));
+      yaSalioUna = true;
+      return quedo;
+    },
+    contesta,
+    ahora: () => new Date(),
+    espera,
+    avisa,
+    noTieneCaso: (error) => error instanceof NoSeLlena,
+  });
+}
+
 try {
   if (pide.para !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(pide.para) || Number.isNaN(Date.parse(pide.para)))) {
     throw new NoSeLlena('El día va así: --para 2027-01-08');
   }
   const entorno = leerEntorno(process.env);
-  if (!pide.ensayo) suelta = await soloUno();
+  if (pide.ensayo && pide['todo-el-dia']) throw new NoSeLlena('--ensayo y --todo-el-dia no van juntos.');
   if (pide['de-nuevo'] && pide.ensayo) avisa('Con --de-nuevo primero lo vaciaría: conserva carta, mesas, personas y PIN, aparatos y ajustes.');
-  else if (pide['de-nuevo']) await vaciar(entorno);
-  await llenar({ entorno, ahora: new Date(), para: pide.para ?? null, ensayo: pide.ensayo, avisa });
+  else if (pide['de-nuevo']) await soloUno(() => vaciar(entorno));
+  const unaVez = () => llenar({ entorno, ahora: new Date(), para: pide.para ?? null, ensayo: pide.ensayo, avisa });
+  if (pide['todo-el-dia']) await repetir(entorno);
+  else await (pide.ensayo ? unaVez() : soloUno(unaVez));
 } catch (error) {
   process.exitCode = 1;
-  const esperado = error instanceof NoSeLlena || error instanceof NoSalio || error instanceof ErrorDeEntorno;
+  const esperado = [NoSeLlena, NoSalio, ErrorDeEntorno, HayOtra].some((Clase) => error instanceof Clase);
   console.error(esperado ? error.message : error);
-  if (!(error instanceof NoSeLlena)) console.error('Se puede correr otra vez: sigue donde se quedó, sin repetir lo que ya está.');
+  if (!(error instanceof NoSeLlena || error instanceof HayOtra)) console.error('Se puede correr otra vez: sigue donde se quedó, sin repetir lo que ya está.');
 } finally {
-  await suelta();
   await cerrarDb();
 }

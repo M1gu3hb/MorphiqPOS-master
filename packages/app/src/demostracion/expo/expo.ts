@@ -1,5 +1,5 @@
 import { conTransaccion, repoExpo } from '@morphiqpos/data';
-import { entreDias, sumaDias } from '@morphiqpos/domain/reservas';
+import { aMinutos, entreDias, instanteDe, sumaDias } from '@morphiqpos/domain/reservas';
 
 import type { Entorno } from '../../entorno.ts';
 import { losDias, calendarioPara, DIAS_DE_HISTORIA, type Calendario } from './calendario.ts';
@@ -8,9 +8,10 @@ import { llenarLaDespensa, pasosDeLaDespensa } from './despensa.ts';
 import { apartarMesas, darDeAltaClientes, pasosDeLaGente } from './gente.ts';
 import { RESERVAS } from './negocio-inventado.ts';
 import { haySuPlan, suPlan } from './plan-guardado.ts';
-import { comoQuedo, comoVaHoy } from './revision.ts';
+import { comoQuedo, cuantoVaHoy } from './revision.ts';
 import { vivirLasSemanas } from './semanas.ts';
 import { abrirNegocio, abrirTaller, aparatosDe, PREFIJO, type Taller } from './taller.ts';
+import { comoSeDice, SE_DETIENE, type ComoVa } from './todo-el-dia.ts';
 import { leerSalon, planear } from './ventas.ts';
 
 /**
@@ -51,7 +52,17 @@ const SIGO_AQUI_MS = 20_000;
 /** Una fecha más lejos que esto es un error de dedo. */
 const MUY_LEJOS = 60;
 
-export async function llenar({ entorno, ahora, para, ensayo, dias = DIAS_DE_HISTORIA, avisa }: PorLlenar): Promise<void> {
+/** Una vuelta del día de la expo, para repetirla mientras dura la visita. Nula: ya no toca, porque sigue el corte. */
+export async function darUnaVuelta(por: Omit<PorLlenar, 'ensayo'>): Promise<ComoVa | null> {
+  const { id, ajustes } = await abrirNegocio(por.entorno.organizacion, por.ahora);
+  const { hoy, zona } = ajustes;
+  const empezo = (await conTransaccion((tx) => repoExpo.hechos(tx, id, PREFIJO))).get(PREFIJO + EMPEZO) as Empezo | undefined;
+  const elDia = empezo?.para ?? por.para ?? hoy;
+  if (hoy !== elDia) throw new NoSeLlena(`--todo-el-dia es para el día de la expo, el ${elDia}, y hoy es ${hoy}.`);
+  return por.ahora >= instanteDe({ dia: hoy, min: aMinutos(SE_DETIENE) }, zona) ? null : llenar({ ...por, ensayo: false });
+}
+
+export async function llenar({ entorno, ahora, para, ensayo, dias = DIAS_DE_HISTORIA, avisa }: PorLlenar): Promise<ComoVa> {
   const negocio = await abrirNegocio(entorno.organizacion, ahora);
   const { hoy, zona } = negocio.ajustes;
   const ya = await conTransaccion((tx) => repoExpo.hechos(tx, negocio.id, PREFIJO));
@@ -70,7 +81,8 @@ export async function llenar({ entorno, ahora, para, ensayo, dias = DIAS_DE_HIST
   if (ensayo) {
     // Sin aparato todavía: al ensayar no se da de alta nada.
     const taller = await abrirTaller({ ...negocio, aparatos: { principal: '', barra: '' } }, entorno.pimienta);
-    return contarLoQueHaria(taller, { calendario, ahora, hoy, avisa });
+    await contarLoQueHaria(taller, { calendario, ahora, hoy, avisa });
+    return { va: null, falta: [] };
   }
 
   const taller = await abrirTaller({ ...negocio, aparatos: await aparatosDe(negocio) }, entorno.pimienta);
@@ -89,26 +101,30 @@ export async function llenar({ entorno, ahora, para, ensayo, dias = DIAS_DE_HIST
   await parte('El negocio, sus cajas, sus gastos fijos y su tarjeta', () => ponerLaCasa(taller, calendario, (texto) => avisa(`  ${texto}`)));
   await parte('El almacén y las recetas', () => llenarLaDespensa(taller, calendario));
   await parte('Los clientes', () => darDeAltaClientes(taller, calendario));
+  const sinApartar: string[] = [];
   await parte('Las reservas de hoy y mañana', async () => {
     const { puestas, fallaron } = await apartarMesas(taller, calendario, entorno, ahora);
     avisa(`  ${String(puestas)} nuevas`);
-    for (const una of fallaron) avisa(`  No se pudo: ${una}`);
+    sinApartar.push(...fallaron.map((una) => `No se pudo: ${una}`));
+    for (const una of sinApartar) avisa(`  ${una}`);
   });
-  let sinHacer = 0;
+  const sinHacer: string[] = [];
   const noSeHizo = (texto: string) => {
-    sinHacer += 1;
+    sinHacer.push(`NO SE HIZO · ${texto}`);
     avisa(`  NO SE HIZO · ${texto}`);
   };
   await parte('Las semanas de ventas', () => vivirLasSemanas({ taller, calendario, ahora, hoy, avisa: (texto) => avisa(`  ${texto}`), noSeHizo }));
-  avisa(sinHacer === 0 ? 'Cosas que no se hicieron: 0.' : `OJO. Cosas que no se hicieron: ${String(sinHacer)}. Lo demás siguió; arriba dice cuáles y por qué.`);
-  const va = await comoVaHoy(taller, ahora);
-  if (va !== null) avisa(va);
+  avisa(sinHacer.length === 0 ? 'Cosas que no se hicieron: 0.' : `OJO. Cosas que no se hicieron: ${String(sinHacer.length)}. Lo demás siguió; arriba dice cuáles y por qué.`);
+  const va = await cuantoVaHoy(taller, ahora);
+  if (va !== null) avisa(comoSeDice(va));
   avisa(
     hoy < calendario.para
       ? `Listo por hoy. Córrelo otra vez la mañana del ${calendario.para}, antes de empezar.`
-      : 'Listo. Las ventas llegan hasta este momento: córrelo otra vez antes de enseñarlo, y cada rato, para que lo de hoy siga arriba de ayer.',
+      : 'Listo. Las ventas llegan hasta este momento. Para que lo de hoy siga arriba de ayer hay que ponerlo al día cada minuto: eso hace --todo-el-dia.',
   );
-  avisa(await comoQuedo(taller, calendario, ahora));
+  const { dice, bien } = await comoQuedo(taller, calendario, ahora);
+  avisa(dice);
+  return { va, falta: [...sinApartar, ...sinHacer, ...(bien ? [] : [dice])] };
 }
 
 /** Lo que ya tuviera no es de este guion: no se le encima nada. */

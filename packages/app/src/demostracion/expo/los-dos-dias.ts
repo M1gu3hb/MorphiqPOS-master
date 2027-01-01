@@ -14,20 +14,28 @@ import { loQueSobra } from './alcanza.ts';
  */
 
 const MINUTO = 60_000;
-/** Cuánto lleva contra la víspera. Más apretado que lo que se promete, del 5 al 25 %: un cobro unos minutos antes no lo saca. */
+/** Cuánto lleva contra la víspera cuando los dos ya cobraron la misma cuenta. */
 const ARRIBA = { desde: 1.1, hasta: 1.19 } as const;
 const CON_MARGEN = { desde: 1.06, hasta: 1.23 } as const;
+/** Si el cobro de ayer fue grande, se apunta más abajo: mientras ayer no lo cobra, lo de hoy se ve de más. */
+const SI_ES_GRANDE = { desde: 1.1, apunta: 1.08 } as const;
 /** Cuánto sube o baja de un cobro a otro. */
 const VAIVEN = 0.03;
 /** Con la cuenta que queda así de cerca ya no se busca otra. */
 const CERCA = 0.01;
 const CUENTAS_POR_PROBAR = 800;
-const DIAS_POR_PROBAR = 600;
+const DIAS_POR_PROBAR = 3_000;
 const EXPOS_POR_PROBAR = 30;
 /** Si ninguno sale como se quiere, qué pesa más para escoger. */
-const PESA = { salirse: 4, sinDescuento: 2, otraHoraFuerte: 1 } as const;
-/** Lo que se corre un cobro para que no caiga a la misma hora que ayer. */
-const CORRIMIENTOS = [5, 3, 1].map((minutos) => minutos * MINUTO);
+const PESA = { salirse: 4, sinDescuento: 2, otraHoraFuerte: 1, noSirve: 1_000 } as const;
+/**
+ * Lo menos que se adelanta la cuenta de hoy a la de ayer. Las ventas de hoy se escriben en vueltas, ya terminadas, y las de ayer cuentan al segundo: si
+ * terminaran juntas, hasta la vuelta siguiente Día diría «abajo de ayer». Alcanza aunque una vuelta se pierda y la otra tarde.
+ */
+export const SE_ADELANTA = 2.5 * MINUTO;
+/** Y lo que puede adelantarse además, si con eso no se dispara. Cuando no, sólo lo justo para que no sea siempre lo mismo. */
+const ADEMAS = [2, 1].map((minutos) => minutos * MINUTO);
+const LO_JUSTO = 15_000;
 
 /** Cuándo llega la gente la víspera, más o menos: todo el día hay alguien, y a la hora de la comida se llena. */
 const LLEGAN = [
@@ -41,10 +49,12 @@ const MAS_O_MENOS = 3 * MINUTO;
 const TEMPRANO = { desde: '08:10', antesDe: '08:50', cobros: 2 } as const;
 /** La comida: ninguna hora vende más que la mejor de éstas, y la otra tampoco se queda vacía. */
 const HORAS_FUERTES = [14, 15] as const;
-/** Cuánto, contra la mejor. Hoy se cobra minutos antes que ayer, y algo de las dos cae en la una: por eso se pide menos. */
-const LA_OTRA_ALCANZA = { ayer: 0.5, hoy: 0.3 } as const;
+/** Contra la mejor: lo menos de la otra, y lo más de las demás. Hoy se cobra minutos antes y algo cambia de hora: por eso a ayer se le pide más. */
+const LA_COMIDA = { ayer: { otra: 0.5, lasDemas: 0.8 }, hoy: { otra: 0.3, lasDemas: 1 } } as const;
 /** La mejor hora de la mañana, contra la mejor de la comida. */
 const LA_MANANA = { hasta: 12, alcanza: 0.7 } as const;
+/** Desde esta hora, ningún cobro sube tanto lo que se llevaba: la cuenta de hoy se ve antes, y hoy se dispararía. */
+const SIN_BRINCOS = { desde: '09:00', hasta: 1.3 } as const;
 /** Entre la primera hora y la cena siempre se está cobrando algo. */
 const SIN_HUECOS = { desde: '09:00', hasta: '21:00', minutos: 90 } as const;
 /** Quien atiende puede dar hasta 10 %: éste lo autoriza gerencia, y Registros lo señala. */
@@ -77,7 +87,7 @@ export function loQueSuma({ orden, llevar }: CartaDeHoy, plan: PlanDeCuenta, sem
 
 // ── La víspera ──────────────────────────────────────────────────────────────
 
-/** El primer día que sirve: con algo cobrado temprano y la comida como lo más fuerte. Lo único raro es un platillo que se perdió. */
+/** El primer día que sirve: con algo cobrado temprano, sin brincos y la comida como lo más fuerte. Lo único raro es un platillo que se perdió. */
 export function planearLaVispera(por: DiaPorPlanear): readonly CuentaDelDia[] {
   return elQueMejorSirva(DIAS_POR_PROBAR, (intento) => {
     const cuentas = planearElDia({ ...por, semilla: `${por.semilla} ${String(intento)}`, llegan: llegadas(por, intento) }).map(sinPercances);
@@ -85,8 +95,9 @@ export function planearLaVispera(por: DiaPorPlanear): readonly CuentaDelDia[] {
     const cobros = cobrosDe(por, conUna);
     const aTiempo = (cobros[0]?.en ?? 0) >= horaDe(por, TEMPRANO.desde);
     const temprano = cobros.filter(({ en }) => en <= horaDe(por, TEMPRANO.antesDe)).length;
-    const sirve = conUna !== cuentas && aTiempo && temprano >= TEMPRANO.cobros && laComidaEsLoFuerte(por, cobros, LA_OTRA_ALCANZA.ayer) && noHayHuecos(por, cobros);
-    return { dia: conUna, enContra: sirve ? 0 : 1 };
+    const sirve = conUna !== cuentas && aTiempo && temprano >= TEMPRANO.cobros && laComidaEsLoFuerte(por, cobros, LA_COMIDA.ayer) && noHayHuecos(por, cobros);
+    // Sin ninguno que no brinque, de los que sirven, el que brinque menos.
+    return { dia: conUna, enContra: (sirve ? 0 : PESA.noSirve) + Math.max(0, elMayorBrinco(por, conUna === cuentas ? [] : cobros) - SIN_BRINCOS.hasta) };
   });
 }
 
@@ -139,7 +150,7 @@ function cobrosDe({ semilla, dia, carta }: DiaPorPlanear, cuentas: readonly Cuen
     .toSorted((a, b) => a.en - b.en);
 }
 
-function laComidaEsLoFuerte(por: DiaPorPlanear, cobros: readonly Cobro[], laOtraAlcanza: number): boolean {
+function laComidaEsLoFuerte(por: DiaPorPlanear, cobros: readonly Cobro[], { otra, lasDemas }: (typeof LA_COMIDA)[keyof typeof LA_COMIDA]): boolean {
   const porHora = new Map<number, number>();
   for (const { en, centavos } of cobros) {
     const hora = Math.floor((en - horaDe(por, '00:00')) / (60 * MINUTO));
@@ -147,8 +158,15 @@ function laComidaEsLoFuerte(por: DiaPorPlanear, cobros: readonly Cobro[], laOtra
   }
   const comida = HORAS_FUERTES.map((hora) => porHora.get(hora) ?? 0);
   const fuerte = Math.max(...comida);
-  const enLaManana = Math.max(0, ...[...porHora].flatMap(([hora, suma]) => (hora < LA_MANANA.hasta ? [suma] : [])));
-  return Math.max(...porHora.values()) <= fuerte && Math.min(...comida) >= fuerte * laOtraAlcanza && enLaManana <= fuerte * LA_MANANA.alcanza;
+  const laMejor = (sirve: (hora: number) => boolean) => Math.max(0, ...[...porHora].flatMap(([hora, suma]) => (sirve(hora) ? [suma] : [])));
+  const fuera = laMejor((hora) => !HORAS_FUERTES.some((una) => una === hora));
+  return fuera <= fuerte * lasDemas && Math.min(...comida) >= fuerte * otra && laMejor((hora) => hora < LA_MANANA.hasta) <= fuerte * LA_MANANA.alcanza;
+}
+
+/** Cuántas veces crece lo cobrado, de un cobro a lo que se llevaba cuando ya se veía el de hoy. */
+function elMayorBrinco(por: DiaPorPlanear, cobros: readonly Cobro[]): number {
+  const lleva = (hasta: number) => cobros.reduce((suma, { en, centavos }) => suma + (en <= hasta ? centavos : 0), 0);
+  return Math.max(0, ...cobros.filter(({ en }) => en >= horaDe(por, SIN_BRINCOS.desde)).map(({ en }) => lleva(en) / lleva(en - SE_ADELANTA - LO_JUSTO)));
 }
 
 function noHayHuecos(por: DiaPorPlanear, cobros: readonly Cobro[]): boolean {
@@ -166,7 +184,7 @@ export function planearLaExpo(por: DiaPorPlanear, ayer: readonly Cobro[]): reado
   const enOrden = ayer.toSorted((a, b) => a.en - b.en);
   return elQueMejorSirva(EXPOS_POR_PROBAR, (intento) => {
     const { cuentas, seSale, sinDescuento } = seguirLosPasos(azarDe(`${por.semilla} ${por.dia} ${String(intento)}`), por, enOrden);
-    const comida = laComidaEsLoFuerte(por, cobrosDe(por, cuentas), LA_OTRA_ALCANZA.hoy);
+    const comida = laComidaEsLoFuerte(por, cobrosDe(por, cuentas), LA_COMIDA.hoy);
     return { dia: cuentas, enContra: seSale * PESA.salirse + (sinDescuento ? PESA.sinDescuento : 0) + (comida ? 0 : PESA.otraHoraFuerte) };
   });
 }
@@ -179,28 +197,26 @@ interface VaElDia {
 }
 
 /**
- * Por cada cobro de ayer, una cuenta de hoy (o dos, si fue muy grande) que termina casi a la misma hora. Termina, y no se cobra: las ventas se escriben ya
+ * Por cada cobro de ayer, una cuenta de hoy (o dos, si fue muy grande) que termina unos minutos antes. Termina, y no se cobra: las ventas se escriben ya
  * terminadas, y hasta entonces no se ven.
  */
 function seguirLosPasos(azar: Azar, por: DiaPorPlanear, ayer: readonly Cobro[]): VaElDia {
   const cuentas: CuentaDelDia[] = [];
-  let [llevaba, va, ultimo, arriba] = [0, 0, 0, (ARRIBA.desde + ARRIBA.hasta) / 2];
+  let [llevaba, va, anterior, arriba] = [0, 0, 0, (ARRIBA.desde + ARRIBA.hasta) / 2];
   let seSale = 0;
   let sinDescuento = por.puede.descuentos;
   let hay: ReadonlyMap<string, number> = por.almacen?.hay ?? new Map();
   for (const [i, { en, centavos, clase }] of ayer.entries()) {
     const ayerLleva = llevaba + centavos;
     arriba = Math.min(ARRIBA.hasta, Math.max(ARRIBA.desde, arriba + (azar.decimal() * 2 - 1) * VAIVEN));
-    const sePuedeCorrer = (cuanto: number) => {
-      const cuando = en + cuanto;
-      if (cuando <= ultimo || cuando >= (ayer[i + 1]?.en ?? Infinity)) return false;
-      // Antes que ayer, hoy se adelanta; después, se atrasa.
-      return cuanto < 0 ? arriba * ayerLleva <= CON_MARGEN.hasta * llevaba : va >= CON_MARGEN.desde * ayerLleva;
-    };
-    const cuanto = CORRIMIENTOS.map((hasta) => Math.round(((azar.decimal() * 2 - 1) * hasta) / 1000) * 1000).find(sePuedeCorrer) ?? 0;
-    const lejos = (suma: number) => Math.abs((va + suma) / ayerLleva - arriba);
+    const quiere = ayerLleva > SI_ES_GRANDE.desde * llevaba ? SI_ES_GRANDE.apunta : arriba;
+    const antes = (ademas: number) => SE_ADELANTA + Math.round((azar.decimal() * ademas) / 1000) * 1000;
+    // Mientras ayer no la cobra, hoy lleva una cuenta más.
+    const noSeDispara = (cuanto: number) => en - cuanto > anterior && quiere * ayerLleva <= CON_MARGEN.hasta * llevaba;
+    const termina = por.abreEn.getTime() + en - (ADEMAS.map(antes).find(noSeDispara) ?? antes(LO_JUSTO));
+    const lejos = (suma: number) => Math.abs((va + suma) / ayerLleva - quiere);
     const cabe = (suma: number) => va + suma >= CON_MARGEN.desde * ayerLleva && va + suma <= CON_MARGEN.hasta * ayerLleva;
-    const busca = (de: ClaseDeCuenta, conDescuento: boolean) => laQueMejorQueda(azar, { por, termina: por.abreEn.getTime() + en + cuanto, ocupadas: cuentas, conDescuento, hay }, de, lejos);
+    const busca = (de: ClaseDeCuenta, conDescuento: boolean) => laQueMejorQueda(azar, { por, termina, ocupadas: cuentas, conDescuento, hay }, de, lejos);
     const anota = ({ cuenta, centavos: suma, sobra }: Escogida) => {
       cuentas.push(cuenta);
       va += suma;
@@ -221,7 +237,7 @@ function seguirLosPasos(azar: Azar, por: DiaPorPlanear, ayer: readonly Cobro[]):
     }
     if (suya === null || !cabe(0)) seSale += 1;
     llevaba = ayerLleva;
-    ultimo = Math.max(en, en + cuanto);
+    anterior = en;
   }
   return { cuentas: cuentas.toSorted((a, b) => a.llegaEn.getTime() - b.llegaEn.getTime()), seSale, sinDescuento };
 }
