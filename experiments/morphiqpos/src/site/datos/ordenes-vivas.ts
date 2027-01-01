@@ -94,6 +94,8 @@ export function empezarOrdenes(persona: Persona) {
   else if (enEspera) avisar({ titulo: `Quedó algo sin guardar de ${enEspera.de.corto}`, detalle: 'Lo último pudo no agregarse: revisa la cuenta.', tono: 'alerta' })
   enEspera = null
   for (const c of cuentas.values()) refrescar(c)
+  // Lo que ya estaba puesto cuando esto empezó a escuchar (una tarjeta que se quedó en la terminal) se ve, aunque no llegue nada nuevo.
+  componerYa()
 }
 export function olvidarOrdenes() {
   dejar()
@@ -128,14 +130,17 @@ function oir() {
 // ─── Ponerlas donde se leen ─────────────────────────────────────────────────
 
 let componiendo = false
-function alPonerse() {
-  if (!yo || componiendo) return
+function componerYa() {
   componiendo = true
   try {
     componer()
   } finally {
     componiendo = false
   }
+}
+function alPonerse() {
+  if (!yo || componiendo) return
+  componerYa()
   if (estado.mesa !== atendia) {
     atendia = estado.mesa
     deInmediato()
@@ -230,9 +235,10 @@ function comoVaLaBolsa(m: Mesa, c?: Cuenta): Mesa {
   return m.estado === va ? m : { ...m, estado: va }
 }
 
+const bolsaVacia = (n: number): Mesa => ({ ...mesaDeMuestra('sentada', n), comensales: 1, consumo: 0 })
 /** Se atiende esa bolsa: Orden y Cobrar la abren igual que a una mesa. */
 export function abrirBolsa(n: number) {
-  const falsa = bolsas.get(n) ?? { ...mesaDeMuestra('sentada', n), comensales: 1, consumo: 0 }
+  const falsa = bolsas.get(n) ?? bolsaVacia(n)
   bolsas.set(n, falsa)
   poner({ ...estado, mesa: n, mesas: estado.mesas.some((m) => m.n === n) ? estado.mesas : [...estado.mesas, falsa] })
 }
@@ -246,6 +252,16 @@ export function ponerBolsas(son: ReadonlyMap<string, number>) {
       refrescar(c)
     }
   }
+  // Otra caja la cobró y aquí se recargó con su tarjeta en la terminal: vuelve, o no habría dónde decir si pasó. Se va al resolverla.
+  const vuelven = Object.entries(estado.enTerminal ?? {}).flatMap(([k, { toma }]) => {
+    const [n, id] = [Number(k), toma.cobro.motor?.cuentaId]
+    return id !== undefined && esDeLlevar(n) && ![...cuentas.values()].some((c) => c.id === id || c.n === n) ? [{ n, id }] : []
+  })
+  for (const { n, id } of vuelven) {
+    cuentas.set(id, nueva(id, n))
+    bolsas.set(n, bolsaVacia(n))
+  }
+  if (vuelven.length) poner({ ...estado })
   // La que se está cobrando no se va de la pantalla hasta que se deja el recibo.
   const idas = [...cuentas.values()].filter((c) => esDeLlevar(c.n) && !son.has(c.id) && !debe(c) && c.id !== estado.cobrando?.cuenta && !estado.enTerminal?.[c.n])
   if (!idas.length) return

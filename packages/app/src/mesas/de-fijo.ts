@@ -1,8 +1,9 @@
 import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts';
 import { repoSala, type repoMapa, type Transaccion } from '@morphiqpos/data';
+import { seQuedaConLaMesa } from '@morphiqpos/domain';
 
 import type { Contexto, EnServicio } from './apartar.ts';
-import { DE_LA_CAJA, DEL_PISO } from './roles.ts';
+import { DEL_PISO } from './roles.ts';
 
 /** Quién atiende cada mesa de fijo. Se pone al editar el mapa. Quien ya no trabaja aquí deja de contar, sin tener que quitarlo. */
 
@@ -28,17 +29,19 @@ export async function exigirQueAtiendan(
 }
 
 /**
- * A nombre de quién se abre cuando nadie lo dice. La que abre alguien del piso es suya; la que abre la caja o la gerencia, de
- * quien la tiene de fijo: la de la principal y, si no tiene, la de otra del grupo.
+ * A nombre de quién se abre cuando nadie lo dice. La que abre un mesero es suya; la que abre la caja o la gerencia, de quien la
+ * tiene de fijo: la de la principal y, si no tiene, la de otra del grupo. Si nadie la tiene de fijo es de quien la abrió, salvo que
+ * la abra `dePaso`: entonces no es de nadie.
  */
 export async function aNombreDeQuien(
   ctx: Contexto,
   principal: repoSala.MesaApartada,
   grupo: readonly repoSala.MesaApartada[],
-): Promise<string> {
+  dePaso: boolean,
+): Promise<string | null> {
   const { empleoId, rol } = ctx.ambito;
-  if (!DE_LA_CAJA.some((uno) => uno === rol)) return empleoId;
-  return (await quienLaTieneDeFijo(ctx, principal, grupo)) ?? empleoId;
+  if (seQuedaConLaMesa(rol)) return empleoId;
+  return (await quienLaTieneDeFijo(ctx, principal, grupo)) ?? (dePaso ? null : empleoId);
 }
 
 /** Nulo si no es de nadie, o si esa persona ya no atiende aquí. */

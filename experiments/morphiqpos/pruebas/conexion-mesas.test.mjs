@@ -22,6 +22,7 @@ before(async () => {
     export const pintaSinMesas = () => renderToStaticMarkup(createElement(SinMesas, { donde: 'Cobrar' }))
     export { MESEROS } from '~/data/restaurante'
     export { ponerRuta, rutaActual } from '~/site/router'
+    export { avisarAtendida, conQuienQuedo } from '~/ui/mesas/quien-quedo'
     export { cuentaDe as bolsaNumero } from '~/data/llevar'
     import { Avisos } from '~/ui/aviso'
     export const pintaAvisos = () => renderToStaticMarkup(createElement(Avisos))`)
@@ -207,6 +208,79 @@ test('la llaman desde la mesa: se ve, y al atenderla sólo se apaga lo que se vi
   await m.atender(1)
   assert.deepEqual(mandadas('atender-mesa'), [{ mesaId: uuid(1), hasta }])
   assert.notEqual(mesa(1).estado, 'llamando')
+})
+
+/** Se abrió sola desde un teléfono, y llama. `atiende`: de quién es, si es de alguien. */
+async function llamaSola(con, n, atiende = null) {
+  const hasta = new Date().toISOString()
+  Object.assign(t.de(n), { estado: 'ocupada', personas: 2, ocupadaDesde: hasta, cuentaId: uuid(5000 + ++t.serie), atiende, llamada: { motivo: 'mesero', desde: hasta, hasta } })
+  await con.traerMesas()
+}
+
+test('atender una que no es de nadie: se queda contigo, y se dice', async () => {
+  await llamaSola(m, 1)
+  const antes = mesa(1)
+  assert.equal(m.MESEROS[antes.mesero].nadie, true)
+  await m.atender(1)
+  assert.equal(t.de(1).atiende, 'Ana Prueba')
+  assert.equal(mesa(1).mesero, 0)
+  m.avisarAtendida(antes)
+  assert.match(avisos(), /Mesa 1 atendida\s*Ahora la atiendes tú/)
+})
+
+test('si la llaman y aún no se abre, sigue sin ser de nadie y no se dice de quién es', async () => {
+  const hasta = new Date().toISOString()
+  t.de(1).llamada = { motivo: 'mesero', desde: hasta, hasta }
+  await m.traerMesas()
+  const antes = mesa(1)
+  await m.atender(1)
+  assert.equal(t.de(1).atiende, null)
+  assert.equal(m.MESEROS[mesa(1).mesero].nadie, true)
+  assert.equal(m.conQuienQuedo(antes), undefined)
+})
+
+test('atender una que ya es de alguien: no cambia de manos, ni se dice nada', async () => {
+  await llamaSola(m, 1, 'Beto Prueba')
+  const antes = mesa(1)
+  await m.atender(1)
+  assert.equal(t.de(1).atiende, 'Beto Prueba')
+  assert.notEqual(mesa(1).estado, 'llamando')
+  assert.equal(m.conQuienQuedo(antes), undefined)
+})
+
+test('la toca quien no es mesero: deja de llamar, sigue sin nadie y no se dice de quién es', async () => {
+  const { mb } = await otro(DUENA)
+  await llamaSola(mb, 1)
+  const antes = mesa(1, mb)
+  await mb.atender(1)
+  assert.equal(t.de(1).atiende, null)
+  assert.notEqual(mesa(1, mb).estado, 'llamando')
+  mb.avisarAtendida(antes)
+  assert.match(avisos(mb), /Mesa 1 atendida/)
+  assert.doesNotMatch(avisos(mb), /atiende/)
+})
+
+test('dos meseros la tocan a la vez: se queda con uno, y al otro se le dice con quién', async () => {
+  await llamaSola(m, 1)
+  const antes = mesa(1)
+  const { b, mb, usa, vuelve } = await otro()
+  const suya = mesa(1, mb)
+  assert.equal(mb.MESEROS[suya.mesero].nadie, true)
+  vuelve()
+  const una = m.atender(1)
+  usa()
+  const dos = mb.atender(1)
+  await Promise.all([una, dos])
+  await mb.traerMesas()
+  const gano = t.de(1).atiende
+  assert.ok(['Ana Prueba', 'Beto Prueba'].includes(gano))
+  assert.equal(mb.MESEROS[mesa(1, mb).mesero].nombre, gano)
+  const dice = { 'Ana Prueba': ['Ahora la atiendes tú', 'Ya la atiende Ana'], 'Beto Prueba': ['Ya la atiende Beto', 'Ahora la atiendes tú'] }[gano]
+  assert.equal(mb.conQuienQuedo(suya), dice[1])
+  vuelve()
+  await m.traerMesas()
+  assert.equal(m.conQuienQuedo(antes), dice[0])
+  assert.deepEqual([mandadas('atender-mesa').length, mandadas('atender-mesa', b).length], [1, 1])
 })
 
 test('si ya no está la cuenta que se iba a mover, no sale nada', async () => {
@@ -466,7 +540,7 @@ async function recargaEnLaTres(mientras = () => {}) {
   await pasan()
   return alLlegar
 }
-const avisos = () => texto(m.pintaAvisos())
+const avisos = (con = m) => texto(con.pintaAvisos())
 
 test('recargar a media orden regresa a la mesa que se atendía, desde antes de que conteste el servidor', async () => {
   assert.equal(await recargaEnLaTres(), 3)

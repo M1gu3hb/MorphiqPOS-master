@@ -16,6 +16,7 @@ import {
   type Contexto,
   type CuentaConSusMesas,
 } from '../mesas/apartar.ts';
+import { quedarseConElla } from '../mesas/atiende.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
 import { hoyEnLinea } from '../reservas/estorba.ts';
 import { mandarLoNuevo, type EnviadoACocina } from '../orden/enviar.ts';
@@ -40,6 +41,8 @@ const yaNoEsEso = () =>
  * Manda a la cocina lo que pidió la mesa desde sus teléfonos: esos renglones y sólo ésos. Lo manda una persona: a la segunda
  * se le dice quién fue. Si la mesa estaba sin abrir, abrirla y mandar es una sola operación: o las dos o ninguna. Lo que
  * esperaba aparte por estar la cuenta ya pedida entra a ella en ese momento, y sólo eso.
+ *
+ * Si no era de nadie se queda con el mesero que lo mandó, como en `mesa.atender`; si lo mandó la caja o la gerencia, sigue sin nadie.
  */
 export const mandarLoQuePidieron = definirComando({
   nombre: 'portal.mandar',
@@ -72,7 +75,8 @@ export const mandarLoQuePidieron = definirComando({
       );
     }
     const cuentaId =
-      abierta ?? (await abrirApartada(ctx, apartado, { mesaId, personas: abrirPara ?? 1, enLinea })).cuentaId;
+      abierta ??
+      (await abrirApartada(ctx, apartado, { mesaId, personas: abrirPara ?? 1, enLinea, dePaso: true })).cuentaId;
     const cuenta = await apartarCuenta(ctx, cuentaId);
     exigirPermiso(
       ctx,
@@ -84,10 +88,11 @@ export const mandarLoQuePidieron = definirComando({
     );
     await entrarLoAceptado(ctx, cuenta, renglones);
     const salen = await losQueSeVieron(ctx, cuentaId, renglones);
-    const { ronda, piezas } = await mandarLoNuevo(ctx, cuenta, ({ portalId }) => salen.has(portalId));
+    const { seQuedo, queda } = await quedarseConElla(ctx, cuenta);
+    const { ronda, piezas } = await mandarLoNuevo(ctx, queda, ({ portalId }) => salen.has(portalId));
     ctx.auditar({
       entidadId: cuentaId,
-      payload: { ronda, piezas, renglones: [...salen], abrio: abierta === null },
+      payload: { ronda, piezas, renglones: [...salen], abrio: abierta === null, seQuedo },
     });
     return { ronda, piezas, cuenta: await cuentaEnPantalla(ctx, cuentaId, cuenta.ajustes) };
   },

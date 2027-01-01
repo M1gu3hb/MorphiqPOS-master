@@ -120,6 +120,13 @@ export interface LoDeUnMesero {
   readonly propinaCentavos: bigint;
 }
 
+/**
+ * De quién es la propina del pago `q`: lo que dice el pago, como en el corte. Sólo de los del motor viejo, que no lo anotaba (tampoco
+ * lo de cocina), se toma de su cuenta: uno que se cobró sin nadie sigue sin asignar aunque después alguien la atienda.
+ */
+const suPropina = (deLaCuenta: RawBuilder<unknown>) =>
+  sql`coalesce(q.empleado_atiende_id, case when q.propina_cocina_pct is null then ${deLaCuenta} end)`;
+
 /** La venta es de quien atiende la cuenta; la propina, de quien la atendía cuando se pagó. */
 export async function loDeCadaMesero(
   tx: Transaccion,
@@ -132,13 +139,13 @@ export async function loDeCadaMesero(
              sum(o.total_centavos) as venta, 0::numeric as propina
         from cobradas o group by 1
       union all
-      select coalesce(q.empleado_atiende_id, o.empleado_atiende_id), 0, 0, sum(q.propina_centavos)
+      select ${suPropina(sql`o.empleado_atiende_id`)}, 0, 0, sum(q.propina_centavos)
         from cobradas o join pagos q on q.orden_id = o.id and ${queVale}
        group by 1
       union all
       select r.empleado_atiende_id, 0, -sum(r.monto), 0 from regresado r group by 1
       union all
-      select coalesce(q.empleado_atiende_id, r.empleado_atiende_id), 0, 0, -sum(r.propina)
+      select ${suPropina(sql`r.empleado_atiende_id`)}, 0, 0, -sum(r.propina)
         from regresado r left join pagos q on q.id = r.pago_id
        group by 1
     )

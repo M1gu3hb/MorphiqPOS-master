@@ -13,7 +13,7 @@ import type { Cobro, FalloTerminal } from '../terminal'
 import { anotarCobro, prepararCobro, type CuerpoDeCobro, type Queda } from './cobrar-vivo'
 import { tarjetaNoPaso } from './comandos/cobrar'
 import { alMoverseElDinero } from './dinero-movido'
-import { cobroPorSaberse, estado, poner, type EnTerminal, type Sesion } from './estado'
+import { cobroPorSaberse, estado, poner, porSaberse, type EnTerminal, type Sesion } from './estado'
 import { esDeGesto, NoSePudo, NoSeSabe } from './gesto'
 import { claveNueva } from './intentos'
 import { FalloMotor, pedir, SERVIDOR, SIN_RESPUESTA } from './motor'
@@ -124,6 +124,14 @@ const va = (id: string, cambio: Partial<EnTerminal>, guardado?: Guardado) => {
 }
 const vuelta = (id: string, fase: Fase, fallo: FalloTerminal | null = null): Pick<EnTerminal, 'vuelta'> => ({ vuelta: { ...vivos.get(id)!.en.vuelta, fase, fallo } })
 
+/**
+ * Se recuperó antes de que llegaran las mesas, y su cuenta tarda o ya se cerró: con la mesa de ahora y lo que se iba a cobrar alcanza para
+ * enseñarlo y decir si pasó. De lo que haya hoy en esa mesa no se enseña nada: puede ser otra gente.
+ */
+function sinSuCuenta(s: Sesion, n: number, { cobro }: Toma): Sesion {
+  const { [n]: _, ...descuentos } = s.descuentos
+  return { ...s, descuentos, comandas: { ...s.comandas, [n]: [] }, previo: { ...s.previo, [n]: cobro.cuenta } }
+}
 /** Cada uno en la mesa donde está hoy su cuenta. Si su cuenta ya se cerró (la cobró otra caja), donde se quedó: hay que decir si pasó. */
 function puestas(s: Sesion, donde: (cuentaId: string) => number | undefined): Sesion['enTerminal'] {
   const son: Record<number, EnTerminal> = {}
@@ -133,6 +141,8 @@ function puestas(s: Sesion, donde: (cuentaId: string) => number | undefined): Se
     let suyo = v
     if (n !== v.mesa) suyo = { ...suyo, mesa: n }
     if (suyo.sinCuenta && s.cuentas?.[n]?.de.id === v.cuentaId) suyo = { ...suyo, sinCuenta: undefined, en: { ...v.en, toma: { ...v.en.toma, mesa: n, s: conPrecios(s, n) } } }
+    const seVe = ({ mesas }: Sesion) => mesas.some((m) => m.n === n)
+    if (suyo.sinCuenta && !seVe(suyo.en.toma.s) && seVe(s)) suyo = { ...suyo, en: { ...v.en, toma: { ...v.en.toma, mesa: n, s: sinSuCuenta(s, n, v.en.toma) } } }
     if (suyo !== v) vivos = new Map(vivos).set(id, suyo)
     son[n] = suyo.en
   }
@@ -206,9 +216,10 @@ function enOtraPestana({ key, oldValue, newValue }: StorageEvent) {
 /** Se tocó «Cobrar» con tarjeta: primero se revisa la cuenta. Si cambió, no llega a la terminal y se dice por qué. */
 export async function pasarTarjeta(toma: Toma): Promise<void> {
   traerDeOtras()
-  if (cobroPorSaberse(estado, toma.mesa)) return
   // Se puede tocar antes de que llegue la cuenta: se cobra la de esa mesa, ya revisada.
   const cuentaId = toma.cobro.motor?.cuentaId ?? idDeCuenta(toma.mesa)
+  // Una cuenta, una tarjeta a la vez: cuenta lo que este aparato tiene de ella, no sólo lo que se ve en esa mesa.
+  if (cobroPorSaberse(estado, toma.mesa) || [...vivos.values()].some((v) => v.cuentaId === cuentaId && porSaberse(v.en))) return
   if (!cuentaId) throw new NoSePudo('No se mandó a la terminal', 'Esa mesa ya no tiene una cuenta abierta.', 'ORDEN_NO_EDITABLE')
   const id = claveNueva()
   // El de antes, si no cobró nada, ya no hace falta.
@@ -439,8 +450,11 @@ export async function dijoQueNoPaso(n: number): Promise<void> {
   try {
     await tarjetaNoPaso({ cuentaId: cuerpo.cuentaId, referencia: referenciaDe(id), montoCentavos: montoDe(cuerpo) }, laMesa(n))
   } catch (e) {
+    const regla = e instanceof NoSePudo ? (e.regla ?? e.codigo) : ''
+    // Esa cuenta no es de aquí (el aparato cambió de negocio o de sucursal): no hay dónde firmarlo, y guardado nunca dejaría cobrar esa mesa.
+    if (regla === 'ORDEN_NO_ENCONTRADA') return cambiar(id, null)
     // Sí estaba en la cuenta: otro aparato lo anotó. Se ve en ella.
-    if (e instanceof NoSePudo && (e.regla ?? e.codigo) === 'TRANSICION_INVALIDA') {
+    if (regla === 'TRANSICION_INVALIDA') {
       cambiar(id, null)
       alMoverseElDinero()
     }

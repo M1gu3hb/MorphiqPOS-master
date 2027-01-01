@@ -54,11 +54,22 @@ export interface Como {
 export class NoSalio extends Error {
   /** Lo dijo una regla del negocio. Si no, es una falla: la base, un permiso o algo mal escrito, y nadie la esconde. */
   readonly esRegla: boolean;
+  /** Lo mismo para quien mira la ventana: sin la acción ni el código. */
+  readonly enPalabras: string;
 
   constructor(paso: string, accion: string, { codigo, mensaje }: ErrorComando) {
     super(`En «${paso}», ${accion} contestó ${codigo}: ${mensaje}`);
     this.name = 'NoSalio';
     this.esRegla = codigo === 'REGLA_DE_NEGOCIO';
+    this.enPalabras = `En «${paso}» no se pudo: ${mensaje}`;
+  }
+}
+
+/** Algo que hay que arreglar antes de llenarlo: volver a intentarlo no sirve. Su mensaje es para quien corre el guion. */
+export class NoSeLlena extends Error {
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = 'NoSeLlena';
   }
 }
 
@@ -116,17 +127,17 @@ const apuntar = definirComando({
 /** Quien tiene ese puesto. Si se dio de baja o lo cambiaron, alguien de gerencia, que puede hacer lo de los demás. */
 const delRol = (equipo: readonly Persona[], rol: Rol): Persona => {
   const suyo = equipo.find((una) => una.rol === rol) ?? equipo.find((una) => esDeGerencia(una.rol));
-  if (suyo === undefined) throw new Error(`Al negocio de prueba le falta alguien de ${rol}.`);
+  if (suyo === undefined) throw new NoSeLlena(`Al negocio de prueba le falta alguien de ${rol}.`);
   return suyo;
 };
 
 /** El negocio con su equipo, o un error que dice por qué no se toca. */
 export async function abrirNegocio(slug: string, ahora: Date): Promise<Omit<Negocio, 'aparatos'>> {
-  if (slug !== NEGOCIO_DE_PRUEBA) throw new Error(`Este guion sólo llena «${NEGOCIO_DE_PRUEBA}», y aquí se atiende «${slug}». No se tocó nada.`);
+  if (slug !== NEGOCIO_DE_PRUEBA) throw new NoSeLlena(`Este guion sólo llena «${NEGOCIO_DE_PRUEBA}», y aquí se atiende «${slug}». No se tocó nada.`);
   return insistiendo(() =>
     conTransaccion(async (tx) => {
       const negocio = await repoExpo.leerPorSlug(tx, slug);
-      if (negocio === null) throw new Error(`En esta base no hay ningún negocio «${slug}».`);
+      if (negocio === null) throw new NoSeLlena(`En esta base no hay ningún negocio «${slug}».`);
       const equipo = await repoExpo.equipo(tx, negocio.id, negocio.sucursalId, ahora);
       return {
         ...negocio,

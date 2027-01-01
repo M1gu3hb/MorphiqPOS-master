@@ -19,6 +19,7 @@ import {
   type Apartado,
   type Contexto,
 } from './apartar.ts';
+import { dejarANombreDe } from './atiende.ts';
 import { DEL_PISO } from './roles.ts';
 
 type Mesa = repoSala.MesaApartada;
@@ -128,9 +129,12 @@ export const unirMesas = definirComando({
     await repoSala.ponerCuentaALaUnion(tx, organizacionId, unionId, queda.id);
 
     const base = apartado.mesas.find((mesa) => mesa.cuentaId === queda.id);
+    // La que no es de nadie, junta con la de alguien, es de ese alguien: si no, perdería su mesa y su propina por unirlas.
+    const deAlguien =
+      queda.atiendeId === null ? ([principal, ...nuevas].find((mesa) => mesa.cuentaId !== null && mesa.atiendeId !== null)?.atiendeId ?? null) : null;
     const lugar = {
       ocupadaDesde: base?.ocupadaDesde ?? null,
-      atiendeId: base?.atiendeId ?? null,
+      atiendeId: deAlguien ?? base?.atiendeId ?? null,
       estado: base?.estado ?? principal.estado,
     };
     await ctx.paso('juntar_mesas', async () => {
@@ -166,6 +170,8 @@ export const unirMesas = definirComando({
     if (enCobro) {
       await repoCuentas.escribirCuenta(tx, organizacionId, queda.id, { union_id: unionId }, ctx.ahora);
     }
+    // Sus mesas ya quedaron a su nombre al juntarlas.
+    if (deAlguien !== null) await dejarANombreDe(ctx, { cuenta: queda, mesas: [] }, deAlguien);
     await seguirLaCuenta(ctx, apartado.ajustes, {
       cuentas: apartado.cuentas.map((cuenta) => cuenta.id),
       mesas: apartado.mesas.map((mesa) => mesa.id),

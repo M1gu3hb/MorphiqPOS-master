@@ -38,6 +38,7 @@ import { estorbosEnLinea, useEnCamino } from '~/site/libro-en-linea'
 import { mueveEnElMotor, sientaEnElMapa } from '~/site/datos/libro-del-motor'
 import { CancelaEnLinea, EnLinea, NingunaApartada, SonEllos } from '~/ui/mesas/en-linea'
 import { PideLaMesa } from '~/ui/mesas/pide-la-mesa'
+import { avisarAtendida, avisarSiSeQuedo } from '~/ui/mesas/quien-quedo'
 import { SeAcaboYaCobrado } from '~/ui/mesas/ya-cobrado'
 import { HojaReserva, personas } from '~/ui/mesas/reserva'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
@@ -761,6 +762,7 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
             const salio = () => {
               momento(ids.length ? 'enviar' : pedido.sinAbrir ? 'abrirMesa' : 'opcion', { desde })
               alTerminar?.()
+              avisarSiSeQuedo(mesa)
             }
             if (!pedido.sinAbrir) return void despues(confirma(mesa.n, ids), salio)
             despues(abreYManda(mesa.n, pedido.gente.length, mesero, ids), salio, () => {
@@ -1064,7 +1066,7 @@ function Detalle({ mesa, s, alTerminar, irA, alMudar, alUnir, alReservar }: { me
             onClick={() => {
               despues(atender(mesa.n), () => {
                 momento('atendida')
-                avisar({ titulo: `${nombreDeMesa(mesa.n)} atendida`, icono: Table01Icon })
+                avisarAtendida(mesa)
               })
             }}
           >
@@ -1116,28 +1118,34 @@ function cobraQuienEsta() {
   return !quien || puede(quien.rol, 'cobrar')
 }
 
-type Pendiente = { mesa: Mesa; que: string; cuando?: string; icono: IconoDe; urge?: boolean }
+type Pendiente = { mesa: Mesa; que: string; /** Lo otro que también hay que llevarle. */ ademas: string[]; cuando?: string; icono: IconoDe; urge?: boolean }
 
-/** Lo que pide atención en el salón, en el orden en que conviene atenderlo. Una mesa sale una sola vez, con lo que más urge. */
+/**
+ * Lo que pide atención en el salón, en el orden en que conviene atenderlo. Una mesa sale una sola vez, con lo que más urge. Su comida
+ * lista y su cuenta (`SIEMPRE`) se dicen aunque otra cosa vaya primero: lo que urge no las esconde.
+ */
 function pendientesDe(s: Sesion): Pendiente[] {
-  const pasos: readonly [(m: Mesa) => boolean, (m: Mesa) => Omit<Pendiente, 'mesa'>][] = [
+  const SIEMPRE = true
+  const pasos: readonly [(m: Mesa) => boolean, (m: Mesa) => Omit<Pendiente, 'mesa' | 'ademas'>, siempre?: true][] = [
     [(m) => m.estado === 'llamando', (m) => ({ que: m.llamada?.motivo === 'tiempo' ? 'Se pasó su tiempo de espera' : quierenPedir(m) ? 'Quieren pedir' : 'Llama al mesero', cuando: hace(m.llamada?.hace), icono: Notification03Icon, urge: true })],
     [(m) => !!sinSaberse(s, m.n), () => ({ que: 'No se sabe si pasó su tarjeta', icono: CreditCardIcon, urge: true })],
     [(m) => m.cocina?.fase === 'fallo', () => ({ que: 'Su comanda no llegó a cocina', icono: Alert02Icon, urge: true })],
-    [(m) => m.cocina?.fase === 'listo', () => ({ que: 'Su comida está lista: llévala', icono: ICONO_PASE, urge: true })],
-    [(m) => estadoVisual(m) === 'cobrar', () => ({ que: cobraQuienEsta() ? 'Ya tiene la cuenta: cóbrale' : 'Ya tiene la cuenta: la cobra la caja', icono: Invoice01Icon })],
-    [(m) => estadoVisual(m) === 'cuenta', (m) => ({ que: 'Pidió la cuenta: llévasela', cuando: m.cuentaHace ? `hace ${m.cuentaHace} min` : undefined, icono: Invoice01Icon })],
+    [(m) => m.cocina?.fase === 'listo', () => ({ que: 'Su comida está lista: llévala', icono: ICONO_PASE, urge: true }), SIEMPRE],
+    // Con una tarjeta sin saberse, no: no se le vuelve a cobrar hasta saber si pasó.
+    [(m) => estadoVisual(m) === 'cobrar' && !sinSaberse(s, m.n), () => ({ que: cobraQuienEsta() ? 'Ya tiene la cuenta: cóbrale' : 'Ya tiene la cuenta: la cobra la caja', icono: Invoice01Icon }), SIEMPRE],
+    [(m) => estadoVisual(m) === 'cuenta', (m) => ({ que: 'Pidió la cuenta: llévasela', cuando: m.cuentaHace ? `hace ${m.cuentaHace} min` : undefined, icono: Invoice01Icon }), SIEMPRE],
     [(m) => estadoVisual(m) === 'esperando' && (m.espera ?? 0) >= META_ESPERA, (m) => ({ que: 'Espera su comida de más', cuando: `${m.espera} min`, icono: Clock01Icon })],
     [(m) => m.estado === 'limpiar' && !!m.cocina, () => ({ que: 'Ya pagó y espera lo último que pidió', icono: Clock01Icon })],
     [(m) => m.estado === 'limpiar', (m) => ({ que: 'Falta limpiarla', cuando: m.parcial ? undefined : m.cobrado === undefined ? 'se mudaron' : `cobrada ${hace(m.pagoHace)}`, icono: Table01Icon })],
   ]
   const vistas = new Set<number>()
-  return pasos.flatMap(([es, dice]) =>
+  return pasos.flatMap(([es, dice], i) =>
     s.mesas
       .filter((m) => es(m) && !vistas.has(m.n))
       .map((m) => {
         vistas.add(m.n)
-        return { mesa: m, ...dice(m) }
+        const ademas = pasos.slice(i + 1).flatMap(([tambien, suyo, siempre]) => (siempre && tambien(m) ? [suyo(m).que] : []))
+        return { mesa: m, ...dice(m), ademas }
       }),
   )
 }
@@ -1179,7 +1187,7 @@ function Resumen({ s, alElegir, alReservar }: { s: Sesion; alElegir: (m: Mesa) =
           </p>
         ) : (
           <ul className="mt-2 divide-y divide-raya">
-            {pendientes.slice(0, CABEN_PENDIENTES).map(({ mesa: m, que, cuando, icono, urge }) => (
+            {pendientes.slice(0, CABEN_PENDIENTES).map(({ mesa: m, que, ademas, cuando, icono, urge }) => (
               <li key={m.n}>
                 <button type="button" onClick={() => alElegir(m)} className="a-fila-toca press -mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-control px-2 py-3 text-left outline-offset-2">
                   <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-hundido text-[0.9375rem] font-medium tabular-nums">
@@ -1190,6 +1198,12 @@ function Resumen({ s, alElegir, alReservar }: { s: Sesion; alElegir: (m: Mesa) =
                       <span className="sr-only">{nombreDeMesa(m.n)}: </span>
                       {que}
                     </span>
+                    {ademas.map((una) => (
+                      <span key={una} className="block text-[0.9375rem] text-pretty">
+                        <span className="sr-only">. </span>
+                        {una}
+                      </span>
+                    ))}
                     <span className="a-etiqueta block tabular-nums">
                       {m.nombre && <>{m.nombre} · </>}
                       {!MESEROS[m.mesero].nadie && <>{MESEROS[m.mesero].corto} · </>}

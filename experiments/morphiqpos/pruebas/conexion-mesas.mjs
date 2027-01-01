@@ -142,9 +142,11 @@ export function conMesas(srv, { mesas, zonas = [{ id: SALA, nombre: 'Sala', orde
     'mesa-en-servicio': comando('mesa.regresar_a_servicio', ({ mesaId }) => (Object.assign(una(mesaId), VACIA, { fuera: null }), {})),
     'pedir-cuenta': comando('cuenta.pedir', ({ cuentaId, pedida = true }) => (Object.assign(conCuenta(cuentaId), { estado: pedida ? 'cuenta_solicitada' : 'ocupada', ...(!pedida && { cuentaEnMesa: false }) }), {})),
     'llevar-cuenta': comando('cuenta.llevar', ({ cuentaId }) => ((conCuenta(cuentaId).cuentaEnMesa = true), {})),
-    'atender-mesa': comando('mesa.atender', ({ mesaId, hasta }) => {
+    'atender-mesa': comando('mesa.atender', ({ mesaId, hasta }, yo) => {
       const m = una(mesaId)
       if (m.llamada && m.llamada.hasta <= hasta) m.llamada = null
+      // La que se abrió sola se queda con el mesero que fue; la que ya es de alguien no cambia.
+      if (m.cuentaId && yo.rol === 'mesero') m.atiende ??= yo.quien
       return {}
     }),
     'guardar-mapa': comando(

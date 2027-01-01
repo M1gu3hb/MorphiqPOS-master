@@ -19,7 +19,7 @@ import {
   type Contexto,
 } from './apartar.ts';
 import { seguirLaCuenta } from '../portal/seguir.ts';
-import { exigirQueAtienda } from './atiende.ts';
+import { dejarANombreDe, exigirQueAtienda } from './atiende.ts';
 import { DEL_PISO } from './roles.ts';
 
 /** Pasa a la gente y su cuenta a una mesa libre. La que dejan queda por limpiar. */
@@ -145,21 +145,10 @@ export const pasarMesa = definirComando({
   sucursal: { cuentaId: 'ordenes', meseroId: 'empleos' },
   entrada: z.object({ cuentaId: id, meseroId: id }),
   ejecutar: async (ctx: Contexto, { cuentaId, meseroId }): Promise<{ readonly cuentaId: string }> => {
-    const { tx, ambito, ahora } = ctx;
-    const { organizacionId } = ambito;
     const { cuenta, mesas } = await apartarCuenta(ctx, cuentaId);
     if (mesas.length === 0) throw cuentaNoEncontrada();
     await exigirQueAtienda(ctx, meseroId, cuenta.sucursalId);
-    if (cuenta.atiendeId !== meseroId) {
-      const sale = cuenta.atiendeId ?? meseroId;
-      await repoSala.relevar(tx, cuenta, sale, meseroId, quien(ctx));
-      const cambio = { empleado_atiende_id: meseroId };
-      await repoCuentas.escribirCuenta(tx, organizacionId, cuentaId, cambio, ahora);
-      for (const mesa of mesas) {
-        await repoSala.escribirMesa(tx, mesa, { atiendeId: meseroId }, quien(ctx));
-      }
-      await repoCocina.cambiarDeResponsable(tx, organizacionId, cuentaId, meseroId, ahora);
-    }
+    await dejarANombreDe(ctx, { cuenta, mesas }, meseroId);
     ctx.auditar({ entidadId: cuentaId, payload: { de: cuenta.atiendeId, a: meseroId } });
     return { cuentaId };
   },

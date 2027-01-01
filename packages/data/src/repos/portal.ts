@@ -112,11 +112,13 @@ export interface Visita {
   /** Hasta dónde ya vio quien atiende. */
   readonly atendidaEn: Date | null;
   readonly cerradaEn: Date | null;
+  /** Cuándo llegó el primero. */
+  readonly llegoEn: Date;
 }
 
 const DE_LA_VISITA = sql.raw(
   'v.id, v.sucursal_id as "sucursalId", v.mesa_id as "mesaId", v.orden_id as "cuentaId", ' +
-    'v.llama_en as "llamaEn", v.atendida_en as "atendidaEn", v.cerrada_en as "cerradaEn"',
+    'v.llama_en as "llamaEn", v.atendida_en as "atendidaEn", v.cerrada_en as "cerradaEn", v.created_at as "llegoEn"',
 );
 
 export interface LugarConSuVisita {

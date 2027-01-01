@@ -1,5 +1,6 @@
 import { esFalloDeConexion } from '@morphiqpos/data';
 
+import { claseDelFallo } from '../../observabilidad.ts';
 import { NoSalio } from './taller.ts';
 
 /**
@@ -11,8 +12,6 @@ import { NoSalio } from './taller.ts';
 export const CADA_MS = 60_000;
 /** Poco después se hace el corte, y ése no es de estas vueltas. */
 export const SE_DETIENE = '22:40';
-/** Una falla que no es de internet sale entera, y con tantas seguidas ya no se insiste. Antes de la primera vuelta buena, con una basta. */
-const FALLAS_SEGUIDAS = 3;
 
 /** Cómo quedó una vuelta. */
 export interface ComoVa {
@@ -25,7 +24,7 @@ export interface ComoVa {
 /** Ya hay otra corrida trabajando: a ésta no le toca. */
 export class HayOtra extends Error {
   constructor() {
-    super('Ya hay otra corrida de este guion contra esta base. Espera a que termine; si se cortó, en unos minutos se suelta.');
+    super('Ya hay otra corrida de este guion contra esta base. Espera a que termine; si se cortó, en menos de un minuto se suelta.');
     this.name = 'HayOtra';
   }
 }
@@ -38,32 +37,36 @@ export interface PorRepetir {
   readonly ahora: () => Date;
   readonly espera: (ms: number) => Promise<unknown>;
   readonly avisa: (texto: string) => void;
+  /** Lo técnico de una falla, donde no estorbe. */
+  readonly apunta: (detalle: string) => void;
   /** Algo que hay que arreglar antes: no se vuelve a intentar. */
   readonly noTieneCaso: (error: unknown) => boolean;
   readonly cadaMs?: number;
 }
 
-/** Termina cuando ya sigue el corte. Si algo está mal de verdad, sube el error. */
-export async function todoElDia({ vuelta, contesta, ahora, espera, avisa, noTieneCaso, cadaMs = CADA_MS }: PorRepetir): Promise<void> {
-  let seguidas = 0;
-  let yaSalioUna = false;
+/**
+ * En la visita nadie mira esa ventana: una falla, las veces que sea, no lo detiene. Termina cuando ya sigue el corte, y sube el error
+ * sólo si volver a intentarlo no sirve: hay que arreglar algo antes, o de verdad hay otra corrida.
+ */
+export async function todoElDia({ vuelta, contesta, ahora, espera, avisa, apunta, noTieneCaso, cadaMs = CADA_MS }: PorRepetir): Promise<void> {
+  let dejadas = 0;
   let dichas: ReadonlySet<string> = new Set();
   for (;;) {
     const empieza = ahora();
     try {
       const quedo = await vuelta(empieza);
       if (quedo === null) return avisa(`Ya son las ${SE_DETIENE}: se detuvo sola. La caja de hoy sigue abierta.`);
-      seguidas = 0;
-      yaSalioUna = true;
+      dejadas = 0;
       avisa(comoSeDice(quedo.va));
       // Lo mismo no se repite cada minuto.
       for (const una of quedo.falta) if (!dichas.has(una)) avisa(`  ${una}`);
       dichas = new Set(quedo.falta);
     } catch (error) {
-      if (noTieneCaso(error)) throw error;
+      // El candado de una que se cortó se suelta antes de la vuelta que sigue: dos seguidas ya son de alguien más.
+      dejadas = error instanceof HayOtra ? dejadas + 1 : 0;
+      if (noTieneCaso(error) || dejadas > 1) throw error;
       const clase = await queFue(error, contesta);
-      seguidas = clase === 'otra' ? seguidas + 1 : 0;
-      if (seguidas >= (yaSalioUna ? FALLAS_SEGUIDAS : 1)) throw error;
+      if (clase !== 'ocupado') apunta(elDetalle(error));
       avisa(LO_QUE_DICE[clase](error));
     }
     await espera(Math.max(0, empieza.getTime() + cadaMs - ahora().getTime()));
@@ -77,13 +80,20 @@ const mensaje = (error: unknown) => (error instanceof Error ? error.message : St
 const LO_QUE_DICE: Readonly<Record<Falla, (error: unknown) => string>> = {
   internet: () => 'Sin conexión con la base: esta vuelta no se hizo. Sigo intentando.',
   ocupado: () => 'Otra corrida está trabajando: esta vuelta se la deja.',
-  regla: (error) => `OJO. Esta vuelta no acabó: ${mensaje(error)}`,
-  otra: (error) => `FALLA. Esta vuelta no acabó: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
+  regla: (error) => `OJO. Esta vuelta no acabó. ${error instanceof NoSalio ? error.enPalabras : mensaje(error)}`,
+  otra: () => 'Algo falló y esta vuelta no acabó. Sigo intentando cada minuto.',
 };
+
+/** Qué fue y en dónde. Sin el texto del error: el de la base y el de la red traen datos y a dónde se conecta. */
+export function elDetalle(error: unknown): string {
+  if (error instanceof NoSalio) return error.message;
+  const lugares = error instanceof Error ? (error.stack ?? '').split('\n').filter((renglon) => /^\s+at /.test(renglon)) : [];
+  return [claseDelFallo(error), ...lugares].join('\n');
+}
 
 /** Ni siquiera se pudo llegar a la base. */
 const SIN_LLEGAR = ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'ENETDOWN', 'ECONNABORTED'];
-const NO_CONTESTO = ['timeout exceeded when trying to connect', 'Connection terminated due to connection timeout'];
+const NO_CONTESTO = ['timeout exceeded when trying to connect', 'Connection terminated due to connection timeout', 'timeout expired'];
 
 async function queFue(error: unknown, contesta: () => Promise<boolean>): Promise<Falla> {
   if (error instanceof HayOtra) return 'ocupado';

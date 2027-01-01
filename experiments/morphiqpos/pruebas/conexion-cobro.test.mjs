@@ -368,6 +368,73 @@ test('recargar con la tarjeta en la terminal: sigue pendiente, y al decir que pa
   assert.equal(a.mandadas('cobrar')[0].clave, id)
 })
 
+/** Recargar en Cobrar con el reloj detenido: lo que contesta el servidor es idéntico a lo que la pestaña recordaba, y con eso no se pone nada. */
+async function recargaIgual(t) {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  await m.traerMesas()
+  globalThis.location = { pathname: '/morphiqpos/cobrar' }
+  return pantalla.abrir(a).finally(() => delete globalThis.location)
+}
+
+test('recargar y que el servidor conteste lo mismo que ya se recordaba: la tarjeta que se quedó en la terminal se ve sin que llegue nada más', async (t) => {
+  const id = await pasa()
+  const otra = await recargaIgual(t)
+  const leidas = a.mandadas('cuenta').length
+  assert.equal(enTerminal(otra)?.trabajo.id, id, 'desde el primer cuadro')
+  assert.match(texto(otra.enCobrar()), /Pasa la tarjeta por/)
+  const antes = otra.sesion()
+  await otra.traerMesas()
+  await pantalla.quieta()
+  assert.equal(otra.sesion(), antes, 'lo que contestó no movió nada')
+  assert.equal(a.mandadas('cuenta').length, leidas, 'y empezar no pide la cuenta: de eso se encarga el vigía')
+})
+
+test('entra otra persona y las mesas no llegan: la tarjeta que se quedó en la terminal ya se ve', async () => {
+  const id = await pasa()
+  m.salir()
+  m.cerrar()
+  a.red = { mesas: 'noLlega', caja: 'noLlega' }
+  assert.equal((await m.puerta.probarPin(DUENA)).persona.id, 'd')
+  assert.equal(enTerminal()?.trabajo.id, id)
+  a.red = {}
+  await m.traerMesas()
+  assert.equal(enTerminal().trabajo.id, id)
+})
+
+test('en otra pestaña entró alguien más: aquí la tarjeta que está en la terminal no deja de verse', async () => {
+  const id = await pasa()
+  const vistas = new Set()
+  const deja = m.alCambiarSesion(() => vistas.add(enTerminal()?.trabajo.id))
+  a.sesion = PINES[DUENA]
+  const para = m.arrancarMotor()
+  await cuando(() => m.personaActual().id === 'd')
+  await pantalla.quieta()
+  para()
+  deja()
+  assert.deepEqual([...vistas], [id])
+})
+
+test('una cuenta, una tarjeta a la vez: se ve en la mesa donde está su cuenta, y no sale otra', async () => {
+  const toma = tomar(m, 1, 'tarjeta')
+  const id = await pasa()
+  srv.mesas[0].cuentaId = null
+  srv.mesas[2].cuentaId = cuenta
+  await m.traerMesas()
+  assert.deepEqual([enTerminal(m, 1), enTerminal(m, 3)?.trabajo.id], [undefined, id])
+  await m.tarjeta.pasarTarjeta(toma)
+  assert.deepEqual(JSON.parse(a.local.get('morphiqpos-en-terminal')).map((g) => g.id), [id])
+  assert.equal(a.mandadas('tarjeta-en-terminal').length, 1)
+})
+
+test('rechazada: la misma cuenta se puede volver a pasar', async () => {
+  m.tarjeta.ponerTerminal((_c, r) => (r.recibido(), r.fallo('rechazada'), () => undefined))
+  const primera = await pasa()
+  m.tarjeta.ponerTerminal()
+  const segunda = await pasa()
+  assert.notEqual(segunda, primera)
+  assert.equal(enTerminal().fase, 'recibido')
+})
+
 test('ya pasó y se recargó antes de anotarse: al volver se anota solo y se avisa', async () => {
   const id = await pasa()
   a.red = { cobrar: 'noLlega' }
@@ -557,6 +624,77 @@ test('lo guardado a medias no detiene a la pantalla: lo que se puede anotar sigu
     assert.match(dicho(con), /Revisa la terminal/)
     assert.equal(a.local.has('morphiqpos-en-terminal'), false, 'se dice una vez')
   }
+})
+
+// ─── La que quedó pendiente siempre tiene salida ────────────────────────────
+
+/** La caja se apagó y se abre otra vez: entra con su PIN, sin lo que recordaba la pestaña. */
+async function paginaNueva() {
+  a.deLaPestana.clear()
+  a.sesion = null
+  return abre(a, CAJERA)
+}
+/** Otra caja cobra esa cuenta en efectivo. */
+function cobraOtraCaja(id) {
+  const { faltaCentavos } = srv.ver(id)
+  s('cobrar', { cuentaId: id, totalCentavos: faltaCentavos, pagos: [{ metodo: 'efectivo', montoCentavos: faltaCentavos, recibidoCentavos: faltaCentavos }] })
+}
+
+test('se abrió la caja otra vez y esa cuenta ya la cobró otra: se dice si pasó, y a quien se sentó después se le cobra', async () => {
+  await pasa()
+  cobraOtraCaja(cuenta)
+  const nueva = srv.abrirCuenta({ mesas: [1] })
+  srv.mesas[0].cuentaId = nueva
+  consumo(nueva, ['p-sopa'])
+  const con = await paginaNueva()
+  assert.match(texto(con.enCobrar()), /Consumo \$608\.00 [^]*Pasa la tarjeta por \$608\.00/)
+  assert.deepEqual(con.sesion().enTerminal[1].toma.s.comandas[1], [], 'lo que pidió la otra gente no se enseña aquí')
+  await con.tarjeta.dijoQueNoPaso(1)
+  await con.traerOrdenes()
+  await pasa(con)
+  con.tarjeta.yaPaso(1)
+  await cuando(() => estado(nueva) === 'pagada')
+  assert.deepEqual([srv.entro(cuenta), srv.entro(nueva)], [TOTAL, 8350])
+})
+
+test('se abrió la caja otra vez y la cuenta tarda en llegar: Cobrar ya la enseña', async () => {
+  await pasa()
+  a.red = { cuenta: 'noLlega' }
+  const con = await paginaNueva()
+  assert.equal(con.sesion().cuentas?.[1]?.de, undefined, 'la cuenta no ha llegado')
+  assert.match(texto(con.enCobrar()), /Pasa la tarjeta por \$608\.00/)
+})
+
+test('la cuenta de esa tarjeta no es de este negocio: «No pasó» la suelta, y esa mesa se puede cobrar', async () => {
+  await pasa()
+  const [suya] = JSON.parse(a.local.get('morphiqpos-en-terminal'))
+  a.local.set('morphiqpos-en-terminal', JSON.stringify([{ ...suya, aviso: undefined, cuerpo: { ...suya.cuerpo, cuentaId: 'de-otro-negocio' } }]))
+  const con = await paginaNueva()
+  await con.tarjeta.dijoQueNoPaso(1)
+  assert.equal(a.local.has('morphiqpos-en-terminal'), false)
+  await pasa(con)
+  con.tarjeta.yaPaso(1)
+  await cuando(() => srv.entro(cuenta) === TOTAL)
+})
+
+test('una bolsa que ya cobró otra caja, y aquí se recargó: se puede decir si pasó, y después se va', async () => {
+  const id = srv.abrirCuenta({ paraLlevar: { numero: 7, nombre: 'Rosa Prueba', telefono: null, prometida: null } })
+  consumo(id, ['p-sopa'])
+  await m.traerPedidos()
+  await m.traerOrdenes()
+  const n = Number(Object.entries(m.sesion().cuentas).find(([, v]) => v.de.id === id)[0])
+  m.elegirMesa(n)
+  await pasa(m, n)
+  cobraOtraCaja(id)
+  srv.cuentas.get(id).paraLlevar = null // Ya no está en la repisa.
+  const con = await recarga(a)
+  const esta = () => con.sesion().mesas.some((x) => x.n === n)
+  await con.traerPedidos()
+  con.elegirMesa(n)
+  assert.match(texto(con.enCobrar()), /Pasa la tarjeta por \$83\.50/)
+  await con.tarjeta.dijoQueNoPaso(n)
+  await con.traerPedidos()
+  assert.deepEqual([esta(), a.local.has('morphiqpos-en-terminal')], [false, false])
 })
 
 test('lo que se guarda en el aparato no lleva nombres ni teléfonos', async () => {

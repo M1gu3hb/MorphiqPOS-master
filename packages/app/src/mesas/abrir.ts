@@ -39,6 +39,8 @@ interface QuienSeSienta {
   readonly yaEraSuya?: boolean;
   /** A nombre de quién queda. Sin decirlo, lo dice `aNombreDeQuien`. */
   readonly atiendeId?: string | undefined;
+  /** Se abre al confirmar lo que pidieron: la caja o la gerencia no se quedan con ella, y puede no ser de nadie. */
+  readonly dePaso?: boolean;
 }
 
 /**
@@ -52,7 +54,7 @@ export const abrirPara = async (ctx: Contexto, quienes: QuienSeSienta) =>
 export async function abrirApartada(
   ctx: Contexto,
   { mesas, ajustes }: Apartado,
-  { mesaId, personas, nombre, enLinea, yaEraSuya = false, atiendeId: pedido }: QuienSeSienta,
+  { mesaId, personas, nombre, enLinea, yaEraSuya = false, atiendeId: pedido, dePaso = false }: QuienSeSienta,
 ) {
   const { tx, ambito, ahora } = ctx;
   const principal = principalDe(mesas, mesaId);
@@ -74,7 +76,7 @@ export async function abrirApartada(
     enLinea?.(mesa.id, { personas });
   }
 
-  const atiendeId = pedido ?? (await aNombreDeQuien(ctx, principal, grupo));
+  const atiendeId = pedido ?? (await aNombreDeQuien(ctx, principal, grupo, dePaso));
   const cuentaId = await crearSuCuenta(ctx, ajustes, {
     principal,
     personas,

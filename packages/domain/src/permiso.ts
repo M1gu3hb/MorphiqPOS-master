@@ -16,6 +16,14 @@ export function atiendeElPiso(rol: string): boolean {
   return rol === 'mesero' || rol === 'cajero' || esDeGerencia(rol);
 }
 
+/**
+ * Quien, al ir con una mesa que no es de nadie, se queda con ella. Sólo el mesero, porque quien la atiende recibe su propina: la caja
+ * o la gerencia que la ayudan de paso la dejan como estaba. Si alguien más sí la va a atender, se le pasa (`mesa.pasar`).
+ */
+export function seQuedaConLaMesa(rol: string): boolean {
+  return rol === 'mesero';
+}
+
 /** Lo que baja una cuenta: gerencia sola; mesero y caja, con PIN; los demás, no. */
 export function conPinDeGerencia(rol: string): Permiso {
   if (esDeGerencia(rol)) return 'libre';

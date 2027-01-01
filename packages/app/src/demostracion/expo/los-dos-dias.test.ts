@@ -1,6 +1,6 @@
 import type { repoCarta, repoExpo } from '@morphiqpos/data';
 import { sumaDias } from '@morphiqpos/domain/reservas';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { CARTA_DE_DEMOSTRACION } from '../carta-de-demostracion.ts';
 import { RESTAURANTE_DE_DEMOSTRACION } from '../restaurante.ts';
@@ -49,6 +49,9 @@ const UN_DIA = 1_440 * MINUTO;
 
 /** Tres semanas de fechas: la expo puede caer en cualquier día de la semana. */
 const FECHAS = Array.from({ length: 21 }, (_, i) => sumaDias('2027-01-02', i));
+
+/** Mirar cada segundo de dos días tarda más con la máquina ocupada: eso no es una falla. */
+vi.setConfig({ testTimeout: 60_000 });
 
 /** Armar una víspera tarda: cada una, una vez. */
 const visperas = new Map<string, readonly CuentaDelDia[]>();

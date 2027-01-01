@@ -31,7 +31,6 @@ export const NO_SE_CUENTAN: Readonly<Record<string, string>> = {
   'cocina.regresar': 'Igual que mover.',
   'cocina.enterado': 'No cambia nada: alguien ya lo vio.',
   'mesa.por_limpiar': 'Va junto con cobrar o liberar.',
-  'mesa.atender': 'Apaga un aviso.',
   'aparato.contar': 'Lo dice el aparato solo, varias veces al día.',
   'fidelidad.leer': 'Sólo lee el código: lo que se hizo con él se cuenta aparte.',
   'fidelidad.pase': 'Va impreso en el ticket.',

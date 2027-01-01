@@ -197,6 +197,7 @@ export function servidorQueCobra(pines, ajustes = AJUSTES) {
       return { referencia }
     }],
     'tarjeta-no-paso': ['cuenta.tarjeta_no_paso', ({ cuentaId, referencia }) => {
+      if (!s.cuentas.has(cuentaId)) throw regla('ORDEN_NO_ENCONTRADA', 'Esa cuenta ya no existe.')
       if (s.cuentas.get(cuentaId).pagos.some((p) => p.referencia === referencia)) throw regla('TRANSICION_INVALIDA', 'Ese cobro sí quedó en la cuenta.')
       s.noPasaron.push(referencia)
     }],

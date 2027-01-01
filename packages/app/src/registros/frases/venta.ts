@@ -102,6 +102,12 @@ export const FRASES_DE_VENTA: Frases = {
     const a = una.n.de('empleo', unId(una.p, 'a'))?.nombre ?? 'otra persona';
     return { familia: 'venta', que: 'mesa_pasada', dice: `le pasó ${dicha} a ${a}`, hilos: [hilo] };
   },
+  // Apagar el aviso no se cuenta: sólo que una mesa sin nadie ya es de alguien.
+  'mesa.atender': (una) => {
+    if (!esCierto(una.p, 'seQuedo')) return null;
+    const { hilo, dicha } = laCuenta(una, unId(una.p, 'cuentaId'));
+    return { familia: 'venta', que: 'mesa_atendida', dice: `se quedó con ${dicha}, que llamaba`, hilos: [hilo] };
+  },
   'mesa.liberar': (una) => {
     const mesas = numeros(una.p, 'mesas');
     if (mesas.length === 0) return null;
@@ -151,7 +157,8 @@ export const FRASES_DE_VENTA: Frases = {
     const { hilo, dicha } = laCuenta(una, una.rastro.entidadId);
     const renglones = ids(una.p, 'renglones').map((id) => una.n.de('renglon', id));
     const lleva = platillos(renglones.map((uno) => ({ nombre: uno?.nombre ?? null, cantidad: Number(uno?.extra ?? 1) })));
-    return { familia: 'venta', que: 'a_cocina', dice: `mandó lo que ${dicha} pidió con su teléfono`, detalle: lleva, hilos: [hilo] };
+    const suya = esCierto(una.p, 'seQuedo') ? ' y se quedó con ella' : '';
+    return { familia: 'venta', que: 'a_cocina', dice: `mandó lo que ${dicha} pidió con su teléfono${suya}`, detalle: lleva, hilos: [hilo] };
   },
   'cuenta.pedir': (una) => {
     if (!esCierto(una.p, 'pedida')) return null;

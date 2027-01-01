@@ -10,7 +10,7 @@ import { RESERVAS } from './negocio-inventado.ts';
 import { haySuPlan, suPlan } from './plan-guardado.ts';
 import { comoQuedo, cuantoVaHoy } from './revision.ts';
 import { vivirLasSemanas } from './semanas.ts';
-import { abrirNegocio, abrirTaller, aparatosDe, PREFIJO, type Taller } from './taller.ts';
+import { abrirNegocio, abrirTaller, aparatosDe, NoSeLlena, PREFIJO, type Taller } from './taller.ts';
 import { comoSeDice, SE_DETIENE, type ComoVa } from './todo-el-dia.ts';
 import { leerSalon, planear } from './ventas.ts';
 
@@ -32,14 +32,6 @@ export interface PorLlenar {
   /** Cuántos días de ventas hay antes. Las pruebas piden menos. */
   readonly dias?: number;
   readonly avisa: (texto: string) => void;
-}
-
-/** Algo que hay que arreglar antes de llenarlo. Su mensaje es para quien corre el guion. */
-export class NoSeLlena extends Error {
-  constructor(mensaje: string) {
-    super(mensaje);
-    this.name = 'NoSeLlena';
-  }
 }
 
 interface Empezo {

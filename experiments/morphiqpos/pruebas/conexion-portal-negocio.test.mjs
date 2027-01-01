@@ -6,8 +6,8 @@ import { after, before, beforeEach, test } from 'node:test'
 import { conMesas, mesaEn, SALA, uuid } from './conexion-mesas.mjs'
 import { aparato, pantallaConMotor, servidorDeMentira, texto } from './conexion-motor.mjs'
 
-const PINES = { '0901': { id: uuid(1001), quien: 'Dora Prueba', rol: 'dueno' }, '0902': { id: uuid(1002), quien: 'Memo Prueba', rol: 'mesero' } }
-const [DUENA, MEMO] = Object.keys(PINES)
+const PINES = { '0901': { id: uuid(1001), quien: 'Dora Prueba', rol: 'dueno' }, '0902': { id: uuid(1002), quien: 'Memo Prueba', rol: 'mesero' }, '0903': { id: uuid(1003), quien: 'Caro Prueba', rol: 'cajero' } }
+const [DUENA, MEMO, CARO] = Object.keys(PINES)
 const HACE = '2026-12-25T20:00:00.000Z'
 const conflicto = (mensaje) => {
   throw Object.assign(new Error(mensaje), { codigo: 'CONFLICTO_ESTADO' })
@@ -27,9 +27,12 @@ before(async () => {
     export { direccionDeLlave } from '~/data/llaves'
     export { puertaDeMuestra } from '~/portal/datos/puerta-de-muestra'
     export { ponerCarta } from '~/data/menu'
+    export { avisarSiSeQuedo } from '~/ui/mesas/quien-quedo'
     import { createElement as crea } from 'react'
     import { renderToStaticMarkup as pinta } from 'react-dom/server'
     import { PideLaMesa } from '~/ui/mesas/pide-la-mesa'
+    import { Avisos } from '~/ui/aviso'
+    export const pintaAvisos = () => pinta(crea(Avisos))
     export const ficha = (mesa, pedido) => pinta(crea(PideLaMesa, { mesa, pedido, alMandar() {}, alOtra() {} }))`)
 })
 after(() => pantalla.cerrar())
@@ -49,6 +52,8 @@ const TACOS = renglon(1, 'q1', 'Tacos de lengua', { cantidad: 2, opciones: [{ gr
 const AGUA = renglon(2, 'q2', 'Agua de jamaica')
 const llamada = (renglones, mas = {}) => ({ motivo: renglones.length ? 'pedido' : 'mesero', desde: HACE, hasta: HACE, meseroId: null, sinAbrir: true, comensales: [ANA, LUIS], renglones, ...mas })
 
+/** La que no es de nadie se queda con el mesero que fue; con la caja o la gerencia, sigue sin nadie. */
+const seLaQueda = (mesa, { quien, rol }) => rol === 'mesero' && (mesa.atiende ??= quien)
 /** Lo del portal que aquí importa: `mandar-lo-que-pidieron`, atender, la cuenta, los ajustes y los códigos. */
 function conPortal() {
   const DIR = ['dueno', 'administrador']
@@ -70,7 +75,7 @@ function conPortal() {
       const mesa = t.mesas.find((x) => x.id === mesaId)
       if (!mesa.cuentaId) {
         assert.ok(abrirPara >= 1)
-        Object.assign(mesa, { estado: 'esperando_orden', personas: abrirPara, atiende: yo.quien, ocupadaDesde: HACE, cuentaId: uuid(5900) })
+        Object.assign(mesa, { estado: 'esperando_orden', personas: abrirPara, ocupadaDesde: HACE, cuentaId: uuid(5900) })
         p.cuentas.set(mesa.cuentaId, { id: mesa.cuentaId, renglones: mesa.llamada.renglones.map((r, i) => ({ id: uuid(8000 + i), enviado: false, cancelado: null, portal: r })) })
       }
       const c = cuentaDe(mesa)
@@ -80,14 +85,16 @@ function conPortal() {
         r.enviado = true
         p.salieron.push(renglonId)
       }
+      seLaQueda(mesa, yo)
       pone(mesa)
       return { ronda: 1, piezas: renglones.length, cuenta: structuredClone(c) }
     } },
-    'atender-mesa': { nombre: 'mesa.atender', hace: ({ mesaId, hasta }) => {
+    'atender-mesa': { nombre: 'mesa.atender', hace: ({ mesaId, hasta }, yo) => {
       const mesa = t.mesas.find((x) => x.id === mesaId)
       p.atendio = hasta
       cuentaDe(mesa)?.renglones.forEach((r) => (r.visto = true))
       mesa.llamada = null
+      if (mesa.cuentaId) seLaQueda(mesa, yo)
       return { mesaId }
     } },
     'guardar-renglones': { nombre: 'orden.guardar', hace: ({ cuentaId, cambiar, quitar }) => {
@@ -195,6 +202,60 @@ test('se agotó: no sale, se dice, y «Ya les avisé» lo quita de su comanda', 
   assert.deepEqual(mandado('guardar-renglones').map((x) => x.quitar), [[uuid(8000)]])
   assert.equal(m.pedido.quierenPedir(mesa(1)), false)
   assert.equal(s.salieron.length, 0)
+})
+
+/** Abierta y sin nadie a cargo, con algo que espera a que lo confirmen. */
+function sinNadie(...piden) {
+  Object.assign(t.de(1), { estado: 'esperando_orden', personas: 2, atiende: null, ocupadaDesde: HACE, cuentaId: uuid(5900), llamada: llamada(piden, { sinAbrir: false }) })
+  s.cuentas.set(uuid(5900), { id: uuid(5900), renglones: piden.map((portal, i) => ({ id: uuid(8000 + i), enviado: false, cancelado: null, portal })) })
+}
+const avisos = () => texto(m.pintaAvisos())
+
+test('confirmar lo de una que no es de nadie: se queda contigo, y se dice con el aviso de «Atender»', async () => {
+  sinNadie(TACOS)
+  await entra(m, MEMO)
+  const antes = mesa(1)
+  await m.pedido.confirma(1, [TACOS.renglonId])
+  assert.equal(t.de(1).atiende, 'Memo Prueba')
+  m.avisarSiSeQuedo(antes)
+  assert.match(avisos(), /Mesa 1 atendida\s*Ahora la atiendes tú/)
+})
+
+test('«Ya les avisé» en una que no es de nadie: lo mismo', async () => {
+  sinNadie({ ...TACOS, agotado: true })
+  await entra(m, MEMO)
+  const antes = mesa(1)
+  await m.pedido.confirma(1, [])
+  assert.equal(t.de(1).atiende, 'Memo Prueba')
+  m.avisarSiSeQuedo(antes)
+  assert.match(avisos(), /Mesa 1 atendida\s*Ahora la atiendes tú/)
+})
+
+test('si ya era de alguien, o la confirma la caja, no cambia de manos y no sale ningún aviso', async () => {
+  for (const [pin, atiende] of [[MEMO, 'Otra Prueba'], [CARO, 'Otra Prueba'], [CARO, null]]) {
+    for (const [pide, van] of [[TACOS, [TACOS.renglonId]], [{ ...TACOS, agotado: true }, []]]) {
+      sinNadie(pide)
+      t.de(1).atiende = atiende
+      await entra(m, pin)
+      const antes = mesa(1)
+      await m.pedido.confirma(1, van)
+      assert.equal(m.pedido.quierenPedir(mesa(1)), false)
+      assert.equal(t.de(1).atiende, atiende)
+      m.avisarSiSeQuedo(antes)
+      assert.doesNotMatch(avisos(), /atendida|atiende/)
+    }
+  }
+})
+
+test('la caja la abre y lo manda: sale, y la mesa no es de nadie', async () => {
+  t.de(1).llamada = llamada([TACOS])
+  await entra(m, CARO)
+  const antes = mesa(1)
+  await m.pedido.abreYManda(1, 2, 0, [TACOS.renglonId])
+  assert.deepEqual(s.salieron, [TACOS.renglonId])
+  assert.equal(t.de(1).atiende, null)
+  m.avisarSiSeQuedo(antes)
+  assert.doesNotMatch(avisos(), /atendida|atiende/)
 })
 
 test('cambió mientras se veía: no se manda, y se vuelve a ver como quedó', async () => {

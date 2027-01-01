@@ -2,6 +2,36 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 1 de enero de 2027 · «Atender» le da la mesa al mesero que va
+
+Se nota sólo al construir con `MOTOR=1`. Sin migraciones y sin pantallas nuevas.
+
+- **Una mesa que se abrió sola desde un teléfono ya no se queda sin mesero.** Es del primer mesero que toca «Atender», confirma su pedido o toca «Ya les avisé»: con su cuenta, lo que tiene en cocina y su propina. Se le dice: «Ahora la atiendes tú».
+- **Si la toca la caja, la gerencia, la administración o la dueña, sigue sin nadie.** La que ayuda de paso no se queda con la propina. Si sí la va a atender, está «Pasar a otro mesero».
+- **Tampoco se la queda quien la abre al confirmar un pedido,** si no es mesero. Queda para quien la tiene de fijo o, si no hay, sin nadie.
+- **Si dos la tocan a la vez, es del primero,** y al otro se le dice con quién quedó. La que ya tiene mesero no cambia de manos.
+- **Registros lo cuenta:** «se quedó con la mesa 1, que llamaba».
+- **«Qué sigue» dice las dos cosas** cuando una mesa pidió la cuenta y su comida está lista. Antes la comida tapaba la cuenta hasta marcarla servida. También con la demostración.
+- **Al unir una mesa sin mesero con la de alguien,** la cuenta junta queda a nombre de ese alguien.
+- **Negocio reparte la propina igual que el corte:** lo que se cobró sin mesero sale sin asignar.
+
+## 1 de enero de 2027 · Una cuenta, una tarjeta a la vez
+
+Sólo se nota al construir con `MOTOR=1` y con «Cobro con terminal» prendido. Sin migraciones.
+
+- **Al recargar o al entrar, el cobro que está en la terminal se ve desde el primer cuadro**, aunque el servidor no conteste o conteste lo mismo que ya se recordaba. Antes podía tardar hasta que cambiara algo. Nunca se perdió: estaba guardado en el aparato.
+- **Una cuenta, una tarjeta a la vez:** se revisa lo que el aparato guarda de esa cuenta antes de mandar un cobro.
+- Pruebas nuevas en `conexion-cobro`. La que fallaba de vez en cuando con la máquina cargada era por esto.
+- **Siempre hay dónde decir si la tarjeta pasó:** aunque otra caja ya haya cobrado esa cuenta, tarde en llegar o sea para llevar.
+
+## 1 de enero de 2027 · El guion de los datos de ejemplo no se rinde
+
+Sólo el guion; la app no cambia.
+
+- **Una falla de conexión, las veces que sea, no lo detiene:** lo dice en una línea y vuelve a intentar cada minuto.
+- **Sí se detiene a la primera cuando intentarlo otra vez no sirve:** no es el negocio de prueba o le falta equipo, carta o mesas. Si ya hay otra corrida, a la segunda vuelta.
+- El detalle técnico va a `expo-detalle.log`, que no se sube.
+
 ## 1 de enero de 2027 · Un corte de internet ya no detiene al motor
 
 - Si la conexión con la base se corta a media operación, falla sólo esa operación. Antes podía detenerse el proceso con todo lo que estuviera atendiendo.

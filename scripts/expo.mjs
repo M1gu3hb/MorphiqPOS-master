@@ -6,14 +6,16 @@
 //   node scripts/expo.mjs --para 2027-01-08        lo llena para ese día: se corre la víspera, y otra vez esa mañana
 //   node scripts/expo.mjs --todo-el-dia            el día de la visita: lo pone al día cada minuto y se detiene solo a las 22:40
 //   node scripts/expo.mjs --de-nuevo --para …      antes lo vacía: pide una conexión que pueda borrar (DATABASE_URL_DUENO)
+import { appendFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as espera } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import pg from 'pg';
 
-import { darUnaVuelta, llenar, NoSeLlena } from '../packages/app/src/demostracion/expo/expo.ts';
-import { NoSalio } from '../packages/app/src/demostracion/expo/taller.ts';
+import { darUnaVuelta, llenar } from '../packages/app/src/demostracion/expo/expo.ts';
+import { NoSalio, NoSeLlena } from '../packages/app/src/demostracion/expo/taller.ts';
 import { HayOtra, todoElDia } from '../packages/app/src/demostracion/expo/todo-el-dia.ts';
 import { ErrorDeEntorno, leerEntorno } from '../packages/app/src/entorno.ts';
 import { configuracionDe } from '../packages/data/src/cliente.ts';
@@ -86,10 +88,24 @@ const contesta = () =>
     () => false,
   );
 
+/** Lo técnico de las vueltas que fallan. Git no lo toma: acaba en `.log`. */
+const DETALLE = fileURLToPath(new URL('../expo-detalle.log', import.meta.url));
+function apunta(texto) {
+  try {
+    appendFileSync(DETALLE, `${new Date().toISOString()}  ${texto}\n`);
+  } catch {
+    // Sin ese archivo se pierde el detalle, no la vuelta: el aviso ya sale en la ventana.
+  }
+}
+
 /** La primera vuelta cuenta todo lo que hace; las demás, una línea. */
-function repetir(entorno) {
+async function repetir(entorno) {
   let yaSalioUna = false;
-  return todoElDia({
+  avisa(`Si algo falla, lo técnico queda en ${DETALLE}`);
+  // También lo que el motor anota de sus fallas.
+  const enPantalla = console.error;
+  console.error = apunta;
+  await todoElDia({
     async vuelta(empieza) {
       const quedo = await soloUno(() => darUnaVuelta({ entorno, ahora: empieza, para: pide.para ?? null, avisa: yaSalioUna ? () => undefined : avisa }));
       yaSalioUna = true;
@@ -99,8 +115,9 @@ function repetir(entorno) {
     ahora: () => new Date(),
     espera,
     avisa,
+    apunta,
     noTieneCaso: (error) => error instanceof NoSeLlena,
-  });
+  }).finally(() => (console.error = enPantalla));
 }
 
 try {

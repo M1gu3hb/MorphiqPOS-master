@@ -29,7 +29,7 @@ import type { Calendario } from './calendario.ts';
 import { clienteDe, idFijo } from './gente.ts';
 import { loDeAyer, planearLaExpo, planearLaVispera, semillaDe, type Cobro } from './los-dos-dias.ts';
 import { CLIENTES, DESCUENTA, SE_ACABO, type Cliente } from './negocio-inventado.ts';
-import type { Negocio, Taller } from './taller.ts';
+import { NoSeLlena, type Negocio, type Taller } from './taller.ts';
 
 /**
  * Las ventas de un día: se planea quién viene y qué pide, se sirve —ahí queda cuánto vale cada cosa y quién la atendió— y se
@@ -78,7 +78,7 @@ export async function leerSalon(taller: Taller, ahora: Date): Promise<Salon> {
         .map((uno) => ({ ...uno, grupos: uno.grupos.map((grupo) => ({ ...grupo, opciones: grupo.opciones.toSorted(porNombre) })).toSorted(porNombre) }))
         .toSorted(porNombre);
     const quienes = await quienesTrabajan(tx, id, sucursalId, ahora);
-    if (quienes === null) throw new Error('Al negocio de prueba le falta quien atienda, cocine, cobre o autorice.');
+    if (quienes === null) throw new NoSeLlena('Al negocio de prueba le falta quien atienda, cocine, cobre o autorice.');
     const { formasDePago, propina, descuentosActivos } = ajustes.venta;
     const salon = {
       carta: { orden: await deDonde('orden'), llevar: await deDonde('llevar') },
@@ -87,7 +87,7 @@ export async function leerSalon(taller: Taller, ahora: Date): Promise<Salon> {
       quienes,
       descuenta: quienes.piso.find(({ nombre, rol }) => nombre === DESCUENTA.nombre && rol === DESCUENTA.rol) ?? null,
     };
-    if (salon.carta.orden.length === 0 || salon.mesas.length === 0) throw new Error('El negocio de prueba no tiene carta o mesas.');
+    if (salon.carta.orden.length === 0 || salon.mesas.length === 0) throw new NoSeLlena('El negocio de prueba no tiene carta o mesas.');
     return salon;
   });
 }

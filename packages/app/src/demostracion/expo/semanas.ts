@@ -98,7 +98,7 @@ export async function siSePuede({ noSeHizo }: Pick<Semanas, 'noSeHizo'>, dia: st
     await hacer();
   } catch (error) {
     if (!(error instanceof NoSalio && error.esRegla)) throw error;
-    noSeHizo(`${dia}: ${error.message}`);
+    noSeHizo(`${dia}: ${error.enPalabras}`);
   }
 }
 
