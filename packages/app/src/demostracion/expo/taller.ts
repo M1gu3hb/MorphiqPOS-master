@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { ErrorComando, Rol } from '@morphiqpos/contracts';
 import { conTransaccion, esFalloDeConexion, repoExpo, type Transaccion } from '@morphiqpos/data';
+import { esDeGerencia } from '@morphiqpos/domain';
 import { z, type ZodType } from 'zod';
 
 import { leerAjustes, type Ajustes } from '../../ajustes.ts';
@@ -51,9 +52,13 @@ export interface Como {
 
 /** Una acción dijo que no. */
 export class NoSalio extends Error {
+  /** Lo dijo una regla del negocio. Si no, es una falla: la base, un permiso o algo mal escrito, y nadie la esconde. */
+  readonly esRegla: boolean;
+
   constructor(paso: string, accion: string, { codigo, mensaje }: ErrorComando) {
     super(`En «${paso}», ${accion} contestó ${codigo}: ${mensaje}`);
     this.name = 'NoSalio';
+    this.esRegla = codigo === 'REGLA_DE_NEGOCIO';
   }
 }
 
@@ -108,8 +113,9 @@ const apuntar = definirComando({
   },
 });
 
+/** Quien tiene ese puesto. Si se dio de baja o lo cambiaron, alguien de gerencia, que puede hacer lo de los demás. */
 const delRol = (equipo: readonly Persona[], rol: Rol): Persona => {
-  const suyo = equipo.find((una) => una.rol === rol);
+  const suyo = equipo.find((una) => una.rol === rol) ?? equipo.find((una) => esDeGerencia(una.rol));
   if (suyo === undefined) throw new Error(`Al negocio de prueba le falta alguien de ${rol}.`);
   return suyo;
 };

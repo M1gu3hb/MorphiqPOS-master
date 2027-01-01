@@ -65,7 +65,7 @@ async function nombrarAlEquipo(taller: Taller, como: Como, avisa: (texto: string
       await taller.hace(`nombre:${empleoId}`, ponerNombre, { persona: empleoId, nombre }, como);
       avisa(`«${era}» ahora es ${nombre}`);
     } catch (error) {
-      if (!(error instanceof NoSalio)) throw error;
+      if (!(error instanceof NoSalio && error.esRegla)) throw error;
       avisa(`«${era}» se queda con ese nombre: ${error.message}`);
     }
   }

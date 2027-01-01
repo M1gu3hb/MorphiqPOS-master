@@ -173,6 +173,43 @@ export async function yaEscritas(
   return new Set(filas.map(({ id }) => id));
 }
 
+/** De esos clientes, los que siguen en la lista. Mientras dure esto, nadie los borra ni los une a otro. */
+export async function clientesQueSiguen(
+  tx: Transaccion,
+  organizacionId: string,
+  clienteIds: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (clienteIds.length === 0) return new Set();
+  const filas = await tx
+    .selectFrom('clientes')
+    .select('id')
+    .where('organizacion_id', '=', organizacionId)
+    .where('id', 'in', [...clienteIds])
+    .where('activo', '=', true)
+    .orderBy('id')
+    .forShare()
+    .execute();
+  return new Set(filas.map(({ id }) => id));
+}
+
+/** De esos insumos, los que se unieron a otro, y en cuál quedaron. */
+export async function insumosUnidos(
+  tx: Transaccion,
+  organizacionId: string,
+  insumoIds: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  const { rows } = await sql<{ era: string; id: string }>`
+    with recursive va as (
+      select i.id as era, i.id, i.unido_a from insumos i
+       where i.organizacion_id = ${organizacionId} and i.id = any(${insumoIds as string[]}::uuid[]) and i.unido_a is not null
+      union
+      select va.era, i.id, i.unido_a from va join insumos i on i.id = va.unido_a
+    )
+    select era, id from va where unido_a is null
+  `.execute(tx);
+  return new Map(rows.map(({ era, id }) => [era, id]));
+}
+
 /** Cuánto hay de esos insumos en un almacén. Los que no llevan cuenta no vienen. */
 export async function cuantoHay(
   tx: Transaccion,

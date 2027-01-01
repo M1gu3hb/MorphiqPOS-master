@@ -2,6 +2,11 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## Los datos de ejemplo aguantan los cambios de la visita
+
+- **Los datos de la expo aguantan que alguien quite o dé de baja cosas durante la visita.** Si falta el gerente, la caja o la cocina, suple alguien de gerencia. La cuenta de un cliente que se borró o se unió va sin cliente, y lo de un insumo unido sale del que se quedó.
+- **Lo que no es vender ya no detiene el día.** Si una regla del negocio rechaza un gasto, una merma, un pago o una visita, se avisa y se sigue. Una falla de verdad sí detiene el guion. Al final siempre dice cuántas cosas no se hicieron, también cuando son cero.
+
 ## El plan del día de la expo queda fijo
 
 - El guion que llena el negocio de prueba planea el día de la expo una sola vez, en su primera corrida, y guarda el plan con sus precios. Las demás corridas lo siguen, aunque durante la visita cambien un precio, la carta, un nombre o las mesas. Vaciar y volver a llenar (`--de-nuevo`) sí planea otra vez.

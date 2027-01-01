@@ -94,7 +94,13 @@ export async function llenar({ entorno, ahora, para, ensayo, dias = DIAS_DE_HIST
     avisa(`  ${String(puestas)} nuevas`);
     for (const una of fallaron) avisa(`  No se pudo: ${una}`);
   });
-  await parte('Las semanas de ventas', () => vivirLasSemanas({ taller, calendario, ahora, hoy, avisa: (texto) => avisa(`  ${texto}`) }));
+  let sinHacer = 0;
+  const noSeHizo = (texto: string) => {
+    sinHacer += 1;
+    avisa(`  NO SE HIZO · ${texto}`);
+  };
+  await parte('Las semanas de ventas', () => vivirLasSemanas({ taller, calendario, ahora, hoy, avisa: (texto) => avisa(`  ${texto}`), noSeHizo }));
+  avisa(sinHacer === 0 ? 'Cosas que no se hicieron: 0.' : `OJO. Cosas que no se hicieron: ${String(sinHacer)}. Lo demás siguió; arriba dice cuáles y por qué.`);
   const va = await comoVaHoy(taller, ahora);
   if (va !== null) avisa(va);
   avisa(

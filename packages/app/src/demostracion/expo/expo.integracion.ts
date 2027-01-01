@@ -9,9 +9,13 @@ import type { ZodType } from 'zod';
 import { agotar } from '../../carta/agotar.ts';
 import { archivarPlatillo, crearPlatillo, guardarPlatillo } from '../../carta/platillos.ts';
 import { verFichaDePlatillo } from '../../carta/ver.ts';
+import { borrarCliente, unirClientes } from '../../clientes/cambiar.ts';
 import type { DefinicionComando } from '../../definicion.ts';
 import type { Entorno } from '../../entorno.ts';
+import { guardarInsumo } from '../../inventario/insumos.ts';
+import { unirInsumos } from '../../inventario/unir.ts';
 import { ponerNombre } from '../../personas/cambiar.ts';
+import { bajaDePersona } from '../../personas/irse.ts';
 import { comoDueno } from '../../pruebas/dueno.ts';
 import { crearNegocio } from '../negocio.ts';
 import { RESTAURANTE_DE_DEMOSTRACION } from '../restaurante.ts';
@@ -100,7 +104,7 @@ async function conTaller<T>(ahora: Date, hacer: (taller: Taller) => Promise<T>):
   return hacer(await abrirTaller({ ...negocio, aparatos: await aparatosDe(negocio) }, entorno.pimienta));
 }
 const aMano = <E extends ZodType, S>(ahora: Date, accion: DefinicionComando<Transaccion, E, S>, entrada: E['_input']): Promise<S> =>
-  conTaller(ahora, (taller) => taller.ve(accion, entrada, { quien: taller.negocio.equipo.duena, en: ahora }));
+  conTaller(ahora, (taller) => taller.ve(accion, entrada, { quien: taller.negocio.equipo.duena, autoriza: taller.negocio.equipo.duena, en: ahora }));
 
 interface Escrita {
   readonly id: string;
@@ -297,6 +301,70 @@ describe('llenar el negocio de prueba', () => {
     expect(mal).toEqual([]);
     const plan = await conTaller(EN_LA_EXPO, async (taller) => suPlan(taller, PARA));
     expect((await escritas()).map(({ id }) => id)).toEqual(plan.map(({ id }) => id).toSorted());
+    expect(await retrato()).toMatchObject({ en_negativo: 0, abiertas: 0 });
+  }, UN_RATO_MS);
+
+  it('si días antes alguien borra o une a un cliente y quita una categoría de gastos, las demás corridas siguen', async () => {
+    await vaciar();
+    const antes = new Date('2026-12-16T09:30:00-06:00');
+    await correr({ ahora: antes });
+    const plan = await conTaller(antes, async (taller) => suPlan(taller, '2026-12-16'));
+    const suya = (nombre: string) => plan.find(({ cliente }) => cliente === nombre);
+    const [borrado, unido] = [suya('Mariana Solís'), suya('Tomás Iriarte')];
+    expect(borrado?.dia.terminaEn.getTime()).toBeGreaterThan(antes.getTime());
+    const queda = await conTransaccion((tx) => sql<{ id: string }>`select id from clientes where organizacion_id = ${negocioId} and nombre = 'Julieta Carmona'`.execute(tx));
+    await aMano(antes, borrarCliente, { cliente: borrado?.clienteId ?? '' });
+    await aMano(antes, unirClientes, { queda: queda.rows[0]?.id ?? '', seVa: unido?.clienteId ?? '' });
+    await conTransaccion((tx) => sql`update categorias_de_gasto set activa = false where organizacion_id = ${negocioId} and nombre = 'Insumos menores'`.execute(tx));
+
+    const dicho: string[] = [];
+    await correr({ para: null, avisa: (texto) => dicho.push(texto) });
+    expect(dicho.filter((texto) => texto.includes('NO SE HIZO')).map((texto) => /«([^»]+)»/.exec(texto)?.[1])).toEqual([
+      'gasto:Flores para las mesas:2026-12-16',
+      'visita:2026-12-16:Mariana Solís',
+    ]);
+    expect(dicho).toContainEqual(expect.stringContaining('no se hicieron: 2.'));
+    const { rows } = await conTransaccion((tx) =>
+      sql<{ id: string; clienteId: string | null }>`select id, cliente_id as "clienteId" from ordenes where id in (${borrado?.id ?? ''}, ${unido?.id ?? ''})`.execute(tx),
+    );
+    expect(rows.map(({ clienteId }) => clienteId)).toEqual([null, null]);
+    const deNadie = await conTransaccion((tx) =>
+      sql`select 1 from ordenes o join clientes c on c.id = o.cliente_id where o.organizacion_id = ${negocioId} and not c.activo`.execute(tx),
+    );
+    expect(deNadie.rows).toEqual([]);
+    expect(await retrato()).toMatchObject({ en_negativo: 0, abiertas: 0 });
+    expect(await cuantoVa(EN_LA_EXPO)).toBeGreaterThanOrEqual(5);
+  }, UN_RATO_MS);
+
+  it('si a media visita se da de baja a la gente, se quita su mesa o se une un insumo, todo lo planeado se sigue escribiendo', async () => {
+    await vaciar();
+    await correr({ ahora: EN_LA_EXPO });
+    const plan = await conTaller(EN_LA_EXPO, async (taller) => suPlan(taller, PARA));
+    const faltan = plan.filter(({ dia }) => dia.terminaEn > EN_LA_EXPO);
+    const sigue = faltan.find(({ dia, atiende, renglones }) => dia.mesa !== null && atiende.rol === 'mesero' && renglones.some(({ gasta }) => gasta.length > 0));
+    const { gerente, cajera, cocina, duena } = await conTaller(EN_LA_EXPO, async ({ negocio }) => negocio.equipo);
+    await expect(aMano(EN_LA_EXPO, bajaDePersona, { persona: cajera.empleoId })).rejects.toThrow('corte de su caja');
+    for (const { empleoId } of [gerente, cocina, ...(sigue === undefined ? [] : [sigue.atiende])]) await aMano(EN_LA_EXPO, bajaDePersona, { persona: empleoId });
+    await conTransaccion((tx) => sql`update mesas set activa = false where id = ${sigue?.dia.mesa?.id ?? ''}`.execute(tx));
+
+    const seVa = sigue?.renglones.find(({ gasta }) => gasta.length > 0)?.gasta[0]?.insumoId ?? '';
+    const { unidad } = (await conTransaccion((tx) => sql<{ unidad: string }>`select unidad_base as unidad from insumos where id = ${seVa}`.execute(tx))).rows[0] ?? { unidad: '' };
+    const nuevo = { id: null, version: null, nombre: 'El de la visita', unidad, categoria: null, lugarId: null, proveedorId: null, presentaciones: [], minimo: null, llevaCuenta: true };
+    const { id: seQueda } = await aMano(EN_LA_EXPO, guardarInsumo, nuevo as typeof guardarInsumo.entrada['_input']);
+    await aMano(EN_LA_EXPO, unirInsumos, { seQueda, seVa });
+
+    for (const minutos of [5, 10, 30, 510]) {
+      const ahora = masTarde(EN_LA_EXPO, minutos);
+      await cuantoVa(ahora);
+      expect((await escritas()).map(({ id }) => id)).toEqual(plan.filter(({ dia }) => dia.terminaEn <= ahora).map(({ id }) => id).toSorted());
+    }
+    const suya = await conTransaccion((tx) =>
+      sql`select mesa_id as mesa, empleado_atiende_id as atiende from ordenes where id = ${sigue?.id ?? ''}`.execute(tx),
+    );
+    expect(suya.rows).toEqual([{ mesa: sigue?.dia.mesa?.id, atiende: sigue?.atiende.empleoId }]);
+    const hay = await conTransaccion((tx) => sql<{ hay: number }>`select cantidad::float8 as hay from existencias where insumo_id = ${seVa}`.execute(tx));
+    expect(hay.rows.map((una) => una.hay)).toEqual([0]);
+    expect((await conTaller(masTarde(EN_LA_EXPO, 510), async ({ negocio }) => negocio.equipo)).cocina.empleoId).toBe(duena.empleoId);
     expect(await retrato()).toMatchObject({ en_negativo: 0, abiertas: 0 });
   }, UN_RATO_MS);
 });

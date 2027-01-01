@@ -271,6 +271,28 @@ export function lasQueAlcanzan(
   return { alcanzan: cuentas.filter(({ id }) => !fuera.has(id)), saltadas: [...fuera] };
 }
 
+const queGastan = (cuentas: readonly CuentaServida[]): readonly string[] => [
+  ...new Set(cuentas.flatMap(({ renglones }) => renglones.flatMap(({ gasta }) => gasta.map(({ insumoId }) => insumoId)))),
+];
+
+/**
+ * El plan es de hace rato. Si su cliente ya se borró o se unió a otro, la cuenta va sin nadie; lo de un insumo que se unió sale
+ * del que se quedó. A quien se dio de baja y a la mesa que se quitó no se les borra su fila: esas cuentas van como se planearon.
+ */
+async function comoEstaAhora(tx: Transaccion, organizacionId: string, cuentas: readonly CuentaServida[]): Promise<readonly CuentaServida[]> {
+  const siguen = await repoExpo.clientesQueSiguen(tx, organizacionId, [...new Set(cuentas.flatMap(({ clienteId }) => clienteId ?? []))]);
+  const unidos = await repoExpo.insumosUnidos(tx, organizacionId, queGastan(cuentas));
+  const delQueQueda = (renglon: CuentaServida['renglones'][number]) => ({
+    ...renglon,
+    gasta: renglon.gasta.map((uno) => ({ ...uno, insumoId: unidos.get(uno.insumoId) ?? uno.insumoId })),
+  });
+  return cuentas.map((cuenta) => ({
+    ...cuenta,
+    clienteId: cuenta.clienteId !== null && siguen.has(cuenta.clienteId) ? cuenta.clienteId : null,
+    renglones: cuenta.renglones.map(delQueQueda),
+  }));
+}
+
 /** Escribe de una vez las cuentas de ese día que ya terminaron. Una sola transacción: o quedan todas, o ninguna. */
 export const vender = (por: PorVender) =>
   definirComando({
@@ -293,9 +315,10 @@ export const vender = (por: PorVender) =>
 
       const almacenId = await repoExistencias.almacenDe(tx, organizacionId, sucursalId);
       await repoInsumos.apartarUniones(tx, organizacionId, 'mover');
-      const insumoIds = [...new Set(faltan.flatMap(({ renglones }) => renglones.flatMap(({ gasta }) => gasta.map(({ insumoId }) => insumoId))))];
+      const alDia = await comoEstaAhora(tx, organizacionId, faltan);
+      const insumoIds = queGastan(alDia);
       await repoExistencias.apartarExistencias(tx, { organizacionId, almacenId, ahora: ctx.ahora }, insumoIds);
-      const { alcanzan, saltadas } = lasQueAlcanzan(faltan, await repoExpo.cuantoHay(tx, almacenId, insumoIds));
+      const { alcanzan, saltadas } = lasQueAlcanzan(alDia, await repoExpo.cuantoHay(tx, almacenId, insumoIds));
       const { impuesto, reglas } = ajustes;
       const escritas = (await numerar(tx, { organizacionId, sucursalId, dia }, alcanzan)).map((cuenta) =>
         escribirCuenta({ organizacionId, sucursalId, ...cajaDe(cuenta.dia), dia, impuesto, cocinaPct: reglas.cocina }, cuenta),
