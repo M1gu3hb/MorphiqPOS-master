@@ -9,6 +9,7 @@ import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
 import { cuentaEnPantalla } from '../venta/ver-cuenta.ts';
 import { aunqueYaEste, clienteNoEncontrado, darDeAlta, nombreDeCliente, notaDeCliente, telefonoDeCliente } from './datos.ts';
+import { altaConTelefono } from './telefonos-de-nadie.ts';
 
 /** De qué cliente es la cuenta de una mesa. Nunca es obligatorio, y se cambia hasta que se cobra. */
 
@@ -56,7 +57,9 @@ export const ponerClienteNuevo = definirComando({
   ejecutar: async (ctx: Contexto, { cuentaId, ...nuevo }): Promise<CuentaEnPantalla> => {
     const { tx, ambito, ahora } = ctx;
     const ajustes = await apartarLaDeUnaMesa(ctx, cuentaId);
-    const clienteId = await darDeAlta(ctx, nuevo);
+    const alta = () => darDeAlta(ctx, nuevo);
+    // Sin teléfono, o sabiendo ya que es de otro, no se averigua nada.
+    const clienteId = await (nuevo.telefono === null || nuevo.aunqueYaEste === true ? alta() : altaConTelefono(ctx, alta));
     await repoCuentas.escribirCuenta(tx, ambito.organizacionId, cuentaId, { cliente_id: clienteId }, ahora);
     ctx.auditar({ entidadId: cuentaId, payload: { entrada: { cuentaId }, conCliente: true } });
     return cuentaEnPantalla(ctx, cuentaId, ajustes);

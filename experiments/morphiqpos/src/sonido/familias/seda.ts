@@ -76,6 +76,7 @@ export const SEDA: SonidosDeFamilia = {
 
   llamada: { receta: 'sndRingtone', otros: ['sndRingtone', 'sndNotification', 'sndCaution'] },
   atencion: { receta: 'sndCaution', afinado: { volume: -2 }, otros: ['sndCaution', 'sndNotification', 'sndSelect'] },
+  guardado: { receta: 'sndOn', afinado: { pitch: 3, volume: -3 }, otros: ['sndOn', 'sndSelect', 'sndButton'] },
   deshacer: { receta: 'sndOff', afinado: { pitch: 7, volume: -2 }, otros: ['sndOff', 'sndDown', 'sndSwipe'] },
   error: { receta: 'sndCaution', afinado: { pitch: -4 }, otros: ['sndCaution', 'sndDisabled', 'sndDown'] },
 }

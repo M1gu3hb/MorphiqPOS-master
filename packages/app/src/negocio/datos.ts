@@ -1,5 +1,7 @@
-import { ANCHOS_DE_PAPEL, LARGOS_DEL_NEGOCIO, META_MAXIMA, ROLES, type AparienciaDelNegocio, type NegocioEnPantalla } from '@morphiqpos/contracts';
-import { repoAjustes, repoNegocio, repoReservasEnLinea } from '@morphiqpos/data';
+import { createHash } from 'node:crypto';
+
+import { ANCHOS_DE_PAPEL, LARGOS_DEL_NEGOCIO, META_MAXIMA, ROLES, type Ambito, type AparienciaDelNegocio, type NegocioEnPantalla } from '@morphiqpos/contracts';
+import { leyendoConReintento, obtenerDb, repoAjustes, repoNegocio, repoReservasEnLinea } from '@morphiqpos/data';
 import { esDeGerencia } from '@morphiqpos/domain';
 import { z } from 'zod';
 
@@ -66,22 +68,42 @@ const aparienciaEntrada = z
 
 const limpio = (valor: string | null) => (valor === null || valor.trim() === '' ? null : valor.trim());
 
-async function leerNegocio({ tx, ambito, modulos }: Contexto): Promise<NegocioEnPantalla> {
-  const donde = { organizacionId: ambito.organizacionId, sucursalId: sucursalDe(ambito) };
-  const { nombre, direccion, telefono } = await repoNegocio.leerSenas(tx, donde);
-  const valores = (await repoAjustes.verValores(tx, donde.organizacionId)) ?? {};
-  const loLleva = esDeGerencia(ambito.rol);
+/** Las claves de sus ajustes que lee cualquiera del equipo. */
+const DE_TODOS = Object.keys({ ...delPapel.shape, ...deAntes.shape, ...guardada.shape });
+
+/** Lo que el negocio dice de sí mismo y lee cualquiera del equipo. */
+function loDeTodos({ nombre, direccion, telefono }: repoNegocio.SenasDelNegocio, valores: unknown) {
   const [papel, general] = [delPapel.parse(valores), deAntes.parse(valores)];
-  const reservas = await repoReservasEnLinea.leerAjustes(tx, donde);
-  const { semana, cerrados } = ajustesEn(reservas?.ajustes);
   return {
     nombre,
     direccion: limpio(direccion) ?? limpio(general.direccion),
     telefono: limpio(telefono) ?? limpio(general.telefono),
     papel: { mensaje: papel.mensaje_ticket, anchoMm: papel.ancho_papel_ticket },
+    apariencia: aparienciaEn(valores),
+  };
+}
+const versionDe = (lo: ReturnType<typeof loDeTodos>) => createHash('sha256').update(JSON.stringify(lo)).digest('base64url').slice(0, 22);
+
+/** La versión de eso, para el pulso. Sale sólo de lo que lee cualquiera: ni por ella se sabe que cambió algo de la gerencia. */
+export async function versionDelNegocio({ organizacionId, sucursalId }: Pick<Ambito, 'organizacionId' | 'sucursalId'>): Promise<string | null> {
+  if (sucursalId === null) return null;
+  const leido = await leyendoConReintento(() => repoNegocio.leerConClaves(obtenerDb(), { organizacionId, sucursalId }, DE_TODOS));
+  return leido === null ? null : versionDe(loDeTodos(leido, leido.valores ?? {}));
+}
+
+async function leerNegocio({ tx, ambito, modulos }: Contexto): Promise<NegocioEnPantalla> {
+  const donde = { organizacionId: ambito.organizacionId, sucursalId: sucursalDe(ambito) };
+  const senas = await repoNegocio.leerSenas(tx, donde);
+  const valores = (await repoAjustes.verValores(tx, donde.organizacionId)) ?? {};
+  const loLleva = esDeGerencia(ambito.rol);
+  const lo = loDeTodos(senas, valores);
+  const reservas = await repoReservasEnLinea.leerAjustes(tx, donde);
+  const { semana, cerrados } = ajustesEn(reservas?.ajustes);
+  return {
+    ...lo,
+    version: versionDe(lo),
     metaDiaCentavos: loLleva ? deLaMeta.parse(valores).meta_del_dia_centavos : null,
     portalPuesto: loLleva && modulos.has('portal_qr') ? Object.hasOwn(valores, CLAVE_PORTAL) : null,
-    apariencia: aparienciaEn(valores),
     horario: reservas === null ? null : { semana, cerrados, version: reservas.version },
   };
 }

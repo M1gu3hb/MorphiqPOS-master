@@ -1,6 +1,6 @@
 import type { MovimientoDeTarjeta } from '@morphiqpos/contracts';
-import { repoFidelidad } from '@morphiqpos/data';
-import { anulados, permisoParaCanjear, type PorEscribir } from '@morphiqpos/domain/fidelidad';
+import { repoFidelidad, repoPlatillos } from '@morphiqpos/data';
+import { anulados, esOtroPlatillo, permisoParaCanjear, type PorEscribir } from '@morphiqpos/domain/fidelidad';
 import { z } from 'zod';
 
 import { definirComando } from '../definicion.ts';
@@ -43,27 +43,39 @@ export const loQueSePide = {
   vio: z.strictObject({ saldo: z.number().int(), en: z.number().int() }),
 };
 
+interface PremioSacado {
+  readonly hecho: MovimientoDeTarjeta;
+  readonly nombre: string;
+  readonly responde: string;
+  readonly suya: boolean;
+  readonly otroPlatillo: boolean;
+}
+
 /**
  * Saca un premio de la tarjeta que ya se tiene en la mano. Quien atiende lo hace con el código del cliente, leído por ella
- * misma y sin gastar: un código, un canje. Sin eso, ya con muchos en el día, o en la tarjeta de alguien del equipo, lo
- * autoriza gerencia. La dueña, si es la única de gerencia, canjea en la suya con su PIN, y queda anotado.
+ * misma y sin gastar: un código, un canje. Sin eso, ya con muchos en el día, en la tarjeta de alguien del equipo, o si el
+ * `platillo` de la cuenta que se regala no es el que dice el premio, lo autoriza gerencia. La dueña, si es la única de gerencia, canjea en la suya con su PIN, y queda anotado.
  */
 export async function sacarPremio(
   ctx: Contexto,
   mano: EnLaMano,
-  { premio, lectura, vio, cuentaId = null }: {
+  { premio, lectura, vio, cuentaId = null, platillo = null }: {
     readonly premio: string;
     readonly lectura?: string | undefined;
     readonly vio: LoQueVio;
     readonly cuentaId?: string | null;
+    readonly platillo?: string | null;
   },
-): Promise<{ readonly hecho: MovimientoDeTarjeta; readonly nombre: string; readonly responde: string; readonly suya: boolean }> {
+): Promise<PremioSacado> {
   const { tx, ambito, ahora } = ctx;
   const { organizacionId, empleoId, rol } = ambito;
   const { id: tarjeta } = mano.tarjeta;
   const suya = await esDeLaUnicaQueAutoriza(ctx, tarjeta);
   const delEquipo = suya || (await esDeAlguienDeAqui(ctx, tarjeta));
   const canje = loQueCanjea(mano, premio, vio);
+  const nombre = canje.premio?.nombre ?? '';
+  const otroPlatillo =
+    platillo !== null && esOtroPlatillo(nombre, platillo, await repoPlatillos.nombresDeLaCarta(tx, organizacionId));
 
   const deQuienLee = { tarjetaId: tarjeta, empleadoId: empleoId, ahora };
   const leida = lectura === undefined ? null : await repoFidelidad.lecturaVigente(tx, deQuienLee, { id: lectura });
@@ -74,6 +86,7 @@ export async function sacarPremio(
     canjesDeHoy: mano.deHoy.filter(({ que }) => que === 'canje').length,
     delEquipo,
     suya,
+    otroPlatillo,
   });
   const responde = exigirPermiso(ctx, permiso);
   const [movimiento = ''] = await escribir(ctx, mano.donde, [{ ...canje, cuentaId }], {
@@ -84,7 +97,7 @@ export async function sacarPremio(
   if (conCodigo) await repoFidelidad.gastarLectura(tx, leida.id, movimiento);
   const { saldo } = await comoQueda(ctx, mano);
   const hecho = { movimiento, cuanto: canje.cuanto, saldo, gano: [] };
-  return { hecho, nombre: canje.premio?.nombre ?? '', responde, suya };
+  return { hecho, nombre, responde, suya, otroPlatillo };
 }
 
 /** Da un premio sin una cuenta de por medio, o con ella ya cobrada. */

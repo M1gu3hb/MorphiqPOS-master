@@ -28,6 +28,7 @@ before(async () => {
     export const abre = () => Promise.all(CASOS.map(async (c) => { const p = puertaDeCaso(c); await p.lista; listas.set(c, p) }))
     export const puerta = (caso, q = '') => comoPide(listas.get(caso), new URLSearchParams(q))
     export const pinta = (caso, q, tema = 'light') => renderToStaticMarkup(createElement(Portal, { puerta: puerta(caso, q), tema }))
+    export const llamado = (nombre, q) => { const p = puerta('normal', q); const foto = { ...p.foto(), negocio: { ...p.foto().negocio, nombre, logo: null } }; return renderToStaticMarkup(createElement(Portal, { puerta: { ...p, foto: () => foto }, tema: 'light' })) }
     const con = (C, caso, q, mas) => { const foto = puerta(caso, q).foto(); return renderToStaticMarkup(createElement(C, { foto, estilo: estiloDe(foto.guardado), dicho: null, alCerrar: nada, alPedir: nada, alQuitar: nada, alNombrar: nada, alVerMesa: nada, alSumar: nada, alAbrir: nada, ...mas(foto) })) }
     export const mesa = (caso, q, fallo = false) => con(LaMesa, caso, q, () => ({ fallo }))
     export const cuenta = (caso, q, puede) => con(Cuenta, caso, q, (f) => ({ foto: { ...f, puede: { ...f.puede, ...puede } } }))
@@ -54,6 +55,13 @@ test('mientras un diseño no llega se ve «A color», con lo que es del negocio'
 
 for (const d of DISENOS) {
   const q = `diseno=${d}`
+  test(`«${d}»: el nombre del negocio sale completo, y el largo lo dice para que su hoja lo acomode`, () => {
+    const suyo = (nombre) => m.llamado(nombre, q).match(/<h1 class="p-casa"[^>]*>[^<]*/)[0]
+    assert.match(suyo('Tepalcate'), /^(?!.*data-largo).*>Tepalcate$/)
+    // El punto va pegado a la palabra de antes: ningún renglón empieza con él.
+    assert.match(suyo('Tepalcate · Cocina mexicana'), /data-largo="dos".*>Tepalcate\u00a0· Cocina mexicana$/)
+    assert.match(suyo('La Parroquia de San Miguel y sus Antojos'), /data-largo="mas".*>La Parroquia de San Miguel y sus Antojos$/)
+  })
   test(`«${d}» trae sólo lo suyo`, async () => {
     pedidas.length = 0
     assert.equal(await m.traeDiseno(d), true)

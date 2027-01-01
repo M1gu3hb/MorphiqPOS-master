@@ -34,15 +34,18 @@ if (typeof window !== 'undefined')
     oyentes.forEach((o) => o())
   })
 
-function poner(cambio: Partial<AjustesPapel>) {
+/** `false`: este aparato no lo dejó guardar. El cambio vive mientras dure la página. */
+function poner(cambio: Partial<AjustesPapel>): boolean {
   const a = { ...ajustesPapel(), ...cambio }
   ponerAjustesPapel(a)
+  let bien = true
   try {
     localStorage.setItem(CLAVE, JSON.stringify({ ...a, sabeDelCorreo: true }))
   } catch {
-    // Sin almacenamiento el cambio vive mientras dure la página.
+    bien = false
   }
   oyentes.forEach((o) => o())
+  return bien
 }
 
 export const useAjustesPapel = () =>
@@ -62,9 +65,10 @@ let alCambiar: (() => void) | null = null
 export const alCambiarMensaje = (f: () => void) => void (alCambiar = f)
 /** Como lo dijo el servidor. */
 export const ponerMensaje = (t: string) => poner({ mensaje: t.slice(0, LARGO_MENSAJE) })
-export function setMensaje(t: string) {
-  ponerMensaje(t)
+export function setMensaje(t: string): boolean {
+  const bien = ponerMensaje(t)
   alCambiar?.()
+  return bien
 }
 /** El papel con el que se abre «Ticket y folios», si lo pidió el buscador. Se toma una sola vez. */
 let pedido: PapelId | null = null
@@ -77,6 +81,4 @@ export function tomarPapel(): PapelId {
   return p
 }
 /** Adelanta el folio que sigue. Nunca lo regresa: dos tickets con el mismo número no se distinguen. */
-export const adelantarFolio = (cual: 'folioDesde' | 'corteDesde', n: number) => {
-  if (Number.isSafeInteger(n) && n > ajustesPapel()[cual]) poner({ [cual]: n })
-}
+export const adelantarFolio = (cual: 'folioDesde' | 'corteDesde', n: number): boolean => Number.isSafeInteger(n) && n > ajustesPapel()[cual] && poner({ [cual]: n })

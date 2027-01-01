@@ -14,10 +14,6 @@
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.ap-suelto {
-  margin-top: -8px;
-  padding-inline: 4px;
-}
 
 /* ── Lo que traen los aparatos ── */
 .ap-pantalla[data-tipo='terminal'] {

@@ -15,6 +15,8 @@ export type Telefono = {
   oyeRed: (f: () => void) => () => void
   seVe: () => boolean
   oyeVista: (f: () => void) => () => void
+  /** Alguien tocó la página. */
+  oyeToque: (f: () => void) => () => void
   ahora: () => number
   luego: (f: () => void, ms: number) => () => void
   id: () => string
@@ -71,6 +73,7 @@ export const telefonoReal = (): Telefono => ({
   oyeRed: (f) => oye(window, ['online', 'offline'], f),
   seVe: () => document.visibilityState !== 'hidden',
   oyeVista: (f) => oye(document, ['visibilitychange'], f),
+  oyeToque: (f) => oye(document, ['pointerdown', 'keydown'], f),
   ahora: Date.now,
   luego(f, ms) {
     const r = setTimeout(f, ms)

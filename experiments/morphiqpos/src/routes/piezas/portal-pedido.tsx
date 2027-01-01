@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react'
-
 import { momento } from '~/momentos'
 import type { Ajustes } from '~/portal/datos/tipos'
 import { Segmentado } from '~/ui/controles'
@@ -10,7 +8,7 @@ import { Grupo, Prende } from './portal-renglones'
 
 /** La parte del portal que se enseña al cambiar algo. */
 export type Donde = 'mesa' | 'cuenta' | 'valorar' | 'muelle'
-type Props = { puede: Ajustes; guardado: (que: string) => ReactNode; /** Cambia uno y enseña dónde se nota. */ alPoner: (que: keyof Ajustes, si: Partial<Ajustes>, donde: Donde) => void }
+type Props = { puede: Ajustes; /** Cambia uno y enseña dónde se nota. */ alPoner: (que: keyof Ajustes, si: Partial<Ajustes>, donde: Donde) => void }
 
 const PIDE = [
   { value: 've', label: 'Sólo ve la carta' },
@@ -23,10 +21,10 @@ const CONFIRMA = [
 
 const suena = (si: boolean) => momento(si ? 'encender' : 'apagar')
 
-export function PanelPedido({ puede, guardado, alPoner }: Props) {
+export function PanelPedido({ puede, alPoner }: Props) {
   return (
     <>
-      <Grupo titulo="Desde su teléfono, el cliente" guardado={guardado('pide')}>
+      <Grupo titulo="Desde su teléfono, el cliente">
         <Segmentado
           etiqueta="Desde su teléfono, el cliente"
           opciones={PIDE}
@@ -37,7 +35,7 @@ export function PanelPedido({ puede, guardado, alPoner }: Props) {
           }}
         />
       </Grupo>
-      <Grupo titulo="¿Quién manda el pedido a la cocina?" guardado={guardado('confirma')} nota={!puede.pide ? 'Sólo cuando el cliente también pide.' : puede.confirma === 'mesero' ? 'Lo revisa con la mesa y lo manda.' : 'En cuanto lo piden, sale en Cocina. Si la mesa está libre, se abre sola.'} apagado={!puede.pide}>
+      <Grupo titulo="¿Quién manda el pedido a la cocina?" nota={!puede.pide ? 'Sólo cuando el cliente también pide.' : puede.confirma === 'mesero' ? 'Lo revisa con la mesa y lo manda.' : 'En cuanto lo piden, sale en Cocina. Si la mesa está libre, se abre sola.'} apagado={!puede.pide}>
         <Segmentado
           etiqueta="¿Quién manda el pedido a la cocina?"
           opciones={CONFIRMA}
@@ -53,7 +51,6 @@ export function PanelPedido({ puede, guardado, alPoner }: Props) {
         titulo="Llamar a su mesero"
         nota={puede.llamar ? 'La mesa pulsa en el mapa hasta que alguien va.' : 'Para llamar, levantan la mano.'}
         activo={puede.llamar}
-        guardado={guardado('llamar')}
         alCambiar={(si) => {
           suena(si)
           alPoner('llamar', { llamar: si }, 'muelle')
@@ -69,7 +66,7 @@ const enLista = (n: readonly number[]) => (n.length > 1 ? `${n.slice(0, -1).join
 const notaDePropina = (cuenta: boolean, p: PropinaDelNegocio) =>
   !p.activa ? 'Está apagada en Ventas y cobro.' : p.elige === 'caja' ? 'En Ventas y cobro la elige sólo la caja.' : !cuenta ? 'Se deja al pedir la cuenta.' : `Ofrece ${enLista(p.sugeridas)} %. Nada va elegido.`
 
-export function PanelCuenta({ puede, propina, califica, guardado, alPoner, alCalificar }: Props & { propina: PropinaDelNegocio; califica: boolean; alCalificar: (si: boolean) => void }) {
+export function PanelCuenta({ puede, propina, califica, alPoner, alCalificar }: Props & { propina: PropinaDelNegocio; califica: boolean; alCalificar: (si: boolean) => void }) {
   const sePuede = puede.cuenta && propina.activa && propina.elige !== 'caja'
   return (
     <>
@@ -77,7 +74,6 @@ export function PanelCuenta({ puede, propina, califica, guardado, alPoner, alCal
         titulo="Pedir la cuenta"
         nota={puede.cuenta ? 'La mesa avisa en el mapa y su mesero la lleva.' : 'La piden a su mesero.'}
         activo={puede.cuenta}
-        guardado={guardado('cuenta')}
         alCambiar={(si) => {
           suena(si)
           alPoner('cuenta', { cuenta: si }, si ? 'cuenta' : 'muelle')
@@ -88,7 +84,6 @@ export function PanelCuenta({ puede, propina, califica, guardado, alPoner, alCal
         nota={notaDePropina(puede.cuenta, propina)}
         activo={puede.propina && sePuede}
         apagado={!sePuede}
-        guardado={guardado('propina')}
         alCambiar={(si) => {
           suena(si)
           alPoner('propina', { propina: si }, 'cuenta')
@@ -98,7 +93,6 @@ export function PanelCuenta({ puede, propina, califica, guardado, alPoner, alCal
         titulo="Preguntar cómo estuvo"
         nota={califica ? 'Al pagar. Lo lees tú, no se publica.' : 'Al pagar, sólo se despide.'}
         activo={califica}
-        guardado={guardado('calificar')}
         alCambiar={(si) => {
           suena(si)
           alCalificar(si)

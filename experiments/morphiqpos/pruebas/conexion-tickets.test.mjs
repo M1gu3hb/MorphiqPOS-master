@@ -437,7 +437,7 @@ test('con varias formas: primero se dice cuál pago, se corrige sólo ése y al 
   assert.equal(suyo.dejo.que, 'El de $250.00 quedó como transferencia.')
   assert.deepEqual(como().c.entre.opciones, ['$160.00 efectivo', '$250.00 transferencia'])
   await suyo.dejo.deshacer()
-  for (let i = 0; i < 50 && v.pagos[1].metodo !== 'tarjeta'; i++) await new Promise((listo) => setTimeout(listo, 5))
+  for (let i = 0; i < 50 && (v.pagos[1].metodo !== 'tarjeta' || entera(v).version !== v.version); i++) await new Promise((listo) => setTimeout(listo, 5))
   assert.deepEqual(son(), [['efectivo', 150_00, 10_00], ['tarjeta', 250_00, 0]])
   await m.pide.corregir(entera(v), v.pagos[1].id, { metodo: 'transferencia', propina: 0 })
   // El de una caja que ya hizo su corte no se ofrece; si ninguno se puede, dice por qué.

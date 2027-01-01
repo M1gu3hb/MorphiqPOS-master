@@ -12,6 +12,7 @@ import { Boton, Segmentado } from '~/ui/controles'
 import { CAMPO, Contador } from '~/ui/entradas'
 import { Desplegable, DesplegableBoton, DesplegableCaja, Selector } from '~/ui/menus'
 
+import { CANJEA } from './frecuentes-dice'
 import { Grupo, Prende } from './portal-renglones'
 
 // LAS REGLAS: qué se junta, con cuánto, qué se gana y qué cuenta. Lo que resulta se lee en pesos junto a la tarjeta (fidelidad/ejemplo.ts).
@@ -51,8 +52,8 @@ const Pesos = ({ valor, alPoner, min = 0, max, etiqueta, despues }: { valor: Cen
   <Numero antes="$" despues={despues} etiqueta={etiqueta} valor={valor / 100} min={min / 100} max={max / 100} alPoner={(v) => alPoner(Math.round(v * 100))} />
 )
 
-type Props = { p: Programa; secciones: Armar['secciones']; guardado: (que: string) => ReactNode; alPoner: Pone }
-export function PanelReglas({ p, secciones, guardado, alPoner }: Props) {
+type Props = { p: Programa; secciones: Armar['secciones']; alPoner: Pone }
+export function PanelReglas({ p, secciones, alPoner }: Props) {
   const porVisitas = p.como === 'visitas'
   const premios = premiosDe(p)
   return (
@@ -61,15 +62,15 @@ export function PanelReglas({ p, secciones, guardado, alPoner }: Props) {
       <div key={p.como} className="fe-junta">
         {porVisitas ? (
           <>
-            <Renglon titulo="Visitas para llenarla" guardado={guardado('cuantas')}>
+            <Renglon titulo="Visitas para llenarla">
               <Contador etiqueta="Visitas para llenarla" valor={p.visitas.cuantas} min={TOPE.visitas.de} max={TOPE.visitas.a} alCambiar={(n) => alPoner('cuantas', conCuantas(p, n))} />
             </Renglon>
-            <Renglon titulo="Consumo mínimo" guardado={guardado('minimo')}>
+            <Renglon titulo="Consumo mínimo">
               <Pesos etiqueta="Consumo mínimo para que cuente la visita" valor={p.visitas.minimo} max={TOPE.minimo} alPoner={(minimo) => alPoner('minimo', { ...p, visitas: { ...p.visitas, minimo } })} />
             </Renglon>
           </>
         ) : (
-          <Renglon titulo="Por cada" guardado={guardado('porCada')}>
+          <Renglon titulo="Por cada">
             <span className="fe-cambio">
               <Pesos etiqueta="Por cada cuántos pesos" valor={p.puntos.porCada} min={1_000} max={100_000} alPoner={(porCada) => alPoner('porCada', { ...p, puntos: { ...p.puntos, porCada } })} />
               <span>da</span>
@@ -78,7 +79,7 @@ export function PanelReglas({ p, secciones, guardado, alPoner }: Props) {
           </Renglon>
         )}
       </div>
-      <Grupo titulo="Premios" guardado={guardado('premios')}>
+      <Grupo titulo="Premios">
         <ul key={p.como} className="fe-premios">
           {premios.map((x, i) => (
             <li key={x.id}>
@@ -103,21 +104,19 @@ export function PanelReglas({ p, secciones, guardado, alPoner }: Props) {
           )}
         </ul>
       </Grupo>
-      <QueCuenta p={p} secciones={secciones} guardado={guardado('cuenta')} alPoner={(nuevo) => alPoner('cuenta', nuevo)} />
-      <Prende titulo="Ofrecerla al cobrar" nota="Ya cobrado, sale junto al ticket." activo={p.enCobrar} guardado={guardado('enCobrar')} alCambiar={(enCobrar) => (momento(enCobrar ? 'encender' : 'apagar'), alPoner('enCobrar', { ...p, enCobrar }))} />
+      <QueCuenta p={p} secciones={secciones} alPoner={(nuevo) => alPoner('cuenta', nuevo)} />
+      <Prende titulo="Ofrecerla al cobrar" nota="Ya cobrado, sale junto al ticket." activo={p.enCobrar} alCambiar={(enCobrar) => (momento(enCobrar ? 'encender' : 'apagar'), alPoner('enCobrar', { ...p, enCobrar }))} />
       <div className="pq-mas">
         <Mas p={p} alPoner={(nuevo) => alPoner('mas', nuevo)} />
-        {guardado('mas') || guardado('como')}
       </div>
     </>
   )
 }
 
-const Renglon = ({ titulo, guardado, children }: { titulo: string; guardado: ReactNode; children: ReactNode }) => (
+const Renglon = ({ titulo, children }: { titulo: string; children: ReactNode }) => (
   <div className="fe-ajuste">
     <span>
       <b>{titulo}</b>
-      {guardado}
     </span>
     {children}
   </div>
@@ -157,15 +156,15 @@ function UnPremio({ p, x, fijo, deEn, alPoner }: { p: Programa; x: Premio; /** N
         {deEn ? (
           <p className="fe-nota">Se gana al llenar la tarjeta.</p>
         ) : p.como === 'visitas' ? (
-          <Renglon titulo="En la visita" guardado={null}>
+          <Renglon titulo="En la visita">
             <Contador etiqueta="En qué visita" valor={x.en} min={1} max={p.visitas.cuantas - 1} alCambiar={(en) => pon({ en })} />
           </Renglon>
         ) : (
-          <Renglon titulo="Cuesta" guardado={null}>
+          <Renglon titulo="Cuesta">
             <Numero etiqueta="Cuántos puntos cuesta" despues="puntos" valor={x.en} min={1} max={TOPE.puntos} alPoner={(en) => pon({ en: Math.round(en) })} />
           </Renglon>
         )}
-        <Renglon titulo="Lo que te cuesta a ti" guardado={null}>
+        <Renglon titulo="Lo que te cuesta a ti">
           <Pesos etiqueta="Lo que te cuesta a ti" valor={x.costo} max={TOPE.costo} alPoner={(costo) => pon({ costo })} />
         </Renglon>
         {!fijo && (
@@ -179,14 +178,14 @@ function UnPremio({ p, x, fijo, deEn, alPoner }: { p: Programa; x: Premio; /** N
 }
 
 /** Se toca y queda tachado: eso no cuenta. La propina nunca cuenta. */
-function QueCuenta({ p, secciones, guardado, alPoner }: { p: Programa; secciones: Props['secciones']; guardado: ReactNode; alPoner: (p: Programa) => void }) {
+function QueCuenta({ p, secciones, alPoner }: { p: Programa; secciones: Props['secciones']; alPoner: (p: Programa) => void }) {
   const cosa = (nombre: string, cuenta: boolean, nuevo: () => Programa, clave: string) => (
     <button key={clave} type="button" aria-pressed={cuenta} onClick={() => (momento('opcion'), alPoner(nuevo()))}>
       {nombre}
     </button>
   )
   return (
-    <Grupo titulo="Qué cuenta" nota="Toca lo que no. La propina nunca cuenta." guardado={guardado}>
+    <Grupo titulo="Qué cuenta" nota="Toca lo que no. La propina nunca cuenta.">
       <div className="pq-ve">
         {secciones.map((c) => {
           const cuenta = !p.fuera.includes(c.id)
@@ -199,7 +198,6 @@ function QueCuenta({ p, secciones, guardado, alPoner }: { p: Programa; secciones
   )
 }
 
-const CANJEA = { piso: 'Quien atiende', caja: 'Sólo la caja', gerencia: 'Con PIN de gerencia' } as const
 function Mas({ p, alPoner }: { p: Programa; alPoner: (p: Programa) => void }) {
   const elige = (nuevo: Programa) => (momento('opcion'), alPoner(nuevo))
   return (
@@ -208,7 +206,7 @@ function Mas({ p, alPoner }: { p: Programa; alPoner: (p: Programa) => void }) {
         {MOTOR ? 'Vencimiento y tope por día' : 'Vencimiento y permisos'}
       </DesplegableBoton>
       <DesplegableCaja className="pq-caja-resto fe-caja-mas" side="top" sobre="edge">
-        <Renglon titulo="Se vence" guardado={null}>
+        <Renglon titulo="Se vence">
           <Selector
             etiqueta="Cuándo se vence lo juntado"
             opciones={[...MESES.map((m) => ({ value: String(m), label: `A los ${m} meses sin venir` })), { value: 'nunca', label: 'Nunca' }]}
@@ -218,15 +216,15 @@ function Mas({ p, alPoner }: { p: Programa; alPoner: (p: Programa) => void }) {
         </Renglon>
         {/* Con el motor, los premios se entregan con el PIN de gerencia, y el nombre y el teléfono son los de su ficha en Clientes. */}
         {!MOTOR && (
-          <Renglon titulo="Entrega premios" guardado={null}>
+          <Renglon titulo="Entrega premios">
             <Selector etiqueta="Quién entrega los premios" opciones={(Object.keys(CANJEA) as (keyof typeof CANJEA)[]).map((value) => ({ value, label: CANJEA[value] }))} valor={p.canjea} alCambiar={(canjea) => elige({ ...p, canjea })} />
           </Renglon>
         )}
-        <Renglon titulo="Cuentas por día" guardado={null}>
+        <Renglon titulo="Cuentas por día">
           <Contador etiqueta="Cuántas cuentas suma una tarjeta por día" valor={p.topes.porDia} min={1} max={5} alCambiar={(porDia) => alPoner({ ...p, topes: { porDia } })} />
         </Renglon>
         {!MOTOR && (
-          <Renglon titulo="Guardar sus datos" guardado={null}>
+          <Renglon titulo="Guardar sus datos">
             <Selector etiqueta="Cuánto se guardan el nombre y el teléfono" opciones={CUANTO_GUARDA.map((d) => ({ value: String(d), label: d < 365 ? '6 meses sin venir' : d === 365 ? '1 año sin venir' : '2 años sin venir' }))} valor={String(p.guardaDias)} alCambiar={(v) => elige({ ...p, guardaDias: Number(v) })} />
           </Renglon>
         )}

@@ -46,6 +46,8 @@ export function CartaCorrida({ foto, estilo, secciones, alFundir, alAbrir, alSum
     void document.fonts?.ready.then(mide)
     const m = new ResizeObserver(mide)
     if (rollo.current) m.observe(rollo.current)
+    // Un nombre que llega después y ocupa otro renglón hace crecer la cabeza: lo de abajo baja con ella.
+    if (tope.current) m.observe(tope.current)
     return () => m.disconnect()
   }, [])
 

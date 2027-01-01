@@ -112,7 +112,7 @@ export function aparato(nombre, servidor) {
       if (nombre) servidor.hechas.set(clave, { huella, datos: seGuarda(datos), de: quien.id })
       return si(datos)
     } catch (e) {
-      if (e.codigo) return no(e.codigo, e.message)
+      if (e.codigo) return no(e.codigo, e.message, e.datos)
       if (!e.regla) throw e
       return no('REGLA_DE_NEGOCIO', e.message, { ...e.datos, regla: e.regla })
     }
@@ -135,7 +135,7 @@ export function aparato(nombre, servidor) {
         const nueva = JSON.stringify({ ...r.datos, ahora: undefined })
         return nueva === version ? { igual: true } : { version: nueva, datos: r.datos }
       })
-      return si({ ahora: new Date().toISOString(), de: id, van })
+      return si({ ahora: new Date().toISOString(), de: id, negocio: servidor.versionDelNegocio?.() ?? null, van })
     }
     const tema = servidor.temas?.[ruta]
     if (tema) return deTema(tema, sesion ?? a.sesion, cuerpo, headers['idempotency-key'])

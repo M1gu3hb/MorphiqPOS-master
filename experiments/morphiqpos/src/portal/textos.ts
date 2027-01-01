@@ -83,7 +83,8 @@ export function loQuePasa(f: Foto): string | null {
   if (f.sinRed) return 'Sin internet. Lo que sumes se guarda y sale solo.'
   if (f.tarda) return SENA
   if (f.dice) return loQueCambio(f)
-  return f.puede.pide && !f.mesa.abierta && !f.rondas.length ? 'Vayan eligiendo. Sale en cuanto les abran la mesa.' : null
+  if (!f.puede.pide || f.mesa.abierta || f.rondas.length) return null
+  return `Vayan eligiendo. ${f.puede.confirma === 'mesa' ? 'Lo que pidan sale directo a la cocina.' : 'Sale en cuanto les abran la mesa.'}`
 }
 
 export const PARADAS = {

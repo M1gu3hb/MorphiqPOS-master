@@ -1,5 +1,5 @@
 import type { CartaEnPantalla } from '@morphiqpos/contracts';
-import { sql } from 'kysely';
+import { sql, type RawBuilder } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
 import { LA_QUE_PREPARA } from './estaciones.ts';
@@ -75,7 +75,7 @@ const medidasCon = (mas: string) => sql.raw(`(
     from producto_medidas m where m.producto_id = p.id and m.activa)`);
 export const MEDIDAS = medidasCon(`, 'recetaPb', m.receta_pb`);
 /** Cuánta receta lleva cada una es del negocio: a quien pide o cocina no se le manda. */
-const MEDIDAS_A_LA_VISTA = medidasCon('');
+export const MEDIDAS_A_LA_VISTA = medidasCon('');
 
 /** En una mesa se ofrece lo de Orden; en un pedido para llevar, lo suyo. */
 export type DondeSePide = 'orden' | 'llevar';
@@ -136,14 +136,7 @@ export async function leerPlatillos(
   return rows;
 }
 
-/** La carta completa, por categorías. */
-export async function leerCarta(
-  tx: Transaccion,
-  organizacionId: string,
-  ahora: Date,
-  donde: DondeSePide = 'orden',
-): Promise<CartaEnPantalla> {
-  const { rows } = await sql<CartaEnPantalla>`
+const laCarta = (organizacionId: string, ahora: Date, donde: DondeSePide): RawBuilder<CartaEnPantalla> => sql`
     select coalesce(json_agg(json_build_object(
              'id', c.id, 'nombre', c.nombre, 'platillos', c.platillos) order by c.orden, c.nombre), '[]')
            as categorias
@@ -154,15 +147,36 @@ export async function leerCarta(
                  'vende', coalesce('{"tipo": "peso"}'::jsonb || (${PESO}), '{"tipo": "pieza"}'),
                  'agotado', ${seAgoto(ahora)},
                  'grupos', ${gruposDe(ahora)}
-               ) order by p.orden_en_categoria nulls last, p.nombre) as platillos
+               ) order by p.orden_en_categoria nulls last, p.nombre, p.id) as platillos
           from categorias k
           join productos p on p.categoria_id = k.id and p.organizacion_id = k.organizacion_id
          where k.organizacion_id = ${organizacionId} and k.activa and k.tipo = 'producto'
            and ${sePuedePedir(donde)}
          group by k.id
       ) c
-  `.execute(tx);
+  `;
+
+/** La carta completa, por categorías. */
+export async function leerCarta(
+  tx: Transaccion,
+  organizacionId: string,
+  ahora: Date,
+  donde: DondeSePide = 'orden',
+): Promise<CartaEnPantalla> {
+  const { rows } = await laCarta(organizacionId, ahora, donde).execute(tx);
   return rows[0] ?? { categorias: [] };
+}
+
+/** Cambia si cambia algo de ella. La saca la base: así se pregunta en cada vuelta sin que la carta salga de ahí. */
+export async function versionDeCarta(
+  tx: Transaccion,
+  organizacionId: string,
+  ahora: Date,
+  donde: DondeSePide = 'orden',
+): Promise<string> {
+  const { rows } = await sql<{ version: string }>`
+    select md5(c.categorias::text) as version from (${laCarta(organizacionId, ahora, donde)}) c`.execute(tx);
+  return rows[0]?.version ?? '';
 }
 
 export interface EstacionDeCocina {

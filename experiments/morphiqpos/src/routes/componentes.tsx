@@ -26,6 +26,7 @@ import { PiezasGerencia } from './piezas/gerencia'
 import { PiezasIdaVuelta } from './piezas/idavuelta'
 import { Estado, Seccion } from './piezas/marco'
 import { PiezasMesas } from './piezas/mesas'
+import { PiezasSenal } from './piezas/senales'
 import { PiezasSuperficies } from './piezas/superficies'
 
 // La librería: cada pieza aislada, con sus estados. Lo que es vidrio del kit se muestra directo
@@ -687,6 +688,8 @@ export default function Componentes() {
       <Seccion i={27} titulo="Avisos" nota="Dicen lo que pasó en otra parte y no se ve desde aquí, y se van solos. Lo que ya dice su propio botón o su recorrido no lleva aviso. Se detienen mientras el cursor o el foco estén encima, y se pueden cerrar.">
         <AvisosDeMuestra i={28} />
       </Seccion>
+
+      <PiezasSenal i={28} />
 
       <PiezasIdaVuelta i={28} />
 

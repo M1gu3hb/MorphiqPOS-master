@@ -45,15 +45,29 @@ export const FRASES_DE_TARJETAS: Frases = {
       motivo: premio === null ? null : `Premio: ${premio}`,
       centavos: valor === null ? null : -valor,
       hilos: [hilo],
-      ojo: esCierto(una.p, 'enLaSuya') ? 'Fue en su propia tarjeta' : null,
+      ojo: junto(esCierto(una.p, 'enLaSuya') && 'Fue en su propia tarjeta', esCierto(una.p, 'otroPlatillo') && 'No era el platillo del premio'),
     };
   },
   'fidelidad.deshacer': (una) => {
     const deshizo = unId(una.p, 'deshace');
     const frase = enSuTarjeta('tarjeta_deshecha', 'deshizo lo último de una tarjeta de cliente')(una);
-    return frase === null ? null : { ...frase, hizo: null, deshace: deshizo === null ? null : `tarjeta:${deshizo}` };
+    if (frase === null) return null;
+    const hecho = { ...frase, hizo: null, deshace: deshizo === null ? null : `tarjeta:${deshizo}` };
+    const cuentaId = unId(una.p, 'cuentaId');
+    if (cuentaId === null) return hecho;
+    // El premio que se había usado en una cuenta que después se devolvió.
+    const { hilo, dicha } = laCuenta(una, cuentaId);
+    const premio = texto(una.p, 'premio');
+    return {
+      ...hecho,
+      que: 'premio_regresado',
+      dice: `regresó a la tarjeta el premio de ${dicha}`,
+      motivo: premio === null ? null : `Premio: ${premio}`,
+      hilos: [hilo],
+    };
   },
   'fidelidad.borrar_tarjeta': () => ajuste('tarjeta_borrada', 'borró una tarjeta de cliente'),
+  'fidelidad.cambiar_enlace': () => ajuste('tarjeta_enlace', 'cambió el enlace de la tarjeta de un cliente'),
   'fidelidad.del_equipo': () => ajuste('tarjeta_del_equipo', 'dijo que una tarjeta es de alguien del equipo'),
   'fidelidad.guardar': () => ajuste('tarjetas', 'cambió el programa de clientes'),
   'fidelidad.guardar_cara': () => ajuste('tarjetas', 'cambió cómo se ve la tarjeta de cliente'),

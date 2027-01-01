@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { momento } from '~/momentos'
 import { caminoDe, type PasoDelCamino } from '~/reservar/config-dice'
-import { ZONA_DE_MUESTRA, type Config } from '~/reservar/datos/config'
+import { ZONA_DE_MUESTRA } from '~/reservar/datos/config'
 import { paredDe } from '~/reservar/datos/fechas'
 import type { Ajustes } from '~/reservar/datos/tipos'
 import { alVerElPortal } from '~/site/datos/al-ver-el-portal'
@@ -12,12 +12,15 @@ import { useNegocio } from '~/site/negocio-vivo'
 import { usePrefs } from '~/site/prefs'
 import { guardaAjustes, useCarga, useReservasEnLinea } from '~/site/reservas-en-linea'
 import { Enlace } from '~/site/router'
-import { entornoDeLaVista, usePlanoDeCasa } from '~/site/vista-de-reservas'
+import { loSabra } from '~/site/se-guarda'
+import { entornoDeLaVista, laCaraDelPortal, usePlanoDeCasa } from '~/site/vista-de-reservas'
 import { Ico } from '~/ui/base'
 import { Segmentado } from '~/ui/controles'
+import { Senal, useSenal } from '~/ui/senal'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
 
 import { PanelCara } from './piezas/rl-cara'
+import { diceReservas } from './piezas/rl-dice'
 import { PanelForma } from './piezas/rl-forma'
 import { PanelHorario } from './piezas/rl-horario'
 import { PanelLugares } from './piezas/rl-lugares'
@@ -38,48 +41,12 @@ const PESTANAS: readonly { value: Pestana; label: string }[] = [
 const EMPIEZA: Record<Pestana, PasoDelCamino> = { forma: 'personas', horario: 'dia', lugares: 'lugar', cara: 'personas' }
 const PERSONAS = 4
 
-type Toque = { que: string; antes: Ajustes; nuevo: Ajustes; bien: boolean }
-
-function useCambios(c: Config) {
-  const [ultimo, ponToque] = useState<Toque | null>(null)
-  const { guarda } = useCarga()
-  // Con el motor, si el servidor dijo que no, tampoco se guardó.
-  const toque = ultimo && { ...ultimo, bien: ultimo.bien && guarda !== 'no' }
-  const cambia = (que: string, nuevo: Ajustes) => {
-    const bien = guardaAjustes(c.ajustes, nuevo)
-    ponToque((t) => ({ que, antes: t?.que === que ? t.antes : c.ajustes, nuevo, bien }))
-    if (!bien) momento('error')
-  }
-  /** Lo que va junto al ajuste que se acaba de tocar. */
-  const guardado = (que: string) => {
-    if (toque?.que !== que) return null
-    return (
-      <span className="pq-guardado">
-        {toque.bien ? <span>{guarda === 'guardando' ? 'Guardando…' : 'Guardado'}</span> : <b role="alert">No se guardó</b>}
-        <button
-          type="button"
-          onClick={() => {
-            if (!toque.bien) return ponToque({ ...toque, bien: guardaAjustes(toque.antes, toque.nuevo) })
-            momento('deshacer')
-            // Con el motor, sólo lo que se tocó aquí: lo que guardaron en otra computadora se queda.
-            guardaAjustes(MOTOR ? toque.nuevo : c.ajustes, toque.antes)
-            ponToque(null)
-          }}
-        >
-          {toque.bien ? 'Deshacer' : 'Reintentar'}
-        </button>
-      </span>
-    )
-  }
-  return { cambia, guardado, dice: toque?.bien ? (guarda === 'guardando' ? 'Guardando…' : 'Guardado') : '' }
-}
-
 export default function ReservasEnLinea() {
   const c = useReservasEnLinea()
   const n = useNegocio()
   const { version, tema } = usePrefs()
   const { ajustes: a, publicacion } = c
-  const { cambia, guardado, dice } = useCambios(c)
+  const senal = useSenal<Ajustes>('reservas')
   const { cargando } = useCarga()
   useEffect(alVerElPortal, [])
   const [pestana, ponPestana] = useState<Pestana>('forma')
@@ -93,10 +60,15 @@ export default function ReservasEnLinea() {
     ponM((x) => ({ paso: (camino.slice(i).find((p) => p.esta) ?? camino[0]).id, personas: Math.min(personas, de.maxPersonas), vez: x.vez + 1 }))
   }
   const alPoner: DePanel['alPoner'] = (que, nuevo, paso, personas) => {
-    if (que) cambia(que, nuevo)
+    if (que) {
+      const antes = senal.antesDe(que) ?? a
+      /** Sólo lo que se tocó: lo que se haya cambiado después, aquí o en otra computadora, se queda. */
+      const pon = (de: Ajustes, hacia: Ajustes) => loSabra(guardaAjustes(de, hacia))
+      senal.anota({ ...diceReservas(que, a, nuevo, plano, laCaraDelPortal()), clave: que, antes, deshacer: () => pon(nuevo, antes), otra: () => pon(antes, nuevo) }, pon(a, nuevo))
+    }
     if (paso) ensena(paso, nuevo, personas)
   }
-  const panel = { a, plano, hoy, guardado, alPoner }
+  const panel = { a, plano, hoy, alPoner }
   const puede = cargando ?? (!plano.mesas.length ? 'Primero acomoda tus mesas.' : a.semana.every((t) => !t.length) ? 'Falta decir qué días abres.' : a.enLinea === 0 ? 'Falta dar lugares en línea.' : null)
 
   return (
@@ -131,9 +103,7 @@ export default function ReservasEnLinea() {
           {pestana === 'cara' && <PanelCara {...panel} tema={tema} conLogo={!MOTOR && !!n.logo} />}
         </div>
       </Tarjeta>
-      <span role="status" className="sr-only">
-        {dice}
-      </span>
+      <Senal de={senal} muestra=".rl-mesa" panel=".rl-panel" />
     </div>
   )
 }

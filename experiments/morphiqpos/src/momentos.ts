@@ -77,6 +77,7 @@ export const MOMENTOS = {
 
   llamada: { titulo: 'Una mesa llama al mesero', grupo: 'avisos', peso: 3 },
   atencion: { titulo: 'Algo pide atención', grupo: 'avisos', peso: 2 },
+  guardado: { titulo: 'Un cambio que se guardó', grupo: 'avisos', peso: 2 },
   deshacer: { titulo: 'Deshacer', grupo: 'avisos', peso: 2 },
   error: { titulo: 'Algo salió mal', grupo: 'avisos', peso: 3 },
 } as const satisfies Record<string, Momento>

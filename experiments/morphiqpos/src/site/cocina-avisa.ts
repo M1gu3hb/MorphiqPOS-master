@@ -2,6 +2,7 @@ import { Alert02Icon, Dish01Icon, Notification01Icon } from '@hugeicons/core-fre
 
 import { faseDeComanda, type Comanda } from '~/data/cocina'
 import { esDeLlevar } from '~/data/llevar'
+import { MESEROS } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { avisar } from '~/ui/aviso'
 import { mostrarRonda, rondaALaVista, rondaEnSuLista } from '~/ui/vuelta-cocina'
@@ -24,7 +25,7 @@ import { alCambiarSesion, nombreDeMesa, reintentarEnvio, sesion } from './sesion
 // · Llegó a cocina: un sonido quedo desde el receptor del recorrido. Sin aviso: se ve en la comanda.
 // · No llegó: suena a error. Si la comanda no está a la vista, un aviso con «Reintentar».
 // · Lista para servir: el momento grande (sonido, vibración y la luz cálida del pase). Si su recorrido no está a
-//   la vista, un aviso con «Ver mesa». Sólo a quien la sigue: quien la mandó, o la mesera de esa mesa.
+//   la vista, un aviso con «Ver mesa». Sólo a quien la sigue: quien la mandó, o la mesera de esa mesa (o todos, si no es de nadie).
 // · Con el motor, además, manda lo que el negocio eligió en Avisos y sonido: a nadie, o a todos los meseros.
 // · En la pantalla de Cocina, lo que entra suena y se anuncia como «Entra comanda». En una estación, sólo si trae algo suyo.
 
@@ -33,12 +34,13 @@ const piezas = (c: Comanda) => {
   return n === 1 ? '1 pieza' : `${n} piezas`
 }
 
-/** ¿Esta comanda la sigue quien está en este aparato? Quien la mandó desde aquí, o la mesera de esa mesa. */
+/** ¿Esta comanda la sigue quien está en este aparato? Quien la mandó desde aquí, o la mesera de esa mesa. Si nadie la atiende todavía (la abrió un comensal desde su celular), todos los meseros. */
 export function esMia(c: Comanda) {
   const p = personaActual()
   if (!p || p.rol === 'cocina') return false
   if (c.propia) return true
-  return p.rol === 'mesero' && sesion().mesas.find((m) => m.n === c.mesa)?.mesero === p.mesero
+  const suya = sesion().mesas.find((m) => m.n === c.mesa)?.mesero
+  return p.rol === 'mesero' && suya !== undefined && (suya === p.mesero || !!MESEROS[suya]?.nadie)
 }
 
 /** ¿Se le avisa aquí que ya está lista? */

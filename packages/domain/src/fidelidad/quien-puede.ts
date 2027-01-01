@@ -37,22 +37,24 @@ export function permisoParaSumarAMano(
 
 /**
  * `conCodigo`: el cliente enseñó el que cambia y se lo leyó esta misma persona. `canjesDeHoy`: los de esa tarjeta.
- * `suya`: es la de la dueña y no hay nadie más de gerencia. Siempre con su PIN.
+ * `suya`: es la de la dueña y no hay nadie más de gerencia. Siempre con su PIN. `otroPlatillo`: lo que se regala en la
+ * cuenta no es lo que dice el premio.
  */
 export function permisoParaCanjear(
   rol: string,
-  { canjea, conCodigo, canjesDeHoy, delEquipo, suya }: {
+  { canjea, conCodigo, canjesDeHoy, delEquipo, suya, otroPlatillo }: {
     readonly canjea: Programa['canjea'];
     readonly conCodigo: boolean;
     readonly canjesDeHoy: number;
     readonly delEquipo: boolean;
     readonly suya: boolean;
+    readonly otroPlatillo: boolean;
   },
 ): Permiso {
   if (suya) return 'con_pin';
   if (esDeGerencia(rol)) return 'libre';
   const leToca = canjea === 'piso' || (canjea === 'caja' && rol === 'cajero');
-  return leToca && conCodigo && canjesDeHoy < TOPES.canjesPorDia && !delEquipo ? 'libre' : 'con_pin';
+  return leToca && conCodigo && canjesDeHoy < TOPES.canjesPorDia && !delEquipo && !otroPlatillo ? 'libre' : 'con_pin';
 }
 
 /** Un canje, siempre con gerencia: lo que se dio ya se fue. */

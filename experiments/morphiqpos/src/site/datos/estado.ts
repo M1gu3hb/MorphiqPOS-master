@@ -279,6 +279,8 @@ function alAbrir(sinIva: Sesion): Sesion {
   return mismoMapa(mapa, MAPA_DE_SIEMPRE) ? { ...ejemplo, mapa: MAPA_DE_SIEMPRE } : conMapa(ejemplo, MAPA_DE_SIEMPRE, mapa)
 }
 
+/** Ya contestó el servidor, y de verdad no hay ninguna mesa puesta. */
+export const NINGUNA_MESA = 'Este lugar todavía no tiene mesas dadas de alta.'
 /** Con el motor encendido no hay ejemplo: todo empieza vacío y lo llena lo que conteste el servidor. */
 export const VACIA: Sesion = { mesas: [], mesa: 0, comandas: {}, previo: {}, cocina: [], pagos: [], turno: null, turnoPrevio: null, fondoDejado: null, movimientos: [], aqui: null, otras: {}, descuentos: {}, cancelaciones: [], rebajas: [], clientes: [], clienteDe: {}, sinMesas: 'Trayendo las mesas…' }
 

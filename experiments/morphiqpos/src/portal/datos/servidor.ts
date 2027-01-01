@@ -13,12 +13,16 @@ import type { Foto, No, Pide, Puerta } from './tipos'
 // · Cada gesto lleva su clave y va de uno en uno, en orden. Lo que puede esperar se guarda ANTES de mandarlo y se suelta cuando el
 //   servidor contesta: sin internet, con la respuesta perdida o recargando, sale otra vez con la misma clave y cuenta una.
 // · El precio, lo que se acabó y en qué va el pedido los dice siempre el servidor.
+// · Si el negocio cambia su carta, su diseño, sus colores, su nombre o qué se puede, se ve en la siguiente pregunta: la mesa va con la
+//   versión de lo que aquí se ve, y si ya no es ésa la carta viene en la misma respuesta.
 
 /** Cada cuánto se pregunta cómo va la mesa, y cada cuánto se revisa la carta con ella, en la misma llamada (ms). */
 const CADA = COMPAS
 const CADA_CARTA = 45_000
 /** Lo más que se espera para volver a intentar. */
 const LO_MAS = 20_000
+/** Con el portal apagado, cuánto sigue preguntando si ya lo encendieron (ms). Después, sólo cuando alguien vuelve a la página o la toca. */
+const APAGADO_SIGUE = 30 * 60_000
 /** La alergia se escribe letra por letra: sale cuando se deja de teclear (ms). */
 const JUNTA = 700
 /** Se cruzó con otro de la mesa: se repite enseguida, con la misma clave. */
@@ -39,11 +43,19 @@ export function creaServidor({ llave, telefono: t }: { /** La que trae la direcc
   let mesa: MesaDelComensal | null = null
   let menu: Menu | null = null
   let version: number | undefined
+  /** De cómo se ve el portal (CartaDelComensal.vista). */
+  let vista: number | undefined
   let cartaEn = 0
+  /** Cuántas veces ha contestado por la carta, aunque haya sido que sigue igual. */
+  let cartas = 0
   let parada: Foto['parada'] = null
   let fallas = 0
   let cola: readonly EnCola[] = []
   let deQuien: string | null = null
+  /** Este teléfono tiene su lugar, aunque el negocio haya apagado el portal. */
+  let conLugar = false
+  /** Desde cuándo se ve apagado. */
+  let apagadoEn: number | null = null
   /** Lo guardado no ha podido salir: entonces sí se enseña como va a quedar. */
   let atorada = false
   let cerrada = false
@@ -79,6 +91,8 @@ export function creaServidor({ llave, telefono: t }: { /** La que trae la direcc
   function pon(m: MesaDelComensal) {
     turno++
     mesa = m
+    conLugar ||= m.yo !== null
+    apagadoEn = m.parada === 'apagado' ? (apagadoEn ?? t.ahora()) : null
     if (m.yo !== deQuien) {
       deQuien = m.yo
       cola = m.yo ? leeCola(m.yo) : []
@@ -91,7 +105,7 @@ export function creaServidor({ llave, telefono: t }: { /** La que trae la direcc
   /** `conCarta`: de paso, si cambió. */
   async function traeMesa(conCarta = false): Promise<Contesta<unknown>> {
     const de = turno
-    const consulta: ConsultaDeLaMesa = { ...(mesa && { version: mesa.version }), ...(conCarta && { carta: version ?? null }) }
+    const consulta: ConsultaDeLaMesa = { ...(mesa && { version: mesa.version }), ...(conCarta ? { carta: version ?? null } : vista !== undefined && { vista }) }
     const llegoAlla = compas.sale()
     const r = await pide<RespuestaDeLaMesa>('mesa-del-comensal', consulta)
     if (!r.ok || cerrada) {
@@ -101,6 +115,8 @@ export function creaServidor({ llave, telefono: t }: { /** La que trae la direcc
     const { ahora, carta, ...m } = r.datos
     llegoAlla(Date.parse(ahora))
     if (carta) ponCarta(carta)
+    // A quien no está sentado le habría contestado otra cosa.
+    if ('parada' in m && m.parada === 'apagado') conLugar = true
     // Mientras contestaba, un gesto ya trajo la mesa como quedó: ésta es de antes.
     if (!('igual' in m) && de === turno) pon(m)
     else siSeNota()
@@ -114,8 +130,10 @@ export function creaServidor({ llave, telefono: t }: { /** La que trae la direcc
   }
   function ponCarta(c: SiCambio<CartaDelComensal>) {
     cartaEn = t.ahora()
+    cartas++
     if ('igual' in c) return
     version = c.version
+    vista = c.vista
     menu = menuDe(c)
     ponerCategorias(menu.categorias)
     ponerGrupos(menu.grupos)
@@ -170,8 +188,12 @@ export function creaServidor({ llave, telefono: t }: { /** La que trae la direcc
   let quita = () => {}
   /** Contestó que no: lo que pidió esperar, o lo más que se espera (ms). */
   let freno = 0
+  /** Lo apagaron con alguien sentado: su lugar sigue ahí, así que sigue preguntando y vuelve solo cuando lo enciendan. */
+  const loApagaron = () => conLugar && mesa?.parada === 'apagado'
+  /** Lleva rato así: puede que ya ni su visita siga abierta, y mientras esté apagado no se lo dicen. */
+  const seCallo = () => loApagaron() && apagadoEn !== null && t.ahora() - apagadoEn >= APAGADO_SIGUE
   /** Quien ya no tiene lugar en esta mesa no pregunta: para volver a sentarse hay que leer el código. */
-  const yaNo = () => cerrada || !mesa?.yo || mesa.parada === 'cerrada' || mesa.parada === 'codigo-viejo'
+  const yaNo = () => cerrada || seCallo() || (!mesa?.yo && !loApagaron()) || mesa?.parada === 'cerrada' || mesa?.parada === 'codigo-viejo'
   const puede = () => t.seVe() && t.hayRed()
   function late() {
     quita()
@@ -179,11 +201,19 @@ export function creaServidor({ llave, telefono: t }: { /** La que trae la direcc
   }
   async function unaVuelta() {
     const habia = seAcabo()
+    const iban = cartas
     const r = await traeMesa(!menu || t.ahora() - cartaEn > CADA_CARTA)
     freno = r.ok || [...SE_PERDIO, 'CONFLICTO_ESTADO'].includes(r.codigo) ? 0 : (r.espera ?? 0) * 1000 || LO_MAS
     if (!r.ok || yaNo()) return
-    if (!menu || seAcabo() !== habia) await traeCarta()
+    if (!loApagaron() && (!menu || (seAcabo() !== habia && iban === cartas))) await traeCarta()
     if (cola.length && !vaciando) await vacia()
+  }
+  /** Callado por apagado y alguien está aquí: una pregunta. Si ya lo encendieron, sigue como siempre. */
+  let porSiAcaso = -CADA
+  function alguienAqui() {
+    if (cerrada || !seCallo() || !puede() || t.ahora() - porSiAcaso < CADA) return
+    porSiAcaso = t.ahora()
+    void unaVuelta().finally(late)
   }
   /** Lo que dice que la carta cambió: renglones que ya no están como se sumaron, o el portal que se apagó y volvió. */
   const seAcabo = () => [mesa?.parada, ...(mesa?.lineas ?? []).filter((l) => l.acabo || l.antes !== null).map((l) => l.id)].join()
@@ -328,8 +358,10 @@ export function creaServidor({ llave, telefono: t }: { /** La que trae la direcc
       if (!yaNo()) void unaVuelta()
     }),
     t.oyeVista(() => {
-      if (t.seVe() && t.hayRed() && !yaNo()) void unaVuelta()
+      if (puede() && !yaNo()) void unaVuelta()
+      else alguienAqui()
     }),
+    t.oyeToque(alguienAqui),
   ]
   const lista = llega()
   return {

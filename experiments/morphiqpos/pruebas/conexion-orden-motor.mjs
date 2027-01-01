@@ -232,7 +232,7 @@ export function servidorConCuentas(pines) {
     // `paraLlevar`: la que se ofrece en una bolsa, si no es la misma.
     carta: ({ donde }) => structuredClone((donde === 'llevar' && s.paraLlevar) || s.carta),
     cuenta: ({ cuentaId }, quien) => s.ver(cuentaId, quien),
-    mesas: () => ({ zonas: [], mesas: s.mesas.map(({ numero, cuentaId }) => ({ id: `m${numero}`, numero, nombre: null, zonaId: null, capacidad: 4, forma: 'cuadrada', tamano: 'mediana', x: numero * 10, y: 10, estado: !cuentaId ? 'libre' : s.cuentas.get(cuentaId).pedida ? 'cuenta_solicitada' : 'comiendo', personas: cuentaId ? 2 : 0, ocupadaDesde: cuentaId && new Date(reloj).toISOString(), atiende: null, unidaA: null, cuentaId, consumoCentavos: cuentaId ? ver(cuentaId).totalCentavos : 0, cuentaEnMesa: false, reserva: null, fuera: null })) }),
+    mesas: () => ({ zonas: [], mesas: s.mesas.map(({ numero, cuentaId }) => ({ id: `m${numero}`, numero, nombre: null, zonaId: null, capacidad: 4, forma: 'cuadrada', tamano: 'mediana', x: numero * 10, y: 10, estado: !cuentaId ? 'libre' : s.cuentas.get(cuentaId).pedida ? 'cuenta_solicitada' : 'comiendo', personas: cuentaId ? 2 : 0, ocupadaDesde: cuentaId && new Date(reloj).toISOString(), atiende: s.atiende?.[numero] ?? null, unidaA: null, cuentaId, consumoCentavos: cuentaId ? ver(cuentaId).totalCentavos : 0, cuentaEnMesa: false, reserva: null, fuera: null })) }),
     'para-llevar': () => ({
       ahora: new Date(reloj).toISOString(),
       pedidos: [...s.cuentas.values()].filter((c) => c.paraLlevar && (['confirmada', 'parcialmente_pagada'].includes(c.estado) || (c.estado === 'pagada' && s.vivos(c.id).some((r) => r.estado !== 'entregado')))).map((c) => {

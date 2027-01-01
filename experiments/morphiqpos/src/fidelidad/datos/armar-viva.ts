@@ -12,9 +12,10 @@ import { useSoloLaVe } from '~/site/datos/puestos'
 import { frecuentesDelMotor, ponerFrecuentesDelMotor } from '~/site/frecuentes'
 import { alCambiarConexion, enLinea } from '~/site/idavuelta'
 import { personaActual } from '~/site/persona'
+import type { AlFinal, Contesto } from '~/site/se-guarda'
 import { avisar } from '~/ui/aviso'
 
-import type { Armar, DelRegistro, Queda, Todo } from '../armar'
+import type { Armar, DelRegistro, Todo } from '../armar'
 import { leerCara, type Guardado } from '../cara/estilos'
 import { DE_FABRICA } from './programa'
 import type { Premio, Programa } from './tipos'
@@ -226,33 +227,33 @@ async function mandarDiseno(g: Guardado): Promise<boolean> {
   return true
 }
 
+const SIN_RED: Contesto = { como: 'no', titulo: 'No se guardó', detalle: 'No hay conexión. Inténtalo cuando vuelva.' }
 /** Espera a que se deje de tocar, y a que acabe lo de antes. Lo que después se volvió a cambiar va con lo último. */
 function porTurnos<T>(hay: () => Llegado<T> | null, manda: (x: T) => Promise<boolean>) {
   let turno = 0
-  return (x: T): Promise<Queda> => {
+  return (x: T): Promise<AlFinal> => {
     const mio = ++turno
     const de = yo()
     const antes = guardando
-    const va = (async (): Promise<Queda> => {
+    const va = (async (): Promise<AlFinal> => {
       await new Promise((listo) => window.setTimeout(listo, JUNTA))
       await antes
       // Lo cambió alguien que ya no está: no sale a nombre de otra persona.
-      if (mio !== turno || yo() !== de || !hay()) return 'otra'
-      if (igual(hay()!.es, x)) return 'si'
+      if (mio !== turno || yo() !== de || !hay()) return null
+      if (igual(hay()!.es, x)) return true
       try {
-        if (await manda(x)) return 'si'
+        if (await manda(x)) return true
         volver()
-        return 'como-estaba'
+        return 'nada'
       } catch (e) {
         if (!esDeGesto(e)) throw e
         // Sin red se queda como se dejó, para «Reintentar».
-        if (e instanceof NoSePudo && e.codigo === SIN_RESPUESTA) return 'no'
+        if (e instanceof NoSePudo && e.codigo === SIN_RESPUESTA) return SIN_RED
         // Dijo que no, o no se sabe: se ve lo que de verdad hay, y se dice por qué.
         turno++
-        avisar({ titulo: e.titulo, detalle: e.detalle, tono: 'alerta' })
         volver()
         window.setTimeout(() => void traerLoPuesto())
-        return 'como-estaba'
+        return { como: 'no', titulo: e.titulo, detalle: e.detalle }
       }
     })()
     guardando = va.catch(() => undefined)
@@ -266,17 +267,18 @@ const volver = () => {
 const conReglas = /* @__PURE__ */ porTurnos(() => reglas, mandarReglas)
 const conDiseno = /* @__PURE__ */ porTurnos(() => diseno, mandarDiseno)
 
-async function guarda({ programa, cara }: Todo): Promise<Queda> {
+async function guarda({ programa, cara }: Todo): Promise<AlFinal> {
   const { programa: p, cara: c } = deAhora()
-  if (!p || !c || !reglas || !diseno) return 'como-estaba'
+  if (!p || !c || !reglas || !diseno) return 'nada'
   cambios++
   pon({ programa, cara })
   const son = await Promise.all([
     // También lo que ya se había cambiado y no salió: «Reintentar» es esto.
-    programa === p && igual(programa, reglas.es) ? null : conReglas(programa),
-    cara === c && igual(cara, diseno.es) ? null : conDiseno(cara),
+    ...(programa === p && igual(programa, reglas.es) ? [] : [conReglas(programa)]),
+    ...(cara === c && igual(cara, diseno.es) ? [] : [conDiseno(cara)]),
   ])
-  return (['como-estaba', 'no', 'si', 'otra'] as const).find((x) => son.includes(x)) ?? 'si'
+  // Si algo no quedó, eso es lo que se dice.
+  return son.find((x) => x !== true && x !== null) ?? (son.length > 0 && son.every((x) => x === null) ? null : true)
 }
 
 export function useArmarVivo(va: boolean): Armar {

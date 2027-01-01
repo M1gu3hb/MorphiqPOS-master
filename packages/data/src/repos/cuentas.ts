@@ -243,15 +243,15 @@ export async function tomarFolio(
   return folio;
 }
 
-/** Lo que un negocio configuró y hace falta para cobrar: su zona y su documento de ajustes. */
+/** Lo que un negocio configuró y hace falta para cobrar: cómo se llama, su zona y su documento de ajustes. */
 export async function leerAjustes(
   tx: Transaccion,
   organizacionId: string,
-): Promise<{ readonly zona: string; readonly valores: unknown }> {
+): Promise<{ readonly nombre: string; readonly zona: string; readonly valores: unknown }> {
   const fila = await tx
     .selectFrom('organizaciones as o')
     .leftJoin('configuracion as c', 'c.organizacion_id', 'o.id')
-    .select(['o.zona_horaria as zona', 'c.valores'])
+    .select(['o.nombre', 'o.zona_horaria as zona', 'c.valores'])
     .where('o.id', '=', organizacionId)
     .executeTakeFirstOrThrow();
   return fila;

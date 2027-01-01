@@ -23,6 +23,22 @@ export class Rechazo extends Error {
   }
 }
 
+/**
+ * La acción no se hace, por eso mismo que dice `por`, y ya deshecho todo corre `despues`: lo único que queda de ella. Para
+ * contar un intento, que dentro de la transacción se desharía con lo demás.
+ */
+export class RechazoQueCuenta extends Error {
+  readonly por: unknown;
+  readonly despues: () => Promise<void>;
+
+  constructor(por: unknown, despues: () => Promise<void>) {
+    super('rechazo que cuenta');
+    this.name = 'RechazoQueCuenta';
+    this.por = por;
+    this.despues = despues;
+  }
+}
+
 /** No es que le falte un permiso: así lo decidió el negocio. El mensaje lo dice. */
 export const elNegocioNo = (mensaje: string) =>
   new Rechazo('SIN_PERMISO', 'denegado', { codigo: 'SIN_PERMISO', mensaje });

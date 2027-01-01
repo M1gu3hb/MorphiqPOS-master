@@ -79,7 +79,7 @@ test('el teléfono del comensal entra sin el código del sitio sólo con PORTAL_
   process.env.PORTAL_ABIERTO = '1'
   try {
     for (const accion of SUYAS) assert.notEqual(await llama(accion), 403, accion)
-    for (const accion of ['entrar', 'mesas', 'codigos', 'portal-del-negocio', 'mandar-lo-que-pidieron', 'cobrar', 'tarjeta', 'enlace-de-tarjeta', 'buscar-tarjeta', undefined, ['sentarse', 'mesas']]) assert.equal(await llama(accion), 403, String(accion))
+    for (const accion of ['entrar', 'mesas', 'codigos', 'portal-del-negocio', 'mandar-lo-que-pidieron', 'cobrar', 'tarjeta', 'enlace-de-tarjeta', 'cambiar-enlace-de-tarjeta', 'buscar-tarjeta', undefined, ['sentarse', 'mesas']]) assert.equal(await llama(accion), 403, String(accion))
   } finally {
     delete process.env.PORTAL_ABIERTO
   }

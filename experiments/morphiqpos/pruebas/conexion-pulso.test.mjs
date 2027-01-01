@@ -25,7 +25,7 @@ const comanda = () => ({
 let pantalla, m, a, srv, horario, comandas, esperas, oyen, para, adelanto, apagar
 
 before(async () => {
-  pantalla = await pantallaConMotor(`export { llegoDelNegocio } from '~/site/datos/lugar'; export { empleoDe } from '~/site/datos/mesas-vivas'`)
+  pantalla = await pantallaConMotor(`export { prefs } from '~/site/prefs'; export { llegoDelNegocio } from '~/site/datos/lugar'; export { empleoDe } from '~/site/datos/mesas-vivas'`)
 })
 after(() => pantalla.cerrar())
 beforeEach(() => {
@@ -37,9 +37,12 @@ beforeEach(() => {
   performance.now = () => deVerdad() + adelanto
   const espera = window.setTimeout
   srv = Object.assign(servidorDeMentira(PINES), {
+    version: 'v1',
+    apariencia: {},
+    versionDelNegocio: () => srv.version,
     mas(ruta, _, { id }) {
       const si = (datos) => ({ ok: true, datos, correlationId: 'x', reintento: false })
-      if (ruta === 'negocio') return si({ nombre: 'Prueba', direccion: null, telefono: null, papel: { mensaje: 'Gracias', anchoMm: 80 }, horario })
+      if (ruta === 'negocio') return si({ version: srv.contesta ?? srv.version, nombre: 'Prueba', direccion: null, telefono: null, papel: { mensaje: 'Gracias', anchoMm: 80 }, horario, apariencia: srv.apariencia })
       if (ruta === 'cocina') return si({ comandas, estaciones: [BRASA], minutos: { apurar: 8, atrasada: 14 }, porEstacion: false, huella: `h${comandas.length}`, ahora: new Date().toISOString() })
       if (ruta === 'equipo') return si({ equipo: ['Ana', 'Beto'].map((nombre) => ({ id: `e-${nombre.toLowerCase()}`, nombre, eresTu: id === `e-${nombre.toLowerCase()}` })) })
     },
@@ -105,6 +108,78 @@ test('una mesera con Mesas abierta: después de la primera vuelta, una sola llam
   assert.ok(esperas.slice(3).every((x) => enPunto(x, VUELTA)), JSON.stringify(esperas))
 })
 
+const pidioNegocio = () => salieron().filter((x) => x === 'negocio').length
+
+test('la apariencia que se cambió en otro aparato se ve en la siguiente vuelta, y sólo entonces se pide lo del negocio', async () => {
+  await enciende('3915')
+  await vueltas(4)
+  srv.llego.length = 0
+  await vueltas(5)
+  assert.equal(pidioNegocio(), 0)
+  Object.assign(srv, { version: 'v2', apariencia: { tema: 'dark', paleta: 'lima' } })
+  await vueltas(2)
+  assert.deepEqual([m.prefs().tema, m.prefs().paleta], ['dark', 'lima'])
+  await vueltas(4)
+  assert.equal(pidioNegocio(), 1)
+})
+
+test('si lo que trae el negocio no coincide con el pulso, no lo pide en cada vuelta', async () => {
+  await enciende('4826')
+  await vueltas(4)
+  srv.llego.length = 0
+  Object.assign(srv, { version: 'v2', contesta: 'otra' })
+  await vueltas(8)
+  assert.equal(pidioNegocio(), 1)
+})
+
+test('si el pulso no supo la versión del negocio, no lo pide en cada vuelta ni cuando vuelve a saberla', async () => {
+  await enciende('4826')
+  await vueltas(4)
+  srv.llego.length = 0
+  srv.version = null
+  await vueltas(6)
+  srv.version = 'v1'
+  await vueltas(4)
+  assert.equal(pidioNegocio(), 0)
+  srv.version = 'v2'
+  await vueltas(3)
+  assert.equal(pidioNegocio(), 1)
+})
+
+test('si cambia justo cuando se pedía por rutina y luego se regresa a como estaba, también se ve', async () => {
+  await enciende('3915')
+  const pasan = async (n) => {
+    for (let i = 0; i < n; i++) {
+      adelanto += VUELTA
+      await vueltas(1)
+    }
+  }
+  await pasan(4)
+  // Cada minuto se pide aunque el pulso diga que sigue igual, y esta vez lo que llega ya es lo nuevo.
+  Object.assign(srv, { contesta: 'v2', apariencia: { tema: 'dark' } })
+  await pasan(Math.ceil(60_000 / VUELTA) + 2)
+  assert.equal(m.prefs().tema, 'dark')
+  srv.version = 'v2'
+  await pasan(2)
+  Object.assign(srv, { version: 'v1', contesta: undefined, apariencia: { tema: 'light' } })
+  await pasan(3)
+  assert.equal(m.prefs().tema, 'light')
+})
+
+test('si no se pudo pedir, lo intenta en la que sigue', async () => {
+  await enciende('4826')
+  await vueltas(4)
+  srv.llego.length = 0
+  a.red = { negocio: 'noLlega' }
+  Object.assign(srv, { version: 'v2', apariencia: { tema: 'dark' } })
+  await vueltas(2)
+  assert.equal(m.prefs().tema, 'light')
+  a.red = {}
+  await vueltas(2)
+  assert.equal(m.prefs().tema, 'dark')
+  assert.equal(pidioNegocio(), 1)
+})
+
 test('en Cocina también, y la comanda nueva se ve en la siguiente vuelta', async () => {
   await enciende('3915')
   await vueltas(4)
@@ -121,6 +196,26 @@ test('en Cocina también, y la comanda nueva se ve en la siguiente vuelta', asyn
 })
 
 const toca = () => ['pointerdown', 'pointerup'].forEach((type) => oyen.get(type)({ type, isTrusted: true }))
+
+test('el Wi-Fi sigue y el servidor no contesta: cada vez se espera más, pero nunca un minuto, y al volver sigue a su paso', async () => {
+  horario = ABIERTO
+  await enciende('3915')
+  await vueltas(2)
+  for (const falla of ['noLlega', 'cae']) {
+    a.red.todo = falla
+    // Lo que ya tenía deja de valer: si no, unas vueltas las contesta sin preguntar.
+    adelanto += 5000
+    esperas.length = 0
+    await vueltas(8)
+    const son = esperas.map((x) => x.ms).filter((ms) => ms > VUELTA + 400)
+    assert.ok(son.length >= 6 && son.at(-1) > son[0] && son.every((ms) => ms <= 15_000), `${falla}: ${JSON.stringify(son)}`)
+    delete a.red.todo
+    comandas = falla === 'cae' ? [] : [comanda()]
+    await vueltas(2)
+    assert.equal(m.sesion().cocina.length, comandas.length, falla)
+    assert.ok(esperas.at(-1).ms <= VUELTA + 400, `${falla}: ${esperas.at(-1).ms}`)
+  }
+})
 
 test('con el negocio cerrado y nada vivo se duerme: no pregunta nada. Al tocarla, enseguida y como siempre', async () => {
   horario = CERRADO

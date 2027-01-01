@@ -3,10 +3,10 @@ import type { PortalDelNegocio } from '@morphiqpos/contracts'
 import type { Categoria } from '~/data/menu'
 import { aspectoDeAlla, guardadoParaAlla, secciones, type Secciones } from '~/portal/datos/traducir'
 import { DE_FABRICA, type Ajustes } from '~/portal/datos/tipos'
-import { avisar } from '~/ui/aviso'
 
 import { personaActual } from '../persona'
 import { encima, type Puesto } from '../portal-qr'
+import { vozDe } from '../se-guarda'
 import { comando } from './comandos/comando'
 import { esDeGesto, NoSePudo } from './gesto'
 import { FalloMotor, pedir, SIN_RESPUESTA } from './motor'
@@ -98,24 +98,20 @@ async function mandar(): Promise<void> {
 }
 
 let cola: Promise<void> = Promise.resolve()
-let yaDicho = false
+const voz = /* @__PURE__ */ vozDe('portal')
 async function guarda(): Promise<void> {
   const va = cola.then(mandar)
   cola = va.catch(() => undefined)
   try {
     await va
-    yaDicho = false
+    if (!lo()) voz.si()
   } catch (e) {
     if (!esDeGesto(e)) throw e
-    if (e instanceof NoSePudo && e.codigo === SIN_RESPUESTA) {
-      if (!yaDicho) avisar({ titulo: 'Todavía no se guarda', detalle: 'No hay conexión. Deja abierta esta página: se guarda solo en cuanto vuelva.', tono: 'alerta' })
-      yaDicho = true
-      return
-    }
+    if (e instanceof NoSePudo && e.codigo === SIN_RESPUESTA) return voz.espera()
     // Dijo que no, o no se sabe: se ve lo que de verdad hay, y se dice por qué.
     mio = null
     avisa()
-    avisar({ titulo: e.titulo, detalle: e.detalle, tono: 'alerta' })
+    voz.no(e)
     await traerPuesto().catch(() => undefined)
   }
 }

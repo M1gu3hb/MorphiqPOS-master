@@ -51,7 +51,7 @@ import { hacerTarjeta } from './fidelidad/de-su-ficha.ts';
 import { deshacerDeTarjeta } from './fidelidad/deshacer.ts';
 import { rutaLeerTarjeta } from './fidelidad/leer.ts';
 import { rutaHacerPase } from './fidelidad/pase.ts';
-import { rutaEnlaceDeTarjeta, rutaTarjetaPorEnlace } from './fidelidad/por-enlace.ts';
+import { cambiarEnlace, rutaEnlaceDeTarjeta, rutaTarjetaPorEnlace } from './fidelidad/por-enlace.ts';
 import { usarPremioEnCuenta } from './fidelidad/premio-en-cuenta.ts';
 import { guardarPrograma, rutaEnServicio, verPrograma } from './fidelidad/programa.ts';
 import { sumar, sumarAMano, verCuentasPorSumar } from './fidelidad/sumar.ts';
@@ -409,6 +409,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'canjear-premio': rutaDeComando(canjear),
   'premio-en-la-cuenta': rutaDeComando(usarPremioEnCuenta),
   'enlace-de-tarjeta': rutaEnlaceDeTarjeta,
+  'cambiar-enlace-de-tarjeta': rutaDeComando(cambiarEnlace),
   'deshacer-de-tarjeta': rutaDeComando(deshacerDeTarjeta),
   'registro-de-tarjetas': rutaDeComando(verRegistro),
   'como-va-la-tarjeta': rutaDeComando(verComoVa),

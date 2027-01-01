@@ -8,7 +8,7 @@ it('en la tarjeta de alguien del equipo, siempre gerencia', () => {
   expect(permisoParaSumar('gerente', true)).toBe('libre');
   const mano = { de: 'visitas', cuanto: 1, enLaTarjeta: 0, deEstaPersona: 0, delEquipo: true } as const;
   expect(permisoParaSumarAMano('cajero', mano)).toBe('con_pin');
-  const canje = { canjea: 'piso', conCodigo: true, canjesDeHoy: 0, delEquipo: true, suya: false } as const;
+  const canje = { canjea: 'piso', conCodigo: true, canjesDeHoy: 0, delEquipo: true, suya: false, otroPlatillo: false } as const;
   expect(permisoParaCanjear('mesero', canje)).toBe('con_pin');
   expect(permisoParaCanjear('dueno', canje)).toBe('libre');
   // En la suya, también la dueña pone su PIN.
@@ -28,14 +28,18 @@ it('a mano: la caja sola, poco y una vez por tarjeta; lo demás, con gerencia', 
 });
 
 it('canjear: quien diga el negocio, con el código enfrente y hasta tres al día', () => {
-  const si = { canjea: 'piso', conCodigo: true, canjesDeHoy: 2, delEquipo: false, suya: false } as const;
+  const si = { canjea: 'piso', conCodigo: true, canjesDeHoy: 2, delEquipo: false, suya: false, otroPlatillo: false } as const;
   expect(permisoParaCanjear('mesero', si)).toBe('libre');
   expect(permisoParaCanjear('mesero', { ...si, canjesDeHoy: 3 })).toBe('con_pin');
   expect(permisoParaCanjear('mesero', { ...si, conCodigo: false })).toBe('con_pin');
   expect(permisoParaCanjear('mesero', { ...si, canjea: 'caja' })).toBe('con_pin');
   expect(permisoParaCanjear('cajero', { ...si, canjea: 'caja' })).toBe('libre');
   expect(permisoParaCanjear('cajero', { ...si, canjea: 'gerencia' })).toBe('con_pin');
-  expect(permisoParaCanjear('dueno', { canjea: 'gerencia', conCodigo: false, canjesDeHoy: 9, delEquipo: false, suya: false })).toBe('libre');
+  expect(permisoParaCanjear('dueno', { ...si, canjea: 'gerencia', conCodigo: false, canjesDeHoy: 9 })).toBe('libre');
+  // Otro platillo que no es el del premio: siempre con gerencia, aunque haya leído su código.
+  expect(permisoParaCanjear('mesero', { ...si, otroPlatillo: true })).toBe('con_pin');
+  expect(permisoParaCanjear('cajero', { ...si, canjea: 'caja', otroPlatillo: true })).toBe('con_pin');
+  expect(permisoParaCanjear('gerente', { ...si, otroPlatillo: true })).toBe('libre');
 });
 
 it('deshacer: lo suyo en cinco minutos; un canje, siempre gerencia', () => {

@@ -277,9 +277,6 @@
   justify-content: space-between;
   min-height: 44px;
 }
-.rl-otra:not(:has(button, .pq-guardado)) {
-  display: none;
-}
 .rl-otra > button {
   display: inline-flex;
   align-items: center;
@@ -494,10 +491,6 @@
   align-items: stretch;
   gap: 0;
   border-top: 0;
-}
-.rl-frase > .pq-guardado {
-  justify-content: flex-end;
-  padding: 0 4px 12px;
 }
 .rl-frase .a-menu-boton.rl-frase-boton {
   justify-content: stretch;

@@ -1,0 +1,238 @@
+/* LA SEÑAL DE QUE SE GUARDÓ (ui/senal.tsx): una gota del mismo vidrio de la casa trae la palomita y se abre para decir qué cambió.
+   Dónde va lo calcula ui/senal-lugar.ts, para no tapar nada que se toque. */
+.a-senal {
+  --mide: 52px;
+  position: fixed;
+  inset: 0 auto auto 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: min(100vw - 24px, 30rem);
+  min-height: var(--mide);
+  margin: 0;
+  padding: 8px 10px;
+  overflow: visible;
+  border: 0;
+  color: var(--a-tinta);
+  background: none;
+  translate: var(--x, 0) var(--y, 0);
+  transition: translate var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+}
+.a-senal:not(:popover-open) {
+  display: none;
+}
+.a-senal-vidrio {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--a-cristal-fuerte);
+  -webkit-backdrop-filter: blur(var(--a-blur-flotante)) saturate(var(--a-sat-cristal));
+  backdrop-filter: blur(var(--a-blur-flotante)) saturate(var(--a-sat-cristal));
+  box-shadow:
+    var(--a-sombra-flotante),
+    inset 0 0 0 1px var(--a-filo),
+    inset 0 1.5px 0 0 var(--a-brillo);
+  translate: -50% 0;
+}
+.a-senal > :not(.a-senal-vidrio) {
+  position: relative;
+}
+.a-senal p {
+  min-width: 0;
+  flex: 1;
+  padding-right: 6px;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+.a-senal b {
+  font-weight: 500;
+}
+.a-senal small {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--a-tinta-suave);
+  text-wrap: pretty;
+}
+.a-senal:has(small) .a-senal-vidrio {
+  border-radius: 26px;
+}
+.a-senal-accion,
+.a-senal-cierra {
+  flex: none;
+  min-width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.a-senal-accion {
+  padding-inline: 16px;
+  color: var(--a-papel);
+  background: var(--a-tinta);
+  transition: scale 160ms var(--ease-out);
+}
+.a-senal-accion:active {
+  scale: 0.96;
+}
+/* Se ven de 36 y se tocan de 44. */
+.a-senal :is(.a-senal-accion, .a-senal-cierra)::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+.a-senal :is(.a-senal-accion, .a-senal-cierra):focus-visible {
+  outline: 2px solid var(--a-anillo);
+  outline-offset: 2px;
+}
+.a-senal-cierra {
+  display: grid;
+  place-items: center;
+  color: var(--a-tinta-suave);
+}
+
+/* ── La palomita ── */
+.a-senal-marca {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  color: var(--a-tinta);
+}
+.a-senal-lleno {
+  fill: currentColor;
+  transform-origin: center;
+  scale: 0;
+}
+.a-senal-aro,
+.a-senal-si,
+.a-senal-no {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.a-senal-aro {
+  stroke: currentColor;
+  stroke-width: 4;
+  transform-origin: center;
+}
+.a-senal-si,
+.a-senal-no {
+  stroke: var(--a-papel);
+  stroke-width: 6;
+}
+.a-senal:is([data-como='va'], [data-como='espera']) .a-senal-aro {
+  stroke-dashoffset: 0.72;
+  animation: a-senal-gira 900ms linear infinite;
+}
+.a-senal[data-como='espera'] .a-senal-aro {
+  animation-duration: 2600ms;
+}
+.a-senal[data-como='espera'] .a-senal-marca {
+  color: var(--a-alerta-texto);
+}
+.a-senal[data-como='no'] .a-senal-marca {
+  color: var(--a-mal-texto);
+}
+.a-senal:is([data-como='si'], [data-como='no']) .a-senal-lleno {
+  scale: 1;
+  transition: scale var(--a-resorte-vivo-ms) var(--a-resorte-vivo);
+}
+.a-senal[data-como='si'] .a-senal-si,
+.a-senal[data-como='no'] .a-senal-no {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 380ms var(--ease-out) 160ms;
+}
+@keyframes a-senal-gira {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* ── Cómo llega y cómo se va ── */
+.a-senal-vidrio {
+  animation: a-senal-abre var(--a-resorte-vivo-ms) var(--a-resorte-vivo) 120ms backwards;
+}
+.a-senal-marca {
+  animation: a-senal-centro var(--a-resorte-vivo-ms) var(--a-resorte-vivo) 120ms backwards;
+}
+.a-senal > :is(p, button) {
+  animation: a-senal-dice 220ms var(--ease-out) 260ms backwards;
+}
+/* Llegar ya contestada: el disco y la palomita se ven trazarse desde cero. */
+@starting-style {
+  .a-senal:is([data-como='si'], [data-como='no']) .a-senal-lleno {
+    scale: 0;
+  }
+  .a-senal[data-como='si'] .a-senal-si,
+  .a-senal[data-como='no'] .a-senal-no {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes a-senal-abre {
+  from {
+    width: var(--mide);
+    scale: 0.5;
+    opacity: 0;
+  }
+}
+@keyframes a-senal-centro {
+  from {
+    translate: calc(var(--ancho, 240px) / 2 - 28px) 0;
+    scale: 0.5;
+  }
+}
+@keyframes a-senal-dice {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+  }
+}
+.a-senal[data-sale] {
+  opacity: 0;
+  scale: 0.96;
+  transition:
+    opacity 200ms var(--ease-out),
+    scale 200ms var(--ease-out);
+}
+
+/* La muestra de la Vitrina */
+.sn-muestra {
+  display: block;
+  width: 72px;
+  height: 72px;
+  border-radius: 22px;
+  background: var(--de);
+  box-shadow: var(--a-sombra-control);
+  transition: background-color 200ms var(--ease-out);
+}
+
+/* ── Versión ligera: material liso, sin vidrio que calcular ni nada que se estire ── */
+.a-senal[data-version='ligera'] .a-senal-vidrio {
+  background: var(--a-papel);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.a-senal[data-version='ligera'] :is(.a-senal-vidrio, .a-senal-marca, p, button),
+[data-movimiento='calma'] .a-senal :is(.a-senal-vidrio, .a-senal-marca, p, button) {
+  animation: a-aparece 180ms ease backwards;
+}
+.a-senal[data-version='ligera'],
+[data-movimiento='calma'] .a-senal {
+  transition: opacity 200ms ease;
+}
+[data-movimiento='calma'] .a-senal :is(.a-senal-lleno, .a-senal-si, .a-senal-no) {
+  transition: none;
+}
+[data-movimiento='calma'] .a-senal .a-senal-aro {
+  animation: none;
+  stroke-dashoffset: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-senal,
+  .a-senal * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -193,11 +193,13 @@ export interface ConsultaDeLaMesa {
   readonly version?: number;
   /** De paso, si cambió la carta: la versión que ya se tiene, o nulo si ninguna. Sin esto no se busca. */
   readonly carta?: number | null;
+  /** La `vista` de la carta que ya tiene: si no es la de ahora, la carta viene en la misma respuesta aunque no se pida. */
+  readonly vista?: number;
 }
 export type RespuestaDeLaMesa = SiCambio<MesaDelComensal> & {
   /** La hora del servidor cuando llegó la pregunta: con ella, todos los aparatos preguntan en el mismo momento. */
   readonly ahora: string;
-  /** Sólo si se preguntó por ella. */
+  /** Sólo si se preguntó por ella, o si cambió cómo se ve el portal. */
   readonly carta?: SiCambio<CartaDelComensal>;
 };
 
@@ -215,6 +217,8 @@ export interface PlatilloDelPortal {
 /** Lo que casi no cambia. */
 export interface CartaDelComensal extends AspectoDelPortal {
   readonly version: number;
+  /** La versión de cómo se ve y qué se puede, sin los platillos: la mesa ya la sabe, y con ella avisa enseguida. */
+  readonly vista: number;
   readonly negocio: { readonly nombre: string; readonly lugar: string };
   readonly puede: AjustesDelPortal;
   /** Con qué suena el teléfono. Nulo: callado. */

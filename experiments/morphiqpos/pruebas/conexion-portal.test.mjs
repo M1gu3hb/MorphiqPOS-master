@@ -46,6 +46,11 @@ function servidor() {
     cambiaLaCarta: () => void (c++, v++),
     /** Cambió algo que no está en su cuenta: la mesa sigue igual. */
     cambiaSoloLaCarta: () => void c++,
+    /** Cómo se ve: lo del negocio en la carta, sin los platillos. */
+    negocio: 'Fonda de prueba', guardado: { diseno: 'color', cambios: { orden: ['sec-2', 'sec-1'] } }, colores: { 'sec-1': '#7a2233' },
+    vista: () => [...JSON.stringify([s.negocio, s.guardado, s.colores, s.ajustes])].reduce((t, x) => (t * 31 + x.charCodeAt(0)) % 2_147_483_647, 7),
+    /** La gerencia cambia cómo se ve. */
+    viste: (con) => void (Object.assign(s, con), c++),
     /** Su reloj. El del teléfono va por su lado. */
     hora: Date.now,
   }
@@ -100,14 +105,14 @@ function servidor() {
       if (s.ajustes.encendido) s.yo ??= 'yo-1'
       return { no: null, mesa: s.mesa() }
     },
-    'mesa-del-comensal': ({ version, carta }) => ({
-      ...(version === v ? { igual: true } : s.yo ? s.mesa() : { ...s.mesa(), parada: 'cerrada', mesa: { nombre: '', sillas: 0, mesero: '', abierta: false } }),
+    'mesa-del-comensal': ({ version, carta, vista }) => ({
+      ...(version === v ? { igual: true } : s.yo ? { ...s.mesa(), ...(!s.ajustes.encendido && { yo: null, gente: [], lineas: [] }) } : { ...s.mesa(), parada: 'cerrada', mesa: { nombre: '', sillas: 0, mesero: '', abierta: false } }),
       ahora: new Date(s.hora()).toISOString(),
-      ...(carta !== undefined && s.yo && { carta: RUTAS['carta-del-comensal']({ version: carta }) }),
+      ...((carta !== undefined || (vista !== undefined && vista !== s.vista())) && s.yo && { carta: RUTAS['carta-del-comensal']({ version: carta }) }),
     }),
     'carta-del-comensal': ({ version }) => {
       if (!s.yo) throw 'NO_ENCONTRADO'
-      return version === c ? { igual: true } : { version: c, negocio: { nombre: 'Fonda de prueba', lugar: 'Centro' }, guardado: { diseno: 'color', cambios: { orden: ['sec-2', 'sec-1'] } }, colores: { 'sec-1': '#7a2233' }, puede: s.ajustes, secciones: s.carta }
+      return version === c ? { igual: true } : { version: c, vista: s.vista(), negocio: { nombre: s.negocio, lugar: 'Centro' }, guardado: s.guardado, colores: s.colores, puede: s.ajustes, secciones: s.carta }
     },
     'gesto-del-comensal': (g) => ({ no: gesto(g), mesa: s.mesa() }),
   }
@@ -139,12 +144,13 @@ function telefono(s, antes = {}) {
   let ahora = 1_000_000
   let ids = antes.ids ?? 0
   const relojes = new Set()
-  const [red, vista] = [new Set(), new Set()]
+  const [red, vista, toques] = [new Set(), new Set(), new Set()]
   s.hora = () => 1_700_000_001_234 + ahora
   const t = {
     disco: antes.disco ?? caja(), propio: antes.propio ?? caja(), hay: true, escondido: false,
     pide: (a, c) => (t.hay ? s.atiende(a, c) : Promise.resolve({ ok: false, codigo: 'SIN_RESPUESTA' })),
     hayRed: () => t.hay, oyeRed: (f) => (red.add(f), () => red.delete(f)), seVe: () => !t.escondido, oyeVista: (f) => (vista.add(f), () => vista.delete(f)),
+    oyeToque: (f) => (toques.add(f), () => toques.delete(f)),
     ahora: () => ahora,
     despierta: 0,
     luego(f, ms) {
@@ -159,6 +165,7 @@ function telefono(s, antes = {}) {
       t.hay = si
       red.forEach((f) => f())
     },
+    toca: () => toques.forEach((f) => f()),
     esconde(si) {
       t.escondido = si
       vista.forEach((f) => f())
@@ -386,10 +393,86 @@ test('apagan el portal con el teléfono abierto y lo vuelven a encender: se ente
   s.cambiaLaCarta()
   await t.pasan(4_600)
   assert.equal(f().parada, 'apagado')
+  await t.pasan(60_000)
   s.ajustes = { ...s.ajustes, encendido: true }
   s.cambiaLaCarta()
   await t.pasan(4_600)
   assert.equal(f().parada, null)
+  assert.ok(f().yo, 'sigue en su lugar')
+  p.cierra()
+})
+
+/** Sentado, y luego se apaga el portal. `mas`: el tiempo que lleva apagado (ms). */
+async function apagado(mas) {
+  const x = await sentado()
+  x.s.ajustes = { ...x.s.ajustes, encendido: false }
+  x.s.cambiaLaCarta()
+  await x.t.pasan(4_600)
+  assert.equal(x.f().parada, 'apagado')
+  await x.t.pasan(mas)
+  x.s.pedidas.length = 0
+  return x
+}
+const MEDIA_HORA = 30 * 60_000
+
+test('con el portal apagado deja de preguntar a la media hora', async () => {
+  const { s, t, p } = await apagado(MEDIA_HORA - 60_000)
+  await t.pasan(50_000)
+  assert.ok(s.pedidas.length > 5, 'todavía pregunta')
+  await t.pasan(20_000)
+  s.pedidas.length = 0
+  await t.pasan(3 * 3_600_000)
+  assert.equal(s.pedidas.length, 0)
+  p.cierra()
+})
+
+test('callado por apagado: al tocar la pantalla o volver a ella pregunta una vez, y si sigue apagado se vuelve a callar', async () => {
+  const { s, t, p } = await apagado(MEDIA_HORA + 60_000)
+  // Muchos toques seguidos son una pregunta.
+  for (let i = 0; i < 5; i++) t.toca()
+  await t.pasan(600_000)
+  assert.equal(s.pedidas.length, 1)
+  t.esconde(true)
+  await t.pasan(600_000)
+  assert.equal(s.pedidas.length, 1, 'al irse no pregunta')
+  t.esconde(false)
+  await t.pasan(600_000)
+  assert.equal(s.pedidas.length, 2)
+  p.cierra()
+  t.toca()
+  await t.pasan(60_000)
+  assert.equal(s.pedidas.length, 2, 'ya se fue de la página')
+})
+
+test('callado por apagado: si ya lo encendieron, al tocarla vuelve la carta y sigue como siempre', async () => {
+  const { s, t, p, f } = await apagado(MEDIA_HORA + 60_000)
+  s.ajustes = { ...s.ajustes, encendido: true }
+  s.cambiaLaCarta()
+  await t.pasan(60_000)
+  assert.equal(f().parada, 'apagado')
+  t.toca()
+  await t.pasan(1_000)
+  assert.equal(f().parada, null)
+  s.pedidas.length = 0
+  await t.pasan(60_000)
+  assert.ok(s.pedidas.length > 10)
+  // Otra vez apagado: la media hora cuenta desde ahora.
+  s.ajustes = { ...s.ajustes, encendido: false }
+  s.cambiaLaCarta()
+  await t.pasan(10 * 60_000)
+  s.pedidas.length = 0
+  await t.pasan(60_000)
+  assert.ok(s.pedidas.length > 10)
+  p.cierra()
+})
+
+test('con la mesa andando, tocar la pantalla no pregunta de más', async () => {
+  const { s, t, p } = await sentado()
+  await t.pasan(60_000)
+  const antes = s.pedidas.length
+  for (let i = 0; i < 20; i++) t.toca()
+  await quieto()
+  assert.equal(s.pedidas.length, antes)
   p.cierra()
 })
 
@@ -408,6 +491,45 @@ test('quieto, una llamada por vuelta y a la hora en punto del servidor; la carta
   await t.pasan(50_000)
   assert.equal(f().carta[1].precio, 29000)
   assert.ok(s.pedidas.slice(antes).every((x) => x.accion === 'mesa-del-comensal'))
+  p.cierra()
+})
+
+test('lo que el negocio cambia de su portal se ve en la siguiente vuelta, sin una llamada de más', async () => {
+  const { s, t, p, f } = await sentado()
+  await t.pasan(20_000)
+  const antes = s.pedidas.length
+  const enCinco = async (con, que, queda) => {
+    s.viste(con)
+    await t.pasan(5_000)
+    assert.deepEqual(que(), queda)
+  }
+  await enCinco({ guardado: { diseno: 'color', cambios: { letra: 'revista' } } }, () => f().guardado.cambios.letra, 'revista')
+  await enCinco({ colores: { 'sec-1': '#123456' } }, () => f().colores, { entradas: '#123456' })
+  await enCinco({ negocio: 'La Casa Nueva' }, () => f().negocio.nombre, 'La Casa Nueva')
+  await enCinco({ ajustes: { ...s.ajustes, llamar: false } }, () => f().puede.llamar, false)
+  await t.pasan(20_000)
+  const van = s.pedidas.slice(antes)
+  assert.deepEqual([...new Set(van.map((x) => x.accion))], ['mesa-del-comensal'])
+  assert.ok(van.length <= 9, `${van.length} en 40 segundos`)
+  p.cierra()
+})
+
+test('muchos cambios seguidos: se queda con el último, y sin red lo ve al volver', async () => {
+  const { s, t, p, f } = await sentado()
+  await t.pasan(10_000)
+  for (const letra of ['clasica', 'revista', 'rotulo', 'cercana']) {
+    s.viste({ guardado: { diseno: 'color', cambios: { letra } } })
+    await t.pasan(700)
+  }
+  await t.pasan(5_000)
+  assert.equal(f().guardado.cambios.letra, 'cercana')
+  t.red(false)
+  s.viste({ guardado: { diseno: 'color', cambios: { letra: 'limpia' } } })
+  await t.pasan(60_000)
+  assert.equal(f().guardado.cambios.letra, 'cercana')
+  t.red(true)
+  await t.pasan(0)
+  assert.equal(f().guardado.cambios.letra, 'limpia')
   p.cierra()
 })
 

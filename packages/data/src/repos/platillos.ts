@@ -67,6 +67,17 @@ export async function leerPlatillos(
   return rows;
 }
 
+/** Cómo se llaman, también los que ya se quitaron: con esto se sabe si un premio dice un platillo. */
+export async function nombresDeLaCarta(tx: Transaccion, organizacionId: string): Promise<readonly string[]> {
+  const filas = await tx
+    .selectFrom('productos')
+    .select('nombre')
+    .where('organizacion_id', '=', organizacionId)
+    .where('destino', '=', 'venta')
+    .execute();
+  return filas.map(({ nombre }) => nombre);
+}
+
 /** Aparta los platillos hasta que esto termine, siempre en el mismo orden. */
 export async function apartarPlatillos(
   tx: Transaccion,

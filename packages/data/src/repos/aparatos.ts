@@ -119,6 +119,13 @@ export async function olvidarAparato(tx: Transaccion, organizacionId: string, id
     .execute();
 }
 
+/** Los que se ponen nombre solos van en fila: dos tabletas de la misma persona, abiertas a la vez, escogerían el mismo. */
+export async function formarParaNombre(tx: Transaccion, sucursalId: string): Promise<void> {
+  await sql`
+    select pg_advisory_xact_lock(hashtext('morphiqpos.aparatos.nombre'), hashtext(${sucursalId}))
+  `.execute(tx);
+}
+
 /** Quién más se llama así en la sucursal. La base no deja dos iguales, aunque una ya esté olvidada. */
 export async function elQueSeLlama(
   tx: Transaccion,

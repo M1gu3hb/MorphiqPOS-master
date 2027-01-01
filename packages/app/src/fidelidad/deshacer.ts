@@ -18,7 +18,16 @@ import { regresarLosDeLaCuenta } from './regresar-premio.ts';
 
 const SE_DESHACE: readonly string[] = ['visita', 'puntos', 'mano', 'canje'];
 
-/** Deshace algo de una tarjeta, también apagada o borrada: corregir no depende de eso. */
+/** En qué cuenta está el premio de ese canje: la de su renglón, que al juntar mesas pudo cambiar. Nulo: en ninguna. */
+async function dondeSeUso({ tx, ambito }: Contexto, canjeId: string): Promise<string | null> {
+  const [usado] = await repoFidelidad.premiosEnCuenta(tx, ambito.organizacionId, { canjeId });
+  return usado?.cuentaId ?? null;
+}
+
+/**
+ * Deshace algo de una tarjeta, también apagada o borrada: corregir no depende de eso. El premio que se usó en una cuenta
+ * vuelve sólo si ya se devolvió completa: antes, el platillo se quedaría gratis y el premio en la tarjeta.
+ */
 export const deshacerDeTarjeta = definirComando({
   nombre: 'fidelidad.deshacer',
   entidad: 'tarjeta_de_cliente',
@@ -35,7 +44,8 @@ export const deshacerDeTarjeta = definirComando({
       throw new Rechazo('NO_ENCONTRADO', null);
     }
     const { tarjetaId, cuentaId, sucursalId } = donde;
-    if (cuentaId !== null) await repoCuentas.apartarCuentas(tx, organizacionId, [cuentaId]);
+    const suyas = [cuentaId, await dondeSeUso(ctx, movimiento)].filter((una) => una !== null);
+    const cuentas = await repoCuentas.apartarCuentas(tx, organizacionId, suyas);
     await repoFidelidad.apartarAunqueNoEste(tx, organizacionId, tarjetaId);
     const guardados = await repoFidelidad.leerMovimientos(tx, organizacionId, [tarjetaId]);
     const movimientos = guardados.map(comoMovimiento);
@@ -45,10 +55,9 @@ export const deshacerDeTarjeta = definirComando({
     if (yaSeCanjeo(movimientos, uno.grupo)) throw noSuma('premio-usado');
 
     const esCanje = uno.que === 'canje';
-    // Si no, el platillo se quedaría gratis y el premio volvería a la tarjeta.
-    if (esCanje && (await repoFidelidad.premiosEnCuenta(tx, organizacionId, { canjeId: uno.id })).length > 0) {
-      throw noSuma('en-una-cuenta');
-    }
+    const enCuenta = esCanje ? await dondeSeUso(ctx, uno.id) : null;
+    const seDevolvio = cuentas.some(({ id: una, estado }) => una === enCuenta && estado === 'reembolsada');
+    if (enCuenta !== null && !seDevolvio) throw noSuma('en-una-cuenta');
     const suya = esCanje && (await esDeLaUnicaQueAutoriza(ctx, tarjetaId));
     // El premio vuelve a la tarjeta: tampoco eso lo responde su dueño.
     if (esCanje && !suya) await esDeAlguienDeAqui(ctx, tarjetaId);
@@ -62,11 +71,21 @@ export const deshacerDeTarjeta = definirComando({
     const responde = exigirPermiso(ctx, permiso);
     const { hoy } = await leerAjustes(tx, organizacionId, ahora);
     const autorizaId = permiso === 'libre' ? null : responde;
-    const hecho = await revertir(ctx, { tarjetaId, sucursalId, hoy }, movimientos, uno.grupo, 'deshace', autorizaId);
-    const de = comoMovimiento(uno).de;
+    const como = { autorizaId, cuentaId: enCuenta };
+    const hecho = await revertir(ctx, { tarjetaId, sucursalId, hoy }, movimientos, uno.grupo, 'deshace', como);
+    const { de, premio } = comoMovimiento(uno);
     const antes = suma(movimientos, de);
     const saldo = suma(await movimientosDe(tx, organizacionId, tarjetaId), de);
-    ctx.auditar({ entidadId: tarjetaId, payload: { deshace: uno.id, movimiento: hecho, saldo, ...(suya && { enLaSuya: true }) } });
+    ctx.auditar({
+      entidadId: tarjetaId,
+      payload: {
+        deshace: uno.id,
+        movimiento: hecho,
+        saldo,
+        ...(enCuenta !== null && { cuentaId: enCuenta, premio: premio?.nombre ?? null }),
+        ...(suya && { enLaSuya: true }),
+      },
+    });
     return { movimiento: hecho, cuanto: saldo - antes, saldo, gano: [] };
   },
 });

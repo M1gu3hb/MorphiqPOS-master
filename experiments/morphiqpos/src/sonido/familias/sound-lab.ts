@@ -72,6 +72,7 @@ export const SOUND_LAB: SonidosDeFamilia = {
 
   llamada: { receta: 'callout', afinado: { volume: -2 }, otros: ['callout', 'signal', 'nudge', 'chime'] },
   atencion: { receta: 'nudge', otros: ['nudge', 'hint', 'tine'] },
+  guardado: { receta: 'check', otros: ['check', 'clasp', 'tine'] },
   deshacer: { receta: 'undo', otros: ['undo', 'retreat', 'rebound'] },
   error: { receta: 'shrug', otros: ['shrug', 'shake', 'nudge'] },
 }

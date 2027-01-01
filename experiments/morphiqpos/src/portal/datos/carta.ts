@@ -1,5 +1,5 @@
 import { cartaViva, GRUPOS, MARCAS, type Categoria, type Opciones, type Platillo as DelMenu } from '~/data/menu'
-import { parecido } from '~/data/secciones'
+import { conSuPalabra, parecido } from '~/data/secciones'
 
 import { fotoDe } from './fotos'
 import type { Grupo, Platillo } from './tipos'
@@ -48,12 +48,8 @@ export function resumenDe(p: Platillo, o: Opciones, nota?: string) {
   for (const g of p.grupos ?? [])
     for (const x of g.opciones) {
       if (!o[g.id]?.includes(x.id)) continue
-      const dice = x.nombre.toLowerCase()
       const como = g.seLee ?? g.id
-      if (como === 'sin') partes.push(`sin ${dice}`)
-      else if (como === 'extras') partes.push(`con ${dice}`)
-      else if (como === 'picante') x.id !== g.defecto && partes.push(`picante ${dice}`)
-      else partes.push(dice)
+      if (como !== 'picante' || x.id !== g.defecto) partes.push(conSuPalabra(como, x.nombre))
     }
   if (nota) partes.push(`«${nota}»`)
   const t = partes.join(' · ')

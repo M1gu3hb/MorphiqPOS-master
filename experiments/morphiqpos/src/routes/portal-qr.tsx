@@ -14,20 +14,22 @@ import { useCarta } from '~/site/carta'
 import { alVerElPortal } from '~/site/datos/al-ver-el-portal'
 import { MOTOR } from '~/site/datos/encendido'
 import { llegoElPuesto, porqueNoHayPuesto } from '~/site/datos/puesto-del-motor'
-import { useEnLinea } from '~/site/idavuelta'
 import { useNegocio } from '~/site/negocio-vivo'
 import { guardaPuesto, seccionesDeLaCarta, usePuesto, type Puesto } from '~/site/portal-qr'
 import { usePrefs } from '~/site/prefs'
 import { Enlace, navegar } from '~/site/router'
+import { loSabra } from '~/site/se-guarda'
 import { useVentaGuardada } from '~/site/venta-guardada'
 import { Ico, useMedia } from '~/ui/base'
 import { Cambia } from '~/ui/cambia'
 import { Segmentado } from '~/ui/controles'
 import { Interruptor } from '~/ui/entradas'
+import { Senal, useSenal } from '~/ui/senal'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
 import { TelefonoPortal } from '~/ui/telefono-portal'
 
 import { PanelCarta } from './piezas/portal-carta'
+import { dicePortal } from './piezas/portal-dice'
 import { alDiseno, PanelDiseno } from './piezas/portal-diseno'
 import { PanelCuenta, PanelPedido, type Donde } from './piezas/portal-pedido'
 
@@ -64,38 +66,19 @@ const RECOMENDADO: Record<Exclude<Pestana, 'diseno'>, (p: Puesto) => Puesto> = {
 /** Lo que no es lo de siempre, para verlo cuando se quiera: `?caso=cargando`. Igual que en el portal. */
 const casoDe = () => (typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('caso'))
 
-/** El último cambio: qué fue, cómo estaba y si este aparato lo dejó guardar. */
-type Toque = { que: string; antes: Puesto; bien: boolean }
-
 function useCambios(ensena: (x: Hacia) => void) {
   const a = usePuesto()
-  const enLinea = useEnLinea()
-  const [toque, setToque] = useState<Toque | null>(null)
+  const senal = useSenal<Puesto>('portal')
   const cambia = (que: string, nuevo: Puesto, x: Hacia = CARTA) => {
-    const bien = guardaPuesto(a, nuevo)
-    setToque((t) => ({ que, antes: t?.que === que ? t.antes : a, bien }))
-    if (!bien) momento('error')
+    const antes = senal.antesDe(que) ?? a
+    /** Sólo lo que se tocó: lo que se haya cambiado después se queda. */
+    const pon = (de: Puesto, hacia: Puesto) => loSabra(guardaPuesto(de, hacia))
+    // Encender y apagar se deshace en el mismo interruptor.
+    const deshacer = que === 'encendido' ? undefined : () => pon(nuevo, antes)
+    senal.anota({ ...dicePortal(que, a, nuevo), clave: que, antes, deshacer, otra: () => pon(antes, nuevo) }, pon(a, nuevo))
     ensena(x)
   }
-  const deshacer = () => {
-    if (!toque) return
-    momento('deshacer')
-    guardaPuesto(a, { ...toque.antes, puede: { ...toque.antes.puede, encendido: a.puede.encendido } })
-    setToque(null)
-  }
-  /** Lo que va junto al ajuste que se acaba de tocar. */
-  const guardado = (que: string) => {
-    if (toque?.que !== que) return null
-    return (
-      <span className="pq-guardado">
-        {toque.bien ? <span>{enLinea ? 'Guardado' : 'Se guarda al volver'}</span> : <b role="alert">No se guardó</b>}
-        <button type="button" onClick={toque.bien ? deshacer : () => setToque({ ...toque, bien: guardaPuesto(toque.antes, a) })}>
-          {toque.bien ? 'Deshacer' : 'Reintentar'}
-        </button>
-      </span>
-    )
-  }
-  return { a, toque, cambia, guardado, olvida: () => setToque(null) }
+  return { a, senal, cambia }
 }
 
 /** El teléfono con el portal adentro, vestido con lo que se va eligiendo. */
@@ -123,7 +106,7 @@ export default function PortalQR() {
   const [pestana, setPestana] = useState<Pestana>('diseno')
   const [m, setM] = useState<Muestra>({ vista: 'carta', parte: 'arriba', vez: 0 })
   const ensena = (x: Hacia) => setM((p) => ({ ...p, seccion: undefined, parte: 'medio', ...x, vez: p.vez + 1 }))
-  const { a, toque, cambia, guardado, olvida } = useCambios(ensena)
+  const { a, senal, cambia } = useCambios(ensena)
   /** Lo que se le hizo a cada diseño en esta visita: probar otro y regresar no lo pierde. */
   const probados = useRef<Partial<Record<DisenoId, Guardado>>>({})
   const { guardado: g, puede, colores } = a
@@ -163,7 +146,6 @@ export default function PortalQR() {
   const enciende = (si: boolean) => {
     momento(si ? 'encender' : 'apagar')
     cambia('encendido', { ...a, puede: { ...puede, encendido: si } }, si ? ARRIBA : DONDE.muelle)
-    olvida()
   }
   const recomendado = pestana === 'diseno' ? null : RECOMENDADO[pestana](a)
 
@@ -180,7 +162,6 @@ export default function PortalQR() {
           Volver a lo recomendado
         </button>
       )}
-      {pestana !== 'diseno' && guardado('vuelta')}
       <button type="button" className="pq-codigos" onClick={() => (momento('pantalla'), navegar('codigos'))}>
         Códigos de las mesas
         <Ico icon={ArrowRight01Icon} size={18} />
@@ -235,7 +216,6 @@ export default function PortalQR() {
                     colorNegocio={COLOR_DE_CASA}
                     tema={luz}
                     apartado={!mismo(alDiseno(g), g)}
-                    guardado={guardado}
                     alElegir={eligeDiseno}
                     alPoner={(que, valor) => pinta(que, cambiarEstilo(g, que, valor), ARRIBA)}
                     alVolver={() => {
@@ -252,7 +232,6 @@ export default function PortalQR() {
                     colores={colores}
                     tema={luz}
                     aqui={m.seccion ?? null}
-                    guardado={guardado}
                     alSaludar={(v) => pinta('saludo', cambiarEstilo(g, 'saludo', v), ARRIBA)}
                     alVer={(id) => ensena({ vista: 'carta', seccion: id })}
                     alOrdenar={(o) => pinta('orden', cambiarEstilo(g, 'orden', mismo(o, secciones.map((s) => s.id)) ? [] : o), ARRIBA)}
@@ -265,8 +244,8 @@ export default function PortalQR() {
                     alEnsenar={(que, si) => pinta('ve', cambiarVe(g, que, si))}
                   />
                 )}
-                {pestana === 'pedido' && <PanelPedido puede={puede} guardado={guardado} alPoner={puedeSi} />}
-                {pestana === 'cuenta' && <PanelCuenta puede={puede} propina={propina} califica={e.ve.calificar} guardado={guardado} alPoner={puedeSi} alCalificar={(si) => pinta('calificar', cambiarVe(g, 'calificar', si), DONDE[si ? 'valorar' : puede.cuenta ? 'cuenta' : 'muelle'])} />}
+                {pestana === 'pedido' && <PanelPedido puede={puede} alPoner={puedeSi} />}
+                {pestana === 'cuenta' && <PanelCuenta puede={puede} propina={propina} califica={e.ve.calificar} alPoner={puedeSi} alCalificar={(si) => pinta('calificar', cambiarVe(g, 'calificar', si), DONDE[si ? 'valorar' : puede.cuenta ? 'cuenta' : 'muelle'])} />}
                 {movil && encendido && pies}
               </Cambia>
             )}
@@ -274,9 +253,7 @@ export default function PortalQR() {
         </div>
         {(!movil || !encendido) && pies}
       </div>
-      <span role="status" className="sr-only">
-        {toque?.bien ? 'Guardado' : ''}
-      </span>
+      <Senal de={senal} muestra=".pq-mesa" panel=".pq-lado" />
     </div>
   )
 }

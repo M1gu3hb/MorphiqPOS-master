@@ -73,6 +73,8 @@ export type DeAtender = Pick<DelNegocio, 'leer' | 'buscar' | 'ver' | 'cuentas' |
     enCuenta?: (p: Parameters<DelNegocio['canjear']>[0] & EnCuenta) => Promise<R<Hecho>>
     /** Lo que se le da para que vea la suya. */
     enlace?: (tarjeta: string) => Promise<Readonly<{ ok: true; enlace: string }> | No>
+    /** Le da otro: el de antes deja de abrir en ese momento. Lo que lleva no cambia. */
+    cambiaEnlace?: (tarjeta: string) => Promise<Readonly<{ ok: true }> | No>
   }>
 
 export function puertaDelNegocio(a: Almacen, quien: Quien, unica = false): DelNegocio {

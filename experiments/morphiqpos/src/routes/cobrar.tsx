@@ -15,7 +15,7 @@ import { momento } from '~/momentos'
 import { deQuienes, mandaAlCobrar, quitaAlCobrar } from '~/portal/pedido'
 import { usePropinaDelPortal } from '~/portal/pos/propina'
 import { useCarta } from '~/site/carta'
-import { avisarCobrado, avisarDeSuTarjeta, avisarSiCambio } from '~/site/cobrado'
+import { avisarCobrado, avisarDeSuTarjeta, avisarSiCambio, porCancelar } from '~/site/cobrado'
 import { cobroDe, cobroSin, pagaSolo, porMandar, propinaDe, terminarCobro, tomarCobro, type Ajuste, type Toma } from '~/site/cobro'
 import { useClienteDeMesa } from '~/site/datos/clientes'
 import { alDia, cobrarVivo, sobreDe, type Queda } from '~/site/datos/cobrar-vivo'
@@ -681,7 +681,7 @@ function Exito({ recibo }: { recibo: Recibo }) {
           centavos={recibo.cuenta.centavos}
           pagos={recibo.cuenta.pagos}
           renglones={recibo.cuenta.renglones}
-          texto="Se devuelve por donde se cobró, con su propina, y la cuenta queda cancelada. Si fue con tarjeta, cancélala también en la terminal."
+          texto={recibo.cuenta.centavos ? 'Se devuelve por donde se cobró, con su propina, y la cuenta queda cancelada. Si fue con tarjeta, cancélala también en la terminal.' : 'No se cobró nada, así que no se devuelve dinero. La cuenta queda cancelada y, si usó un premio, vuelve a su tarjeta.'}
         />
       )}
       {impresora.fase !== 'lista' && <Impresion control={impresora} etiqueta={`Ticket ${recibo.folio}`} papel={<PapelTicket t={recibo.ticket} />} tope={acciones} className="mt-8" />}
@@ -1013,10 +1013,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     const conQue = new Set(todas.map((e) => e.metodo)).size > 1 ? conQuePago(todas) : undefined
     avisarSiCambio(queda)
     avisarDeSuTarjeta(queda, cliente?.nombre)
-    // De lo que se cobra en la caja se cancela lo de la caja: el anticipo lo resuelve gerencia.
-    const pagos = cuenta?.pagos.filter((p) => !p.devuelto && p.metodo !== 'anticipo') ?? []
-    const pagado = pagos.reduce((t, p) => t + p.montoCentavos + p.propinaCentavos, 0)
-    alTerminar({ ...(cuenta && pagado && !queda.abierta && { cuenta: { id: cuenta.id, centavos: pagado, pagos, renglones: cuenta.renglones } }), ...(cuenta && { suTarjeta: { cuenta: cuenta.id, suma: queda.tarjeta } }), mesa: queda.mesa, ...lugarDe(queda.mesa), abierta: queda.abierta, falta: queda.falta, total: ticket.total, propina: ticket.propina, anticipo: suyo ? (suyo.anticipo ?? 0) : cobro.anticipo, sobra: queda.sobra, metodo, cambio: suyo ? (suyo.cambio ?? 0) : cambio, partes, folio, cliente: cliente ? { nombre: cliente.nombre, telefono: cliente.telefono } : undefined, ticket, desde, conQue })
+    alTerminar({ ...(cuenta && !queda.abierta && { cuenta: porCancelar(cuenta) }), ...(cuenta && { suTarjeta: { cuenta: cuenta.id, suma: queda.tarjeta } }), mesa: queda.mesa, ...lugarDe(queda.mesa), abierta: queda.abierta, falta: queda.falta, total: ticket.total, propina: ticket.propina, anticipo: suyo ? (suyo.anticipo ?? 0) : cobro.anticipo, sobra: queda.sobra, metodo, cambio: suyo ? (suyo.cambio ?? 0) : cambio, partes, folio, cliente: cliente ? { nombre: cliente.nombre, telefono: cliente.telefono } : undefined, ticket, desde, conQue })
   }
   /**
    * Con el motor, lo que se cobra de un toque: efectivo, transferencia y la tarjeta sin terminal. La escena empieza al tocar y espera a que el servidor diga que quedó: hasta entonces no hay

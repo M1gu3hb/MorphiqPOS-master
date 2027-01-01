@@ -2,7 +2,7 @@ import type { CartaEnPantalla, CuentaEnPantalla, ParaLlevarEnPantalla, PedidoPar
 
 import type { Pedido } from '~/data/llevar'
 import { cartaViva, CATEGORIAS, GRUPOS, opcionesConRetiradas, pesoEnTexto, type Categoria, type Grupo, type GrupoId, type Linea, type Opciones, type Platillo } from '~/data/menu'
-import { grupoDe as grupoConDinero, seccionesDe, seLeeDe, type GrupoDelMotor } from '~/data/secciones'
+import { conSuPalabra, grupoDe as grupoConDinero, seccionesDe, seLeeDe, type GrupoDelMotor } from '~/data/secciones'
 
 import { montoDescuento, type Descuento } from './estado'
 import { enCentavos, enPesos } from './traducir'
@@ -54,12 +54,9 @@ const enUnRenglon = (partes: readonly string[]) => {
   const t = partes.join(' · ')
   return t && t[0].toUpperCase() + t.slice(1)
 }
-const opcionesYNota = (opciones: RenglonEnPantalla['opciones'], nota: string | null) => [
-  ...opciones.flatMap(({ grupo, opciones: suyas }) => {
-    const como = seLeeDe(grupo)
-    const antes = como ? { sin: 'sin ', extras: 'con ', picante: 'picante ' }[como] : ''
-    return suyas.map((o) => `${antes}${o.nombre.toLowerCase()}`)
-  }),
+/** Cada opción con su palabra («sin cebolla», «con aguacate») y la nota. Lo dicen igual la comanda del mesero y la pantalla de Cocina. */
+export const opcionesYNota = (opciones: RenglonEnPantalla['opciones'], nota: string | null) => [
+  ...opciones.flatMap(({ grupo, opciones: suyas }) => suyas.map((o) => conSuPalabra(seLeeDe(grupo), o.nombre))),
   ...(nota ? [`«${nota}»`] : []),
 ]
 /** «Término medio · sin cebolla · «bien caliente»». */

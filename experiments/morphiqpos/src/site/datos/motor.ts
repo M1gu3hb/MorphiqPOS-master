@@ -50,7 +50,7 @@ type DeClientes = 'clientes' | 'cliente' | 'anadir-cliente' | 'corregir-cliente'
 /** La tarjeta de cliente frecuente (datos/frecuentes-vivos.ts y fidelidad/datos/viva.ts). */
 type DeFrecuentes =
   | 'tarjeta-en-servicio' | 'programa-de-tarjeta' | 'guardar-programa-de-tarjeta' | 'cara-de-tarjeta' | 'guardar-cara-de-tarjeta' | 'como-va-la-tarjeta' | 'registro-de-tarjetas'
-  | 'leer-tarjeta' | 'buscar-tarjeta' | 'hacer-tarjeta' | 'tarjeta' | 'enlace-de-tarjeta' | 'cuentas-por-sumar' | 'sumar-a-tarjeta' | 'sumar-a-mano' | 'canjear-premio' | 'premio-en-la-cuenta' | 'deshacer-de-tarjeta'
+  | 'leer-tarjeta' | 'buscar-tarjeta' | 'hacer-tarjeta' | 'tarjeta' | 'enlace-de-tarjeta' | 'cambiar-enlace-de-tarjeta' | 'cuentas-por-sumar' | 'sumar-a-tarjeta' | 'sumar-a-mano' | 'canjear-premio' | 'premio-en-la-cuenta' | 'deshacer-de-tarjeta'
 /** Los datos del negocio (datos/datos-vivos.ts). */
 type DeDatos = 'datos' | 'sacar-datos' | 'traer-carta' | 'dejar-en-ceros'
 /** Reservas en línea: cómo se reserva y su página (datos/reservas-del-motor.ts), y quién viene (datos/libro-del-motor.ts). */
@@ -120,6 +120,7 @@ export async function pedir<T>(accion: Accion, cuerpo: object = {}, { sola = fal
   if (ya && 'no' in ya) throw falloDe(ya.no)
   if (ya) return { datos: ya.datos as T, hora: ya.hora }
   const termino = clave ? vaUnCambio() : undefined
+  const salio = performance.now()
   let contesto = true
   try {
     return await alServidor<T>(accion, cuerpo, sola, clave)
@@ -128,7 +129,7 @@ export async function pedir<T>(accion: Accion, cuerpo: object = {}, { sola = fal
     throw e
   } finally {
     termino?.()
-    if (contesto && !clave) recordar(accion, cuerpo)
+    if (contesto && !clave) recordar(accion, cuerpo, salio)
   }
 }
 

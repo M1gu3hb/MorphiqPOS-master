@@ -79,6 +79,7 @@ export const REACCIONES: Partial<Record<MomentoId, Reaccion>> = {
   turnoCerrado: { nivel: 'momento', fuerza: 1, tono: 'cierre', paleta: 'cielo' },
   llamada: R(0.6, 'calido'),
   atencion: R(0.5, 'calido'),
+  guardado: S(0.9),
   deshacer: S(0.8),
   error: R(0.55, 'alerta'),
 }

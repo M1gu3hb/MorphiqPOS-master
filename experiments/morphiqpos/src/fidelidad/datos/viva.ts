@@ -90,7 +90,7 @@ async function leer<T>(ruta: Accion, cuerpo: object = {}): Promise<T | null> {
   const { datos } = await pedir<T>(ruta, cuerpo)
   return yo() === de ? datos : null
 }
-const comoMia = ({ id, nombre, alta, avance, vence, historia }: TarjetaALaVista): LoMio => ({
+const comoMia = ({ id, nombre, alta, avance, vence, historia, porRegresar }: TarjetaALaVista): LoMio => ({
   id,
   // Con éstos se hace su código: al punto de venta no llegan.
   llave: '',
@@ -100,6 +100,7 @@ const comoMia = ({ id, nombre, alta, avance, vence, historia }: TarjetaALaVista)
   avance,
   vence: vence === null ? null : Date.parse(vence),
   historia: historia.map(({ premio, cuando, ...x }) => ({ ...x, cuando: Date.parse(cuando), ...(premio !== null && { premio }) })),
+  ...(porRegresar && { porRegresar }),
 })
 const comoCuenta = ({ cuentaId, mesa, cuando, consumoCentavos }: CuentaPorSumar): Cuenta => ({ folio: cuentaId, mesa: mesa === null ? 'Para llevar' : nombreDeMesa(mesa), cuando: Date.parse(cuando), consumo: consumoCentavos, rebaja: 0, llevar: mesa === null, por: {}, pase: '' })
 
@@ -145,7 +146,7 @@ const LO_DICE_AQUI = (porque: string | undefined): porque is PorqueNo => porque 
 export function comoNo(e: unknown): No {
   if (e instanceof NoSePudo) return porque(e, e.dato, e.detalle)
   if (e instanceof FalloMotor) return porque(e, e.mas.dato, porQueNoLlega(e))
-  if (esDeGesto(e)) return { ok: false, porque: 'fallo', frase: e.detalle }
+  if (esDeGesto(e)) return { ok: false, porque: 'fallo', frase: e.detalle, nose: true }
   throw e
 }
 function porque({ regla }: { regla?: string }, dato: string | number | undefined, frase: string): No {
@@ -203,6 +204,13 @@ const deshacer = /* @__PURE__ */ comando('deshacerDeTarjeta', {
   nombre: 'fidelidad.deshacer',
   arma: ({ movimiento }: P<'deshacer'>, oye: Oye) => ({ sobre: movimiento, cuerpo: { movimiento }, si: 'Se deshizo en la tarjeta', no: 'No se deshizo en la tarjeta', contesta: oye }),
   luego,
+})
+const cambiarEnlace = /* @__PURE__ */ comando('cambiarEnlaceDeTarjeta', {
+  ruta: 'cambiar-enlace-de-tarjeta',
+  nombre: 'fidelidad.cambiar_enlace',
+  arma: (tarjeta: string) => ({ sobre: tarjeta, cuerpo: { tarjeta }, si: 'El enlace de la tarjeta cambió', no: 'El enlace de la tarjeta no cambió' }),
+  // El nuevo lo pide quien lo cambió, para enseñarlo.
+  luego: () => undefined,
 })
 type DeQuien = Readonly<{ cliente: string } | { nombre: string; telefono: string }>
 const hacer = /* @__PURE__ */ comando('hacerTarjeta', {
@@ -275,6 +283,14 @@ const puertaCon = (de: DeAhora): DeAtender => ({
     try {
       const { datos } = await pedir<EnlaceDeTarjeta>('enlace-de-tarjeta', { tarjeta })
       return { ok: true, enlace: `${location.origin}/t#${datos.enlace}` }
+    } catch (e) {
+      return comoNo(e)
+    }
+  },
+  async cambiaEnlace(tarjeta) {
+    try {
+      await cambiarEnlace(tarjeta)
+      return { ok: true }
     } catch (e) {
       return comoNo(e)
     }

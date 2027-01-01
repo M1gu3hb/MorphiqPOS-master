@@ -24,8 +24,15 @@ export type DeCarta = {
   alBuscar: () => void
 }
 
+/** Con cuántas letras el nombre ya no cabe en un renglón junto a la mesa, en un teléfono; y con cuántas, ni en dos a su tamaño. */
+const LARGO = { dos: 18, mas: 28 } as const
+const largoDe = ({ length: n }: string) => (n > LARGO.mas ? 'mas' : n > LARGO.dos ? 'dos' : undefined)
+
+/** El punto de en medio se queda con la palabra de antes: un renglón nunca empieza con él. */
+const conSuPunto = (nombre: string) => nombre.replace(/ ·/g, '\u00a0·')
+
 export function Casa({ negocio, estilo }: { negocio: Foto['negocio']; estilo: Estilo }) {
-  if (!estilo.logo || !negocio.logo) return <h1 className="p-casa" translate="no">{negocio.nombre}</h1>
+  if (!estilo.logo || !negocio.logo) return <h1 className="p-casa" data-largo={largoDe(negocio.nombre)} translate="no">{conSuPunto(negocio.nombre)}</h1>
   return (
     <h1 className="p-casa">
       <img className="p-logo" data-para="light" src={negocio.logo.claro} alt={negocio.nombre} />

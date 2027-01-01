@@ -45,6 +45,8 @@ export type AparienciaDelNegocio = Readonly<
 >;
 
 export interface NegocioEnPantalla {
+  /** Cambia con el nombre, las señas, el papel y la apariencia: lo que lee cualquiera del equipo. Lo demás no la mueve. */
+  readonly version: string;
   readonly nombre: string;
   /** Los de esta sucursal. */
   readonly direccion: string | null;

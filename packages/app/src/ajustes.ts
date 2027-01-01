@@ -24,6 +24,8 @@ import { ventaEn, type VentaGuardada } from './venta/ajustes-guardados.ts';
 
 /** Lo que el negocio configuró, ya entendido. Algo dañado no detiene la venta: vale lo de fábrica. */
 export interface Ajustes {
+  /** Cómo se llama el negocio. */
+  readonly nombre: string;
   readonly zona: string;
   readonly horaCambio: string;
   /** El de las cuentas que se abran. Una abierta usa el suyo. */
@@ -79,7 +81,7 @@ export async function leerAjustes(
   organizacionId: string,
   ahora: Date,
 ): Promise<Ajustes> {
-  const { zona: guardada, valores } = await repoCuentas.leerAjustes(tx, organizacionId);
+  const { nombre, zona: guardada, valores } = await repoCuentas.leerAjustes(tx, organizacionId);
   const leido = documento.safeParse(valores);
   const datos = leido.success ? leido.data : undefined;
   const zona = zonaUsable(guardada);
@@ -94,6 +96,7 @@ export async function leerAjustes(
   const venta = ventaEn(valores);
   const { puede, aspecto } = portalGuardado(valores);
   return {
+    nombre,
     zona,
     horaCambio,
     hoy,

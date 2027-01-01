@@ -21,6 +21,9 @@ const NADA: Lugar = { sucursal: '', nombre: '', domicilio: '', telefono: '', men
 
 /** Lo último que dijo el servidor. */
 let aqui: Lugar = NADA
+/** La versión de lo que llegó: el pulso trae la de ahora (datos/vigia.ts). */
+let version = ''
+export const versionDeAqui = () => version
 export const loDelServidor = () => aqui
 /** A qué horas abre cada día. Nulo: no lo ha puesto, o todavía no llega. */
 let horario: HorarioDelNegocio | null = null
@@ -101,6 +104,7 @@ export function ponerLugar({ negocio: nombre, sucursal }: Pick<SesionEnPantalla,
 let alLlegarLaApariencia: ((son: NegocioEnPantalla['apariencia']) => void) | null = null
 export const cuandoLlegueLaApariencia = (f: typeof alLlegarLaApariencia) => void (alLlegarLaApariencia = f)
 export function llegoDelNegocio({ nombre, direccion, telefono, papel, ...suyo }: NegocioEnPantalla) {
+  version = suyo.version
   alLlegarLaApariencia?.(suyo.apariencia)
   horario = suyo.horario ?? null
   ponerLoPuesto({ domicilio: !!direccion, portal: suyo.portalPuesto ?? null })

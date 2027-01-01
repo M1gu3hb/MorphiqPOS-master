@@ -7,7 +7,7 @@ import type { Ajustes, Publicacion } from '~/reservar/datos/tipos'
 import { MOTOR } from './datos/encendido'
 import { alCambiarSesion } from './datos/estado'
 import { mapaDelServidor } from './datos/mapa-vivo'
-import { comoVaLoGuardado, direccionDelMotor, guardaReservasEnElMotor, llegaronLasReservas, oyeReservas, porqueNoHayReservas, publicaEnElMotor, reservasDelMotor, seCobraEnLinea } from './datos/reservas-del-motor'
+import { direccionDelMotor, guardaReservasEnElMotor, llegaronLasReservas, oyeReservas, porqueNoHayReservas, publicaEnElMotor, reservasDelMotor, seCobraEnLinea } from './datos/reservas-del-motor'
 import { enEsteAparato } from './en-este-aparato'
 
 // LO QUE EL NEGOCIO ELIGIÓ PARA SUS RESERVACIONES EN LÍNEA. Vive donde lo lee la página (`CLAVE_RESERVAS`): al guardar aquí, la que
@@ -41,19 +41,19 @@ export const seCobra = () => !MOTOR || seCobraEnLinea()
 export const SIN_COBRO = 'Todavía no hay con quién cobrar en línea.'
 const SIN_PAGINA = 'Falta la dirección de internet donde se abre la página. La pone quien instala el sistema.'
 
-const queLleva = () => (!llegaronLasReservas() || !mapaDelServidor() ? 'falta' : comoVaLoGuardado())
+const faltaAlgo = () => !llegaronLasReservas() || !mapaDelServidor()
 const oyeTodo = (f: () => void) => {
   const [una, otra] = [oyeReservas(f), alCambiarSesion(f)]
   return () => (una(), otra())
 }
-/** Con el motor, en qué va: si falta que llegue, por qué no llega, y si lo que se tocó ya quedó guardado. */
+/** Con el motor: si falta que llegue, y por qué no llega. Si lo que se tocó ya quedó, lo dice la señal (se-guarda.ts). */
 const useCargaDelMotor = () => {
-  const va = useSyncExternalStore(oyeTodo, queLleva, queLleva)
+  const falta = useSyncExternalStore(oyeTodo, faltaAlgo, faltaAlgo)
   const { publicacion } = useDelMotor()
-  return { cargando: va === 'falta' ? (porqueNoHayReservas() ?? 'Trayendo cómo se reserva…') : null, guarda: va === 'falta' ? 'guardado' : va, sinPagina: publicacion.estado === 'publicada' && !direccionDelMotor() ? SIN_PAGINA : null } as const
+  return { cargando: falta ? (porqueNoHayReservas() ?? 'Trayendo cómo se reserva…') : null, sinPagina: publicacion.estado === 'publicada' && !direccionDelMotor() ? SIN_PAGINA : null } as const
 }
-const LISTO = { cargando: null, guarda: 'guardado', sinPagina: null } as const
-export const useCarga: () => Readonly<{ cargando: string | null; guarda: 'guardado' | 'guardando' | 'no'; sinPagina: string | null }> = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? useCargaDelMotor : () => LISTO
+const LISTO = { cargando: null, sinPagina: null } as const
+export const useCarga: () => Readonly<{ cargando: string | null; sinPagina: string | null }> = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? useCargaDelMotor : () => LISTO
 
 /** Corte enseña lo que se quedó de quien no llegó, aunque en esta visita nadie haya pasado por Mesas. Sin página publicada no carga nada. */
 export const cuidaElLibroDesdeCorte = () => void (!MOTOR && reservasEnLinea().publicacion.estado !== 'apagada' && import('./libro-en-linea').then((m) => m.cuidaElLibro()))

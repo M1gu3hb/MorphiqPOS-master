@@ -18,6 +18,10 @@ const compas = creaCompas(() => performance.now())
 /** Cuánto falta para la siguiente vuelta (ms): todos los aparatos preguntan a la misma hora del servidor. */
 export const faltaParaLaSiguiente = () => compas.falta()
 
+/** La versión de lo que el negocio dice de sí mismo, como venía en el último. */
+let delNegocio = ''
+export const negocioEnElPulso = () => delNegocio
+
 let hastaCuando = -Infinity
 /** El servidor tropezó con el último. */
 let tropezo = false
@@ -38,6 +42,7 @@ export async function pulsar(de: string, sola: boolean): Promise<boolean> {
     llegoAlla(Date.parse(datos.ahora))
     // En otra pestaña entró alguien más: lo que contestó es de esa persona.
     if (datos.de !== de) return false
+    delNegocio = datos.negocio ?? ''
     llegoElPulso(pide, datos.van, { de, salio, hora, ahora: datos.ahora })
     tropezo = false
     return true

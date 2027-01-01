@@ -1,13 +1,12 @@
 import { Add01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, PrinterIcon } from '@hugeicons/core-free-icons'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { colorQueSeLee, seOscurece } from '~/data/color-codigo'
-import { hojasPara, invitacion, MEDIDAS, pintaCodigo, pintaHoja, porHoja, seLee, vaAcostada, type CodigoMesa, type DisenoCodigo, type Medida, type Punto } from '~/data/codigos'
+import { hojasPara, invitacion, MEDIDAS, pintaCodigo, pintaHoja, porHoja, seLee, vaAcostada, type CodigoMesa, type DisenoCodigo, type Medida } from '~/data/codigos'
 import { esDeLlevar } from '~/data/llevar'
 import { momento } from '~/momentos'
 import type { Hex } from '~/portal/colores'
-import { COLOR_DE_CASA } from '~/portal/disenos'
-import { cambiaLlave, ponDiseno, quedanImpresos, regresa, useCodigos, type Quedo } from '~/site/codigos-mesas'
+import { cambiaLlave, ponDiseno, quedanImpresos, regresa, useCodigos } from '~/site/codigos-mesas'
 import { MOTOR } from '~/site/datos/encendido'
 import { llegoElPuesto } from '~/site/datos/puesto-del-motor'
 import { alVerElPortal } from '~/site/datos/al-ver-el-portal'
@@ -22,28 +21,16 @@ import { AcrilicosDeMesas, type MesaConCodigo, type Suceso } from '~/ui/acrilico
 import { Ico, teclasRadio } from '~/ui/base'
 import { Boton, Segmentado } from '~/ui/controles'
 import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableCerrar, DesplegableNota, DesplegableTitulo } from '~/ui/menus'
+import { Senal, useSenal } from '~/ui/senal'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
 
+import { diceCodigos, formaDe, FORMAS, loDistinto, SUGERIDOS } from './piezas/codigos-dice'
 import { Paleta } from './piezas/portal-paleta'
 import { Grupo } from './piezas/portal-renglones'
 
 // CÓDIGOS DE LAS MESAS (P28). Cada mesa tiene su acrílico: el elegido está al frente y los demás en su repisa. El código no
 // dice qué mesa es, así que cambiarle el número o el nombre a una mesa nunca lo rompe. El botón negro ya sabe cuáles faltan.
 
-const SUGERIDOS: readonly { hex: string; nombre: string }[] = [
-  { hex: '#15141d', nombre: 'Negro' },
-  { hex: colorQueSeLee(COLOR_DE_CASA), nombre: 'El del negocio' },
-  { hex: '#7a2233', nombre: 'Vino' },
-  { hex: '#14532d', nombre: 'Verde botella' },
-  { hex: '#1f4fb8', nombre: 'Azul' },
-]
-type Forma = { id: string; punto: Punto; logo: boolean; nombre: string }
-const FORMAS: readonly Forma[] = [
-  { id: 'cuadro', punto: 'cuadro', logo: false, nombre: 'Cuadros' },
-  { id: 'redondo', punto: 'redondo', logo: false, nombre: 'Redondo' },
-  { id: 'cuadro-logo', punto: 'cuadro', logo: true, nombre: 'Cuadros con tu inicial' },
-  { id: 'redondo-logo', punto: 'redondo', logo: true, nombre: 'Redondo con tu inicial' },
-]
 /** Lo que tarda en llenarse cada acrílico al imprimir (maqueta/acrilicos-vivos.ts). */
 const IMPRIME = { empieza: 260, cada: 55, acaba: 200 }
 /** Puntos por centímetro del papel: 300 por pulgada. */
@@ -61,8 +48,8 @@ const queDice = (m: MesaConCodigo) => {
   return m.viejo ? `Su papel dice «${m.impreso!.nombre}». Abre bien; falta imprimir el nombre.` : 'Impreso. Abre la carta de esta mesa.'
 }
 
-/** Lo último que se hizo, para deshacerlo. */
-type Toque = { que: string; /** Nulo: el servidor todavía no contesta. */ bien: boolean | null; diseno?: DisenoCodigo; mesas?: readonly CodigoMesa[]; salio?: DisenoCodigo | null }
+/** Lo que se acaba de imprimir, por si no salió. */
+type Impresos = Readonly<{ mesas: readonly CodigoMesa[]; salio: DisenoCodigo | null }>
 type Impresion = 'no' | 'va' | 'falla'
 
 export default function Codigos() {
@@ -75,7 +62,8 @@ export default function Codigos() {
   const ns = useMemo(() => deCaso(caso, enElMapa.map((m) => m.n).filter((n) => !esDeLlevar(n)).sort((a, b) => a - b)), [caso, enElMapa])
   const { diseno: d, salio, codigos, espera } = useCodigos(ns)
   const [tocada, setTocada] = useState<number | null>(null)
-  const [toque, setToque] = useState<Toque | null>(null)
+  const senal = useSenal<DisenoCodigo>('codigos')
+  const [impresos, setImpresos] = useState<Impresos | null>(null)
   const [suceso, setSuceso] = useState<Suceso | null>(null)
   const [imprime, setImprime] = useState<Impresion>('no')
   const [abre, setAbre] = useState<boolean | null>(null)
@@ -117,46 +105,26 @@ export default function Codigos() {
     setTocada(n)
   }
   const pasa = (que: Suceso['que'], cuales: readonly number[]) => setSuceso((s) => ({ que, ns: cuales, vez: (s?.vez ?? 0) + 1 }))
-  /** Se dice que quedó cuando se sabe. */
-  const anota = (quedo: Quedo, como: (t: Toque | null) => Omit<Toque, 'bien'>) => {
-    let mio: Toque | null = null
-    setToque((t) => (mio = { ...como(t), bien: quedo instanceof Promise ? null : quedo }))
-    if (quedo instanceof Promise) void quedo.then((bien) => vivo.current && setToque((t) => (t === mio && t ? { ...t, bien } : t)))
-  }
   const cambia = (que: string, si: Partial<DisenoCodigo>) => {
     momento('opcion')
-    anota(ponDiseno(si), (t) => ({ que, diseno: t?.que === que ? t.diseno : d }))
+    setImpresos(null)
+    const nuevo = { ...d, ...si }
+    const antes = senal.antesDe(que) ?? d
+    senal.anota({ ...diceCodigos(que, d, nuevo, { negocio, escanea: invita }), clave: que, antes, deshacer: () => ponDiseno(loDistinto(antes, nuevo)), otra: () => ponDiseno(loDistinto(nuevo, antes)) }, ponDiseno(si))
   }
-  const deshacer = () => {
-    if (!toque) return
-    momento('deshacer')
-    if (toque.diseno) ponDiseno(toque.diseno)
-    if (toque.mesas) regresa(toque.mesas, toque.salio)
-    if (toque.que === 'codigo') pasa('rompe', toque.mesas!.map((x) => x.n))
-    setToque(null)
-  }
-  const guardado = (que: string): ReactNode =>
-    toque?.que === que && (
-      <span className="pq-guardado">
-        {toque.bien === null ? <span>Guardando</span> : toque.bien ? <span>{enLinea ? 'Guardado' : 'Se guarda al volver'}</span> : <b role="alert">No se guardó</b>}
-        {toque.bien !== null && !(MOTOR && !toque.bien) && (
-          <button type="button" onClick={deshacer}>
-            Deshacer
-          </button>
-        )}
-      </span>
-    )
   const cambiarCodigo = () => {
     if (!m) return
     momento('quitar')
     setTocada(m.n)
-    const mesas = codigos.filter((c) => c.n === m.n)
-    anota(cambiaLlave(m.n), () => ({ que: 'codigo', mesas }))
-    pasa('rompe', [m.n])
+    setImpresos(null)
+    const antes = codigos.filter((c) => c.n === m.n)
+    const rompe = () => pasa('rompe', [m.n])
+    senal.anota({ listo: `${m.nombre} ya tiene otro código`, clave: 'codigo', deshacer: () => (rompe(), regresa(antes)) }, cambiaLlave(m.n))
+    rompe()
   }
   const imprimir = async (cuales: readonly MesaConCodigo[]) => {
     momento('ticket')
-    setToque(null)
+    setImpresos(null)
     setImprime('va')
     const papeles = cuales.map(({ n, llave, nombre }) => ({ n, llave, nombre }))
     const caben = porHoja(d.mide)
@@ -180,7 +148,10 @@ export default function Codigos() {
       () => {
         const quedo = quedanImpresos(papeles, papeles.length === mesas.length || !salio ? d : undefined, d)
         if (!vivo.current) return
-        anota(quedo, () => ({ que: 'impreso', mesas: antes, salio }))
+        const suyos = { mesas: antes, salio }
+        setImpresos(suyos)
+        // Si no quedó anotado, no se dice que sí.
+        void Promise.resolve(quedo).then((bien) => !bien && setImpresos((x) => (x === suyos ? null : x)))
         setImprime('no')
       },
       IMPRIME.empieza + IMPRIME.cada * suyas.length + IMPRIME.acaba,
@@ -227,7 +198,6 @@ export default function Codigos() {
             <div className="cm-mesa">
               <div className="cm-titulo">
                 <CualMesa mesas={mesas} elegida={m} alElegir={elegir} />
-                {guardado('codigo')}
               </div>
               <p>{queDice(m)}</p>
               <div className="cm-botones">
@@ -238,8 +208,8 @@ export default function Codigos() {
               </div>
             </div>
             <div className="pq-dentro cm-todos">
-              <Colores d={d} guardado={guardado('color')} alPoner={(color) => cambia('color', { color })} />
-              <Grupo titulo="Forma" lleva={FORMAS.find((f) => f.punto === d.punto && f.logo === d.logo)!.nombre} guardado={guardado('forma')}>
+              <Colores d={d} alPoner={(color) => cambia('color', { color })} />
+              <Grupo titulo="Forma" lleva={formaDe(d).nombre}>
                 <div className="pq-muestras cm-formas" role="radiogroup" aria-label="Forma del código">
                   {FORMAS.map((f) => {
                     const si = f.punto === d.punto && f.logo === d.logo
@@ -251,10 +221,10 @@ export default function Codigos() {
                   })}
                 </div>
               </Grupo>
-              <Grupo titulo="Lo que mide el código" guardado={guardado('mide')}>
+              <Grupo titulo="Lo que mide el código">
                 <Segmentado etiqueta="Lo que mide el código" opciones={MEDIDAS.map((v) => ({ value: String(v), label: `${v} cm` }))} valor={String(d.mide)} alCambiar={(v) => cambia('mide', { mide: Number(v) as Medida })} />
               </Grupo>
-              <Grupo titulo="Toca lo que no quieras imprimir" guardado={guardado('dice')}>
+              <Grupo titulo="Toca lo que no quieras imprimir">
                 <div className="pq-ve">
                   {(['negocio', 'escanea'] as const).map((k) => (
                     <button key={k} type="button" aria-pressed={d[k]} onClick={() => cambia('dice', { [k]: !d[k] })}>
@@ -268,10 +238,17 @@ export default function Codigos() {
               <Boton antes={PrinterIcon} cargando={imprime === 'va'} data-sonido="ninguno" onClick={() => void imprimir(van)}>
                 {imprime === 'falla' ? 'Volver a imprimir' : van.length === mesas.length ? (mesas.length === 1 ? 'Imprimir' : `Imprimir los ${mesas.length}`) : van.length === 1 ? 'Imprimir el que falta' : `Imprimir los ${van.length} que faltan`}
               </Boton>
-              {toque?.que === 'impreso' ? (
+              {impresos ? (
                 <p role="status">
-                  <span>{toque.mesas!.length === 1 ? 'Quedó como impreso.' : `Quedaron ${toque.mesas!.length} como impresos.`}</span>
-                  <button type="button" onClick={deshacer}>
+                  <span>{impresos.mesas.length === 1 ? 'Quedó como impreso.' : `Quedaron ${impresos.mesas.length} como impresos.`}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      momento('deshacer')
+                      void regresa(impresos.mesas, impresos.salio)
+                      setImpresos(null)
+                    }}
+                  >
                     No salieron
                   </button>
                 </p>
@@ -287,7 +264,7 @@ export default function Codigos() {
                   )}
                 </p>
               )}
-              {van.length < mesas.length && imprime !== 'falla' && toque?.que !== 'impreso' && (
+              {van.length < mesas.length && imprime !== 'falla' && !impresos && (
                 <button type="button" className="cm-todas" onClick={() => void imprimir(mesas)}>
                   Imprimir los {mesas.length}
                 </button>
@@ -296,6 +273,7 @@ export default function Codigos() {
           </Tarjeta>
         </div>
       )}
+      <Senal de={senal} muestra=".pq-mesa" panel=".pq-lado" />
     </div>
   )
 }
@@ -349,10 +327,10 @@ function CambiarCodigo({ nombre, enMesa, sinRed, alCambiar }: { nombre: string; 
   )
 }
 
-function Colores({ d, guardado, alPoner }: { d: DisenoCodigo; guardado: ReactNode; alPoner: (hex: string) => void }) {
+function Colores({ d, alPoner }: { d: DisenoCodigo; alPoner: (hex: string) => void }) {
   const sugerido = SUGERIDOS.find((s) => s.hex === d.color)
   return (
-    <Grupo titulo="Color" lleva={sugerido?.nombre ?? 'El tuyo'} guardado={guardado} nota={seOscurece(d.color) ? 'Va un poco más oscuro, para que toda cámara lo lea.' : undefined}>
+    <Grupo titulo="Color" lleva={sugerido?.nombre ?? 'El tuyo'} nota={seOscurece(d.color) ? 'Va un poco más oscuro, para que toda cámara lo lea.' : undefined}>
       <div className="pq-muestras pq-tonos">
         <div role="radiogroup" aria-label="Color del código">
           {SUGERIDOS.map((s, i) => (

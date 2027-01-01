@@ -79,7 +79,7 @@ export type PorqueNoSuma =
   | 'apagado' | 'sin-tarjeta' | 'sin-cuenta' | 'cuenta-usada' | 'cuenta-vieja' | 'no-cuenta' | 'no-llega' | 'tope-dia' | 'es-tuya'
   | 'sin-premio' | 'ya-canjeado' | 'no-alcanza' | 'cambio' | 'otro-precio' | 'tope-mano' | 'ya-deshecho' | 'premio-usado'
   | 'codigo' | 'codigo-viejo' | 'codigo-leido'
-  /** Su ficha no tiene teléfono · es de alguien que trabaja aquí · ese premio está en una cuenta, y se quita ahí. */
+  /** Su ficha no tiene teléfono · es de alguien que trabaja aquí · ese premio está en una cuenta que no se ha devuelto. */
   | 'sin-telefono' | 'del-equipo' | 'en-una-cuenta';
 
 /** Tres minutos con esa tarjeta en la mano, para quien la leyó. */
@@ -136,6 +136,8 @@ export interface TarjetaALaVista {
   /** Cuándo se borra lo juntado si no vuelve. */
   readonly vence: string | null;
   readonly historia: readonly RenglonDeTarjeta[];
+  /** Premios que usó en una cuenta que después se devolvió completa: gerencia puede regresárselos (`deshacer-de-tarjeta`). */
+  readonly porRegresar?: readonly { readonly movimiento: string; readonly nombre: string }[];
 }
 
 /** Una cuenta pagada hace poco y sin tarjeta. */

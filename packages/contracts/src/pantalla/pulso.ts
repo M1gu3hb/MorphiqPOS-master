@@ -33,5 +33,7 @@ export interface PulsoEnPantalla {
   readonly ahora: string;
   /** De quién es la sesión que contestó (`SesionEnPantalla.id`). */
   readonly de: string;
+  /** La versión de lo que el negocio dice de sí mismo (`NegocioEnPantalla.version`). Nula: ese aparato no es de ninguna sucursal, o esta vez no se pudo saber. */
+  readonly negocio: string | null;
   readonly van: readonly LecturaDelPulso[];
 }

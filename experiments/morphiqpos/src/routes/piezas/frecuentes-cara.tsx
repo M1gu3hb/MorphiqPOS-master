@@ -1,5 +1,5 @@
 import { Add01Icon, ImageUpload01Icon } from '@hugeicons/core-free-icons'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { coloresDeCara } from '~/fidelidad/cara/colores'
 import { AL_SELLAR, AVANCES, cambiar, conDiseno, DISENOS, esEscena, estiloDe, LARGO, MATERIALES, SELLOS, type Acabado, type AlSellar, type AvanceId, type Cambios, type DisenoId, type Guardado, type Material, type SelloId } from '~/fidelidad/cara/estilos'
@@ -16,6 +16,7 @@ import { Boton, Segmentado } from '~/ui/controles'
 import { CAMPO } from '~/ui/entradas'
 import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableTitulo, Selector } from '~/ui/menus'
 
+import { PAREJAS, parejaDe } from './frecuentes-dice'
 import { Disenos } from './frecuentes-disenos'
 import { Muestras } from './portal-diseno'
 import { Paleta } from './portal-paleta'
@@ -24,14 +25,6 @@ import { Grupo, Prende } from './portal-renglones'
 // CÓMO SE VE LA TARJETA. Primero el diseño; luego de qué está hecha, sus colores, su sello y su letra, cada cosa en un renglón que se
 // toca y se ve al instante en la de verdad. La frase, el logo y la foto esperan en su menú.
 
-const PAREJAS: readonly { color: Hex; sello2: Hex; nombre: string }[] = [
-  { color: '#2a1230', sello2: '#ff8a4c', nombre: 'Obispo y naranja' },
-  { color: '#f5ecdb', sello2: '#a3261c', nombre: 'Crema y vino' },
-  { color: '#12352b', sello2: '#e8c27a', nombre: 'Botella y latón' },
-  { color: '#ffc53d', sello2: '#c2261c', nombre: 'Mostaza y rojo' },
-  { color: '#1d3f8f', sello2: '#ffd9c2', nombre: 'Añil y durazno' },
-]
-const parejaDe = (color: Hex, sello2: Hex) => PAREJAS.find((p) => p.color === color && p.sello2 === sello2)
 
 type Props = {
   g: Guardado
@@ -40,10 +33,9 @@ type Props = {
   /** El logo que ya subió en «El negocio», en sus dos fondos. */
   logoDeCasa: { claro: string; oscuro: string } | null
   apartado: boolean
-  guardado: (que: string) => ReactNode
   alPoner: (que: string, nuevo: Guardado) => void
 }
-export function PanelCara({ g, negocio, avance, logoDeCasa, apartado, guardado, alPoner }: Props) {
+export function PanelCara({ g, negocio, avance, logoDeCasa, apartado, alPoner }: Props) {
   const e = estiloDe(g)
   const pon = (que: string, c: Cambios) => alPoner(que, cambiar(g, c))
   // Lo que se le hizo a cada diseño en esta visita: probar otro y regresar no lo pierde.
@@ -64,7 +56,7 @@ export function PanelCara({ g, negocio, avance, logoDeCasa, apartado, guardado, 
   return (
     <>
       <Disenos g={g} negocio={negocio} avance={avance} alElegir={elige} />
-      <Grupo titulo="Material" lleva={material} guardado={guardado('material')}>
+      <Grupo titulo="Material" lleva={material}>
         <div className="fe-renglon">
           <Muestras etiqueta="Material" ids={Object.keys(MATERIALES) as Material[]} valor={e.material} nombre={(m) => MATERIALES[m].nombre} alElegir={(m) => pon('material', { material: m, acabado: MATERIALES[m].acabados[0].id })} className="fe-materiales">
             {(m) => <i data-de={m} style={vars({ '--de': c.base, '--foto': `url("${estiloDe(cambiar(g, { material: 'foto' })).foto}")` })} />}
@@ -72,8 +64,8 @@ export function PanelCara({ g, negocio, avance, logoDeCasa, apartado, guardado, 
           <Selector<Acabado> etiqueta="Acabado" opciones={acabados.map((a) => ({ value: a.id, label: a.nombre }))} valor={e.acabado} alCambiar={(acabado) => (momento('opcion'), pon('material', { acabado }))} />
         </div>
       </Grupo>
-      <Colores color={e.color} sello2={e.sello2} ajustado={c.ajustado} guardado={guardado('color')} alPoner={(x) => (momento('opcion'), pon('color', x))} />
-      <Grupo titulo="Sello" lleva={AL_SELLAR[e.alSellar]} guardado={guardado('sello')}>
+      <Colores color={e.color} sello2={e.sello2} ajustado={c.ajustado} alPoner={(x) => (momento('opcion'), pon('color', x))} />
+      <Grupo titulo="Sello" lleva={AL_SELLAR[e.alSellar]}>
         <div className="fe-renglon">
           <Formas valor={e.sello} avance={e.avance} conDibujo={esEscena(e.acomodo)} alPoner={(x) => pon('sello', x)} />
           <Muestras etiqueta="Qué pasa al sellar" ids={Object.keys(AL_SELLAR) as AlSellar[]} valor={e.alSellar} nombre={(a) => AL_SELLAR[a]} alElegir={(alSellar) => pon('sello', { alSellar })} className="fe-sellar">
@@ -81,7 +73,7 @@ export function PanelCara({ g, negocio, avance, logoDeCasa, apartado, guardado, 
           </Muestras>
         </div>
       </Grupo>
-      <Grupo titulo="Letra" lleva={LETRAS[e.letra].nombre} guardado={guardado('letra')}>
+      <Grupo titulo="Letra" lleva={LETRAS[e.letra].nombre}>
         <Muestras etiqueta="Letra" ids={letras.includes(e.letra) ? letras : [e.letra, ...letras].slice(0, 5)} valor={e.letra} nombre={(l) => LETRAS[l].nombre} alElegir={(letra) => pon('letra', { letra })} className="pq-letras">
           {(l) => {
             const t = LETRAS[l].titulo
@@ -91,8 +83,7 @@ export function PanelCara({ g, negocio, avance, logoDeCasa, apartado, guardado, 
       </Grupo>
       <div className="pq-mas">
         <Resto e={e} logoDeCasa={logoDeCasa} oscura={c.oscura} alPoner={pon} />
-        {guardado('frase') || guardado('logo') || guardado('foto') || guardado('diseno') || guardado('vuelta')}
-        {apartado && !guardado('vuelta') && (
+        {apartado && (
           <button
             type="button"
             className="pq-volver"
@@ -110,11 +101,11 @@ export function PanelCara({ g, negocio, avance, logoDeCasa, apartado, guardado, 
   )
 }
 
-function Colores({ color, sello2, ajustado, guardado, alPoner }: { color: Hex; sello2: Hex; ajustado: boolean; guardado: ReactNode; alPoner: (c: Pick<Cambios, 'color' | 'sello2'>) => void }) {
+function Colores({ color, sello2, ajustado, alPoner }: { color: Hex; sello2: Hex; ajustado: boolean; alPoner: (c: Pick<Cambios, 'color' | 'sello2'>) => void }) {
   const elegida = parejaDe(color, sello2)
   const [cual, setCual] = useState<'color' | 'sello2'>('color')
   return (
-    <Grupo titulo="Colores" lleva={elegida?.nombre ?? 'Los tuyos'} guardado={guardado}>
+    <Grupo titulo="Colores" lleva={elegida?.nombre ?? 'Los tuyos'}>
       <div className="pq-muestras pq-tonos">
         <div role="radiogroup" aria-label="Colores">
           {PAREJAS.map((p, i) => (

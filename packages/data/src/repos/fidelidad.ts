@@ -182,6 +182,22 @@ export async function apartarTarjeta(
   return (await suTarjeta(tx, organizacionId).where('id', '=', tarjetaId).forUpdate().executeTakeFirst()) ?? null;
 }
 
+/** Le cambia la llave: su enlace y el código fijo de antes ya no dicen de quién es. Lo juntado no se toca. */
+export async function ponerLlave(
+  tx: Transaccion,
+  organizacionId: string,
+  tarjetaId: string,
+  llave: string,
+): Promise<void> {
+  await tx
+    .updateTable('fidelidad_tarjetas')
+    .set({ llave })
+    .where('organizacion_id', '=', organizacionId)
+    .where('id', '=', tarjetaId)
+    .where('borrada_en', 'is', null)
+    .execute();
+}
+
 export async function apartarPorLlave(
   tx: Transaccion,
   organizacionId: string,
@@ -594,6 +610,39 @@ export async function premiosEnCuenta(
   return rows;
 }
 
+/** Los premios de una tarjeta que se usaron en una cuenta que ya se devolvió completa, y no han vuelto. */
+export async function premiosPorRegresar(
+  tx: Transaccion,
+  organizacionId: string,
+  { tarjetaId, sucursalId, desde }: { readonly tarjetaId: string; readonly sucursalId: string | null; readonly desde: Date },
+): Promise<readonly { readonly movimiento: string; readonly nombre: string }[]> {
+  const { rows } = await sql<{ readonly movimiento: string; readonly nombre: string }>`
+    select m.id as movimiento, coalesce(m.premio->>'nombre', '') as nombre
+      from fidelidad_movimientos m
+      join fidelidad_usados u on u.movimiento_id = m.id and u.organizacion_id = m.organizacion_id
+      join orden_lineas l on l.id = u.cosa_id and l.organizacion_id = u.organizacion_id
+      join ordenes o on o.id = l.orden_id and o.estado = 'reembolsada'
+     where m.organizacion_id = ${organizacionId} and m.tarjeta_id = ${tarjetaId} and m.que = 'canje'
+       and m.created_at >= ${desde} and (${sucursalId}::uuid is null or m.sucursal_id = ${sucursalId})
+     order by m.orden
+  `.execute(tx);
+  return rows;
+}
+
+/** ¿En esa cuenta hay algo gratis por un premio que ya volvió a su tarjeta? Sin mirar la hora: dos aparatos no traen la misma. */
+export async function yaVolvioSuPremio(tx: Transaccion, organizacionId: string, cuentaId: string): Promise<boolean> {
+  const { rows } = await sql`
+    select 1 from orden_lineas l
+     where l.organizacion_id = ${organizacionId} and l.orden_id = ${cuentaId} and l.anulada_en is null
+       and l.cortesia_motivo like 'Premio: %'
+       and not exists (select 1 from fidelidad_usados u where u.cosa_id = l.id)
+       and exists (select 1 from fidelidad_movimientos m join fidelidad_movimientos c on c.id = m.sobre_id and c.que = 'canje'
+                    where m.organizacion_id = l.organizacion_id and m.cuenta_id = l.orden_id and m.que = 'deshace')
+     limit 1
+  `.execute(tx);
+  return rows.length > 0;
+}
+
 export interface CuentaCobrada {
   readonly cuentaId: string;
   readonly sucursalId: string;
@@ -717,6 +766,16 @@ export async function anotarPase(
     .insertInto('fidelidad_pases')
     .values({ organizacion_id: organizacionId, cuenta_id: cuentaId, empleado_id: empleadoId, created_at: ahora })
     .onConflict((ya) => ya.columns(['cuenta_id', 'empleado_id']).doNothing())
+    .execute();
+}
+
+/** Lo que se leyó de esa tarjeta y no se ha usado ya no vale. */
+export async function vencerLecturas(tx: Transaccion, tarjetaId: string, ahora: Date): Promise<void> {
+  await tx
+    .updateTable('fidelidad_lecturas')
+    .set({ vence_en: ahora })
+    .where('tarjeta_id', '=', tarjetaId)
+    .where('vence_en', '>', ahora)
     .execute();
 }
 

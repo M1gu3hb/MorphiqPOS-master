@@ -10,6 +10,7 @@ import { verCaja } from '../caja/ver.ts';
 import { crearPuerta } from '../http/puerta.ts';
 import { asignarPin } from '../identidad/asignar-pin.ts';
 import { regla } from '../pruebas/atender.ts';
+import { mientrasGuarda } from '../pruebas/cruce.ts';
 import { entornoDe, navegadorEn } from '../pruebas/navegador.ts';
 import { servicioDePrueba, type OtrasSenas, type Servicio } from '../pruebas/servicio.ts';
 import { RUTAS } from '../rutas.ts';
@@ -130,6 +131,17 @@ describe('lo que cuenta de sí mismo', () => {
     expect(await s.como('Cajero', { aparato: 'caja' }).hace(contarLoMio, tableta)).toMatchObject({ nombre: 'Mostrador' });
     // Ya tiene el suyo, aunque lo traiga otra persona.
     expect(await s.como('Cajero').hace(contarLoMio, tableta)).toMatchObject({ nombre: 'Tableta 2 de Mesera' });
+  });
+
+  it('dos que entran a la vez con la misma persona no piden el mismo nombre', async () => {
+    await gerente().hace(fijarAparato, { aparatoId: s.aparatos.barra, version: 1, nombre: 'Aparato 7' });
+    await gerente().hace(fijarAparato, { aparatoId: s.aparatos.piso, version: 1, nombre: 'Aparato 8' });
+    const tableta = { ...cuenta(), tipo: 'tableta' as const };
+    const [una, otra] = await mientrasGuarda(
+      (antesDeGuardar) => s.como('Mesera', { aparato: 'barra', antesDeGuardar }).hace(contarLoMio, tableta),
+      () => s.como('Mesera').hace(contarLoMio, tableta),
+    );
+    expect([una.nombre, otra.nombre]).toEqual(['Tableta de Mesera', 'Tableta 2 de Mesera']);
   });
 
   it('un cajón sin impresora, o algo que no es de su forma, no se guarda', async () => {

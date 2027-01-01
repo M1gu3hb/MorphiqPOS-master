@@ -4,9 +4,9 @@ import { leerEstilo } from '~/portal/estilos'
 import { ajustesDeFabrica } from '~/reservar/datos/ajustes'
 import { enlaceDe, type Config } from '~/reservar/datos/config'
 import type { Ajustes, Publicacion } from '~/reservar/datos/tipos'
-import { avisar } from '~/ui/aviso'
 
 import { personaActual } from '../persona'
+import { vozDe } from '../se-guarda'
 import { comando } from './comandos/comando'
 import { esDeGesto, NoSePudo, NoSeSabe } from './gesto'
 import { FalloMotor, pedir, SIN_RESPUESTA } from './motor'
@@ -139,26 +139,22 @@ async function mandar(): Promise<void> {
 }
 
 let cola: Promise<void> = Promise.resolve()
-let yaDicho = false
+const voz = /* @__PURE__ */ vozDe('reservas')
 async function guarda(): Promise<void> {
   const va = cola.then(mandar)
   cola = va.catch(() => undefined)
   try {
     await va
-    yaDicho = false
+    if (!lo()) voz.si()
   } catch (e) {
     if (e instanceof NoSeSabe) enDuda = true
-    if (enDuda || ((e instanceof NoSePudo || e instanceof FalloMotor) && e.codigo === SIN_RESPUESTA)) {
-      if (!yaDicho) avisar({ titulo: 'Todavía no se guarda', detalle: 'No hay conexión. Deja abierta esta página: se guarda solo en cuanto vuelva.', tono: 'alerta' })
-      yaDicho = true
-      return
-    }
+    if (enDuda || ((e instanceof NoSePudo || e instanceof FalloMotor) && e.codigo === SIN_RESPUESTA)) return voz.espera()
     if (!esDeGesto(e)) throw e
     // Dijo que no: se ve lo que de verdad hay, y se dice por qué.
     mio = null
     fallo = true
     avisa()
-    avisar({ titulo: e.titulo, detalle: e.detalle, tono: 'alerta' })
+    voz.no(e)
     await traerReservas().catch(() => undefined)
   }
 }

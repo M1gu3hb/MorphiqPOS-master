@@ -2,9 +2,8 @@ import type { CodigosDeMesas, TandaDeCodigos } from '@morphiqpos/contracts'
 
 import { DISENO_CODIGO, type CodigoMesa, type DisenoCodigo } from '~/data/codigos'
 
-import { avisar } from '~/ui/aviso'
-
 import { personaActual } from '../persona'
+import { comoQuedo, vozDe } from '../se-guarda'
 import { comando } from './comandos/comando'
 import { nombreDeMesa } from './estado'
 import { esDeGesto, NoSePudo } from './gesto'
@@ -99,17 +98,15 @@ function enviarDiseno(): Promise<unknown> {
   cola = va.catch(() => undefined)
   return va
 }
-let yaDicho = false
+const voz = /* @__PURE__ */ vozDe('codigos')
 async function guardarDiseno(): Promise<void> {
   try {
     await enviarDiseno()
-    yaDicho = false
+    if (!mio) voz.si()
   } catch (e) {
     if (!esDeGesto(e)) throw e
-    const sinRed = e instanceof NoSePudo && e.codigo === SIN_RESPUESTA
-    if (!sinRed) avisar({ titulo: e.titulo, detalle: e.detalle, tono: 'alerta' })
-    else if (!yaDicho) avisar({ titulo: 'Todavía no se guarda', detalle: 'No hay conexión. Deja abierta esta página: se guarda solo en cuanto vuelva.', tono: 'alerta' })
-    yaDicho = sinRed
+    if (e instanceof NoSePudo && e.codigo === SIN_RESPUESTA) voz.espera()
+    else voz.no(e)
   }
 }
 let reloj = 0
@@ -177,8 +174,8 @@ const noSalieron = /* @__PURE__ */ comando('codigosNoSalieron', {
   luego,
 })
 
-export const cambiaLlaveEnElMotor = (n: number) => seGuardo(cambiar(n))
-export const regresaLlaveEnElMotor = (ns: readonly number[]) => seGuardo(Promise.all(ns.map((n) => regresar(n))))
+export const cambiaLlaveEnElMotor = (n: number) => comoQuedo(cambiar(n))
+export const regresaLlaveEnElMotor = (ns: readonly number[]) => comoQuedo(Promise.all(ns.map((n) => regresar(n))))
 export const quedanImpresosEnElMotor = (papeles: Parameters<typeof anotar>[0], conCual: DisenoCodigo) => {
   tanda = null
   return seGuardo(anotar(papeles, conCual))

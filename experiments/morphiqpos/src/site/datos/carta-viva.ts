@@ -3,6 +3,7 @@ import type { CartaEnPantalla, RenglonEnPantalla } from '@morphiqpos/contracts'
 import { ponerCategorias, ponerGrupos, type Platillo } from '~/data/menu'
 
 import { cartaDelServidor, ponerCartaDelMotor } from '../carta'
+import { vieneEnElPulso } from './espejo'
 import { pedir } from './motor'
 import { fueraDeCarta, suPlatillo, traducirCarta } from './traducir-orden'
 
@@ -81,21 +82,25 @@ export const seccionesDeAlla = (): readonly Readonly<{ id: string; nombre: strin
 
 /** Hace cuánto llegó (ms). */
 export const cartaDeHace = () => performance.now() - sabidas[donde].llego
+/** Ya venía en el pulso de esta vuelta: tomarla no cuesta otra llamada. Si no, irá en el que sigue. */
+export const vieneLaCarta = () => vieneEnElPulso('carta', { donde })
 
-export async function traerCarta(sola = false) {
+/** `false`: sigue igual que la que estaba puesta. */
+export async function traerCarta(sola = false): Promise<boolean> {
   const turno = ++pedidas
   const de = donde
   const { datos } = await pedir<CartaEnPantalla>('carta', { donde: de }, { sola })
-  if (turno < puestas) return
+  if (turno < puestas) return false
   puestas = turno
   sabidas = { ...sabidas, [de]: { llego: performance.now(), datos } }
   // Mientras venía se pasó a la otra: ésta se pone cuando se regrese.
-  if (de === donde && !ponerLlegada(datos)) return
+  if (de === donde && !ponerLlegada(datos)) return false
   try {
     sessionStorage.setItem(CLAVE[de], JSON.stringify(datos))
   } catch {
     // Sin almacenamiento: al recargar se espera la respuesta.
   }
+  return true
 }
 
 /** `false`: es la misma que ya estaba. */

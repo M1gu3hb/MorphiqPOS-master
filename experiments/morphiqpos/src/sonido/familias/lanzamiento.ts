@@ -71,6 +71,7 @@ export const LANZAMIENTO: SonidosDeFamilia = {
 
   llamada: { receta: 'timbre', afinado: { volume: -2 }, otros: ['timbre', 'alerta', 'pase'] },
   atencion: { receta: 'aviso', afinado: { volume: -3 }, otros: ['aviso', 'vidrio', 'barrido'] },
+  guardado: { receta: 'dosVidrios', afinado: { volume: -2 }, otros: ['dosVidrios', 'encaje', 'gotita'] },
   deshacer: { receta: 'rebobina', afinado: { volume: -2 }, otros: ['rebobina', 'soploAbajo', 'gotitaAbajo'] },
   error: { receta: 'choque', afinado: {}, otros: ['choque', 'negado', 'falla'] },
 }

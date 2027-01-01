@@ -5,7 +5,7 @@ import { auditar } from './auditoria.ts';
 import { esCruce, repitiendoSiSeCruza, SE_CRUZO } from './cruces.ts';
 import type { Autoriza, ContextoComando, DefinicionComando, YaPaso } from './definicion.ts';
 import { fallo, validar } from './errores.ts';
-import { Cruce, PasoInexistente, Rechazo, Reintento, SinRastro, type Rastro } from './fallos.ts';
+import { Cruce, PasoInexistente, Rechazo, RechazoQueCuenta, Reintento, SinRastro, type Rastro } from './fallos.ts';
 import { claseDelFallo, correlationIdDe, registrar } from './observabilidad.ts';
 import type { RepositorioComandos } from './repositorio.ts';
 import { huellaSellada } from './saneado.ts';
@@ -238,8 +238,19 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
       });
     }
 
+    /** Todo junto o nada; de lo que se rechaza sólo queda lo que pidió contarse. */
+    async function hacer(): Promise<S> {
+      try {
+        return await repitiendoSiSeCruza(() => conTransaccion(enLaTransaccion), deps.esperar);
+      } catch (error) {
+        if (!(error instanceof RechazoQueCuenta)) throw error;
+        await error.despues();
+        throw error.por;
+      }
+    }
+
     try {
-      const datos = await repitiendoSiSeCruza(() => conTransaccion(enLaTransaccion), deps.esperar);
+      const datos = await hacer();
       return { ok: true, datos, correlationId, reintento: false };
     } catch (error) {
       if (error instanceof Reintento) return contestarReintento(error);

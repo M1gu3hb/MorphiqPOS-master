@@ -1,5 +1,5 @@
 import { Alert02Icon, LoyaltyCardIcon, Tick02Icon } from '@hugeicons/core-free-icons'
-import type { TarjetaAlCobrar } from '@morphiqpos/contracts'
+import type { CuentaEnPantalla, TarjetaAlCobrar } from '@morphiqpos/contracts'
 
 import { miles, mxn } from '~/data/restaurante'
 import { avisar } from '~/ui/aviso'
@@ -10,6 +10,16 @@ import { laMesa, LaMesa } from './nombres'
 /** Cómo quedó la cuenta, haya cobrado la muestra o el servidor. */
 type Quedo = Omit<ReturnType<typeof terminarCobro>, 'pase'> & Readonly<{ /** Sólo con el motor: lo que pasó con la tarjeta de su cliente. */ tarjeta?: TarjetaAlCobrar }>
 
+/**
+ * Lo que se puede cancelar de lo que se acaba de cobrar: lo de la caja, que el anticipo lo resuelve gerencia. La que quedó en $0 también se
+ * puede: no hay nada que devolver, y si usó un premio, vuelve a su tarjeta.
+ */
+export function porCancelar({ id, pagos, renglones }: Pick<CuentaEnPantalla, 'id' | 'pagos' | 'renglones'>) {
+  const vivos = pagos.filter((p) => !p.devuelto)
+  const suyos = vivos.filter((p) => p.metodo !== 'anticipo')
+  const centavos = suyos.reduce((t, p) => t + p.montoCentavos + p.propinaCentavos, 0)
+  return centavos || !vivos.length ? { id, centavos, pagos: suyos, renglones } : undefined
+}
 /** Lo que ya no es como era cuando se tocó «Cobrar». */
 export function avisarSiCambio({ mesa, falta, deMas, abierta }: Quedo) {
   const titulo = falta > 0 ? `Faltan ${mxn(falta)} en ${laMesa(mesa)}` : deMas > 0 ? `Pagaron ${mxn(deMas)} de más en ${laMesa(mesa)}` : abierta ? `Entró un pedido en ${laMesa(mesa)}` : null

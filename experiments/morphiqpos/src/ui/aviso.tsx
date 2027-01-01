@@ -84,7 +84,7 @@ function hacer(a: NonNullable<Aviso['accion']>) {
  * Con una hoja modal abierta, todo lo de fuera es inerte para el lector de pantalla (también la capa de avisos):
  * el aviso se dice además dentro de la hoja de encima, en una región que se queda ahí mientras la hoja viva.
  */
-function decirEnLaHoja(texto: string, mal: boolean) {
+export function decirEnLaHoja(texto: string, mal: boolean) {
   const hojas = document.querySelectorAll<HTMLDialogElement>('dialog:modal')
   const hoja = hojas[hojas.length - 1]
   if (!hoja) return

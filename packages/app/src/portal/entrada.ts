@@ -74,5 +74,8 @@ export const FORMA_DEL_CODIGO = /^[\w-]{8,64}$/;
 
 /** La versión que ya tiene, para no mandarle otra vez lo mismo. */
 export const consultaEntrada = z.object({ version: z.number().int().optional() });
-/** Con la de la carta, para preguntar por las dos en una llamada. Nulo: todavía no tiene ninguna. */
-export const consultaDeMesaEntrada = consultaEntrada.extend({ carta: z.number().int().nullable().optional() });
+/** Con la de la carta, para preguntar por las dos en una llamada (nulo: todavía no tiene ninguna), y con la de cómo se ve. */
+export const consultaDeMesaEntrada = consultaEntrada.extend({
+  carta: z.number().int().nullable().optional(),
+  vista: z.number().int().optional(),
+});

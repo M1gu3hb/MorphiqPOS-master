@@ -18,7 +18,8 @@ const UNA = '1';
 
 /**
  * Usa un premio en una cuenta por cobrar: una pieza de ese renglón queda de cortesía, y así sale en Corte y en Ventas como
- * lo que es, algo que se regaló. El permiso es el del premio, no el de la cortesía.
+ * lo que es, algo que se regaló. El permiso es el del premio, no el de la cortesía; si no es el platillo que el premio dice,
+ * lo autoriza gerencia.
  *
  * Quitar esa cortesía, o cancelar el cobro de la cuenta, le regresa el premio a su tarjeta (ver `regresar-premio.ts`).
  */
@@ -44,7 +45,11 @@ export const usarPremioEnCuenta = definirComando({
     if (esCortesia) throw new ErrorDominio(CODIGOS_ERROR.ORDEN_NO_EDITABLE, 'Ese platillo ya es cortesía: no se cobra.');
 
     const mano = await tomarTarjeta(ctx, tarjeta, cuenta.sucursalId);
-    const { hecho, nombre, responde, suya } = await sacarPremio(ctx, mano, { ...pide, cuentaId });
+    const { hecho, nombre, responde, suya, otroPlatillo } = await sacarPremio(ctx, mano, {
+      ...pide,
+      cuentaId,
+      platillo: renglon.nombre,
+    });
     const { anulada: gratis, restante } = partirLineaParaAnular(renglon, Number(renglon.cantidad) > 1 ? UNA : undefined);
     const renglonId =
       restante === null
@@ -67,6 +72,7 @@ export const usarPremioEnCuenta = definirComando({
         cuanto: hecho.cuanto,
         saldo: hecho.saldo,
         ...(suya && { enLaSuya: true }),
+        ...(otroPlatillo && { otroPlatillo }),
         ...comoQuedo(recalculada),
       },
     });

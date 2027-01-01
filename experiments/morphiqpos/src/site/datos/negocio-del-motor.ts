@@ -6,6 +6,7 @@ import { alCambiarPapel } from '~/ui/impresora'
 import { alGuardarNegocio, type AlGuardar } from '../negocio-vivo'
 import { alCambiarMensaje } from '../papel-negocio'
 import { personaActual } from '../persona'
+import { vozDe } from '../se-guarda'
 import { aparienciaDelMotor } from './apariencia-viva'
 import { comando } from './comandos/comando'
 import { esDeGesto, NoSePudo } from './gesto'
@@ -71,6 +72,8 @@ async function mandar(): Promise<void> {
 let cola: Promise<void> = Promise.resolve()
 /** Sin red se queda como se dejó, y sale solo cuando vuelve: esto es a quién hay que decírselo. */
 let espera: Readonly<{ listo?: AlGuardar }> | null = null
+/** Lo de «Ticket y folios». «El negocio» lo dice junto a cada dato. */
+const voz = /* @__PURE__ */ vozDe('negocio')
 
 async function guardar(listo?: AlGuardar): Promise<void> {
   const de = personaActual()
@@ -83,19 +86,21 @@ async function guardar(listo?: AlGuardar): Promise<void> {
     // Contestó cuando ya está otra persona: ni se le dice, ni se borra lo que ella está cambiando.
     if (personaActual() !== de) return
     if (e instanceof NoSePudo && e.codigo === SIN_RESPUESTA) {
-      if (!listo && !espera) avisar({ titulo: 'Todavía no se guarda', detalle: 'No hay conexión. Deja abierta esta página: se guarda solo en cuanto vuelva.', tono: 'alerta' })
       espera = { listo }
-      return listo?.(false)
+      return listo ? listo(false) : voz.espera()
     }
     // Dijo que no, o no se sabe: se ve lo que de verdad hay, y se dice por qué.
     olvidarLoTocado()
-    avisar({ titulo: e.titulo, detalle: e.detalle, tono: 'alerta' })
-    listo?.(null)
+    if (listo) {
+      avisar({ titulo: e.titulo, detalle: e.detalle, tono: 'alerta' })
+      listo(null)
+    } else voz.no(e)
     return pedirlo().catch(() => undefined)
   }
   if (personaActual() !== de) return
   espera = null
-  listo?.(true)
+  if (listo) listo(true)
+  else if (![...tocados].some((d) => d !== 'nombre')) voz.si()
 }
 
 export const hayDelNegocio = () => espera !== null

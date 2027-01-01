@@ -4,6 +4,7 @@ import { limpiarNombre, limpiarTelefono, sirveTelefono } from '@morphiqpos/domai
 import { z } from 'zod';
 
 import { clienteNoEncontrado, darDeAlta, nombreDeCliente, telefonoDeCliente } from '../clientes/datos.ts';
+import { altaConTelefono } from '../clientes/telefonos-de-nadie.ts';
 import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
 import type { Contexto } from '../mesas/apartar.ts';
@@ -57,7 +58,7 @@ async function suFicha(ctx: Contexto, de: z.output<typeof DE_QUIEN>) {
     return ficha;
   }
   if (de.telefono === null) throw noSuma('sin-telefono');
-  await darDeAlta(ctx, { ...de, nota: null });
+  await altaConTelefono(ctx, () => darDeAlta(ctx, { ...de, nota: null }));
   return de;
 }
 

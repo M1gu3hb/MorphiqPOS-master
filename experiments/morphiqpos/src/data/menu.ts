@@ -1,5 +1,6 @@
 import { cartaDe, deMuestra, MENU, opcionesDeMuestra } from './menus'
 import type { Alergeno, CategoriaDeMenu, GrupoDeMenu } from './menus/tipos'
+import { conSuPalabra } from './secciones'
 
 // La carta de ejemplo de MorphiqPOS y la comanda de ejemplo. Precios en pesos mexicanos. Ésta es la de fábrica; las otras que se
 // pueden enseñar en la demostración están en data/menus.
@@ -328,10 +329,7 @@ export function resumenDe(l: Pick<Linea, 'platillo' | 'opciones' | 'nota' | 'dic
   const partes: string[] = [...(l.llevar ? ['para llevar'] : []), ...cuantoDe(p, l)]
   for (const { g, o } of elegidasDe(p, l.opciones)) {
     const dice = GRUPOS[g].seLee ?? g
-    if (dice === 'sin') partes.push(`sin ${o.nombre.toLowerCase()}`)
-    else if (dice === 'extras') partes.push(`con ${o.nombre.toLowerCase()}`)
-    else if (dice === 'picante') o.id !== GRUPOS[g].defecto && partes.push(`picante ${o.nombre.toLowerCase()}`)
-    else partes.push(o.nombre.toLowerCase())
+    if (dice !== 'picante' || o.id !== GRUPOS[g].defecto) partes.push(conSuPalabra(dice, o.nombre))
   }
   if (l.nota) partes.push(`«${l.nota}»`)
   const texto = partes.join(' · ')

@@ -10,6 +10,7 @@ import { LA_CAMBIAN, useSoloLaVe } from '~/site/datos/puestos'
 import { adelantarFolio, ponerRenglon, quitarRenglon, setCopias, setMensaje, tomarPapel, useAjustesPapel } from '~/site/papel-negocio'
 import { guardarPdf, sePuedeGuardarPdf } from '~/site/pdf'
 import { Enlace } from '~/site/router'
+import { loSabra, type Quedo } from '~/site/se-guarda'
 import { numeroDeCorte, numeroDeFolio, useSesion } from '~/site/sesion'
 import { avisar } from '~/ui/aviso'
 import { Ico } from '~/ui/base'
@@ -24,7 +25,11 @@ import { Impresora3D } from '~/ui/impresora-3d'
 import { msDeImpresion, setPapel, trabajoNuevo, useImpresora, usePapel, type Papel } from '~/ui/impresora'
 import { PapelEditable } from '~/ui/papel-editable'
 import { partesDeComanda, partesDeCorte, partesDePrecuenta, partesDeTicket, renglonesDe, ticketDeMuestra, type Parte } from '~/ui/papeles'
+import { Senal, useSenal } from '~/ui/senal'
+import type { DeLaSenal, Nombre } from '~/ui/senal-dice'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
+
+import { DICE_MENSAJE, diceCopias, diceFolio, diceRenglon, diceRollo } from './piezas/ticket-dice'
 
 // Ticket y folios (P04, aprobada el 22-12-2026): la dueña decide qué dice cada papel tocando el papel. Lo que ve es lo
 // que sale: las mismas partes que van a la térmica, al PDF y a lo que se comparte (ui/papeles.ts).
@@ -89,38 +94,50 @@ function Ruedas({ valor, etiqueta, alSubir }: { valor: number; etiqueta: string;
   )
 }
 
+type Pone<T> = Readonly<{ clave: string; dice: Nombre; ahora: T; nuevo: T; pon: (v: T) => Quedo }>
+/** Lo pone, lo dice, y deshacer es volver a poner lo de antes. */
+function pone<T extends string | number>(senal: DeLaSenal<string | number>, { clave, dice, ahora, nuevo, pon }: Pone<T>) {
+  const antes = (senal.antesDe(clave) as T | undefined) ?? ahora
+  senal.anota({ ...dice, clave, antes, deshacer: () => pon(antes), otra: () => pon(nuevo) }, pon(nuevo))
+}
+
 /** Lo que se elige de cada papel. Al cambiar de papel, lo que ese no lleva se pliega y lo demás se acomoda. */
-function Opciones({ papel, rollo, folio, corte }: { papel: PapelId; rollo: Papel; folio: number; corte: number }) {
+function Opciones({ papel, rollo, folio, corte, senal }: { papel: PapelId; rollo: Papel; folio: number; corte: number; senal: DeLaSenal<string | number> }) {
   const ajustes = useAjustesPapel()
   /** El gerente de turno ve lo que es del negocio; no lo cambia. */
   const soloVe = useSoloLaVe()
   const lista = useRef<HTMLDivElement>(null)
   const conMensaje = papel === 'ticket' || papel === 'precuenta'
   const estira = useEstirar(lista, `${papel !== 'comanda'}${conMensaje}`)
+  // El rollo y el mensaje son del negocio; las copias y lo que dice cada papel, de este aparato.
+  const alRollo = (nuevo: Papel) => pone(senal, { clave: 'rollo', dice: diceRollo(nuevo), ahora: rollo, nuevo, pon: (v) => loSabra(setPapel(v)) })
+  const alMensaje = (nuevo: string) => pone(senal, { clave: 'mensaje', dice: DICE_MENSAJE, ahora: ajustes.mensaje, nuevo, pon: (v) => loSabra(setMensaje(v)) })
+  const lasCopias = (nuevo: number) => pone(senal, { clave: `copias-${papel}`, dice: diceCopias(papel, nuevo), ahora: ajustes.copias[papel], nuevo, pon: (v) => setCopias(papel, v) })
+  const sube = (cual: 'folioDesde' | 'corteDesde', n: number) => senal.anota({ ...diceFolio(cual, n), clave: cual }, adelantarFolio(cual, n))
   return (
     <div ref={lista} {...estira} className="tk-opciones">
       <div data-e="rollo" className="tk-fila">
         <span>Rollo</span>
-        <Segmentado etiqueta="Ancho del rollo" opciones={ROLLOS} valor={rollo} alCambiar={setPapel} deshabilitado={soloVe} talla="sm" />
+        <Segmentado etiqueta="Ancho del rollo" opciones={ROLLOS} valor={rollo} alCambiar={alRollo} deshabilitado={soloVe} talla="sm" />
       </div>
       <div data-e="copias" className="tk-fila">
         <span>Copias</span>
-        <Contador valor={ajustes.copias[papel]} alCambiar={(n) => setCopias(papel, n)} min={1} max={MAX_COPIAS} etiqueta="Copias" />
+        <Contador valor={ajustes.copias[papel]} alCambiar={lasCopias} min={1} max={MAX_COPIAS} etiqueta="Copias" />
       </div>
       {/* Con el motor los folios los pone el servidor, de corrido entre todas las cajas. */}
       {!MOTOR && papel !== 'comanda' && (
         <div data-e="folio">
           {papel === 'corte' ? (
-            <Ruedas valor={corte} etiqueta="Siguiente corte" alSubir={(n) => adelantarFolio('corteDesde', corte + n)} />
+            <Ruedas valor={corte} etiqueta="Siguiente corte" alSubir={(n) => sube('corteDesde', corte + n)} />
           ) : (
-            <Ruedas valor={folio} etiqueta="Siguiente folio" alSubir={(n) => adelantarFolio('folioDesde', folio + n)} />
+            <Ruedas valor={folio} etiqueta="Siguiente folio" alSubir={(n) => sube('folioDesde', folio + n)} />
           )}
         </div>
       )}
       {conMensaje && (
         <label data-e="mensaje" className="tk-mensaje">
           <span>Mensaje al final</span>
-          <input className={soloVe ? `${CAMPO} text-suave` : CAMPO} readOnly={soloVe} value={ajustes.mensaje} maxLength={LARGO_MENSAJE} onChange={(e) => setMensaje(e.target.value)} />
+          <input className={soloVe ? `${CAMPO} text-suave` : CAMPO} readOnly={soloVe} value={ajustes.mensaje} maxLength={LARGO_MENSAJE} onChange={(e) => alMensaje(e.target.value)} />
         </label>
       )}
       {MOTOR && (
@@ -134,6 +151,7 @@ function Opciones({ papel, rollo, folio, corte }: { papel: PapelId; rollo: Papel
 
 export default function Ticket() {
   const ajustes = useAjustesPapel()
+  const senal = useSenal<string | number>('negocio')
   const turno = useSesion()
   const rollo = usePapel()
   const impresora = useImpresora()
@@ -172,13 +190,17 @@ export default function Ticket() {
   const estiraTiras = useEstirar(fueraDelPapel, `${papel}:${tiras.join()}`, { entra: false })
 
   const conTeclado = () => !!document.activeElement?.matches(':focus-visible')
+  const renglon = (r: RenglonPapel, va: boolean) => {
+    const [pon, quita] = [() => ponerRenglon(papel, r), () => quitarRenglon(papel, r)]
+    senal.anota({ ...diceRenglon(papel, r, va), clave: `renglon-${papel}-${r}`, deshacer: va ? quita : pon, otra: va ? pon : quita }, va ? pon() : quita())
+  }
   const quitar = (r: RenglonPapel) => {
     if (conTeclado()) seguir.current = `[data-tira="${r}"]`
-    quitarRenglon(papel, r)
+    renglon(r, false)
   }
   const poner = (r: RenglonPapel) => {
     if (conTeclado()) seguir.current = `[data-renglon="${r}"]`
-    ponerRenglon(papel, r)
+    renglon(r, true)
   }
   const imprimir = () => {
     const partes = muestra(papel, folio, corte, false)
@@ -207,7 +229,7 @@ export default function Ticket() {
       <b>{fallo.titulo}.</b> {fallo.detalle}
     </p>
   )
-  const opciones = <Opciones papel={papel} rollo={rollo} folio={folio} corte={corte} />
+  const opciones = <Opciones papel={papel} rollo={rollo} folio={folio} corte={corte} senal={senal} />
   return (
     <div ref={raiz} className="tk" data-papel={rollo} style={{ '--k': k } as CSSProperties}>
       <Suelta i={0} className="tk-cabeza">
@@ -256,6 +278,7 @@ export default function Ticket() {
         {opciones}
         {guardar && <div className="tk-acciones">{guardar}</div>}
       </Hoja>
+      <Senal de={senal} muestra=".tk-escena" panel=".tk-panel" />
       <span className="sr-only" role="status">
         {impresora.ocupada ? 'Imprimiendo la prueba' : impresora.fase === 'impreso' ? 'Prueba impresa' : ''}
       </span>

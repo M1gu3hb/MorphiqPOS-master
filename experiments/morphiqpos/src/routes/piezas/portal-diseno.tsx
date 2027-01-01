@@ -12,18 +12,12 @@ import { Ico, teclasRadio, vars } from '~/ui/base'
 import { Boton } from '~/ui/controles'
 import { Desplegable, DesplegableBoton, DesplegableCaja } from '~/ui/menus'
 
+import { SUGERIDOS } from './portal-dice'
 import { CajaDeColor } from './portal-paleta'
 import { Grupo, Prende } from './portal-renglones'
 
 // CÓMO SE VE EL PORTAL. Primero el diseño, con la carta propia ya adentro; luego color, letra y fondo, cada uno en un renglón de
 // muestras que se tocan. Lo que casi nadie mueve (esquinas, logo y portada) espera en su menú.
-
-const SUGERIDOS: readonly { hex: Hex; nombre: string }[] = [
-  { hex: '#7a2233', nombre: 'Vino' },
-  { hex: '#ffc21a', nombre: 'Mostaza' },
-  { hex: '#14532d', nombre: 'Verde botella' },
-  { hex: '#1f5fd0', nombre: 'Azul' },
-]
 
 type Pone = <K extends Exclude<keyof Cambios, 've'>>(que: K, valor: Estilo[K]) => void
 type Props = {
@@ -33,13 +27,12 @@ type Props = {
   colorNegocio: Hex
   tema: Tema
   apartado: boolean
-  guardado: (que: string) => ReactNode
   alElegir: (d: DisenoId) => void
   alPoner: Pone
   alVolver: () => void
 }
 
-export function PanelDiseno({ g, viste, colorNegocio, tema, apartado, guardado, alElegir, alPoner, alVolver }: Props) {
+export function PanelDiseno({ g, viste, colorNegocio, tema, apartado, alElegir, alPoner, alVolver }: Props) {
   const e = estiloDe(g)
   useEffect(() => (Object.keys(LETRAS) as LetraId[]).forEach(traeLetra), [])
   return (
@@ -52,8 +45,8 @@ export function PanelDiseno({ g, viste, colorNegocio, tema, apartado, guardado, 
           </button>
         ))}
       </div>
-      <Colores e={e} suyos={viste.colores} colorNegocio={colorNegocio} tema={tema} guardado={guardado('color')} alPoner={(c) => alPoner('color', c)} />
-      <Grupo titulo="Letra" lleva={LETRAS[e.letra].nombre} guardado={guardado('letra')}>
+      <Colores e={e} suyos={viste.colores} colorNegocio={colorNegocio} tema={tema} alPoner={(c) => alPoner('color', c)} />
+      <Grupo titulo="Letra" lleva={LETRAS[e.letra].nombre}>
         <Muestras etiqueta="Letra" ids={Object.keys(LETRAS) as LetraId[]} valor={e.letra} nombre={(l) => LETRAS[l].nombre} alElegir={(l) => alPoner('letra', l)} className="pq-letras">
           {(l) => {
             const t = LETRAS[l].titulo
@@ -61,14 +54,13 @@ export function PanelDiseno({ g, viste, colorNegocio, tema, apartado, guardado, 
           }}
         </Muestras>
       </Grupo>
-      <Grupo titulo="Fondo" lleva={FONDOS[e.fondo].nombre} guardado={guardado('fondo')}>
+      <Grupo titulo="Fondo" lleva={FONDOS[e.fondo].nombre}>
         <Muestras etiqueta="Fondo" ids={Object.keys(FONDOS) as FondoId[]} valor={e.fondo} nombre={(f) => FONDOS[f].nombre} alElegir={(f) => alPoner('fondo', f)} className="pq-fondos">
           {(f) => <i data-fondo={f} data-uno={e.color.de === 'secciones' ? undefined : ''} style={vars(varsDeEstilo(cambiadoA(g, f), tema, colorNegocio))} />}
         </Muestras>
       </Grupo>
       <div className="pq-mas">
         <Resto e={e} conLogo={!!viste.negocio.logo} alPoner={alPoner} />
-        {guardado('forma') || guardado('logo') || guardado('portada') || guardado('vuelta')}
         {apartado && (
           <button type="button" className="pq-volver" onClick={alVolver}>
             Volver al diseño
@@ -121,7 +113,7 @@ export function Muestras<T extends string>({ etiqueta, ids, valor, nombre, alEle
   )
 }
 
-export function Colores({ e, suyos, colorNegocio, tema, guardado, alPoner }: { e: Estilo; suyos: Viste['colores']; colorNegocio: Hex; tema: Tema; guardado: ReactNode; alPoner: (c: ColorDe) => void }) {
+export function Colores({ e, suyos, colorNegocio, tema, alPoner }: { e: Estilo; suyos: Viste['colores']; colorNegocio: Hex; tema: Tema; alPoner: (c: ColorDe) => void }) {
   const c = e.color
   const sugerido = c.de === 'suyo' ? SUGERIDOS.find((s) => s.hex === c.hex) : undefined
   const suyo = c.de === 'suyo' && !sugerido ? c.hex : null
@@ -132,7 +124,7 @@ export function Colores({ e, suyos, colorNegocio, tema, guardado, alPoner }: { e
   }
   const radio = (si: boolean, nombre: string, x: ColorDe) => ({ type: 'button' as const, role: 'radio', 'aria-checked': si, 'aria-label': nombre, title: nombre, tabIndex: si ? 0 : -1, onKeyDown: teclasRadio, onClick: () => pon(x) })
   return (
-    <Grupo titulo="Color" lleva={lleva} guardado={guardado}>
+    <Grupo titulo="Color" lleva={lleva}>
       <div className="pq-muestras pq-tonos">
         <div role="radiogroup" aria-label="Color">
         <button {...radio(c.de === 'secciones', 'Uno por sección', { de: 'secciones' })}>

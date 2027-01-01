@@ -6,7 +6,7 @@ import { after, afterEach, before, beforeEach, test } from 'node:test'
 
 import { aparato, pantallaConMotor } from './conexion-motor.mjs'
 import { cuando, DE_LA_ORDEN, servidorConCuentas } from './conexion-orden-motor.mjs'
-import { conGanchos, piezas, texto } from './pantalla-viva.mjs'
+import { conGanchos, piezas, senalDe, texto } from './pantalla-viva.mjs'
 
 const PINES = {
   '0901': { id: 'd', quien: 'Dora Prueba', rol: 'dueno' },
@@ -30,11 +30,12 @@ before(async () => {
     export { cabeEn, porQueSale } from '~/site/ajena'
     export { puede } from '~/site/routes'
     export { conectada } from '~/site/datos/encendido'
-    export { avisarDeSuTarjeta } from '~/site/cobrado'
+    export { avisarDeSuTarjeta, porCancelar } from '~/site/cobrado'
     export { default as Frecuentes } from '~/routes/frecuentes'
     export { default as Tarjetas } from '~/routes/tarjetas'
     export { useArmar } from '~/fidelidad/armar'
     export { vivir } from 'react'
+    export { fraseDe } from '~/ui/senal-dice'
     import EnLaCuenta from '~/fidelidad/personal/en-la-cuenta'
     import AlCobrar from '~/fidelidad/personal/al-cobrar'
     export const enLaCuenta = (p) => function Prueba() { return createElement(EnLaCuenta, p) }
@@ -122,7 +123,7 @@ function conTarjetas(s) {
         return c.tarjetas.filter((x) => (cifras ? x.telefono.endsWith(cifras) : x.nombre.toLowerCase().includes(t.toLowerCase()))).map((x) => ({ id: x.id, nombre: x.nombre, termina: x.telefono.slice(-4), saldo: x.saldo, premios: x.ganados.length, ...(x.ficha && { sinTarjeta: true }) }))
       },
     },
-    tarjeta: { roles: PISO, hace: ({ tarjeta }) => (({ id, nombre, ...t }) => ({ id, nombre, alta: HACE(90_000), delEquipo: false, avance: avance(t), vence: null, historia: [] }))(una(tarjeta)) },
+    tarjeta: { roles: PISO, hace: ({ tarjeta }) => (({ id, nombre, ...t }) => ({ id, nombre, alta: HACE(90_000), delEquipo: false, avance: avance(t), vence: null, historia: [], ...(t.porRegresar && { porRegresar: t.porRegresar }) }))(una(tarjeta)) },
     'cuentas-por-sumar': { roles: PISO, hace: () => c.porSumar },
     'leer-tarjeta': {
       nombre: 'fidelidad.leer',
@@ -142,6 +143,7 @@ function conTarjetas(s) {
           if (x.ficha) Object.assign(x, { id: `t-${cliente}`, de: cliente, ficha: false })
           return { tarjeta: x.id }
         }
+        if (c.muchos) throw Object.assign(new Error('Van muchos teléfonos hoy. Búscalo por su nombre.'), { codigo: 'DEMASIADOS_INTENTOS', datos: { esperaSegundos: 86_400 } })
         if (c.tarjetas.some((x) => x.telefono === telefono)) throw regla('CLIENTE_YA_ESTA', 'Ese teléfono ya es de otro cliente.')
         const t = { id: `t${c.tarjetas.length + 1}`, nombre, telefono, saldo: 0, ganados: [] }
         c.tarjetas.push(t)
@@ -169,8 +171,32 @@ function conTarjetas(s) {
         return { ...s.ver(cuentaId), renglonId: lineaId, tarjeta: hecho }
       },
     },
-    'deshacer-de-tarjeta': { nombre: 'fidelidad.deshacer', roles: PISO, hace: ({ movimiento }) => (({ tarjeta, cuanto }) => mueve(una(tarjeta), -cuanto))(c.movimientos.find((x) => x.id === movimiento)) },
-    'enlace-de-tarjeta': { roles: PISO, hace: ({ tarjeta }) => ({ enlace: `llave-de-${una(tarjeta).id}` }) },
+    'deshacer-de-tarjeta': {
+      nombre: 'fidelidad.deshacer',
+      roles: PISO,
+      hace: ({ movimiento, pinDeGerencia }, { rol }) => {
+        const t = c.tarjetas.find((x) => x.porRegresar?.some((y) => y.movimiento === movimiento))
+        if (t) {
+          if (!GERENCIA.includes(rol)) conPin(pinDeGerencia)
+          t.ganados.push({ id: 'g-vuelve', premio: { id: 'postre', nombre: 'Postre de la casa', en: 8 } })
+          delete t.porRegresar
+          return mueve(t, 0)
+        }
+        const { tarjeta, cuanto } = c.movimientos.find((x) => x.id === movimiento)
+        return mueve(una(tarjeta), -cuanto)
+      },
+    },
+    'enlace-de-tarjeta': { roles: PISO, hace: ({ tarjeta }) => ({ enlace: `llave-de-${una(tarjeta).id}${'x'.repeat(una(tarjeta).cambios ?? 0)}` }) },
+    'cambiar-enlace-de-tarjeta': {
+      nombre: 'fidelidad.cambiar_enlace',
+      roles: PISO,
+      hace: ({ tarjeta, pinDeGerencia }, { rol }) => {
+        if (!GERENCIA.includes(rol)) conPin(pinDeGerencia)
+        const t = una(tarjeta)
+        t.cambios = (t.cambios ?? 0) + 1
+        return { tarjeta }
+      },
+    },
   }
   return c
 }
@@ -231,6 +257,12 @@ const toca = (v, que) => {
   return b.props.onClick({ currentTarget: null, preventDefault() {} })
 }
 const llega = (v, que) => cuando(() => que.test(dice(v)), `${que} en: ${dice(v)}`)
+/** Lo que dice la señal de que se guardó. Nada mientras no contesten. */
+const senala = (v) => {
+  const d = senalDe(v).dicha()
+  return d && d.como !== 'va' ? `${d.como}: ${m.fraseDe(d)}${d.detalle ? `. ${d.detalle}` : ''}` : ''
+}
+const diceLaSenal = (v, que) => cuando(() => que.test(senala(v)), `${que} en la señal: ${senala(v)}`)
 const mandado = (ruta) => a.mandadas(ruta).map(({ cuerpo }) => cuerpo)
 const guardado = () => JSON.stringify([...a.local, ...a.deLaPestana])
 const nadaGuardado = (...que) => [...que, 'Lola', 'Beto', '5550001122', '5550003344', '55 5000', 'llave-de'].forEach((x) => assert.ok(!guardado().includes(x), `«${x}» quedó en el aparato`))
@@ -238,9 +270,9 @@ const oido = (que) => oyen.filter(([q]) => q === que).length
 
 const EN_TARJETAS = ['Busca', 'EnLaMano', 'Cuentas', 'DeCuenta', 'Soltar', 'ClienteNuevo', 'DarSuEnlace', 'Hoja', 'AMano']
 const EN_FRECUENTES = ['PanelReglas', 'PanelCara', 'PanelVa', 'Renglon', 'QueCuenta', 'Grupo', 'Prende', 'Hoja', 'Mas', 'Resto', 'UnPremio']
-const conBuscada = async (pin = MESERO, quien = '1122') => {
+const conBuscada = async (pin = MESERO, quien = '1122', ademas = []) => {
   await entra(pin)
-  const v = pon(m.Tarjetas, EN_TARJETAS)
+  const v = pon(m.Tarjetas, [...EN_TARJETAS, ...ademas])
   await escribe(v, quien)
   return v
 }
@@ -277,13 +309,14 @@ test('lo que se toca seguido va en un solo envío, con su versión, y «Deshacer
   const visitas = () => busca(v, (e) => e.props.etiqueta === 'Visitas para llenarla').props
   for (const n of [9, 10, 11]) visitas().alCambiar(n)
   assert.equal(visitas().valor, 11)
-  await llega(v, /Guardado/)
+  await diceLaSenal(v, /^si: Tarjeta de 11 visitas, guardada$/)
   assert.deepEqual(mandado('guardar-programa-de-tarjeta').map((x) => [x.programa.visitas.cuantas, x.version, x.enterado]), [[11, 0, undefined]])
   assert.equal(mandado('programa-de-tarjeta').length, 1, 'no se vuelve a leer lo que se acaba de guardar')
-  toca(v, /^Deshacer$/)
+  senalDe(v).deshace()
   await cuando(() => casa.version === 2)
   assert.equal(casa.programa.visitas.cuantas, 8)
   assert.equal(visitas().valor, 8)
+  await diceLaSenal(v, /^si: Quedó como estaba$/)
 })
 
 test('si a alguien se le mueve lo que ya juntó, se dice a cuántos; «Dejarlo como estaba» no guarda y «Guardar de todos modos» sí', async () => {
@@ -298,12 +331,14 @@ test('si a alguien se le mueve lo que ya juntó, se dice a cuántos; «Dejarlo c
   toca(v, /Dejarlo como estaba/)
   await cuando(() => visitas().valor === 8)
   assert.equal(casa.version, 0)
+  await cuando(() => senalDe(v).antesDe('cuantas') === undefined, 'la señal ya no espera')
+  assert.equal(senala(v), '', 'no se guardó nada: no dice que sí')
   visitas().alCambiar(12)
   await cuando(() => mandado('guardar-programa-de-tarjeta').length === 2)
   await cuando(() => (toca(v, /Guardar de todos modos/), casa.version === 1), 'se guarda con su permiso')
   assert.equal(casa.programa.visitas.cuantas, 12)
   assert.deepEqual(mandado('guardar-programa-de-tarjeta').map((x) => x.enterado), [undefined, undefined, true])
-  await llega(v, /Guardado/)
+  await diceLaSenal(v, /^si: Tarjeta de 12 visitas, guardada$/)
 })
 
 test('si alguien más la cambió, no se le pisa: se dice y se ve lo suyo', async () => {
@@ -317,8 +352,8 @@ test('si alguien más la cambió, no se le pisa: se dice y se ve lo suyo', async
   visitas().alCambiar(9)
   await cuando(() => visitas().valor === 20)
   assert.equal(casa.version, 7)
-  assert.equal(avisos.length, 1)
-  assert.match(avisos[0].titulo, /no se guardaron/)
+  await diceLaSenal(v, /^no: .*no se guardaron/)
+  assert.deepEqual(avisos, [], 'lo dice la señal, una vez')
 })
 
 test('sin conexión se queda como se dejó, y «Reintentar» lo guarda una vez', async () => {
@@ -329,13 +364,13 @@ test('sin conexión se queda como se dejó, y «Reintentar» lo guarda una vez',
   const visitas = () => busca(v, (e) => e.props.etiqueta === 'Visitas para llenarla').props
   a.hayRed = false
   visitas().alCambiar(9)
-  await llega(v, /No se guardó/)
+  await diceLaSenal(v, /^no: No se guardó/)
   assert.equal(visitas().valor, 9)
   a.hayRed = true
-  toca(v, /Reintentar/)
+  senalDe(v).reintenta()
   await cuando(() => casa.version === 1)
   assert.equal(casa.programa.visitas.cuantas, 9)
-  await llega(v, /Guardado/)
+  await diceLaSenal(v, /^si: Tarjeta de 9 visitas, guardada$/)
 })
 
 test('se perdió la respuesta al guardar: no se afirma nada, se ve lo que quedó y no se guarda dos veces', async () => {
@@ -346,9 +381,8 @@ test('se perdió la respuesta al guardar: no se afirma nada, se ve lo que quedó
   const visitas = () => busca(v, (e) => e.props.etiqueta === 'Visitas para llenarla').props
   a.red = { 'guardar-programa-de-tarjeta': 'pierde', intento: 'noLlega' }
   visitas().alCambiar(9)
-  await cuando(() => avisos.length)
-  assert.match(avisos[0].titulo, /No sabemos si/)
-  assert.doesNotMatch(dice(v), /Guardado/)
+  await diceLaSenal(v, /^no: No sabemos si/)
+  assert.deepEqual(avisos, [])
   a.red = {}
   await cuando(() => visitas().valor === 9)
   assert.equal(casa.version, 1)
@@ -467,6 +501,11 @@ test('quien está en Clientes sin tarjeta se queda con la suya al tocarlo; quien
   toca(v, /Todavía no tiene/)
   campo('nombre').props.onChange({ target: { value: 'Nora Prueba' } })
   campo('telefono').props.onChange({ target: { value: '55 5000 7788' } })
+  casa.muchos = true
+  toca(v, /Hacer su tarjeta/)
+  // El servidor dice qué hacer: «Espera 1440 min» no le sirve a nadie.
+  await llega(v, /Van muchos teléfonos hoy\. Búscalo por su nombre\./)
+  casa.muchos = false
   toca(v, /Hacer su tarjeta/)
   await cuando(() => /Sumar visita/.test(dice(v)) && casa.tarjetas.length === 3)
   assert.equal(casa.tarjetas[2].telefono, '5550007788')
@@ -532,6 +571,127 @@ test('su enlace se pide al tocar y sólo se enseña', async () => {
   nadaGuardado()
 })
 
+/** Gerencia teclea su PIN en la hoja. */
+const firmaGerencia = (asuntos = []) => {
+  globalThis.firma = async ({ intenta, ...asunto }) => {
+    asuntos.push(asunto)
+    const r = await intenta(GERENTE)
+    return r.ok ? { corto: r.autorizo } : null
+  }
+  return asuntos
+}
+
+/** Con el enlace de Lola a la vista. `copia`: el que se está enseñando. */
+const conSuEnlace = async (pin) => {
+  let copiado
+  const suyo = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, get: () => Object.assign(suyo.get(), { clipboard: { writeText: async (x) => void (copiado = x) } }) })
+  vivas.push({ salir: () => Object.defineProperty(globalThis, 'navigator', suyo) })
+  const v = await conBuscada(pin, '1122', ['SuCodigo'])
+  toca(v, /Lola Prueba/)
+  await llega(v, /Darle su tarjeta/)
+  toca(v, /Darle su tarjeta/)
+  await llega(v, /Copiar enlace/)
+  const copia = async () => {
+    copiado = undefined
+    toca(v, /Copiar enlace/)
+    await cuando(() => copiado)
+    return copiado
+  }
+  return { v, copia }
+}
+
+test('cambiar su enlace: antes se dice qué pasa, lo autoriza gerencia y sale el nuevo; lo que lleva no cambia', async () => {
+  const { v, copia } = await conSuEnlace(MESERO)
+  assert.match(await copia(), /\/t#llave-de-t1$/)
+  toca(v, /^Cambiar su enlace$/)
+  assert.match(dice(v), /El de antes deja de abrir en ese momento/)
+  assert.equal(mandado('cambiar-enlace-de-tarjeta').length, 0, 'todavía no se cambió')
+  toca(v, /Todavía no$/)
+  await llega(v, /Copiar enlace/)
+  // Se arrepiente en la hoja del PIN: sigue el mismo.
+  toca(v, /^Cambiar su enlace$/)
+  await toca(v, /Sí, cambiarlo/)
+  assert.equal(casa.tarjetas[0].cambios, undefined)
+  const asuntos = firmaGerencia()
+  await toca(v, /Sí, cambiarlo/)
+  await llega(v, /Copiar enlace/)
+  assert.match(await copia(), /\/t#llave-de-t1x$/)
+  assert.deepEqual([asuntos[0].que, asuntos[0].detalle], ['Cambiar su enlace', 'Lola Prueba'])
+  assert.equal(casa.tarjetas[0].cambios, 1)
+  assert.equal(casa.tarjetas[0].saldo, 5)
+  assert.ok(avisos.some((x) => /enlace nuevo/.test(x.titulo)))
+  nadaGuardado()
+})
+
+test('si cambió pero el nuevo no llegó, no se queda a la vista el que ya no abre', async () => {
+  const { v } = await conSuEnlace(GERENTE)
+  toca(v, /^Cambiar su enlace$/)
+  a.red = { 'enlace-de-tarjeta': 'noLlega' }
+  await toca(v, /Sí, cambiarlo/)
+  await cuando(() => avisos.length)
+  a.red = {}
+  assert.equal(casa.tarjetas[0].cambios, 1, 'a gerencia no se le pide su PIN')
+  assert.equal(boton(v, /Copiar enlace|Cambiar su enlace|Sí, cambiarlo/), undefined)
+  assert.match(avisos.at(-1).titulo, /ya cambió/)
+})
+
+test('si se pierde la respuesta al cambiarlo, no se dice que no cambió ni se deja a la vista', async () => {
+  const { v } = await conSuEnlace(GERENTE)
+  toca(v, /^Cambiar su enlace$/)
+  a.red = { 'cambiar-enlace-de-tarjeta': 'pierde', intento: 'noLlega' }
+  await toca(v, /Sí, cambiarlo/)
+  await cuando(() => avisos.length)
+  a.red = {}
+  assert.equal(casa.tarjetas[0].cambios, 1)
+  assert.match(avisos.at(-1).titulo, /No sabemos si su enlace cambió/)
+  assert.equal(boton(v, /Copiar enlace|Cambiar su enlace|Sí, cambiarlo/), undefined)
+})
+
+test('lo mismo si se pierde con el PIN ya puesto y cierran la hoja: no es que se hayan arrepentido', async () => {
+  const { v } = await conSuEnlace(MESERO)
+  toca(v, /^Cambiar su enlace$/)
+  globalThis.firma = async ({ intenta }) => {
+    a.red = { 'cambiar-enlace-de-tarjeta': 'pierde', intento: 'noLlega' }
+    const r = await intenta(GERENTE)
+    a.red = {}
+    assert.equal(r.ok, false)
+    return null
+  }
+  await toca(v, /Sí, cambiarlo/)
+  await cuando(() => avisos.length)
+  assert.equal(casa.tarjetas[0].cambios, 1)
+  assert.match(avisos.at(-1).titulo, /No sabemos si su enlace cambió/)
+  assert.equal(boton(v, /Copiar enlace|Cambiar su enlace|Sí, cambiarlo/), undefined)
+})
+
+test('devolvieron la cuenta de su premio: gerencia se lo regresa desde la tarjeta, y el botón se va', async () => {
+  casa.tarjetas[0].porRegresar = [{ movimiento: 'canje-1', nombre: 'Postre de la casa' }]
+  const v = await conBuscada()
+  toca(v, /Lola Prueba/)
+  await llega(v, /Regresarle el postre de la casa/)
+  const asuntos = firmaGerencia()
+  toca(v, /Regresarle el postre de la casa/)
+  await cuando(() => avisos.length)
+  assert.match(asuntos[0].que, /Regresarle el postre de la casa/)
+  assert.deepEqual(mandado('deshacer-de-tarjeta').map((x) => x.movimiento), ['canje-1', 'canje-1'], 'primero sin PIN, y luego con él')
+  await cuando(() => !boton(v, /Regresarle/))
+  assert.ok(boton(v, /^Postre de la casa$/), 'ya lo puede usar otra vez')
+  assert.match(avisos[0].titulo, /volvió a su tarjeta/)
+  assert.equal(avisos[0].accion, undefined)
+  nadaGuardado()
+})
+
+test('lo recién cobrado se puede cancelar aunque haya quedado en $0; con sólo su anticipo, lo resuelve gerencia', () => {
+  const pago = (metodo, montoCentavos, mas) => ({ id: metodo, metodo, montoCentavos, propinaCentavos: 0, devuelto: false, ...mas })
+  const de = (...pagos) => m.porCancelar({ id: 'cta', pagos, renglones: [] })
+  assert.deepEqual(de(), { id: 'cta', centavos: 0, pagos: [], renglones: [] }, 'todo fue premio o cortesía')
+  assert.equal(de(pago('efectivo', 8_500), pago('anticipo', 5_000)).centavos, 8_500)
+  assert.equal(de(pago('efectivo', 8_500), pago('anticipo', 5_000)).pagos.length, 1)
+  assert.equal(de(pago('anticipo', 5_000)), undefined)
+  assert.equal(de(pago('efectivo', 8_500, { devuelto: true })).centavos, 0)
+})
+
 test('antes de cobrar: su premio se usa con lo que ya pidió, y ese platillo ya no se cobra', async () => {
   const cuenta = srv.mesas[0].cuentaId
   enCuenta('guardar-renglones', { cuentaId: cuenta, agregar: [{ productoId: 'p-sopa', cantidad: 1, opciones: [], nota: '', vaDespues: false, medidaId: null, peso: null, paraLlevar: false }] })
@@ -553,6 +713,26 @@ test('antes de cobrar: su premio se usa con lo que ya pidió, y ese platillo ya 
   assert.match(avisos.at(-1).detalle, /ya no se cobra/)
   assert.equal(avisos.at(-1).accion, undefined, 'se quita en la cuenta, no desde aquí')
   await cuando(() => m.lineasDe(m.sesion(), 1)[0].cortesia)
+  nadaGuardado()
+})
+
+test('antes de cobrar, si pide el PIN, la hoja dice cuál platillo ya no se va a cobrar', async () => {
+  const cuenta = srv.mesas[0].cuentaId
+  enCuenta('guardar-renglones', { cuentaId: cuenta, agregar: [{ productoId: 'p-sopa', cantidad: 1, opciones: [], nota: '', vaDespues: false, medidaId: null, peso: null, paraLlevar: false }] })
+  enCuenta('enviar-cocina', { cuentaId: cuenta })
+  await entra(MESERO)
+  const [r] = srv.vivos(cuenta)
+  Object.assign(casa.tarjetas[0], { de: 'c1', ganados: [{ id: 'g1', premio: { id: 'cafe', nombre: 'Café de olla', en: 4 } }] })
+  let usado = 0
+  const v = pon(m.enLaCuenta({ mesa: 1, cliente: 'c1', platillos: [{ id: r.id, nombre: 'Sopa de fideo', piezas: 1, precio: 85 }], alUsarlo: () => usado++ }), ['EnLaCuenta'])
+  await llega(v, /Esta cuenta suma sola al cobrarse/)
+  toca(v, /^Café de olla$/)
+  assert.equal(busca(v, (e) => e.props.role === 'radio').props['aria-checked'], false, 'no se llama igual: se escoge')
+  busca(v, (e) => e.props.role === 'radio').props.onClick()
+  const asuntos = firmaGerencia()
+  toca(v, /Usar su premio/)
+  await cuando(() => usado === 1)
+  assert.deepEqual([asuntos[0].que, asuntos[0].detalle], ['Usar Café de olla', 'Sopa de fideo · Lola Prueba'])
   nadaGuardado()
 })
 

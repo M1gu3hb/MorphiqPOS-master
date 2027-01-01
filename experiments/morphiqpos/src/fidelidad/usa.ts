@@ -12,7 +12,7 @@ import { leerCara, type Guardado } from './cara/estilos'
 import { almacen } from './datos/almacen'
 import { DE_FABRICA } from './datos/programa'
 import { puertaDelNegocio, type DeAtender, type DelNegocio } from './datos/puerta'
-import type { Hecho, Programa, Quien, R } from './datos/tipos'
+import type { Hecho, No, Programa, Quien } from './datos/tipos'
 import { usePuertaViva } from './datos/viva'
 import { dice } from './textos'
 
@@ -51,9 +51,9 @@ async function pideGerencia(asunto: Asunto): Promise<Quien | null> {
   const p = firma && equipo().find((x) => x.corto === firma.corto)
   return p ? { id: p.id, rol: p.rol } : null
 }
-type Hace = (autoriza: Quien | null) => Promise<R<Hecho>>
-/** Lo hace y, si pide permiso, lo pide y lo vuelve a hacer. Nulo: se arrepintió. */
-export async function conPermiso(asunto: Asunto, de: Programa['como'], hace: Hace): Promise<R<Hecho> | null> {
+type Hace<T> = (autoriza: Quien | null) => Promise<T | No>
+/** Lo hace y, si pide permiso, lo pide y lo vuelve a hacer. Nulo: se arrepintió, y no pasó nada. */
+export async function conPermiso<T extends Readonly<{ ok: true }> = Hecho>(asunto: Asunto, de: Programa['como'], hace: Hace<T>): Promise<T | No | null> {
   const r = await hace(null)
   if (r.ok || r.porque !== 'pide-permiso') return r
   if (!MOTOR) {
@@ -61,12 +61,13 @@ export async function conPermiso(asunto: Asunto, de: Programa['como'], hace: Hac
     return quien && hace(quien)
   }
   // El PIN viaja con lo que se pide y lo compara el servidor: si no pasa, se dice en la misma hoja.
-  const queda: { es: R<Hecho> | null } = { es: null }
+  const queda: { es: T | No | null } = { es: null }
   const bien = await conGerencia(asunto, false, async () => {
     const otra = await hace(null)
+    // Si se perdió la respuesta, quizá sí pasó: aunque cierren la hoja, no es lo mismo que arrepentirse.
+    if (otra.ok || otra.nose) queda.es = otra
     if (!otra.ok) throw new NoSePudo('No se hizo', dice(otra, de), otra.porque)
-    queda.es = otra
   })
-  return bien ? queda.es : null
+  return bien || !queda.es?.ok ? queda.es : null
 }
 export const nombreDe = (id: string) => (id === 'cliente' ? 'Con su ticket' : (equipo().find((p) => p.id === id)?.corto ?? 'Alguien'))

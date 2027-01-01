@@ -25,7 +25,7 @@ const MARCAS = [12, 18, 24]
 const TODO = { desde: 0, hasta: 1439 }
 const cuarto = (n: number) => Math.round(n / 15) * 15
 
-export function PanelHorario({ a, hoy, guardado, alPoner }: DePanel) {
+export function PanelHorario({ a, hoy, alPoner }: DePanel) {
   const [dia, ponDia] = useState(5)
   const tramos = a.semana[dia]
   const abierto = tramos.length > 0
@@ -66,21 +66,18 @@ export function PanelHorario({ a, hoy, guardado, alPoner }: DePanel) {
           <span className="rl-cerrado">no abre</span>
         )}
       </div>
-      <div className="rl-otra">
-        {abierto && !iguales ? (
+      {abierto && !iguales && (
+        <div className="rl-otra">
           <button type="button" onClick={() => (momento('opcion'), pon(igualATodos(a, dia)))}>
             Igual todos los días
           </button>
-        ) : (
-          <span />
-        )}
-        {guardado('semana')}
-      </div>
+        </div>
+      )}
       <div className="rl-frases">
-        <Frase que="No abres" dice={diceCerrados(a.cerrados, hoy)} titulo="Días que no abres" guardado={guardado('cerrados')} alAbrir={() => alPoner('', a, 'dia')}>
+        <Frase que="No abres" dice={diceCerrados(a.cerrados, hoy)} titulo="Días que no abres" alAbrir={() => alPoner('', a, 'dia')}>
           <Cerrados a={a} hoy={hoy} alPoner={alPoner} />
         </Frase>
-        <Frase que="Cada mesa se guarda" dice={a.dura.chica === a.dura.grande ? diceMinutos(a.dura.chica) : `${diceMinutos(a.dura.chica)}, y ${diceMinutos(a.dura.grande)} de ${a.dura.grandeDesde} en adelante`} guardado={guardado('dura')}>
+        <Frase que="Cada mesa se guarda" dice={a.dura.chica === a.dura.grande ? diceMinutos(a.dura.chica) : `${diceMinutos(a.dura.chica)}, y ${diceMinutos(a.dura.grande)} de ${a.dura.grandeDesde} en adelante`}>
           <Renglon nombre="Mesas chicas">
             <Pasos etiqueta="Mesas chicas" valor={a.dura.chica} pasos={DURA} dice={diceMinutos} alCambiar={(chica) => alPoner('dura', { ...a, dura: { ...a.dura, chica, grande: Math.max(chica, a.dura.grande) } })} />
           </Renglon>
@@ -91,7 +88,7 @@ export function PanelHorario({ a, hoy, guardado, alPoner }: DePanel) {
             <Contador etiqueta="Personas" min={2} max={TOPES.personas} valor={a.dura.grandeDesde} alCambiar={(grandeDesde) => alPoner('dura', { ...a, dura: { ...a.dura, grandeDesde } })} />
           </Renglon>
         </Frase>
-        <Frase que="Se reserva" dice={`desde ${diceAntes(a.antes.minimo)}${a.antes.minimo ? ' antes' : ''} hasta ${a.antes.maximoDias} días`} titulo="Con cuánto tiempo" guardado={guardado('antes')} alAbrir={() => alPoner('', a, 'dia')}>
+        <Frase que="Se reserva" dice={`desde ${diceAntes(a.antes.minimo)}${a.antes.minimo ? ' antes' : ''} hasta ${a.antes.maximoDias} días`} titulo="Con cuánto tiempo" alAbrir={() => alPoner('', a, 'dia')}>
           <Renglon nombre="Lo más tarde">
             <Pasos etiqueta="Lo más tarde" valor={a.antes.minimo} pasos={MINIMO} dice={(n) => (n ? `${diceAntes(n)} antes` : 'al momento')} alCambiar={(minimo) => alPoner('antes', { ...a, antes: { ...a.antes, minimo } }, 'hora')} />
           </Renglon>
@@ -101,7 +98,6 @@ export function PanelHorario({ a, hoy, guardado, alPoner }: DePanel) {
         </Frase>
         <div className="rl-suelto">
           <b>Una hora cada</b>
-          {guardado('cada')}
           <Segmentado
             etiqueta="Una hora cada"
             talla="md"

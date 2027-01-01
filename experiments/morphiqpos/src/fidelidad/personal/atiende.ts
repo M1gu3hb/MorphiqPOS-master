@@ -7,8 +7,8 @@ import { entiende } from '../datos/codigo'
 import type { DeAtender, EnCuenta } from '../datos/puerta'
 import type { Encontrada } from '../datos/tarjetas'
 import type { Hecho, LoQueVio, No, Programa, Quien, R } from '../datos/tipos'
-import { canjeables, type PremioPublico } from '../datos/vista'
-import { dice, tantos } from '../textos'
+import { canjeables, type PorRegresar, type PremioPublico } from '../datos/vista'
+import { dice, elPremio, tantos } from '../textos'
 import { conPermiso } from '../usa'
 
 // ATENDER A UN CLIENTE: leer su código o buscarlo, sumarle su cuenta y entregarle su premio. Cada toque lleva su intento: si el mismo
@@ -142,6 +142,8 @@ export function useAtiende({ puerta, programa, cuentaFija, enCuenta }: Opciones)
         return { no, yaEsta }
       }),
     enlace: puerta.enlace,
+    /** Nulo: se arrepintió. */
+    cambiaEnlace: puerta.cambiaEnlace && ((tarjeta: string, nombre: string) => conPermiso({ que: 'Cambiar su enlace', detalle: nombre }, como, () => puerta.cambiaEnlace!(tarjeta))),
     /** La de quien ya se sabe quién es, sin que nadie la busque. */
     abre: (x: Pick<Encontrada, 'id' | 'sinTarjeta'>) => (puerta.trae ? trae(puerta.trae(x)) : Promise.resolve(null)),
     canjeables: mia ? canjeables(mia.avance) : [],
@@ -159,6 +161,15 @@ export function useAtiende({ puerta, programa, cuentaFija, enCuenta }: Opciones)
       if (r) listo(r, `${mia.nombre}: ${tantos(r.cuanto, como)} a mano`)
       return !!r
     },
+    porRegresar: mia?.porRegresar ?? [],
+    /** Ya devolvieron la cuenta en la que lo usó. Una vez: después sale entre lo que puede llevarse. */
+    async regresaPremio({ movimiento, nombre }: PorRegresar) {
+      const i = intento()
+      const r = await hace({ que: `Regresarle ${elPremio({ nombre })}`, detalle: mia?.nombre }, (autoriza) => puerta.deshacer({ movimiento, intento: i }, autoriza))
+      if (!r) return
+      momento('deshacer')
+      avisar({ titulo: `${nombre} volvió a su tarjeta`, detalle: mia?.nombre })
+    },
     pideCanje(x: { id: string; premio: PremioPublico } | null) {
       momento(x ? 'abrir' : 'cerrar')
       setError(null)
@@ -168,7 +179,9 @@ export function useAtiende({ puerta, programa, cuentaFija, enCuenta }: Opciones)
       if (!mia || !porCanjear) return
       const { id, premio, vio, intento: i } = porCanjear
       const p = { tarjeta: mia.id, premio: id, lectura: enMano?.lectura, vio, intento: i }
-      const r = await hace({ que: `Entregar ${premio.nombre}`, detalle: mia.nombre }, (autoriza) => (enCuenta && puerta.enCuenta ? puerta.enCuenta({ ...p, ...enCuenta }) : puerta.canjear(p, autoriza)))
+      // En una cuenta se dice también en qué platillo: gerencia ve qué es lo que ya no se va a cobrar.
+      const asunto = enCuenta ? { que: `Usar ${premio.nombre}`, detalle: `${enCuenta.platillo} · ${mia.nombre}` } : { que: `Entregar ${premio.nombre}`, detalle: mia.nombre }
+      const r = await hace(asunto, (autoriza) => (enCuenta && puerta.enCuenta ? puerta.enCuenta({ ...p, ...enCuenta }) : puerta.canjear(p, autoriza)))
       // Si algo cambió, se vuelve a escoger con lo de ahora.
       setPorCanjear(null)
       if (!r) return

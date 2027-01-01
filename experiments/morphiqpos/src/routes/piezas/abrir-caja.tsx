@@ -470,7 +470,16 @@ export function AbrirCaja({ donde, alSeguir }: { donde: 'cobrar' | 'corte'; alSe
         return { antes: s.sinCajas ? 'Las cajas' : 'Trayendo las cajas', grande: s.sinCajas ? 'No se ven' : 'Un momento', letras: 'Un momento', despues: s.sinCajas ? [s.sinCajas] : undefined, lee: s.sinCajas ?? 'Trayendo las cajas' }
       case 'llenas': {
         const cuantas = `${cajas.length} de ${cajas.length}`
-        return { antes: 'Cajas abiertas', grande: cuantas, letras: cuantas, despues: ['Trae una a este aparato,', 'o haz el corte de alguna para abrir otra.'], lee: `${cuantas} cajas abiertas` }
+        // Con una sola no sale la lista: este botón es su renglón, y hace lo mismo que tocar su cajón.
+        const sola = cajas.length === 1 ? cajas[0] : undefined
+        return {
+          antes: 'Cajas abiertas',
+          grande: cuantas,
+          letras: cuantas,
+          despues: ['Trae una a este aparato,', 'o haz el corte de alguna para abrir otra.'],
+          lee: `${cuantas} cajas abiertas`,
+          pie: sola && <Boton onClick={() => alTocar(sola.id)}>Traer {sola.nombre.length > NOMBRE_LARGO ? 'esta caja' : sola.nombre}</Boton>,
+        }
       }
     }
   })()

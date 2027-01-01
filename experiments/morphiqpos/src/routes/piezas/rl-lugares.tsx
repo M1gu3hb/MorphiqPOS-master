@@ -26,7 +26,7 @@ const COMO: readonly { value: ComoSeElige; label: string }[] = [
 const TOLERANCIA = [0, 5, 10, 15, 20, 30, 45, 60]
 const GRATIS = [1, 2, 4, 6, 12, 24, 48, 72]
 
-export function PanelLugares({ a, plano, guardado, alPoner }: DePanel) {
+export function PanelLugares({ a, plano, alPoner }: DePanel) {
   const r = repartoDe(a, plano)
   const cancela = { ...a.cancela, cobra: a.cancela.cobra && seCobra() }
   return (
@@ -34,28 +34,21 @@ export function PanelLugares({ a, plano, guardado, alPoner }: DePanel) {
       <div className="pq-grupo">
         <span className="pq-rotulo">
           <span>Qué escogen</span>
-          {guardado('elige')}
         </span>
         <Segmentado etiqueta="Qué escogen" talla="md" className="rl-ancho" opciones={COMO} valor={a.elige} alCambiar={(elige) => (momento('opcion'), alPoner('elige', { ...a, elige }, elige === 'asignan' ? 'quien' : 'lugar'))} />
       </div>
       <MapaDeCasa a={a} plano={plano} alPoner={(x) => alPoner('mesas', x, a.elige === 'asignan' ? undefined : 'lugar')} />
       <Tanque a={a} r={r} alPoner={(enLinea) => alPoner('enLinea', { ...a, enLinea })} />
-      <div className="rl-otra">
-        <span />
-        {guardado('mesas') ?? guardado('enLinea')}
-      </div>
       <div className="rl-frases">
         <div className="rl-suelto">
           <b>Hasta cuántos por reserva</b>
-          {guardado('maxPersonas')}
           <Contador etiqueta="Personas por reserva" min={1} max={TOPES.personas} valor={a.maxPersonas} alCambiar={(maxPersonas) => alPoner('maxPersonas', { ...a, maxPersonas }, 'personas', maxPersonas)} />
         </div>
         <div className="rl-suelto">
           <b>Si no llegan, se guarda</b>
-          {guardado('tolerancia')}
           <Pasos etiqueta="Cuánto se guarda" valor={a.tolerancia} pasos={TOLERANCIA} dice={(n) => (n ? diceMinutos(n) : 'nada')} alCambiar={(tolerancia) => alPoner('tolerancia', { ...a, tolerancia }, 'listo')} />
         </div>
-        <Frase que="Cancelar" dice={cancela.cobra ? `es gratis hasta ${diceHoras(cancela.horas)} antes` : 'siempre es gratis'} guardado={guardado('cancela')}>
+        <Frase que="Cancelar" dice={cancela.cobra ? `es gratis hasta ${diceHoras(cancela.horas)} antes` : 'siempre es gratis'}>
           <Renglon nombre="Cobrar si cancelan tarde">
             <Interruptor etiqueta="Cobrar si cancelan tarde" activo={cancela.cobra} disabled={!seCobra()} alCambiar={(cobra) => (momento(cobra ? 'encender' : 'apagar'), alPoner('cancela', { ...a, cancela: { ...cancela, cobra } }, 'quien'))} />
           </Renglon>

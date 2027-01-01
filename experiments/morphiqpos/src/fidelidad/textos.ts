@@ -17,7 +17,7 @@ export const DICE: Record<PorqueNo, string> = {
   'no-cuenta': 'Lo de esa cuenta no suma en la tarjeta.',
   'sin-telefono': 'Su ficha no tiene teléfono, y la tarjeta va con él.',
   'del-equipo': 'Es la tarjeta de alguien que trabaja aquí: no suma sola.',
-  'en-una-cuenta': 'Ese premio se usó en una cuenta. Se quita ahí, con su cortesía.',
+  'en-una-cuenta': 'Ese premio está en una cuenta. Si no se ha cobrado, quítale ahí la cortesía; si ya se cobró, primero devuélvela completa.',
   'no-llega': 'A esa cuenta le faltan {dinero} para sumar.',
   'tope-dia': 'Hoy ya sumó lo de un día.',
   'es-tuya': 'Es tu tarjeta: la suma alguien más.',

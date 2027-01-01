@@ -42,7 +42,8 @@ export function historia(movimientos: readonly Movimiento[], tarjeta: string, cu
     .reverse()
     .slice(0, cuantos)
 }
-export type LoMio = Readonly<{ id: string; llave: string; secreto: string; /** El que no cambia, si es el único que tiene. */ fijo?: string; nombre: string; alta: number; avance: Avance; vence: number | null; historia: readonly Renglon[] }>
+export type LoMio = Readonly<{ id: string; llave: string; secreto: string; /** El que no cambia, si es el único que tiene. */ fijo?: string; nombre: string; alta: number; avance: Avance; vence: number | null; historia: readonly Renglon[]; /** Premios que usó en una cuenta que ya se devolvió: gerencia se los puede regresar. */ porRegresar?: readonly PorRegresar[] }>
+export type PorRegresar = Readonly<{ movimiento: string; nombre: string }>
 export function loMio(e: Estado, tarjeta: string, ahora: number): LoMio | null {
   const t = e.tarjetas.find((x) => x.id === tarjeta && !x.borrada)
   if (!t) return null

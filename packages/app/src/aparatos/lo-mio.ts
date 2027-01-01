@@ -3,6 +3,7 @@ import { repoAjustes, repoAparatos } from '@morphiqpos/data';
 
 import { definirComando } from '../definicion.ts';
 import type { Contexto } from '../mesas/apartar.ts';
+import { sucursalDe } from '../mesas/donde.ts';
 import { apartar, pedirNombre } from './cambiar.ts';
 import { leerConectado, loMioEntrada } from './entradas.ts';
 import { comoMio } from './ver.ts';
@@ -24,6 +25,7 @@ async function suNombre(ctx: Contexto, antes: repoAparatos.AparatoApartado, tipo
   const persona = await repoAjustes.nombreDeEmpleo(tx, ambito.organizacionId, ambito.empleoId);
   const pila = persona?.trim().split(/\s+/)[0]?.slice(0, 20);
   if (pila === undefined || pila === '') return antes.nombre;
+  await repoAparatos.formarParaNombre(tx, sucursalDe(ambito));
   for (let n = 1; n <= PRUEBA_HASTA; n += 1) {
     const nombre = `${TIPO[tipo]}${n === 1 ? '' : ` ${String(n)}`} de ${pila}`;
     if (await pedirNombre(ctx, nombre, antes.id)) return nombre;

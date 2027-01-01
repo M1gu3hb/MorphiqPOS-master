@@ -259,6 +259,15 @@
 .p[data-diseno='barra'] .p-papel-mio {
   color: var(--p-tinta-2);
 }
+/* En un teléfono, el nombre largo baja de tamaño para quedar en dos renglones. */
+@container portal (width < 27rem) {
+  .b-banda .p-casa[data-largo='dos'] {
+    font-size: calc(min(1.875rem, 7.2cqw) * var(--p-titulo-escala)) !important;
+  }
+  .b-banda .p-casa[data-largo='mas'] {
+    font-size: calc(min(1.875rem, 5.7cqw) * var(--p-titulo-escala)) !important;
+  }
+}
 @container portal (width < 19rem) {
   .b-banda .p-casa {
     font-size: min(calc(1.875rem * var(--p-titulo-escala)), 11cqw) !important;

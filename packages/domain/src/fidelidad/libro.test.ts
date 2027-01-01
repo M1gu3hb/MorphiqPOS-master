@@ -107,8 +107,17 @@ describe('lo que queda de lo que sumó una cuenta al devolver', () => {
   it('los puntos que daría lo que queda, igual que en la pantalla', () => {
     const queda = (centavos: number) => loQueLeQueda(sumo(), centavos);
     expect([50_000, 49_999, 40_001, 40_000, 30_001, 1, 0, -5].map(queda)).toEqual([50, 40, 40, 40, 30, 0, 0, 0]);
-    // Deshacer una devolución de antes de sumarla no da de más.
-    expect(queda(60_000)).toBe(50);
+  });
+
+  it('si ya se le había devuelto algo al sumarla, deshacer esa devolución le da los que le faltaban', () => {
+    expect([59_999, 60_000, 100_000].map((centavos) => loQueLeQueda(sumo(), centavos))).toEqual([50, 60, 100]);
+    // De 300, cuentan 200; se sumó con 200 cobrados y contaron 133.33. El centavo que se perdió ahí no le quita diez.
+    const uno = sumo({ cuanto: 10, consumo: 13_333, cobrado: 20_000 });
+    expect([20_000, 29_000, 30_000].map((centavos) => loQueLeQueda(uno, centavos))).toEqual([10, 10, 20]);
+    // Los de antes no dicen con cuánto cobrado se sumaron.
+    expect(loQueLeQueda(sumo({ cobrado: null }), 60_000)).toBe(50);
+    const visita = sumo({ que: 'visita', de: 'visitas', cuanto: 1, regla: { minimo: 20_000 } });
+    expect(loQueLeQueda(visita, 100_000)).toBe(1);
   });
 
   it('lo que el negocio dejó fuera también se reparte parejo', () => {
@@ -127,7 +136,7 @@ describe('lo que queda de lo que sumó una cuenta al devolver', () => {
   it('dice qué escribir: nada si ya está al día, y nada de lo que quitó el personal o ya venció', () => {
     const parte = sumo({ id: 'm2', grupo: 'm2', que: 'parte', cuanto: -10, sobre: 'm1', consumo: null, cobrado: null, regla: null });
     const de = (movimientos: readonly Movimiento[], queda: number, deshace: number | null = null) =>
-      alDevolver(movimientos, 'c1', { queda, deshace });
+      alDevolver(EN_PUNTOS, movimientos, 'c1', { queda, deshace, ahora: HOY });
     expect(de([sumo()], 40_000)).toEqual({ que: 'parte', sobre: sumo(), cuanto: -10 });
     expect(de([sumo(), parte], 40_000)).toBeNull();
     expect(de([sumo(), parte], 50_000)).toEqual({ que: 'parte', sobre: sumo(), cuanto: 10 });
@@ -148,7 +157,29 @@ describe('lo que queda de lo que sumó una cuenta al devolver', () => {
     const vencio = sumo({ id: 'm4', grupo: 'm4', que: 'caduca', cuanto: -50, cuentaId: null });
     expect(de([sumo(), vencio], 40_000)).toBeNull();
     expect(de([], 0)).toBeNull();
-    expect(alDevolver([sumo()], 'otra', { queda: 0, deshace: null })).toBeNull();
+    expect(alDevolver(EN_PUNTOS, [sumo()], 'otra', { queda: 0, deshace: null, ahora: HOY })).toBeNull();
+  });
+
+  it('lo que ya venció no revive al deshacer la devolución, aunque nadie lo haya escrito', () => {
+    const quitada = [sumo(), sumo({ id: 'm3', grupo: 'm3', que: 'regresa', cuanto: -50, sobre: 'm1' })];
+    const alDeshacer = (dias: number, movimientos: readonly Movimiento[], p = EN_PUNTOS) =>
+      alDevolver(p, movimientos, 'c1', { queda: 50_000, deshace: HOY, ahora: HOY + dias * DIA });
+    expect(alDeshacer(364, quitada)).toMatchObject({ que: 'vuelve', cuanto: 0 });
+    expect(alDeshacer(366, quitada)).toBeNull();
+    expect(alDeshacer(366, quitada, { ...EN_PUNTOS, caduca: null })).toMatchObject({ que: 'vuelve' });
+    // Volvió antes de que vencieran: los de esa cuenta también seguían valiendo.
+    const volvio = sumo({ id: 'm4', grupo: 'm4', cuentaId: 'c2', cuando: HOY + 200 * DIA });
+    expect(alDeshacer(366, [...quitada, volvio])).toMatchObject({ que: 'vuelve' });
+  });
+
+  it('lo que se vuelve a sumar lleva su fecha de antes: no alarga cuándo vence', () => {
+    const otra = sumo({ id: 'm2', grupo: 'm2', cuentaId: 'c2', cuando: HOY + 200 * DIA });
+    const quitada = sumo({ id: 'm3', grupo: 'm3', que: 'regresa', cuanto: -50, sobre: 'm1', cuando: HOY + 210 * DIA });
+    const vuelve = sumo({ id: 'm4', grupo: 'm4' });
+    const { ultima, saldo } = foto(EN_PUNTOS, [sumo(), otra, quitada, vuelve], HOY + 220 * DIA);
+    expect({ ultima, saldo }).toEqual({ ultima: HOY + 200 * DIA, saldo: 100 });
+    // Y en su historia sale en su día.
+    expect(historia([sumo(), otra, quitada, vuelve], 9).map(({ id }) => id)).toEqual(['m3', 'm2', 'm4', 'm1']);
   });
 
   it('el cliente ve los puntos que se le fueron; si alguien deshizo la suma, ni eso', () => {

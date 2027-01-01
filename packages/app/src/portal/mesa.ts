@@ -59,9 +59,9 @@ export function conVersion<T extends object>(contenido: T): { readonly version: 
 export const sinLugar = (parada: MesaDelComensal['parada'], nombre = ''): MesaDelComensal =>
   conVersion({ ...VACIA, parada, mesa: { ...VACIA.mesa, nombre } });
 
-/** La mesa como la ve ese teléfono. */
-export async function verMesa(ctx: EnElPortal, huella: string): Promise<MesaDelComensal> {
-  const ajustes = await ajustesDelPortal(ctx);
+/** La mesa como la ve ese teléfono. `tiene`: los ajustes del portal, si ya se leyeron. */
+export async function verMesa(ctx: EnElPortal, huella: string, tiene?: Ajustes): Promise<MesaDelComensal> {
+  const ajustes = tiene ?? (await ajustesDelPortal(ctx));
   if (!ajustes.portal.encendido) return sinLugar('apagado');
   const leida = await repoPortalEnPantalla.leerMesaDelPortal(
     ctx.tx,

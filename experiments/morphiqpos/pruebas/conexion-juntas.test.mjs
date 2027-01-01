@@ -277,6 +277,33 @@ test('en Cocina entra una vez, y dice que está lista una vez a quien la mandó'
   assert.equal((dicho().match(/lista para servir/g) ?? []).length, 1)
 })
 
+test('la mesa que abrió un comensal no es de nadie: que está lista le suena a todos los meseros, y cuando alguien la toma, sólo a esa persona', async () => {
+  srv.atiende = { 2: 'Otra Prueba' }
+  await m.traerMesas()
+  m.ponerRuta('mesas')
+  m.arrancarAvisosDeCocina()
+  const sale = async (n) => {
+    await conOtro(DUENA, 'orden', async (d) => {
+      d.agregar(n, 'p-sopa', {}, 1)
+      d.enviarACocina(n)
+      await guardado(d)
+    })
+    const { cuentaId } = srv.mesas.find((x) => x.numero === n)
+    await m.traerCocina()
+    srv.cocinar(cuentaId, srv.cuentas.get(cuentaId).rondas, 'listo')
+    await m.traerCocina()
+  }
+  const veces = (n) => (dicho().match(new RegExp(`Mesa ${n} · lista para servir`, 'g')) ?? []).length
+  await sale(2)
+  assert.equal(veces(2), 0, 'la 2 ya tiene a alguien')
+  await sale(1)
+  assert.equal(veces(1), 1, 'la 1 no es de nadie')
+  srv.atiende = { 1: 'Otra Prueba', 2: 'Otra Prueba' }
+  await m.traerMesas()
+  await sale(1)
+  assert.equal(veces(1), 1, 'ya la tomó alguien: la segunda ronda no le suena a los demás')
+})
+
 // ─── Regresar ───────────────────────────────────────────────────────────────
 
 /** Pasa de la mitad de lo que cuesta cualquiera de los dos platillos: con uno menos, ya no cabe. */

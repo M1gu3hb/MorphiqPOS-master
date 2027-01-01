@@ -5,6 +5,8 @@ import { cuentaDe, type Pedido } from '~/data/llevar'
 import { aQueSeParece, DE_EJEMPLO } from '~/data/parecido'
 import { deCorto, nombreLimpio } from '~/data/personal'
 
+import { opcionesYNota } from './traducir-orden'
+
 // LAS COMANDAS DEL MOTOR, COMO LAS CONOCE LA PANTALLA. El motor manda una por estación; la pantalla enseña una por pedido, con lo de
 // todas. Aquí también se ve cómo queda algo que se acaba de tocar, antes de que el servidor conteste. Puras cuentas.
 
@@ -88,8 +90,7 @@ function detalleDe(p: PlatilloEnEstacion): string {
       p.paraLlevar && 'para llevar',
       p.medida?.nombre.toLowerCase(),
       p.peso && `${p.peso.cuanto} ${p.peso.unidad}`,
-      ...p.opciones.flatMap((g) => g.opciones.map((o) => o.nombre.toLowerCase())),
-      p.nota && `«${p.nota}»`,
+      ...opcionesYNota(p.opciones, p.nota),
       alergia,
     ]
       .filter(Boolean)

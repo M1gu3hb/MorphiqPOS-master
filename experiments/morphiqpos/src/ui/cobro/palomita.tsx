@@ -18,11 +18,14 @@ export const Disco = forwardRef<HTMLDivElement, { forma?: 'terminal' | 'disco'; 
   )
 })
 
+/** La marca, para trazarla también en otro lado (ui/senal.tsx). */
+export const TRAZO_PALOMITA = 'M20.5 33.2 28.4 41 44 24.5'
+
 export function Palomita() {
   return (
     <svg className="a-cobro-marca" viewBox="0 0 64 64" fill="none" aria-hidden>
       <circle cx="32" cy="32" r="29" pathLength={1} />
-      <path d="M20.5 33.2 28.4 41 44 24.5" pathLength={1} />
+      <path d={TRAZO_PALOMITA} pathLength={1} />
     </svg>
   )
 }

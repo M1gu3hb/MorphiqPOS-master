@@ -53,6 +53,8 @@ export function historia(movimientos: readonly Movimiento[], cuantos: number): r
         premio: uno.premio?.nombre ?? null,
       }];
     })
+    // Lo que se volvió a sumar al deshacer una devolución va en su día, no al final.
+    .sort((una, otra) => Date.parse(una.cuando) - Date.parse(otra.cuando))
     .slice(-cuantos)
     .reverse();
 }

@@ -122,6 +122,9 @@ test('al llenarse: caen, se celebra llena, y hasta entonces se vacía y entrega 
   assert.deepEqual(ver(a(7), a(1, g)), ['cae 8 7 0', 'llena 8  0', 'gana 1  1', 'quieta 1  1'], 'sobró una visita')
   assert.deepEqual(ver(a(4, g), a(4)), ['quieta 4  0'], 'canjear no hace caer nada')
   assert.deepEqual(ver(a(4), a(3)), ['quieta 3  0'], 'deshacer tampoco')
+  const aMedias = [{ id: 'g2', premio: { id: 'm', nombre: 'Café', en: 2 } }]
+  assert.deepEqual(ver(a(2), a(2, aMedias)), ['gana 2  1', 'quieta 2  1'], 'le regresan uno de medio camino: no se llenó')
+  assert.deepEqual(ver(a(2), a(2, [...aMedias, ...g])), ['cae 8 2,3,4,5,6,7 0', 'llena 8  0', 'gana 2  2', 'quieta 2  2'], 'una vuelta entera sí la llena')
 })
 test('cada forma de sello se puede mover a su lugar sin deformarse', () => {
   for (const [id, d] of Object.entries(F.FORMA)) {

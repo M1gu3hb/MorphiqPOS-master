@@ -129,17 +129,23 @@ export const papelElegido = papelActual
 /** Con el motor el ancho es del negocio (site/datos/negocio-del-motor.ts): a quién avisarle que se cambió aquí. */
 let alCambiar: (() => void) | null = null
 export const alCambiarPapel = (f: () => void) => void (alCambiar = f)
-export function setPapel(v: Papel) {
-  ponerPapel(v)
+/** `false`: este aparato no lo dejó guardar. */
+export function setPapel(v: Papel): boolean {
+  const bien = ponerPapel(v)
   alCambiar?.()
+  return bien
 }
-export function ponerPapel(v: Papel) {
+export function ponerPapel(v: Papel): boolean {
   papel = v
+  let bien = true
   try {
     if (v === '80') localStorage.removeItem(CLAVE_PAPEL)
     else localStorage.setItem(CLAVE_PAPEL, v)
-  } catch {}
+  } catch {
+    bien = false
+  }
   oyentes.forEach((f) => f())
+  return bien
 }
 export const usePapel = () =>
   useSyncExternalStore(

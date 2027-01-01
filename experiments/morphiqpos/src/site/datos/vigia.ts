@@ -28,7 +28,7 @@ import { estado, sesion } from './estado'
 import { esDeGesto, olvidarGestos } from './gesto'
 import { hayDudas, hayQuePreguntar, recordarDudas, revisar, terminoLaSesion } from './intentos'
 import { atenderLoMio } from './lo-mio'
-import { elHorarioDeAqui, olvidarLoTocado, ponerLugar, recordarLugar } from './lugar'
+import { elHorarioDeAqui, olvidarLoTocado, ponerLugar, recordarLugar, versionDeAqui } from './lugar'
 import { hayDelNegocio, prepararNegocio, traerNegocio } from './negocio-del-motor'
 import { traerEspera } from './espera-viva'
 import { traerElPortal, tocaElPortal } from './al-ver-el-portal'
@@ -39,7 +39,7 @@ import { empezarLlevar, traerPedidos } from './llevar-vivos'
 import { FalloMotor, pedir, SERVIDOR, SIN_RESPUESTA } from './motor'
 import { cartaAlDia, empezarOrdenes, hayPorGuardar, mandarLoFormado, traerOrdenes } from './ordenes-vivas'
 import { empezarPersonas, meLlamoDeOtroModo, traerPersonas } from './personas-vivas'
-import { faltaParaLaSiguiente, pulsar } from './pulso'
+import { faltaParaLaSiguiente, negocioEnElPulso, pulsar } from './pulso'
 import { traerRegistros } from './registros-vivos'
 import { personaDeSesion } from './puestos'
 import { anotarLoAprobado, avisarDeLasTarjetas } from './tarjeta-viva'
@@ -60,7 +60,9 @@ import { empezarVenta, tocaTraerVenta, traerVenta } from './ventas-vivas'
 const CADA = COMPAS
 /** Cada cuánto, además, cómo están las cajas: así la que abrió otro aparato se ve aquí sin tocar nada (ms). */
 const CADA_CAJA = 3 * CADA - 500
-/** Si no contesta, cada vez se espera más, hasta esto (ms). */
+/** Si no contesta, cada vez se espera más, hasta esto (ms): con el Wi-Fi puesto nadie avisa que volvió, y en Cocina hay quien espera. */
+const SIN_RESPUESTA_LO_MAS = 15_000
+/** Lo que cambia de vez en cuando, y lo que contestó que no: cada cuánto se vuelve a preguntar (ms). */
 const LO_MAS = 60_000
 /** Seguidas sin contestar para decir «Sin conexión»: una sola puede ser un tropiezo. */
 const SIN_CONTESTAR = 2
@@ -119,6 +121,8 @@ export function arrancarMotor() {
   let sinCarta = 0
   /** Cuándo llegó por última vez lo que el negocio dice de sí mismo: cambia muy de vez en cuando. */
   let negocio = -LO_MAS
+  /** La versión por la que ya se pidió: con la misma no se pide otra vez. */
+  let porCual = ''
   /** Y a quién se avisa y con qué suena. */
   let avisos = -LO_MAS
   /** Hasta cuándo este aparato no se cuenta: el servidor contestó que no. */
@@ -294,15 +298,24 @@ export function arrancarMotor() {
     }
   }
 
-  /** Cómo se llama, dónde está y qué dice su ticket. No detiene a las mesas: mientras, se ve lo que este aparato recuerda. */
+  /**
+   * Cómo se llama, dónde está, qué dice su ticket y cómo se ve. En cuanto el pulso dice que cambió, y si no, de vez en cuando. No detiene a
+   * las mesas: mientras, se ve lo que este aparato recuerda.
+   */
   async function elNegocio(sola: boolean) {
-    const antes = negocio
-    if (!hayDelNegocio() && performance.now() - antes < LO_MAS) return
+    const dice = negocioEnElPulso()
+    // Ya se ve la que dice el pulso: si luego regresa a una de antes, esa también se pide.
+    if (dice === versionDeAqui()) porCual = ''
+    const [antes, conCual] = [negocio, porCual]
+    const cambio = !!dice && dice !== versionDeAqui() && dice !== conCual
+    if (!hayDelNegocio() && !cambio && performance.now() - antes < LO_MAS) return
     negocio = performance.now()
+    // La que se pide sólo porque ya pasó un rato no cuenta: puede traer otra más nueva.
+    if (cambio) porCual = dice
     try {
       await traerNegocio(sola)
     } catch (e) {
-      if (!(e instanceof FalloMotor) || [SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO'].includes(e.codigo)) negocio = antes
+      if (!(e instanceof FalloMotor) || [SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO'].includes(e.codigo)) [negocio, porCual] = [antes, conCual]
     }
   }
 
@@ -450,7 +463,7 @@ export function arrancarMotor() {
     if (codigo === SIN_RESPUESTA || codigo === SERVIDOR) {
       fallos++
       if (fallos >= SIN_CONTESTAR) ponerContesta(false)
-      return Math.min(LO_MAS, sigue * 2 ** fallos)
+      return Math.min(SIN_RESPUESTA_LO_MAS, sigue * 2 ** fallos)
     }
     // Contestó que no (su puesto, su plan, su sucursal, el código del sitio): se dice una vez, con sus palabras.
     const enCocina = personaActual()?.rol === 'cocina'

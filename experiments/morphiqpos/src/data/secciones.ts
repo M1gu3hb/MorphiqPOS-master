@@ -33,11 +33,25 @@ export function seccionesDe(suyas: readonly { id: string; nombre: string }[], ya
   return porNombre.map((una, i) => una ?? sobran.shift() ?? (suyas[i].id as Categoria))
 }
 
+/** «Sin» sólo al principio: «Opciones sin gluten» no quita nada. Las demás, donde estén: «Ingredientes a quitar», «¿Qué no lleva?». */
+const QUITA = /^sin\b|\b(quit|retir)|\bno (le |les |lo )?(pon|llev)/
+const SUMA = /\b(extras?|agreg|anad|adicional)/
+/** Con qué palabra se lee lo que se elige en un grupo, por cómo lo llamó el negocio. Si sirve para poner y para quitar, no se adivina. */
 export const seLeeDe = (nombre: string): Grupo['seLee'] => {
-  const n = parecido(nombre)
-  if (/^(sin|quitar)\b/.test(n)) return 'sin'
+  const n = parecido(nombre).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  if (QUITA.test(n)) return SUMA.test(n) ? undefined : 'sin'
   if (/^(extras?|agrega|adicional)/.test(n)) return 'extras'
   return /^(nivel de )?(picante|picor)/.test(n) ? 'picante' : undefined
+}
+
+/** «sin cebolla», «con aguacate», «picante bravo». Lo dicen igual todas las pantallas; si la opción ya trae su palabra, no se repite. */
+export function conSuPalabra(como: string | undefined, nombre: string): string {
+  const dice = nombre.toLowerCase()
+  if (como === 'picante') return `picante ${dice}`
+  if ((como !== 'sin' && como !== 'extras') || /^(sin|con)\b/.test(dice)) return dice
+  // «Quitar: nada» no es «sin nada».
+  if (como === 'sin' && /^(nada|ningun[oa]?)$/.test(parecido(nombre))) return 'con todo'
+  return `${como === 'sin' ? 'sin' : 'con'} ${dice}`
 }
 
 export type GrupoDelMotor = Pick<GrupoEnPantalla, 'nombre' | 'tipo' | 'obligatorio' | 'minimo' | 'maximo'> & { opciones: readonly { id: string; nombre: string; precioCentavos: number }[] }

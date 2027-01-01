@@ -170,16 +170,16 @@ export async function apartarDonde<T extends { readonly tarjetaId: string }>(
   return dice;
 }
 
-/** Escribe lo contrario de un grupo, y lo que usó (la cuenta, el premio) se puede volver a usar. */
+/** Escribe lo contrario de un grupo, y lo que usó (la cuenta, el premio) se puede volver a usar. `cuentaId`: si fue en otra. */
 export async function revertir(
   ctx: QuienMueve,
   donde: Donde,
   movimientos: readonly Movimiento[],
   grupo: string,
   que: 'regresa' | 'deshace',
-  autorizaId: string | null = null,
+  { autorizaId = null, cuentaId = null }: { readonly autorizaId?: string | null; readonly cuentaId?: string | null } = {},
 ): Promise<string> {
-  const contrarios = alReves(movimientos, grupo, que);
+  const contrarios = alReves(movimientos, grupo, que).map((uno) => (cuentaId === null ? uno : { ...uno, cuentaId }));
   const [primero = ''] = await escribir(ctx, donde, contrarios, { autorizaId });
   const { organizacionId } = ctx.ambito;
   await repoFidelidad.soltar(ctx.tx, organizacionId, contrarios.flatMap(({ sobre }) => sobre ?? []));

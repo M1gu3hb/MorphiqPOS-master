@@ -190,6 +190,24 @@ test('lo que toca al minuto va una vez por minuto, en la vuelta en que se pide y
   assert.ok(fue <= 14, `fue en ${fue}`)
 })
 
+test('si la primera vez el servidor tardó en contestar, al minuto va en el pulso y en ninguna llamada aparte', async () => {
+  const alServidor = globalThis.fetch
+  globalThis.fetch = async (...a) => {
+    const r = await alServidor(...a)
+    reloj += a[0].endsWith('/negocio') ? 6000 : 0
+    return r
+  }
+  let ultima = -Infinity
+  const solas = []
+  for (let i = 0; i < 40; i++) {
+    const toca = reloj + 4500 - ultima >= 60_000
+    if (toca) ultima = reloj + 4500
+    const { salieron } = await vuelta(toca ? ['negocio', 'mesas'] : ['mesas'])
+    if (i) solas.push(...salieron.filter((x) => x !== 'pulso'))
+  }
+  assert.deepEqual(solas, [])
+})
+
 test('lo de una pantalla que ya se cerró deja de preguntarse', async () => {
   for (let i = 0; i < 3; i++) await vuelta(['mesas', 'caja'])
   for (let i = 0; i < 6; i++) await vuelta(['mesas'])

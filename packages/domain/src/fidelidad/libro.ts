@@ -72,7 +72,11 @@ export function foto(
   const vivos = movimientos
     .slice(movimientos.findLastIndex(({ que }) => que === 'caduca') + 1)
     .filter((uno) => !nulos.has(uno.id));
-  const ultima = vivos.findLast(({ que }) => VINO.includes(que))?.cuando ?? null;
+  // Por su fecha y no por su lugar: lo que se vuelve a sumar al deshacer una devolución lleva la de antes.
+  const ultima = vivos.reduce<number | null>(
+    (va, { que, cuando }) => (VINO.includes(que) && cuando > (va ?? 0) ? cuando : va),
+    null,
+  );
   const vence = cuandoVence(p, ultima);
   if (vence !== null && ahora >= vence) {
     return { saldo: 0, ganados: [], deEstaVuelta: [], visitas, ultima, vence };
@@ -183,29 +187,39 @@ export function alUnir(p: Programa, una: Foto, otra: Foto): { readonly gana: rea
 const loSuyo = (movimientos: readonly Movimiento[], uno: Movimiento): number =>
   movimientos.reduce((va, { que, sobre, cuanto }) => (que === 'parte' && sobre === uno.id ? va + cuanto : va), uno.cuanto);
 
+/** De `queda` centavos cobrados, los que cuentan, en la misma proporción que cuando se sumó. */
+function losQueCuentan(queda: number, cuenta: number, todo: number): number {
+  const parejo = BigInt(queda) * BigInt(cuenta);
+  if (queda <= todo) return Number(parejo / BigInt(todo));
+  // Al subir, lo que se perdió por redondear a centavos no le quita al cliente.
+  return Math.min(queda, Number((parejo + BigInt(queda) - 1n) / BigInt(todo)));
+}
+
 /**
  * De lo que sumó una cuenta, cuánto vale cuando le quedan `queda` centavos cobrados: lo que sumaría por lo que queda,
- * con la regla de ese día, igual que si la tarjeta se pasara después de devolver. Lo que el negocio dejó fuera se
- * reparte parejo.
+ * con la regla de ese día, igual que si la tarjeta se pasara después de devolver. Queda más que entonces si ya se le
+ * había devuelto algo y eso se deshizo. Lo que el negocio dejó fuera se reparte parejo.
  */
 export function loQueLeQueda({ cuanto, consumo, cobrado, regla }: Movimiento, queda: number): number {
   if (queda <= 0) return 0;
   const cuenta = consumo ?? 0;
   const todo = cobrado ?? cuenta;
-  if (regla === null || todo === 0 || queda >= todo) return cuanto;
-  return Math.min(cuanto, porRegla(regla, Number((BigInt(queda) * BigInt(cuenta)) / BigInt(todo))));
+  // Los de antes no dicen con cuánto cobrado se sumaron.
+  if (regla === null || todo === 0 || (cobrado === null && queda >= todo)) return cuanto;
+  return porRegla(regla, losQueCuentan(queda, cuenta, todo));
 }
 
 /**
  * Qué se escribe en la tarjeta cuando cambia lo que queda cobrado de una cuenta. `regresa` si con lo que queda ya no
  * suma nada; `parte` si le toca más o menos de lo que tiene. `vuelve`: se deshizo la devolución que le quitó todo
  * (`deshace`, cuándo fue), y se suma otra vez menos `cuanto`. Lo que quitó una persona o el cobro cancelado de antes
- * no vuelve, y lo que ya venció no se mueve.
+ * no vuelve, y lo que ya venció no se mueve: tampoco si todavía no se había escrito.
  */
 export function alDevolver(
+  p: Pick<Programa, 'como' | 'caduca' | 'caducaDesde'>,
   movimientos: readonly Movimiento[],
   cuentaId: string,
-  { queda, deshace }: { readonly queda: number; readonly deshace: number | null },
+  { queda, deshace, ahora }: { readonly queda: number; readonly deshace: number | null; readonly ahora: number },
 ): { readonly que: 'regresa' | 'parte' | 'vuelve'; readonly sobre: Movimiento; readonly cuanto: number } | null {
   const lugar = movimientos.findLastIndex((uno) => esDeCuenta(uno) && uno.cuentaId === cuentaId);
   const sobre = movimientos[lugar];
@@ -214,8 +228,10 @@ export function alDevolver(
   const vencio = movimientos.findLastIndex(({ que }) => que === 'caduca') > lugar;
   const loQuito = movimientos.find((uno) => (uno.que === 'regresa' || uno.que === 'deshace') && uno.sobre === sobre.id);
   if (loQuito !== undefined) {
-    const vuelve = vale > 0 && !vencio && loQuito.que === 'regresa' && loQuito.cuando === deshace;
-    return vuelve ? { que: 'vuelve', sobre, cuanto: vale - sobre.cuanto } : null;
+    if (vale === 0 || vencio || loQuito.que !== 'regresa' || loQuito.cuando !== deshace) return null;
+    // Como si nunca se hubiera devuelto: ¿hoy seguirían valiendo?
+    const { vence } = foto(p, movimientos.filter(({ grupo }) => grupo !== loQuito.grupo), ahora);
+    return vence !== null && ahora >= vence ? null : { que: 'vuelve', sobre, cuanto: vale - sobre.cuanto };
   }
   const cuanto = vale - loSuyo(movimientos, sobre);
   if (vale === 0) return { que: 'regresa', sobre, cuanto };

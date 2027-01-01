@@ -46,4 +46,5 @@ export const NO_SE_CUENTAN: Readonly<Record<string, string>> = {
   'cuenta.nombrar': 'Pone o quita un nombre, que aquí no se dice.',
   'cuenta.poner_cliente': 'Pone o quita a un cliente, que aquí no se dice.',
   'para_llevar.cambiar': 'Corrige un nombre o un teléfono, que aquí no se dicen.',
+  'demostracion.expo_ventas': 'Sólo la usa el guion del negocio de prueba, que escribe aparte el renglón de cada venta.',
 };

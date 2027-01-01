@@ -5,6 +5,7 @@ import {
   repoCobros,
   repoCuentas,
   repoDevoluciones,
+  repoFidelidad,
   repoInsumos,
   repoPropinas,
   type repoOperaciones,
@@ -47,6 +48,10 @@ export async function deshacerDevolucion(
     terminalHecha: hechas.some((una) => una.terminalEn !== null),
   });
   if ('no' in como) throw noSePuede(como.no);
+  // Si no, quedaría cobrada con un platillo gratis y el premio en la tarjeta.
+  if (await repoFidelidad.yaVolvioSuPremio(tx, organizacionId, cuentaId)) {
+    throw noSePuede('Su premio ya volvió a la tarjeta. Cóbrala otra vez.');
+  }
 
   if (!(await repoAnticipos.volverAUsar(tx, { organizacionId, cuentaId, operacionId }))) {
     throw noSePuede('Gerencia ya resolvió lo de su anticipo. Cóbrala otra vez.');

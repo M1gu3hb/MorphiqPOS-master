@@ -9,6 +9,8 @@ import { COOKIE_SESION, leerCookie } from '../http/cookies.ts';
 import type { Ruta } from '../http/puerta.ts';
 import { sinSesion } from '../http/ruta.ts';
 import { bien } from '../http/sin-sesion.ts';
+import { versionDelNegocio } from '../negocio/datos.ts';
+import { claseDelFallo, registrar } from '../observabilidad.ts';
 import { resolverSesion } from '../sesion/resolver.ts';
 import { LECTURAS, type Lectura } from './lecturas.ts';
 
@@ -17,7 +19,8 @@ import { LECTURAS, type Lectura } from './lecturas.ts';
  * rato, conteste lo que conteste; cuatro en fila la tienen encendida más que una.
  *
  * No hay permisos nuevos: la sesión se resuelve una vez y cada lectura pasa por el mismo envoltorio que pedida sola. La versión
- * sale de lo que esa persona puede leer, después de revisar que puede.
+ * sale de lo que esa persona puede leer, después de revisar que puede. Aparte va la versión de lo que el negocio dice de sí
+ * mismo, que leen todos: así cada aparato lo pide en cuanto cambia, y no cada rato.
  */
 
 /** Lo que cabe en una vuelta: la pantalla que más pide lleva ocho. */
@@ -58,10 +61,14 @@ async function leerUna(
 ): Promise<LecturaDelPulso> {
   const lectura = Object.hasOwn(lecturas, accion) ? lecturas[accion] : undefined;
   if (lectura === undefined) return { error: fallo('NO_ENCONTRADO') };
+  // La versión primero: si cambia entre una y otra, en la vuelta que sigue va otra vez.
+  const sola = await lectura.version?.({ ...quien, entrada: cuerpo });
+  if (sola?.ok === false) return { error: sola.error };
+  if (sola !== undefined && sola.datos === version) return { igual: true };
   const resultado = await lectura.corre({ ...quien, entrada: cuerpo });
   if (!resultado.ok) return { error: resultado.error };
   const { datos } = resultado;
-  const nueva = versionDe(datos);
+  const nueva = sola?.datos ?? versionDe(datos);
   return nueva === version ? { igual: true } : { version: nueva, datos };
 }
 
@@ -80,6 +87,17 @@ export async function contestar(
   return van;
 }
 
+/** Si no se pudo saber va nula: lo demás contesta como siempre, y en la vuelta que sigue se vuelve a ver. */
+async function laDelNegocio(ambito: Ambito, correlationId: string): Promise<string | null> {
+  try {
+    return await versionDelNegocio(ambito);
+  } catch (error) {
+    const { organizacionId } = ambito;
+    registrar({ nivel: 'alerta', modulo: 'pulso', correlationId, organizacionId, mensaje: `La versión del negocio no se pudo leer. ${claseDelFallo(error)}` });
+    return null;
+  }
+}
+
 export const rutaPulso: Ruta = async ({ entrada, cabeceras, entorno, correlationId }) => {
   const token = leerCookie(cabeceras.get('cookie'), COOKIE_SESION);
   const ahora = new Date();
@@ -88,6 +106,7 @@ export const rutaPulso: Ruta = async ({ entrada, cabeceras, entorno, correlation
   const leida = validar(pulsoEntrada, entrada);
   if (!leida.ok) return { resultado: { ok: false, error: leida.error, correlationId } };
   const pide = leida.datos.pide.map(({ version, ...una }) => ({ ...una, ...(version !== undefined && { version }) }));
+  const negocio = await laDelNegocio(sesion.ambito, correlationId);
   const van = await contestar(pide, { ambito: sesion.ambito, correlationId, pimienta: entorno.pimienta });
-  return bien({ ahora: ahora.toISOString(), de: sesion.pantalla.id, van } satisfies PulsoEnPantalla, correlationId);
+  return bien({ ahora: ahora.toISOString(), de: sesion.pantalla.id, negocio, van } satisfies PulsoEnPantalla, correlationId);
 };

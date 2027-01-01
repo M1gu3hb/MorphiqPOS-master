@@ -14,7 +14,7 @@ import { Selector } from '~/ui/menus'
 import { loQueSigue } from '../cara/palabras'
 import { TOPES } from '../datos/servidor'
 import type { Cuenta, Junta } from '../datos/tipos'
-import { dice, hace, tantos, unPremio } from '../textos'
+import { dice, elPremio, hace, tantos, unPremio } from '../textos'
 import type { Atiende } from './atiende'
 import { ClienteNuevo } from './cliente-nuevo'
 import { DarSuEnlace } from './su-enlace'
@@ -147,7 +147,7 @@ export function EnLaMano({ a, como, sinCuentas, sinNombre, enlaces, yaSumo }: De
   }, [pregunta])
   if (!mia) return null
   const no = previo?.no
-  const darla = enlaces && a.enlace && <DarSuEnlace tarjeta={mia.id} nombre={mia.nombre} como={como} pide={a.enlace} />
+  const darla = enlaces && a.enlace && <DarSuEnlace tarjeta={mia.id} nombre={mia.nombre} como={como} pide={a.enlace} cambia={a.cambiaEnlace} />
   return (
     <div className="tj-mano">
       {!sinNombre && (
@@ -168,6 +168,18 @@ export function EnLaMano({ a, como, sinCuentas, sinNombre, enlaces, yaSumo }: De
                   <Boton tono="secundario" antes={GiftIcon} onClick={() => a.pideCanje(x)}>
                     <span>{x.premio.nombre}</span>
                     {como === 'puntos' && <small>{x.premio.en}</small>}
+                  </Boton>
+                </li>
+              ))}
+            </ul>
+          )}
+          {a.porRegresar.length > 0 && (
+            <ul className="tj-premios tj-regresa" aria-label="Premios de cuentas que se devolvieron">
+              {a.porRegresar.map((x) => (
+                <li key={x.movimiento}>
+                  <Boton tono="fantasma" disabled={a.ocupado} onClick={() => void a.regresaPremio(x)}>
+                    <span>Regresarle {elPremio(x)}</span>
+                    <small>se devolvió</small>
                   </Boton>
                 </li>
               ))}

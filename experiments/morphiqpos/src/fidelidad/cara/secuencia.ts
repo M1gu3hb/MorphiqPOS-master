@@ -17,7 +17,8 @@ export type EnEscena = Readonly<{ avance: Avance; /** Los sellos que van cayendo
 /** Los pasos para ir de lo que se veía a lo de ahora. Puro, para poder probarlo. */
 export function pasosDe(antes: Avance, ahora: Avance): readonly Readonly<{ espera: number; escena: EnEscena }>[] {
   const fin: EnEscena = { avance: ahora, nuevos: [], momento: 'quieta' }
-  const ganoAlgo = ahora.ganados.some((g) => !antes.ganados.some((x) => x.id === g.id))
+  const trae = ahora.ganados.filter((g) => !antes.ganados.some((x) => x.id === g.id))
+  const ganoAlgo = trae.length > 0
   if (antes.como !== ahora.como || antes.cuantas !== ahora.cuantas) return [{ espera: 0, escena: fin }]
   const gana = { ...fin, momento: 'gana' as const }
   if (ahora.como === 'puntos') {
@@ -25,7 +26,9 @@ export function pasosDe(antes: Avance, ahora: Avance): readonly Readonly<{ esper
     const alcanza = ahora.premios.some((p) => p.en > antes.saldo && p.en <= ahora.saldo)
     return [{ espera: 0, escena: { ...fin, momento: 'cae' } }, { espera: CAE + 300, escena: alcanza ? gana : fin }, ...(alcanza ? [{ espera: LLENA, escena: fin }] : [])]
   }
-  const seLleno = ganoAlgo && ahora.saldo < antes.saldo + 1 && ahora.saldo < ahora.cuantas
+  // Con lo mismo que llevaba y uno de medio camino no se llenó: se lo regresaron.
+  const dioLaVuelta = ahora.saldo < antes.saldo || (ahora.saldo === antes.saldo && trae.some((g) => g.premio.en >= ahora.cuantas))
+  const seLleno = ganoAlgo && dioLaVuelta && ahora.saldo < ahora.cuantas
   const llega = seLleno ? ahora.cuantas : ahora.saldo
   if (llega <= antes.saldo) return [{ espera: 0, escena: ganoAlgo ? gana : fin }, ...(ganoAlgo ? [{ espera: LLENA, escena: fin }] : [])]
   const nuevos = Array.from({ length: llega - Math.max(0, antes.saldo) }, (_, i) => Math.max(0, antes.saldo) + i)

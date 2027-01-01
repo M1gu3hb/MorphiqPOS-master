@@ -291,7 +291,8 @@ export function LineaAyer({
   const py = (y: number) => arriba + (1 - y / top) * (alto - arriba - abajo)
   const pHoy = hoy.map((p) => [px(p.x), py(p.y)] as const)
   const pAyer = ayer.map((p) => [px(p.x), py(p.y)] as const)
-  const dHoy = trazo(pHoy)
+  // Lo acumulado nunca baja: la curva no se pasa de sus puntos, ni por debajo de cero ni de lado en los primeros minutos de la hora.
+  const dHoy = trazo(pHoy, undefined, true)
   const fin = pHoy[pHoy.length - 1]
   const finAyer = pAyer[pAyer.length - 1]
   // Ya tarde y con ventas parecidas, los dos nombres caen en el mismo sitio: el de hoy sube un renglón.
@@ -341,7 +342,7 @@ export function LineaAyer({
             <line key={t} x1={izq} x2={ancho - der} y1={py(t)} y2={py(t)} stroke="var(--a-raya)" strokeWidth={1} strokeDasharray={t === 0 ? undefined : '1 4'} strokeLinecap="round" />
           ))}
           {/* Ayer: la línea fantasma, más fina y más tenue; se traza primero. */}
-          <Ruta d={trazo(pAyer)} pathLength={1} fill="none" stroke="var(--g-tenue)" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" className="g-fantasma" />
+          <Ruta d={trazo(pAyer, undefined, true)} pathLength={1} fill="none" stroke="var(--g-tenue)" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" className="g-fantasma" />
           <Ruta d={`${dHoy} L${fin[0].toFixed(1)},${py(0).toFixed(1)} L${pHoy[0][0].toFixed(1)},${py(0).toFixed(1)} Z`} fill={`url(#${id})`} className="g-area" />
           <Ruta d={dHoy} pathLength={1} fill="none" stroke="var(--a-tinta)" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className="g-trazo" />
           {ayerAhora !== undefined && (

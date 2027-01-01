@@ -204,6 +204,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.tj-regresa .a-boton {
+  height: auto;
+  min-height: 54px;
+  padding-block: 8px;
+  line-height: 1.25;
+}
+/* Su nombre completo, aunque tome dos renglones. */
+.tj-regresa .a-boton span {
+  white-space: normal;
+}
+.tj-regresa small {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 .tj-premios small {
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
@@ -442,6 +456,10 @@
   }
   .tj .tj-premios .a-boton {
     height: 48px;
+  }
+  .tj .tj-regresa .a-boton {
+    height: auto;
+    min-height: 48px;
   }
   .tj .tj-grande {
     height: 54px;

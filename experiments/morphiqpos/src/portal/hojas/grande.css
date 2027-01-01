@@ -16,6 +16,7 @@
 }
 .g-cabeza .p-buscar {
   position: static;
+  flex-shrink: 0;
   margin-right: -6px;
 }
 .g-tira {
@@ -227,6 +228,11 @@
   font-size: calc(3.75rem * var(--p-titulo-escala));
 }
 /* Aquí y no en tallas.css, que se lee antes: en 320 un precio de siete cifras y «Sumar» caben en el renglón. */
+@container portal (width < 27rem) {
+  .p .g-cabeza .p-casa[data-largo='mas'] {
+    font-size: calc(min(1.375rem, 5.6cqw) * var(--p-titulo-escala));
+  }
+}
 @container portal (width < 350px) {
   .g-pie .p-precio {
     font-size: 1.5rem;

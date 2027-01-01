@@ -337,3 +337,23 @@ test('cada comando apunta a la ruta y al nombre que de verdad tiene en el motor'
     }
   assert.ok(cuantos >= 1)
 })
+
+// Con una sola caja no sale la lista: sin este botón, quien llega a otro aparato no halla qué tocar.
+test('la única caja está abierta en otro aparato: hay un botón para traerla, con varias se escoge en la lista', async () => {
+  srv.nombres = ['Barra']
+  await recarga()
+  await abre()
+  const b = aparato('Barra 2', srv)
+  const n = await pantalla.abrir(b)
+  await entra(n, CAJERA)
+  await n.traerCajas()
+  assert.match(dice(n), /1 de 1.*Trae una a este aparato/)
+  assert.match(n.abrirCaja(), /<button[^>]*>([^<]*<(?!\/button)[^>]+>)*[^<]*Traer Barra/)
+  srv.nombres = ['Barra', 'Salón']
+  srv.abiertas.push({ ...srv.abiertas[0], id: 'u-2', lugar: 2, aparato: 'Mostrador 2' })
+  const otra = await pantalla.abrir(b)
+  await entra(otra, CAJERA)
+  await otra.traerCajas()
+  assert.match(dice(otra), /2 de 2/)
+  assert.doesNotMatch(dice(otra), /Traer Barra|Traer Salón/)
+})

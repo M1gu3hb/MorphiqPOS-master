@@ -23,7 +23,7 @@ import { verInventario } from '../inventario/ver.ts';
 import { verEquipo } from '../mesas/equipo.ts';
 import { verEspera } from '../mesas/espera.ts';
 import { verNegocio } from '../negocio/datos.ts';
-import { verCarta } from '../orden/ver-carta.ts';
+import { verCarta, versionDeLaCarta } from '../orden/ver-carta.ts';
 import { verParaLlevar } from '../para-llevar/ver.ts';
 import { verCodigos } from '../portal/codigos.ts';
 import { verPortal } from '../portal/configurar.ts';
@@ -39,8 +39,11 @@ import { verReporte } from '../ventas/reporte.ts';
 import { verVenta } from '../ventas/ver-venta.ts';
 import { verVentas } from '../ventas/ver-ventas.ts';
 
+type Corre<S> = (peticion: Pick<PeticionComando, 'ambito' | 'entrada' | 'correlationId' | 'pimienta'>) => Promise<Resultado<S>>;
 export interface Lectura {
-  readonly corre: (peticion: Pick<PeticionComando, 'ambito' | 'entrada' | 'correlationId' | 'pimienta'>) => Promise<Resultado<unknown>>;
+  readonly corre: Corre<unknown>;
+  /** Sólo su versión, para la que pesa y casi nunca cambia: así no se lee entera en cada vuelta. Con el mismo permiso. */
+  readonly version?: Corre<string>;
 }
 
 /** Corre por el envoltorio de siempre: el puesto, el módulo, la sucursal y la entrada se revisan igual que pedida sola. */
@@ -61,7 +64,7 @@ export const LECTURAS = {
   caja: lectura(verCaja),
   'corte-completo': lectura(verCorteCompleto),
   propinas: lectura(verPropinas),
-  carta: lectura(verCarta),
+  carta: { ...lectura(verCarta), version: lectura(versionDeLaCarta).corre },
   cuenta: lectura(verCuenta),
   'para-llevar': lectura(verParaLlevar),
   'ajustes-de-venta': lectura(verAjustesDeVenta),

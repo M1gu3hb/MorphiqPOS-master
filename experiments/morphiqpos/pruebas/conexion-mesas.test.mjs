@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
 
 import { conMesas, PISO, SALA, uuid } from './conexion-mesas.mjs'
-import { aparato, pantallaConMotor, servidorDeMentira } from './conexion-motor.mjs'
+import { aparato, pantallaConMotor, servidorDeMentira, texto } from './conexion-motor.mjs'
 
 const PINES = {
   '0901': { id: uuid(1001), quien: 'Dora Prueba', rol: 'dueno' },
@@ -17,8 +17,14 @@ let pantalla, srv, t, a, m
 before(async () => {
   pantalla = await pantallaConMotor(`
     export * as mapa from '~/site/mapa'
-    export { traerMesas } from '~/site/datos/mesas-vivas'
-    export { MESEROS } from '~/data/restaurante'`)
+    export { noHayMesas, traerMesas } from '~/site/datos/mesas-vivas'
+    import { SinMesas } from '~/ui/mesas/sin-mesas'
+    export const pintaSinMesas = () => renderToStaticMarkup(createElement(SinMesas, { donde: 'Cobrar' }))
+    export { MESEROS } from '~/data/restaurante'
+    export { ponerRuta, rutaActual } from '~/site/router'
+    export { cuentaDe as bolsaNumero } from '~/data/llevar'
+    import { Avisos } from '~/ui/aviso'
+    export const pintaAvisos = () => renderToStaticMarkup(createElement(Avisos))`)
 })
 after(() => pantalla.cerrar())
 
@@ -441,7 +447,119 @@ test('recargar pinta el mismo mapa antes de que conteste el servidor', async () 
   assert.deepEqual(m.sesion().mesas.map(({ id, x, y, zona }) => [id, x, y, zona]), antes)
 })
 
+// ─── Recargar a media orden ──────────────────────────────────────────────────
+
+/** Ana atiende la 3 en Orden. Mientras recarga, pasa `mientras`; el servidor contesta cuando se le pide. */
+async function recargaEnLaTres(mientras = () => {}) {
+  await m.abrirMesa(3, 2, 0)
+  m.ponerRuta('orden')
+  m.elegirMesa(3)
+  await pasan()
+  mientras()
+  a.red.mesas = 'noLlega'
+  m = await pantalla.abrir(a)
+  m.ponerRuta('orden')
+  await pasan()
+  const alLlegar = m.sesion().mesa
+  a.red = {}
+  await m.traerMesas()
+  await pasan()
+  return alLlegar
+}
+const avisos = () => texto(m.pintaAvisos())
+
+test('recargar a media orden regresa a la mesa que se atendía, desde antes de que conteste el servidor', async () => {
+  assert.equal(await recargaEnLaTres(), 3)
+  assert.equal(m.sesion().mesa, 3)
+  assert.equal(m.rutaActual(), 'orden')
+  assert.doesNotMatch(avisos(), /[Mm]esa 3/)
+})
+
+test('si mientras tanto cerraron su cuenta, lo dice y lleva al mapa', async () => {
+  await recargaEnLaTres(() => Object.assign(t.de(3), { estado: 'limpieza', cuentaId: null, atiende: null, personas: 0 }))
+  assert.match(avisos(), /La cuenta de la mesa 3 ya se cerró/)
+  assert.equal(m.rutaActual(), 'mesas')
+})
+
+test('si ya hay otra gente en esa mesa, no se le anota a ella', async () => {
+  await recargaEnLaTres(() => Object.assign(t.de(3), { cuentaId: uuid(7777) }))
+  assert.match(avisos(), /La cuenta de la mesa 3 ya se cerró/)
+  assert.equal(m.rutaActual(), 'mesas')
+})
+
+test('si la pasaron a otra persona, dice a quién y lleva al mapa', async () => {
+  await recargaEnLaTres(() => Object.assign(t.de(3), { atiende: 'Beto Prueba' }))
+  assert.match(avisos(), /Ahora la mesa 3 la atiende Beto Prueba/)
+  assert.equal(m.rutaActual(), 'mesas')
+})
+
+test('si cambiaron a su gente de mesa, dice a cuál', async () => {
+  await recargaEnLaTres(() => {
+    Object.assign(t.de(4), { estado: 'esperando_orden', cuentaId: t.de(3).cuentaId, atiende: 'Ana Prueba', personas: 2 })
+    Object.assign(t.de(3), { estado: 'limpieza', cuentaId: null, atiende: null, personas: 0 })
+  })
+  assert.match(avisos(), /La gente de la mesa 3 ahora está en la mesa 4/)
+  assert.equal(m.rutaActual(), 'mesas')
+})
+
+test('si quien ayuda recarga en la mesa de otra persona, ahí sigue; y quien entra después no la hereda', async () => {
+  await recargaEnLaTres(() => {})
+  Object.assign(t.de(3), { atiende: 'Beto Prueba' })
+  await m.traerMesas()
+  m.elegirMesa(1)
+  m.elegirMesa(3)
+  await pasan()
+  m = await pantalla.abrir(a)
+  m.ponerRuta('orden')
+  await m.traerMesas()
+  await pasan()
+  assert.equal(m.sesion().mesa, 3)
+  assert.equal(m.rutaActual(), 'orden')
+  await m.salir()
+  await pasan()
+  await entra(m, BETO)
+  assert.equal(m.sesion().mesa, 1)
+})
+
+test('recargar mientras se toma un pedido para llevar va a su lista, no a la mesa de antes', async () => {
+  await m.abrirMesa(3, 2, 0)
+  m.elegirMesa(3)
+  await pasan()
+  m.ponerRuta('orden')
+  m.elegirMesa(m.bolsaNumero({ numero: 12 }))
+  await pasan()
+  a.red.mesas = 'noLlega'
+  globalThis.location = { pathname: '/morphiqpos/orden' }
+  try {
+    m = await pantalla.abrir(a)
+  } finally {
+    delete globalThis.location
+  }
+  assert.equal(m.rutaActual(), 'para-llevar')
+  await pasan()
+  assert.equal(m.sesion().mesa, 1)
+})
+
 // ─── Nada se da por hecho ───────────────────────────────────────────────────
+
+test('mientras llegan las mesas, Orden y Cobrar lo dicen: no que falta ponerlas', async () => {
+  const caja = aparato('Caja', srv)
+  caja.red = { mesas: 'noLlega' }
+  const otra = await pantalla.abrir(caja)
+  otra.entrar((await otra.puerta.probarPin(DUENA)).persona)
+  otra.asentar()
+  const dice = () => texto(otra.pintaSinMesas())
+  assert.match(dice(), /Trayendo las mesas/)
+  assert.doesNotMatch(dice(), /Todavía no hay mesas|Añade la primera/)
+  otra.noHayMesas('Tu puesto no ve las mesas.')
+  assert.match(dice(), /Tu puesto no ve las mesas\./)
+  assert.doesNotMatch(dice(), /Todavía no hay mesas|Añade la primera/)
+  // Ya contestó, y de verdad no hay ninguna.
+  caja.red = {}
+  t.mesas = []
+  await otra.traerMesas()
+  assert.match(dice(), /Todavía no hay mesas Añade la primera en el mapa de mesas\. Abrir el mapa/)
+})
 
 test('abrir llega tarde: se dice, y abrirla otra vez más tarde sí la abre', async () => {
   let suelta

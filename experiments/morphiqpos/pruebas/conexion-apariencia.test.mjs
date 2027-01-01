@@ -1,10 +1,10 @@
 // Apariencia contra el servidor (MOTOR=1): lo que elige el negocio llega a todos sus aparatos con lo que ya se pide, se manda sólo lo
-// que cambió, y «Guardado» sale cuando de verdad quedó. Corre con `npm test`. El servidor es de mentira.
+// que cambió, y la señal dice que quedó cuando de verdad quedó. Corre con `npm test`. El servidor es de mentira.
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
 
 import { aparato, pantallaConMotor, servidorDeMentira } from './conexion-motor.mjs'
-import { conGanchos, piezas, texto } from './pantalla-viva.mjs'
+import { conGanchos, piezas, senalDe, texto } from './pantalla-viva.mjs'
 
 const PINES = { '0901': { id: 'd', quien: 'Dora Prueba', rol: 'dueno' }, '0905': { id: 'g', quien: 'Gabi Prueba', rol: 'gerente' }, '0906': { id: 'd2', quien: 'Dalia Prueba', rol: 'administrador' } }
 const [DUENA, GERENTE, ADMIN] = Object.keys(PINES)
@@ -19,6 +19,7 @@ before(async () => {
     export { conectada } from '~/site/datos/encendido'
     export { CIFRAS, ESTILOS_DE_FONDO } from '~/site/panel/secciones'
     export { PALETA_IDS } from '~/tokens'
+    export { fraseDe } from '~/ui/senal-dice'
     import { vivir } from 'react'
     import Apariencia from '~/routes/apariencia'
     export const abrirApariencia = () => vivir(Apariencia, ['Estilo', 'Vidrio', 'Numeros', 'Animacion', 'Grupo'])`,
@@ -62,6 +63,11 @@ beforeEach(async () => {
 const cuerpos = (de = a) => de.mandadas('guardar-negocio').map((x) => x.cuerpo)
 const toca = (p, que) => piezas(p.arbol()).find((e) => e.props?.role === 'radio' && (e.props['aria-label'] === que || texto(e.props.children).trim() === que)).props.onClick()
 const lee = (p) => texto(p.arbol())
+/** Lo que dice la señal: nada mientras no contesten. */
+const dice = (p) => {
+  const d = senalDe(p).dicha()
+  return d && [d.como, m.fraseDe(d)]
+}
 const boton = (p, que) => piezas(p.arbol()).find((e) => e.type === 'button' && texto(e.props.children) === que)
 const pestana = (p, cual) => piezas(p.arbol()).find((e) => e.props?.etiqueta === 'Qué cambiar').props.alCambiar(cual)
 
@@ -92,17 +98,17 @@ test('lo que en un aparato se cambió a mano se queda aparte cuando llega lo del
   assert.deepEqual(m.pre.aparteAqui(), ['paleta'])
 })
 
-test('se ve al tocar, va junto y sólo lo que cambió; «Guardado» sale cuando quedó', async () => {
+test('se ve al tocar, va junto y sólo lo que cambió; la señal sale cuando quedó y dice qué', async () => {
   const p = m.abrirApariencia()
   toca(p, 'Vidrio')
   assert.equal(m.pre.prefs().paleta, 'cielo', 'se ve al instante')
-  assert.doesNotMatch(lee(p), /Guardado/, 'todavía va en camino')
+  assert.equal(dice(p), null, 'todavía va en camino')
   assert.deepEqual(cuerpos(), [])
   pestana(p, 'numeros')
   toca(p, 'Apilada')
   await pausa(750)
   assert.deepEqual(cuerpos(), [{ apariencia: { paleta: 'cielo', transparencia: 0.7, fondoEstilo: 'seda', cifras: 'apilada' } }])
-  assert.match(lee(p), /Guardado/)
+  assert.deepEqual(dice(p), ['si', 'Números «Apilada», guardados'])
   assert.deepEqual(srv.apariencia, { paleta: 'cielo', transparencia: 0.7, fondoEstilo: 'seda', cifras: 'apilada' })
   p.salir()
 })
@@ -117,9 +123,9 @@ test('«Deshacer» regresa sólo lo suyo, también en el servidor, y no lo que m
   await pausa(700)
   srv.apariencia = { ...srv.apariencia, colorCategoria: false }
   await m.traerNegocio()
-  boton(p, 'Deshacer').props.onClick()
+  senalDe(p).deshace()
   await pausa(700)
-  assert.doesNotMatch(lee(p), /Guardado/)
+  assert.deepEqual(dice(p), ['si', 'Quedó como estaba'])
   assert.deepEqual(srv.apariencia, { tema: 'dark', paleta: 'brasa', transparencia: 0.55, fondoEstilo: 'aurora', colorCategoria: false }, 'lo de antes de ese toque y lo de la otra persona se quedan')
   assert.deepEqual(Object.keys(cuerpos().at(-1).apariencia), ['cifras'])
   p.salir()
@@ -156,13 +162,13 @@ test('sin red se queda como se dejó, dice que no se guardó y se reintenta', as
   toca(p, 'Papel')
   await pausa(900)
   await pasan()
-  assert.match(lee(p), /No se guardó/)
-  assert.doesNotMatch(lee(p), /Guardado/)
+  assert.deepEqual(dice(p), ['no', 'No se guardó'])
+  assert.match(senalDe(p).dicha().detalle, /conexión/)
   assert.equal(m.pre.prefs().paleta, 'humo')
   a.red = {}
-  boton(p, 'Reintentar').props.onClick()
+  senalDe(p).reintenta()
   await pausa(700)
-  assert.match(lee(p), /Guardado/)
+  assert.deepEqual(dice(p), ['si', 'Estilo «Papel», guardado'])
   assert.equal(srv.apariencia.paleta, 'humo')
   p.salir()
 })
@@ -173,8 +179,9 @@ test('si el servidor dice que no, se ve lo que de verdad hay y por qué', async 
   toca(p, 'Noche')
   await pausa(700)
   assert.equal(m.pre.prefs().tema, 'light')
-  assert.match(lee(p), /No se guardó/)
-  assert.match(globalThis.AVISOS.at(-1).detalle, /permiso/)
+  assert.deepEqual(dice(p), ['no', 'La apariencia no se guardó'])
+  assert.match(senalDe(p).dicha().detalle, /permiso/)
+  assert.deepEqual(globalThis.AVISOS, [], 'lo dice la señal, una vez')
   p.salir()
 })
 

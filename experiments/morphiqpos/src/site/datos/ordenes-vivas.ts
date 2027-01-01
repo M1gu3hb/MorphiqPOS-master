@@ -10,7 +10,7 @@ import { avisar } from '~/ui/aviso'
 import { idDeTrabajo } from '../idavuelta'
 import { laMesa, mesaEnFrase } from '../nombres'
 import { alCambiarRuta, rutaActual } from '../router'
-import { cartaDeHace, cartaPara, conocer, empezarCarta, olvidarCarta, traerCarta } from './carta-viva'
+import { cartaDeHace, cartaPara, conocer, empezarCarta, olvidarCarta, traerCarta, vieneLaCarta } from './carta-viva'
 import { pedidoDe, type Conocida } from './cocina-traducir'
 import { cambioLoDeOrden, cocinaDeAhora, conOrden } from './cocina-viva'
 import { alCambiarSesion, estado, lineasDe, loPagadoEn, nombreDeMesa, poner, porSalir, rondaAbierta, type Anticipo, type CobroAbierto, type CuentaViva, type Descuento, type Sesion } from './estado'
@@ -727,8 +727,9 @@ export const verCuenta = (id: string) => {
 // ─── Ponerse al día ─────────────────────────────────────────────────────────
 
 const CON_CUENTA: readonly string[] = ['orden', 'cobrar']
-/** Cada cuánto se vuelve a pedir la carta (ms). Lo que se acaba se sabe antes: al agregarlo y al mandarlo. */
+/** Cada cuánto se vuelve a pedir la carta por su cuenta (ms). En el pulso va en cada vuelta: lo nuevo, el precio y lo agotado se ven con las mesas. */
 const CADA_CARTA = 20_000
+const tocaLaCarta = (sola: boolean) => (sola && vieneLaCarta()) || cartaDeHace() > CADA_CARTA
 
 let ruta = ''
 function alMoverse() {
@@ -759,15 +760,14 @@ export async function traerOrdenes(cuando?: () => Promise<void>, sola = false) {
   if (id && !cuentas.has(id)) cuentas.set(id, nueva(id, estado.mesa))
   const c = [...cuentas.values()].find((x) => x.n === estado.mesa)
   // La carta va primero la primera vez: sin ella, los platillos de la cuenta no tienen cómo decirse.
-  const carta = cartaDeHace() > CADA_CARTA ? ponerseAlDia(sola) : undefined
+  const carta = tocaLaCarta(sola) ? ponerseAlDia(sola) : undefined
   if (cartaDeHace() === Infinity) await carta
   await Promise.all([carta, c && leerla(c, sola, cuando)])
 }
 /** En la repisa y en la cuenta de una bolsa, lo que se ofrece para llevar. */
 const laQueToca = () => cartaPara(rutaActual() === 'para-llevar' || (CON_CUENTA.includes(rutaActual()) && esDeLlevar(estado.mesa)) ? 'llevar' : 'orden')
 const ponerseAlDia = async (sola: boolean) => {
-  await traerCarta(sola)
-  refrescarTodas()
+  if (await traerCarta(sola)) refrescarTodas()
 }
 export function leerla(c: Pick<Cuenta, 'id'>, sola = false, cuando?: () => Promise<void>) {
   const suya = cuentas.get(c.id)
@@ -779,5 +779,5 @@ export function leerla(c: Pick<Cuenta, 'id'>, sola = false, cuando?: () => Promi
 /** Se está usando la carta para algo que no es una mesa (armar una bolsa). */
 export const cartaAlDia = async (sola = false) => {
   laQueToca()
-  if (cartaDeHace() > CADA_CARTA) await ponerseAlDia(sola)
+  if (tocaLaCarta(sola)) await ponerseAlDia(sola)
 }

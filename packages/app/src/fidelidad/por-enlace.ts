@@ -1,5 +1,6 @@
-import type { EnlaceDeTarjeta, TarjetaPorEnlace } from '@morphiqpos/contracts';
+import type { EnlaceDeTarjeta, TarjetaHecha, TarjetaPorEnlace } from '@morphiqpos/contracts';
 import { conTransaccion, repoFidelidad, repoPublico, type Transaccion } from '@morphiqpos/data';
+import { conPinDeGerencia } from '@morphiqpos/domain';
 import { avanceDe, foto, historia } from '@morphiqpos/domain/fidelidad';
 import { z } from 'zod';
 
@@ -9,18 +10,20 @@ import { direccionDe, redDe } from '../http/cabeceras.ts';
 import type { Ruta } from '../http/puerta.ts';
 import { rutaDeComando } from '../http/ruta.ts';
 import { bien, elNegocio, leer, siSePasa } from '../http/sin-sesion.ts';
+import { exigirPermiso } from '../identidad/gerencia.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
 import { topesDeSuTarjeta } from '../portal/limites.ts';
 import { esLaMisma, huellaDe } from '../publico/llaves.ts';
 import { casaDe } from './casa.ts';
 import { movimientosDe } from './en-la-mano.ts';
+import { nuevaLlave } from './llave.ts';
 import { noSuma } from './no-suma.ts';
 import { leerPrograma } from './programa.ts';
 
 /**
  * El enlace con que un cliente ve su tarjeta sin cuentas ni contraseñas. Dice cuál es y va firmado con la llave de la
- * tarjeta: nadie hace el de otra, no se guarda en ningún lado y deja de servir al borrarla.
+ * tarjeta: nadie hace el de otra, no se guarda en ningún lado y deja de servir al borrarla o al cambiárselo.
  *
  * Lo saca quien atiende, así que sólo enseña: ni el teléfono, ni el código que cambia, que es con el que se canjea.
  */
@@ -68,6 +71,30 @@ export const enlaceDeTarjeta = (secreto: string | null) =>
 
 export const rutaEnlaceDeTarjeta: Ruta = (llamada) =>
   rutaDeComando(enlaceDeTarjeta(llamada.entorno.secretoDeClientes))(llamada);
+
+/**
+ * Le cambia el enlace, sin tocar lo que lleva: lo perdió, o lo tiene alguien más. El de antes deja de abrir en ese momento, con
+ * el código que enseñaba. A quien entra con su teléfono no le cambia nada: la próxima vez que abra ya trae el nuevo.
+ */
+export const cambiarEnlace = definirComando({
+  nombre: 'fidelidad.cambiar_enlace',
+  entidad: 'tarjeta_de_cliente',
+  escribe: true,
+  roles: DEL_PISO,
+  pideGerencia: true,
+  tope: { intentos: 30, ventanaSegundos: 60 },
+  entrada: z.object({ tarjeta: id }),
+  ejecutar: async (ctx: Contexto, { tarjeta }): Promise<TarjetaHecha> => {
+    const { tx, ambito, ahora } = ctx;
+    const { organizacionId, rol } = ambito;
+    exigirPermiso(ctx, conPinDeGerencia(rol));
+    if ((await repoFidelidad.apartarTarjeta(tx, organizacionId, tarjeta)) === null) throw noSuma('sin-tarjeta');
+    await repoFidelidad.ponerLlave(tx, organizacionId, tarjeta, nuevaLlave());
+    await repoFidelidad.vencerLecturas(tx, tarjeta, ahora);
+    ctx.auditar({ entidadId: tarjeta, payload: {} });
+    return { tarjeta };
+  },
+});
 
 /** Lo que ve quien abre ese enlace. Nulo: no es de aquí, ya no sirve o la tarjeta está apagada; se contesta igual. */
 export async function verPorEnlace(

@@ -14,6 +14,7 @@ const BARRA = { id: 'e-barra', nombre: 'Bebidas', color: '#7d5bd8' }
 const HOY = Date.parse('2026-12-25T20:00:00.000Z')
 
 /** Un platillo como lo manda el motor. */
+const elige = (grupo, ...son) => ({ grupoId: `g-${grupo}`, grupo, opciones: son.map((nombre) => ({ id: `o-${nombre}`, nombre, precioCentavos: 0 })) })
 const pl = (id, nombre, mas = {}) => ({ id, renglonId: `r-${id}`, nombre, cantidad: 1, opciones: [], nota: null, medida: null, peso: null, paraLlevar: false, estado: 'pendiente', igualA: nombre, tardaMinutos: null, listoEn: null, alergia: null, cancelado: null, ...mas })
 /** Lo de una estación en un pedido. */
 const co = (cuentaId, estacion, platillos, mas = {}) => ({ id: `${cuentaId}-${estacion.id}`, pedidoId: `${cuentaId}:1`, cuentaId, mesa: Number(cuentaId.slice(1)) || null, paraLlevar: null, ronda: 1, estacion, atiende: 'Memo Prueba', esMia: false, estado: 'pendiente', cobrada: false, entro: new Date(HOY - 5 * 60_000).toISOString(), empezo: null, salio: null, servida: null, platillos, ...mas })
@@ -158,7 +159,7 @@ async function entra(con, pin) {
   con.asentar()
 }
 const lasDeSiempre = () => [
-  co('q4', BRASA, [pl('p1', 'Arrachera', { opciones: [{ grupoId: 'g', grupo: 'Término', opciones: [{ id: 'o', nombre: 'Medio', precioCentavos: 0 }] }], nota: 'sin sal', igualA: null }), pl('p2', 'Tacos')]),
+  co('q4', BRASA, [pl('p1', 'Arrachera', { opciones: [{ grupoId: 'g', grupo: 'Término', opciones: [{ id: 'o', nombre: 'Medio', precioCentavos: 0 }] }], nota: 'sin sal', igualA: null }), pl('p2', 'Tacos', { opciones: [elige('Picante', 'Bravo'), elige('Extras', 'Aguacate'), elige('Sin', 'Cebolla', 'Cilantro')] })]),
   co('q4', BARRA, [pl('p3', 'Limonada', { cantidad: 2 })]),
   co('q7', BRASA, [pl('p4', 'Tacos', { cantidad: 3 })], { entro: new Date(HOY - 60_000).toISOString() }),
 ]
@@ -191,6 +192,7 @@ test('lo de una mesa llega junto aunque lo preparen dos estaciones, con lo que c
   const c = laDe(4)
   assert.deepEqual(c.piezas.map((p) => [p.nombre, p.cantidad, p.estacion]), [['Arrachera', 1, 'e-brasa'], ['Tacos', 1, 'e-brasa'], ['Limonada', 2, 'e-barra']])
   assert.equal(c.piezas[0].detalle, 'Medio · «sin sal»')
+  assert.equal(c.piezas[1].detalle, 'Picante bravo · con aguacate · sin cebolla · sin cilantro', 'lo que se quita dice «sin», como lo leyó el mesero')
   const t = dice()
   assert.match(t, /Mesa 4/)
   assert.match(t, /Memo · 4 piezas/)

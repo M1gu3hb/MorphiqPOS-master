@@ -25,7 +25,7 @@ export interface EnviadoACocina {
 
 type Area = 'cocina' | 'barra';
 
-const areasDe = (area: string | null): readonly Area[] => {
+export const areasDe = (area: string | null): readonly Area[] => {
   if (area === 'ambos') return ['cocina', 'barra'];
   return area === 'cocina' || area === 'barra' ? [area] : [];
 };

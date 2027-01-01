@@ -202,15 +202,21 @@ export function Barras({
 
 // ─── Trazos ─────────────────────────────────────────────────────────────────
 
-/** Un trazo suave por los puntos (Catmull-Rom a Bézier). Con los mismos puntos de cuenta siempre tiene la misma estructura: se puede animar. */
-export function trazo(p: readonly (readonly [number, number])[], tension = 0.18) {
+/**
+ * Un trazo suave por los puntos (Catmull-Rom a Bézier). Con los mismos puntos de cuenta siempre tiene la misma estructura: se puede animar.
+ * `dentro`: entre dos puntos no se sale de ellos, ni de alto ni de ancho.
+ */
+export function trazo(p: readonly (readonly [number, number])[], tension = 0.18, dentro = false) {
+  const entre = (v: number, x: number, y: number) => (dentro ? Math.min(Math.max(v, Math.min(x, y)), Math.max(x, y)) : v)
   let d = `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`
   for (let i = 0; i < p.length - 1; i++) {
     const a = p[Math.max(0, i - 1)]
     const b = p[i]
     const c = p[i + 1]
     const e = p[Math.min(p.length - 1, i + 2)]
-    d += ` C${(b[0] + (c[0] - a[0]) * tension).toFixed(1)},${(b[1] + (c[1] - a[1]) * tension).toFixed(1)} ${(c[0] - (e[0] - b[0]) * tension).toFixed(1)},${(c[1] - (e[1] - b[1]) * tension).toFixed(1)} ${c[0].toFixed(1)},${c[1].toFixed(1)}`
+    const sale = [0, 1].map((k) => entre(b[k] + (c[k] - a[k]) * tension, b[k], c[k]).toFixed(1))
+    const llega = [0, 1].map((k) => entre(c[k] - (e[k] - b[k]) * tension, b[k], c[k]).toFixed(1))
+    d += ` C${sale} ${llega} ${c[0].toFixed(1)},${c[1].toFixed(1)}`
   }
   return d
 }

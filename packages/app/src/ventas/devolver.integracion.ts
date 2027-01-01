@@ -680,13 +680,16 @@ describe('la tarjeta de cliente frecuente que la sumó', () => {
     expect((await sumarla(antes.cuenta.id)).ok).toBe(false);
   });
 
-  it('la que se suma ya con una parte devuelta suma lo que queda, y deshacer esa devolución no le da más', async () => {
+  it('la que se suma ya con una parte devuelta suma lo que queda, y al deshacer esa devolución le toca lo de toda la cuenta', async () => {
     await encender(s, PUNTOS);
     const antes = await vendida();
     const { operacionId } = await devolver(antes, { renglones: [unas(antes, 'Agua')] });
     await sumarla(antes.cuenta.id);
     expect(await saldo()).toBe(Math.floor((CONSUMO - AGUA) / 1_200));
     await deshacer(operacionId);
+    expect(await saldo()).toBe(Math.floor(CONSUMO / 1_200));
+    // Y si se vuelve a devolver, baja otra vez a lo mismo.
+    await devolver(await ver(antes.cuenta.id), { renglones: [unas(antes, 'Agua')] });
     expect(await saldo()).toBe(Math.floor((CONSUMO - AGUA) / 1_200));
   });
 

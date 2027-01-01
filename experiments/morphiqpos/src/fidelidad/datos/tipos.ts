@@ -128,6 +128,6 @@ export type PorqueNo =
   | 'apagado' | 'datos' | 'sin-permiso' | 'pide-permiso' | 'sin-tarjeta' | 'sin-cuenta' | 'cuenta-usada' | 'cuenta-vieja' | 'no-llega' | 'tope-dia' | 'es-tuya'
   | 'sin-premio' | 'ya-canjeado' | 'no-alcanza' | 'cambio' | 'otro-precio' | 'falta-motivo' | 'tope-mano' | 'ya-deshecho' | 'premio-usado' | 'ticket'
   | 'no-cuenta' | 'sin-telefono' | 'del-equipo' | 'en-una-cuenta' | 'ya-esta' | 'codigo' | 'codigo-viejo' | 'codigo-leido' | 'espera' | 'sin-comprobar' | 'sin-red' | 'fallo'
-export type No = Readonly<{ ok: false; porque: PorqueNo; /** Lo que hace falta saber: cuánto falta, quién ya lo hizo. */ dato?: string | number; /** Lo dijo el servidor, con sus palabras. */ frase?: string }>
+export type No = Readonly<{ ok: false; porque: PorqueNo; /** Lo que hace falta saber: cuánto falta, quién ya lo hizo. */ dato?: string | number; /** Lo dijo el servidor, con sus palabras. */ frase?: string; /** Se perdió la respuesta: puede que sí haya pasado. */ nose?: true }>
 export type Hecho = Readonly<{ ok: true; movimiento: string; cuanto: number; saldo: number; gano: readonly Premio[] }>
 export type R<T = Hecho> = T | No

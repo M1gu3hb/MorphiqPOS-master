@@ -2,6 +2,63 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 1 de enero de 2027 · Se siente que el cambio se guardó
+
+Se nota también sin el motor. Sin migraciones.
+
+- **La señal de que se guardó.** Es la misma en Portal QR, Reservas en línea, Cliente frecuente, Apariencia, Códigos y Ticket. Sale cuando el servidor ya contestó y dice qué cambió: «Diseño «Carta impresa», guardado». Es una gota de vidrio con su palomita que se dibuja, suena, y la muestra responde.
+- **«Deshacer»** va en la misma señal. Muchos toques seguidos son una sola, y regresa a como estaba antes del primero.
+- **Si no se guardó, lo dice igual de claro:** sin conexión, «Todavía no se guarda», y se guarda solo al volver; si el servidor dice que no, dice por qué, trae «Reintentar» y se queda hasta que se cierre.
+- **No tapa botones.** Se pone abajo al centro, y si ahí hay algo que se toca, se sube a donde no estorbe.
+- **Versión ligera:** lo mismo con material liso. Está en la Vitrina con sus cuatro respuestas.
+- **Un nombre largo cabe en el portal.** «Tepalcate · Cocina mexicana» ya no se encima con «Mesa 5» ni con la lupa en ninguno de los cuatro diseños. Los nombres que ya cabían se ven igual.
+
+## 1 de enero de 2027 · Un restaurante completo para enseñarlo, y lo que salió al ensayarlo
+
+Casi todo se nota sólo al construir con `MOTOR=1`. Sin migraciones.
+
+- **Datos para enseñar el punto de venta.** `node scripts/expo.mjs` llena un negocio de prueba con semanas de ventas, caja, almacén, compras, gastos, clientes, tarjetas y reservas, todo inventado y con las mismas acciones de las pantallas. Con `--ensayo` sólo dice qué haría. No viaja en el sitio, y se niega con un negocio que no sea el de prueba.
+- **«Sin cebolla» se lee igual en todas las pantallas**: Orden, Cocina, Cobrar y el teléfono del comensal.
+- **Traer una caja.** Si la caja quedó abierta en otro aparato, gerencia la trae con su PIN.
+- **Una mesa que nadie atiende** avisa a todos los meseros cuando su comida está lista.
+- **Recargar a media orden** regresa a la mesa que se estaba atendiendo, con lo capturado.
+- **Con internet lento**, Orden y Cobrar dicen «Trayendo las mesas…»; antes, que no había ninguna.
+- **Dos aparatos que se nombran a la vez** se forman y los dos quedan con su nombre.
+
+## 1 de enero de 2027 · La carta se ve sola en todos los aparatos
+
+Casi todo se nota sólo al construir con `MOTOR=1`. Sin migraciones.
+
+- **Platillo nuevo, precio y «agotado»** se ven en unos 5 segundos en la orden del mesero, en Cocina y en el teléfono del comensal, sin tocar nada. Antes tardaban de 19 a 40.
+- **No hay llamadas de más.** En la de siempre va una huella de la carta, y la carta completa viaja sólo cuando cambió.
+- **Si no se alcanza a saber cómo está el negocio**, las mesas, la cocina y lo demás siguen llegando.
+- **Portal apagado:** el teléfono que se quedó abierto deja de preguntar a la media hora. Si alguien lo toca, pregunta otra vez.
+- **Lo que se pide cada minuto** ya no sale en una llamada aparte cuando la primera vez el servidor tardó en contestar.
+
+## 31 de diciembre de 2026 · Lo que se cambia se ve solo en los demás aparatos
+
+Casi todo se nota sólo al construir con `MOTOR=1`. Sin migraciones.
+
+- **El portal.** Si se cambia el diseño, la letra, el color de una sección o lo que se puede hacer, el teléfono del comensal que ya está abierto lo enseña en unos 5 segundos. Antes tardaba hasta 47.
+- **Apariencia.** La luz, los colores, el vidrio y los números cambian en los demás aparatos del restaurante en unos 5 segundos, sin volver a entrar ni tocar nada. Lo que alguien cambió a mano en su aparato se queda como lo puso.
+- **El nombre del negocio** también llega solo.
+- **Apagar y encender el portal.** El teléfono que estaba abierto se entera y, al encenderlo otra vez, vuelve a su carta y a su lugar. Antes se quedaba esperando hasta recargar.
+- **No le habla más seguido al servidor.** En la llamada de siempre viaja una versión chica, y lo demás se pide sólo si cambió.
+- **La curva de «Hoy contra ayer»** ya no baja de cero antes de la primera venta ni se dobla al empezar la hora. Los números son los mismos. Esto se nota también sin el motor.
+
+## 31 de diciembre de 2026 · Cliente frecuente, segunda vuelta
+
+Siete detalles que dejaron las revisiones. Sin migraciones, y sin `MOTOR=1` nada cambia.
+
+- **Premio en otro platillo**: si lo que se regala no es el platillo del premio, lo autoriza gerencia. La hoja dice el premio y el platillo, y en Registros queda señalado.
+- **Premio de una cuenta devuelta**: gerencia lo regresa desde la tarjeta, una sola vez. Se ofrece durante 30 días.
+- **Cuenta en $0**: se puede cancelar recién cobrada, como cualquier otra. Su premio vuelve a la tarjeta.
+- **Cancelar en dos cajas**: lo sumado se ajusta desde el primer paso a lo que sigue cobrado.
+- **Puntos**: los vencidos ya no reviven al devolver y deshacer, y lo que se suma a mano después de devolver una parte queda por lo que sigue cobrado.
+- **Teléfonos**: hacer una tarjeta o un cliente con un número que ya está cuenta en el tope del día.
+- **Enlace del cliente**: se le puede cambiar sin borrar su tarjeta. El de antes deja de abrir en ese momento.
+- Pruebas nuevas: `otro-platillo`, `regresar-su-premio`, `telefonos-de-nadie` y `ventas/su-tarjeta` (`.integracion.ts`) y `su-platillo.test.ts`.
+
 ## 31 de diciembre de 2026 · Lo que pide el cliente desde su teléfono puede salir directo a la cocina
 
 En Portal QR, «¿Quién manda el pedido a la cocina?» ya hace lo que dice con «La mesa»: nadie del restaurante tiene que tocar nada. De fábrica sigue siendo el mesero.

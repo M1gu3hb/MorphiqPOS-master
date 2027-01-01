@@ -5,9 +5,10 @@ import { nombreLimpio, type Persona } from '~/data/personal'
 import { MESEROS, ponerMeseros } from '~/data/restaurante'
 import { ponerZonas, type Mesa } from '~/data/salon'
 
-import { estado, latir, poner, VACIA } from './estado'
+import { alCambiarSesion, estado, latir, NINGUNA_MESA, poner, VACIA } from './estado'
 import { olvidarEspera } from './espera-viva'
 import { llegoElMapa, mapaDeAhora, olvidarMapa, turnoNuevo, volvioAContestar } from './mapa-vivo'
+import { mesaALaQueSeVuelve, olvidarLaMesa, recordarLaMesa, revisarLaMesa, volverALaMesa } from './mesa-que-se-atendia'
 import { FalloMotor, pedir, SIN_RESPUESTA } from './motor'
 import { conEquipo, traducirSalon } from './traducir'
 
@@ -30,6 +31,9 @@ let ids: ReadonlyMap<number, string> = new Map()
 /** Cómo se llama cada quien → con qué id se le pasa una mesa. */
 let empleos: ReadonlyMap<string, string> = new Map()
 let equipoPedido = -CADA_EQUIPO
+
+const recuerda = () => void (yo && llegado && recordarLaMesa(yo, llegado.salon.mesas, estado.mesa, ids.get(estado.mesa)))
+let deja: (() => void) | undefined
 
 /** El id con que se le habla al motor de la mesa `n`. */
 export const idDeMesa = (n: number) => ids.get(n)
@@ -63,6 +67,8 @@ export function empezarSalon(persona: Persona) {
   olvidarEspera()
   ponerMeseros(traducirSalon({ zonas: [], mesas: [] }, { ahora: 0, yo: persona.nombre }).meseros)
   poner(VACIA)
+  volverALaMesa(persona)
+  deja ??= alCambiarSesion(recuerda)
   try {
     const v = JSON.parse(sessionStorage.getItem(CLAVE) ?? 'null') as Llegado | null
     if (v?.de !== persona.id) return
@@ -81,6 +87,7 @@ export function olvidarSalon() {
   llegado = null
   olvidarMapa()
   olvidarEspera()
+  olvidarLaMesa()
   try {
     sessionStorage.removeItem(CLAVE)
   } catch {}
@@ -116,6 +123,8 @@ export async function traerMesas(cuando?: () => Promise<void>, sola = false) {
   llegado = { de: de.id, salon: datos, desfase: hora - Date.now() }
   llegoElMapa(turno, datos)
   ponerLlegado()
+  revisarLaMesa(de, datos.mesas, ids.get(estado.mesa), (id) => estado.mesas.find((m) => m.id === id)?.n)
+  recuerda()
   volvioAContestar()
   try {
     sessionStorage.setItem(CLAVE, JSON.stringify(llegado, sinNombres))
@@ -177,9 +186,9 @@ function ponerLlegado(): boolean {
   ponerMeseros(t.meseros)
   // Lo que lleva cada cuenta llega sumado y sin su detalle: es justo lo que la pantalla llama `previo`.
   const previo = Object.fromEntries(mesas.map((m) => [m.n, m.consumo]))
-  // La mesa con la que se está sigue; al empezar, o si la quitaron, la primera.
-  const mesa = mesas.some((m) => m.n === estado.mesa) ? estado.mesa : (mesas[0]?.n ?? 0)
-  poner({ ...estado, mapa, mesa, mesas, previo, sinMesas: mesas.length ? undefined : 'Este lugar todavía no tiene mesas dadas de alta.' })
+  // La mesa con la que se está sigue; al recargar, la que se atendía; al empezar, o si la quitaron, la primera.
+  const mesa = mesas.some((m) => m.n === estado.mesa) ? estado.mesa : ((mesas.find((m) => m.id === mesaALaQueSeVuelve()) ?? mesas[0])?.n ?? 0)
+  poner({ ...estado, mapa, mesa, mesas, previo, sinMesas: mesas.length ? undefined : NINGUNA_MESA })
   return true
 }
 

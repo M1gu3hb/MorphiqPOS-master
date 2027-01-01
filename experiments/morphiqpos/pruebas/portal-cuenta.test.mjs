@@ -771,3 +771,10 @@ test('al recargar el punto de venta con las mesas unidas o mudadas nada se dupli
   await entra()
   assert.deepEqual([lineasDe(a).length, lineasDe(n).length, guardada(a).lineas.length], [1, 0, 1])
 })
+
+test('en una mesa sin abrir se dice la verdad: si el pedido sale directo, nadie tiene que abrirla', () => {
+  const foto = (confirma, mas = {}) => ({ sinRed: false, tarda: false, puede: { pide: true, confirma }, mesa: { abierta: false }, rondas: [], ...mas })
+  assert.equal(m.loQuePasa(foto('mesa')), 'Vayan eligiendo. Lo que pidan sale directo a la cocina.')
+  assert.equal(m.loQuePasa(foto('mesero')), 'Vayan eligiendo. Sale en cuanto les abran la mesa.')
+  assert.equal(m.loQuePasa(foto('mesa', { mesa: { abierta: true } })), null)
+})

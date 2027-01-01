@@ -85,6 +85,9 @@ export function piezas(e, sale = []) {
   }
   return sale
 }
+/** La señal de que se guardó que lleva la pantalla (ui/senal.tsx), sin dibujarla: lo que dice ahora, `deshace()`, `reintenta()` y `quita()`. */
+export const senalDe = (viva) => piezas(viva.arbol()).find((e) => e.type?.name === 'Senal').props.de
+
 /** Lo que se lee. Una cifra se lee como la dice el lector de pantalla. */
 export function texto(e) {
   if (Array.isArray(e)) return e.map(texto).join('')

@@ -244,7 +244,10 @@ export async function descuentosDe(
          and o.estado in ('pagada', 'reembolsada')
          and not (o.estado = 'reembolsada' and exists (
            select 1 from devoluciones d
-            where d.orden_id = o.id and ${saleEn(cajaId)} and ${yaCobrada}))),
+            where d.orden_id = o.id and ${saleEn(cajaId)} and ${yaCobrada}))
+         -- La de $0 no devuelve dinero: se sabe por cuándo se canceló.
+         and not (o.estado = 'reembolsada' and not exists (select 1 from devoluciones d where d.orden_id = o.id)
+           and o.updated_at <= coalesce((select c.cerrada_en from sesiones_caja c where c.id = ${cajaId}), 'infinity'))),
     cortesias as (
       select l.* from orden_lineas l join cuentas o on o.id = l.orden_id
        where l.cortesia_motivo is not null and l.anulada_en is null),

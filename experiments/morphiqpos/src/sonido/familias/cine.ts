@@ -72,6 +72,7 @@ export const CINE: SonidosDeFamilia = {
 
   llamada: { receta: 'aospEuropa', otros: ['aospEuropa', 'aospTitan', 'aospCarme'] },
   atencion: { receta: 'aospCarme', afinado: { pitch: -7, volume: -3 }, otros: ['aospCarme', 'aospInCall', 'aospIapetus'] },
+  guardado: { receta: 'aospLock', afinado: { pitch: 7, volume: -2 }, otros: ['aospLock', 'aospTrusted', 'aospWireless'] },
   deshacer: { receta: 'aospUnlock', afinado: { pitch: 5, volume: -2 }, otros: ['aospUnlock', 'aospUndock', 'aospDelete'] },
   error: { receta: 'aospNfcFailure', afinado: { pitch: -3 }, otros: ['aospNfcFailure', 'aospInvalid', 'aospCeres'] },
 }

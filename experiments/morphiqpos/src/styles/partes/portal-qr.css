@@ -461,9 +461,6 @@
   font-weight: 500;
   white-space: nowrap;
 }
-.pq-mas .pq-guardado + .pq-volver {
-  display: none;
-}
 .a-desplegable.pq-caja-color {
   --a-ancho: 21rem;
   gap: 14px;
@@ -676,15 +673,6 @@
   border-radius: 999px;
   background: var(--a-cristal-fuerte);
   box-shadow: inset 0 0 0 1px var(--a-filo), var(--a-sombra-control);
-}
-.pq-pies .pq-guardado {
-  align-items: center;
-  padding-inline: 10px;
-}
-.pq-pies .pq-guardado button {
-  min-height: 0;
-  padding: 0;
-  font-size: inherit;
 }
 
 /* Cambiar de diseño: el nuevo entra mientras el teléfono da la vuelta. */

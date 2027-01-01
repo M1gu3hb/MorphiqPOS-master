@@ -222,7 +222,8 @@ const SE_PERDIO = 'Se perdió la conexión antes de guardarse.'
 function porQueNo({ codigo, message, salio, esperaSegundos: espera }: FalloMotor) {
   if (codigo === SIN_RESPUESTA) return salio ? SE_PERDIO : 'No hay conexión.'
   if (codigo === SERVIDOR) return 'Falló el servidor y no se guardó nada.'
-  if (codigo === 'DEMASIADOS_INTENTOS' && espera) return `Demasiados intentos. Espera ${espera < 60 ? `${Math.max(1, Math.ceil(espera))} s` : `${Math.ceil(espera / 60)} min`}.`
+  // Si el servidor dice qué hacer mientras tanto, van sus palabras.
+  if (codigo === 'DEMASIADOS_INTENTOS' && espera && /^Demasiados intentos/.test(message)) return `Demasiados intentos. Espera ${espera < 60 ? `${Math.max(1, Math.ceil(espera))} s` : `${Math.ceil(espera / 60)} min`}.`
   return message || 'El servidor dijo que no.'
 }
 

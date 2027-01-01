@@ -4,8 +4,8 @@ import { conTransaccion, obtenerDb, repoLimite, repoPortal } from '@morphiqpos/d
 import { direccionDe, redDe } from '../http/cabeceras.ts';
 import type { Llamada, Ruta, Salida } from '../http/puerta.ts';
 import { bien, elNegocio, leer, siSeCruza, siSePasa } from '../http/sin-sesion.ts';
-import { verCarta } from './carta.ts';
-import { correr, type Telefono } from './correr.ts';
+import { verCarta, vistaDe } from './carta.ts';
+import { ajustesDelPortal, correr, type Telefono } from './correr.ts';
 import { codigoEntrada, consultaDeMesaEntrada, consultaEntrada, FORMA_DEL_CODIGO, gestoEntrada } from './entrada.ts';
 import { hacerGesto } from './gestos.ts';
 import {
@@ -107,13 +107,21 @@ export const rutaMesaDelComensal: Ruta = async (llamada) => {
   const consulta = await quienConsulta(llamada);
   if ('seFrena' in consulta) return consulta.seFrena;
   const { suyo } = consulta;
-  // Sin un lugar no hay nada que buscar, y no se dice nada de ninguna mesa.
-  const mesa =
-    suyo === null
-      ? sinLugar('cerrada')
-      : await correr(suyo.telefono, (ctx) => verMesa(ctx, suyo.telefono.huella));
   const tiene = leer(consultaDeMesaEntrada, entrada);
-  const carta = suyo === null || tiene?.carta === undefined ? null : await verCarta(suyo.telefono);
+  // Sin un lugar no hay nada que buscar, y no se dice nada de ninguna mesa.
+  const leida =
+    suyo === null
+      ? null
+      : await correr(suyo.telefono, async (ctx) => {
+          const ajustes = await ajustesDelPortal(ctx);
+          const mesa = await verMesa(ctx, suyo.telefono.huella, ajustes);
+          return { mesa, vista: tiene?.vista === undefined ? null : await vistaDe(ctx, ajustes) };
+        });
+  const mesa = leida?.mesa ?? sinLugar('cerrada');
+  // Cambió cómo se ve o lo que lleva: la carta va de una vez, sin que tenga que volver a preguntar.
+  const vista = leida?.vista ?? null;
+  const conCarta = suyo !== null && (tiene?.carta !== undefined || (vista !== null && vista !== tiene?.vista));
+  const carta = conCarta ? await verCarta(suyo.telefono, vista) : null;
   const contesta: RespuestaDeLaMesa = {
     ...soloSiCambio(mesa, tiene?.version),
     ahora,

@@ -308,12 +308,14 @@ test('los códigos son los del servidor y abren en este mismo sitio', async () =
 test('otra llave: la hace el servidor, dice si quedó y se puede deshacer', async () => {
   await entra(m, DUENA)
   await m.losCodigos.traerCodigos()
-  assert.equal(await m.codigos.cambiaLlave(1), true)
+  assert.deepEqual(await m.codigos.cambiaLlave(1), { como: 'si' })
   assert.equal(m.losCodigos.codigosDelMotor().de.get(uuid(1)).llave, 'llave-de-la-1-abcd-nueva')
-  assert.equal(await m.codigos.regresa([{ n: 1, llave: 'llave-de-la-1-abcd' }]), true)
+  assert.deepEqual(await m.codigos.regresa([{ n: 1, llave: 'llave-de-la-1-abcd' }]), { como: 'si' })
   assert.equal(m.losCodigos.codigosDelMotor().de.get(uuid(1)).llave, 'llave-de-la-1-abcd')
   s.llaves.set(uuid(1), { llave: 'la-cambio-otra-persona', impreso: null })
-  assert.equal(await m.codigos.cambiaLlave(1), false)
+  const { como, titulo, detalle } = await m.codigos.cambiaLlave(1)
+  assert.equal(como, 'no')
+  assert.ok(titulo && detalle, 'dice por qué')
 })
 
 test('lo impreso queda anotado con lo que decía el papel, y si no salió se deshace', async () => {

@@ -32,10 +32,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 18px var(--p-orilla) 0;
 }
 .p-casa {
   display: block;
+  min-width: 0;
+  overflow-wrap: break-word;
+  /* Un nombre largo se parte parejo. */
+  text-wrap: balance;
   font-size: 1.125rem;
   font-weight: 600;
   letter-spacing: -0.03em;
@@ -47,6 +52,9 @@
 }
 .p-cabeza-mesa {
   display: flex;
+  /* «Mesa 5» no se parte para darle lugar al nombre del negocio; el nombre largo de una mesa, sí. */
+  flex-shrink: 0;
+  max-width: 44cqw;
   align-items: center;
   gap: 10px;
   font-size: 0.9375rem;

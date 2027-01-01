@@ -1,5 +1,5 @@
 import { Add01Icon, Cancel01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 import { momento } from '~/momentos'
 import { conRegla, diceCuando, diceMonto, diceTratoCasa, FORMAS, formaPuesta, reglaNueva, sinRegla } from '~/reservar/config-dice'
@@ -89,10 +89,9 @@ function DelCuando({ c, hoy, alPoner }: { c: Cuando; hoy: Dia; alPoner: (c: Cuan
   )
 }
 
-export function PanelForma({ a, hoy, guardado, alPoner }: DePanel) {
+export function PanelForma({ a, hoy, alPoner }: DePanel) {
   const puesta = formaPuesta(a)
   const aqui = FORMAS.findIndex((f) => f.id === puesta?.id)
-  const [nueva, ponNueva] = useState<string | null>(null)
   const pon = (que: string, x: Ajustes, r?: Regla) => alPoner(que, x, r?.trato.cobro !== undefined && r.trato.cobro !== 'nada' ? 'cobro' : r?.trato.revisa ? 'contesta' : 'listo', r?.cuando.tipo === 'personas' ? r.cuando.desde : undefined)
   return (
     <>
@@ -120,11 +119,11 @@ export function PanelForma({ a, hoy, guardado, alPoner }: DePanel) {
         ))}
       </div>
       <div className="rl-frases">
-        <Frase que="A todos" dice={diceTratoCasa(a.siempre)} guardado={guardado('siempre')}>
+        <Frase que="A todos" dice={diceTratoCasa(a.siempre)}>
           <DelTrato t={a.siempre} alPoner={(siempre) => pon('siempre', { ...a, siempre }, { id: '', cuando: { tipo: 'hora', desde: 0 }, trato: siempre })} />
         </Frase>
         {a.reglas.map((r) => (
-          <Frase key={r.id} que={diceCuando(r.cuando)} dice={diceTratoCasa(r.trato)} titulo="Esta regla" guardado={guardado(r.id) ?? (nueva === r.id ? guardado('nueva') : null)}>
+          <Frase key={r.id} que={diceCuando(r.cuando)} dice={diceTratoCasa(r.trato)} titulo="Esta regla">
             <DelCuando c={r.cuando} hoy={hoy} alPoner={(cuando) => pon(r.id, conRegla(a, { ...r, cuando }), { ...r, cuando })} />
             <DelTrato t={r.trato} alPoner={(trato) => pon(r.id, conRegla(a, { ...r, trato }), { ...r, trato })} />
             <button type="button" className="rl-quita" onClick={() => (momento('quitar'), pon('quita', sinRegla(a, r.id)))}>
@@ -132,7 +131,7 @@ export function PanelForma({ a, hoy, guardado, alPoner }: DePanel) {
             </button>
           </Frase>
         ))}
-        <Frase que="Quien ya faltó" dice={a.siFalto.pide === 'nada' ? 'igual que todos' : sePide(a) === 'reviso' ? 'tú la contestas' : `deja ${diceMonto(a.siFalto.monto)}`} guardado={guardado('siFalto')}>
+        <Frase que="Quien ya faltó" dice={a.siFalto.pide === 'nada' ? 'igual que todos' : sePide(a) === 'reviso' ? 'tú la contestas' : `deja ${diceMonto(a.siFalto.monto)}`}>
           <DeQuienFalto a={a} alPoner={alPoner} />
         </Frase>
         <div className="rl-otra">
@@ -143,14 +142,12 @@ export function PanelForma({ a, hoy, guardado, alPoner }: DePanel) {
               const suya = reglaNueva(a)
               const r: Regla = seCobra() ? suya : { ...suya, trato: { revisa: true, cobro: 'nada' } }
               momento('agregar')
-              ponNueva(r.id)
               pon('nueva', conRegla(a, r), r)
             }}
           >
             <Ico icon={Add01Icon} size={18} />
             Otra regla
           </button>
-          {guardado('forma') ?? guardado('quita')}
         </div>
       </div>
     </>

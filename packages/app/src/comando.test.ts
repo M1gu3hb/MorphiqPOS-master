@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { crearComando, type PeticionComando } from './comando.ts';
 import { definirComando, type ContextoComando } from './definicion.ts';
-import { Cruce, elNegocioNo } from './fallos.ts';
+import { Cruce, elNegocioNo, RechazoQueCuenta } from './fallos.ts';
 import { ambitoDeCajero, BaseFalsa, type TxFalsa } from './pruebas/dobles.ts';
 
 const ORDEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -169,6 +169,28 @@ describe('tocar dos veces', () => {
     expect(codigoDe(await correr())).toBe('REGLA_DE_NEGOCIO');
     cuerpo = bueno;
     expect(await correr()).toMatchObject({ ok: true, reintento: false });
+  });
+});
+
+describe('un rechazo que se cuenta', () => {
+  const YA_ESTA = new ErrorDominio('CLIENTE_YA_ESTA', 'Ya es de otro.');
+
+  it('contesta lo mismo que si no se contara, y cuenta una vez, ya deshecho lo demás', async () => {
+    const abiertas: number[] = [];
+    cuerpo = async () => Promise.reject(new RechazoQueCuenta(YA_ESTA, async () => void abiertas.push(base.confirmadas)));
+    expect(await correr()).toMatchObject({
+      ok: false, error: { codigo: 'REGLA_DE_NEGOCIO', mensaje: 'Ya es de otro.', datos: { regla: 'CLIENTE_YA_ESTA' } },
+    });
+    expect(abiertas).toEqual([0]);
+  });
+
+  it('si no se pudo contar, no dice por qué se rechazó', async () => {
+    const consola = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    cuerpo = async () => Promise.reject(new RechazoQueCuenta(YA_ESTA, () => Promise.reject(new Error('sin base'))));
+    const respuesta = await correr();
+    expect(codigoDe(respuesta)).toBe('ERROR_INTERNO');
+    expect(JSON.stringify(respuesta)).not.toContain('CLIENTE_YA_ESTA');
+    consola.mockRestore();
   });
 });
 

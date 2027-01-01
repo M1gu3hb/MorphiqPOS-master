@@ -1,7 +1,7 @@
 import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
 import { useMemo, useRef, useState } from 'react'
 
-import { useArmar, type Todo } from '~/fidelidad/armar'
+import { encima, useArmar, type Todo } from '~/fidelidad/armar'
 import { conDiseno, mismaCara } from '~/fidelidad/cara/estilos'
 import { cuentaDeSiempre, ejemplo } from '~/fidelidad/ejemplo'
 import { ParaInvitar } from '~/fidelidad/personal/su-qr'
@@ -17,9 +17,11 @@ import { Ico } from '~/ui/base'
 import { Boton, Segmentado } from '~/ui/controles'
 import { Interruptor } from '~/ui/entradas'
 import { Hoja } from '~/ui/hoja'
+import { Senal, useSenal } from '~/ui/senal'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
 
 import { PanelCara } from './piezas/frecuentes-cara'
+import { diceTarjeta } from './piezas/frecuentes-dice'
 import { Escena, type Pestana } from './piezas/frecuentes-escena'
 import { LUGARES } from './piezas/frecuentes-lugares'
 import { PanelReglas } from './piezas/frecuentes-reglas'
@@ -33,7 +35,6 @@ const PESTANAS: readonly { value: Pestana; label: string }[] = [
   { value: 'reglas', label: 'Las reglas' },
   { value: 'va', label: 'Cómo va' },
 ]
-type Toque = Readonly<{ que: string; antes: Todo; bien: boolean }>
 
 export default function Frecuentes() {
   const n = useNegocio()
@@ -45,37 +46,18 @@ export default function Frecuentes() {
   const { programa, cara } = a
   // Hasta que lo suyo esté en la pantalla no hay a dónde llegar.
   useLlegar(pedido && (LUGARES[pedido].pestana === 'va' ? comoVa !== null : !espera) ? LUGARES[pedido].foco : undefined)
-  const [toque, setToque] = useState<Toque | null>(null)
-  /** Cómo estaba antes de empezar a tocar ese ajuste: lo que se escribe seguido se deshace junto. */
-  const desde = useRef<Omit<Toque, 'bien'> | null>(null)
-
-  const guarda = async (que: string, nuevo: Todo, antes: Todo | null) => {
-    if (!antes) desde.current = null
-    else if (desde.current?.que !== que) desde.current = { que, antes }
-    const de = desde.current
-    const queda = await armar.guarda(nuevo)
-    if (queda === 'otra') return
-    if (queda === 'no') momento('error')
-    setToque(queda === 'como-estaba' ? null : de && { ...de, bien: queda === 'si' })
+  const senal = useSenal<Todo>()
+  /** Lo de ahora: al deshacer, lo que se tocó vuelve y lo demás se queda como esté. */
+  const hoy = useRef(armar)
+  hoy.current = armar
+  const pon = (de: Todo, hacia: Todo) => hoy.current.guarda(encima(hoy.current.a, de, hacia))
+  const cambia = (que: string, c: Partial<Todo>) => {
+    const nuevo = { ...a, ...c }
+    const antes = senal.antesDe(que) ?? a
+    // Encender y apagar se deshace en el mismo interruptor.
+    const deshacer = que === 'encendida' ? undefined : () => pon(nuevo, antes)
+    senal.anota({ ...diceTarjeta(que, a, nuevo, armar.secciones), clave: que, antes, deshacer, otra: () => pon(antes, nuevo) }, armar.guarda(nuevo))
   }
-  const cambia = (que: string, c: Partial<Todo>) => void guarda(que, { ...a, ...c }, a)
-  /** Lo que va junto al ajuste que se acaba de tocar. */
-  const guardado = (que: string) =>
-    toque?.que === que ? (
-      <span className="pq-guardado">
-        {toque.bien ? <span>Guardado</span> : <b role="alert">No se guardó</b>}
-        <button
-          type="button"
-          onClick={() => {
-            if (!toque.bien) return void guarda(que, { ...a }, toque.antes)
-            momento('deshacer')
-            void guarda(que, { ...toque.antes, programa: { ...toque.antes.programa, encendido: programa.encendido } }, null)
-          }}
-        >
-          {toque.bien ? 'Deshacer' : 'Reintentar'}
-        </button>
-      </span>
-    ) : null
 
   // Al cerrarse, la pregunta se va con lo que decía.
   const dicho = useRef('')
@@ -85,7 +67,7 @@ export default function Frecuentes() {
   const encendida = programa.encendido
   const enciende = (encendido: boolean) => {
     momento(encendido ? 'encender' : 'apagar')
-    void guarda('encendida', { ...a, programa: { ...programa, encendido } }, null)
+    cambia('encendida', { programa: { ...programa, encendido } })
   }
   const cuenta = useMemo(() => cuentaDeSiempre(movimientos), [movimientos])
   const muestra = useMemo(() => P.avance(P.nueva(programa, 3), programa), [programa])
@@ -136,14 +118,13 @@ export default function Frecuentes() {
                   avance={muestra}
                   logoDeCasa={n.logo}
                   apartado={!mismaCara(cara, conDiseno(cara, cara.diseno))}
-                  guardado={guardado}
                   alPoner={(que, nuevo) => cambia(que, { cara: nuevo })}
                 />
               </div>
             )}
             {!espera && pestana === 'reglas' && (
               <div className="fe-suyo" inert={soloVe}>
-                <PanelReglas p={programa} secciones={armar.secciones} guardado={guardado} alPoner={(que, nuevo) => cambia(que, { programa: nuevo })} />
+                <PanelReglas p={programa} secciones={armar.secciones} alPoner={(que, nuevo) => cambia(que, { programa: nuevo })} />
               </div>
             )}
             {pestana === 'va' && comoVa && <PanelVa comoVa={comoVa} registro={registro} deQuien={armar.deQuien} quien={armar.quien} mas={armar.mas} alInvitar={MOTOR ? null : invita} />}
@@ -168,9 +149,7 @@ export default function Frecuentes() {
       >
         <p>{dicho.current} Los premios que ya ganaron siguen siendo suyos.</p>
       </Hoja>
-      <span role="status" className="sr-only">
-        {toque?.bien ? 'Guardado' : ''}
-      </span>
+      <Senal de={senal} muestra=".fe-lugar" panel=".pq-lado" />
     </div>
   )
 }

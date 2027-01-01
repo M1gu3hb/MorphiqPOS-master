@@ -1886,3 +1886,4 @@ html:has(.a-dialogo[open]) {
 @import './partes/nav.css';
 @import './partes/paso.css';
 @import './partes/cambia.css';
+@import './partes/senal.css';

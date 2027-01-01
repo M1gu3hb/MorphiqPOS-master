@@ -24,7 +24,7 @@ const DICE: Readonly<Record<PorqueNoSuma, string>> = {
   'codigo-leido': 'Ese código ya se leyó. En unos segundos sale otro.',
   'sin-telefono': 'Su ficha no tiene teléfono, y la tarjeta va con él.',
   'del-equipo': 'Es la tarjeta de alguien que trabaja aquí: no suma sola.',
-  'en-una-cuenta': 'Ese premio se usó en una cuenta. Se quita ahí, con su cortesía.',
+  'en-una-cuenta': 'Ese premio está en una cuenta. Si no se ha cobrado, quítale ahí la cortesía; si ya se cobró, primero devuélvela completa.',
 };
 
 /** `dato`: lo que falta, cuánto cuesta ahora, cuánto tiene… según el porqué. */

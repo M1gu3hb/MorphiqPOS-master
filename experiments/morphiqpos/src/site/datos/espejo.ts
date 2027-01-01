@@ -66,10 +66,10 @@ function sinHuella({ huella, ...cuerpo }: Readonly<Record<string, unknown>>) {
 const claveDe = (accion: string, cuerpo: object) => `${accion} ${JSON.stringify(cuerpo)}`
 const vaJunta = (accion: string): accion is AccionDelPulso => Object.hasOwn(JUNTAS, accion)
 
-function laPidieron(x: Lectura): Lectura {
-  const paso = ahora() - x.pedida
+function laPidieron(x: Lectura, cuando = ahora()): Lectura {
+  const paso = cuando - x.pedida
   // Dos seguidas de la misma vuelta no dicen cada cuánto se pide.
-  return { ...x, pedida: ahora(), fue: 0, cada: paso > 1000 ? paso : x.cada }
+  return { ...x, pedida: cuando, fue: 0, cada: paso > 1000 ? paso : x.cada }
 }
 
 /** Lo que cambia algo va en camino. Devuelve cómo decir que ya terminó, haya salido o no. */
@@ -81,14 +81,29 @@ export function vaUnCambio(): () => void {
   }
 }
 
-/** El servidor la contestó sola, aunque haya sido que no: desde ahora va en el pulso. */
-export function recordar(accion: string, cuerpo: object): void {
+/** El servidor la contestó sola, aunque haya sido que no: desde ahora va en el pulso. El minuto se cuenta desde que salió: si tardó, no se atrasa. */
+export function recordar(accion: string, cuerpo: object, salio = ahora()): void {
   if (!vaJunta(accion)) return
   const suyo = sinHuella(cuerpo as Record<string, unknown>).cuerpo
   const clave = claveDe(accion, suyo)
   const x = lecturas.get(clave)
-  const nueva: Lectura = { pregunta: { accion, cuerpo: suyo }, pedida: ahora(), cada: 0, fue: 0, directa: ahora(), pulso: 0 }
-  pon(clave, x ? { ...laPidieron(x), directa: ahora() } : nueva)
+  const nueva: Lectura = { pregunta: { accion, cuerpo: suyo }, pedida: salio, cada: 0, fue: 0, directa: ahora(), pulso: 0 }
+  pon(clave, x ? { ...laPidieron(x, salio), directa: ahora() } : nueva)
+}
+
+/** ¿Lo trajo el pulso de esta vuelta, y todavía vale? */
+const vale = (x: Lectura | undefined): x is Lectura =>
+  !!x && x.pulso === pulso.cual && !!pulso.cual && escribiendo === 0 && ahora() - pulso.llego <= VALE && Math.max(escribio, x.directa) <= pulso.salio
+/**
+ * Si pedirla ahora no cuesta otra llamada, porque ya venía. Quien pregunta así la quiere en cada vuelta: si todavía no iba, o un rato lento
+ * u otra pantalla la dejó para de vez en cuando, se forma para el pulso que sigue.
+ */
+export function vieneEnElPulso(accion: AccionDelPulso, cuerpo: Readonly<Record<string, unknown>>): boolean {
+  const clave = claveDe(accion, cuerpo)
+  const x = lecturas.get(clave)
+  if (!x) pon(clave, { pregunta: { accion, cuerpo }, pedida: ahora(), cada: COMPAS, fue: 0, directa: -Infinity, pulso: 0 })
+  else if (!x.cada || x.cada >= CADA_VUELTA) pon(clave, { ...x, cada: COMPAS })
+  return vale(x)
 }
 
 export type DelEspejo = Readonly<{ datos: unknown; hora: number }> | Readonly<{ no: ErrorComando }>
@@ -98,8 +113,7 @@ export function delEspejo(accion: string, pide: object): DelEspejo | undefined {
   const { huella, cuerpo } = sinHuella(pide as Record<string, unknown>)
   const clave = claveDe(accion, cuerpo)
   const x = lecturas.get(clave)
-  if (!x || x.pulso !== pulso.cual || !pulso.cual || escribiendo > 0) return undefined
-  if (ahora() - pulso.llego > VALE || Math.max(escribio, x.directa) > pulso.salio) return undefined
+  if (!vale(x)) return undefined
   pon(clave, laPidieron(x))
   if (x.no) return { no: x.no }
   const { hora } = pulso

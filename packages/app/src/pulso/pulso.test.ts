@@ -60,6 +60,21 @@ describe('contestar una vuelta', () => {
     expect(van).toEqual([{ error }, { version: expect.any(String) as string, datos: { m: 1 } }]);
   });
 
+  it('la que lleva su versión aparte sólo se lee entera si cambió, y su «no» es el de siempre', async () => {
+    let cual = 'v1';
+    const carta = { ...de(async () => bien({ platillos: 3 })), version: vi.fn(async () => bien(cual) as Resultado<string>) };
+    const pide = async (version: string) => (await contestar([{ accion: 'carta', cuerpo: { donde: 'orden' }, version }], quien, { carta }))[0];
+    expect(await pide('v1')).toEqual({ igual: true });
+    expect(carta.corre).not.toHaveBeenCalled();
+    expect(carta.version).toHaveBeenCalledWith({ entrada: { donde: 'orden' }, ...quien });
+    cual = 'v2';
+    expect(await pide('v1')).toEqual({ version: 'v2', datos: { platillos: 3 } });
+    const error = { codigo: 'SIN_PERMISO', mensaje: 'No.' } as const;
+    carta.version.mockResolvedValue({ ok: false, error, correlationId: 'c' });
+    expect(await pide('v2')).toEqual({ error });
+    expect(carta.corre).toHaveBeenCalledTimes(1);
+  });
+
   it('lo que no está en la lista no se busca en ningún otro lado', async () => {
     const lecturas = { mesas: de(async () => bien({})) };
     const van = await contestar(['cobrar', 'constructor', '__proto__', 'toString', ''].map((accion) => ({ accion, cuerpo: {} })), quien, lecturas);

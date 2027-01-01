@@ -1,16 +1,15 @@
 import type { AparienciaDelNegocio, CambiosDelNegocio, NegocioEnPantalla } from '@morphiqpos/contracts'
 
-import { avisar } from '~/ui/aviso'
-
 import { personaActual } from '../persona'
 import { comoElNegocio, comoSeVe, DEL_NEGOCIO, FABRICA, ponLoDelNegocio, type ClaveDelNegocio, type DelNegocio } from '../prefs'
+import type { Contesto } from '../se-guarda'
 import { comando } from './comandos/comando'
 import { esDeGesto, NoSePudo } from './gesto'
 import { alOlvidar, cuandoLlegueLaApariencia } from './lugar'
-import { pedir, SIN_RESPUESTA } from './motor'
+import { FalloMotor, pedir, SIN_RESPUESTA } from './motor'
 
 // APARIENCIA, GUARDADA EN EL MOTOR: la luz, el color, el vidrio, los números y la animación son del negocio y se ven en todos sus aparatos.
-// Llega con lo que el negocio dice de sí mismo (datos/lugar.ts), al entrar y al volver a la pestaña: aquí no se pregunta nada más. Este
+// Llega con lo que el negocio dice de sí mismo (datos/lugar.ts), al entrar y en cuanto el pulso dice que cambió: aquí no se pregunta nada más. Este
 // aparato lo recuerda para pintarse igual desde el primer cuadro (assets/head.js), y lo que se cambió a mano en él se queda aparte.
 //
 // En la pantalla cambia al tocar; aquí se manda sólo lo que quedó distinto, junto. Así, dos personas cambian cosas distintas sin pisarse.
@@ -56,29 +55,29 @@ const fijar = /* @__PURE__ */ comando('guardarApariencia', {
 })
 
 const quien = () => personaActual()?.id
-/** Ya se ve; se guarda en cuanto se deja de tocar. `false`: después se cambió otra cosa y va con ésa. */
-async function guardar(claves: readonly ClaveDelNegocio[]): Promise<boolean> {
+const SIN_RED: Contesto = { como: 'no', titulo: 'No se guardó', detalle: 'No hay conexión. Inténtalo cuando vuelva.' }
+/** Ya se ve; se guarda en cuanto se deja de tocar. `null`: después se cambió otra cosa y va con ésa. */
+async function guardar(claves: readonly ClaveDelNegocio[]): Promise<Contesto | null> {
   const [mio, de] = [++turno, quien()]
   claves.forEach((k) => tocadas.add(k))
   await new Promise<void>((listo) => window.setTimeout(listo, JUNTA))
-  if (mio !== turno || de !== quien()) return false
+  if (mio !== turno || de !== quien()) return null
   try {
     if (!base) await preguntar()
     const ahora = comoElNegocio()
     const van = DEL_NEGOCIO.filter((k) => tocadas.has(k) && !igual(base![k], ahora[k]))
     if (van.length) await fijar(Object.fromEntries(van.map((k) => [k, igual(ahora[k], FABRICA[k]) ? null : ahora[k]])))
   } catch (e) {
-    if (mio !== turno) return false
+    if (mio !== turno) return null
     // Sin red se queda como se dejó, para «Reintentar». Si dijo que no, se ve lo que de verdad hay, y por qué.
-    if (!(e instanceof NoSePudo && e.codigo === SIN_RESPUESTA)) {
-      comoEstaba()
-      if (esDeGesto(e)) avisar({ titulo: e.titulo, detalle: e.detalle, tono: 'alerta' })
-    }
-    throw e
+    if ((e instanceof NoSePudo || e instanceof FalloMotor) && e.codigo === SIN_RESPUESTA) return SIN_RED
+    comoEstaba()
+    if (!esDeGesto(e)) throw e
+    return { como: 'no', titulo: e.titulo, detalle: e.detalle }
   }
-  if (mio !== turno) return false
+  if (mio !== turno) return null
   comoEstaba()
-  return true
+  return { como: 'si' }
 }
 
 /** Sin el motor es `null`, y nada de esto queda en el armado. */

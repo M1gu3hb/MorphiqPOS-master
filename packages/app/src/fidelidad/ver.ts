@@ -7,7 +7,7 @@ import type {
   TarjetaEncontrada,
 } from '@morphiqpos/contracts';
 import { repoClientes, repoFidelidad, repoFidelidadEnNumeros, repoPublico } from '@morphiqpos/data';
-import { avanceDe, cuandoVence, foto, historia, type Programa } from '@morphiqpos/domain/fidelidad';
+import { anulados, avanceDe, cuandoVence, foto, historia, type Movimiento, type Programa } from '@morphiqpos/domain/fidelidad';
 import { TOPES_CODIGO } from '@morphiqpos/domain/publico';
 import { z } from 'zod';
 
@@ -80,6 +80,23 @@ export const buscarTarjeta = definirComando({
   },
 });
 
+const SE_OFRECE_REGRESAR = 30 * DIA;
+
+/** Los premios que usó hace poco en una cuenta que ya se devolvió. Casi nunca hay: sólo se busca si canjeó algo. */
+async function porRegresar(
+  { tx, ambito, ahora }: Contexto,
+  tarjetaId: string,
+  movimientos: readonly Movimiento[],
+): Promise<Pick<TarjetaALaVista, 'porRegresar'>> {
+  const desde = new Date(ahora.getTime() - SE_OFRECE_REGRESAR);
+  const nulos = anulados(movimientos);
+  const canjeo = movimientos.some(({ id: uno, que, cuando }) => que === 'canje' && cuando >= desde.getTime() && !nulos.has(uno));
+  if (!canjeo) return {};
+  const sucursalId = fronteraDelAmbito(ambito, true)?.sucursalId ?? null;
+  const premios = await repoFidelidad.premiosPorRegresar(tx, ambito.organizacionId, { tarjetaId, sucursalId, desde });
+  return premios.length === 0 ? {} : { porRegresar: premios };
+}
+
 export const verTarjeta = definirComando({
   nombre: 'fidelidad.ver',
   entidad: 'tarjeta_de_cliente',
@@ -102,6 +119,7 @@ export const verTarjeta = definirComando({
       avance: avanceDe(programa, va),
       vence: tieneAlgo && va.vence !== null ? new Date(va.vence).toISOString() : null,
       historia: historia(movimientos, 40),
+      ...(await porRegresar(ctx, tarjeta, movimientos)),
     };
   },
 });

@@ -13,7 +13,7 @@ import { Desplegable, DesplegableBoton, DesplegableCaja, DesplegableTitulo } fro
 
 // UN AJUSTE SE LEE COMO UNA FRASE, y tocarla la abre ahí mismo: el renglón se vuelve la tarjeta donde se cambia.
 
-export function Frase({ que, dice, guardado, titulo, alAbrir, children }: { que: string; dice: string; guardado?: ReactNode; titulo?: string; alAbrir?: () => void; children: ReactNode }) {
+export function Frase({ que, dice, titulo, alAbrir, children }: { que: string; dice: string; titulo?: string; alAbrir?: () => void; children: ReactNode }) {
   return (
     <div className="rl-frase">
       <Desplegable onOpenChange={(si) => si && alAbrir?.()}>
@@ -27,7 +27,6 @@ export function Frase({ que, dice, guardado, titulo, alAbrir, children }: { que:
           {children}
         </DesplegableCaja>
       </Desplegable>
-      {guardado}
     </div>
   )
 }

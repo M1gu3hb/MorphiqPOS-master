@@ -15,6 +15,7 @@ import { exigirPermiso } from '../identidad/gerencia.ts';
 import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
 import { loQueDejaDeVenderse, regresarAlAlmacen, seVendenEntrada } from '../ventas/al-almacen.ts';
+import { alDiaConSuTarjeta } from '../ventas/su-tarjeta.ts';
 import { volverADeber } from './devolver-pago.ts';
 import { cuentaEnPantalla } from './ver-cuenta.ts';
 
@@ -143,6 +144,9 @@ export const cancelarCobro = definirComando({
         await regresarLoDeLaCuenta(ctx, cuentaId, ajustes.hoy);
       } else if (cuenta.estado === 'parcialmente_pagada') {
         await volverADeber(ctx, cuenta, vigentes, pagos);
+      } else {
+        const queda = enOtrasCajas.reduce((suma, { montoCentavos }) => suma + BigInt(montoCentavos), 0n);
+        await alDiaConSuTarjeta(ctx, cuentaId, { queda, deshace: null }, ajustes.hoy);
       }
     }
     const yaEntregada = yaCancelada

@@ -7,6 +7,7 @@ import { cambiaLlaveEnElMotor, codigosDelMotor, noSalieronDelMotor, oyeCodigos, 
 import { CLAVE_DEL_MAPA } from './datos/estado'
 import { idDeMesa } from './datos/mesas-vivas'
 import { enEsteAparato } from './en-este-aparato'
+import { loSabra, type Contesto, type Quedo } from './se-guarda'
 import { nombreDeMesa, sesion } from './sesion'
 
 // LOS CÓDIGOS QUE TIENE EL NEGOCIO: la llave de cada mesa, qué se imprimió ya y con qué nombre, y el diseño, que es uno para
@@ -89,14 +90,14 @@ function useDeEsteAparato(ns: readonly number[]): EnPantalla {
 
 export const useCodigos: (ns: readonly number[]) => EnPantalla = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? useDelMotor : useDeEsteAparato
 
-/** Si quedó guardado. Con el motor se sabe cuando contesta. */
-export type Quedo = boolean | Promise<boolean>
-export const ponDiseno = (si: Partial<DisenoCodigo>): Quedo => typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? ponDisenoEnElMotor(si) : guardado.guarda((g) => ({ ...g, diseno: { ...g.diseno, ...si } }))
+export const ponDiseno = (si: Partial<DisenoCodigo>): Quedo => loSabra(typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? ponDisenoEnElMotor(si) : guardado.guarda((g) => ({ ...g, diseno: { ...g.diseno, ...si } })))
+/** Si quedó. Con el motor se sabe cuando contesta. */
+type Luego = boolean | Promise<boolean | Contesto>
 /** Otra llave: la de antes deja de abrir en ese momento. */
-export const cambiaLlave = (n: number): Quedo => typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? cambiaLlaveEnElMotor(n) : guardado.guarda((g) => ({ ...g, mesas: { ...g.mesas, [idDe(n)]: { ...g.mesas[idDe(n)], llave: llaveNueva() } } }))
+export const cambiaLlave = (n: number): Luego => typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? cambiaLlaveEnElMotor(n) : guardado.guarda((g) => ({ ...g, mesas: { ...g.mesas, [idDe(n)]: { ...g.mesas[idDe(n)], llave: llaveNueva() } } }))
 /** Deshacer: esas mesas vuelven a como estaban. */
-export const regresa = (antes: readonly CodigoMesa[], salio?: DisenoCodigo | null): Quedo =>
+export const regresa = (antes: readonly CodigoMesa[], salio?: DisenoCodigo | null): Luego =>
   typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? (salio !== undefined ? noSalieronDelMotor() : regresaLlaveEnElMotor(antes.map((c) => c.n))) : guardado.guarda((g) => ({ ...g, ...(salio !== undefined && { salio }), mesas: { ...g.mesas, ...Object.fromEntries(antes.map(({ n, ...suyo }) => [idDe(n), suyo])) } }))
 /** Salieron de la impresora, con la llave y el nombre que llevaba cada papel. */
-export const quedanImpresos = (papeles: readonly Papel[], conCual: DisenoCodigo | undefined, puesto: DisenoCodigo): Quedo =>
+export const quedanImpresos = (papeles: readonly Papel[], conCual: DisenoCodigo | undefined, puesto: DisenoCodigo): boolean | Promise<boolean> =>
   typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? quedanImpresosEnElMotor(papeles, puesto) : guardado.guarda((g) => ({ ...g, ...(conCual && { salio: conCual }), mesas: { ...g.mesas, ...Object.fromEntries(papeles.map(({ n, llave, nombre }) => [idDe(n), { ...(g.mesas[idDe(n)] ?? { llave }), impreso: { llave, nombre } }])) } }))
