@@ -1,4 +1,4 @@
-import type { AjustesDeVenta as DelServidor, FormaDePago, PuestoConTope, TopeDeDescuento } from '@morphiqpos/contracts'
+import type { AjustesDeVenta as DelServidor, FormaDePago, MotivosDeLaVenta, PuestoConTope, TopeDeDescuento } from '@morphiqpos/contracts'
 import type { ModoDividir } from '~/site/prefs'
 
 import { SIN_IVA, type Iva } from './iva'
@@ -14,7 +14,7 @@ export const CLAVE_DE_VENTAS = 'morphiqpos-ventas'
 /** Quién elige la propina al cobrar. `cliente`: la caja y el cliente. `todos`: también el mesero. */
 export type EligePropina = 'cliente' | 'caja' | 'todos'
 /** Las cuentas abiertas no se guardan: las cuenta la pantalla (site/ventas.ts). */
-export type AjustesDeVenta = Omit<DelServidor, 'propina' | 'cuentasAbiertas'> &
+export type AjustesDeVenta = Omit<DelServidor, 'propina' | 'motivos' | 'cuentasAbiertas'> &
   Readonly<{
     /** Con cuál empieza al dividir una cuenta. */
     alDividir: ModoDividir
@@ -24,6 +24,8 @@ export type AjustesDeVenta = Omit<DelServidor, 'propina' | 'cuentasAbiertas'> &
     cobroConTerminal: boolean
     /** `puesta`: la que ya sale puesta, una de `sugeridas`. Nula: ninguna, pero se sigue ofreciendo. */
     propina: DelServidor['propina'] & Readonly<{ puesta: number | null; elige: EligePropina }>
+    /** Los que se ofrecen al cancelar, descontar e invitar. Sólo con el motor: la demostración los tiene en site/catalogo.ts. */
+    motivos?: MotivosDeLaVenta
   }>
 
 const sinMaximo = (puntosBase: number): TopeDeDescuento => ({ puntosBase, centavos: null })
@@ -70,6 +72,13 @@ function leerTope(v: unknown, si: TopeDeDescuento): TopeDeDescuento {
   return { puntosBase: entero(puntosBase, 0, TODO) ? puntosBase : si.puntosBase, centavos: entero(centavos, 0, Number.MAX_SAFE_INTEGER) ? centavos : null }
 }
 
+const leerMotivos = (v: unknown): { motivos?: MotivosDeLaVenta } => {
+  if (v === undefined) return {}
+  const g = objeto(v)
+  const suyos = (x: unknown) => (Array.isArray(x) && x.length ? x.filter((m): m is string => typeof m === 'string') : null)
+  return { motivos: { cancelar: suyos(g.cancelar), descuento: suyos(g.descuento), cortesia: suyos(g.cortesia) } }
+}
+
 /** Lo que estaba guardado. Cada parte que no se entiende se queda como en `si`. */
 export function leerVentas(guardado: unknown, si: AjustesDeVenta = VENTA_DE_FABRICA): AjustesDeVenta {
   const g = objeto(guardado)
@@ -90,6 +99,7 @@ export function leerVentas(guardado: unknown, si: AjustesDeVenta = VENTA_DE_FABR
     // Una puesta que ya no se ofrece: ninguna.
     propina: { activa: siNo(p.activa, si.propina.activa), sugeridas, puesta: puesta !== null && sugeridas.includes(puesta) ? puesta : null, elige: una(p.elige, ['cliente', 'caja', 'todos'], si.propina.elige) },
     descuentos: { activos: siNo(d.activos, si.descuentos.activos), topes },
+    ...leerMotivos(g.motivos),
   }
 }
 

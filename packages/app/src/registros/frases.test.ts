@@ -53,6 +53,21 @@ describe('cómo se cuenta cada acción', () => {
     expect(deMas).toEqual([]);
   });
 
+  it('la meta del día se cuenta por su nombre, pero no cuánto es; con algo más, es un cambio del negocio', () => {
+    const dice = (...cambio: string[]) => JSON.stringify(FRASES['negocio.guardar']?.(una({ cambio, entrada: { metaDiaCentavos: 4_250_000 } })));
+    expect(dice('metaDiaCentavos')).toContain('cambió la meta del día');
+    expect(dice('apariencia')).toContain('cambió cómo se ve el punto de venta');
+    expect(dice('metaDiaCentavos', 'nombre')).toContain('cambió los datos del negocio');
+    expect(dice('metaDiaCentavos')).not.toMatch(/4250000|42,?500/);
+  });
+
+  it('los motivos se cuentan por su nombre; con algo más, es un cambio de cómo se cobra', () => {
+    const dice = (entrada: object) => JSON.stringify(FRASES['venta.fijar_ajustes']?.(una({ entrada })));
+    expect(dice({ motivos: { cancelar: ['Se cayó'] } })).toContain('cambió los motivos para cancelar');
+    expect(dice({ motivos: { descuento: ['Vecino'], cortesia: ['Vecino'] } })).toContain('cambió los motivos para descontar y para invitar');
+    expect(dice({ motivos: { cancelar: ['Se cayó'] }, dividir: false })).toContain('cambió cómo se cobra');
+  });
+
   // El motor viejo usó varios de estos nombres con otra forma.
   it.each(Object.entries(FRASES))('%s no truena con un rastro vacío, ni con uno que no es de su forma', (_accion, escribir) => {
     const raros = { cancelado: 7, pagos: 'x', descuento: [], mesas: {}, entrada: null, insumos: 3, entregas: [null], antes: 'x', despues: 1 };

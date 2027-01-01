@@ -6,6 +6,7 @@
 //   fachada   assets/fachada/<tono>-<luz>.webp          de frente y sin letras, para «El negocio»
 // Se corre a mano cuando cambia el 3D:
 //   PLAYWRIGHT=<ruta a playwright/package.json> node scripts/imagenes-maqueta.mjs [maqueta] [blanco] [fachada] [--tonos=lima,uva]
+//   … siluetas   assets/maqueta/silueta/<objeto>.webp: lo que se ve de cada objeto, para dejarlo sin luz sobre su imagen
 //   … medir   no hace imágenes: sólo vuelve a medir dónde quedan las letras (src/maqueta/sitios.ts)
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -22,11 +23,14 @@ const tonosPedidos = args.find((a) => a.startsWith('--tonos='))?.slice(8).split(
 const JUEGOS = { maqueta: 'maqueta', blanco: 'maqueta/blanco', fachada: 'fachada' };
 const pedidos = args.filter((a) => a in JUEGOS);
 const soloMedir = args.includes('medir');
-const juegos = soloMedir ? [] : pedidos.length ? pedidos : Object.keys(JUEGOS);
+const siluetas = args.includes('siluetas');
+const juegos = soloMedir || siluetas ? [] : pedidos.length ? pedidos : Object.keys(JUEGOS);
 const { chromium } = createRequire(process.env.PLAYWRIGHT ?? import.meta.url)('playwright');
 
 const contents = `
-import { montar } from '~/maqueta/viva'
+import * as T from 'three'
+import { armar } from '~/maqueta/escena'
+import { CENTRO, DESDE, LENTE, montar } from '~/maqueta/viva'
 import { montarFachada } from '~/maqueta/fachada-viva'
 import { TONOS_MAQUETA } from '~/tokens'
 import { NEGOCIO } from '~/data/restaurante'
@@ -41,6 +45,33 @@ window.foto = async (juego, tono, noche, logo, tinta) => {
   const viva = (window[id + 'Viva'] ??= id === 'fachada' ? montarFachada({ lienzo: lienzo(id), alPerder, frente: true }) : montar({ lienzo: lienzo(id), alPerder }))
   await viva.vestir(v)
   return lienzo(id).toDataURL('image/webp', 0.86)
+}
+// Lo que se ve de cada objeto: él en blanco, y lo demás sólo tapa.
+window.siluetas = () => {
+  const { escena, grupos } = armar({ noche: false, tono: TONOS_MAQUETA.morphiq, nombre: '', direccion: '', logo: null, soloLogo: false, tinta: null, mesas: 0, enBlanco: true })
+  const d = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true })
+  d.setSize(1640, 1180)
+  const c = new T.PerspectiveCamera(LENTE, 1640 / 1180, 1, 120)
+  c.position.copy(DESDE).add(CENTRO)
+  c.lookAt(CENTRO)
+  const [ve, tapa] = [new T.MeshBasicMaterial({ color: '#fff', toneMapped: false }), new T.MeshBasicMaterial({ colorWrite: false })]
+  const chico = Object.assign(document.createElement('canvas'), { width: 820, height: 590 })
+  const sale = {}
+  for (const id of grupos.keys()) {
+    escena.traverse((o) => {
+      if (!o.isMesh) return
+      if (o.renderOrder !== 0) return void (o.visible = false)
+      let g = o
+      while (g && !g.userData.id) g = g.parent
+      o.material = g?.userData.id === id ? ve : tapa
+    })
+    d.render(escena, c)
+    const x = chico.getContext('2d')
+    x.clearRect(0, 0, 820, 590)
+    x.drawImage(d.domElement, 0, 0, 820, 590)
+    sale[id] = chico.toDataURL('image/webp', 0.8)
+  }
+  return sale
 }`;
 const js = (await build({ stdin: { contents, resolveDir: src, loader: 'ts' }, bundle: true, write: false, format: 'iife', alias: { '~': src }, logLevel: 'error' })).outputFiles[0].text;
 const datos = async (tipo, f) => `data:${tipo};base64,${(await readFile(path.join(raiz, f))).toString('base64')}`;
@@ -64,6 +95,16 @@ for (const juego of juegos) {
       await writeFile(path.join(salida, nombre), img);
       console.log(juego, nombre, `${Math.round(img.length / 1024)} KB`, `${Date.now() - t} ms`);
     }
+}
+
+if (siluetas) {
+  const salida = path.join(assets, 'maqueta/silueta');
+  await mkdir(salida, { recursive: true });
+  for (const [id, url] of Object.entries(await p.evaluate(() => window.siluetas()))) {
+    const img = Buffer.from(url.split(',')[1], 'base64');
+    await writeFile(path.join(salida, `${id}.webp`), img);
+    console.log('silueta', id, `${(img.length / 1024).toFixed(1)} KB`);
+  }
 }
 
 // Dónde queda cada cosa en la imagen: para tocar los objetos y para pintar las letras encima. Sólo con todo completo.

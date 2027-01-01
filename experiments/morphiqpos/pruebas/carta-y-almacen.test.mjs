@@ -1,7 +1,7 @@
 // La Carta y el Almacén, tocándolos: lo que se teclea es lo que se guarda, «Deshacer» deshace lo último, y un pago equivocado
 // se deshace desde su nota. Casos de la revisión de dinero del 24 de diciembre. Corre con `npm test`.
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
@@ -157,6 +157,22 @@ test('cambiar muchos precios entra a la misma lista: «Deshacer» los regresa to
   assert.equal(botones(p, /^Deshacer$/).length, 0)
 })
 
+test('en computadora, «Deshacer» va en la orilla del panel y no llega a la ficha, donde está «Cambiar foto»', async () => {
+  const lee = (f) => readFile(path.join(SRC, f), 'utf8')
+  const [almacen, controles, carta] = await Promise.all(['styles/partes/almacen.css', 'styles/partes/piezas-controles.css', 'ui/negocio/carta.tsx'].map(lee))
+  /** Lo que dice una regla, en pixeles. */
+  const mide = (css, regla, que) => {
+    const [, n, en] = css.split(`\n${regla} {`)[1].split('}')[0].match(new RegExp(`[\\s;]${que}: (-?[\\d.]+)(rem|px);`))
+    return Number(n) * (en === 'rem' ? 16 : 1)
+  }
+  const arriba = mide(almacen, '.a-ficha-panel-deshacer', 'top')
+  const alto = mide(controles, ".a-boton[data-talla='chico']", 'height')
+  // De 640 px en adelante el panel lleva `p-7`: la ficha empieza ahí. En lo angosto la ficha va en una hoja, y «Deshacer», en su pie.
+  const empieza = Number(carta.match(/className="a-ficha-panel p-6 sm:p-(\d+)"/)[1]) * 4
+  assert.ok(arriba + alto <= empieza, `baja hasta ${arriba + alto} px y la ficha empieza en ${empieza}`)
+  // Al bajar por la página el panel se queda a 24 px de arriba (`top-6`): el botón no se sale de la pantalla.
+  assert.ok(Number(carta.match(/lg:sticky lg:top-(\d+)/)[1]) * 4 + arriba >= 0)
+})
 test('si se deshace desde el aviso, el botón de la pantalla ya no lo repite', async () => {
   const v = await ventana()
   const p = v.abreCarta()

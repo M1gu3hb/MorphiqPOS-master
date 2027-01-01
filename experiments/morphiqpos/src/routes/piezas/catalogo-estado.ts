@@ -5,6 +5,7 @@ import { colorDe, type EnLaBascula } from '~/maqueta/bascula-pintada'
 import { momento, type MomentoId } from '~/momentos'
 import * as c from '~/site/catalogo'
 import type { CatalogoVivo, Compra, Hecho, ParaQue } from '~/site/catalogo'
+import { esDeGesto } from '~/site/datos/gesto'
 import { tomarLugar, useLlegar, type LugarDeCatalogo } from '~/site/lugar'
 
 // LO QUE SE ESTÁ HACIENDO EN CATÁLOGO E INSUMOS (P09): qué parte se ve, qué está en la báscula y qué se dijo. Todo se guarda solo.
@@ -55,9 +56,12 @@ function enLaBascula(k: CatalogoVivo, parte: Parte, compra: Compra | undefined, 
 
 export function useEstado(k: CatalogoVivo) {
   const [pedido] = useState(() => tomarLugar(LUGARES))
-  const [parte, setParte] = useState<Parte>(() => (pedido ? LUGARES[pedido].parte : 'medidas'))
+  const [parte, setParte] = useState<Parte>(() => (k.sinAlmacen ? 'motivos' : pedido ? LUGARES[pedido].parte : 'medidas'))
   const [cual, setCual] = useState<string | null>(null)
-  const [para, setPara] = useState<ParaQue>(() => (pedido && LUGARES[pedido].para) || 'merma')
+  const [para, setPara] = useState<ParaQue>(() => {
+    const suyo = (pedido && LUGARES[pedido].para) || 'merma'
+    return k.sinAlmacen && suyo === 'merma' ? 'cancelar' : suyo
+  })
   const [motivo, setMotivo] = useState<string | null>(null)
   /** Lo que se va escribiendo ya se ve en la báscula. */
   const [viendo, setViendo] = useState<{ id: string; trae: string } | { motivo: string } | null>(null)
@@ -82,7 +86,28 @@ export function useEstado(k: CatalogoVivo) {
     momento('atencion')
     setNota({ tipo: 'no', en, porque, vez: ++vez.current })
   }
-  const hacer = <Mas,>(cambia: () => Hecho<Mas>, en: string, suena: MomentoId = 'opcion', dice = 'Guardado') => {
+  // Con el motor tarda: «Guardado» sólo cuando de verdad quedó, y sólo lo del último cambio.
+  const envio = useRef(0)
+  const enPantalla = useRef(true)
+  useEffect(() => {
+    enPantalla.current = true
+    return () => void (enPantalla.current = false)
+  }, [])
+  const cuando = (va: Promise<boolean> | undefined, ya: () => void, en: string) => {
+    if (!va) return ya()
+    const mio = ++envio.current
+    setNota(null)
+    va.then(
+      (este) => este && mio === envio.current && ya(),
+      (e: unknown) => {
+        // Ya se fueron de aquí: lo dice un aviso (datos/vigia.ts).
+        if (!enPantalla.current || !esDeGesto(e)) throw e
+        // Sin red ya sale «No se guardó», con «Reintentar».
+        if (en === CIFRA || c.catalogoVivo()?.guardado !== false) no(e.detalle || e.titulo, en)
+      },
+    )
+  }
+  const hacer = <Mas,>(cambia: () => Hecho<Mas>, en: string, suena: MomentoId = 'opcion', dice = 'Guardado', ya = () => setNota({ tipo: 'guardado' })) => {
     const antes = c.catalogoVivo()
     const h = cambia()
     if (!h.ok) {
@@ -95,8 +120,7 @@ export function useEstado(k: CatalogoVivo) {
       return h
     }
     momento(luego?.guardado === false ? 'error' : suena)
-    setNota({ tipo: 'guardado' })
-    decir(dice)
+    cuando(h.va, () => (ya(), decir(dice)), en)
     return h
   }
 
@@ -109,8 +133,7 @@ export function useEstado(k: CatalogoVivo) {
       setViendo(null)
     },
     deshacer() {
-      if (!hacer(c.deshacerCatalogo, CIFRA, 'deshacer', 'Deshecho')) return
-      setNota(null)
+      if (!hacer(c.deshacerCatalogo, CIFRA, 'deshacer', 'Deshecho', () => setNota(null))) return
       regresa.current = true
     },
     reintentar: () => void hacer(c.reintentarCatalogo, CIFRA),
@@ -182,6 +205,6 @@ export function useEstado(k: CatalogoVivo) {
   const elMotivo = k.motivos[para].find((m) => m.id === motivo) ?? k.motivos[para][0]
   const nombre = viendo && 'motivo' in viendo ? viendo.motivo : (elMotivo?.nombre ?? '')
   const es = useMemo(() => enLaBascula(k, parte, compra, para, nombre), [k, parte, compra, para, nombre])
-  return { k, parte, compra, para, motivo: elMotivo?.id, nota, dicho, es, al }
+  return { k, parte, compra, para, motivo: elMotivo?.id, fija: k.fijos?.includes(para) === true, nota, dicho, es, al }
 }
 export type Estado = ReturnType<typeof useEstado>

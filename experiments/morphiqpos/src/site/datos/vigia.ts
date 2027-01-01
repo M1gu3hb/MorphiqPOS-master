@@ -21,6 +21,7 @@ import { empezarCorte, traerCorte } from './corte-vivo'
 import { empezarFrecuentes } from './frecuentes-vivos'
 import { empezarTickets, ponerAlDiaLasVentas } from './tickets-vivos'
 import { traerDatos } from './datos-vivos'
+import { traerElDia } from './dia-vivo'
 import { REVISA, SE_ASOMA, seDuerme } from './descanso'
 import { olvidarEspejo } from './espejo'
 import { estado, sesion } from './estado'
@@ -268,6 +269,7 @@ export function arrancarMotor() {
       if (rutaActual() === 'mesas') await laEspera(sola)
       if (tocaTraerVenta()) await losAjustes(sola)
       if (CON_CORTE.has(rutaActual())) await elCorte(sola)
+      if (rutaActual() === 'dashboard') await elDia(sola)
       if (rutaActual() === 'ventas') await lasVentas(sola)
       if (rutaActual() === 'personas') await lasPersonas(sola)
       if (rutaActual() === 'registros') await losRegistros(sola)
@@ -355,6 +357,15 @@ export function arrancarMotor() {
   async function lasVentas(sola: boolean) {
     try {
       await ponerAlDiaLasVentas(cuandoSuelte, sola)
+    } catch (e) {
+      if (!(e instanceof FalloMotor)) throw e
+    }
+  }
+
+  /** Cómo va el día, mientras se ve: cada minuto. Si no llega se sigue viendo lo de antes, con su hora. */
+  async function elDia(sola: boolean) {
+    try {
+      await traerElDia({ cuando: cuandoSuelte, sola })
     } catch (e) {
       if (!(e instanceof FalloMotor)) throw e
     }

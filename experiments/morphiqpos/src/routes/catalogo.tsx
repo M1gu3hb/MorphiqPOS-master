@@ -1,11 +1,12 @@
 import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
 
-import { useCatalogo, type CatalogoVivo } from '~/site/catalogo'
+import { reintentarLlegar, useCatalogo, usePorQue, type CatalogoVivo } from '~/site/catalogo'
+import { MOTOR } from '~/site/datos/encendido'
 import { usePrefs } from '~/site/prefs'
 import { Enlace } from '~/site/router'
 import { Ico } from '~/ui/base'
 import { BasculaConAlgo } from '~/ui/bascula-con-algo'
-import { Segmentado } from '~/ui/controles'
+import { Boton, Segmentado } from '~/ui/controles'
 import { Suelta } from '~/ui/tarjeta'
 
 import { Abajo } from './piezas/catalogo-abajo'
@@ -21,7 +22,11 @@ const PARTES: readonly { value: Parte; label: string }[] = [
   { value: 'avisos', label: 'Avisos' },
 ]
 
+/** Con el motor, con cuánto se avisa todavía no se escoge: Almacén avisa de lo que se acaba hoy y mañana. */
+const lasDe = (k: CatalogoVivo) => PARTES.filter((p) => !(MOTOR && p.value === 'avisos') && !(k.sinAlmacen && p.value === 'medidas'))
+
 function Cabeza({ e }: { e?: Estado }) {
+  const partes = e ? lasDe(e.k) : []
   return (
     <Suelta i={0} className="cj-cabeza">
       <Enlace a="configuracion" className="a-etiqueta cf-regreso">
@@ -29,7 +34,7 @@ function Cabeza({ e }: { e?: Estado }) {
         Configuración
       </Enlace>
       <h1 tabIndex={-1}>Catálogo e insumos</h1>
-      {e && <Segmentado etiqueta="Qué se cambia" talla="md" opciones={PARTES} valor={e.parte} alCambiar={e.al.ir} />}
+      {e && partes.length > 1 && <Segmentado etiqueta="Qué se cambia" talla="md" opciones={partes} valor={e.parte} alCambiar={e.al.ir} />}
     </Suelta>
   )
 }
@@ -54,7 +59,24 @@ function Pantalla({ catalogo }: { catalogo: CatalogoVivo }) {
 
 export default function Catalogo() {
   const catalogo = useCatalogo()
+  const porque = usePorQue()
   if (catalogo) return <Pantalla catalogo={catalogo} />
+  if (porque) {
+    return (
+      <div className="ac cj vc ct">
+        <figure className="ac-mostrador" />
+        <Cabeza />
+        <Suelta i={1} className="ac-dice">
+          <p className="ac-antes" role="alert">
+            {porque}
+          </p>
+          <div className="ac-pie">
+            <Boton onClick={reintentarLlegar}>Reintentar</Boton>
+          </div>
+        </Suelta>
+      </div>
+    )
+  }
   return (
     <div className="ac cj vc ct">
       <figure className="ac-mostrador" />

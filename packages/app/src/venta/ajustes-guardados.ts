@@ -2,6 +2,8 @@ import type {
   AjustesDeVenta,
   EligePropina,
   FormaDePago,
+  MotivosDeLaVenta,
+  ParaQueElMotivo,
   PuestoConTope,
   TopeDeDescuento,
 } from '@morphiqpos/contracts';
@@ -16,7 +18,7 @@ import { z } from 'zod';
 export interface VentaGuardada
   extends Pick<
     AjustesDeVenta,
-    'formasDePago' | 'cobran' | 'dividir' | 'alDividir' | 'anotarBilletes' | 'cobroConTerminal' | 'propina'
+    'formasDePago' | 'cobran' | 'dividir' | 'alDividir' | 'anotarBilletes' | 'cobroConTerminal' | 'propina' | 'motivos'
   > {
   readonly descuentosActivos: boolean;
   /** Del motor viejo: quien no es de gerencia pide PIN para cualquier descuento, diga lo que diga su tope. */
@@ -35,9 +37,41 @@ export const VENTA_DE_FABRICA: VentaGuardada = {
   anotarBilletes: false,
   cobroConTerminal: false,
   propina: { activa: true, sugeridas: [10, 15, 20], puesta: 10, elige: 'cliente' },
+  motivos: { cancelar: null, descuento: null, cortesia: null },
   descuentosActivos: true,
   siemprePin: false,
 };
+
+/** Los que caben en la hoja de cancelar sin buscar. */
+export const MOTIVOS_MAXIMOS = 12;
+/** Cómo se escribe uno: lo mismo que se le pide a quien lo escribe al cancelar, y que quepa en un botón. */
+export const motivoOfrecido = z.string().trim().min(3).max(60);
+const DONDE_LOS_MOTIVOS: Readonly<Record<ParaQueElMotivo, string>> = {
+  cancelar: 'motivos_de_cancelar',
+  descuento: 'motivos_de_descuento',
+  cortesia: 'motivos_de_cortesia',
+};
+const PARA_QUE = Object.keys(DONDE_LOS_MOTIVOS) as ParaQueElMotivo[];
+/** «Se cayó» y «se cayo» son el mismo. */
+export const mismoMotivo = (a: string, b: string) => a.localeCompare(b, 'es', { sensitivity: 'base' }) === 0;
+
+function motivosEn(valores: unknown): MotivosDeLaVenta {
+  const de = (valores ?? {}) as Readonly<Record<string, unknown>>;
+  const suyos = (donde: string) => {
+    const lista = de[donde];
+    if (!Array.isArray(lista)) return null;
+    const sirven = lista.flatMap((uno) => {
+      const leido = motivoOfrecido.safeParse(uno);
+      return leido.success ? [leido.data] : [];
+    });
+    return sirven.length > 0 ? sirven.slice(0, MOTIVOS_MAXIMOS) : null;
+  };
+  return {
+    cancelar: suyos(DONDE_LOS_MOTIVOS.cancelar),
+    descuento: suyos(DONDE_LOS_MOTIVOS.descuento),
+    cortesia: suyos(DONDE_LOS_MOTIVOS.cortesia),
+  };
+}
 
 const enOrden = (porcentajes: readonly number[]) => [...new Set(porcentajes)].sort((a, b) => a - b);
 const interruptor = z.boolean().nullish().catch(null);
@@ -91,6 +125,7 @@ export function ventaEn(valores: unknown): VentaGuardada {
       puesta: puesta !== null && sugeridas.includes(puesta) ? puesta : null,
       elige: quienElige(de.propina_la_elige_mesero === true, de.portal_qr_permitir_propina_cliente !== false),
     },
+    motivos: motivosEn(valores),
     descuentosActivos: de.descuentos_permitidos !== false,
     siemprePin: de.descuento_siempre_pide_pin === true,
   };
@@ -112,6 +147,7 @@ export interface CambioDeVenta
     >
   > {
   readonly propina?: Parte<AjustesDeVenta['propina']> | undefined;
+  readonly motivos?: { readonly [K in ParaQueElMotivo]?: readonly string[] | undefined } | undefined;
   readonly descuentos?:
     | {
         readonly activos?: boolean | undefined;
@@ -133,7 +169,7 @@ export function conLaPuesta(cambio: CambioDeVenta, antes: AjustesDeVenta['propin
 
 /** Cómo queda escrito en el documento, sólo lo que cambia. */
 export function comoSeGuardan(cambio: CambioDeVenta): Record<string, repoAjustes.Ajuste> {
-  const { iva, formasDePago, cobran, dividir, alDividir, anotarBilletes, cobroConTerminal, propina, descuentos } =
+  const { iva, formasDePago, cobran, dividir, alDividir, anotarBilletes, cobroConTerminal, propina, motivos, descuentos } =
     cambio;
   return {
     ...(iva !== undefined && {
@@ -156,6 +192,12 @@ export function comoSeGuardan(cambio: CambioDeVenta): Record<string, repoAjustes
       propina_la_elige_mesero: propina.elige === 'todos',
       propina_la_elige_caja: true,
     }),
+    ...Object.fromEntries(
+      PARA_QUE.flatMap((para) => {
+        const suyos = motivos?.[para];
+        return suyos === undefined ? [] : [[DONDE_LOS_MOTIVOS[para], [...suyos]]];
+      }),
+    ),
     ...(descuentos?.activos !== undefined && { descuentos_permitidos: descuentos.activos }),
     // Con topes puestos mandan ellos, aquí y en el viejo: sin esto, él pediría PIN siempre.
     ...(descuentos?.topes !== undefined && { descuento_siempre_pide_pin: false }),

@@ -1,7 +1,7 @@
 import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts';
 import { repoSala, type repoMapa, type Transaccion } from '@morphiqpos/data';
 
-import type { Contexto } from './apartar.ts';
+import type { Contexto, EnServicio } from './apartar.ts';
 import { DE_LA_CAJA, DEL_PISO } from './roles.ts';
 
 /** Quién atiende cada mesa de fijo. Se pone al editar el mapa. Quien ya no trabaja aquí deja de contar, sin tener que quitarlo. */
@@ -32,13 +32,22 @@ export async function exigirQueAtiendan(
  * quien la tiene de fijo: la de la principal y, si no tiene, la de otra del grupo.
  */
 export async function aNombreDeQuien(
-  { tx, ambito }: Contexto,
+  ctx: Contexto,
   principal: repoSala.MesaApartada,
   grupo: readonly repoSala.MesaApartada[],
 ): Promise<string> {
-  const { organizacionId, empleoId, rol } = ambito;
+  const { empleoId, rol } = ctx.ambito;
   if (!DE_LA_CAJA.some((uno) => uno === rol)) return empleoId;
+  return (await quienLaTieneDeFijo(ctx, principal, grupo)) ?? empleoId;
+}
+
+/** Nulo si no es de nadie, o si esa persona ya no atiende aquí. */
+export async function quienLaTieneDeFijo(
+  { tx, ambito: { organizacionId } }: EnServicio,
+  principal: repoSala.MesaApartada,
+  grupo: readonly repoSala.MesaApartada[],
+): Promise<string | null> {
   const deFijo = [principal, ...grupo].map((mesa) => mesa.deFijoId);
   const sirven = await losQueAtienden(tx, { organizacionId, sucursalId: principal.sucursalId }, deFijo);
-  return deFijo.find((uno) => uno !== null && sirven.has(uno)) ?? empleoId;
+  return deFijo.find((uno) => uno !== null && sirven.has(uno)) ?? null;
 }

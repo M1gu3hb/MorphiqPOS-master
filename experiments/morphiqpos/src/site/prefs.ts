@@ -456,9 +456,10 @@ const MOVIMIENTOS_VALIDOS: readonly Movimiento[] = ['calma', 'normal', 'viva']
 /** «Cada pantalla con el suyo», elegido a propósito en un aparato cuyo negocio puso uno fijo. */
 const CADA_PANTALLA = 'cada'
 
-const objeto = (clave: string): Record<string, unknown> => {
+const objeto = (clave: string) => objetoDe(guardado(clave))
+function objetoDe(texto: string | null): Record<string, unknown> {
   try {
-    const o: unknown = JSON.parse(guardado(clave) ?? 'null')
+    const o: unknown = JSON.parse(texto ?? 'null')
     return typeof o === 'object' && o !== null && !Array.isArray(o) ? (o as Record<string, unknown>) : {}
   } catch {
     return {}
@@ -472,8 +473,9 @@ function validaDelNegocio(k: ClaveDelNegocio, v: unknown): unknown {
   return validar(k, v)
 }
 
-function leerNegocio(): DelNegocio {
-  const o = objeto(CLAVE_NEGOCIO)
+const leerNegocio = () => sirve(objeto(CLAVE_NEGOCIO))
+/** Sólo lo que esta versión conoce. */
+function sirve(o: Record<string, unknown>): DelNegocio {
   return Object.fromEntries(DEL_NEGOCIO.flatMap((k) => (k in o && validaDelNegocio(k, o[k]) !== undefined ? [[k, validaDelNegocio(k, o[k])]] : [])))
 }
 
@@ -837,6 +839,12 @@ export function regresaApariencia(foto: FotoDeApariencia) {
   for (const [k, v] of Object.entries(foto)) guardar(k, v)
   releer()
 }
+/** La misma foto, con lo del negocio como está ahora menos en `claves`: ahí, como estaba. Lo que mientras cambió otra persona se queda. */
+export function fotoSoloDe(foto: FotoDeApariencia, claves: readonly ClaveDelNegocio[]): FotoDeApariencia {
+  const antes = sirve(objetoDe(foto[CLAVE_NEGOCIO] ?? null))
+  const queda = Object.entries({ ...delNegocio(), ...Object.fromEntries(claves.map((k) => [k, antes[k]])) }).filter(([, v]) => v !== undefined)
+  return { ...foto, [CLAVE_NEGOCIO]: queda.length ? JSON.stringify(Object.fromEntries(queda)) : null }
+}
 
 /**
  * Lo pone para todos los aparatos, y éste deja de ir aparte en eso. `undefined` lo regresa a como viene de fábrica.
@@ -853,9 +861,19 @@ export function ponAlNegocio(cambio: { readonly [K in ClaveDelNegocio]?: Prefs[K
   releer(bien ? null : limpio)
   return bien
 }
+/** Lo que el negocio tiene, como lo dice el servidor (datos/apariencia-viva.ts). Lo que en este aparato va aparte se queda aparte. */
+export function ponLoDelNegocio(todo: DelNegocio) {
+  const limpio = Object.fromEntries(Object.entries(sirve(todo)).filter(([k, v]) => !igual(v, FABRICA[k as ClaveDelNegocio])))
+  if (igual(limpio, sirve(delNegocio()))) return
+  const texto = Object.keys(limpio).length ? JSON.stringify(limpio) : null
+  guardar(CLAVE_NEGOCIO, texto)
+  releer(guardado(CLAVE_NEGOCIO) === texto ? null : limpio)
+}
 /** Cómo viene de fábrica lo que elige el negocio. */
 export const FABRICA: Readonly<Required<DelNegocio>> = { tema: 'light', paleta: null, movimiento: 'normal', transparencia: PERSONAL_DEF.transparencia, fondoEstilo: PERSONAL_DEF.fondoEstilo, fondoIntensidad: PERSONAL_DEF.fondoIntensidad, cifras: PERSONAL_DEF.cifras, colorCategoria: PERSONAL_DEF.colorCategoria }
 
+/** Con lo que el negocio eligió, cómo se ve entero. */
+export const comoSeVe = (suyo: DelNegocio): Required<DelNegocio> => ({ ...FABRICA, ...sirve(suyo) })
 /** Lo que se ve en los aparatos que no van aparte. */
 export const comoElNegocio = (): Required<DelNegocio> => ({ ...FABRICA, ...delNegocio() })
 export function igualaAlNegocio() {

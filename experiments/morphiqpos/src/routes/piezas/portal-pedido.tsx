@@ -37,7 +37,7 @@ export function PanelPedido({ puede, guardado, alPoner }: Props) {
           }}
         />
       </Grupo>
-      <Grupo titulo="¿Quién manda el pedido a la cocina?" guardado={guardado('confirma')} nota={!puede.pide ? 'Sólo cuando el cliente también pide.' : puede.confirma === 'mesero' ? 'Lo revisa con la mesa y lo manda.' : 'En cuanto lo piden, sale en Cocina.'} apagado={!puede.pide}>
+      <Grupo titulo="¿Quién manda el pedido a la cocina?" guardado={guardado('confirma')} nota={!puede.pide ? 'Sólo cuando el cliente también pide.' : puede.confirma === 'mesero' ? 'Lo revisa con la mesa y lo manda.' : 'En cuanto lo piden, sale en Cocina. Si la mesa está libre, se abre sola.'} apagado={!puede.pide}>
         <Segmentado
           etiqueta="¿Quién manda el pedido a la cocina?"
           opciones={CONFIRMA}

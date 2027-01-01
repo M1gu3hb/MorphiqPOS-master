@@ -5,6 +5,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { moverReserva, reservarMesa } from '../mesas/reservas.ts';
 import { alas, conReservas, HOY, MEDIODIA } from '../pruebas/reservas.ts';
 import { servicioDePrueba, type OtrasSenas, type Quien, type Servicio } from '../pruebas/servicio.ts';
+import { fijarPortal } from '../portal/configurar.ts';
 import { SIN_PROVEEDORES } from '../publico/proveedores.ts';
 import { verAjustesDeReservas } from '../reservas/configurar.ts';
 import { verSalon } from '../salon/ver-salon.ts';
@@ -91,6 +92,88 @@ describe('los datos del negocio', () => {
     ];
     for (const malo of malos) expect(await guardar(malo), JSON.stringify(malo)).toMatchObject({ error: { codigo: 'ENTRADA_INVALIDA' } });
     expect(await anotado('negocio.guardar')).toEqual([]);
+  });
+});
+
+describe('la meta del día', () => {
+  it('nadie la inventa: la pone la dirección, se cambia y se quita', async () => {
+    const laVe = async (quien: Quien = 'Dueña') => (await como(quien).hace(verNegocio, {})).metaDiaCentavos;
+    expect(await laVe()).toBeNull();
+    expect(await guardar({ metaDiaCentavos: 4_250_000 })).toMatchObject({ ok: true, datos: { metaDiaCentavos: 4_250_000 } });
+    expect(await valores()).toMatchObject({ meta_del_dia_centavos: 4_250_000 });
+    // Cambiar otra cosa no la toca.
+    await guardar({ nombre: 'La Casa' });
+    expect(await laVe('Gerente')).toBe(4_250_000);
+    expect(await guardar({ metaDiaCentavos: null })).toMatchObject({ ok: true, datos: { metaDiaCentavos: null } });
+    expect(await valores()).not.toHaveProperty('meta_del_dia_centavos');
+    expect(await anotado('negocio.guardar')).toMatchObject([
+      { cambio: ['metaDiaCentavos'] }, { cambio: ['nombre'] }, { cambio: ['metaDiaCentavos'] },
+    ]);
+  });
+
+  it('sólo la ve quien lleva el negocio, y sólo la dirección la cambia', async () => {
+    await guardar({ metaDiaCentavos: 4_250_000 });
+    for (const quien of ['Cajero', 'Mesera', 'Cocinero', 'Almacenista'] as const) {
+      expect((await como(quien).hace(verNegocio, {})).metaDiaCentavos, quien).toBeNull();
+    }
+    for (const quien of ['Gerente', 'Cajero', 'Mesera'] as const) {
+      expect(await guardar({ metaDiaCentavos: 100_000 }, quien)).toMatchObject({ error: { codigo: 'SIN_PERMISO' } });
+    }
+    for (const malo of [0, -5, 99, 10.5, 9_999_999_901, '100000']) {
+      expect(await guardar({ metaDiaCentavos: malo }), String(malo)).toMatchObject({ error: { codigo: 'ENTRADA_INVALIDA' } });
+    }
+  });
+});
+
+describe('la apariencia', () => {
+  const laVe = async (quien: Quien = 'Dueña') => (await como(quien).hace(verNegocio, {})).apariencia;
+
+  it('es de todo el negocio: la cambia la dirección y la ven todos sus aparatos', async () => {
+    expect(await laVe()).toEqual({});
+    expect(await guardar({ apariencia: { tema: 'dark', transparencia: 0.7, colorCategoria: false } })).toMatchObject({ ok: true, datos: { apariencia: { tema: 'dark', transparencia: 0.7, colorCategoria: false } } });
+    // Dos personas cambian cosas distintas: ninguna pisa a la otra.
+    await guardar({ apariencia: { cifras: 'matriz' } });
+    await guardar({ apariencia: { tema: null } });
+    for (const quien of ['Gerente', 'Cajero', 'Mesera', 'Cocinero', 'Almacenista'] as const) {
+      expect(await laVe(quien), quien).toEqual({ transparencia: 0.7, colorCategoria: false, cifras: 'matriz' });
+    }
+    expect((await anotado('negocio.guardar'))[0]).toMatchObject({ cambio: ['apariencia'] });
+    // Como de fábrica no deja nada guardado, y cambiar otra cosa no la toca.
+    await guardar({ nombre: 'La Casa' });
+    await guardar({ apariencia: { transparencia: null, colorCategoria: null, cifras: null } });
+    expect(await valores()).not.toHaveProperty('apariencia_del_pos');
+    expect(await laVe()).toEqual({});
+  });
+
+  it('nadie más la cambia, y sólo entra lo que tiene forma de serlo', async () => {
+    for (const quien of ['Gerente', 'Cajero', 'Mesera', 'Cocinero', 'Almacenista'] as const) {
+      expect(await guardar({ apariencia: { tema: 'dark' } }, quien), quien).toMatchObject({ error: { codigo: 'SIN_PERMISO' } });
+    }
+    await guardar({ apariencia: { tema: 'dark', cifras: 'matriz' } });
+    await sql`update configuracion set valores = jsonb_set(valores, '{apariencia_del_pos,cifras}', '{"rota": 1}') where organizacion_id = ${s.negocio.organizacionId}`.execute(obtenerDb());
+    expect(await laVe(), 'lo guardado que no sirve se ignora').toEqual({ tema: 'dark' });
+    for (const mala of [{}, { otra: 'x' }, { tema: 'dos palabras' }, { tema: 3 }, { cifras: 'x'.repeat(30) }, { transparencia: 1.2 }, { fondoIntensidad: '1' }, { colorCategoria: 'si' }]) {
+      expect(await guardar({ apariencia: mala }), JSON.stringify(mala)).toMatchObject({ error: { codigo: 'ENTRADA_INVALIDA' } });
+    }
+    expect(await laVe()).toEqual({ tema: 'dark' });
+  });
+});
+
+describe('si ya se puso «Portal QR»', () => {
+  const loVe = async (quien: Quien = 'Dueña') => (await como(quien).hace(verNegocio, {})).portalPuesto;
+
+  it('lo sabe quien lleva el negocio, desde la primera vez que se guarda', async () => {
+    expect(await loVe()).toBe(false);
+    expect(await como('Dueña').intenta(fijarPortal, { version: 0, puede: { encendido: true } })).toMatchObject({ ok: true });
+    expect(await loVe()).toBe(true);
+    expect(await loVe('Gerente')).toBe(true);
+    for (const quien of ['Cajero', 'Mesera', 'Cocinero', 'Almacenista'] as const) expect(await loVe(quien), quien).toBeNull();
+  });
+
+  it('si el plan no lo trae, no se dice que falte', async () => {
+    await obtenerDb().insertInto('organizacion_modulos')
+      .values({ organizacion_id: s.negocio.organizacionId, modulo: 'portal_qr', activo: false }).execute();
+    expect(await loVe()).toBeNull();
   });
 });
 

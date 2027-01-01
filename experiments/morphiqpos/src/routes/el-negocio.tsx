@@ -92,7 +92,7 @@ export default function ElNegocio() {
   const { version, paleta } = usePrefs()
   /** El gerente de turno ve lo que es del negocio; no lo cambia. */
   const soloVe = useSoloLaVe()
-  const deQuien = soloVe && <p className="a-etiqueta order-3 col-span-full mt-1.5">El nombre, el teléfono y la dirección los cambia {LA_CAMBIAN}. Lo demás es de este aparato.</p>
+  const deQuien = soloVe && <p className="a-etiqueta order-3 col-span-full mt-1.5">El nombre, el teléfono, la dirección y la meta del día los cambia {LA_CAMBIAN}. Lo demás es de este aparato.</p>
   const movil = useMedia('(max-width: 699px)')
   const [toque, ponToque] = useState<Toque | null>(null)
   /** El de ahora, para lo que termina después (abrir un logo, guardar): el de su dibujo ya puede ser otro. */
@@ -268,14 +268,13 @@ export default function ElNegocio() {
   )
 
   // ── El día ──
-  // Con el motor no se enseña: el servidor todavía no guarda la meta, ni a qué hora cambia el día.
+  // Con el motor sólo va la meta: el servidor todavía no deja cambiar a qué hora empieza el día.
   const prende = useCallback((si: boolean) => {
     clearTimeout(apaga.current)
     if (si) setMueve(true)
     else apaga.current = window.setTimeout(() => setMueve(false), SE_APAGA)
   }, [])
-  const parteDia = (
-    <>
+  const laMeta = (
       <div className="ng-meta" data-de="metaDia">
         <span className="ng-rotulo">Meta del día</span>
         <ReglaSinFin
@@ -285,11 +284,16 @@ export default function ElNegocio() {
           valor={enPesos(n.metaDia)}
           alCambiar={(v) => cambia('metaDia', { metaDia: v * 100 })}
           paso={enPesos(META.paso)}
-          marca={DIAS.ayer.venta}
+          marca={MOTOR ? undefined : DIAS.ayer.venta}
+          deshabilitado={soloVe}
         />
-        <p className="a-sinfin-ayer">Ayer vendiste {pesos(DIAS.ayer.venta)}</p>
+        {MOTOR ? n.metaDia === 0 && <p>Todavía no hay una meta</p> : <p className="a-sinfin-ayer">Ayer vendiste {pesos(DIAS.ayer.venta)}</p>}
         {guardado('metaDia') || noGuardado('metaDia')}
       </div>
+  )
+  const parteDia = MOTOR ? laMeta : (
+    <>
+      {laMeta}
       <div
         className="ng-hora"
         data-de="cambioDia"
@@ -379,11 +383,9 @@ export default function ElNegocio() {
               </ul>
             </div>
           </Tarjeta>
-          {!MOTOR && (
-            <Tarjeta i={2} hueco="ng-dia" className="ng-panel">
-              <div inert={abierta !== null}>{parteDia}</div>
-            </Tarjeta>
-          )}
+          <Tarjeta i={2} hueco="ng-dia" className="ng-panel">
+            <div inert={abierta !== null}>{parteDia}</div>
+          </Tarjeta>
           {deLaHoja && (
             // Un diálogo de verdad: el foco no se sale, y Esc y tocar fuera lo cierran. Su fondo no oscurece: arriba está la muestra.
             <dialog
@@ -415,7 +417,7 @@ export default function ElNegocio() {
             {CAMPOS.map((c) => campo(c))}
             {deQuien}
           </div>
-          {!MOTOR && parteDia}
+          {parteDia}
         </Tarjeta>
       )}
       <span className="sr-only" role="status">

@@ -95,6 +95,10 @@ export const imagenFachada = (paleta: PaletaId | null, tema: Tema) => `/morphiqp
 /** La maqueta sin nada escrito: la que se ve antes del 3D, o en su lugar, cuando el negocio ya no es el de muestra. */
 export const imagenMaquetaEnBlanco = (paleta: PaletaId | null, tema: Tema) => `/morphiqpos/assets/maqueta/blanco/${paleta ?? 'morphiq'}-${tema === 'dark' ? 'noche' : 'dia'}.webp`
 
+/** El tono de lo que falta configurar, y la silueta de cada objeto de la maqueta para recortarlo de su imagen (ui/maqueta.tsx). */
+export const SIN_LUZ = '#8d89a0'
+export const imagenSilueta = (id: string) => `/morphiqpos/assets/maqueta/silueta/${id}.webp`
+
 /** Las piezas del mostrador de «Abrir caja»: en la versión ligera se arma con ellas (ui/mostrador-de-frente.tsx). */
 export const imagenCajas = (tema: Tema) => `/morphiqpos/assets/cajas/${tema === 'dark' ? 'noche' : 'dia'}.webp`
 /** Lo que se le suma en «Retiros y corte»: el candado y los tarros. */

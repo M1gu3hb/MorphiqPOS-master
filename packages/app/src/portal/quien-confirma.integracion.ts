@@ -3,7 +3,6 @@ import { cerrarDb, obtenerDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { abrirMesa } from '../mesas/abrir.ts';
-import { cancelarRenglon } from '../orden/cancelar.ts';
 import { portalDePrueba, type PortalDePrueba } from '../pruebas/comensal.ts';
 import { descontar } from '../venta/descuento.ts';
 import { verCuenta } from '../venta/ver-cuenta.ts';
@@ -38,34 +37,18 @@ const cuestaAhora = (platillo: string, precio: bigint) =>
     .execute();
 
 describe('quién lo suelta a la cocina', () => {
-  it('lo primero de cada teléfono lo ve el mesero; lo que sigue, no', async () => {
+  it('la mesa, desde lo primero de cada teléfono', async () => {
     const cuentaId = await abrir(1);
     const uno = await s.sentado(1);
     await uno.hace(suma('Sopa'));
-    expect(fases(await uno.hace(PEDIR))).toEqual(['enviando']);
-    // Mientras no lo mande, todo lo suyo espera.
-    await uno.hace(suma('Agua'));
-    expect(fases(await uno.hace(PEDIR))).toEqual(['enviando', 'enviando']);
-    await s.mandar(1);
-    await uno.hace(suma('Agua'));
-    expect(fases(await uno.hace(PEDIR))).toEqual(['recibido', 'recibido', 'recibido']);
-
-    // Llega otro: lo de los dos va junto, así que espera, lo pida quien lo pida.
+    expect(fases(await uno.hace(PEDIR))).toEqual(['recibido']);
     const otro = await s.sentado(1);
     await otro.hace(suma('Tacos'));
-    expect(fases(await uno.hace(PEDIR)).at(-1)).toBe('enviando');
-    await uno.hace(suma('Sopa'));
-    expect(fases(await otro.hace(PEDIR)).at(-1)).toBe('enviando');
-    expect((await enviados(cuentaId)).filter(([, enviado]) => enviado === false)).toHaveLength(2);
-  });
-
-  it('si lo único que le mandaron se canceló, es como si no hubiera pedido', async () => {
-    const cuentaId = await abrir(1);
-    const uno = await s.confirmado(1);
-    const [agua] = (await mesera().hace(verCuenta, { cuentaId })).renglones;
-    await s.como('Gerente').hace(cancelarRenglon, { cuentaId, lineaId: agua?.id ?? '', motivo: 'Nadie la pidió' });
-    await uno.hace(suma('Sopa'));
-    expect(fases(await uno.hace(PEDIR))).toEqual(['enviando']);
+    expect(fases(await otro.hace(PEDIR))).toEqual(['recibido', 'recibido']);
+    expect(await enviados(cuentaId)).toEqual([
+      ['Sopa', true],
+      ['Tacos', true],
+    ]);
   });
 
   it('con un descuento puesto, el mesero', async () => {
@@ -80,16 +63,14 @@ describe('quién lo suelta a la cocina', () => {
   it('arriba del tope, el mesero: por piezas o por dinero', async () => {
     await abrir(1);
     const uno = await s.confirmado(1);
-    await uno.hace(suma('Agua', { cantidad: 20 }));
+    for (const [cantidad, nota] of [[20, 'fría'], [20, 'sin hielo'], [19, 'tibia']]) await uno.hace(suma('Agua', { cantidad, nota }));
     expect(fases(await uno.hace(PEDIR)).at(-1)).toBe('recibido');
-    await uno.hace(suma('Agua', { cantidad: 20 }));
     await uno.hace(suma('Agua', { nota: 'una más' }));
     expect(fases(await uno.hace(PEDIR)).at(-1)).toBe('enviando');
     await s.mandar(1);
-    await uno.hace(suma('Arrachera', { cantidad: 5 }));
+    await uno.hace(suma('Arrachera', { cantidad: 15 }));
     expect(fases(await uno.hace(PEDIR)).at(-1)).toBe('recibido');
-    await s.confirmado(1);
-    await uno.hace(suma('Arrachera', { cantidad: 6 }));
+    await uno.hace(suma('Arrachera', { cantidad: 3 }));
     expect(fases(await uno.hace(PEDIR)).at(-1)).toBe('enviando');
   });
 
@@ -100,9 +81,10 @@ describe('quién lo suelta a la cocina', () => {
       await uno.hace(suma('Agua', { cantidad }));
       return fases(await uno.hace(PEDIR)).at(-1);
     };
-    expect([await pide(10), await pide(10), await pide(1)]).toEqual(['recibido', 'recibido', 'enviando']);
+    const SALEN = ['recibido', 'recibido', 'recibido', 'enviando'];
+    expect([await pide(20), await pide(20), await pide(19), await pide(1)]).toEqual(SALEN);
     await s.mandar(1);
-    expect([await pide(20), await pide(1)]).toEqual(['recibido', 'enviando']);
+    expect([await pide(20), await pide(20), await pide(20), await pide(1)]).toEqual(SALEN);
     expect((await enviados(cuentaId)).filter(([, enviado]) => enviado === false)).toHaveLength(1);
   });
 });

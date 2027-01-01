@@ -115,6 +115,51 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* ── Lo que falta configurar ── */
+/* En la imagen, cada cosa sin luz: la misma imagen en un solo tono, recortada a su silueta (assets/maqueta/silueta). */
+.cf-sin-luz {
+  position: absolute;
+  inset: 0;
+  background-size: 100% 100%;
+  background-blend-mode: luminosity;
+  mask-size: 100% 100%;
+  opacity: 0.94;
+  transition: opacity 160ms linear 160ms;
+}
+.cf-escena[data-lista] .cf-sin-luz,
+.cf-escena[data-regresa] .cf-sin-luz {
+  opacity: 0;
+}
+.cf-falta {
+  grid-area: 1 / 1;
+  align-self: end;
+  justify-self: start;
+  z-index: 2;
+  display: grid;
+  gap: 12px;
+  padding-bottom: 28px;
+}
+.cf-falta p {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 1rem;
+}
+.cf-falta b {
+  font-size: 2.6rem;
+  font-weight: 250;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.cf-lista [data-falta] {
+  color: color-mix(in oklab, var(--a-tinta) 66%, transparent);
+}
+.cf-lista [data-falta] span {
+  color: var(--a-tinta);
+  font-weight: 500;
+}
+
 /* ── El buscador y la lista ── */
 .cf-lado {
   grid-area: 1 / 2;
@@ -182,7 +227,14 @@
   color: var(--a-tinta);
 }
 .cf-lista button {
+  white-space: nowrap;
   transition: background-color 120ms linear, box-shadow 120ms linear;
+}
+/* El nombre del negocio puede ser largo: se corta él, no el de la sección. */
+.cf-lista span {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 .cf-lista button:active,
 .cf-halla li > button:active {
@@ -261,8 +313,15 @@
     grid-area: 2 / 1;
     margin: -46px -10px 0;
   }
-  .cf-lado {
+  .cf-falta {
     grid-area: 3 / 1;
+    justify-self: stretch;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: 6px 2px 14px;
+  }
+  .cf-lado {
+    grid-area: 4 / 1;
   }
 }
 @media (min-width: 700px) and (max-width: 999px) {
@@ -277,13 +336,25 @@
   .cf-escena figcaption {
     display: none;
   }
+  .cf-falta p {
+    font-size: 0.9375rem;
+  }
+  .cf-falta b {
+    font-size: 2rem;
+  }
+}
+@media (max-width: 359px) {
+  .cf-falta {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
 }
 @media (min-width: 1000px) and (max-width: 1199px) {
   .cf-escena {
     margin: 0 -26px 0 -24px;
   }
 }
-[data-movimiento='calma'] :is(.cf-escena img, .cf-escena canvas, .cf-escena figcaption) {
+[data-movimiento='calma'] :is(.cf-escena img, .cf-escena canvas, .cf-escena figcaption, .cf-sin-luz) {
   transition: none;
   animation: none;
 }

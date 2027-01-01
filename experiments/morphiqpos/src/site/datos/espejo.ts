@@ -13,7 +13,7 @@ import { COMPAS } from '~/data/compas'
 const JUNTAS: Readonly<Record<AccionDelPulso, true>> = {
   mesas: true, equipo: true, 'lista-de-espera': true, cocina: true, caja: true, 'corte-completo': true, propinas: true,
   carta: true, cuenta: true, 'para-llevar': true, 'ajustes-de-venta': true, 'ajustes-de-avisos': true, negocio: true,
-  ventas: true, venta: true, registros: true, 'mi-aparato': true, aparatos: true, datos: true, 'portal-del-negocio': true, codigos: true,
+  ventas: true, venta: true, reporte: true, registros: true, 'mi-aparato': true, aparatos: true, datos: true, 'portal-del-negocio': true, codigos: true,
   'carta-para-editar': true, 'ficha-de-platillo': true, receta: true, preparaciones: true,
   inventario: true, 'movimientos-de-insumo': true, 'por-atender': true, 'motivos-de-merma': true,
   'compras-y-gastos': true, 'gastos-fijos': true, 'por-pagar': true, proveedores: true, proveedor: true,
@@ -26,6 +26,8 @@ const SIN_PEDIR = 5
 const UN_MINUTO = 60_000
 /** Si entre una y otra pasó menos que esto, es de las de cada vuelta, aunque se haya perdido una (ms). */
 const CADA_VUELTA = 2.2 * COMPAS
+/** La que se pide de vez en cuando va en la vuelta en que le toca, no en las de antes. Las vueltas no son exactas: tanto de margen (ms). */
+const YA_CASI = 0.7 * COMPAS
 /** Hasta cuándo se le guarda su lugar a la que se pidió una sola vez, por si es de las que se piden cada minuto (ms). */
 const UNA_VEZ = 100_000
 /** Lo que llegó vale lo que dura una vuelta (ms). */
@@ -111,7 +113,7 @@ export function delEspejo(accion: string, pide: object): DelEspejo | undefined {
  * ¿Le toca ir en el pulso que sale ahora? La que se pide cada vuelta va siempre: entre una y otra pasa más o menos, según lo que haya
  * tardado la respuesta. La que se pidió una sola vez va en el siguiente, por si es de ésas, y al minuto.
  */
-const toca = (x: Lectura) => (x.cada ? x.cada < CADA_VUELTA : x.fue < 1) || ahora() - x.pedida >= (x.cada || UN_MINUTO) * 0.8
+const toca = (x: Lectura) => (x.cada ? x.cada < CADA_VUELTA : x.fue < 1) || ahora() - x.pedida >= (x.cada || UN_MINUTO) - YA_CASI
 const sigue = (x: Lectura) => (x.cada ? x.fue < SIN_PEDIR : ahora() - x.pedida < UNA_VEZ)
 
 /** Alguien sale o entra: lo que se tenía era de quien estaba. El pulso suyo que siga en camino tampoco vale cuando llegue. */

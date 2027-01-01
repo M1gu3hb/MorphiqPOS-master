@@ -382,7 +382,7 @@ export const esRuta = (k: string): k is RutaId => k in RUTAS
 /** El orden de la navegación: el del turno (servicio, caja, administración), no el de la lista. */
 export const ORDEN_RUTAS: readonly RutaId[] = ['mesas', 'orden', 'cocina', 'para-llevar', 'cobrar', 'tarjetas', 'corte', 'dashboard', 'registros', 'negocio', 'almacen', '', 'componentes']
 
-/** A dónde llega cada rol al entrar. Con el motor, por ahora, a las mesas: «El día» y «Cobrar» todavía son de ejemplo. */
+/** A dónde llega cada rol al entrar. Con el motor, todos a las mesas menos la cocina, como entraron desde el principio. */
 export const CASA: Record<Rol, RutaId> = MOTOR ? { duena: 'mesas', caja: 'mesas', mesero: 'mesas', cocina: 'cocina' } : { duena: 'dashboard', caja: 'cobrar', mesero: 'mesas', cocina: 'cocina' }
 
 /** Si el negocio dijo que sólo cobra la caja (Ventas y cobro), el mesero no llega a Cobrar. Sin tarjeta de cliente frecuente, Tarjetas no sale. */

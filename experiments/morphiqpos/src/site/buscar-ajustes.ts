@@ -1,5 +1,6 @@
 import { PAPEL_TIENE, PAPELES_ID, RENGLONES, type PapelId, type RenglonPapel } from '~/data/papel'
 
+import { MOTOR } from './datos/encendido'
 import type { Lugar } from './lugar'
 import { ivaDelNegocio } from './venta-guardada'
 
@@ -42,7 +43,10 @@ const TAMBIEN: Partial<Record<RenglonPapel, string>> = {
   entrega: 'firma cajera',
 }
 
-export const AJUSTES: readonly Ajuste[] = [
+/** Con el motor no se cambian en su sección: los pone el servidor, o todavía no los sabe. */
+const LOS_PONE_EL_MOTOR: readonly string[] = ['cambio-dia', 'folio', 'folio-corte', 'aviso-acaba', 'agotado']
+
+const TODOS: readonly Ajuste[] = [
   { id: 'nombre', nombre: 'Nombre del negocio', seccion: 'negocio', palabras: 'restaurante marca letrero local' },
   { id: 'logo', nombre: 'Logo del negocio', seccion: 'negocio', palabras: 'marca imagen letrero dibujo' },
   { id: 'domicilio', nombre: 'Dirección del negocio', seccion: 'negocio', palabras: 'ubicación domicilio calle colonia sucursal' },
@@ -125,6 +129,7 @@ export const AJUSTES: readonly Ajuste[] = [
   { id: 'respaldo', nombre: 'Respaldo', seccion: 'datos', palabras: 'copia seguridad guardar todo', lugar: 'respaldo' },
   { id: 'ceros', nombre: 'Dejar en ceros', seccion: 'datos', palabras: 'borrar ventas reiniciar limpiar pruebas empezar folios', lugar: 'ceros' },
 ]
+export const AJUSTES: readonly Ajuste[] = MOTOR ? TODOS.filter((a) => !LOS_PONE_EL_MOTOR.includes(a.id)) : TODOS
 
 /** Sin acentos ni mayúsculas, en palabras. */
 export const enPalabras = (t: string) =>

@@ -1,4 +1,4 @@
-import { cerrarDb } from '@morphiqpos/data';
+import { cerrarDb, obtenerDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, expect, it } from 'vitest';
 
 import { abrirCaja } from '../caja/abrir.ts';
@@ -6,6 +6,8 @@ import { cerrarCaja } from '../caja/cerrar.ts';
 import { verDia } from '../caja/dia.ts';
 import { verCaja } from '../caja/ver.ts';
 import { abrirMesa } from '../mesas/abrir.ts';
+import { liberarMesa } from '../mesas/soltar.ts';
+import { cancelarRenglon } from '../orden/cancelar.ts';
 import { enviarACocina } from '../orden/enviar.ts';
 import { guardarRenglones } from '../orden/guardar.ts';
 import { cobradorDePrueba } from '../pruebas/cobrador.ts';
@@ -13,12 +15,14 @@ import { conReservas } from '../pruebas/reservas.ts';
 import { servicioDePrueba, type Quien, type Servicio } from '../pruebas/servicio.ts';
 import { sentar } from '../reservas/atender.ts';
 import { cobrar } from '../venta/cobrar.ts';
+import { ponerCortesia } from '../venta/cortesia.ts';
+import { descontar } from '../venta/descuento.ts';
 import { devolverVenta } from './devolver.ts';
 import { verReporte } from './reporte.ts';
 import { verVenta } from './ver-venta.ts';
 import { verVentas } from './ver-ventas.ts';
 
-/** Ventas, el reporte y la suma de los cortes del día dicen la misma venta y la misma propina, al centavo. */
+/** Ventas, el reporte, «El día» y la suma de los cortes dicen la misma venta y la misma propina, al centavo. */
 
 const AGUA = 5_899;
 const TACOS = 17_201;
@@ -70,7 +74,7 @@ async function dicen(dia: string) {
   const vistas = await como().hace(verVentas, { dia });
   if ('igual' in vistas) throw new Error('No se mandó ninguna huella y contestó que sigue igual.');
   const { suman } = vistas;
-  const { dias, formas, meseros } = await como().hace(verReporte, { desde: dia, hasta: dia });
+  const { dias, formas, meseros, horas } = await como().hace(verReporte, { desde: dia, hasta: dia, con: 'horas' });
   const cortes = await como().hace(verDia, { fecha: dia });
   const suma = (unos: readonly number[]) => unos.reduce((todos, uno) => todos + uno, 0);
   return {
@@ -80,11 +84,12 @@ async function dicen(dia: string) {
     ],
     reporte: [suma(dias.map((uno) => uno.ventaCentavos)), suma(meseros.map((uno) => uno.propinaCentavos))],
     porForma: suma(formas.map((una) => una.montoCentavos)),
+    porHora: suma((horas?.horas ?? []).map((una) => una.ventaCentavos)),
     cortes: [cortes.ventaCentavos, cortes.propinaCentavos],
   };
 }
 const todas = (venta: number, propina: number) => ({
-  ventas: [venta, propina], reporte: [venta, propina], porForma: venta, cortes: [venta, propina],
+  ventas: [venta, propina], reporte: [venta, propina], porForma: venta, porHora: venta, cortes: [venta, propina],
 });
 
 it('el día cambia a las cinco: lo de madrugada y lo que se devuelve antes son del día que empezó ayer', async () => {
@@ -153,4 +158,50 @@ it('lo que se regresa en la terminal ya sin caja: Ventas y el reporte lo restan 
   // El corte firmado no cambia: entre los dos días suman lo mismo.
   expect(await dicen(JUEVES)).toEqual({ ...todas(0, 0), cortes: [CENA, 1_000] });
   expect(await dicen(VIERNES)).toEqual({ ...todas(0, 0), cortes: [-CENA, -1_000] });
+});
+
+it('con descuento, cortesía, propinas, algo cobrado y devuelto entre dos cajas, y una mesa que sigue abierta', async () => {
+  son(JUEVES, '14:00:00');
+  await obtenerDb().updateTable('sucursales').set({ cajas_simultaneas: 2 }).where('id', '=', s.negocio.sucursalId).execute();
+  const una = await abre();
+  const enBarra = () => s.como('Cajero', { aparato: 'barra', ahora, autoriza: 'Gerente' });
+  const otra = (await enBarra().hace(abrirCaja, { fondoCentavos: FONDO })).cajaId;
+
+  // Una con descuento y un agua de cortesía.
+  const rebajada = await cena(1);
+  const { cuenta } = await como().hace(descontar, { cuentaId: rebajada, descuento: { tipo: 'monto', valor: 1_000, motivo: 'Cliente de siempre' } });
+  const lineaId = cuenta.renglones.find(({ nombre }) => nombre === 'Agua')?.id ?? '';
+  const { cuenta: conCortesia } = await como().hace(ponerCortesia, { cuentaId: rebajada, lineaId, cortesia: { motivo: 'Tardó mucho' } });
+  const total = conCortesia.totalCentavos;
+  expect(total).toBe(CENA - 1_000 - 2 * AGUA);
+  expect(await pagar(rebajada, 'tarjeta', 1_501, total)).toMatchObject({ ok: true });
+
+  // Otra pagada entre las dos cajas, que se devuelve en las dos; y una más de la que sólo se devuelve un agua.
+  const mitad = 10_000;
+  const partida = await cena(2);
+  await como().hace(cobrar, { cuentaId: partida, totalCentavos: CENA, pagos: [{ metodo: 'efectivo', montoCentavos: mitad, propinaCentavos: 300 }], abono: true });
+  await enBarra().hace(cobrar, { cuentaId: partida, totalCentavos: CENA - mitad, pagos: [{ metodo: 'efectivo', montoCentavos: CENA - mitad, propinaCentavos: 200 }] });
+  son(JUEVES, '16:20:00');
+  await devuelve(partida, una);
+  const { version } = await como().hace(verVenta, { cuentaId: partida });
+  await enBarra().hace(devolverVenta, {
+    cuentaId: partida, version, todo: true, renglones: [], propinaCentavos: 0, por: [], cajaId: otra, motivo: 'Salió mal',
+  });
+  await devuelve(await vende(3, 'efectivo', 700), una, 1);
+  const abierta = await cena(4);
+
+  const venta = total + CENA - AGUA;
+  const { horas } = await como('Gerente').hace(verReporte, { desde: 0, hasta: 0, con: 'horas' });
+  expect(horas?.horas).toEqual([
+    { hora: 14, ventaCentavos: total + CENA },
+    { hora: 16, ventaCentavos: venta - total - CENA },
+  ]);
+  // Con la última caja se va la que sigue abierta: se cancela, y tampoco es una venta.
+  const suyos = await obtenerDb().selectFrom('orden_lineas').select('id').where('orden_id', '=', abierta).execute();
+  for (const { id } of suyos) await como().hace(cancelarRenglon, { cuentaId: abierta, lineaId: id, motivo: 'Se fueron' });
+  await como().hace(liberarMesa, { mesaId: s.mesa(4) });
+  await firma(una);
+  const { caja } = await enBarra().hace(verCaja, { cajaId: otra });
+  await enBarra().hace(cerrarCaja, { cajaId: otra, contadoCentavos: caja?.corte?.esperadoCentavos ?? 0, fondoDeMananaCentavos: 0 });
+  expect(await dicen(JUEVES)).toEqual(todas(venta, 1_501 + 700));
 });

@@ -125,6 +125,24 @@
 :is(.ct-trae, .ct-motivo)[aria-invalid='true'] {
   color: var(--a-mal-texto);
 }
+/* Los motivos que aquí sólo se ven, y de quién son. */
+.ct-lista .ct-fijo {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.ct-fijo .ct-que {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ct-fijo .ct-veces {
+  padding-right: 16px;
+}
+.ct-lista .ct-sola {
+  display: block;
+  min-height: 0;
+  padding: 11px 16px 9px;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  color: var(--a-tinta-suave);
+}
 .ct-quitar {
   display: grid;
   place-items: center;

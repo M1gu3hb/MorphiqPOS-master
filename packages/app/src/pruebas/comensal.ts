@@ -42,7 +42,7 @@ export interface PortalDePrueba extends Servicio {
   sentado(mesa: number): Promise<Comensal>;
   /** La mesera manda a la cocina lo que esa mesa tenga esperando. */
   mandar(mesa: number): Promise<void>;
-  /** Uno al que la mesera ya le mandó algo: un agua. */
+  /** Uno que ya pidió algo y ya salió: un agua. */
   confirmado(mesa: number): Promise<Comensal>;
   /** Lo que el negocio prendió o apagó. */
   ajustar(portal: Readonly<Record<string, unknown>>, mas?: object): Promise<void>;
@@ -126,8 +126,8 @@ export async function portalDePrueba(): Promise<PortalDePrueba> {
     confirmado: async (mesa) => {
       const suyo = await sentado(mesa);
       await suyo.hace({ que: 'sumar', platillo: s.platillo('Agua'), cantidad: 1 });
-      await suyo.hace({ que: 'pedir' });
-      await mandar(mesa);
+      const { rondas } = await suyo.hace({ que: 'pedir' });
+      if (rondas.at(-1)?.fase === 'enviando') await mandar(mesa);
       return suyo;
     },
     pasan: async (minutos) => {

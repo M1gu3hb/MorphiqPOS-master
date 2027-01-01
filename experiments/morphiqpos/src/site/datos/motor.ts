@@ -39,7 +39,7 @@ type DeCarta =
   | 'guardar-seccion' | 'ordenar-secciones' | 'quitar-seccion' | 'volver-seccion'
 /** El almacén, lo que se compra y se debe, y las recetas (datos/almacen-vivo.ts y almacen-editado.ts). */
 type DeAlmacen =
-  | 'inventario' | 'movimientos-de-insumo' | 'guardar-insumo' | 'poner-costo' | 'por-atender' | 'motivos-de-merma' | 'registrar-merma' | 'registrar-consumo' | 'registrar-entrada' | 'anotar-conteo'
+  | 'inventario' | 'movimientos-de-insumo' | 'guardar-insumo' | 'archivar-insumo' | 'poner-costo' | 'por-atender' | 'motivos-de-merma' | 'registrar-merma' | 'registrar-consumo' | 'registrar-entrada' | 'anotar-conteo'
   | 'compras-y-gastos' | 'registrar-compra' | 'registrar-gasto' | 'gastos-fijos' | 'guardar-gasto-fijo' | 'por-pagar' | 'pagar' | 'mover-vencimiento' | 'proveedores' | 'proveedor' | 'guardar-proveedor'
   | 'receta' | 'guardar-receta' | 'preparaciones' | 'guardar-preparacion' | 'registros'
 /** El equipo del negocio (datos/personas-vivas.ts). */

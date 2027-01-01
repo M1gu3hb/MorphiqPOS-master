@@ -2,7 +2,7 @@ import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts';
 import { repoReservasEnLinea } from '@morphiqpos/data';
 import { acabaElDia, duraPara, losQueSeEnciman, minutoDeLaNoche, sumaDias } from '@morphiqpos/domain/reservas';
 
-import type { Contexto } from '../mesas/apartar.ts';
+import type { EnServicio } from '../mesas/apartar.ts';
 import { leerCasa } from './casa.ts';
 
 /** Para qué se quiere la mesa: para esa gente, desde ahora o a su hora; o para que hoy no la use nadie. */
@@ -15,7 +15,7 @@ export type EnLinea = (mesaId: string, para: ParaQue) => void;
  * Lo reservado en línea también aparta la mesa. Quien la quiere para otra cosa toma primero el día, antes que las cuentas y
  * las mesas: así nadie la reserva en línea mientras. Un negocio que nunca ha configurado sus reservas no toma nada.
  */
-export async function hoyEnLinea({ tx, ambito, ahora }: Contexto, unaMesaId: string): Promise<EnLinea> {
+export async function hoyEnLinea({ tx, ambito, ahora }: EnServicio, unaMesaId: string): Promise<EnLinea> {
   const { organizacionId } = ambito;
   const sucursalId = await repoReservasEnLinea.sucursalConReservas(tx, organizacionId, unaMesaId);
   if (sucursalId === null) return () => undefined;

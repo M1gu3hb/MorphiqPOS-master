@@ -2,7 +2,7 @@ import { avisar } from '~/ui/aviso'
 
 import { personaActual } from '../persona'
 import { esDeGesto, NoSePudo, NoSeSabe } from './gesto'
-import { FalloMotor, pedir, SIN_RESPUESTA } from './motor'
+import { FalloMotor, pedir, SERVIDOR, SIN_RESPUESTA } from './motor'
 import { igual } from './traducir-carta'
 
 // LA FILA DE LO QUE SE EDITA. La carta y el almacén cambian lo suyo al instante y lo mandan de uno en uno y en orden: cada cambio
@@ -101,6 +101,11 @@ function decir(titulo: string, e: NoSePudo | NoSeSabe | FalloMotor) {
 const porQueNoSeLeyo = (e: FalloMotor) => (e.codigo === SIN_RESPUESTA ? 'No hay conexión.' : e.message || 'Falló el servidor.')
 /** Por qué todavía no se ve lo que se pidió. */
 export const porQueNoLlega = (e: FalloMotor) => (e.codigo === SIN_RESPUESTA ? 'No hay conexión. Llega sola en cuanto vuelva.' : e.message || 'Falló el servidor. Se vuelve a pedir solo.')
+/** Lo mismo, donde se vuelve a pedir con el dedo: no promete que llega sola. */
+export function porQueNoLlego({ codigo, message }: FalloMotor) {
+  if (codigo === SIN_RESPUESTA) return 'No hay conexión.'
+  return codigo === SERVIDOR || !message ? 'El servidor no lo dio.' : message
+}
 
 // ─── Salir, cerrar y volver ─────────────────────────────────────────────────
 

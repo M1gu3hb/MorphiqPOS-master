@@ -8,7 +8,7 @@ import { MOTOR } from './datos/encendido'
 import { ajustesPapel, ponerFuera } from './papel-negocio'
 
 // El negocio, vivo: lo que se cambia en «El negocio» se ve en el mismo instante en toda la app y se guarda solo en este
-// equipo. Con el motor, el nombre, la dirección y el teléfono son del negocio (datos/negocio-del-motor.ts), y lo demás se queda en el
+// equipo. Con el motor, el nombre, la dirección, el teléfono y la meta del día son del negocio (datos/negocio-del-motor.ts), y lo demás se queda en el
 // aparato; quien lee no cambia.
 
 /** Con el motor, aparte de lo que se probó en la demostración. */
@@ -65,7 +65,7 @@ export type AlGuardar = (bien: boolean | null) => void
 let alGuardar: AlGuardar | null = null
 
 // ── Con el motor (datos/negocio-del-motor.ts) ──
-const DEL_SERVIDOR = ['nombre', 'domicilio', 'telefono'] as const
+const DEL_SERVIDOR = ['nombre', 'domicilio', 'telefono', 'metaDia'] as const
 type DelServidor = (typeof DEL_SERVIDOR)[number]
 /** Lo que no se queda en este aparato. */
 export const esDelNegocio = (k: keyof Negocio) => !MOTOR || (DEL_SERVIDOR as readonly string[]).includes(k)
@@ -126,8 +126,8 @@ if (typeof window !== 'undefined') {
     if ((e.key !== CLAVE && e.key !== CLAVE_LOGO) || reloj !== undefined) return
     const otro = leer()
     if (!otro) return
-    const { nombre, domicilio, telefono, sucursal } = negocio()
-    ponerNegocio(MOTOR ? { ...otro, nombre, domicilio, telefono, sucursal } : otro)
+    const { nombre, domicilio, telefono, metaDia, sucursal } = negocio()
+    ponerNegocio(MOTOR ? { ...otro, nombre, domicilio, telefono, metaDia, sucursal } : otro)
     enDisco = negocio()
     logoEnDisco = otro.logo
     firme = comoEsta()

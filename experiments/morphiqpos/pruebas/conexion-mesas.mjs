@@ -246,10 +246,10 @@ export function conMesas(srv, { mesas, zonas = [{ id: SALA, nombre: 'Sala', orde
     negocio: { roles: TODOS, hace: () => structuredClone(t.negocio) },
     'guardar-negocio': comando(
       'negocio.guardar',
-      ({ papel = {}, ...lo }) => {
+      ({ papel = {}, metaDiaCentavos, ...lo }) => {
         const [NO, LARGO] = [/[\p{C}\p{Zl}\p{Zp}<>]/u, { nombre: 60, direccion: 90, telefono: 24, mensaje: 48 }]
         const todo = { ...lo, ...papel }
-        if (!Object.keys(todo).length) niega('ENTRADA', 'No dice qué cambia.')
+        if (!Object.keys(todo).length && metaDiaCentavos === undefined) niega('ENTRADA', 'No dice qué cambia.')
         for (const [k, v] of Object.entries(todo)) if (k === 'anchoMm' ? ![58, 80].includes(v) : !(k in LARGO) || v.trim().length > LARGO[k] || NO.test(v) || (k === 'nombre' && !v.trim())) niega('ENTRADA', `No se entiende ${k}.`)
         const texto = (v) => v.trim() || null
         t.negocio = {
@@ -257,6 +257,7 @@ export function conMesas(srv, { mesas, zonas = [{ id: SALA, nombre: 'Sala', orde
           ...(lo.nombre !== undefined && { nombre: lo.nombre.trim() }),
           ...(lo.direccion !== undefined && { direccion: texto(lo.direccion) }),
           ...(lo.telefono !== undefined && { telefono: texto(lo.telefono) }),
+          ...(metaDiaCentavos !== undefined && { metaDiaCentavos }),
           papel: { mensaje: papel.mensaje === undefined ? t.negocio.papel.mensaje : (texto(papel.mensaje) ?? '¡Gracias por tu visita!'), anchoMm: papel.anchoMm ?? t.negocio.papel.anchoMm },
         }
         return structuredClone(t.negocio)

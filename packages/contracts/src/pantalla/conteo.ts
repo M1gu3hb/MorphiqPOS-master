@@ -56,7 +56,12 @@ export interface ResumenDelConteo {
 
 /** Los más usados, primero. */
 export interface MotivosDeMerma {
-  readonly motivos: readonly { readonly id: string; readonly nombre: string }[];
+  readonly motivos: readonly {
+    readonly id: string;
+    readonly nombre: string;
+    /** Cuántas veces se usó este mes en esta sucursal. Sólo con `con: 'veces'`, a quien lleva el almacén. */
+    readonly veces?: number;
+  }[];
 }
 
 export interface AlmacenMovido extends OperacionHecha {

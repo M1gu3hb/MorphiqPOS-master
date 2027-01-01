@@ -40,7 +40,9 @@ const hayAlgo = ({ mesas, cocina, espera }: Vivo) => mesas.some((m) => enServici
 
 /** ¿El negocio puso sus horas? Las de fábrica las trae quien guardó otra cosa de sus reservas: no dicen si ya cerró. */
 const DE_FABRICA = JSON.stringify(RESERVAS_DE_FABRICA.semana)
-const loPusieron = (h: HorarioDelNegocio | null): h is HorarioDelNegocio => !!h?.semana.some((dia) => dia.length) && JSON.stringify(h.semana) !== DE_FABRICA
+/** ¿Está abierto a esa hora? `null`: no ha puesto sus horas. */
+export const estaAbierto = (h: HorarioDelNegocio | null, cuando: Date): boolean | null => (loPusieron(h) ? abre(h, cuando) : null)
+export const loPusieron = (h: HorarioDelNegocio | null): h is HorarioDelNegocio => !!h?.semana.some((dia) => dia.length) && JSON.stringify(h.semana) !== DE_FABRICA
 
 /** `horario`: si no lo han puesto no se sabe si cerró, y no se duerme. `quieta`: cuánto lleva sin que la toquen (ms). */
 export function seDuerme({ horario, vivo, quieta, cuando }: Readonly<{ horario: HorarioDelNegocio | null; vivo: Vivo; quieta: number; cuando: Date }>): boolean {

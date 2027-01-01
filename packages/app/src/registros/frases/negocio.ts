@@ -219,6 +219,12 @@ const queLePasoAlMapa = (p: unknown, dice: string) => {
   return { ...ajuste('mapa', dice), detalle: junto(...partes, otras > 0 && 'También secciones o pisos') };
 };
 
+const MOTIVOS_PARA = [
+  ['cancelar', 'para cancelar'],
+  ['descuento', 'para descontar'],
+  ['cortesia', 'para invitar'],
+] as const;
+
 export const FRASES_DEL_NEGOCIO: Frases = {
   'mapa.guardar': ({ p }) => queLePasoAlMapa(p, 'cambió el mapa de mesas'),
   'mapa.volver_al_de_siempre': ({ p }) => queLePasoAlMapa(p, 'regresó al mapa de siempre'),
@@ -232,7 +238,11 @@ export const FRASES_DEL_NEGOCIO: Frases = {
       detalle: quedan.length === 0 ? null : `Se quedaron ${lasMesas(quedan)}`,
     };
   },
-  'negocio.guardar': () => ajuste('negocio', 'cambió los datos del negocio'),
+  'negocio.guardar': ({ p }) => {
+    const cambio = lista(p, 'cambio');
+    const solo = cambio.length === 1 ? cambio[0] : undefined;
+    return ajuste('negocio', solo === 'metaDiaCentavos' ? 'cambió la meta del día' : solo === 'apariencia' ? 'cambió cómo se ve el punto de venta' : 'cambió los datos del negocio');
+  },
   'negocio.guardar_horario': () => ajuste('horario', 'cambió el horario del negocio'),
   'mesa.sacar_de_servicio': ({ p }) =>
     esCierto(p, 'yaEstaba')
@@ -245,10 +255,14 @@ export const FRASES_DEL_NEGOCIO: Frases = {
   'cocina.fijar_ajustes': () => ajuste('cocina', 'cambió cómo trabaja la cocina'),
   'avisos.fijar_ajustes': ({ p }) =>
     ajuste('avisos', cuantas(p, 'reglas') > 0 ? 'cambió a quién se le avisa' : 'cambió cómo suena el negocio'),
-  'venta.fijar_ajustes': ({ p }) => ({
-    ...ajuste('venta', 'cambió cómo se cobra'),
-    detalle: campo(p, 'entrada.iva') === undefined ? null : 'Incluye el IVA',
-  }),
+  'venta.fijar_ajustes': ({ p }) => {
+    const para = MOTIVOS_PARA.flatMap(([cual, dice]) => (campo(p, `entrada.motivos.${cual}`) === undefined ? [] : [dice]));
+    const solo = para.length > 0 && Object.keys(Object(campo(p, 'entrada'))).length === 1;
+    return {
+      ...ajuste('venta', solo ? `cambió los motivos ${para.join(' y ')}` : 'cambió cómo se cobra'),
+      detalle: campo(p, 'entrada.iva') === undefined ? null : 'Incluye el IVA',
+    };
+  },
   'portal.fijar_ajustes': () => ajuste('portal', 'cambió el portal de las mesas'),
   'portal.fijar_diseno_de_codigos': () => ajuste('codigos', 'cambió cómo se ven los códigos de las mesas'),
   'portal.cambiar_codigo': ({ rastro, n }) => ajuste('codigos', `cambió el código de ${laMesaDe(n.de('mesa', rastro.entidadId))}`),

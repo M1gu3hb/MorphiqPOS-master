@@ -14,8 +14,10 @@ import { llevaSuAlergia, notaConAlergia, valeDesde } from '@morphiqpos/domain/po
 import type { Ajustes } from '../ajustes.ts';
 import { apartarParaPedir } from '../caja/elegir.ts';
 import { Cruce } from '../fallos.ts';
-import { apartarCuenta, quien, type CuentaConSusMesas } from '../mesas/apartar.ts';
+import { abrirDesdeElTelefono } from '../mesas/abrir.ts';
+import { apartarCuenta, apartarMesas, quien, type CuentaConSusMesas } from '../mesas/apartar.ts';
 import { registrar } from '../observabilidad.ts';
+import { hoyEnLinea } from '../reservas/estorba.ts';
 import { ajustesDelPortal, anotar, correr, NoSePudo, type EnElPortal, type Telefono } from './correr.ts';
 import type { Gesto, GestoDe } from './entrada.ts';
 import { verMesa } from './mesa.ts';
@@ -77,29 +79,33 @@ async function aplicar(ctx: EnElPortal, huella: string, gesto: Gesto): Promise<v
   if (!ajustes.portal.encendido) throw new NoSePudo('no-se-puede');
 
   // Para saber qué apartar primero hay que verlo, y verlo no lo aparta: después se vuelve a leer.
-  const visto = await repoPortal.lugarDe(tx, organizacionId, huella, valen);
-  if (visto === null) return;
+  const antes = await repoPortal.lugarDe(tx, organizacionId, huella, valen);
+  if (antes === null) return;
+  // Si el pedido sale solo, también abre su mesa: lo suyo ya cambió de cuenta.
+  const abrio = gesto.que === 'pedir' && (await abrirSiSaleSolo(ctx, ajustes, antes, gesto.intento));
+  const visto = abrio ? await repoPortal.lugarDe(tx, organizacionId, huella, valen) : antes;
+  if (visto === null) return nadaQueHacer(abrio);
   const cuenta = await apartarLoQueToca(ctx, visto, gesto);
   if (gesto.que === 'pedir') await apartarParaPedir(ctx, ajustes, visto.visita.sucursalId);
   await repoPortal.apartarVisita(tx, visto.visita.id);
   const suyo = await repoPortal.lugarDe(tx, organizacionId, huella, valen);
   // Mientras tanto lo sacaron.
-  if (suyo === null) return;
+  if (suyo === null) return nadaQueHacer(abrio);
   if (suyo.visita.id !== visto.visita.id || suyo.visita.cuentaId !== visto.visita.cuentaId) {
     throw new Cruce('Alguien más movió esa mesa. Vuelve a intentarlo.');
   }
 
   const { visita, estadoDeLaCuenta: estado } = suyo;
   const pagada = estado === 'pagada';
-  if (visita.cerradaEn !== null || (estado !== null && !pagada && !cuentaPorCobrar(estado))) return;
+  if (visita.cerradaEn !== null || (estado !== null && !pagada && !cuentaPorCobrar(estado))) return nadaQueHacer(abrio);
   if (visita.cuentaId === null) await repoPortal.vencer(tx, visita.id, valen, ahora);
   const lugares = await repoPortal.leerLugares(tx, visita.id);
   const yo = lugares.find(({ id }) => id === suyo.lugarId);
-  if (yo === undefined) return;
+  if (yo === undefined) return nadaQueHacer(abrio);
   if (gesto.que !== 'aqui') {
     const toque = { intento: gesto.intento, huella: huellaDelGesto(gesto) };
     const como = await repoPortal.anotarIntento(tx, yo.id, toque);
-    if (como === 'repetido') return;
+    if (como === 'repetido') return nadaQueHacer(abrio);
     if (como === 'otro') throw new NoSePudo('clave-usada');
   }
   if (pagada !== (gesto.que === 'calificar')) throw new NoSePudo(pagada ? 'pagada' : 'no-se-puede');
@@ -111,6 +117,31 @@ async function aplicar(ctx: EnElPortal, huella: string, gesto: Gesto): Promise<v
   const rastro = await hacer({ ctx, ajustes, visita, yo, lugares, cuenta }, gesto);
   if (SIN_RASTRO.includes(gesto.que)) return;
   await anotar(ctx, gesto.que, { ...visita, lugarId: yo.id }, rastro);
+}
+
+/** No se pidió nada, así que su mesa tampoco se abre: se deshace y se mira otra vez cómo está. */
+function nadaQueHacer(abrio: boolean): void {
+  if (abrio) throw new Cruce('Alguien más movió esa mesa. Vuelve a intentarlo.');
+}
+
+/** Con «confirma la mesa», nadie tiene que ir a abrirla. Si luego no se pudo pedir, tampoco se abrió: es una sola operación. */
+async function abrirSiSaleSolo(
+  ctx: EnElPortal,
+  { portal }: Ajustes,
+  { lugarId, visita }: repoPortal.LugarConSuVisita,
+  intento: string,
+): Promise<boolean> {
+  if (!portal.pide || portal.confirma !== 'mesa' || visita.cuentaId !== null || visita.cerradaEn !== null) return false;
+  if (await repoPortal.yaLoHizo(ctx.tx, lugarId, intento)) return false;
+  const { mesaId } = visita;
+  // El día se aparta antes que las cuentas y las mesas.
+  const enLinea = await hoyEnLinea(ctx, mesaId);
+  const apartado = await apartarMesas(ctx, [mesaId]);
+  const personas = Math.max(1, await repoPortal.cuantosEsperan(ctx.tx, visita.id, valeDesde(ctx.ahora)));
+  const cuentaId = await abrirDesdeElTelefono(ctx, apartado, { mesaId, personas, enLinea });
+  if (cuentaId === null) return false;
+  await anotar(ctx, 'abrir', { ...visita, lugarId, cuentaId }, { personas });
+  return true;
 }
 
 /** Lo que todavía no le importa a nadie más que a la mesa. Lo que se pide sí deja rastro. */

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { enCorto } from '~/data/medidas'
 import type { Compra, MotivoDelNegocio } from '~/site/catalogo'
+import { LA_CAMBIAN } from '~/site/datos/puestos'
 import { Ico } from '~/ui/base'
 import { useSeccion } from '~/ui/cambia'
 import { Boton } from '~/ui/controles'
@@ -135,12 +136,25 @@ const Medidas = ({ e }: { e: Estado }) => (
   </ul>
 )
 
+const lasVeces = ({ veces }: MotivoDelNegocio) => (veces === null ? null : <span className="ct-veces">{veces ? `${veces} este mes` : 'Sin usar'}</span>)
+/** El que aquí sólo se ve. */
+function Fijo({ e, de }: { e: Estado; de: MotivoDelNegocio }) {
+  const suyo = de.id === e.motivo
+  return (
+    <li className="ct-fijo" data-elegida={suyo ? '' : undefined}>
+      <button type="button" className="ct-que" aria-pressed={suyo} onClick={() => e.al.elegirMotivo(de.id)}>
+        <strong>{de.nombre}</strong>
+      </button>
+      {lasVeces(de)}
+    </li>
+  )
+}
 function DeMotivo({ e, de }: { e: Estado; de: MotivoDelNegocio }) {
   const no = porque(e, de.id)
   return (
     <li data-elegida={de.id === e.motivo ? '' : undefined} data-tiembla={no ? no.vez % 2 : undefined}>
       <Escrito valor={de.nombre} etiqueta={`Motivo: ${de.nombre}`} className="ct-motivo" mal={no !== undefined} describe={`ct-no-${de.id}`} alEntrar={() => e.al.elegirMotivo(de.id)} alEscribir={(v) => (e.al.callar(), e.al.verMotivo(v))} alGuardar={(v) => e.al.nombrar(de.id, v)} alDejar={e.al.dejarDeVer} />
-      <span className="ct-veces">{de.veces ? `${de.veces} este mes` : 'Sin usar'}</span>
+      {lasVeces(de)}
       <Quitar que={de.nombre} alTocar={() => e.al.quitarMotivo(de.id)} />
       <PorQueNo e={e} en={de.id} id={`ct-no-${de.id}`} />
     </li>
@@ -151,10 +165,8 @@ function LosDe({ e }: { e: Estado }) {
   useSeccion(lista)
   return (
     <ul ref={lista} data-cambia="funde">
-      <Nueva e={e} etiqueta="Añadir motivo" ejemplo="Añadir motivo" alAnadir={e.al.anadirMotivo} />
-      {e.k.motivos[e.para].map((de) => (
-        <DeMotivo key={de.id} e={e} de={de} />
-      ))}
+      {e.fija ? <li className="ct-sola">{e.para === 'merma' ? 'Son los mismos para todos los restaurantes.' : `Los cambia ${LA_CAMBIAN}.`}</li> : <Nueva e={e} etiqueta="Añadir motivo" ejemplo="Añadir motivo" alAnadir={e.al.anadirMotivo} />}
+      {e.k.motivos[e.para].map((de) => (e.fija ? <Fijo key={de.id} e={e} de={de} /> : <DeMotivo key={de.id} e={e} de={de} />))}
     </ul>
   )
 }

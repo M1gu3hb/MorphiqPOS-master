@@ -13,6 +13,7 @@ describe('los ajustes de venta en el documento del negocio', () => {
       anotarBilletes: false,
       cobroConTerminal: false,
       propina: { activa: true, sugeridas: [10, 15, 20], puesta: 10, elige: 'cliente' },
+      motivos: { cancelar: null, descuento: null, cortesia: null },
       descuentosActivos: true,
       siemprePin: false,
     });
@@ -39,6 +40,8 @@ describe('los ajustes de venta en el documento del negocio', () => {
       { propina: { elige: 'caja' } },
       { propina: { elige: 'todos' } },
       { propina: { elige: 'cliente' } },
+      { motivos: { cancelar: ['Ya no lo quiso'] } },
+      { motivos: { descuento: ['Cliente frecuente', 'Es del equipo'], cortesia: ['Cumpleaños'] } },
     ];
     for (const caso of casos) {
       expect(ventaEn(comoSeGuardan(caso))).toMatchObject(caso);
@@ -67,6 +70,11 @@ describe('los ajustes de venta en el documento del negocio', () => {
       descuento_siempre_pide_pin: false,
     });
     expect(comoSeGuardan({ descuentos: { activos: false } })).toEqual({ descuentos_permitidos: false });
+  });
+
+  it('de una lista de motivos dañada vale lo que se entiende; sin nada que sirva, los de siempre', () => {
+    expect(ventaEn({ motivos_de_cancelar: ['Se cayó', 7, '', ' Tardó '] }).motivos.cancelar).toEqual(['Se cayó', 'Tardó']);
+    for (const mala of [[], [7], 'x', {}, null]) expect(ventaEn({ motivos_de_cancelar: mala }).motivos.cancelar).toBeNull();
   });
 
   it('lo que cambien en el viejo se ve aquí', () => {

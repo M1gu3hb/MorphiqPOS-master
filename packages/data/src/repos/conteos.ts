@@ -2,6 +2,7 @@ import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
 import type { DiaDelNegocio } from './inventario.ts';
+import { enEsosDias, type QuePeriodo } from './reporte.ts';
 
 /** Lo contado: quién, cuándo y cuánto. La diferencia es lo que su operación movió, que puede cambiar después. */
 
@@ -230,4 +231,18 @@ export async function motivosDeMerma(
      order by u.veces desc, mo.etiqueta
   `.execute(tx);
   return rows;
+}
+
+/** Cuántas veces se tiró algo por cada motivo, en esos días de una sucursal. Lo que se deshizo no cuenta. */
+export async function vecesDeMerma(tx: Transaccion, que: QuePeriodo): Promise<ReadonlyMap<string, number>> {
+  const { rows } = await sql<{ motivo: string; veces: number }>`
+    select o.motivo, count(*)::int as veces
+      from operaciones o
+     where o.organizacion_id = ${que.organizacionId} and o.sucursal_id = ${que.sucursalId}
+       and o.tipo = 'merma' and o.motivo is not null and o.deshace_id is null
+       and ${enEsosDias(que, sql`o.hecha_en`)}
+       and not exists (select 1 from operaciones d where d.deshace_id = o.id)
+     group by 1
+  `.execute(tx);
+  return new Map(rows.map(({ motivo, veces }) => [motivo, veces]));
 }

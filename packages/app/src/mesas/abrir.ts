@@ -1,15 +1,26 @@
-import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts';
+import { CODIGOS_ERROR, ErrorDominio, esErrorDominio } from '@morphiqpos/contracts';
 import { repoCuentas, repoReservas, repoSala } from '@morphiqpos/data';
 import { exigirMesaDisponible } from '@morphiqpos/domain/sala';
 import { z } from 'zod';
 
+import type { Ajustes } from '../ajustes.ts';
+import { apartarParaPedir } from '../caja/elegir.ts';
 import { definirComando } from '../definicion.ts';
 import { id, personasEntrada } from '../entradas.ts';
 import { seguirLaCuenta } from '../portal/seguir.ts';
 import { hoyEnLinea, type EnLinea } from '../reservas/estorba.ts';
-import { apartarMesas, comoDeSala, grupoDe, principalDe, quien, type Apartado, type Contexto } from './apartar.ts';
+import {
+  apartarMesas,
+  comoDeSala,
+  grupoDe,
+  principalDe,
+  quien,
+  type Apartado,
+  type Contexto,
+  type EnServicio,
+} from './apartar.ts';
 import { exigirQueAtienda } from './atiende.ts';
-import { aNombreDeQuien } from './de-fijo.ts';
+import { aNombreDeQuien, quienLaTieneDeFijo } from './de-fijo.ts';
 import { DEL_PISO } from './roles.ts';
 
 export interface MesaAbierta {
@@ -64,48 +75,20 @@ export async function abrirApartada(
   }
 
   const atiendeId = pedido ?? (await aNombreDeQuien(ctx, principal, grupo));
-  const unionId = await repoSala.unionAbierta(tx, ambito.organizacionId, principal.id);
-  const cuentaId = await repoCuentas.crearCuenta(tx, {
-    organizacionId: ambito.organizacionId,
-    sucursalId: principal.sucursalId,
-    terminalId: ambito.terminalId,
-    mesaId: principal.id,
+  const cuentaId = await crearSuCuenta(ctx, ajustes, {
+    principal,
     personas,
     atiendeId,
+    terminalId: ambito.terminalId,
     nombre: nombre ?? deLaCasa[0]?.nombre ?? null,
-    unionId,
-    iva: ajustes.impuesto,
-    ahora,
   });
-  if (unionId !== null) {
-    await repoSala.ponerCuentaALaUnion(tx, ambito.organizacionId, unionId, cuentaId);
-  }
   await ctx.paso('ocupar_mesa', async () => {
-    for (const mesa of grupo) {
-      await repoSala.escribirMesa(
-        tx,
-        mesa,
-        {
-          estado: 'esperando_orden',
-          cuentaId: mesa.id === principal.id ? cuentaId : null,
-          personas: mesa.id === principal.id ? personas : 0,
-          ocupadaDesde: ahora,
-          atiendeId,
-        },
-        quien(ctx),
-      );
-    }
+    await ocuparlas(ctx, grupo, { principal, personas, atiendeId, cuentaId });
     for (const reserva of deLaCasa) {
       await repoReservas.cerrar(tx, ambito.organizacionId, reserva.id, 'sentada', ahora);
     }
   });
-  // Quien ya pedía desde su teléfono, con la mesa sin abrir, sigue en esta cuenta.
-  await seguirLaCuenta(ctx, ajustes, {
-    cuentas: [],
-    mesas: grupo.map((mesa) => mesa.id),
-    hacia: { cuentaId, mesaId: principal.id, sucursalId: principal.sucursalId },
-    dice: null,
-  });
+  await siguenLosDelPortal(ctx, ajustes, grupo, { principal, cuentaId });
   return {
     cuentaId,
     mesaId: principal.id,
@@ -113,6 +96,119 @@ export async function abrirApartada(
     reserva: deLaCasa[0]?.id ?? null,
     ...(atiendeId !== ambito.empleoId && { atiendeId }),
   };
+}
+
+interface SeSientan {
+  readonly principal: repoSala.MesaApartada;
+  readonly personas: number;
+  readonly atiendeId: string | null;
+}
+
+async function crearSuCuenta(
+  { tx, ambito, ahora }: EnServicio,
+  ajustes: Ajustes,
+  {
+    principal,
+    personas,
+    atiendeId,
+    terminalId,
+    nombre,
+  }: SeSientan & { readonly terminalId: string | null; readonly nombre: string | null },
+): Promise<string> {
+  const { organizacionId } = ambito;
+  const unionId = await repoSala.unionAbierta(tx, organizacionId, principal.id);
+  const cuentaId = await repoCuentas.crearCuenta(tx, {
+    organizacionId,
+    sucursalId: principal.sucursalId,
+    terminalId,
+    mesaId: principal.id,
+    personas,
+    atiendeId,
+    nombre,
+    unionId,
+    iva: ajustes.impuesto,
+    ahora,
+  });
+  if (unionId !== null) await repoSala.ponerCuentaALaUnion(tx, organizacionId, unionId, cuentaId);
+  return cuentaId;
+}
+
+async function ocuparlas(
+  ctx: EnServicio,
+  grupo: readonly repoSala.MesaApartada[],
+  { principal, personas, atiendeId, cuentaId }: SeSientan & { readonly cuentaId: string },
+): Promise<void> {
+  for (const mesa of grupo) {
+    const esLaPrincipal = mesa.id === principal.id;
+    await repoSala.escribirMesa(
+      ctx.tx,
+      mesa,
+      {
+        estado: 'esperando_orden',
+        cuentaId: esLaPrincipal ? cuentaId : null,
+        personas: esLaPrincipal ? personas : 0,
+        ocupadaDesde: ctx.ahora,
+        atiendeId,
+      },
+      quien(ctx),
+    );
+  }
+}
+
+/** Quien ya pedía desde su teléfono, con la mesa sin abrir, sigue en esta cuenta. */
+const siguenLosDelPortal = (
+  ctx: EnServicio,
+  ajustes: Ajustes,
+  grupo: readonly repoSala.MesaApartada[],
+  { principal, cuentaId }: { readonly principal: repoSala.MesaApartada; readonly cuentaId: string },
+) =>
+  seguirLaCuenta(ctx, ajustes, {
+    cuentas: [],
+    mesas: grupo.map(({ id: mesaId }) => mesaId),
+    hacia: { cuentaId, mesaId: principal.id, sucursalId: principal.sucursalId },
+    dice: null,
+  });
+
+/**
+ * La abre la mesa misma, con lo que pidió desde su teléfono. Sólo si cualquiera podría sentarse ahí en ese momento: la reservada, la
+ * que está por limpiar o la de una sección cerrada espera a que la abra alguien del restaurante. Queda a nombre de quien la tiene de
+ * fijo, si alguien la tiene. Devuelve su cuenta, o nulo si no la abrió.
+ *
+ * `enLinea` se toma antes que la mesa (`hoyEnLinea`), y la caja, después de ella y antes que su gente.
+ */
+export async function abrirDesdeElTelefono(
+  ctx: EnServicio,
+  { mesas, ajustes }: Apartado,
+  { mesaId, personas, enLinea }: { readonly mesaId: string; readonly personas: number; readonly enLinea: EnLinea },
+): Promise<string | null> {
+  const principal = principalDe(mesas, mesaId);
+  if (principal.cuentaId !== null) return null;
+  const grupo = grupoDe(mesas, principal);
+  if (!sePuedenSentar(grupo, ajustes, enLinea, personas)) return null;
+  await apartarParaPedir(ctx, ajustes, principal.sucursalId);
+  const quienes = { principal, personas, atiendeId: await quienLaTieneDeFijo(ctx, principal, grupo) };
+  const cuentaId = await crearSuCuenta(ctx, ajustes, { ...quienes, terminalId: null, nombre: null });
+  await ocuparlas(ctx, grupo, { ...quienes, cuentaId });
+  await siguenLosDelPortal(ctx, ajustes, grupo, { principal, cuentaId });
+  return cuentaId;
+}
+
+function sePuedenSentar(
+  grupo: readonly repoSala.MesaApartada[],
+  ajustes: Ajustes,
+  enLinea: EnLinea,
+  personas: number,
+): boolean {
+  try {
+    for (const mesa of grupo) {
+      exigirMesaDisponible(comoDeSala(mesa), 0, ajustes.hoy);
+      enLinea(mesa.id, { personas });
+    }
+    return true;
+  } catch (error) {
+    if (esErrorDominio(error) && error.codigo === CODIGOS_ERROR.MESA_NO_DISPONIBLE) return false;
+    throw error;
+  }
 }
 
 /** Para quien llegó tarde: «ya la abrió Ana». */

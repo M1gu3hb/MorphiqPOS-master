@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { insumo, llamado, noCuadra, receta } from '../pruebas/almacen.ts';
 import { regla } from '../pruebas/atender.ts';
 import { mientrasGuarda } from '../pruebas/cruce.ts';
-import { servicioDePrueba, type Quien, type Servicio } from '../pruebas/servicio.ts';
+import { servicioDePrueba, type OtrasSenas, type Quien, type Servicio } from '../pruebas/servicio.ts';
 import { anotarConteo, explicarDiferencia, verPorContar, verResumenDelConteo } from './contar.ts';
 import { deshacerOperacion } from './deshacer.ts';
 import { registrarConsumo, registrarEntrada, registrarMerma, verMotivos } from './mermar.ts';
@@ -406,5 +406,27 @@ describe('merma, consumo y entrada', () => {
     expect(motivos[0]).toEqual({ id: 'caducado', nombre: 'Caducado' });
     expect(motivos.map((uno) => uno.id)).toContain('platillo_rehecho');
     expect(motivos.map((uno) => uno.id)).not.toContain('retazo_invendible');
+  });
+
+  it('cuántas veces este mes en esta sucursal: a quien lleva el almacén, y sin lo que se deshizo', async () => {
+    const queso = await insumo(s, 'Queso', { hay: '1000', desde: a(0) });
+    await mermar(queso, '1', 1);
+    await mermar(queso, '2', 2);
+    const una = await s.como('Cocinero', { ahora: a(3) }).hace(registrarMerma, {
+      que: { tipo: 'insumo', id: queso },
+      cantidad: '3',
+      motivoId: 'caducado',
+      nota: null,
+      hechoEn: a(3).toISOString(),
+    });
+    await s.como('Cocinero', { ahora: a(4) }).hace(deshacerOperacion, { operacionId: una.operacionId });
+    const veces = async (quien: 'Gerente' | 'Cocinero', senas: OtrasSenas = {}) =>
+      (await s.como(quien, { ahora: a(5), ...senas }).hace(verMotivos, { con: 'veces' })).motivos.find((uno) => uno.id === 'caducado');
+    expect(await veces('Gerente')).toEqual({ id: 'caducado', nombre: 'Caducado', veces: 2 });
+    expect(await veces('Gerente', { aparato: 'alla' })).toMatchObject({ veces: 0 });
+    const elMesQueEntra = new Date(a(5).getTime() + 32 * 86_400_000);
+    expect(await veces('Gerente', { ahora: elMesQueEntra })).toMatchObject({ veces: 0 });
+    // La cocina cuenta a ciegas: no se entera de cuánto se tira.
+    expect(await veces('Cocinero')).toEqual({ id: 'caducado', nombre: 'Caducado' });
   });
 });

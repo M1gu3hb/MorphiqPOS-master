@@ -10,7 +10,7 @@ import type { Lugar, Viva } from '~/maqueta/viva'
 import { negocio, useNegocio } from '~/site/negocio-vivo'
 import { porLlegar, trasElPaso } from '~/site/por-llegar'
 import { usePrefs } from '~/site/prefs'
-import { imagenMaqueta, imagenMaquetaEnBlanco, TONOS_MAQUETA } from '~/tokens'
+import { imagenMaqueta, imagenMaquetaEnBlanco, imagenSilueta, SIN_LUZ, TONOS_MAQUETA } from '~/tokens'
 
 import { adelanta3D } from './adelanto-3d'
 import { useRotulos } from './rotulos'
@@ -28,6 +28,8 @@ type Props = {
   cerca: string | null
   /** De qué sección se regresa: empieza de cerca y se aleja. */
   regresa: string | null
+  /** Lo que falta configurar. */
+  sinLuz: readonly string[]
   sePuede: (id: string) => boolean
   alSenalar: (id: string | null) => void
   alTocar: (id: string) => void
@@ -56,7 +58,7 @@ const ENTRADA = 450
 const AIRE = 0.012
 const dentro = ([izq, arr, der, aba]: readonly [number, number, number, number], x: number, y: number) => x > izq - AIRE && x < der + AIRE && y > arr - AIRE && y < aba + AIRE
 
-export function Maqueta({ levantado, cerca, regresa, sePuede, alSenalar, alTocar }: Props) {
+export function Maqueta({ levantado, cerca, regresa, sinLuz, sePuede, alSenalar, alTocar }: Props) {
   const { tema, paleta, movimiento, version } = usePrefs()
   const tono = paleta ?? 'morphiq'
   const noche = tema === 'dark'
@@ -76,7 +78,7 @@ export function Maqueta({ levantado, cerca, regresa, sePuede, alSenalar, alTocar
   /** Lo que se ve ya es la viva. */
   const puesta = lista && !comoEstaba
   const seFue = useRef<(v: Viva, lienzo: HTMLCanvasElement) => void>(() => {})
-  const clave = (id: string) => JSON.stringify(['maqueta', negocio(), noche, tono, id])
+  const clave = (id: string) => JSON.stringify(['maqueta', negocio(), noche, tono, id, ...sinLuz])
   useLayoutEffect(() => {
     seFue.current = (v, lienzo) => {
       if (!cerca || !puesta) return
@@ -134,6 +136,9 @@ export function Maqueta({ levantado, cerca, regresa, sePuede, alSenalar, alTocar
     }
   }, [ligera])
 
+  // Antes de vestirla: así ya sale con lo suyo apagado.
+  const apagadas = sinLuz.join()
+  useEffect(() => viva?.apaga(apagadas ? apagadas.split(',') : []), [viva, apagadas])
   useEffect(() => {
     if (!viva || !v) return
     let sigue = true
@@ -180,10 +185,14 @@ export function Maqueta({ levantado, cerca, regresa, sePuede, alSenalar, alTocar
     }
     return Object.keys(SITIOS).find((o) => sePuede(o) && dentro(SITIOS[o]!.caja, x, y)) ?? null
   }
+  const imagen = muestra ? imagenMaqueta(paleta, tema) : imagenMaquetaEnBlanco(paleta, tema)
   const rotulo = puesta ? lugar : levantado && SITIOS[levantado.id]?.rotulo
   return (
     <figure aria-hidden className="cf-escena" data-lista={lista ? '' : undefined} data-cerca={cerca ? '' : undefined} data-regresa={sinImagen ? '' : undefined} data-como-estaba={comoEstaba ? '' : undefined}>
-      <img src={muestra ? imagenMaqueta(paleta, tema) : imagenMaquetaEnBlanco(paleta, tema)} alt="" width={1640} height={1180} draggable={false} />
+      <img src={imagen} alt="" width={1640} height={1180} draggable={false} />
+      {sinLuz.map((o) => (
+        <div key={o} className="cf-sin-luz" style={{ backgroundColor: SIN_LUZ, backgroundImage: `url(${imagen})`, maskImage: `url(${imagenSilueta(o)})` }} />
+      ))}
       {!muestra && v && <Pintadas v={v} />}
       {/* Al desmontar la viva, su lienzo ya no sirve para otra: cada versión estrena el suyo. */}
       <canvas

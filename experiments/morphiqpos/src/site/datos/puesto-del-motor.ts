@@ -38,6 +38,8 @@ const avisa = () => oyen.forEach((f) => f())
 const lo = () => (mio && mio.de === personaActual()?.id ? mio.puesto : null)
 export const puestoDelMotor = (): Puesto => lo() ?? llegado?.puesto ?? nada
 export const llegoElPuesto = () => llegado !== null
+/** Ya se guardó alguna vez. Nulo: en este aparato no se ha abierto. */
+export const yaSeGuardoElPuesto = () => (llegado ? llegado.version > 0 : null)
 export const porqueNoHayPuesto = () => porque
 /** Falta que salga algo: el vigía lo repite. */
 export const faltaElPuesto = () => lo() !== null

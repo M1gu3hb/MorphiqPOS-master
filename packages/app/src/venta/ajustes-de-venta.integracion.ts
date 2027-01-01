@@ -55,6 +55,7 @@ const DE_FABRICA = {
   anotarBilletes: false,
   cobroConTerminal: false,
   propina: { activa: true, sugeridas: [10, 15, 20], puesta: 10, elige: 'cliente' },
+  motivos: { cancelar: null, descuento: null, cortesia: null },
   cuentasAbiertas: 0,
   descuentos: {
     activos: true,
@@ -110,6 +111,16 @@ describe('guardar los ajustes de venta', () => {
     });
   });
 
+  it('los motivos de cada cosa son del negocio: se guardan por separado, en su orden, y los ve quien atiende', async () => {
+    await fijar({ motivos: { cancelar: [' Ya no lo quiso ', 'Tardó mucho'] } });
+    await fijar({ motivos: { cortesia: ['Cumpleaños'] } });
+    const { motivos } = await ajustes();
+    expect(motivos).toEqual({ cancelar: ['Ya no lo quiso', 'Tardó mucho'], descuento: null, cortesia: ['Cumpleaños'] });
+    // Los de un negocio no salen en otro.
+    const otro = await servicioDePrueba();
+    expect((await otro.como('Mesera').hace(verAjustesDeVenta, {})).motivos).toEqual(DE_FABRICA.motivos);
+  });
+
   it('no guarda lo que no existe', async () => {
     const malos = [
       {},
@@ -125,6 +136,14 @@ describe('guardar los ajustes de venta', () => {
       { propina: { puesta: 10.5 } },
       { propina: { elige: 'mesero' } },
       { cuentasAbiertas: 3 },
+      { motivos: {} },
+      { motivos: { merma: ['Se cayó'] } },
+      { motivos: { cancelar: [] } },
+      { motivos: { cancelar: null } },
+      { motivos: { cancelar: ['No'] } },
+      { motivos: { cancelar: ['x'.repeat(61)] } },
+      { motivos: { cancelar: ['Se cayó', 'se cayo '] } },
+      { motivos: { cancelar: Array.from({ length: 13 }, (_, i) => `Motivo ${i}`) } },
       { propina: {} },
       { propina: { sugeridas: [] } },
       { propina: { sugeridas: [0] } },

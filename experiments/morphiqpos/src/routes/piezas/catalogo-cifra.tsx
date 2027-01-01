@@ -33,7 +33,8 @@ const PARA = [
 const CUANDO: Readonly<Record<ParaQue, string>> = { merma: 'Si algo se tira, hay', cancelar: 'Al cancelar, hay', descuento: 'Al descontar, hay', cortesia: 'Al invitar, hay' }
 function deMotivos({ k, para, al }: Estado): Dice {
   const n = k.motivos[para].length
-  return palabra(CUANDO[para], `${n} ${n === 1 ? 'motivo' : 'motivos'}`, 9, <Segmentado etiqueta="Para qué son los motivos" opciones={PARA} valor={para} alCambiar={al.paraQue} />)
+  const opciones = k.sinAlmacen ? PARA.filter((p) => p.value !== 'merma') : PARA
+  return palabra(CUANDO[para], `${n} ${n === 1 ? 'motivo' : 'motivos'}`, 9, <Segmentado etiqueta="Para qué son los motivos" opciones={opciones} valor={para} alCambiar={al.paraQue} />)
 }
 const DIAS = [1, 2, 3, 5].map((d) => ({ value: String(d), label: diasDichos(d) }))
 const NUNCA = { value: '0', label: 'No avisar' }

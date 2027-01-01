@@ -95,7 +95,7 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
 
     async function enLaTransaccion(tx: TX): Promise<S> {
       pasado = null;
-      await exigirNegocio(tx);
+      const modulos = await exigirNegocio(tx);
 
       const validada = validar(definicion.entrada, peticion.entrada);
       if (!validada.ok) throw new Rechazo('ENTRADA_INVALIDA', null, validada.error);
@@ -106,7 +106,7 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
       if (clave !== null) await apartarClave(tx, clave);
       pasado = definicion.yaPaso?.(validada.datos) ?? null;
 
-      const { salida, rastro } = await correrCuerpo(tx, await acotar(tx, validada.datos));
+      const { salida, rastro } = await correrCuerpo(tx, modulos, await acotar(tx, validada.datos));
 
       if (escribe) {
         if (rastro === undefined) throw new SinRastro(nombre);
@@ -136,13 +136,14 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
     }
 
     /** Un negocio que no se pudo leer no es uno con todo permitido. */
-    async function exigirNegocio(tx: TX): Promise<void> {
+    async function exigirNegocio(tx: TX): Promise<ContextoComando<TX>['modulos']> {
       const perfil = await repositorio.leerPerfil(tx, ambito.organizacionId);
       const tieneElModulo =
         definicion.modulo === undefined || perfil?.modulos.has(definicion.modulo) === true;
       if (perfil?.esRestaurante !== true || !tieneElModulo) {
         throw new Rechazo('PAQUETE_NO_INCLUYE', 'denegado');
       }
+      return perfil.modulos;
     }
 
     async function apartarClave(tx: TX, clave: string): Promise<void> {
@@ -184,13 +185,14 @@ export function crearComando<TX>(deps: Dependencias<TX>) {
       );
     }
 
-    async function correrCuerpo(tx: TX, entrada: unknown) {
+    async function correrCuerpo(tx: TX, modulos: ContextoComando<TX>['modulos'], entrada: unknown) {
       const rastros: Parameters<ContextoComando<TX>['auditar']>[0][] = [];
       const pasos = new Set<string>();
       const { interrumpirEn } = peticion;
       const ctx: ContextoComando<TX> = {
         ambito,
         autoriza,
+        modulos,
         correlationId,
         ahora: instante,
         tx,

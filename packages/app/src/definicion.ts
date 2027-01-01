@@ -39,6 +39,8 @@ export interface ContextoComando<TX> {
   readonly ambito: Ambito;
   /** Nulo si no se mandó ningún PIN. Se usa con `exigirPermiso`. */
   readonly autoriza: Autoriza | null;
+  /** Los que tiene prendidos el negocio. Ya se leyeron para dejarlo pasar: nadie los vuelve a pedir. */
+  readonly modulos: ReadonlySet<Modulo>;
   readonly correlationId: string;
   readonly ahora: Date;
   readonly tx: TX;

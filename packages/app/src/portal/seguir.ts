@@ -14,7 +14,7 @@ import { ponerEnLaCuenta } from './en-la-cuenta.ts';
  * cuentas y las mesas ya apartadas: así, moverlas nunca deja a un teléfono viendo lo de otros.
  *
  * Nadie pierde su nombre, su alergia ni lo que llevaba. Lo que pidieron con la mesa sin abrir entra a la comanda sin
- * mandarse, al precio de cuando lo pidieron: ese primer pedido siempre lo confirma el mesero.
+ * mandarse, al precio de cuando lo pidieron: lo que esperó a que abrieran lo confirma el mesero.
  */
 export interface Mudanza {
   /** Las que se juntan o se mueven. */

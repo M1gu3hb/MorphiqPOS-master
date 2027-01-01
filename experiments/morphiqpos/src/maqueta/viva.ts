@@ -5,6 +5,7 @@ import { RESORTES } from '~/tokens'
 import { armar, type Vestido } from './escena'
 import { Muelle } from './muelle'
 import { pintaLetrero } from './pintado'
+import { ponSinLuz } from './sin-luz'
 import { Tablero } from './tablero'
 import type { Taller } from './taller'
 
@@ -38,6 +39,8 @@ export type Viva = {
   esquinas: () => Record<string, Esquinas>
   /** Lo que todavía no está (P30): no se ve. Al salir de la lista, cae en su lugar. */
   faltan: (ids: readonly string[]) => void
+  /** Lo que falta configurar: se queda sin luz, en un solo tono. Al salir de la lista recupera su color. */
+  apaga: (ids: readonly string[]) => void
   /** Cambia lo que dice el letrero sin armar nada otra vez. */
   rotula: (v: Vestido) => void
   /** Sin resortes: cada cambio se ve de golpe (Calma). */
@@ -50,9 +53,9 @@ type Opciones = { lienzo: HTMLCanvasElement; alPerder: () => void }
 /** Deja que la pantalla atienda lo suyo antes de seguir. */
 const respira = () => new Promise<void>((sigue) => setTimeout(sigue))
 
-const LENTE = 17
-const CENTRO = new T.Vector3(0, 1.35, 0)
-const DESDE = new T.Vector3(13, 14.6, 30)
+export const LENTE = 17
+export const CENTRO = new T.Vector3(0, 1.35, 0)
+export const DESDE = new T.Vector3(13, 14.6, 30)
 const CERCA = 0.3
 /** Cuánto sube y cuánto crece lo que se levanta. */
 const SUBE = 0.75
@@ -84,6 +87,7 @@ export function montar({ lienzo, alPerder }: Opciones): Viva {
   const zoom = new Muelle(RESORTES.firme)
   const foco = new T.Vector3().copy(CENTRO)
   let taller: Taller | null = null
+  let sinLuz: readonly string[] = []
   let vez = 0
   let sinResorte = false
   let cuadro = 0
@@ -122,6 +126,12 @@ export function montar({ lienzo, alPerder }: Opciones): Viva {
     tablero.dibuja(taller.escena, camara)
     if (muelles.some((m) => !m.quieto)) pide()
     else antes = 0
+  }
+  /** Con lo suyo puesto, para que devuelva todo lo que pidió. */
+  const suelta = () => {
+    if (!taller) return
+    ponSinLuz(taller, [])
+    taller.desmontar()
   }
   const pide = () => {
     if (!cuadro) cuadro = requestAnimationFrame(pinta)
@@ -184,12 +194,13 @@ export function montar({ lienzo, alPerder }: Opciones): Viva {
       const nuevo = armar(v)
       nuevo.escena.environment = tablero.luz
       nuevo.escena.environmentIntensity = v.noche ? 0.16 : 0.75
+      ponSinLuz(nuevo, sinLuz)
       // Los programas de la tarjeta se preparan aparte, sin congelar la pantalla.
       await tablero.prepara(nuevo.escena, camara)
       if (estreno) await respira()
       // Mientras, pudo cambiar otra vez de color o cerrarse la pantalla.
       if (mia !== vez) return nuevo.desmontar()
-      taller?.desmontar()
+      suelta()
       taller = nuevo
       tablero.sombras = true
       mide()
@@ -247,6 +258,11 @@ export function montar({ lienzo, alPerder }: Opciones): Viva {
       tablero.sombras = true
       pide()
     },
+    apaga(ids) {
+      sinLuz = ids
+      if (taller) ponSinLuz(taller, ids)
+      pide()
+    },
     rotula(v) {
       taller?.repinta('letrero', (c, w, h) => {
         c.fillStyle = v.tono.letrero
@@ -261,7 +277,7 @@ export function montar({ lienzo, alPerder }: Opciones): Viva {
     desmontar() {
       vez++
       cancelAnimationFrame(cuadro)
-      taller?.desmontar()
+      suelta()
       taller = null
       tablero.suelta()
     },

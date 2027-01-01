@@ -47,8 +47,6 @@ const cambiarPrecio = (platillo: string, precio: bigint) =>
 
 describe('abrir la mesa', () => {
   it('lo que pidieron antes entra sin mandarse, a su precio de entonces y con su alergia', async () => {
-    // Aunque el negocio deje que la mesa confirme sola: a esa mesa nadie la ha visto.
-    await s.ajustar({ confirma: 'mesa' });
     const [uno, otro] = [await s.sentado(1), await s.sentado(1)];
     await uno.hace({ que: 'alergia', texto: 'nuez' });
     await uno.hace(suma('Sopa', { cantidad: 2 }));
@@ -59,6 +57,8 @@ describe('abrir la mesa', () => {
     await uno.hace(suma('Agua'));
     await cambiarPrecio('Sopa', 9900n);
 
+    // Aunque desde ahora confirme la mesa: lo que ya esperaba lo ve quien la abre.
+    await s.ajustar({ confirma: 'mesa' });
     const cuentaId = await abrir(1);
     expect(await enLaComanda(cuentaId)).toEqual([
       ['Sopa', 2, 'Alergia: nuez.', false],

@@ -1,4 +1,4 @@
-import type { AjustesDeVenta as DelServidor } from '@morphiqpos/contracts'
+import type { AjustesDeVenta as DelServidor, MotivosDeLaVenta } from '@morphiqpos/contracts'
 
 import { leerVentas, mismaVenta, type AjustesDeVenta, type No } from '~/data/ventas'
 
@@ -86,19 +86,22 @@ export const tocaTraerVenta = () => performance.now() - al >= CADA
 // ─── Cambiarlos ─────────────────────────────────────────────────────────────
 
 const loQueCambio = <T extends object>(antes: T, ahora: T) => Object.fromEntries(Object.entries(ahora).filter(([k, v]) => JSON.stringify(antes[k as keyof T]) !== JSON.stringify(v))) as Partial<T>
-type Cambio = Readonly<Partial<Omit<AjustesDeVenta, 'propina' | 'descuentos'>> & { propina?: Partial<AjustesDeVenta['propina']>; descuentos?: Readonly<{ activos?: boolean; topes?: Partial<AjustesDeVenta['descuentos']['topes']> }> }>
+type Cambio = Readonly<Partial<Omit<AjustesDeVenta, 'propina' | 'motivos' | 'descuentos'>> & { propina?: Partial<AjustesDeVenta['propina']>; motivos?: Partial<MotivosDeLaVenta>; descuentos?: Readonly<{ activos?: boolean; topes?: Partial<AjustesDeVenta['descuentos']['topes']> }> }>
+const DE_SIEMPRE: MotivosDeLaVenta = { cancelar: null, descuento: null, cortesia: null }
 /** Lo que hay que pedirle al servidor para pasar de unos a otros. */
 export function diferencias(antes: AjustesDeVenta, ahora: AjustesDeVenta): Cambio {
-  const { propina, descuentos, ...directo } = loQueCambio(antes, ahora)
+  const { propina, motivos, descuentos, ...directo } = loQueCambio(antes, ahora)
   const { topes, ...suyo } = descuentos ? loQueCambio(antes.descuentos, descuentos) : {}
+  const listas = motivos ? loQueCambio(antes.motivos ?? DE_SIEMPRE, motivos) : {}
   return {
     ...directo,
     ...(propina && { propina: loQueCambio(antes.propina, propina) }),
+    ...(Object.keys(listas).length > 0 && { motivos: listas }),
     ...(descuentos && { descuentos: { ...suyo, ...(topes && { topes: loQueCambio(antes.descuentos.topes, topes) }) } }),
   }
 }
-const conLoMio = (v: AjustesDeVenta, { propina, descuentos, ...directo }: Cambio) =>
-  leerVentas({ ...v, ...directo, propina: { ...v.propina, ...propina }, descuentos: { ...v.descuentos, ...descuentos, topes: { ...v.descuentos.topes, ...descuentos?.topes } } })
+const conLoMio = (v: AjustesDeVenta, { propina, motivos, descuentos, ...directo }: Cambio) =>
+  leerVentas({ ...v, ...directo, propina: { ...v.propina, ...propina }, ...(motivos && { motivos: { ...DE_SIEMPRE, ...v.motivos, ...motivos } }), descuentos: { ...v.descuentos, ...descuentos, topes: { ...v.descuentos.topes, ...descuentos?.topes } } })
 const fijar = /* @__PURE__ */ comando('guardarVentas', {
   ruta: 'fijar-ajustes-de-venta',
   nombre: 'venta.fijar_ajustes',

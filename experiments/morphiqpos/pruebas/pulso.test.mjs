@@ -171,6 +171,25 @@ test('lo que se pide cada minuto va en el pulso cuando le toca, y no en cada vue
   assert.ok(fue < vueltas / 3, `fue en ${fue} de ${vueltas}`)
 })
 
+test('lo que toca al minuto va una vez por minuto, en la vuelta en que se pide y en ninguna llamada aparte', async () => {
+  let ultima = -Infinity
+  let pedidas = 0
+  let solas = 0
+  let fue = 0
+  // Las vueltas de verdad se adelantan o se atrasan un poco.
+  for (let i = 0; i < 160; i++) {
+    const toca = reloj + 4500 - ultima >= 60_000
+    if (toca) ultima = reloj + 4500
+    const { salieron } = await vuelta(toca ? ['mesas', 'negocio'] : ['mesas'], { ms: 4500 + ((i % 5) - 2) * 60 })
+    if (!pedidas++ && toca) continue
+    solas += salieron.filter((x) => x !== 'pulso').length
+    fue += salen.at(-1).cuerpo.pide?.filter((x) => x.accion === 'negocio').length ?? 0
+  }
+  assert.equal(solas, 0, 'ninguna llamada aparte')
+  // Doce minutos: once veces, y dos de más al principio, cuando todavía no se sabe cada cuánto se pide.
+  assert.ok(fue <= 14, `fue en ${fue}`)
+})
+
 test('lo de una pantalla que ya se cerró deja de preguntarse', async () => {
   for (let i = 0; i < 3; i++) await vuelta(['mesas', 'caja'])
   for (let i = 0; i < 6; i++) await vuelta(['mesas'])

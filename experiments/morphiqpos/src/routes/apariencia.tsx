@@ -1,11 +1,14 @@
 import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import type { Puesto3D } from '~/maqueta/aparatos'
 import type { Encuadre } from '~/maqueta/aparatos-vivos'
 import { momento } from '~/momentos'
+import { aparienciaDelMotor as delMotor } from '~/site/datos/apariencia-viva'
+import { esDeGesto } from '~/site/datos/gesto'
+import { LA_CAMBIAN, useSoloLaVe } from '~/site/datos/puestos'
 import { CIFRAS, ESTILOS_DE_FONDO } from '~/site/panel/secciones'
-import { aparteAqui, comoElNegocio, FABRICA, fotoDeApariencia, igualaAlNegocio, movimientoForzado, ponAlNegocio, regresaApariencia, usePrefs, type ClaveDelNegocio, type DelNegocio, type EstiloFondo, type FotoDeApariencia } from '~/site/prefs'
+import { aparteAqui, comoElNegocio, DEL_NEGOCIO, FABRICA, fotoDeApariencia, fotoSoloDe, igualaAlNegocio, movimientoForzado, ponAlNegocio, regresaApariencia, usePrefs, type ClaveDelNegocio, type DelNegocio, type EstiloFondo, type FotoDeApariencia } from '~/site/prefs'
 import { tomarLugar, useLlegar } from '~/site/lugar'
 import { Enlace } from '~/site/router'
 import { PALETA_IDS, PALETAS, type Movimiento, type PaletaId, type Tema } from '~/tokens'
@@ -22,6 +25,7 @@ import { Grupo, Prende } from './piezas/portal-renglones'
 
 // APARIENCIA (P14). La pantalla misma es la muestra: la terminal y el teléfono traen adentro las piezas de verdad y cambian al
 // tocar. Lo que se elige aquí es para todos los aparatos; el que alguien haya cambiado a mano se queda aparte hasta igualarlo.
+// Con el motor se guarda en el servidor (site/datos/apariencia-viva.ts): «Guardado» sale cuando de verdad quedó.
 
 type Entero = Required<DelNegocio>
 const PESTANAS: readonly { value: Pestana; label: string }[] = [
@@ -52,35 +56,70 @@ const enLista = (x: readonly string[]) => new Intl.ListFormat('es-MX', { type: '
 /** Todo lo que lleva un estilo: lo que no dice, como de fábrica. */
 const entero = (p: DelNegocio): { [K in ClaveDelNegocio]: Entero[K] } => ({ ...FABRICA, ...p })
 
-type Toque = { que: string; antes: FotoDeApariencia; bien: boolean; otra: () => boolean }
+/** Lo único que es sólo de este aparato. */
+const IGUALA = 'iguala'
+/** `bien` nulo: va en camino al servidor. `claves`: lo del negocio que cambió. */
+type Toque = { que: string; claves: readonly ClaveDelNegocio[]; antes: FotoDeApariencia; bien: boolean | null; otra: () => boolean }
 
 function useCambios() {
   usePrefs()
   const [toque, setToque] = useState<Toque | null>(null)
+  const enPantalla = useRef(true)
+  useEffect(() => {
+    enPantalla.current = true
+    return () => void (enPantalla.current = false)
+  }, [])
+  /** Al servidor. Lo que contesta es del último toque: los anteriores van con él. */
+  const alServidor = (claves: readonly ClaveDelNegocio[], ya: () => void) =>
+    delMotor?.guardar(claves).then(
+      (este) => este && ya(),
+      (e: unknown) => {
+        // Ya se fueron de aquí: lo dice un aviso (datos/vigia.ts).
+        if (!enPantalla.current || !esDeGesto(e)) throw e
+        setToque((t) => t && { ...t, bien: false })
+        momento('error')
+      },
+    )
   const haz = (que: string, otra: () => boolean) => {
     const antes = fotoDeApariencia()
+    const era = comoElNegocio()
     const bien = otra()
-    setToque((t) => ({ que, antes: t?.que === que && t.bien ? t.antes : antes, bien, otra }))
-    if (!bien) momento('error')
+    if (!delMotor || que === IGUALA) {
+      setToque((t) => ({ que, claves: [], antes: t?.que === que && t.bien ? t.antes : antes, bien, otra }))
+      if (!bien) momento('error')
+      return
+    }
+    // Un estilo trae todo; se manda sólo lo que de verdad cambió: lo demás pudo cambiarlo otra persona.
+    const claves = DEL_NEGOCIO.filter((k) => !mismo(era[k], comoElNegocio()[k]))
+    setToque((t) => (t?.que === que ? { ...t, claves: [...new Set([...t.claves, ...claves])], bien: null, otra } : { que, claves, antes, bien: null, otra }))
+    void alServidor(claves, () => setToque((t) => t && { ...t, bien: true }))
+  }
+  const deshaz = ({ que, claves, antes }: Toque) => {
+    momento('deshacer')
+    const vuelve = delMotor ? fotoSoloDe(antes, claves) : antes
+    if (!delMotor || !claves.length) return regresaApariencia(vuelve), setToque(null)
+    const otra = () => (regresaApariencia(vuelve), true)
+    setToque({ que, claves, antes: fotoDeApariencia(), bien: null, otra })
+    otra()
+    void alServidor(claves, () => setToque(null))
   }
   const guardado = (que: string): ReactNode =>
-    toque?.que === que && (
+    toque?.que === que &&
+    toque.bien !== null && (
       <span className="pq-guardado">
         {toque.bien ? <span>Guardado</span> : <b role="alert">No se guardó</b>}
         <button
           type="button"
           onClick={() => {
             if (!toque.bien) return haz(que, toque.otra)
-            momento('deshacer')
-            regresaApariencia(toque.antes)
-            setToque(null)
+            deshaz(toque)
           }}
         >
           {toque.bien ? 'Deshacer' : 'Reintentar'}
         </button>
       </span>
     )
-  return { p: comoElNegocio(), toque, cambia: (que: string, c: DelNegocio) => haz(que, () => ponAlNegocio(c)), iguala: () => haz('iguala', () => (igualaAlNegocio(), true)), guardado }
+  return { p: comoElNegocio(), toque, cambia: (que: string, c: DelNegocio) => haz(que, () => ponAlNegocio(c)), iguala: () => haz(IGUALA, () => (igualaAlNegocio(), true)), guardado }
 }
 
 const PC: Encuadre = { alto: 9, ancho: 12.8, x: 0, y: -0.02, mira: 3.3 }
@@ -119,6 +158,7 @@ export default function Apariencia() {
   const { version, tema } = usePrefs()
   const movil = useMedia('(max-width: 699px)')
   const { p, toque, cambia, iguala, guardado } = useCambios()
+  const soloVe = useSoloLaVe()
   const [lugar] = useState(() => tomarLugar(LUGARES))
   const [pestana, setPestana] = useState<Pestana>(lugar ? LUGARES[lugar].pestana : 'estilo')
   useLlegar(lugar ? LUGARES[lugar].foco : undefined)
@@ -129,6 +169,14 @@ export default function Apariencia() {
     momento(suena)
     cambia(que, c)
   }
+  const opciones = (
+    <>
+      {pestana === 'estilo' && <Estilo p={p} vista={vista} guardado={guardado} pon={pon} alVer={setVista} />}
+      {pestana === 'fondo' && <Vidrio p={p} tema={tema} vista={vista} guardado={guardado} pon={pon} />}
+      {pestana === 'numeros' && <Numeros p={p} guardado={guardado} pon={pon} />}
+      {pestana === 'movimiento' && <Animacion p={p} guardado={guardado} pon={(que, c) => (pon(que, c), setVez((v) => v + 1))} />}
+    </>
+  )
 
   return (
     <div className="pq ap" data-version={version} data-tema={pestana}>
@@ -145,7 +193,8 @@ export default function Apariencia() {
               Igualarlo a los demás
             </button>
           )}
-          {!aparte.length && guardado('iguala')}
+          {!aparte.length && guardado(IGUALA)}
+          {soloVe && ` Lo cambia ${LA_CAMBIAN}.`}
         </p>
       </Suelta>
       <Escenario vista={vista} vez={vez} ligera={version === 'ligera'} movil={movil} />
@@ -153,14 +202,18 @@ export default function Apariencia() {
         <Tarjeta i={1} className="pq-panel">
           <Segmentado etiqueta="Qué cambiar" opciones={PESTANAS} valor={pestana} alCambiar={setPestana} className="pq-temas" />
           <Cambia key={pestana} className="pq-dentro">
-            {pestana === 'estilo' && <Estilo p={p} vista={vista} guardado={guardado} pon={pon} alVer={setVista} />}
-            {pestana === 'fondo' && <Vidrio p={p} tema={tema} vista={vista} guardado={guardado} pon={pon} />}
-            {pestana === 'numeros' && <Numeros p={p} guardado={guardado} pon={pon} />}
-            {pestana === 'movimiento' && <Animacion p={p} guardado={guardado} pon={(que, c) => (pon(que, c), setVez((v) => v + 1))} />}
+            {/* Quien sólo la ve sabe qué está puesto, y no lo puede tocar. */}
+            {soloVe ? (
+              <fieldset disabled className="contents">
+                {opciones}
+              </fieldset>
+            ) : (
+              opciones
+            )}
           </Cambia>
         </Tarjeta>
         <div className="pq-pies">
-          {!mismo(p, FABRICA) && (
+          {!soloVe && !mismo(p, FABRICA) && (
             <button type="button" onClick={() => pon('vuelta', entero({}), 'deshacer')}>
               Volver a lo recomendado
             </button>

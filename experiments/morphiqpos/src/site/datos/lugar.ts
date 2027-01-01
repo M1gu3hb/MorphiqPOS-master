@@ -8,15 +8,16 @@ import { ajustesPapel, ponerMensaje } from '../papel-negocio'
 import { MOTOR } from './encendido'
 
 // De qué restaurante es este aparato, con el motor encendido, y lo que ese restaurante dice de sí mismo: cómo se llama, dónde
-// está, su teléfono, el mensaje de su ticket y de qué ancho es su rollo. Se recuerda aquí (no es secreto: es el letrero de la
+// está, su teléfono, el mensaje de su ticket, de qué ancho es su rollo y su meta del día. Se recuerda aquí, menos la meta (no es secreto: es el letrero de la
 // calle y su ticket) para que la entrada y el primer papel lo digan desde antes de que conteste el servidor. En un aparato donde
 // nadie ha entrado no se sabe, y la entrada enseña sólo la hora.
 
 const CLAVE = 'morphiqpos-lugar'
 
-export type DatoDelNegocio = 'nombre' | 'domicilio' | 'telefono' | 'mensaje' | 'ancho'
+/** `meta`: en centavos; cero, no la ha puesto o a quien está no le toca verla. */
+export type DatoDelNegocio = 'nombre' | 'domicilio' | 'telefono' | 'mensaje' | 'ancho' | 'metaDia'
 type Lugar = Readonly<Record<DatoDelNegocio | 'sucursal', string>>
-const NADA: Lugar = { sucursal: '', nombre: '', domicilio: '', telefono: '', mensaje: DE_FABRICA.mensaje, ancho: '80' }
+const NADA: Lugar = { sucursal: '', nombre: '', domicilio: '', telefono: '', mensaje: DE_FABRICA.mensaje, ancho: '80', metaDia: '0' }
 
 /** Lo último que dijo el servidor. */
 let aqui: Lugar = NADA
@@ -24,20 +25,35 @@ export const loDelServidor = () => aqui
 /** A qué horas abre cada día. Nulo: no lo ha puesto, o todavía no llega. */
 let horario: HorarioDelNegocio | null = null
 export const elHorarioDeAqui = () => horario
+/** Lo que decide qué falta configurar (datos/portada-viva.ts). Nulo: todavía no llega. */
+export type LoPuesto = Readonly<{ domicilio: boolean; /** Nulo: a quien está no le toca. */ portal: boolean | null }>
+let puesto: LoPuesto | null = null
+export const loPuestoAqui = () => puesto
+const oyen = new Set<() => void>()
+export function alCambiarLoPuesto(f: () => void) {
+  oyen.add(f)
+  return () => void oyen.delete(f)
+}
+function ponerLoPuesto(p: LoPuesto | null) {
+  if (JSON.stringify(p) === JSON.stringify(puesto)) return
+  puesto = p
+  oyen.forEach((f) => f())
+}
 /** Lo que se cambió en esta pantalla y el servidor todavía no tiene (datos/negocio-del-motor.ts): lo que llega no lo pisa. */
 export const tocados = new Set<DatoDelNegocio>()
 
-let alOlvidar: (() => void) | null = null
-export const cuandoSeOlvide = (f: () => void) => void (alOlvidar = f)
+const seOlvida = new Set<() => void>()
+/** Lo que cada pantalla suelta cuando se va quien la usaba. */
+export const alOlvidar = (f: () => void) => void seOlvida.add(f)
 /** Alguien sale, entra otra persona o el servidor dijo que no: lo que no se guardó no se queda pintado, ni sale con la sesión de otro. */
 export function olvidarLoTocado() {
-  alOlvidar?.()
+  seOlvida.forEach((f) => f())
   tocados.clear()
   pintarLugar()
 }
 
 export const limpio = (t: string) => t.trim()
-export const enPantalla = (d: DatoDelNegocio): string => (d === 'mensaje' ? ajustesPapel().mensaje : d === 'ancho' ? papelElegido() : negocio()[d])
+export const enPantalla = (d: DatoDelNegocio): string => (d === 'mensaje' ? ajustesPapel().mensaje : d === 'ancho' ? papelElegido() : String(negocio()[d]))
 
 /** Alguien tiene el cursor en uno de esos datos. */
 const escribiendo = () => {
@@ -56,6 +72,7 @@ export function pintarLugar() {
   }
   const cambio = (d: DatoDelNegocio) => !tocados.has(d) && limpio(enPantalla(d)) !== aqui[d]
   ponerDelNegocio({ sucursal: aqui.sucursal, ...Object.fromEntries((['nombre', 'domicilio', 'telefono'] as const).filter(cambio).map((d) => [d, aqui[d]])) })
+  if (cambio('metaDia')) ponerDelNegocio({ metaDia: Number(aqui.metaDia) })
   if (cambio('mensaje')) ponerMensaje(aqui.mensaje)
   if (cambio('ancho')) ponerPapel(aqui.ancho === '58' ? '58' : '80')
 }
@@ -64,7 +81,8 @@ function poner(l: Lugar) {
   aqui = l
   pintarLugar()
   try {
-    localStorage.setItem(CLAVE, JSON.stringify(aqui))
+    const { metaDia: _, ...seRecuerda } = aqui
+    localStorage.setItem(CLAVE, JSON.stringify(seRecuerda))
   } catch {
     // Sin almacenamiento, se vuelve a saber cuando alguien entre.
   }
@@ -73,12 +91,20 @@ function poner(l: Lugar) {
 /** Lo que contesta la sesión. Si es otro restaurante u otra sucursal, lo que se sabía del de antes no vale. */
 export function ponerLugar({ negocio: nombre, sucursal }: Pick<SesionEnPantalla, 'negocio' | 'sucursal'>) {
   const suya = sucursal ?? ''
-  if (aqui.nombre !== nombre || aqui.sucursal !== suya) horario = null
+  if (aqui.nombre !== nombre || aqui.sucursal !== suya) {
+    horario = null
+    ponerLoPuesto(null)
+  }
   poner(aqui.nombre === nombre && aqui.sucursal === suya ? aqui : { ...NADA, nombre, sucursal: suya })
 }
+/** Con qué se ven sus aparatos: lo pone datos/apariencia-viva.ts. */
+let alLlegarLaApariencia: ((son: NegocioEnPantalla['apariencia']) => void) | null = null
+export const cuandoLlegueLaApariencia = (f: typeof alLlegarLaApariencia) => void (alLlegarLaApariencia = f)
 export function llegoDelNegocio({ nombre, direccion, telefono, papel, ...suyo }: NegocioEnPantalla) {
+  alLlegarLaApariencia?.(suyo.apariencia)
   horario = suyo.horario ?? null
-  poner({ sucursal: aqui.sucursal, nombre, domicilio: direccion ?? '', telefono: telefono ?? '', mensaje: papel.mensaje, ancho: String(papel.anchoMm) })
+  ponerLoPuesto({ domicilio: !!direccion, portal: suyo.portalPuesto ?? null })
+  poner({ sucursal: aqui.sucursal, nombre, domicilio: direccion ?? '', telefono: telefono ?? '', mensaje: papel.mensaje, ancho: String(papel.anchoMm), metaDia: String(suyo.metaDiaCentavos ?? 0) })
 }
 /** Lo que el servidor acaba de guardar. */
 export const quedoDelNegocio = (cambio: Partial<Lugar>) => poner({ ...aqui, ...cambio })

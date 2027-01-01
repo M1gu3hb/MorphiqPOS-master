@@ -35,6 +35,7 @@ import { cuentaDeDias, verLibro } from '../reservas/libro.ts';
 import { verSalon } from '../salon/ver-salon.ts';
 import { verAjustesDeVenta } from '../venta/ajustes-de-venta.ts';
 import { verCuenta } from '../venta/ver-cuenta.ts';
+import { verReporte } from '../ventas/reporte.ts';
 import { verVenta } from '../ventas/ver-venta.ts';
 import { verVentas } from '../ventas/ver-ventas.ts';
 
@@ -68,6 +69,7 @@ export const LECTURAS = {
   negocio: lectura(verNegocio),
   ventas: lectura(verVentas),
   venta: lectura(verVenta),
+  reporte: lectura(verReporte),
   registros: lectura(verRegistros),
   'mi-aparato': lectura(verMiAparato),
   aparatos: lectura(verAparatos),

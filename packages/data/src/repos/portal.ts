@@ -210,6 +210,23 @@ export interface Lugar {
   readonly gestos: number;
 }
 
+/** Cuántos siguen ahí, en una mesa sin abrir. */
+export async function cuantosEsperan(
+  tx: Transaccion,
+  visitaId: string,
+  { toco, seSento }: Vigencia,
+): Promise<number> {
+  const { cuantos } = await tx
+    .selectFrom('portal_lugares')
+    .select((es) => es.fn.countAll<string>().as('cuantos'))
+    .where('visita_id', '=', visitaId)
+    .where('salio_en', 'is', null)
+    .where('toco_en', '>=', toco)
+    .where('created_at', '>=', seSento)
+    .executeTakeFirstOrThrow();
+  return Number(cuantos);
+}
+
 /** Todos los que han pasado por ella, también los que sacaron. */
 export async function leerLugares(tx: Transaccion, visitaId: string): Promise<readonly Lugar[]> {
   return tx
@@ -332,6 +349,17 @@ export async function pasarVisita(
   await tx.updateTable('portal_rondas').set({ visita_id: a }).where('visita_id', '=', de).execute();
   await tx.updateTable('portal_renglones').set({ visita_id: a }).where('visita_id', '=', de).execute();
   await escribirVisita(tx, de, { orden_id: null, cerrada_en: ahora });
+}
+
+/** Ese toque ya se había hecho. */
+export async function yaLoHizo(tx: Transaccion, lugarId: string, intento: string): Promise<boolean> {
+  const fila = await tx
+    .selectFrom('portal_intentos')
+    .select('intento')
+    .where('lugar_id', '=', lugarId)
+    .where('intento', '=', intento)
+    .executeTakeFirst();
+  return fila !== undefined;
 }
 
 /** Anota un toque. `repetido`: ya se había contado. `otro`: con esa clave se hizo otra cosa. */
@@ -495,21 +523,6 @@ export async function partirRonda(
     )
     update portal_renglones set ronda_id = (select id from otra) where id = any(${seQuedan}::uuid[])
   `.execute(tx);
-}
-
-/** De esos teléfonos, a cuáles ya les mandó algo el restaurante, y sigue en pie. */
-export async function yaConfirmados(
-  tx: Transaccion,
-  lugares: readonly string[],
-): Promise<ReadonlySet<string>> {
-  const { rows } = await sql<{ id: string }>`
-    select distinct r.lugar_id as id
-      from portal_renglones r join orden_lineas l on l.portal_renglon_id = r.id
-     where r.lugar_id = any(${lugares}::uuid[]) and l.anulada_en is null
-       and (l.estado_preparacion <> 'pendiente'
-            or exists (select 1 from comanda_items i where i.orden_linea_id = l.id))
-  `.execute(tx);
-  return new Set(rows.map(({ id }) => id));
 }
 
 /** Cuánto han metido los teléfonos a esa cuenta desde la última vez que el restaurante le mandó algo a la cocina. */

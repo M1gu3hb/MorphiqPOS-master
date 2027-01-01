@@ -1,4 +1,4 @@
-import type { AlmacenMovido, CalendarioPorPagar, CompraRegistrada, Contado, Deshecho, FichaDeProveedor, GastoFijo, GastoRegistrado, MotivosDeMerma, MovimientosDeInsumo, OperacionHecha, PreparacionCorta, RecetaEnPantalla } from '@morphiqpos/contracts'
+import type { AlmacenMovido, CalendarioPorPagar, CompraRegistrada, Contado, Deshecho, FichaDeProveedor, GastoFijo, GastoRegistrado, InsumoEnInventario, MotivosDeMerma, MovimientosDeInsumo, OperacionHecha, PreparacionCorta, RecetaEnPantalla } from '@morphiqpos/contracts'
 
 import { enPalabras, insumoDe, type Almacen, type Diferencia, type InsumoDelAlmacen, type Operacion, type Pago, type Preparacion, type Proveedor, type Renglon } from '~/data/almacen'
 import { avisar } from '~/ui/aviso'
@@ -93,10 +93,31 @@ const costo = /* @__PURE__ */ comando('ponerCosto', {
   arma: (insumoId: string, cuerpo: { centavos: number; por: string; antes: number | null }, contesta: Contesta) => ({ contesta, sobre: insumoId, cuerpo: { insumoId, ...cuerpo }, si: 'El costo se guardó', no: 'El costo no se guardó' }),
   luego: alDia,
 })
-const guardarInsumo = /* @__PURE__ */ comando('guardarInsumo', {
+export const guardarInsumo = /* @__PURE__ */ comando('guardarInsumo', {
   ruta: 'guardar-insumo',
   nombre: 'inventario.guardar_insumo',
-  arma: (cuerpo: { id: string }) => ({ sobre: cuerpo.id, cuerpo, si: 'El insumo se guardó', no: 'El insumo no se guardó' }),
+  arma: (cuerpo: { id: string | null }, contesta?: Contesta) => ({ contesta, sobre: cuerpo.id ?? 'nuevo', cuerpo, si: 'El insumo se guardó', no: 'El insumo no se guardó' }),
+  luego: alDia,
+})
+type DatosDeInsumo = Readonly<{ nombre: string; proveedorId: string | null; presentaciones: readonly Readonly<{ nombre: string; trae: string }>[] }>
+/** Se manda completo: lo que no se toca, como está. */
+export const cuerpoDeInsumo = (x: InsumoEnInventario, cambio: Partial<DatosDeInsumo>) => ({
+  id: x.id,
+  version: x.version,
+  nombre: x.nombre,
+  unidad: x.unidad,
+  categoria: x.categoria,
+  lugarId: x.lugar?.id ?? null,
+  proveedorId: x.proveedor?.id ?? null,
+  ...cambio,
+  presentaciones: (cambio.presentaciones ?? x.presentaciones).map(({ nombre, trae }) => ({ nombre, trae })),
+  minimo: x.minimo?.puesto === 'a_mano' ? x.minimo.cantidad : null,
+  llevaCuenta: x.existencia !== null,
+})
+export const archivarInsumo = /* @__PURE__ */ comando('archivarInsumo', {
+  ruta: 'archivar-insumo',
+  nombre: 'inventario.archivar_insumo',
+  arma: (id: string) => ({ sobre: id, cuerpo: { id }, si: 'El insumo se quitó', no: 'El insumo no se quitó' }),
   luego: alDia,
 })
 const guardarProveedor = /* @__PURE__ */ comando('guardarProveedor', {
@@ -342,10 +363,7 @@ function editarInsumo(ahora: InsumoDelAlmacen, cambio: Partial<InsumoDelAlmacen>
       await costo(id, { ...costoParaElMotor(ahora, aComo), antes: x.costo }, (dijo) => void (puso = (dijo as OperacionHecha).operacionId))
     }
     if (!otrosDatos) return
-    await guardarInsumo({
-      id: x.id, ...{ version: x.version, nombre: datos.nombre ?? x.nombre, unidad: x.unidad, categoria: x.categoria, lugarId: x.lugar?.id ?? null, proveedorId: datos.proveedor === undefined ? (x.proveedor?.id ?? null) : datos.proveedor, presentaciones: x.presentaciones },
-      ...{ minimo: x.minimo?.puesto === 'a_mano' ? x.minimo.cantidad : null, llevaCuenta: x.existencia !== null },
-    })
+    await guardarInsumo(cuerpoDeInsumo(x, { ...(datos.nombre !== undefined && { nombre: datos.nombre }), ...(datos.proveedor !== undefined && { proveedorId: datos.proveedor }) }))
   }, [`insumo ${id}`])
   return conVuelta(como, () => {
     const { costo: tenia, ...resto } = antes

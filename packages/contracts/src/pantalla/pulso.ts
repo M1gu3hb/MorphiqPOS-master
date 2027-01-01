@@ -4,7 +4,7 @@ import type { ErrorComando } from '../comandos/resultado.ts';
 export type AccionDelPulso =
   | 'mesas' | 'equipo' | 'lista-de-espera' | 'cocina' | 'caja' | 'corte-completo' | 'propinas'
   | 'carta' | 'cuenta' | 'para-llevar' | 'ajustes-de-venta' | 'ajustes-de-avisos' | 'negocio'
-  | 'ventas' | 'venta' | 'registros' | 'mi-aparato' | 'aparatos' | 'datos' | 'portal-del-negocio' | 'codigos'
+  | 'ventas' | 'venta' | 'reporte' | 'registros' | 'mi-aparato' | 'aparatos' | 'datos' | 'portal-del-negocio' | 'codigos'
   | 'carta-para-editar' | 'ficha-de-platillo' | 'receta' | 'preparaciones'
   | 'inventario' | 'movimientos-de-insumo' | 'por-atender' | 'motivos-de-merma'
   | 'compras-y-gastos' | 'gastos-fijos' | 'por-pagar' | 'proveedores' | 'proveedor'

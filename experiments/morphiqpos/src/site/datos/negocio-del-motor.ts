@@ -6,13 +6,14 @@ import { alCambiarPapel } from '~/ui/impresora'
 import { alGuardarNegocio, type AlGuardar } from '../negocio-vivo'
 import { alCambiarMensaje } from '../papel-negocio'
 import { personaActual } from '../persona'
+import { aparienciaDelMotor } from './apariencia-viva'
 import { comando } from './comandos/comando'
 import { esDeGesto, NoSePudo } from './gesto'
-import { cuandoSeOlvide, enPantalla, limpio, llegoDelNegocio, loDelServidor, olvidarLoTocado, pintarLugar, quedoDelNegocio, tocados, type DatoDelNegocio } from './lugar'
+import { alOlvidar, enPantalla, limpio, llegoDelNegocio, loDelServidor, olvidarLoTocado, pintarLugar, quedoDelNegocio, tocados, type DatoDelNegocio } from './lugar'
 import { pedir, SIN_RESPUESTA } from './motor'
 
-// «EL NEGOCIO» Y «TICKET Y FOLIOS», GUARDADOS EN EL MOTOR: el nombre, la dirección, el teléfono, el mensaje del ticket y el ancho
-// del rollo son del negocio, y se ven en todos sus aparatos. La pantalla cambia lo suyo al instante; aquí se manda sólo lo que se
+// «EL NEGOCIO» Y «TICKET Y FOLIOS», GUARDADOS EN EL MOTOR: el nombre, la dirección, el teléfono, la meta del día, el mensaje del
+// ticket y el ancho del rollo son del negocio, y se ven en todos sus aparatos. La pantalla cambia lo suyo al instante; aquí se manda sólo lo que se
 // tocó y quedó distinto, de uno en uno y en orden. El logo y lo demás se quedan en el aparato (site/negocio-vivo.ts).
 
 /** El mensaje se escribe letra por letra, y el rollo se puede ir y venir: va cuando se deja de tocar (ms). */
@@ -34,12 +35,13 @@ type Van = Partial<Record<DatoDelNegocio, string>>
 const guardarNegocio = /* @__PURE__ */ comando('guardarNegocio', {
   ruta: 'guardar-negocio',
   nombre: 'negocio.guardar',
-  arma: ({ nombre, domicilio, telefono, mensaje, ancho }: Van) => {
+  arma: ({ nombre, domicilio, telefono, mensaje, ancho, metaDia }: Van) => {
     const papel = { ...(mensaje !== undefined && { mensaje }), ...(ancho !== undefined && { anchoMm: Number(ancho) as AnchoDePapel }) }
     const cuerpo: CambiosDelNegocio = {
       ...(nombre !== undefined && { nombre }),
       ...(domicilio !== undefined && { direccion: domicilio }),
       ...(telefono !== undefined && { telefono }),
+      ...(metaDia !== undefined && { metaDiaCentavos: Number(metaDia) || null }),
       ...(Object.keys(papel).length > 0 && { papel }),
     }
     return { sobre: 'negocio', cuerpo, si: 'Los datos del negocio se guardaron', no: 'Los datos del negocio no se guardaron' }
@@ -112,8 +114,9 @@ function toco(d: DatoDelNegocio) {
 
 /** Una vez, al abrir la página: esas dos pantallas guardan aquí lo que es del negocio. */
 export function prepararNegocio() {
+  aparienciaDelMotor?.preparar()
   alGuardarNegocio({ toco: (d) => void tocados.add(d), guardar: (listo) => void guardar(listo) })
-  cuandoSeOlvide(() => {
+  alOlvidar(() => {
     window.clearTimeout(reloj)
     espera = null
   })

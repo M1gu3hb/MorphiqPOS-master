@@ -31,16 +31,14 @@ export const valeDesde = (ahora: Date): ValeDesde => ({
 });
 
 /** Lo más que una mesa manda a la cocina, en uno o en varios envíos, sin que pase el mesero. */
-export const SIN_CONFIRMAR = { piezas: 20, centavos: 200_000n } as const;
+export const SIN_CONFIRMAR = { piezas: 60, centavos: 600_000n } as const;
 
 /**
- * ¿Este pedido lo confirma el mesero? Siempre, si el negocio así lo eligió. Si deja que confirme la mesa, también cuando es lo
- * primero de alguno de esos teléfonos, cuando la cuenta trae descuento y cuando ya es mucho desde que pasó.
+ * ¿Este pedido lo confirma el mesero? Siempre, si el negocio así lo eligió. Si deja que confirme la mesa, sólo cuando la cuenta
+ * trae descuento y cuando ya es mucho desde que pasó.
  */
 export function confirmaElMesero(pedido: {
   readonly confirma: 'mesero' | 'mesa';
-  /** Alguno todavía no ha pedido nada que el restaurante haya mandado. */
-  readonly estrena: boolean;
   readonly conDescuento: boolean;
   /** Con lo que la mesa ya mandó desde la última vez que pasó el mesero. */
   readonly piezas: number;
@@ -48,7 +46,6 @@ export function confirmaElMesero(pedido: {
 }): boolean {
   return (
     pedido.confirma === 'mesero' ||
-    pedido.estrena ||
     pedido.conDescuento ||
     pedido.piezas > SIN_CONFIRMAR.piezas ||
     pedido.centavos > SIN_CONFIRMAR.centavos

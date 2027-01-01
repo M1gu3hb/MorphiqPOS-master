@@ -4,6 +4,7 @@ import { conPinDeGerencia } from '@morphiqpos/domain';
 import { costoTrasComprar, gastaDe, sumaDe, valorDe, veces, type Cantidad } from '@morphiqpos/domain/inventario';
 import { z } from 'zod';
 
+import { leerAjustes } from '../ajustes.ts';
 import { definirComando } from '../definicion.ts';
 import { aNumero, centavosEntrada, id, notaEntrada } from '../entradas.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
@@ -198,8 +199,15 @@ export const verMotivos = definirComando({
   escribe: false,
   roles: DE_LA_COCINA_Y_EL_ALMACEN,
   modulo: 'inventario',
-  entrada: z.object({}),
-  ejecutar: async ({ tx, ambito, ahora }: Contexto): Promise<MotivosDeMerma> => ({
-    motivos: await repoConteos.motivosDeMerma(tx, ambito.organizacionId, ahora),
-  }),
+  entrada: z.object({ con: z.literal('veces').optional() }),
+  ejecutar: async ({ tx, ambito, ahora }: Contexto, { con }): Promise<MotivosDeMerma> => {
+    const { organizacionId } = ambito;
+    const motivos = await repoConteos.motivosDeMerma(tx, organizacionId, ahora);
+    // Quien cuenta a ciegas no se entera de cuánto se tira.
+    if (con === undefined || !DEL_ALMACEN.includes(ambito.rol)) return { motivos };
+    const { hoy, zona, horaCambio } = await leerAjustes(tx, organizacionId, ahora);
+    const desde = `${hoy.slice(0, 7)}-01`;
+    const veces = await repoConteos.vecesDeMerma(tx, { organizacionId, sucursalId: sucursalDe(ambito), desde, hasta: hoy, zona, horaCambio });
+    return { motivos: motivos.map((uno) => ({ ...uno, veces: veces.get(uno.id) ?? 0 })) };
+  },
 });

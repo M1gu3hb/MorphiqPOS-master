@@ -314,7 +314,8 @@ describe('pedir con la mesa abierta', () => {
       .where('orden_id', '=', cuentaId)
       .where('origen', '=', 'portal_qr')
       .execute();
-    expect(comandas).toEqual([{ origen: 'portal_qr', empleado_responsable_id: s.empleo('Mesera') }]);
+    const deLaMesa = { origen: 'portal_qr', empleado_responsable_id: s.empleo('Mesera') };
+    expect(comandas).toEqual([deLaMesa, deLaMesa]);
   });
 
   it('lo que la mesa manda a cocina también sale del almacén, sin ponerlo a nombre de nadie', async () => {

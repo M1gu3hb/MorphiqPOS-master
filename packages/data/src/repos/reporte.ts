@@ -15,16 +15,17 @@ export interface QuePeriodo {
   readonly horaCambio: string;
 }
 
-const inicia = ({ zona, horaCambio }: QuePeriodo, dia: string, mas = 0) =>
+export const inicia = ({ zona, horaCambio }: QuePeriodo, dia: string, mas = 0) =>
   sql`((${dia}::date + ${mas}::int + ${horaCambio}::time) at time zone ${zona})`;
 
-const enEsosDias = (que: QuePeriodo, cuando: RawBuilder<unknown>) =>
+export const enEsosDias = (que: QuePeriodo, cuando: RawBuilder<unknown>) =>
   sql`${cuando} >= ${inicia(que, que.desde)} and ${cuando} < ${inicia(que, que.hasta, 1)}`;
 
 /** Las que se terminaron de cobrar esos días, y lo que se devolvió esos días aunque la venta sea de otro. */
-const cobradas = (que: QuePeriodo) => sql`
+export const cobradas = (que: QuePeriodo) => sql`
   cobradas as materialized (
-    select o.id, o.estado, o.cerrada_en, o.empleado_atiende_id, o.total_centavos, o.descuento_centavos, o.descuento_motivo
+    select o.id, o.estado, o.cerrada_en, o.empleado_atiende_id, o.total_centavos, o.descuento_centavos, o.descuento_motivo,
+           o.created_at, o.mesa_id, o.personas
       from ordenes o
      where o.organizacion_id = ${que.organizacionId} and o.sucursal_id = ${que.sucursalId}
        and o.estado in ('pagada', 'parcialmente_reembolsada', 'reembolsada')
@@ -39,6 +40,10 @@ const cobradas = (que: QuePeriodo) => sql`
        and ${enEsosDias(que, sql`d.created_at`)}
   )`;
 
+/** De qué día de trabajo es. */
+export const diaDe = ({ zona, horaCambio }: QuePeriodo, cuando: RawBuilder<unknown>) =>
+  sql`((${cuando} at time zone ${zona}) - ${horaCambio}::time::interval)::date`;
+
 /** Lo vendido por día, menos lo que se devolvió ese día. Los días sin nada no salen. */
 export async function ventaPorDia(
   tx: Transaccion,
@@ -46,7 +51,7 @@ export async function ventaPorDia(
 ): Promise<ReadonlyMap<string, bigint>> {
   const { rows } = await sql<{ dia: string; venta: bigint }>`
     with ${cobradas(que)}
-    select to_char((m.cuando at time zone ${que.zona}) - ${que.horaCambio}::time::interval, 'YYYY-MM-DD') as dia,
+    select to_char(${diaDe(que, sql`m.cuando`)}, 'YYYY-MM-DD') as dia,
            sum(m.monto)::bigint as venta
       from (select o.cerrada_en as cuando, o.total_centavos as monto from cobradas o
             union all select r.created_at, -r.monto from regresado r) m

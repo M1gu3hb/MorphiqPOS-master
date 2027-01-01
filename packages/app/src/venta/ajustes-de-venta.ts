@@ -7,7 +7,14 @@ import { definirComando } from '../definicion.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { DE_LA_DIRECCION, DEL_PISO, esDeLaDireccion } from '../mesas/roles.ts';
-import { comoSeGuardan, conLaPuesta, SUGERIDAS_MAXIMAS } from './ajustes-guardados.ts';
+import {
+  comoSeGuardan,
+  conLaPuesta,
+  mismoMotivo,
+  motivoOfrecido,
+  MOTIVOS_MAXIMOS,
+  SUGERIDAS_MAXIMAS,
+} from './ajustes-guardados.ts';
 import { anotarLoQueValia } from './lo-que-valia.ts';
 import { guardarTopes, SIN_TOPE_CENTAVOS, topesEnPantalla } from './topes.ts';
 
@@ -25,6 +32,7 @@ async function enPantalla({ tx, ambito, ahora }: Contexto): Promise<AjustesDeVen
     anotarBilletes: venta.anotarBilletes,
     cobroConTerminal: venta.cobroConTerminal,
     propina: venta.propina,
+    motivos: venta.motivos,
     cuentasAbiertas: await repoCajas.contarSinCobrar(tx, organizacionId),
     descuentos: {
       activos: venta.descuentosActivos,
@@ -47,6 +55,13 @@ const algo = (cambio: object) => Object.keys(cambio).length > 0;
 const DI_ALGO = 'Di qué cambia.';
 const sinRepetir = (lista: readonly unknown[]) => new Set(lista).size === lista.length;
 const porciento = z.number().int().min(1).max(100);
+const motivos = z
+  .array(motivoOfrecido)
+  .min(1)
+  .max(MOTIVOS_MAXIMOS)
+  .refine((todos) => todos.every((uno, i) => !todos.slice(0, i).some((otro) => mismoMotivo(uno, otro))), {
+    message: 'Hay dos motivos iguales.',
+  });
 const tope = z.strictObject({
   puntosBase: z.number().int().min(0).max(10_000),
   centavos: z.number().int().min(0).max(Number(SIN_TOPE_CENTAVOS) - 1).nullable(),
@@ -90,6 +105,10 @@ export const fijarAjustesDeVenta = definirComando({
           puesta: porciento.nullable(),
           elige: z.enum(['cliente', 'caja', 'todos']),
         })
+        .partial()
+        .refine(algo, DI_ALGO),
+      motivos: z
+        .strictObject({ cancelar: motivos, descuento: motivos, cortesia: motivos })
         .partial()
         .refine(algo, DI_ALGO),
       descuentos: z

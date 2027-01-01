@@ -183,19 +183,19 @@ test('la cuenta sólo se pide si hay algo que pagar', async () => {
   assert.equal(m.cuentaDelPortal(p.foto(), p.foto().yo, null, p.foto().carta).renglones.length, 0)
 })
 
-test('en una mesa libre el primer pedido lo confirma el mesero, aunque salga directo a la cocina', async () => {
+test('en una mesa libre, si sale directo a la cocina, la mesa se abre sola y quien atiende sigue donde estaba', async () => {
   t.guardado.set(m.CLAVE_CONFIG, JSON.stringify({ puede: { confirma: 'mesa' } }))
   await entra()
   const n = libre()
+  const veia = m.sesion().mesa
   const p = await telefono(n)
   await pide(p, 'guacamole')
-  m.abrirMesa(n, 2, 0)
   await pasa()
-  assert.deepEqual(lineasDe(n).map((l) => l.enviada), [false])
-  assert.equal(mesa(n).estado, 'llamando')
-  await manda(n)
+  assert.deepEqual(lineasDe(n).map((l) => l.enviada), [true])
+  assert.notEqual(mesa(n).estado, 'llamando')
+  assert.deepEqual([mesa(n).comensales, m.sesion().mesa], [1, veia])
   await pide(p, 'jamaica')
-  assert.deepEqual(lineasDe(n).map((l) => l.enviada), [true, true], 'ya abierta, los que siguen salen solos')
+  assert.deepEqual(lineasDe(n).map((l) => l.enviada), [true, true])
 })
 
 test('lo que nadie confirma en quince minutos en una mesa libre se borra, y se dice', async () => {

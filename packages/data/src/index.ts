@@ -61,6 +61,7 @@ export * as repoReservasPagos from './repos/reservas-pagos.ts';
 export * as repoRecetas from './repos/recetas.ts';
 export * as repoRenglones from './repos/renglones.ts';
 export * as repoReporte from './repos/reporte.ts';
+export * as repoReporteDelDia from './repos/reporte-del-dia.ts';
 export * as repoReservas from './repos/reservas.ts';
 export * as repoResumenes from './repos/resumenes.ts';
 export * as repoSala from './repos/sala.ts';

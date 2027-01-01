@@ -18,6 +18,12 @@ export interface TopeDeDescuento {
   readonly centavos: number | null;
 }
 
+/** Para qué se pide un motivo al vender. Los de la merma son de `motivos-de-merma`. */
+export type ParaQueElMotivo = 'cancelar' | 'descuento' | 'cortesia';
+
+/** Los que se ofrecen, en ese orden. Nulo: el negocio no ha tocado los suyos y valen los de siempre. */
+export type MotivosDeLaVenta = Readonly<Record<ParaQueElMotivo, readonly string[] | null>>;
+
 /** La respuesta de `ajustes-de-venta` y de `fijar-ajustes-de-venta`. */
 export interface AjustesDeVenta {
   /** El de las cuentas que se abran desde ahora. Las abiertas siguen con el suyo. */
@@ -53,6 +59,8 @@ export interface AjustesDeVenta {
     /** Lo hace valer la pantalla: al cobrar llega cuánto se dejó, no quién lo escogió. */
     readonly elige: EligePropina;
   };
+  /** Se ofrecen al cancelar, al descontar y al invitar. Quien cobra puede escribir otro. */
+  readonly motivos: MotivosDeLaVenta;
   /** Las que hoy tienen algo pedido sin cobrar, de todo el negocio. Dos mesas unidas son una. No se guarda. */
   readonly cuentasAbiertas: number;
   readonly descuentos: {

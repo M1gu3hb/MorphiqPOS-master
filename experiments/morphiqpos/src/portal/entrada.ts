@@ -3,7 +3,7 @@ import { esperaCobro, MESEROS } from '~/data/restaurante'
 import { subyacente, type Mesa } from '~/data/salon'
 import { cobroDe } from '~/site/cobro'
 import { poner } from '~/site/datos/estado'
-import { alCambiarSesion, anticipoUsado, atender, brutoDe, cambiarCantidad, cobroAbierto, descuentoDe, ivaDe, lineasDe, llamar, nombreDeMesa, partesPagadas, pedirCuenta, sesion } from '~/site/sesion'
+import { abrirMesa, alCambiarSesion, anticipoUsado, atender, brutoDe, cambiarCantidad, cobroAbierto, descuentoDe, ivaDe, lineasDe, llamar, nombreDeMesa, partesPagadas, pedirCuenta, sesion } from '~/site/sesion'
 
 import { cambiaCuenta, CANDADO_POS, claveDeCuenta, CLAVE_CONFIG, entornoReal, leeCuenta, leeJson, type Entorno } from './datos/almacen'
 import { cambiaCodigos, CLAVE_CODIGOS, cuentaDelCodigo, leeCodigos, type Codigos } from './datos/codigos'
@@ -125,6 +125,16 @@ function recibe(m: Mesa, e: Estado, s: Mesada, directo: boolean): Aviso {
 
 const saleDirecto = (t: Entorno) => leerAjustes((leeJson(t.disco, CLAVE_CONFIG) as { puede?: unknown } | null)?.puede).confirma === 'mesa'
 
+/** Si la mesa manda sola, también se abre sola. La reservada, o la que no está libre, espera a su mesero. */
+const seAbreSola = (m: Mesa, e: Estado) => subyacente(m) === 'libre' && !m.reserva && e.rondas.some((r) => r.fase === 'enviando')
+/** Quien atiende sigue en la mesa que estaba viendo. */
+function laAbren({ n, mesero }: Mesa, personas: number) {
+  const veia = sesion().mesa
+  mandaAlEntrar(n)
+  abrirMesa(n, Math.max(1, personas), mesero)
+  poner({ ...sesion(), mesa: veia })
+}
+
 /** `cambio`: la sesión se movió mientras tanto. Lo que sigue se hace en la otra vuelta, con la mesa que es. */
 async function pasaCuenta(t: Entorno, n: number, visita: string, cambio: () => boolean) {
   const m = mesaDe(n)
@@ -139,7 +149,10 @@ async function pasaCuenta(t: Entorno, n: number, visita: string, cambio: () => b
   }
   const ahora = mesaDe(n)
   if (!e || !ahora || cambio()) return
-  const recibido = recibe(ahora, e, s, saleDirecto(t))
+  const directo = saleDirecto(t)
+  // Abrirla mueve la sesión: lo que pidieron entra en la otra vuelta.
+  if (directo && seAbreSola(ahora, e)) return laAbren(ahora, e.personas.length)
+  const recibido = recibe(ahora, e, s, directo)
   if (avisa(e, recibido, t.ahora()) !== e) await cambiaCuenta(t, visita, (x) => avisa(x, recibido, t.ahora()))
 }
 

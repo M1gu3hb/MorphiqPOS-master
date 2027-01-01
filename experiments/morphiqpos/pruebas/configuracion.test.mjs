@@ -1,7 +1,7 @@
 // La portada de la configuración: el buscador encuentra lo que la gente pide con sus palabras, sólo ofrece lo que
 // existe, y cada color de la maqueta tiene su imagen de respaldo. Corre con `npm test`.
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, stat } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
@@ -73,6 +73,13 @@ test('lo que no existe no se ofrece, ni lo de una sección sin construir', () =>
   assert.deepEqual(halla('quitar del'), [])
   assert.deepEqual(halla('   '), [])
   assert.deepEqual(halla('telefono', []), [])
+})
+
+test('si el negocio se llama largo, se corta su nombre y no el de la sección', async () => {
+  const css = await readFile(path.join(SRC, 'styles/partes/configuracion.css'), 'utf8')
+  const de = (que) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, cual]) => cual.replace(/\/\*[^]*?\*\//g, '').trim() === que).map(([, , dice]) => dice).join(' ')
+  assert.match(de('.cf-lista button'), /white-space: nowrap/)
+  assert.match(de('.cf-lista span'), /min-width: 0;[^]*text-overflow: ellipsis/)
 })
 
 test('los renglones de cada papel son los que de verdad puede llevar', () => {

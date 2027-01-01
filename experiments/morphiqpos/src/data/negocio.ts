@@ -33,7 +33,7 @@ export type Negocio = Readonly<{
   rfc: string
   /** Como se lee en la puerta: «13:00 a 23:00». */
   horario: string
-  /** En centavos. */
+  /** En centavos. Cero: no la ha puesto (sólo con el motor). */
   metaDia: number
   /** La hora en que empieza un día nuevo: lo de antes cuenta como ayer. */
   cambioDia: number
@@ -66,7 +66,7 @@ const DE_MUESTRA: Negocio = {
   propio: false,
 }
 /** Con el motor no hay muestra: cada dato está en blanco hasta que el negocio lo ponga, y sus papeles llevan su propia cabeza. */
-export const NEGOCIO_DE_FABRICA: Negocio = MOTOR ? { ...DE_MUESTRA, nombre: '', domicilio: '', telefono: '', correo: '', rfc: '', horario: '', propio: true } : DE_MUESTRA
+export const NEGOCIO_DE_FABRICA: Negocio = MOTOR ? { ...DE_MUESTRA, nombre: '', domicilio: '', telefono: '', correo: '', rfc: '', horario: '', metaDia: 0, propio: true } : DE_MUESTRA
 
 let vivo: Negocio = NEGOCIO_DE_FABRICA
 export const negocio = () => vivo

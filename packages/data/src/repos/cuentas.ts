@@ -131,7 +131,8 @@ export async function crearCuenta(
     readonly terminalId: string | null;
     readonly mesaId: string;
     readonly personas: number;
-    readonly atiendeId: string;
+    /** Nulo si la abrió la mesa desde su teléfono y nadie la tiene de fijo. */
+    readonly atiendeId: string | null;
     readonly nombre: string | null;
     readonly unionId: string | null;
     readonly iva: IvaDeCuenta;

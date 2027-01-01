@@ -10,6 +10,7 @@ import { aNumero } from '../entradas.ts';
 import { masDias } from '../inventario/ritmo.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
+import { verCostumbre, verHoras } from './el-dia.ts';
 
 const UNA_SEMANA = 7;
 const SIN_MOTIVO = 'Sin motivo';
@@ -32,28 +33,33 @@ function diasEntre(desde: string, hasta: string): readonly string[] {
   return dias;
 }
 
+/** Una fecha, o cuántos días hace: 0 es hoy, el del negocio, que quien pregunta no tiene por qué saber. */
+const unDia = z.union([z.iso.date(), z.number().int().min(1 - LARGO_DEL_REPORTE).max(0)]);
+
 /** Cómo fue un periodo en la sucursal de este aparato. */
 export const verReporte = definirComando({
   nombre: 'negocio.ver_reporte',
   entidad: 'orden',
   escribe: false,
   roles: ROLES.filter(esDeGerencia),
-  entrada: z.object({ desde: z.iso.date(), hasta: z.iso.date() }),
+  entrada: z.object({ desde: unDia, hasta: unDia, con: z.enum(['horas', 'costumbre']).optional() }),
   ejecutar: async (ctx: Contexto, pedido): Promise<ReporteDePeriodo> => {
     const { tx, ambito, ahora } = ctx;
     const { organizacionId } = ambito;
     const ajustes = await leerAjustes(tx, organizacionId, ahora);
     const { hoy, zona, horaCambio } = ajustes;
-    const { desde, hasta } = acomodar(pedido.desde, pedido.hasta, hoy);
+    const fecha = (dia: string | number) => (typeof dia === 'number' ? masDias(hoy, dia) : dia);
+    const { desde, hasta } = acomodar(fecha(pedido.desde), fecha(pedido.hasta), hoy);
     const que = { organizacionId, sucursalId: sucursalDe(ambito), desde, hasta, zona, horaCambio };
     const porDia = await repoReporte.ventaPorDia(tx, { ...que, desde: masDias(desde, -UNA_SEMANA) });
     const venta = (dia: string) => aNumero(porDia.get(dia) ?? 0n);
     // También ayer: una caja puede seguir abierta de un día para otro.
     const aCiegas = hasta >= masDias(hoy, -1) && (await faltaContarACiegas(ctx, ajustes));
+    const dias = diasEntre(desde, hasta);
     return {
       desde,
       hasta,
-      dias: diasEntre(desde, hasta).map((dia) => ({
+      dias: dias.map((dia) => ({
         dia,
         ventaCentavos: venta(dia),
         antesCentavos: venta(masDias(dia, -UNA_SEMANA)),
@@ -81,6 +87,8 @@ export const verReporte = definirComando({
         veces: uno.veces,
         montoCentavos: aNumero(uno.montoCentavos),
       })),
+      ...(pedido.con === 'horas' && { ahora: ahora.toISOString(), horas: await verHoras(tx, que, ajustes, ahora) }),
+      ...(pedido.con === 'costumbre' && { costumbre: await verCostumbre(tx, que, ajustes, dias) }),
     };
   },
 });

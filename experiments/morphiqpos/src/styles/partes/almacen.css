@@ -227,11 +227,12 @@
 .a-ficha-viva .a-platillo > :is(h3, p:has(+ h3)) {
   max-width: 9rem;
 }
-/* Mide el ancho de la ficha para que el botón se vaya donde estaba; lo de atrás se sigue tocando. */
+/* Mide el ancho de la ficha para que el botón se vaya donde estaba; lo de atrás se sigue tocando. Va montado en la orilla del
+   panel: así no tapa «Cambiar foto» ni empuja lo que se está tocando. */
 .a-ficha-panel-deshacer {
   position: absolute;
   z-index: 4;
-  top: 1.25rem;
+  top: -1.25rem;
   right: 1.25rem;
   left: 1.25rem;
   pointer-events: none;

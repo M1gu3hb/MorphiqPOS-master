@@ -294,6 +294,8 @@ export function LineaAyer({
   const dHoy = trazo(pHoy)
   const fin = pHoy[pHoy.length - 1]
   const finAyer = pAyer[pAyer.length - 1]
+  // Ya tarde y con ventas parecidas, los dos nombres caen en el mismo sitio: el de hoy sube un renglón.
+  const seTocan = (finAyer[0] - fin[0]) / ancho < 0.3 && Math.abs(finAyer[1] - fin[1]) / alto < 0.2
   // El cursor recorre las horas de ayer (un punto por hora); lo de hoy sólo existe hasta donde llegó.
   const idx = activa
   const xs = ayer.map((p) => p.x)
@@ -374,8 +376,8 @@ export function LineaAyer({
           className="g-aparece pointer-events-none absolute text-[0.75rem] font-medium whitespace-nowrap text-tinta tabular-nums"
           style={{
             left: pct(fin[0], ancho),
-            top: pct(fin[1], alto),
-            translate: 'calc(-100% - 12px) calc(-100% - 6px)',
+            top: pct(seTocan ? Math.min(fin[1], finAyer[1]) : fin[1], alto),
+            translate: seTocan ? 'calc(-100% - 12px) calc(-200% - 8px)' : 'calc(-100% - 12px) calc(-100% - 6px)',
           }}
         >
           {nombreHoy} {formato(hoy[hoy.length - 1].y)}

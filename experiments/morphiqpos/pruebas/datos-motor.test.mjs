@@ -88,10 +88,10 @@ test('con el motor encendido sólo se abren las pantallas que ya leen de él; ap
   const con = async (motor) => {
     const r = await build({ stdin: { contents: `export { conectada } from '~/site/datos/encendido'`, resolveDir: SRC, loader: 'ts' }, bundle: true, write: false, format: 'esm', alias: { '~': SRC }, logLevel: 'silent', define: { __MOTOR__: String(motor) } })
     const { conectada } = await import(`data:text/javascript,${encodeURIComponent(r.outputFiles[0].text)}`)
-    return ['mesas', 'cocina', 'el-negocio', 'configuracion', 'dashboard', 'cobrar', 'ticket'].filter(conectada)
+    return ['mesas', 'cocina', 'el-negocio', 'configuracion', 'dashboard', 'catalogo', 'apariencia', 'cobrar', 'ticket', 'arranque', 'componentes'].filter(conectada)
   }
-  assert.deepEqual(await con(true), ['mesas', 'cocina', 'el-negocio', 'cobrar', 'ticket'])
-  assert.equal((await con(false)).length, 7)
+  assert.deepEqual(await con(true), ['mesas', 'cocina', 'el-negocio', 'configuracion', 'dashboard', 'catalogo', 'apariencia', 'cobrar', 'ticket'])
+  assert.equal((await con(false)).length, 11)
 })
 
 test('construido apagado, en el JavaScript no queda nada que le hable al servidor; encendido, sí', async () => {

@@ -15,8 +15,9 @@ import { comoOpciones, cotizar, leerDelMenu } from './precio.ts';
  * desde lo que tenían a la vista, no sale nada: primero ven el precio nuevo. El segundo que toca «Pedir» ya no encuentra nada
  * junto, así que dos toques nunca hacen dos pedidos.
  *
- * En una mesa sin abrir se queda esperando: entra a la comanda cuando la abran (`seguir.ts`). Con la cuenta ya pedida también
- * espera, hasta que el mesero lo acepte (`aparte.ts`).
+ * Si el negocio deja que confirme la mesa, pedir también la abre (`gestos.ts`). Si no, o si esa mesa no se puede abrir sola, se queda
+ * esperando: entra a la comanda cuando la abran (`seguir.ts`). Con la cuenta ya pedida también espera, hasta que el mesero lo acepte
+ * (`aparte.ts`).
  */
 export async function pedir(
   mesa: EnLaMesa,
@@ -72,17 +73,14 @@ export async function pedir(
 }
 
 async function loConfirmaElMesero(
-  { ctx, ajustes, yo }: EnLaMesa,
+  { ctx, ajustes }: EnLaMesa,
   { cuenta }: CuentaConSusMesas,
   salen: readonly PorEntrar[],
 ): Promise<boolean> {
-  const telefonos = [...new Set([yo.id, ...salen.map(({ renglon }) => renglon.lugarId)])];
-  const confirmados = await repoPortal.yaConfirmados(ctx.tx, telefonos);
   // Partirlo en varios envíos no lo hace menos.
   const antes = await repoPortal.desdeElMesero(ctx.tx, cuenta.id);
   return confirmaElMesero({
     confirma: ajustes.portal.confirma,
-    estrena: telefonos.some((lugarId) => !confirmados.has(lugarId)),
     conDescuento: cuenta.descuento !== null,
     piezas: salen.reduce((suma, { renglon }) => suma + renglon.cantidad, antes.piezas),
     centavos: salen.reduce(

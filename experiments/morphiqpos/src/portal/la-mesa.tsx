@@ -31,7 +31,7 @@ export function LaMesa({ foto, estilo, fallo, dicho, alCerrar, alPedir, alQuitar
       alCerrar={alCerrar}
       pie={
         <>
-          {pide && !fallo && <p className="p-antes">{!mesa.abierta ? 'Sale en cuanto les abran la mesa.' : puede.confirma === 'mesero' ? `${elMesero(mesa.mesero)} lo confirma con ustedes y sale a la cocina.` : 'Sale directo a la cocina.'}</p>}
+          {pide && !fallo && <p className="p-antes">{puede.confirma === 'mesa' ? 'Sale directo a la cocina.' : mesa.abierta ? `${elMesero(mesa.mesero)} lo confirma con ustedes y sale a la cocina.` : 'Sale en cuanto les abran la mesa.'}</p>}
           <footer className="p-vista-pie">
             {estilo.ve.precios && (n > 0 || pedidas.length > 0) && (
               <p className="p-total">

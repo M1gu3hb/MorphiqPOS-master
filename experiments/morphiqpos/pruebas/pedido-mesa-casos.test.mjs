@@ -50,9 +50,10 @@ async function conFlanGuardado() {
 // ─── Sigue llamando mientras quede algo por confirmar ───────────────────────
 
 test('mandar sola: lo que espera el visto bueno sigue llamando aunque después salga otro pedido', async () => {
-  mandaSola()
   const { n, p } = await sola()
   await pide(p, 'guacamole')
+  // Cuando pidieron lo confirmaba el mesero; desde ahora, la mesa.
+  mandaSola()
   m.abrirMesa(n, 1, 0)
   await pasa()
   await pasa()
@@ -78,9 +79,10 @@ test('mandar sola: si el mesero anotaba uno igual, lo ve él, y sigue llamando a
 })
 
 test('mandar sola: repetir algo que espera el visto bueno no lo saca sin confirmar', async () => {
-  mandaSola()
   const { n, p } = await sola()
   await pide(p, 'guacamole')
+  // Cuando pidieron lo confirmaba el mesero; desde ahora, la mesa.
+  mandaSola()
   m.abrirMesa(n, 1, 0)
   await pasa()
   await pasa()
@@ -239,9 +241,10 @@ test('manda nunca saca algo que no esté en su lista', async () => {
 })
 
 test('mandar sola: volver a pedir algo guardado no saca ni eso ni lo que el mesero tenía a medias', async () => {
-  mandaSola()
   const { n, p } = await sola()
   await pide(p, 'guacamole', 'flan')
+  // Cuando pidieron lo confirmaba el mesero; desde ahora, la mesa.
+  mandaSola()
   m.abrirMesa(n, 1, 0)
   await pasa()
   await pasa()

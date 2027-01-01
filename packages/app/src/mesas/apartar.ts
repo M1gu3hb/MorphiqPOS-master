@@ -34,7 +34,7 @@ const retrato = (mesas: readonly repoSala.MesaApartada[]): string =>
   JSON.stringify(mesas.map(({ id, cuentaId, unidaA }) => [id, cuentaId, unidaA]));
 
 /** Aparta unas mesas con sus grupos y sus cuentas. */
-export async function apartarMesas(ctx: Contexto, mesaIds: readonly string[]): Promise<Apartado> {
+export async function apartarMesas(ctx: EnServicio, mesaIds: readonly string[]): Promise<Apartado> {
   const { tx, ahora } = ctx;
   const { organizacionId } = ctx.ambito;
   const ajustes = await leerAjustes(tx, organizacionId, ahora);

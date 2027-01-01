@@ -128,9 +128,9 @@ test('una mesa sin abrir llama; un toque la abre para los que pidieron y sale to
   assert.ok(enCaja(n) > 0)
 })
 
-test('sólo abrirla deja el pedido por confirmar, aunque el portal mande solo', async () => {
-  t.guardado.set(m.CLAVE_CONFIG, JSON.stringify({ puede: { confirma: 'mesa' } }))
+test('sólo abrirla deja el pedido por confirmar, aunque desde entonces el portal mande solo', async () => {
   const { n } = await sola([['guacamole']])
+  t.guardado.set(m.CLAVE_CONFIG, JSON.stringify({ puede: { confirma: 'mesa' } }))
   m.abrirMesa(n, 1, 0)
   await pasa()
   await pasa()

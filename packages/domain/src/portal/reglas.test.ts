@@ -86,18 +86,17 @@ describe('lo que eligió', () => {
 });
 
 describe('quién confirma lo pedido', () => {
-  const chico = { confirma: 'mesa', estrena: false, conDescuento: false, piezas: 20, centavos: 200_000n } as const;
+  const chico = { confirma: 'mesa', conDescuento: false, piezas: 60, centavos: 600_000n } as const;
 
-  it('la mesa, si el negocio lo dejó, su gente ya pidió antes y no es mucho', () => {
+  it('la mesa, si el negocio lo dejó y no es mucho', () => {
     expect(confirmaElMesero(chico)).toBe(false);
   });
 
   it.each([
     ['así lo eligió el negocio', { confirma: 'mesero' }],
-    ['es lo primero de alguien', { estrena: true }],
     ['la cuenta trae descuento', { conDescuento: true }],
-    ['son muchas piezas', { piezas: 21 }],
-    ['es mucho dinero', { centavos: 200_001n }],
+    ['son muchas piezas', { piezas: 61 }],
+    ['es mucho dinero', { centavos: 600_001n }],
   ] as const)('el mesero, si %s', (_, cambia) => {
     expect(confirmaElMesero({ ...chico, ...cambia })).toBe(true);
   });

@@ -15,7 +15,7 @@ before(
     void (pantalla = await pantallaConMotor(`
       export * as datos from '~/site/datos/datos'
       export { traerDatos } from '~/site/datos/datos-vivos'
-      export { menuDe, SECCIONES } from '~/site/configuracion'
+      export { seOfrece, SECCIONES } from '~/site/configuracion'
       export { pedirLugar } from '~/site/lugar'
       export { ponerRuta } from '~/site/router'
       import { useDatosDelNegocio, usePorQueFaltan } from '~/site/datos/datos'
@@ -106,12 +106,12 @@ test('cuenta lo que dice el servidor, y dice por qué si no llega', async () => 
 })
 
 test('a gerencia no se le ofrece, y si llega se le dice de quién es', async () => {
-  const enElMenu = () => m.menuDe('mesas').usadas.map((s) => s.id)
-  assert.ok(enElMenu().includes('datos'))
+  const enLaPortada = () => m.SECCIONES.filter(m.seOfrece).map((s) => s.id)
+  assert.ok(enLaPortada().includes('datos'))
   m.salir()
   m.cerrar()
   await entra(GERENTE)
-  assert.ok(!enElMenu().includes('datos'))
+  assert.ok(!enLaPortada().includes('datos'))
   await m.traerDatos()
   assert.equal(mandado('datos').length, 1, 'no se le pide al servidor lo que no le toca')
   assert.match(texto(m.pintaDatos()), /Los datos los saca y los cambia la dueña o la administración/)

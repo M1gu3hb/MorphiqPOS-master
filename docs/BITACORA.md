@@ -2,6 +2,32 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 31 de diciembre de 2026 · Lo que pide el cliente desde su teléfono puede salir directo a la cocina
+
+En Portal QR, «¿Quién manda el pedido a la cocina?» ya hace lo que dice con «La mesa»: nadie del restaurante tiene que tocar nada. De fábrica sigue siendo el mesero.
+
+- **También lo primero que pide cada teléfono.** Antes, ése lo mandaba siempre el mesero.
+- **En una mesa libre, pedir la abre**, con cuántos teléfonos están sentados, y sale en Cocina. Queda a nombre de quien la tiene de fijo; si nadie la tiene, sin nadie a cargo, y se cobra como cualquiera.
+- **Sigue esperando a alguien del restaurante** la reservada, la que está por limpiar o fuera de servicio, la de una sección cerrada, la que ya pidió su cuenta, la que trae descuento, y lo que pase de 60 piezas o de 6,000 pesos desde que pasó el mesero (antes, 20 y 2,000).
+- Si no se pudo pedir (subió un precio, cerró la caja), la mesa tampoco se abre.
+- En la demostración hace lo mismo.
+- Prueba nueva: `portal/abre-sola.integracion.ts`.
+
+## 31 de diciembre de 2026 · Las cuatro pantallas que faltaban ya leen del restaurante de verdad
+
+Casi todo se nota sólo al construir con `MOTOR=1`. Sin migraciones. Las pantallas se ven igual que como se aprobaron.
+
+- **El día.** Las ventas, lo que está abierto, lo que se invitó, lo que se devolvió, las horas, los platillos y el equipo salen de lo que hay en el servidor, con los mismos números que Corte, Ventas y Negocio. El día se corta a la hora del negocio, no a medianoche. Un restaurante que apenas abre no enseña ceros ni el ejemplo.
+- **La meta del día** se guarda en el negocio (antes, sólo en el aparato) y se pone en El negocio. La ve quien lleva el restaurante.
+- **La portada de Configuración.** La maqueta dice el nombre y la dirección del negocio, y lo que falta configurar está sin luz de verdad. El buscador encuentra sólo lo que esa persona puede abrir.
+- **Catálogo e insumos.** Cómo se compra cada cosa es del insumo, el mismo de Almacén: se cambia en cualquiera de los dos y se ve en los dos. Los motivos para cancelar, descontar e invitar son del negocio y son los que se ofrecen en Tomar orden y Cobrar. Dicen cuántas veces se usaron este mes.
+- **Apariencia.** Lo que ahí se escoge es del negocio y lo ven todos sus aparatos al entrar o al volver a la pestaña. La versión ligera y lo que alguien cambió a mano se quedan en su aparato.
+- **La gerencia** ve Apariencia y los motivos, y no los cambia: los cambia la dueña o la administración.
+- **Registros** cuenta quién cambió la meta, los motivos y cómo se ve el punto de venta.
+- **«Deshacer» ya no tapa «Cambiar foto»** en la ficha del platillo (Negocio › Carta): va en la orilla de arriba del panel. Esto se nota también sin el motor.
+- **No le habla más seguido al servidor.** Lo de estas pantallas va en la llamada que ya se hacía, o se pide sólo al entrar.
+- **Todavía no está:** cambiar los motivos de merma (son los mismos para todos los restaurantes), escoger con cuántos días avisa el almacén, y que el logotipo se vea en los demás aparatos.
+
 ## 31 de diciembre de 2026 · Cliente frecuente, con el motor
 
 Con `MOTOR=1`, la tarjeta de cliente frecuente se arma, se suma, se usa y se enseña con lo que dice el servidor. Sin él se ve igual que antes, y nace apagada.
