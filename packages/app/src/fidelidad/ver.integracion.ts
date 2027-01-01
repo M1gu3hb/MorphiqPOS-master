@@ -2,6 +2,9 @@ import { cerrarDb, obtenerDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { abrirCaja } from '../caja/abrir.ts';
+import { anadirCliente } from '../clientes/cambiar.ts';
+import { TELEFONOS_SIN_NADIE } from '../clientes/telefonos-de-nadie.ts';
+import { verClientes } from '../clientes/ver.ts';
 import { comando } from '../produccion.ts';
 import { cobrada, encender, noPorque, ponerTarjeta, type TarjetaDePrueba } from '../pruebas/fidelidad.ts';
 import { servicioDePrueba, type Servicio } from '../pruebas/servicio.ts';
@@ -54,6 +57,38 @@ describe('buscar una tarjeta', () => {
     expect(await otro.como('Mesera').hace(buscarTarjeta, { texto: '5512345678' })).toEqual([]);
     await s.como('Dueña').hace(borrarTarjeta, { tarjeta: ana.id });
     expect(await busca('5678')).toEqual([]);
+  });
+});
+
+describe('buscar teléfonos que no son de nadie', () => {
+  const deNadie = (n: number) => `55${String(10_000_000 + n)}`;
+  const DEMASIADOS = { ok: false, error: { codigo: 'DEMASIADOS_INTENTOS', datos: { esperaSegundos: expect.any(Number) } } };
+
+  it('se cuentan juntos los de Clientes y los de las tarjetas, por persona y por día', async () => {
+    const enTarjetas = (texto: string, quien: 'Mesera' | 'Cajero' | 'Gerente' = 'Mesera') => s.como(quien).intenta(buscarTarjeta, { texto });
+    const enClientes = (busca: string) => s.como('Mesera').intenta(verClientes, { busca });
+    const DE_AQUI = 25;
+    for (let n = 0; n < TELEFONOS_SIN_NADIE.intentos; n += 1) {
+      expect(await (n < DE_AQUI ? enTarjetas : enClientes)(deNadie(n))).toMatchObject({ ok: true });
+    }
+    expect(await enTarjetas(deNadie(99))).toMatchObject(DEMASIADOS);
+    expect(await enTarjetas('5512345678')).toMatchObject(DEMASIADOS);
+    expect(await enClientes(deNadie(99))).toMatchObject(DEMASIADOS);
+    // Por nombre o por los últimos cuatro, igual que siempre; y es de cada quien.
+    for (const texto of ['5678', 'ana']) expect(await enTarjetas(texto)).toMatchObject({ ok: true, datos: [{ id: ana.id }] });
+    expect(await enTarjetas('5512345678', 'Cajero')).toMatchObject({ ok: true, datos: [{ id: ana.id }] });
+  });
+
+  it('el que sí es de alguien no cuenta, tenga tarjeta o sólo ficha', async () => {
+    const { cliente } = await s.como('Gerente').hace(anadirCliente, { nombre: 'Luis', telefono: '5510479925' });
+    const busca = (texto: string) => s.como('Mesera').intenta(buscarTarjeta, { texto });
+    for (let n = 1; n < TELEFONOS_SIN_NADIE.intentos; n += 1) await s.como('Mesera').hace(verClientes, { busca: deNadie(n) });
+    for (let vez = 0; vez < 4; vez += 1) {
+      expect(await busca('5512345678')).toMatchObject({ ok: true, datos: [{ id: ana.id }] });
+      expect(await busca('5510479925')).toMatchObject({ ok: true, datos: [{ id: cliente, sinTarjeta: true }] });
+    }
+    expect(await busca(deNadie(0))).toMatchObject({ ok: true, datos: [] });
+    expect(await busca(deNadie(0))).toMatchObject(DEMASIADOS);
   });
 });
 
@@ -176,6 +211,11 @@ describe('cómo va el programa', () => {
       consumidoCentavos: SOPA * 2, porVencer: 0, revisar: [],
       codigos: { hoy: 0, alcanza: 600, sonMuchos: false },
     });
+    // Borrada, ya no es una de las que volvieron; lo que consumió y lo que se le regaló sí pasó.
+    await s.como('Dueña').hace(borrarTarjeta, { tarjeta: ana.id });
+    expect(await s.como('Gerente').hace(verComoVa, {})).toMatchObject({
+      tarjetas: 1, volvieron: 0, canjes: 1, regaladoCentavos: 1_400, consumidoCentavos: SOPA * 2,
+    });
   });
 
   it('avisa de lo que vence en un mes', async () => {
@@ -190,5 +230,28 @@ describe('cómo va el programa', () => {
     expect((await s.como('Dueña').hace(verComoVa, {})).revisar).toEqual([
       { que: 'a-mano', quien: 'Gerente', tarjeta: null, veces: 5 },
     ]);
+  });
+
+  it('que un cliente venga seguido y sume solo no es de llamar la atención, salvo que sea demasiado', async () => {
+    await s.como('Cajero', { aparato: 'caja' }).hace(abrirCaja, { fondoCentavos: 0 });
+    const cuenta = await cobrada(s, 1, [['Sopa']]);
+    const { organizacionId, sucursalId } = s.negocio;
+    const suma = async (veces: number, como: 'telefono' | null) => {
+      const filas = Array.from({ length: veces }, () => {
+        const id = crypto.randomUUID();
+        return {
+          id, grupo_id: id, organizacion_id: organizacionId, sucursal_id: sucursalId, tarjeta_id: ana.id, que: 'visita',
+          de: 'visitas', cuanto: 1, cuenta_id: cuenta, regla: '{}', consumo_centavos: 0n, como,
+          empleado_id: s.empleo('Cajero'), dia: '2026-12-24',
+        };
+      });
+      await obtenerDb().insertInto('fidelidad_movimientos').values(filas).execute();
+      return (await s.como('Dueña').hace(verComoVa, {})).revisar;
+    };
+    const deSuCuenta = (veces: number) => ({ que: 'misma-tarjeta', quien: 'Cajero', tarjeta: 'Ana Pérez', veces });
+    expect(await suma(14, null)).toEqual([]);
+    expect(await suma(1, null)).toEqual([deSuCuenta(15)]);
+    // Las que alguien suma por su teléfono llaman la atención mucho antes.
+    expect(await suma(5, 'telefono')).toEqual([deSuCuenta(15), deSuCuenta(5)]);
   });
 });

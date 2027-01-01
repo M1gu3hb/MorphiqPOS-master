@@ -11,6 +11,7 @@ import { Menu, MenuDisparo, MenuGrupo, MenuGrupoRadio, MenuLista, MenuRadio, Men
 import { useMotorDeVidrio } from '~/ui/vidrio-tarde'
 
 import { esMia } from './cocina-avisa'
+import { useFrecuentesDelMotor } from './frecuentes'
 import { BotonTema, Configuracion, Engrane, Quien } from './herramientas'
 import { conUnaSolaParada, plegarLateral, useNav } from './nav'
 import { useSucursal } from './negocio-vivo'
@@ -83,6 +84,7 @@ export function Navegacion() {
   // El indicador líquido: encendido, sin «calma», y no en el nivel de ahorro que pone la barra en cristal.
   const conLente = useAnimacion('indicador') && barra !== 'cristal' && motor
   const persona = usePersona()
+  const tarjetas = useFrecuentesDelMotor()?.encendido
   const pendientes = usePendientes()
   const sucursal = useSucursal()
 
@@ -90,7 +92,7 @@ export function Navegacion() {
   const grupos = useMemo(() => {
     const mias = persona ? PARADAS.filter((p) => puede(persona.rol, p.id)) : PARADAS
     return GRUPOS_RUTA.map((g) => ({ ...g, paradas: mias.filter((p) => p.grupo === g.id) })).filter((g) => g.paradas.length > 0)
-  }, [persona])
+  }, [persona, tarjetas])
   const cuantas = grupos.reduce((n, g) => n + g.paradas.length, 0)
   useLayoutEffect(() => conUnaSolaParada(cuantas <= 1), [cuantas])
 

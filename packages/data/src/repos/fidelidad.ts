@@ -124,6 +124,20 @@ export async function leerTarjeta(
   return (await suTarjeta(tx, organizacionId).where('id', '=', tarjetaId).executeTakeFirst()) ?? null;
 }
 
+/** Con su llave: sólo para hacer o comprobar su enlace. */
+export async function leerConLlave(
+  tx: Transaccion,
+  organizacionId: string,
+  tarjetaId: string,
+): Promise<(TarjetaGuardada & { readonly llave: string }) | null> {
+  const fila = await suTarjeta(tx, organizacionId)
+    .select('llave')
+    .$narrowType<{ llave: string }>()
+    .where('id', '=', tarjetaId)
+    .executeTakeFirst();
+  return fila ?? null;
+}
+
 /** La de ese teléfono. Sólo para quien ya comprobó que es suyo. */
 export async function leerDelTelefono(
   tx: Transaccion,
@@ -138,7 +152,7 @@ export async function leerDelTelefono(
   return fila ?? null;
 }
 
-/** Contesta su id, o nulo si ese teléfono ya tiene. */
+/** Contesta su id, o nulo si ese teléfono ya tiene. `aviso` nulo: la hizo el negocio desde su ficha. */
 export async function crearTarjeta(
   tx: Transaccion,
   organizacionId: string,
@@ -146,7 +160,7 @@ export async function crearTarjeta(
     readonly llave: string;
     readonly nombre: string;
     readonly telefono: string;
-    readonly aviso: string;
+    readonly aviso: string | null;
     readonly ahora: Date;
   },
 ): Promise<string | null> {
@@ -257,6 +271,52 @@ export async function ponerDelEquipo(
     .where('borrada_en', 'is', null)
     .executeTakeFirst();
   return numUpdatedRows > 0n;
+}
+
+/** Cambia de quién dice que es. */
+export async function ponerDatosDeTarjeta(
+  tx: Transaccion,
+  organizacionId: string,
+  tarjetaId: string,
+  datos: { readonly nombre?: string; readonly telefono?: string },
+): Promise<void> {
+  await tx
+    .updateTable('fidelidad_tarjetas')
+    .set(datos)
+    .where('organizacion_id', '=', organizacionId)
+    .where('id', '=', tarjetaId)
+    .where('borrada_en', 'is', null)
+    .execute();
+}
+
+/** Si una era de alguien del equipo, la que se queda también: si no, dejaría de pedir a gerencia. */
+export async function heredarDelEquipo(
+  tx: Transaccion,
+  organizacionId: string,
+  { de, a }: { readonly de: string; readonly a: string },
+): Promise<void> {
+  await sql`
+    update fidelidad_tarjetas queda set empleado_id = se_va.empleado_id
+      from fidelidad_tarjetas se_va
+     where queda.organizacion_id = ${organizacionId} and queda.id = ${a} and queda.empleado_id is null
+       and se_va.organizacion_id = ${organizacionId} and se_va.id = ${de}`.execute(tx);
+}
+
+/**
+ * Todo lo que pasó en una tarjeta es ahora de otra, con sus mismos ids: lo que ya sumó o se canjeó sigue contando una vez.
+ * Las lecturas con que se canjeó van con su canje, en el mismo paso.
+ */
+export async function pasarMovimientos(
+  tx: Transaccion,
+  organizacionId: string,
+  { de, a }: { readonly de: string; readonly a: string },
+): Promise<void> {
+  await sql`
+    with leidas as (
+      update fidelidad_lecturas set tarjeta_id = ${a}, paso = null
+       where organizacion_id = ${organizacionId} and tarjeta_id = ${de} and canje_id is not null)
+    update fidelidad_movimientos set tarjeta_id = ${a}, vino_de = coalesce(vino_de, tarjeta_id)
+     where organizacion_id = ${organizacionId} and tarjeta_id = ${de}`.execute(tx);
 }
 
 const SIN_DATOS = { llave: null, nombre: null, telefono: null, empleado_id: null, paso: null };
@@ -499,6 +559,39 @@ export async function quienUso(tx: Transaccion, organizacionId: string, cosaId: 
     .where('cosa_id', '=', cosaId)
     .executeTakeFirst();
   return fila?.id ?? null;
+}
+
+export interface PremioEnUnaCuenta {
+  /** El renglón que salió gratis. */
+  readonly renglonId: string;
+  readonly cuentaId: string;
+  readonly canjeId: string;
+  readonly tarjetaId: string;
+  readonly sucursalId: string;
+}
+
+/** Los premios que se usaron en una cuenta, o el de un renglón. Salen de sus renglones: al unir mesas se van con ellos. */
+export async function premiosEnCuenta(
+  tx: Transaccion,
+  organizacionId: string,
+  cual: { readonly cuentaId: string } | { readonly renglonId: string } | { readonly canjeId: string },
+): Promise<readonly PremioEnUnaCuenta[]> {
+  const es =
+    'cuentaId' in cual
+      ? sql`l.orden_id = ${cual.cuentaId}`
+      : 'renglonId' in cual
+        ? sql`l.id = ${cual.renglonId}`
+        : sql`u.movimiento_id = ${cual.canjeId}`;
+  const { rows } = await sql<PremioEnUnaCuenta>`
+    select l.id as "renglonId", l.orden_id as "cuentaId", m.id as "canjeId", m.tarjeta_id as "tarjetaId",
+           m.sucursal_id as "sucursalId"
+      from orden_lineas l
+      join fidelidad_usados u on u.cosa_id = l.id and u.organizacion_id = l.organizacion_id
+      join fidelidad_movimientos m on m.id = u.movimiento_id and m.que = 'canje'
+     where l.organizacion_id = ${organizacionId} and ${es}
+     order by m.tarjeta_id, m.orden
+  `.execute(tx);
+  return rows;
 }
 
 export interface CuentaCobrada {

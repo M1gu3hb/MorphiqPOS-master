@@ -11,10 +11,11 @@ import { json } from '../_lib/lab.js';
 const conCodigo = (req) => hasAccess(req.headers.cookie, process.env.LAB_KEY || process.env.BLOB_READ_WRITE_TOKEN || '');
 
 /**
- * Las del teléfono del comensal: quien lee el código de su mesa no tiene el del sitio. Se abren sólo con PORTAL_ABIERTO=1, y sólo
- * éstas: no llevan sesión, y su mesa sale de la cookie de su lugar (packages/app/src/portal/rutas.ts).
+ * Las del teléfono del cliente: quien lee el código de su mesa o abre el enlace de su tarjeta no tiene el del sitio. Se abren sólo con
+ * PORTAL_ABIERTO=1, y sólo éstas: no llevan sesión. La mesa sale de la cookie de su lugar (packages/app/src/portal/rutas.ts); la
+ * tarjeta, de su enlace firmado (packages/app/src/fidelidad/por-enlace.ts).
  */
-const DEL_COMENSAL = new Set(['sentarse', 'mesa-del-comensal', 'carta-del-comensal', 'gesto-del-comensal']);
+const DEL_COMENSAL = new Set(['sentarse', 'mesa-del-comensal', 'carta-del-comensal', 'gesto-del-comensal', 'tarjeta-por-enlace']);
 const pasaLaPuerta = (req, accion) => (process.env.PORTAL_ABIERTO === '1' && DEL_COMENSAL.has(accion)) || conCodigo(req);
 
 export default async function handler(req, res) {

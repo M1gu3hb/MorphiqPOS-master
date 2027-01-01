@@ -3,6 +3,7 @@ import { repoClientes } from '@morphiqpos/data';
 import { limpiarNombre, limpiarTelefono, sirveTelefono } from '@morphiqpos/domain/publico';
 import { z } from 'zod';
 
+import { textoEntrada } from '../entradas.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 
 /** Lo que se escribe de un cliente, y las dos respuestas que se repiten. Ni los errores ni el rastro dicen quién es. */
@@ -30,10 +31,7 @@ export const telefonoDeCliente = z
     return z.NEVER;
   });
 
-export const notaDeCliente = z
-  .string()
-  .trim()
-  .max(LARGO_DE_LA_NOTA)
+export const notaDeCliente = textoEntrada(LARGO_DE_LA_NOTA)
   .nullable()
   .transform((texto) => (texto === '' ? null : texto));
 

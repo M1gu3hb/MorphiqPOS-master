@@ -33,10 +33,12 @@ export async function leerRegistro(
 ): Promise<readonly RenglonGuardado[]> {
   const { rows } = await sql<RenglonGuardado>`
     select m.id, m.orden, m.created_at as cuando, m.que, m.de, m.cuanto, m.tarjeta_id as tarjeta, t.nombre,
-           m.cuenta_id as "cuentaId", m.premio ->> 'nombre' as premio, m.motivo, m.como,
+           m.cuenta_id as "cuentaId", coalesce(m.premio, c.premio) ->> 'nombre' as premio, m.motivo, m.como,
            p.nombre as quien, pa.nombre as autorizo
       from fidelidad_movimientos m
       join fidelidad_tarjetas t on t.id = m.tarjeta_id
+      -- Un premio que volvió dice cuál era.
+      left join fidelidad_movimientos c on c.id = m.sobre_id and c.que = 'canje' and m.que in ('regresa', 'deshace')
       left join empleos e on e.id = m.empleado_id
       left join personas p on p.id = e.persona_id
       left join empleos ea on ea.id = m.autoriza_id
@@ -85,7 +87,8 @@ export async function leerNumeros(
              where organizacion_id = ${organizacionId} and borrada_en is null) as tarjetas,
            (select count(*)::int from fidelidad_tarjetas
              where organizacion_id = ${organizacionId} and borrada_en is null and created_at >= ${desde}) as nuevas,
-           (select count(*)::int from (select 1 from vino group by tarjeta_id having count(*) > 1) v) as volvieron,
+           (select count(*)::int from (select 1 from vino join fidelidad_tarjetas t on t.id = vino.tarjeta_id and t.borrada_en is null
+                                         group by vino.tarjeta_id having count(*) > 1) v) as volvieron,
            (select count(*)::int from vivos where que = 'canje') as canjes,
            (select coalesce(sum((premio ->> 'costo')::bigint), 0)::bigint from vivos where que = 'canje') as regalado,
            (select coalesce(sum(consumo_centavos), 0)::bigint from vino) as consumido,
@@ -121,6 +124,9 @@ export interface PorRevisar {
   readonly veces: number;
 }
 
+/** Que venga seguido y se le cobre a su nombre es lo normal: tiene que repetirse mucho más para llamar la atención. */
+const SI_SUMO_SOLA = 3;
+
 /** Lo que se repite demasiado desde ese día. */
 export async function leerPorRevisar(
   tx: Transaccion,
@@ -131,17 +137,18 @@ export async function leerPorRevisar(
     with recientes as (
       select case when m.que = 'mano' then 'a-mano' when m.que = 'canje' then 'con-pin' else 'misma-tarjeta' end as que,
              m.empleado_id, case when m.que in ('visita', 'puntos') then t.nombre end as nombre,
-             case when m.que in ('visita', 'puntos') then m.tarjeta_id end as tarjeta_id, false as con_ticket
+             case when m.que in ('visita', 'puntos') then m.tarjeta_id end as tarjeta_id, false as con_ticket,
+             m.como is null and m.que in ('visita', 'puntos') as sola
         from fidelidad_movimientos m
         join fidelidad_tarjetas t on t.id = m.tarjeta_id
        where m.organizacion_id = ${organizacionId} and m.created_at >= ${desde} and m.empleado_id is not null
          and (${sucursalId}::uuid is null or m.sucursal_id = ${sucursalId}) and ${VIVO}
          -- Sin el código del cliente enfrente.
-         and (m.que = 'mano' or (m.que in ('visita', 'puntos') and m.como = 'telefono')
+         and (m.que = 'mano' or (m.que in ('visita', 'puntos') and (m.como = 'telefono' or m.como is null))
               or (m.que = 'canje' and m.autoriza_id is not null))
       union all
       -- Con ticket suma el cliente: cuenta para quien sacó su código.
-      select 'misma-tarjeta', s.empleado_id, t.nombre, m.tarjeta_id, true
+      select 'misma-tarjeta', s.empleado_id, t.nombre, m.tarjeta_id, true, false
         from fidelidad_movimientos m
         join fidelidad_tarjetas t on t.id = m.tarjeta_id
         join fidelidad_pases s on s.cuenta_id = m.cuenta_id
@@ -153,8 +160,8 @@ export async function leerPorRevisar(
       from recientes r
       join empleos e on e.id = r.empleado_id
       join personas p on p.id = e.persona_id
-     group by r.que, r.empleado_id, p.nombre, r.tarjeta_id, r.nombre
-    having count(*) >= ${veces}
+     group by r.que, r.empleado_id, p.nombre, r.tarjeta_id, r.nombre, r.sola
+    having count(*) >= ${veces} * case when r.sola then ${SI_SUMO_SOLA}::int else 1 end
      order by veces desc, 1, p.nombre
   `.execute(tx);
   return rows;

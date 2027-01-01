@@ -154,6 +154,22 @@ export async function subir(
   return { movimiento, cuanto: base.cuanto, saldo, gano: gana.map(aLaVista) };
 }
 
+/**
+ * Aparta la tarjeta que diga `donde`, aunque ya no esté, y contesta lo que dijo. Si mientras la esperaba la unieron con
+ * otra, lo suyo ya está en ésa: se pregunta otra vez y se aparta la que es.
+ */
+export async function apartarDonde<T extends { readonly tarjetaId: string }>(
+  { tx, ambito }: QuienMueve,
+  donde: () => Promise<T | null>,
+): Promise<T | null> {
+  let dice = await donde();
+  for (let apartada = ''; dice !== null && dice.tarjetaId !== apartada; dice = await donde()) {
+    apartada = dice.tarjetaId;
+    await repoFidelidad.apartarAunqueNoEste(tx, ambito.organizacionId, apartada);
+  }
+  return dice;
+}
+
 /** Escribe lo contrario de un grupo, y lo que usó (la cuenta, el premio) se puede volver a usar. */
 export async function revertir(
   ctx: QuienMueve,

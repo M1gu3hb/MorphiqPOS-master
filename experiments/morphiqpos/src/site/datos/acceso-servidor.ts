@@ -14,6 +14,7 @@ import { empezarSalon, olvidarSalon, traerMesas } from './mesas-vivas'
 import { empezarLlevar } from './llevar-vivos'
 import { FalloMotor, pedir, SIN_RESPUESTA } from './motor'
 import { empezarClientes } from './clientes-vivos'
+import { empezarFrecuentes, olvidarFrecuentes } from './frecuentes-vivos'
 import { empezarOrdenes, olvidarOrdenes } from './ordenes-vivas'
 import { empezarPersonas } from './personas-vivas'
 import { personaDeSesion } from './puestos'
@@ -103,6 +104,7 @@ export const servidor: Puerta = {
       empezarTickets(persona)
       empezarPersonas(persona)
       empezarClientes()
+      empezarFrecuentes(persona)
       empezarOrdenes(persona)
       empezarLlevar()
       empezarCocina(persona)
@@ -128,6 +130,7 @@ export const servidor: Puerta = {
     empezarTickets(null)
     empezarPersonas(null)
     empezarClientes()
+    olvidarFrecuentes()
     olvidarCocina()
     empezarAvisos()
     olvidarGestos()

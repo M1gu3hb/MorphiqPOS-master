@@ -1,3 +1,4 @@
+import type { MovimientoDeTarjeta, TarjetaAlCobrar } from './fidelidad.ts';
 import type { DatosParaLlevar } from './para-llevar.ts';
 import type { ComensalEnPiso, RenglonDelPortal } from './portal-en-piso.ts';
 import type { PropinaDelPortal } from './portal.ts';
@@ -168,6 +169,8 @@ export interface CobroHecho {
   readonly cambioCentavos: number;
   /** `false`: fue un abono, o a la cuenta le faltan partes por pagar. */
   readonly terminada: boolean;
+  /** Lo que pasó con la tarjeta de su cliente. Sin esto: no hay cliente, o el negocio no usa tarjetas. */
+  readonly tarjeta?: TarjetaAlCobrar;
 }
 
 /** Lo que entró en otra caja que sigue abierta: se devuelve desde ella, pidiéndolo con su `cajaId`. */
@@ -212,4 +215,10 @@ export interface CambioEnLaCuenta {
   readonly descuentoTopadoCentavos: number | null;
   /** Al cancelar: el renglón que quedó cancelado. Con él se deshace (`regresar-renglon`). */
   readonly canceladoId?: string;
+}
+
+/** Un premio de la tarjeta usado en esta cuenta: una pieza de `renglonId` ya no se cobra. Quitarle la cortesía lo regresa. */
+export interface PremioEnLaCuenta extends CambioEnLaCuenta {
+  readonly renglonId: string;
+  readonly tarjeta: MovimientoDeTarjeta;
 }

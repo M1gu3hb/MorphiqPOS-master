@@ -1,19 +1,20 @@
 import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 
-import { conDiseno, mismaCara, type Guardado } from '~/fidelidad/cara/estilos'
-import type { Programa } from '~/fidelidad/datos/tipos'
+import { useArmar, type Todo } from '~/fidelidad/armar'
+import { conDiseno, mismaCara } from '~/fidelidad/cara/estilos'
 import { cuentaDeSiempre, ejemplo } from '~/fidelidad/ejemplo'
 import { ParaInvitar } from '~/fidelidad/personal/su-qr'
 import * as P from '~/fidelidad/prueba'
-import { useFrecuentes, usePuertaDelNegocio } from '~/fidelidad/usa'
 import { momento } from '~/momentos'
+import { MOTOR } from '~/site/datos/encendido'
+import { LA_CAMBIAN } from '~/site/datos/puestos'
 import { tomarLugar, useLlegar } from '~/site/lugar'
 import { useNegocio } from '~/site/negocio-vivo'
 import { usePrefs } from '~/site/prefs'
 import { Enlace } from '~/site/router'
 import { Ico } from '~/ui/base'
-import { Segmentado } from '~/ui/controles'
+import { Boton, Segmentado } from '~/ui/controles'
 import { Interruptor } from '~/ui/entradas'
 import { Hoja } from '~/ui/hoja'
 import { Suelta, Tarjeta } from '~/ui/tarjeta'
@@ -32,30 +33,30 @@ const PESTANAS: readonly { value: Pestana; label: string }[] = [
   { value: 'reglas', label: 'Las reglas' },
   { value: 'va', label: 'Cómo va' },
 ]
-type Todo = Readonly<{ programa: Programa; cara: Guardado }>
 type Toque = Readonly<{ que: string; antes: Todo; bien: boolean }>
 
 export default function Frecuentes() {
-  const { estado, cara: guardada } = useFrecuentes()
-  const puerta = usePuertaDelNegocio()
   const n = useNegocio()
   const { version } = usePrefs()
   const [pedido] = useState(() => tomarLugar(LUGARES))
   const [pestana, setPestana] = useState<Pestana>(() => LUGARES[pedido ?? 'frecuente-cara'].pestana)
-  useLlegar(pedido ? LUGARES[pedido].foco : undefined)
-  // Lo que se está poniendo se ve al instante; guardarlo va detrás.
-  const [ahora, setAhora] = useState<Todo | null>(null)
-  const [toque, setToque] = useState<Toque | null>(null)
-  const a: Todo = ahora ?? { programa: estado.programa, cara: guardada }
+  const armar = useArmar(pestana === 'va')
+  const { a, espera, soloVe, comoVa, registro, movimientos, pregunta } = armar
   const { programa, cara } = a
+  // Hasta que lo suyo esté en la pantalla no hay a dónde llegar.
+  useLlegar(pedido && (LUGARES[pedido].pestana === 'va' ? comoVa !== null : !espera) ? LUGARES[pedido].foco : undefined)
+  const [toque, setToque] = useState<Toque | null>(null)
+  /** Cómo estaba antes de empezar a tocar ese ajuste: lo que se escribe seguido se deshace junto. */
+  const desde = useRef<Omit<Toque, 'bien'> | null>(null)
 
   const guarda = async (que: string, nuevo: Todo, antes: Todo | null) => {
-    setAhora(nuevo)
-    const rs = await Promise.all([nuevo.cara === a.cara ? null : puerta.guardarCara(nuevo.cara), nuevo.programa === a.programa ? null : puerta.guardar(nuevo.programa)])
-    const bien = rs.every((r) => !r || r.ok)
-    if (!bien) momento('error')
-    setToque(antes && ((t) => ({ que, antes: t?.que === que ? t.antes : antes, bien })))
-    if (bien) setAhora((x) => (x === nuevo ? null : x))
+    if (!antes) desde.current = null
+    else if (desde.current?.que !== que) desde.current = { que, antes }
+    const de = desde.current
+    const queda = await armar.guarda(nuevo)
+    if (queda === 'otra') return
+    if (queda === 'no') momento('error')
+    setToque(queda === 'como-estaba' ? null : de && { ...de, bien: queda === 'si' })
   }
   const cambia = (que: string, c: Partial<Todo>) => void guarda(que, { ...a, ...c }, a)
   /** Lo que va junto al ajuste que se acaba de tocar. */
@@ -76,6 +77,9 @@ export default function Frecuentes() {
       </span>
     ) : null
 
+  // Al cerrarse, la pregunta se va con lo que decía.
+  const dicho = useRef('')
+  if (pregunta) dicho.current = pregunta.frase
   const [invitar, setInvitar] = useState(false)
   const invita = () => (momento('abrir'), setInvitar(true))
   const encendida = programa.encendido
@@ -83,9 +87,7 @@ export default function Frecuentes() {
     momento(encendido ? 'encender' : 'apagar')
     void guarda('encendida', { ...a, programa: { ...programa, encendido } }, null)
   }
-  const comoVa = useMemo(() => puerta.comoVa(), [estado, puerta])
-  const registro = useMemo(() => puerta.registro(), [estado, puerta])
-  const cuenta = useMemo(() => cuentaDeSiempre(estado.movimientos), [estado])
+  const cuenta = useMemo(() => cuentaDeSiempre(movimientos), [movimientos])
   const muestra = useMemo(() => P.avance(P.nueva(programa, 3), programa), [programa])
   return (
     <div className="pq fe" data-version={version} data-pestana={pestana}>
@@ -97,38 +99,74 @@ export default function Frecuentes() {
         <h1>Cliente frecuente</h1>
         <div className="fe-prende">
           <label className="pq-encendido">
-            <Interruptor activo={encendida} alCambiar={enciende} etiqueta="Tarjeta de cliente frecuente encendida" />
+            <Interruptor activo={encendida} alCambiar={enciende} etiqueta="Tarjeta de cliente frecuente encendida" disabled={espera || soloVe} />
             <span>{encendida ? 'Encendida' : 'Apagada'}</span>
           </label>
-          {/* Encendida ya se puede pedir: aquí está con qué. */}
-          <button type="button" className="fe-codigo" data-ve={encendida || undefined} inert={!encendida} onClick={invita}>
-            Ver su código
-          </button>
+          {/* Encendida ya se puede pedir: aquí está con qué. Con el motor se la da quien atiende: hacérsela uno mismo pide mandar mensajes. */}
+          {!MOTOR && (
+            <button type="button" className="fe-codigo" data-ve={encendida || undefined} inert={!encendida} onClick={invita}>
+              Ver su código
+            </button>
+          )}
         </div>
+        {armar.porque && (
+          <p className="pq-porque" role="status">
+            {armar.porque}
+          </p>
+        )}
       </Suelta>
       <Escena cara={cara} programa={programa} negocio={n.nombre} pestana={pestana} ejemplo={ejemplo(programa, cuenta)} comoVa={comoVa} />
       <div className="pq-lado">
         <Tarjeta i={1} className="pq-panel">
           <Segmentado etiqueta="Qué se cambia" opciones={PESTANAS} valor={pestana} alCambiar={setPestana} className="pq-temas" />
           <div key={pestana} className="pq-dentro fe-dentro">
-            {pestana === 'cara' && (
-              <PanelCara
-                g={cara}
-                negocio={n.nombre}
-                avance={muestra}
-                logoDeCasa={n.logo}
-                apartado={!mismaCara(cara, conDiseno(cara, cara.diseno))}
-                guardado={guardado}
-                alPoner={(que, nuevo) => cambia(que, { cara: nuevo })}
-              />
+            {espera && (
+              <div className="pq-huesos" aria-busy="true">
+                {[172, 46, 52, 46].map((alto, i) => (
+                  <span key={i} className="a-hueso" style={{ height: alto }} />
+                ))}
+              </div>
             )}
-            {pestana === 'reglas' && <PanelReglas p={programa} guardado={guardado} alPoner={(que, nuevo) => cambia(que, { programa: nuevo })} />}
-            {pestana === 'va' && comoVa && <PanelVa estado={estado} comoVa={comoVa} registro={registro} alInvitar={invita} />}
+            {soloVe && !espera && pestana !== 'va' && <p className="fe-nota">Las reglas y el diseño los cambia {LA_CAMBIAN}.</p>}
+            {!espera && pestana === 'cara' && (
+              <div className="fe-suyo" inert={soloVe}>
+                <PanelCara
+                  g={cara}
+                  negocio={n.nombre}
+                  avance={muestra}
+                  logoDeCasa={n.logo}
+                  apartado={!mismaCara(cara, conDiseno(cara, cara.diseno))}
+                  guardado={guardado}
+                  alPoner={(que, nuevo) => cambia(que, { cara: nuevo })}
+                />
+              </div>
+            )}
+            {!espera && pestana === 'reglas' && (
+              <div className="fe-suyo" inert={soloVe}>
+                <PanelReglas p={programa} secciones={armar.secciones} guardado={guardado} alPoner={(que, nuevo) => cambia(que, { programa: nuevo })} />
+              </div>
+            )}
+            {pestana === 'va' && comoVa && <PanelVa comoVa={comoVa} registro={registro} deQuien={armar.deQuien} quien={armar.quien} mas={armar.mas} alInvitar={MOTOR ? null : invita} />}
           </div>
         </Tarjeta>
       </div>
       <Hoja abierta={invitar} alCerrar={() => setInvitar(false)} titulo="Que hagan su tarjeta" nota="Para la mesa, la puerta o tus redes.">
         <ParaInvitar />
+      </Hoja>
+      <Hoja
+        abierta={pregunta !== null}
+        alCerrar={() => pregunta?.di(false)}
+        titulo="Cambia lo que ya juntaron"
+        pie={
+          <>
+            <Boton tono="fantasma" onClick={() => (momento('deshacer'), pregunta?.di(false))}>
+              Dejarlo como estaba
+            </Boton>
+            <Boton onClick={() => (momento('opcion'), pregunta?.di(true))}>Guardar de todos modos</Boton>
+          </>
+        }
+      >
+        <p>{dicho.current} Los premios que ya ganaron siguen siendo suyos.</p>
       </Hoja>
       <span role="status" className="sr-only">
         {toque?.bien ? 'Guardado' : ''}

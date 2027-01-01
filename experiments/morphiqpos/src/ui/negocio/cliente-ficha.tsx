@@ -6,6 +6,7 @@ import { mxn, mxn0 } from '~/data/restaurante'
 import { momento } from '~/momentos'
 import { conElMotor, type FichaEnPantalla } from '~/site/datos/clientes'
 import { useSoloLaVe } from '~/site/datos/puestos'
+import { hayFrecuentes } from '~/site/frecuentes'
 import { laMesa } from '~/site/nombres'
 
 import { avisar } from '../aviso'
@@ -163,7 +164,8 @@ export function PieDelCliente({ c, alCorregir, alBorrar }: { c: Cliente; alCorre
   return (
     <div key="dudando" role="group" aria-label={`Borrar a ${c.nombre}`} className="a-asoma w-full" onClickCapture={alTocar}>
       <p className="text-[0.9375rem] text-pretty">
-        Se borran su nombre, su teléfono y su nota. {c.visitas > 0 && 'Sus ventas se quedan completas, sin decir de quién fueron. '}No se puede deshacer.
+        {hayFrecuentes().si ? 'Se borran su nombre, su teléfono, su nota y su tarjeta, con lo que haya juntado. ' : 'Se borran su nombre, su teléfono y su nota. '}
+        {c.visitas > 0 && 'Sus ventas se quedan completas, sin decir de quién fueron. '}No se puede deshacer.
       </p>
       {no && (
         <p role="alert" className="mt-1">

@@ -1,5 +1,7 @@
 /** La tarjeta de cliente frecuente. Dinero en centavos; visitas y puntos, enteros. */
 
+import type { CaraDeTarjeta } from './publico.ts';
+
 export type JuntaDeTarjeta = 'visitas' | 'puntos';
 
 export interface PremioDeTarjeta {
@@ -63,13 +65,22 @@ export interface CambiaLoJuntado {
 }
 
 /** Lo que necesita saber quien atiende. */
-export type TarjetaEnServicio = Pick<ProgramaDeTarjeta, 'encendido' | 'enCobrar' | 'como' | 'canjea'>;
+export type TarjetaEnServicio = Pick<ProgramaDeTarjeta, 'encendido' | 'enCobrar' | 'como' | 'canjea'> & {
+  /** Las visitas que llenan una tarjeta. */
+  readonly cuantas: number;
+  /** Cómo se ve. Nula: la de fábrica. */
+  readonly cara: CaraDeTarjeta | null;
+  /** Se le puede dar al cliente el enlace de su tarjeta. */
+  readonly enlaces: boolean;
+};
 
 /** Por qué no. Viaja en `datos.porque`, con lo que haga falta saber en `datos.dato`. */
 export type PorqueNoSuma =
   | 'apagado' | 'sin-tarjeta' | 'sin-cuenta' | 'cuenta-usada' | 'cuenta-vieja' | 'no-cuenta' | 'no-llega' | 'tope-dia' | 'es-tuya'
   | 'sin-premio' | 'ya-canjeado' | 'no-alcanza' | 'cambio' | 'otro-precio' | 'tope-mano' | 'ya-deshecho' | 'premio-usado'
-  | 'codigo' | 'codigo-viejo' | 'codigo-leido';
+  | 'codigo' | 'codigo-viejo' | 'codigo-leido'
+  /** Su ficha no tiene teléfono · es de alguien que trabaja aquí · ese premio está en una cuenta, y se quita ahí. */
+  | 'sin-telefono' | 'del-equipo' | 'en-una-cuenta';
 
 /** Tres minutos con esa tarjeta en la mano, para quien la leyó. */
 export interface TarjetaLeida {
@@ -87,6 +98,8 @@ export interface TarjetaEncontrada {
   readonly termina: string;
   readonly saldo: number;
   readonly premios: number;
+  /** Está en Clientes y todavía no tiene tarjeta: `id` es el de su ficha, y con él se le hace (`hacer-tarjeta`). */
+  readonly sinTarjeta?: true;
 }
 
 export type PremioALaVista = Omit<PremioDeTarjeta, 'costo'>;
@@ -99,6 +112,8 @@ export interface AvanceDeTarjeta {
   readonly premios: readonly PremioALaVista[];
   /** Ya ganados y sin canjear. Se canjean con este `id`. */
   readonly ganados: readonly { readonly id: string; readonly premio: PremioALaVista }[];
+  /** Los de esta vuelta que ya se le dieron, por su id. */
+  readonly entregados: readonly string[];
   readonly sigue: { readonly premio: PremioALaVista; readonly falta: number } | null;
 }
 
@@ -142,6 +157,22 @@ export interface MovimientoDeTarjeta {
   readonly gano: readonly PremioALaVista[];
 }
 
+/** Lo que pasó con la tarjeta del cliente de una cuenta al terminar de cobrarla. */
+export type TarjetaAlCobrar =
+  | (MovimientoDeTarjeta & { readonly tarjeta: string; readonly avance: AvanceDeTarjeta })
+  /** No sumó, y por qué. El cobro quedó hecho de todos modos. `no-se-pudo`: hay que sumarla después, a mano. */
+  | { readonly tarjeta: string | null; readonly no: PorqueNoSuma | 'no-se-pudo'; readonly dato?: number | string };
+
+/** Se le hizo la tarjeta a un cliente, o ya la tenía. */
+export interface TarjetaHecha {
+  readonly tarjeta: string;
+}
+
+/** Lo que se le da al cliente para que vea su tarjeta. Va después de `#`: así no llega a ningún registro. */
+export interface EnlaceDeTarjeta {
+  readonly enlace: string;
+}
+
 /** Lo que pasó, para gerencia: con quién lo hizo y con el permiso de quién. */
 export interface RenglonDelRegistro {
   readonly id: string;
@@ -153,6 +184,7 @@ export interface RenglonDelRegistro {
   /** Vacío: la borraron. */
   readonly nombre: string;
   readonly cuentaId: string | null;
+  /** El que ganó, el que usó o, si `que` es `regresa` o `deshace`, el que volvió a su tarjeta. */
   readonly premio: string | null;
   readonly motivo: string | null;
   readonly como: 'codigo' | 'fijo' | 'telefono' | 'ticket' | null;

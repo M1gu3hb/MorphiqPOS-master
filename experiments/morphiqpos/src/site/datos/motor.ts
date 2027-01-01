@@ -6,7 +6,7 @@ import { delEspejo, recordar, vaUnCambio } from './espejo'
 // Cómo se le pide algo al motor: siempre POST a /api/motor/<acción>, con JSON y del mismo sitio. La cookie de la sesión
 // viaja sola y la pantalla nunca la ve. El negocio y la sucursal no se mandan: los sabe el servidor.
 
-export type Accion = 'pulso' | 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta | DeAlmacen | DePersonas | DelPortal | 'registros' | 'exportar-registros' | DeAvisos | DeDatos | DeAparatos | DeClientes | DeReservas
+export type Accion = 'pulso' | 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta | DeAlmacen | DePersonas | DelPortal | 'registros' | 'exportar-registros' | DeAvisos | DeDatos | DeAparatos | DeClientes | DeReservas | DeFrecuentes
 /** Lo que piden desde sus teléfonos, cómo es el portal y los códigos de las mesas (datos/pedido-del-motor.ts, puesto-del-motor.ts y codigos-del-motor.ts). */
 type DelPortal =
   | 'mandar-lo-que-pidieron' | 'portal-del-negocio' | 'fijar-portal' | 'codigos' | 'fijar-diseno-de-codigos' | 'cambiar-codigo' | 'regresar-codigo' | 'codigos-impresos' | 'codigos-no-salieron'
@@ -47,6 +47,10 @@ type DePersonas =
   | 'personas' | 'anadir-persona' | 'nombrar-persona' | 'poner-puesto' | 'dar-pin' | 'ver-pin' | 'baja-de-persona' | 'regresar-persona' | 'deshacer-persona'
 /** Los clientes (datos/clientes-vivos.ts). */
 type DeClientes = 'clientes' | 'cliente' | 'anadir-cliente' | 'corregir-cliente' | 'unir-clientes' | 'borrar-cliente' | 'cliente-de-la-cuenta' | 'cliente-nuevo-en-la-cuenta'
+/** La tarjeta de cliente frecuente (datos/frecuentes-vivos.ts y fidelidad/datos/viva.ts). */
+type DeFrecuentes =
+  | 'tarjeta-en-servicio' | 'programa-de-tarjeta' | 'guardar-programa-de-tarjeta' | 'cara-de-tarjeta' | 'guardar-cara-de-tarjeta' | 'como-va-la-tarjeta' | 'registro-de-tarjetas'
+  | 'leer-tarjeta' | 'buscar-tarjeta' | 'hacer-tarjeta' | 'tarjeta' | 'enlace-de-tarjeta' | 'cuentas-por-sumar' | 'sumar-a-tarjeta' | 'sumar-a-mano' | 'canjear-premio' | 'premio-en-la-cuenta' | 'deshacer-de-tarjeta'
 /** Los datos del negocio (datos/datos-vivos.ts). */
 type DeDatos = 'datos' | 'sacar-datos' | 'traer-carta' | 'dejar-en-ceros'
 /** Reservas en línea: cómo se reserva y su página (datos/reservas-del-motor.ts), y quién viene (datos/libro-del-motor.ts). */
@@ -76,6 +80,8 @@ export class FalloMotor extends Error {
       fueraDeHorario?: true
       /** Dijo que no, pero lo que ya cobró la terminal quedó escrito: sale por aclarar en el corte. */
       quedoAnotado?: true
+      /** La tarjeta de cliente frecuente dice además cuánto: lo que falta, lo que tiene, lo que cuesta ahora (`regla` es el porqué). */
+      dato?: number | string
       /** No llegó a salir de este aparato: seguro que no pasó. */
       noSalio?: true
     }> = {},
@@ -158,11 +164,13 @@ async function alServidor<T>(accion: Accion, cuerpo: object, sola: boolean, clav
 /** El «no» del servidor, como lo entiende la pantalla. */
 function falloDe(error: ErrorComando): FalloMotor {
   if (error.codigo === 'ERROR_INTERNO') return new FalloMotor(SERVIDOR)
-  const { esperaSegundos, regla: cual, motivo, fueraDeHorario, quedoAnotado, enLaCarta } = error.datos ?? {}
+  const { esperaSegundos, regla: cual, motivo, fueraDeHorario, quedoAnotado, enLaCarta, porque, dato } = error.datos ?? {}
+  // La tarjeta de cliente frecuente contesta su porqué y, si hace falta, cuánto.
+  const deTarjeta = cual === 'FIDELIDAD'
   // Una nota o un gasto que ya está trae además por qué: «folio_repetido». Es lo que se pregunta. Y la sección que se quiere
   // quitar, cuántos platillos tiene: falta decir a cuál pasan.
-  const regla = motivo ?? (typeof enLaCarta === 'number' ? 'FALTA_A_CUAL' : cual)
-  return new FalloMotor(error.codigo, error.mensaje, { ...(typeof esperaSegundos === 'number' && { esperaSegundos }), ...(typeof regla === 'string' && { regla }), ...(fueraDeHorario === true && { fueraDeHorario }), ...(quedoAnotado === true && { quedoAnotado }) })
+  const regla = deTarjeta ? porque : (motivo ?? (typeof enLaCarta === 'number' ? 'FALTA_A_CUAL' : cual))
+  return new FalloMotor(error.codigo, error.mensaje, { ...(typeof esperaSegundos === 'number' && { esperaSegundos }), ...(typeof regla === 'string' && { regla }), ...(fueraDeHorario === true && { fueraDeHorario }), ...(quedoAnotado === true && { quedoAnotado }), ...(deTarjeta && (typeof dato === 'number' || typeof dato === 'string') && { dato }) })
 }
 
 function leer<T>(texto: string): Resultado<T> | null {

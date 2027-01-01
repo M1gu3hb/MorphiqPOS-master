@@ -14,9 +14,12 @@ import { z } from 'zod';
 import { idsEntrada } from '../carta/entradas.ts';
 import { definirComando } from '../definicion.ts';
 import { Rechazo } from '../fallos.ts';
+import type { Ruta } from '../http/puerta.ts';
+import { rutaDeComando } from '../http/ruta.ts';
 import { DE_GERENCIA } from '../inventario/roles.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { DE_LA_DIRECCION, DEL_PISO } from '../mesas/roles.ts';
+import { leerCara } from './cara.ts';
 
 /** Las reglas de la tarjeta. Mientras el negocio no las guarde encendidas, no hay tarjeta. */
 
@@ -104,17 +107,32 @@ export const verPrograma = definirComando({
     (await leerPrograma(tx, ambito.organizacionId)).guardado,
 });
 
-export const verEnServicio = definirComando({
-  nombre: 'fidelidad.en_servicio',
-  entidad: 'programa_de_tarjeta',
-  escribe: false,
-  roles: DEL_PISO,
-  entrada: z.object({}),
-  ejecutar: async ({ tx, ambito }: Contexto): Promise<TarjetaEnServicio> => {
-    const { encendido, enCobrar, como, canjea } = (await leerPrograma(tx, ambito.organizacionId)).programa;
-    return { encendido, enCobrar, como, canjea };
-  },
-});
+export const verEnServicio = (secretoDeClientes: string | null) =>
+  definirComando({
+    nombre: 'fidelidad.en_servicio',
+    entidad: 'programa_de_tarjeta',
+    escribe: false,
+    roles: DEL_PISO,
+    entrada: z.object({}),
+    ejecutar: async ({ tx, ambito }: Contexto): Promise<TarjetaEnServicio> => {
+      const { programa } = await leerPrograma(tx, ambito.organizacionId);
+      const { encendido, enCobrar, como, canjea, visitas } = programa;
+      const { cara } = await leerCara(tx, ambito.organizacionId);
+      return {
+        encendido, enCobrar, como, canjea, cuantas: visitas.cuantas, cara, enlaces: encendido && secretoDeClientes !== null,
+      };
+    },
+  });
+
+export const rutaEnServicio: Ruta = (llamada) =>
+  rutaDeComando(verEnServicio(llamada.entorno.secretoDeClientes))(llamada);
+
+const clientes = (cuantos: number) => (cuantos === 1 ? '1 cliente' : `${cuantos} clientes`);
+function aCuantos(ganan: number, seAlejan: number): string {
+  const premio = ganan > 0 && `${clientes(ganan)} ${ganan === 1 ? 'gana' : 'ganan'} un premio en la próxima visita`;
+  const lejos = seAlejan > 0 && `a ${clientes(seAlejan)} ${seAlejan === 1 ? 'le' : 'les'} queda más lejos ${premio ? 'el suyo' : 'su premio'}`;
+  return `Con este cambio, ${[premio, lejos].filter(Boolean).join(' y ')}.`;
+}
 
 /** Quien guarda sabe a cuántos les cambia lo que ya juntaron. */
 async function exigirEnterado(
@@ -129,7 +147,7 @@ async function exigirEnterado(
   const detalles: CambiaLoJuntado = { porque: 'cambia-lo-juntado', ganan, seAlejan };
   throw new ErrorDominio(
     CODIGOS_ERROR.FIDELIDAD,
-    'Este cambio mueve lo que tus clientes ya juntaron. Míralo antes de guardar.',
+    aCuantos(ganan, seAlejan),
     { ...detalles },
   );
 }

@@ -4,11 +4,12 @@ import { momento } from '~/momentos'
 import { avisar } from '~/ui/aviso'
 
 import { entiende } from '../datos/codigo'
-import type { DelNegocio } from '../datos/puerta'
+import type { DeAtender, EnCuenta } from '../datos/puerta'
+import type { Encontrada } from '../datos/tarjetas'
 import type { Hecho, LoQueVio, No, Programa, Quien, R } from '../datos/tipos'
 import { canjeables, type PremioPublico } from '../datos/vista'
 import { dice, tantos } from '../textos'
-import { pideGerencia } from '../usa'
+import { conPermiso } from '../usa'
 
 // ATENDER A UN CLIENTE: leer su código o buscarlo, sumarle su cuenta y entregarle su premio. Cada toque lleva su intento: si el mismo
 // llega dos veces, cuenta una.
@@ -17,8 +18,15 @@ export type EnMano = Readonly<{ tarjeta: string; /** Sin ella se buscó por tel�
 export type PorCanjear = Readonly<{ id: string; premio: PremioPublico; vio: LoQueVio; intento: string }>
 const intento = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`
 
-type Opciones = { puerta: DelNegocio; programa: Programa; /** Al cobrar: la cuenta de la que se está hablando. */ cuentaFija?: string }
-export function useAtiende({ puerta, programa, cuentaFija }: Opciones) {
+type Opciones = {
+  puerta: DeAtender
+  programa: Programa
+  /** Al cobrar: la cuenta de la que se está hablando. */
+  cuentaFija?: string
+  /** Antes de cobrar: el platillo de la cuenta que se lleva con su premio. */
+  enCuenta?: EnCuenta
+}
+export function useAtiende({ puerta, programa, cuentaFija, enCuenta }: Opciones) {
   const [enMano, setEnMano] = useState<EnMano | null>(null)
   const [texto, setTexto] = useState('')
   const [elegida, setElegida] = useState<string | null>(null)
@@ -34,6 +42,9 @@ export function useAtiende({ puerta, programa, cuentaFija }: Opciones) {
   const cuenta = cuentas.find((c) => c.folio === (cuentaFija ?? elegida)) ?? (cuentaFija ? null : (cuentas[0] ?? null))
   const previo = mia && cuenta ? puerta.previo({ tarjeta: mia.id, cuenta: cuenta.folio }) : null
   const encontradas = useMemo(() => (entiende(texto) ? [] : puerta.buscar(texto)), [texto, puerta])
+  // Mientras el lector de mano va escribiendo un código, no se busca a nadie.
+  const seBusca = /^mf1/i.test(texto.trim()) ? '' : texto
+  useEffect(() => puerta.busca?.(seBusca), [seBusca])
 
   const mal = (r: No) => {
     momento('error')
@@ -49,9 +60,21 @@ export function useAtiende({ puerta, programa, cuentaFija }: Opciones) {
   }
   const suelta = () => {
     momento('cerrar')
+    puerta.suelta?.()
     setEnMano(null)
     setPorCanjear(null)
     setError(null)
+  }
+  /** Con el servidor hay que traerla: se toma cuando ya se puede ver. Contesta el problema, si lo hubo. */
+  async function trae(una: ReturnType<NonNullable<DeAtender['trae']>>, con?: Omit<EnMano, 'tarjeta'>): Promise<string | null> {
+    if (ocupado) return null
+    setOcupado(true)
+    setError(null)
+    const r = await una
+    setOcupado(false)
+    if (r.ok) toma({ tarjeta: r.tarjeta, ...con })
+    else mal(r)
+    return r.ok ? null : dice(r, como)
   }
   /** Lo que leyó la cámara o el lector de mano. Contesta el problema, si lo hubo. */
   const lee = async (leido: string): Promise<string | null> => {
@@ -61,7 +84,9 @@ export function useAtiende({ puerta, programa, cuentaFija }: Opciones) {
       return dice(r, como)
     }
     momento('opcion')
-    toma({ tarjeta: r.tarjeta, lectura: r.lectura, fijo: r.fijo })
+    const con = { lectura: r.lectura, fijo: r.fijo }
+    if (puerta.trae) return trae(puerta.trae({ id: r.tarjeta }), con)
+    toma({ tarjeta: r.tarjeta, ...con })
     return null
   }
   // El lector de mano escribe como un teclado: en cuanto el código está completo, se lee.
@@ -78,12 +103,8 @@ export function useAtiende({ puerta, programa, cuentaFija }: Opciones) {
     setOcupado(true)
     setError(null)
     try {
-      let r = await f(null)
-      if (!r.ok && r.porque === 'pide-permiso') {
-        const quien = await pideGerencia(asunto)
-        if (!quien) return null
-        r = await f(quien)
-      }
+      const r = await conPermiso(asunto, como, f)
+      if (!r) return null
       if (r.ok) return r
       mal(r)
       return null
@@ -100,10 +121,29 @@ export function useAtiende({ puerta, programa, cuentaFija }: Opciones) {
   return {
     enMano, mia, texto, setTexto, encontradas, cuentas, cuenta, previo, porCanjear, ocupado, error, lee, suelta,
     eligeCuenta: setElegida,
-    elige: (tarjeta: string) => {
+    /** Todavía no contesta el servidor, o no contestó. */
+    buscando: puerta.buscando === true,
+    noBusco: puerta.noBusco ? dice(puerta.noBusco, como) : null,
+    elige: (x: Pick<Encontrada, 'id' | 'sinTarjeta'>) => {
       momento('opcion')
-      toma({ tarjeta })
+      if (puerta.trae) void trae(puerta.trae(x))
+      else toma({ tarjeta: x.id })
     },
+    /** Uno que viene por primera vez. Sin esto, se hace la suya él mismo con su teléfono. */
+    alta:
+      puerta.alta &&
+      (async (datos: { nombre: string; telefono: string }): Promise<DeAlta> => {
+        const una = puerta.alta!(datos)
+        const no = await trae(una)
+        const r = await una
+        // Ya está: se busca con ese teléfono, y sale de quién es.
+        const yaEsta = !r.ok && r.porque === 'ya-esta'
+        if (yaEsta) setTexto(datos.telefono)
+        return { no, yaEsta }
+      }),
+    enlace: puerta.enlace,
+    /** La de quien ya se sabe quién es, sin que nadie la busque. */
+    abre: (x: Pick<Encontrada, 'id' | 'sinTarjeta'>) => (puerta.trae ? trae(puerta.trae(x)) : Promise.resolve(null)),
     canjeables: mia ? canjeables(mia.avance) : [],
     async sumar() {
       if (!mia || !cuenta) return
@@ -127,13 +167,19 @@ export function useAtiende({ puerta, programa, cuentaFija }: Opciones) {
     async canjear() {
       if (!mia || !porCanjear) return
       const { id, premio, vio, intento: i } = porCanjear
-      const r = await hace({ que: `Entregar ${premio.nombre}`, detalle: mia.nombre }, (autoriza) => puerta.canjear({ tarjeta: mia.id, premio: id, lectura: enMano?.lectura, vio, intento: i }, autoriza))
+      const p = { tarjeta: mia.id, premio: id, lectura: enMano?.lectura, vio, intento: i }
+      const r = await hace({ que: `Entregar ${premio.nombre}`, detalle: mia.nombre }, (autoriza) => (enCuenta && puerta.enCuenta ? puerta.enCuenta({ ...p, ...enCuenta }) : puerta.canjear(p, autoriza)))
       // Si algo cambió, se vuelve a escoger con lo de ahora.
       setPorCanjear(null)
       if (!r) return
       momento('descuento')
-      listo(r, `${premio.nombre} para ${mia.nombre}`, 'Entregado')
+      // En una cuenta se quita ahí mismo, con su cortesía: así el platillo vuelve a cobrarse.
+      if (enCuenta) avisar({ titulo: `${premio.nombre} para ${mia.nombre}`, detalle: `${enCuenta.platillo} ya no se cobra` })
+      else listo(r, `${premio.nombre} para ${mia.nombre}`, 'Entregado')
+      return true
     },
   }
 }
+/** `no`: por qué no se hizo. */
+type DeAlta = Readonly<{ no: string | null; yaEsta: boolean }>
 export type Atiende = ReturnType<typeof useAtiende>

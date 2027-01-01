@@ -41,7 +41,8 @@ after(() => pantalla.cerrar())
 
 const suyo = (c, rol) => {
   const { alta, pide, ultimasVisitas, ...enLista } = c
-  return { ...enLista, telefono: GERENCIA.includes(rol) ? c.telefono : null, termina: c.telefono?.slice(-4) ?? null }
+  const deGerencia = GERENCIA.includes(rol)
+  return { ...enLista, telefono: deGerencia ? c.telefono : null, termina: c.telefono?.slice(-4) ?? null, gastadoCentavos: deGerencia ? c.gastadoCentavos : null }
 }
 /** Lo que el servidor contesta de clientes, con sus reglas: el teléfono es de uno solo salvo que se pida, y completo sólo lo ve gerencia. */
 function conClientes(s) {
@@ -207,15 +208,17 @@ test('busca cuando se deja de teclear, una vez, y sin poner lo que se buscó en 
 
 test('al volver a la pestaña se pide otra vez; al irse de la pantalla ya nadie escucha', async () => {
   await entra(DUENA)
+  const escuchan = () => oyen.filter(([q]) => q === 'visibilitychange').length
+  const antes = escuchan()
   const v = await negocio()
   gente[1].nombre = 'Alberto Prueba'
-  assert.equal(oyen.filter(([q]) => q === 'visibilitychange').length, 1)
-  oyen.find(([q]) => q === 'visibilitychange')[1]()
+  assert.equal(escuchan(), antes + 1)
+  oyen.findLast(([q]) => q === 'visibilitychange')[1]()
   await llega(v, /Alberto Prueba/)
   assert.equal(mandado('clientes').length, 2)
   v.salir()
   vivas = []
-  assert.equal(oyen.filter(([q]) => q === 'visibilitychange').length, 0)
+  assert.equal(escuchan(), antes)
 })
 
 test('«Ver más» suma los que siguen, sin repetir', async () => {
@@ -398,6 +401,18 @@ test('al mesero sólo le llegan los últimos cuatro, y con parte del teléfono s
   await cuando(() => (v.arbol(), mandado('clientes').length === 2))
   escribe(v, 'cliente', '112')
   await llega(v, /Escribe los diez números de su teléfono, o los últimos cuatro/)
+})
+
+test('lo que ha dejado lo ve gerencia; al mesero no le llega, y no queda un hueco', async () => {
+  await entra(MESERO)
+  const delMesero = pon(m.deLaMesa(1), EN_LA_CUENTA)
+  await llega(delMesero, /Lola Prueba/)
+  assert.match(dice(delMesero), /3 visitas.*termina en 1122 · vino hace una semana\s*Pidió: 2 Sopa.*Alergia a la nuez/s)
+  assert.doesNotMatch(dice(delMesero), /en total|\$/)
+  m.puerta.cerrarSesion()
+  await entra(GERENTE)
+  const deGerencia = pon(m.deLaMesa(1), EN_LA_CUENTA)
+  await llega(deGerencia, /vino hace una semana\s* · \$911 en total/)
 })
 
 test('cliente nuevo desde la cuenta: si ya está, se usa al de antes; si no, queda puesto', async () => {

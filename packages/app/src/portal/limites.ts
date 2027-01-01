@@ -16,6 +16,8 @@ const CONSULTAS_DEL_TELEFONO = { intentos: 120, ventanaSegundos: MINUTO };
 const CONSULTAS_DE_LA_RED = { intentos: 6000, ventanaSegundos: MINUTO };
 const SIN_LUGAR_DE_LA_RED = { intentos: 600, ventanaSegundos: MINUTO };
 
+const TARJETAS_DE_LA_RED = { intentos: 300, ventanaSegundos: MINUTO };
+
 const CODIGOS_QUE_NO_SON = { intentos: 300, ventanaSegundos: RATO };
 const LECTURAS_DE_UN_CODIGO = { intentos: 120, ventanaSegundos: MINUTO };
 /** Tres veces los que caben sentados. */
@@ -56,6 +58,11 @@ export const topesDeLosGestos = (donde: DeDonde, huella: string, visitaId: strin
   tope(donde, GESTOS_DEL_TELEFONO, `gestos:telefono:${huella}`),
   tope(donde, GESTOS_DE_LA_VISITA, `gestos:visita:${visitaId}`),
   tope(donde, GESTOS_DE_LA_RED, `gestos:red:${donde.red}`),
+];
+
+/** Quien abre la tarjeta con su enlace. Lleva su propia cuenta: no gasta la de las mesas. */
+export const topesDeSuTarjeta = (donde: DeDonde): Topes => [
+  tope(donde, TARJETAS_DE_LA_RED, `tarjeta-por-enlace:red:${donde.red}`),
 ];
 
 export const topesDeCodigosQueNoSon = (donde: DeDonde): Topes => [

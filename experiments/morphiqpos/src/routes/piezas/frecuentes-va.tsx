@@ -1,10 +1,10 @@
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 
-import type { Estado, Movimiento } from '~/fidelidad/datos/tipos'
-import { juntaPor, type ComoVa, type PorRevisar, type Registro } from '~/fidelidad/datos/vista'
+import type { Armar, DelRegistro } from '~/fidelidad/armar'
+import { juntaPor, type ComoVa, type PorRevisar } from '~/fidelidad/datos/vista'
 import { tantos } from '~/fidelidad/textos'
-import { nombreDe } from '~/fidelidad/usa'
 import { momento } from '~/momentos'
+import { MOTOR } from '~/site/datos/encendido'
 import { navegar } from '~/site/router'
 import { Ico } from '~/ui/base'
 
@@ -14,10 +14,22 @@ import { Grupo } from './portal-renglones'
 
 const DICE: Record<PorRevisar['que'], (x: PorRevisar, de: string) => string> = {
   'misma-tarjeta': (x, de) => `Le sumó ${x.veces} veces a ${de}, sin leer su código.`,
+  'con-ticket': (x, de) => `Sacó ${x.veces} tickets que sumaron en la tarjeta de ${de}.`,
   'a-mano': (x) => `Sumó ${x.veces} veces a mano este mes.`,
   'con-pin': (x) => `Entregó ${x.veces} premios con permiso de gerencia.`,
 }
-function queHizo(m: Movimiento): string {
+/** Con el motor también vuelve un premio que se usó en una cuenta y al final no. */
+function queVolvio(m: DelRegistro): string | null {
+  if (!MOTOR) return null
+  if (m.que === 'caduca') return `perdió ${tantos(m.cuanto, m.de)}: se vencieron`
+  if (m.que !== 'regresa' && m.que !== 'deshace') return null
+  if (m.premio) return `recuperó ${m.premio.nombre}: no lo usó`
+  if (m.que === 'deshace') return null
+  return m.cuanto > 0 ? `recuperó ${tantos(m.cuanto, m.de)}: se corrigió una devolución` : `perdió ${tantos(m.cuanto, m.de)}: la cuenta se canceló o se devolvió`
+}
+function queHizo(m: DelRegistro): string {
+  const volvio = queVolvio(m)
+  if (volvio) return volvio
   if (m.que === 'gana') return `ganó ${m.premio!.nombre}`
   if (m.que === 'canje') return `canjeó ${m.premio!.nombre}`
   if (m.que === 'deshace') return 'se deshizo'
@@ -30,8 +42,8 @@ const DIA = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', 
 const mismoDia = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString()
 const diaDe = (cuando: number, ahora: number) => (mismoDia(cuando, ahora) ? 'Hoy' : mismoDia(cuando, ahora - 86_400_000) ? 'Ayer' : DIA.format(cuando))
 
-export function PanelVa({ estado, comoVa, registro, alInvitar }: { alInvitar: () => void; estado: Estado; comoVa: ComoVa; registro: readonly Registro[] }) {
-  const de = (id: string) => estado.tarjetas.find((t) => t.id === id)?.nombre || 'Una tarjeta borrada'
+type Props = Pick<Armar, 'registro' | 'quien' | 'mas'> & { comoVa: ComoVa; deQuien: Armar['deQuien']; /** Nulo: nadie se hace la suya solo. */ alInvitar: (() => void) | null }
+export function PanelVa({ comoVa, registro, deQuien: de, quien: nombreDe, mas, alInvitar }: Props) {
   const ahora = Date.now()
   const dias = juntaPor(registro, (m) => diaDe(m.cuando, ahora))
   return (
@@ -69,11 +81,18 @@ export function PanelVa({ estado, comoVa, registro, alInvitar }: { alInvitar: ()
             </ol>
           </section>
         ))}
+        {mas && (
+          <button type="button" className="pq-volver fe-ir" onClick={() => (momento('abrir'), mas())}>
+            Ver los de antes
+          </button>
+        )}
       </div>
       <div className="pq-mas">
-        <button type="button" className="pq-volver fe-ir" onClick={alInvitar}>
-          El código para invitarlos
-        </button>
+        {alInvitar && (
+          <button type="button" className="pq-volver fe-ir" onClick={alInvitar}>
+            El código para invitarlos
+          </button>
+        )}
         <button type="button" className="pq-volver fe-ir" onClick={() => (momento('pantalla'), navegar('tarjetas'))}>
           Buscar una tarjeta
           <Ico icon={ArrowRight01Icon} size={18} />

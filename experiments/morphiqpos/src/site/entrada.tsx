@@ -16,7 +16,8 @@ import { MOTOR } from './datos/encendido'
 import { asentar, cerrar, entrar, medirSitios, puerta, repetido, usePuerta, type Sitios } from './persona'
 import { prefs, seMueve } from './prefs'
 import { claveDe, ponerRuta, precargar } from './router'
-import { CASA, puede, type RutaId } from './routes'
+import { cabeEn } from './ajena'
+import { CASA, type RutaId } from './routes'
 
 // LA ENTRADA: el POS abre con un PIN de cuatro dígitos. No es un formulario: es una puerta.
 //
@@ -395,7 +396,7 @@ export function Entrada() {
   // ── Abre ──
   function abrir(p: Persona) {
     const actual = claveDe(location.pathname)
-    const destino: RutaId = actual && puede(p.rol, actual) ? actual : CASA[p.rol]
+    const destino: RutaId = actual && cabeEn(p.rol, actual) ? actual : CASA[p.rol]
     pasar('abre')
     setQuien(p)
     setVista(-1)

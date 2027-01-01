@@ -85,8 +85,8 @@ function Borrar({ alBorrar }: { alBorrar: () => Promise<boolean> }) {
   )
 }
 
-/** Lo que ha pasado, y lo que casi nunca se busca: el aviso y cómo borrarla. */
-export function Historial({ hoja, mia, casa, alBorrar }: { hoja: RefObject<HTMLDialogElement | null>; mia: LoMio; casa: Extract<Casa, { abierta: true }>; alBorrar: () => Promise<boolean> }) {
+/** Lo que ha pasado, y lo que casi nunca se busca: el aviso y cómo borrarla. Sin `alBorrar`, se le pide al negocio. */
+export function Historial({ hoja, mia, casa, alBorrar }: { hoja: RefObject<HTMLDialogElement | null>; mia: LoMio; casa: Extract<Casa, { abierta: true }>; alBorrar?: () => Promise<boolean> }) {
   const { nombre, domicilio, contacto } = casa.negocio
   const vence = loQueSeVence(mia.vence, casa.programa.caduca, mia.avance.como)
   return (
@@ -95,8 +95,8 @@ export function Historial({ hoja, mia, casa, alBorrar }: { hoja: RefObject<HTMLD
       <Historia de={mia.historia} />
       {vence && <p>{vence}</p>}
       <footer className="tc-pie">
-        <Privacidad negocio={nombre} domicilio={domicilio} contacto={contacto || 'en el negocio'} para="tarjeta" dias={casa.programa.guardaDias} />
-        <Borrar alBorrar={alBorrar} />
+        <Privacidad negocio={nombre} domicilio={domicilio} contacto={contacto || 'en el negocio'} para={alBorrar ? 'tarjeta' : 'enlace'} dias={casa.programa.guardaDias} />
+        {alBorrar && <Borrar alBorrar={alBorrar} />}
       </footer>
     </Hoja>
   )

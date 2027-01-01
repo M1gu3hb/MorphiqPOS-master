@@ -2,7 +2,7 @@ import { repoFidelidad } from '@morphiqpos/data';
 import { alDevolver, type Movimiento } from '@morphiqpos/domain/fidelidad';
 
 import { aNumero } from '../entradas.ts';
-import { escribir, movimientosDe, revertir, subir, type Donde } from '../fidelidad/en-la-mano.ts';
+import { apartarDonde, escribir, movimientosDe, revertir, subir, type Donde } from '../fidelidad/en-la-mano.ts';
 import { leerPrograma } from '../fidelidad/programa.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 
@@ -19,9 +19,8 @@ export async function alDiaConSuTarjeta(
 ): Promise<void> {
   const { tx, ambito } = ctx;
   const { organizacionId } = ambito;
-  const suya = await repoFidelidad.dondeSumo(tx, organizacionId, cuentaId);
+  const suya = await apartarDonde(ctx, () => repoFidelidad.dondeSumo(tx, organizacionId, cuentaId));
   if (suya === null) return;
-  await repoFidelidad.apartarAunqueNoEste(tx, organizacionId, suya.tarjetaId);
   const movimientos = await movimientosDe(tx, organizacionId, suya.tarjetaId);
   const cambia = alDevolver(movimientos, cuentaId, { queda: aNumero(queda), deshace: deshace?.getTime() ?? null });
   if (cambia === null) return;

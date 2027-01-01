@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useState } from 'react'
 
 import { enDinero } from '~/data/restaurante'
 import { momento } from '~/momentos'
+import { MOTOR } from '~/site/datos/encendido'
 import { cx, Ico, teclasRadio } from '~/ui/base'
 import { Boton } from '~/ui/controles'
 import { CAMPO, Contador } from '~/ui/entradas'
@@ -15,6 +16,8 @@ import { TOPES } from '../datos/servidor'
 import type { Cuenta, Junta } from '../datos/tipos'
 import { dice, hace, tantos, unPremio } from '../textos'
 import type { Atiende } from './atiende'
+import { ClienteNuevo } from './cliente-nuevo'
+import { DarSuEnlace } from './su-enlace'
 import { SuQr } from './su-qr'
 
 // LO QUE TOCA EL PERSONAL, junto a la tarjeta del cliente: el código o el teléfono, su cuenta y su premio. Un botón negro a la vez, abajo,
@@ -36,13 +39,16 @@ export function Busca({ a, enfoca, conAlta, className }: { a: Atiende; enfoca?: 
       <ul className="tj-hay" data-hay={buscando || undefined}>
         {a.encontradas.map((x) => (
           <li key={x.id}>
-            <button type="button" onClick={() => a.elige(x.id)}>
+            <button type="button" onClick={() => a.elige(x)}>
               <b>{x.nombre}</b>
-              <span>termina en {x.termina}</span>
+              <span>
+                termina en {x.termina}
+                {x.sinTarjeta && ' · hazle su tarjeta'}
+              </span>
             </button>
           </li>
         ))}
-        {buscando && !a.encontradas.length && <li className="tj-nota">{/^[\d\s]+$/.test(a.texto) ? 'Con las últimas cuatro cifras o el teléfono completo.' : 'Nadie se llama así.'}</li>}
+        {buscando && !a.encontradas.length && <li className="tj-nota">{a.noBusco ?? (a.buscando ? 'Buscando…' : /^[\d\s]+$/.test(a.texto) ? nadieCon(a.texto) : 'Nadie se llama así.')}</li>}
       </ul>
       {a.error && (
         <p role="alert" className="tj-error">
@@ -57,9 +63,13 @@ export function Busca({ a, enfoca, conAlta, className }: { a: Atiende; enfoca?: 
           Todavía no tiene
         </button>
       )}
-      <Hoja abierta={alta} alCerrar={() => setAlta(false)} titulo="Que haga la suya">
-        <SuQr dice="Lo escanea con su cámara. Pide su teléfono y su nombre, nada más." />
-      </Hoja>
+      {a.alta ? (
+        <ClienteNuevo abierta={alta} alCerrar={() => setAlta(false)} buscado={a.texto} alta={a.alta} />
+      ) : (
+        <Hoja abierta={alta} alCerrar={() => setAlta(false)} titulo="Que haga la suya">
+          <SuQr dice="Lo escanea con su cámara. Pide su teléfono y su nombre, nada más." />
+        </Hoja>
+      )}
       <LectorQr
         abierto={lector}
         alCerrar={() => setLector(false)}
@@ -74,10 +84,13 @@ export function Busca({ a, enfoca, conAlta, className }: { a: Atiende; enfoca?: 
   )
 }
 
+/** El teléfono completo o sus últimas cuatro sí se buscan; con otra cantidad, se dice con cuáles. */
+const nadieCon = (texto: string) => (MOTOR && [4, 10].includes(texto.replace(/\D/g, '').length) ? 'Nadie con ese teléfono.' : 'Con las últimas cuatro cifras o el teléfono completo.')
+
 const loCobrado = (c: Cuenta) => enDinero((c.consumo - (c.devuelto ?? 0)) / 100)
 function Cuentas({ a, como }: { a: Atiende; como: Junta }) {
   const van = a.cuentas.slice(0, 4)
-  if (!van.length) return <p className="tj-nota">No hay cuentas pagadas sin sumar. {como === 'visitas' ? 'La visita' : 'Los puntos'} van con una cuenta pagada.</p>
+  if (!van.length) return <p className="tj-nota">No hay cuentas pagadas sin sumar. {MOTOR ? 'Se suma con una cuenta pagada.' : `${como === 'visitas' ? 'La visita' : 'Los puntos'} van con una cuenta pagada.`}</p>
   return (
     <>
       <div className="tj-cuentas" role="radiogroup" aria-label="Qué cuenta se suma">
@@ -109,7 +122,19 @@ export const Soltar = ({ a }: { a: Atiende }) => (
     <Ico icon={Cancel01Icon} size={19} />
   </button>
 )
-export function EnLaMano({ a, como, sinCuentas, sinNombre }: { a: Atiende; como: Junta; /** Al cobrar ya se sabe cuál. */ sinCuentas?: boolean; /** Lo dice el título de la pantalla. */ sinNombre?: boolean }) {
+type DeLaMano = {
+  a: Atiende
+  como: Junta
+  /** Al cobrar ya se sabe cuál. */
+  sinCuentas?: boolean
+  /** Lo dice el título de la pantalla. */
+  sinNombre?: boolean
+  /** Se le puede dar el enlace de la suya. */
+  enlaces?: boolean
+  /** La cuenta que se acaba de cobrar ya está en su tarjeta: lo dice en lugar del botón. */
+  yaSumo?: string
+}
+export function EnLaMano({ a, como, sinCuentas, sinNombre, enlaces, yaSumo }: DeLaMano) {
   const [mano, setMano] = useState(false)
   const { mia, previo, porCanjear } = a
   // El aviso de abajo cuelga de la página: mientras se pregunta por el premio, la marca va en la raíz para que suba (tarjetas.css).
@@ -122,6 +147,7 @@ export function EnLaMano({ a, como, sinCuentas, sinNombre }: { a: Atiende; como:
   }, [pregunta])
   if (!mia) return null
   const no = previo?.no
+  const darla = enlaces && a.enlace && <DarSuEnlace tarjeta={mia.id} nombre={mia.nombre} como={como} pide={a.enlace} />
   return (
     <div className="tj-mano">
       {!sinNombre && (
@@ -148,15 +174,20 @@ export function EnLaMano({ a, como, sinCuentas, sinNombre }: { a: Atiende; como:
             </ul>
           )}
           {!sinCuentas && <Cuentas a={a} como={como} />}
-          <Boton className="tj-grande" disabled={!previo || !!no} cargando={a.ocupado && !porCanjear} onClick={() => void a.sumar()}>
-            {como === 'visitas' ? 'Sumar visita' : `Sumar ${tantos(previo?.cuanto ?? 0, como)}`}
-          </Boton>
-          <p className="tj-abajo">
-            <span role={a.error ? 'alert' : undefined}>{a.error ?? (no ? dice(no, como) : '')}</span>
+          {yaSumo ? (
+            <p className="tj-nota">{yaSumo}</p>
+          ) : (
+            <Boton className="tj-grande" disabled={!previo || !!no} cargando={a.ocupado && !porCanjear} onClick={() => void a.sumar()}>
+              {como === 'visitas' ? 'Sumar visita' : `Sumar ${tantos(previo?.cuanto ?? 0, como)}`}
+            </Boton>
+          )}
+          <div className="tj-abajo" data-enlace={darla ? '' : undefined}>
+            <span role={a.error ? 'alert' : undefined}>{a.error ?? (no && !yaSumo ? dice(no, como) : '')}</span>
+            {darla}
             <button type="button" onClick={() => (momento('abrir'), setMano(true))}>
               Sumar sin cuenta
             </button>
-          </p>
+          </div>
         </div>
         <div className="tj-paso tj-confirma" inert={!porCanjear}>
           <p>¿Le entregas {porCanjear ? unPremio(porCanjear.premio) : 'su premio'}?</p>

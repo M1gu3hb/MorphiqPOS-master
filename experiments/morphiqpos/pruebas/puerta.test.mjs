@@ -74,12 +74,12 @@ test('el teléfono del comensal entra sin el código del sitio sólo con PORTAL_
     await motor({ method: 'GET', query: { accion }, headers: {}, body: {} }, r)
     return r.statusCode
   }
-  const SUYAS = ['sentarse', 'mesa-del-comensal', 'carta-del-comensal', 'gesto-del-comensal']
+  const SUYAS = ['sentarse', 'mesa-del-comensal', 'carta-del-comensal', 'gesto-del-comensal', 'tarjeta-por-enlace']
   for (const accion of SUYAS) assert.equal(await llama(accion), 403, accion)
   process.env.PORTAL_ABIERTO = '1'
   try {
     for (const accion of SUYAS) assert.notEqual(await llama(accion), 403, accion)
-    for (const accion of ['entrar', 'mesas', 'codigos', 'portal-del-negocio', 'mandar-lo-que-pidieron', 'cobrar', undefined, ['sentarse', 'mesas']]) assert.equal(await llama(accion), 403, String(accion))
+    for (const accion of ['entrar', 'mesas', 'codigos', 'portal-del-negocio', 'mandar-lo-que-pidieron', 'cobrar', 'tarjeta', 'enlace-de-tarjeta', 'buscar-tarjeta', undefined, ['sentarse', 'mesas']]) assert.equal(await llama(accion), 403, String(accion))
   } finally {
     delete process.env.PORTAL_ABIERTO
   }

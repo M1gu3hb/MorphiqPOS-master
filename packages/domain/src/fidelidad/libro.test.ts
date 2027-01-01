@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  alDevolver, alReves, alSumar, foto, loQueCuenta, loQueFalta, loQueLeQueda, loQueSuma, masMeses, yaSeCanjeo,
+  alDevolver, alReves, alSumar, alUnir, foto, loQueCuenta, loQueFalta, loQueLeQueda, loQueSuma, masMeses, yaSeCanjeo,
 } from './libro.ts';
 import { aQuienSeOlvida, loQueCambia } from './reglas-nuevas.ts';
 import type { CuentaPagada, Movimiento, PorEscribir, Programa } from './tipos.ts';
@@ -64,6 +64,39 @@ function tarjeta(programa = PROGRAMA) {
 }
 const veces = (cuantas: number, hacer: () => unknown) => Array.from({ length: cuantas }, hacer);
 
+describe('juntar las dos tarjetas de la misma persona', () => {
+  const con = (cuantas: number, programa = PROGRAMA) => {
+    const una = tarjeta(programa);
+    veces(cuantas, () => una.sumar());
+    return una.foto();
+  };
+  const unir = (una: number, otra: number) => {
+    const { gana, llena } = alUnir(PROGRAMA, con(una), con(otra));
+    return { gana: gana.map(({ id }) => id), llena };
+  };
+
+  it('entre las dos llegan a un premio que ninguna había ganado', () => {
+    expect(unir(3, 2)).toEqual({ gana: ['cafe'], llena: null });
+    expect(unir(1, 2)).toEqual({ gana: [], llena: null });
+  });
+
+  it('el que ya había ganado cualquiera de las dos no sale otra vez', () => {
+    expect(unir(4, 2)).toEqual({ gana: [], llena: null });
+    expect(unir(2, 5)).toEqual({ gana: [], llena: null });
+  });
+
+  it('si la llenan ganan el último y lo que sobra se queda', () => {
+    expect(unir(5, 3)).toEqual({ gana: ['postre'], llena: 8 });
+    // Seis y siete: trece. Llenan una y van cinco en la otra.
+    expect(unir(6, 7)).toEqual({ gana: ['postre'], llena: 8 });
+  });
+
+  it('sin nada en la otra, o con puntos, no pasa nada', () => {
+    expect(unir(7, 0)).toEqual({ gana: [], llena: null });
+    expect(alUnir(EN_PUNTOS, con(4, EN_PUNTOS), con(9, EN_PUNTOS))).toEqual({ gana: [], llena: null });
+  });
+});
+
 describe('lo que queda de lo que sumó una cuenta al devolver', () => {
   const REGLA = { porCada: 10_000, da: 10 };
   const sumo = (mas: Partial<Movimiento> = {}): Movimiento => ({
@@ -124,6 +157,13 @@ describe('lo que queda de lo que sumó una cuenta al devolver', () => {
     const deshizo = sumo({ id: 'm3', grupo: 'm3', que: 'deshace', cuanto: -40, sobre: 'm1' });
     expect(historia([sumo(), parte, deshizo], 9)).toEqual([]);
   });
+
+  it('un premio que no usó, porque se canceló esa cuenta, tampoco le pasó', () => {
+    const canje = sumo({ id: 'c1', grupo: 'c1', que: 'canje', cuanto: -100 });
+    expect(historia([sumo(), canje], 9).map(({ que }) => que)).toEqual(['canjeo', 'sumo']);
+    const vuelve = sumo({ id: 'c2', grupo: 'c2', que: 'regresa', cuanto: 100, sobre: 'c1' });
+    expect(historia([sumo(), canje, vuelve], 9).map(({ que }) => que)).toEqual(['sumo']);
+  });
 });
 
 describe('lo que cuenta de una cuenta', () => {
@@ -171,7 +211,10 @@ describe('las visitas', () => {
     veces(3, () => t.sumar());
     const cuarta = t.sumar();
     const [canje] = [t.foto().ganados[0]];
+    const entregados = () => avanceDe(PROGRAMA, t.foto()).entregados;
+    expect(entregados()).toEqual([]);
     t.canjear(canje?.id ?? '');
+    expect(entregados()).toEqual(['cafe']);
     t.revierte(cuarta.id, 'regresa');
     expect(t.foto()).toMatchObject({ saldo: 3, ganados: [], deEstaVuelta: ['cafe'] });
     expect(t.sumar().gano).toEqual([]);

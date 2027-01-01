@@ -42,7 +42,7 @@ export function historia(movimientos: readonly Movimiento[], tarjeta: string, cu
     .reverse()
     .slice(0, cuantos)
 }
-export type LoMio = Readonly<{ id: string; llave: string; secreto: string; nombre: string; alta: number; avance: Avance; vence: number | null; historia: readonly Renglon[] }>
+export type LoMio = Readonly<{ id: string; llave: string; secreto: string; /** El que no cambia, si es el único que tiene. */ fijo?: string; nombre: string; alta: number; avance: Avance; vence: number | null; historia: readonly Renglon[] }>
 export function loMio(e: Estado, tarjeta: string, ahora: number): LoMio | null {
   const t = e.tarjetas.find((x) => x.id === tarjeta && !x.borrada)
   if (!t) return null
@@ -52,7 +52,7 @@ export function loMio(e: Estado, tarjeta: string, ahora: number): LoMio | null {
 
 // ─── Para el negocio ────────────────────────────────────────────────────────
 /** `misma-tarjeta`: una persona le suma seguido a la misma · `a-mano`: suma mucho sin cuenta · `con-pin`: muchos canjes con permiso. */
-export type PorRevisar = Readonly<{ que: 'misma-tarjeta' | 'a-mano' | 'con-pin'; quien: string; tarjeta?: string; veces: number }>
+export type PorRevisar = Readonly<{ que: 'misma-tarjeta' | 'con-ticket' | 'a-mano' | 'con-pin'; quien: string; tarjeta?: string; veces: number }>
 export type ComoVa = Readonly<{
   tarjetas: number
   /** Han venido dos veces o más. */

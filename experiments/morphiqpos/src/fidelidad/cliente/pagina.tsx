@@ -8,6 +8,7 @@ import { tokensCss } from '~/tokens'
 import { almacen } from '../datos/almacen'
 import { puertaDelCliente } from '../datos/puerta'
 import { Cliente } from './cliente'
+import { enlaceEn, puertaPorEnlace } from './por-enlace'
 
 // La página de la tarjeta (tarjeta.html): prepara el teléfono y la pone. Cómo se ve lo decide el negocio; aquí, sólo lo del aparato.
 
@@ -46,8 +47,12 @@ function deEjemplo() {
     return undefined
   }
 }
-const puerta = puertaDelCliente(almacen(), deEjemplo())
-const telefono = puertaDeEjemplo()
+/** Con el motor se abre con el enlace que dio el negocio y sólo se ve; el alta desde el teléfono necesita quien mande los mensajes. */
+const suya = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? { puerta: puertaPorEnlace(enlaceEn(location.hash)) } : deDemostracion()
+function deDemostracion() {
+  const puerta = puertaDelCliente(almacen(), deEjemplo())
+  return { puerta, entra: { puerta, telefono: puertaDeEjemplo() } }
+}
 /** El código del ticket va después de `#`: así no viaja al abrir la página ni se queda en ningún registro. */
 const pase = /^#t=([\w-]{8,64})$/.exec(location.hash)?.[1]
 if (pase) history.replaceState(null, '', location.pathname + location.search)
@@ -63,6 +68,6 @@ const oyeTema = (f: () => void) => {
 function Pagina() {
   const tema = useSyncExternalStore(oyeTema, temaDelTelefono)
   r.dataset.theme = tema
-  return <Cliente puerta={puerta} telefono={telefono} pase={pase} noche={tema === 'dark'} />
+  return <Cliente {...suya} pase={pase} noche={tema === 'dark'} />
 }
 createRoot(document.getElementById('tarjeta')!).render(<Pagina />)

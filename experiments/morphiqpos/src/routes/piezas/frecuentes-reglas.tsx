@@ -1,11 +1,12 @@
 import { Add01Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 
-import { CATEGORIAS } from '~/data/menu'
 import { enDinero } from '~/data/restaurante'
+import type { Armar } from '~/fidelidad/armar'
 import { conCaduca, conCuantas, conJunta, conPremio, CUANTO_GUARDA, MESES, premiosDe, sinPremio, TOPE } from '~/fidelidad/datos/programa'
 import type { Centavos, Junta, Premio, Programa } from '~/fidelidad/datos/tipos'
 import { momento } from '~/momentos'
+import { MOTOR } from '~/site/datos/encendido'
 import { Ico } from '~/ui/base'
 import { Boton, Segmentado } from '~/ui/controles'
 import { CAMPO, Contador } from '~/ui/entradas'
@@ -50,7 +51,8 @@ const Pesos = ({ valor, alPoner, min = 0, max, etiqueta, despues }: { valor: Cen
   <Numero antes="$" despues={despues} etiqueta={etiqueta} valor={valor / 100} min={min / 100} max={max / 100} alPoner={(v) => alPoner(Math.round(v * 100))} />
 )
 
-export function PanelReglas({ p, guardado, alPoner }: { p: Programa; guardado: (que: string) => ReactNode; alPoner: Pone }) {
+type Props = { p: Programa; secciones: Armar['secciones']; guardado: (que: string) => ReactNode; alPoner: Pone }
+export function PanelReglas({ p, secciones, guardado, alPoner }: Props) {
   const porVisitas = p.como === 'visitas'
   const premios = premiosDe(p)
   return (
@@ -101,7 +103,7 @@ export function PanelReglas({ p, guardado, alPoner }: { p: Programa; guardado: (
           )}
         </ul>
       </Grupo>
-      <QueCuenta p={p} guardado={guardado('cuenta')} alPoner={(nuevo) => alPoner('cuenta', nuevo)} />
+      <QueCuenta p={p} secciones={secciones} guardado={guardado('cuenta')} alPoner={(nuevo) => alPoner('cuenta', nuevo)} />
       <Prende titulo="Ofrecerla al cobrar" nota="Ya cobrado, sale junto al ticket." activo={p.enCobrar} guardado={guardado('enCobrar')} alCambiar={(enCobrar) => (momento(enCobrar ? 'encender' : 'apagar'), alPoner('enCobrar', { ...p, enCobrar }))} />
       <div className="pq-mas">
         <Mas p={p} alPoner={(nuevo) => alPoner('mas', nuevo)} />
@@ -177,7 +179,7 @@ function UnPremio({ p, x, fijo, deEn, alPoner }: { p: Programa; x: Premio; /** N
 }
 
 /** Se toca y queda tachado: eso no cuenta. La propina nunca cuenta. */
-function QueCuenta({ p, guardado, alPoner }: { p: Programa; guardado: ReactNode; alPoner: (p: Programa) => void }) {
+function QueCuenta({ p, secciones, guardado, alPoner }: { p: Programa; secciones: Props['secciones']; guardado: ReactNode; alPoner: (p: Programa) => void }) {
   const cosa = (nombre: string, cuenta: boolean, nuevo: () => Programa, clave: string) => (
     <button key={clave} type="button" aria-pressed={cuenta} onClick={() => (momento('opcion'), alPoner(nuevo()))}>
       {nombre}
@@ -186,7 +188,7 @@ function QueCuenta({ p, guardado, alPoner }: { p: Programa; guardado: ReactNode;
   return (
     <Grupo titulo="Qué cuenta" nota="Toca lo que no. La propina nunca cuenta." guardado={guardado}>
       <div className="pq-ve">
-        {CATEGORIAS.map((c) => {
+        {secciones.map((c) => {
           const cuenta = !p.fuera.includes(c.id)
           return cosa(c.nombre, cuenta, () => ({ ...p, fuera: cuenta ? [...p.fuera, c.id] : p.fuera.filter((x) => x !== c.id) }), c.id)
         })}
@@ -203,7 +205,7 @@ function Mas({ p, alPoner }: { p: Programa; alPoner: (p: Programa) => void }) {
   return (
     <Desplegable>
       <DesplegableBoton flecha className="pq-resto">
-        Vencimiento y permisos
+        {MOTOR ? 'Vencimiento y tope por día' : 'Vencimiento y permisos'}
       </DesplegableBoton>
       <DesplegableCaja className="pq-caja-resto fe-caja-mas" side="top" sobre="edge">
         <Renglon titulo="Se vence" guardado={null}>
@@ -214,15 +216,20 @@ function Mas({ p, alPoner }: { p: Programa; alPoner: (p: Programa) => void }) {
             alCambiar={(v) => elige(conCaduca(p, v === 'nunca' ? null : Number(v), Date.now()))}
           />
         </Renglon>
-        <Renglon titulo="Entrega premios" guardado={null}>
-          <Selector etiqueta="Quién entrega los premios" opciones={(Object.keys(CANJEA) as (keyof typeof CANJEA)[]).map((value) => ({ value, label: CANJEA[value] }))} valor={p.canjea} alCambiar={(canjea) => elige({ ...p, canjea })} />
-        </Renglon>
+        {/* Con el motor, los premios se entregan con el PIN de gerencia, y el nombre y el teléfono son los de su ficha en Clientes. */}
+        {!MOTOR && (
+          <Renglon titulo="Entrega premios" guardado={null}>
+            <Selector etiqueta="Quién entrega los premios" opciones={(Object.keys(CANJEA) as (keyof typeof CANJEA)[]).map((value) => ({ value, label: CANJEA[value] }))} valor={p.canjea} alCambiar={(canjea) => elige({ ...p, canjea })} />
+          </Renglon>
+        )}
         <Renglon titulo="Cuentas por día" guardado={null}>
           <Contador etiqueta="Cuántas cuentas suma una tarjeta por día" valor={p.topes.porDia} min={1} max={5} alCambiar={(porDia) => alPoner({ ...p, topes: { porDia } })} />
         </Renglon>
-        <Renglon titulo="Guardar sus datos" guardado={null}>
-          <Selector etiqueta="Cuánto se guardan el nombre y el teléfono" opciones={CUANTO_GUARDA.map((d) => ({ value: String(d), label: d < 365 ? '6 meses sin venir' : d === 365 ? '1 año sin venir' : '2 años sin venir' }))} valor={String(p.guardaDias)} alCambiar={(v) => elige({ ...p, guardaDias: Number(v) })} />
-        </Renglon>
+        {!MOTOR && (
+          <Renglon titulo="Guardar sus datos" guardado={null}>
+            <Selector etiqueta="Cuánto se guardan el nombre y el teléfono" opciones={CUANTO_GUARDA.map((d) => ({ value: String(d), label: d < 365 ? '6 meses sin venir' : d === 365 ? '1 año sin venir' : '2 años sin venir' }))} valor={String(p.guardaDias)} alCambiar={(v) => elige({ ...p, guardaDias: Number(v) })} />
+          </Renglon>
+        )}
       </DesplegableCaja>
     </Desplegable>
   )

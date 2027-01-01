@@ -30,6 +30,24 @@ export async function leerDelEnlace(tx: Transaccion, slug: string, enlace: strin
   return fila ?? null;
 }
 
+/** El negocio con las señas de su primera sucursal, para lo que no es de una en particular. */
+export async function leerNegocio(tx: Transaccion, organizacionId: string): Promise<NegocioDelEnlace | null> {
+  const fila = await tx
+    .selectFrom('organizaciones as o')
+    .innerJoin('sucursales as s', 's.organizacion_id', 'o.id')
+    .select([
+      'o.id as organizacionId', 's.id as sucursalId', 'o.nombre', 's.direccion', 's.telefono', 'o.zona_horaria as zona',
+    ])
+    .where('o.id', '=', organizacionId)
+    .where('o.activa', '=', true)
+    .where('s.activa', '=', true)
+    .orderBy('s.created_at')
+    .orderBy('s.id')
+    .limit(1)
+    .executeTakeFirst();
+  return fila ?? null;
+}
+
 export async function leerEnlace(tx: Transaccion, organizacionId: string, sucursalId: string): Promise<string | null> {
   const fila = await tx
     .selectFrom('enlaces_publicos')

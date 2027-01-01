@@ -12,6 +12,10 @@
       "destination": "/morphiqpos/portal"
     },
     {
+      "source": "/t",
+      "destination": "/morphiqpos/tarjeta"
+    },
+    {
       "source": "/r/:enlace",
       "destination": "/morphiqpos/reservas"
     },

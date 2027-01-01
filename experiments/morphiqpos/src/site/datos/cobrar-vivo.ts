@@ -1,4 +1,4 @@
-import type { CobroHecho, CuentaEnPantalla, FormaDePago } from '@morphiqpos/contracts'
+import type { CobroHecho, CuentaEnPantalla, FormaDePago, TarjetaAlCobrar } from '@morphiqpos/contracts'
 import { cuentaPorCobrar } from '@morphiqpos/domain/cocina'
 
 import { mxn } from '~/data/restaurante'
@@ -25,8 +25,8 @@ type PagoPorMandar = Readonly<{ metodo: FormaDePago; montoCentavos: number; prop
 /** `totalCentavos`: lo que la pantalla dijo que faltaba, sin propina. `abono`: se paga sólo una parte de eso, y la cuenta sigue abierta. */
 export type CuerpoDeCobro = Readonly<{ cuentaId: string; totalCentavos: number; pagos: readonly PagoPorMandar[]; parte?: number; abono?: true; cajaId?: string }>
 type DeMuestra = ReturnType<typeof terminarCobro>
-/** Cómo quedó. `cuenta`: la que contestó el servidor; sin ella, se cobró pero todavía no se pudo leer cómo quedó. `pase`: el de la tarjeta de cliente frecuente, que con el motor todavía no va. */
-export type Queda = Omit<DeMuestra, 'pase'> & Readonly<{ pase?: DeMuestra['pase']; cuenta?: CuentaEnPantalla }>
+/** Cómo quedó. `cuenta`: la que contestó el servidor; sin ella, se cobró pero todavía no se pudo leer cómo quedó. `tarjeta`: lo que esa cuenta le dejó a su cliente en su tarjeta. `pase`: el de la demostración, que con el motor no va: la cuenta de un cliente suma sola. */
+export type Queda = Omit<DeMuestra, 'pase'> & Readonly<{ pase?: DeMuestra['pase']; cuenta?: CuentaEnPantalla; tarjeta?: TarjetaAlCobrar }>
 
 const NO = 'No se cobró'
 /** Al abrir Cobrar: la cuenta de esa mesa, recién leída. */
@@ -133,6 +133,7 @@ export async function anotarCobro(cuerpo: CuerpoDeCobro, { sobre, clave }: { sob
     sobra: abierta ? 0 : (cuenta?.anticipo?.sobraCentavos ?? 0) / 100,
     abierta,
     cuenta,
+    ...(hecho?.tarjeta && { tarjeta: hecho.tarjeta }),
   }
 }
 /** Se supo tarde que sí pasó: la respuesta ya no trae la cuenta. Se pide unas veces; el dinero ya está anotado aunque no llegue. */

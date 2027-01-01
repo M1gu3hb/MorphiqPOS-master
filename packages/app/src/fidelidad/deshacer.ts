@@ -12,8 +12,9 @@ import type { Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
 import { fronteraDelAmbito } from '../sucursal/frontera.ts';
 import { esDeAlguienDeAqui, esDeLaUnicaQueAutoriza } from './de-quien-es.ts';
-import { comoMovimiento, movimientosDe, revertir } from './en-la-mano.ts';
+import { apartarDonde, comoMovimiento, movimientosDe, revertir } from './en-la-mano.ts';
 import { noSuma } from './no-suma.ts';
+import { regresarLosDeLaCuenta } from './regresar-premio.ts';
 
 const SE_DESHACE: readonly string[] = ['visita', 'puntos', 'mano', 'canje'];
 
@@ -44,6 +45,10 @@ export const deshacerDeTarjeta = definirComando({
     if (yaSeCanjeo(movimientos, uno.grupo)) throw noSuma('premio-usado');
 
     const esCanje = uno.que === 'canje';
+    // Si no, el platillo se quedaría gratis y el premio volvería a la tarjeta.
+    if (esCanje && (await repoFidelidad.premiosEnCuenta(tx, organizacionId, { canjeId: uno.id })).length > 0) {
+      throw noSuma('en-una-cuenta');
+    }
     const suya = esCanje && (await esDeLaUnicaQueAutoriza(ctx, tarjetaId));
     // El premio vuelve a la tarjeta: tampoco eso lo responde su dueño.
     if (esCanje && !suya) await esDeAlguienDeAqui(ctx, tarjetaId);
@@ -67,17 +72,21 @@ export const deshacerDeTarjeta = definirComando({
 });
 
 /**
- * Se canceló el cobro de una cuenta: lo que sumó se regresa, en la misma transacción y con la cuenta ya apartada. No
- * la detiene nunca: apagada, borrada o sin nada que regresar, no hace nada.
+ * Se canceló el cobro de una cuenta: lo que sumó se regresa, en la misma transacción y con la cuenta ya apartada; y si
+ * no se va a volver a cobrar, también los premios que se usaron en ella. No la detiene nunca: apagada, borrada o sin nada
+ * que regresar, no hace nada.
  */
 export async function regresarLoDeLaCuenta(ctx: Contexto, cuentaId: string, hoy: string): Promise<void> {
   const { tx, ambito } = ctx;
   const { organizacionId } = ambito;
+  const [cuenta] = await repoCuentas.apartarCuentas(tx, organizacionId, [cuentaId]);
+  // La que sigue abierta conserva sus cortesías, y con ellas sus premios.
+  if (cuenta?.estado === 'reembolsada') await regresarLosDeLaCuenta(ctx, cuentaId, hoy);
   const sumo = await repoFidelidad.quienUso(tx, organizacionId, cuentaId);
-  const donde = sumo === null ? null : await repoFidelidad.dondeEsta(tx, organizacionId, sumo);
-  if (sumo === null || donde === null) return;
+  if (sumo === null) return;
+  const donde = await apartarDonde(ctx, () => repoFidelidad.dondeEsta(tx, organizacionId, sumo));
+  if (donde === null) return;
   const { tarjetaId, sucursalId } = donde;
-  await repoFidelidad.apartarAunqueNoEste(tx, organizacionId, tarjetaId);
   const movimientos = await movimientosDe(tx, organizacionId, tarjetaId);
   await revertir(ctx, { tarjetaId, sucursalId, hoy }, movimientos, sumo, 'regresa');
 }

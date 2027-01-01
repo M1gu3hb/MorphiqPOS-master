@@ -10,6 +10,7 @@ import type { Avance } from '~/fidelidad/datos/vista'
 import { momento } from '~/momentos'
 import type { Hex } from '~/portal/colores'
 import { LETRAS as DE_SIEMPRE } from '~/portal/estilos'
+import { MOTOR } from '~/site/datos/encendido'
 import { Ico, teclasRadio, vars } from '~/ui/base'
 import { Boton, Segmentado } from '~/ui/controles'
 import { CAMPO } from '~/ui/entradas'
@@ -180,25 +181,28 @@ function Resto({ e, logoDeCasa, oscura, alPoner }: { e: E; logoDeCasa: Props['lo
   return (
     <Desplegable>
       <DesplegableBoton flecha className="pq-resto">
-        {e.material === 'foto' ? 'Foto, frase y logo' : 'Frase y logo'}
+        {/* Con el motor todavía no hay dónde guardar imágenes: no se ofrece subirlas. */}
+        {MOTOR ? (e.material === 'foto' ? 'Foto y frase' : 'Frase') : e.material === 'foto' ? 'Foto, frase y logo' : 'Frase y logo'}
       </DesplegableBoton>
       <DesplegableCaja className="pq-caja-resto" side="top" sobre="edge">
         {e.material === 'foto' && (
           <>
-            <Imagen titulo="La foto" nota="Ancha y con luz. Llena toda la tarjeta." valor={e.foto} hace={fotoDeCara} quita={null} alPoner={(foto) => alPoner('foto', { foto })} />
+            {!MOTOR && <Imagen titulo="La foto" nota="Ancha y con luz. Llena toda la tarjeta." valor={e.foto} hace={fotoDeCara} quita={null} alPoner={(foto) => alPoner('foto', { foto })} />}
             <Prende titulo="Se va pintando" nota="Empieza sin color y se pinta con cada visita." activo={e.revela} alCambiar={(revela) => (momento(revela ? 'encender' : 'apagar'), alPoner('foto', { revela }))} />
           </>
         )}
         <Frase valor={e.frase} alPoner={(frase) => alPoner('frase', { frase })} />
-        <Imagen
-          titulo="Tu logo"
-          nota={e.logo ? 'En lugar del nombre.' : 'Va tu nombre en letras.'}
-          valor={e.logo}
-          hace={logoDeCara}
-          quita="Quitar"
-          alPoner={(logo) => alPoner('logo', { logo })}
-          otra={logoDeCasa && !e.logo ? { texto: 'Usar el del negocio', alHacer: () => alPoner('logo', { logo: oscura ? logoDeCasa.oscuro : logoDeCasa.claro }) } : null}
-        />
+        {!MOTOR && (
+          <Imagen
+            titulo="Tu logo"
+            nota={e.logo ? 'En lugar del nombre.' : 'Va tu nombre en letras.'}
+            valor={e.logo}
+            hace={logoDeCara}
+            quita="Quitar"
+            alPoner={(logo) => alPoner('logo', { logo })}
+            otra={logoDeCasa && !e.logo ? { texto: 'Usar el del negocio', alHacer: () => alPoner('logo', { logo: oscura ? logoDeCasa.oscuro : logoDeCasa.claro }) } : null}
+          />
+        )}
       </DesplegableCaja>
     </Desplegable>
   )

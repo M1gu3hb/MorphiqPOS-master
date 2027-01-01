@@ -74,6 +74,11 @@ export function olvidarCarta() {
   } catch {}
 }
 
+/** Las secciones como las conoce el servidor, las de las mesas y las de llevar: con su id de allá, para lo que se guarda por sección. */
+export const seccionesDeAlla = (): readonly Readonly<{ id: string; nombre: string }>[] => [
+  ...new Map(Object.values(sabidas).flatMap(({ datos }) => (datos?.categorias ?? []).map(({ id, nombre }) => [id, { id, nombre }] as const))).values(),
+]
+
 /** Hace cuánto llegó (ms). */
 export const cartaDeHace = () => performance.now() - sabidas[donde].llego
 

@@ -14,6 +14,10 @@ export const DICE: Record<PorqueNo, string> = {
   'sin-cuenta': 'Esa cuenta no está pagada o se canceló.',
   'cuenta-usada': 'Esa cuenta ya sumó en una tarjeta.',
   'cuenta-vieja': 'Esa cuenta tiene más de tres días.',
+  'no-cuenta': 'Lo de esa cuenta no suma en la tarjeta.',
+  'sin-telefono': 'Su ficha no tiene teléfono, y la tarjeta va con él.',
+  'del-equipo': 'Es la tarjeta de alguien que trabaja aquí: no suma sola.',
+  'en-una-cuenta': 'Ese premio se usó en una cuenta. Se quita ahí, con su cortesía.',
   'no-llega': 'A esa cuenta le faltan {dinero} para sumar.',
   'tope-dia': 'Hoy ya sumó lo de un día.',
   'es-tuya': 'Es tu tarjeta: la suma alguien más.',
@@ -27,6 +31,7 @@ export const DICE: Record<PorqueNo, string> = {
   'ya-deshecho': 'Eso ya se deshizo.',
   'premio-usado': 'El premio que ganó con eso ya se canjeó.',
   ticket: 'Ese ticket ya no suma.',
+  'ya-esta': 'Ese teléfono ya está en tu lista. Aquí sale de quién es.',
   codigo: 'Ese código no es de una tarjeta de aquí.',
   'codigo-viejo': 'Ese código ya cambió. Que te enseñe el de ahora.',
   'codigo-leido': 'Ese código ya se leyó. En unos segundos sale otro.',
@@ -38,7 +43,8 @@ export const DICE: Record<PorqueNo, string> = {
 /** «1 visita», «45 puntos». */
 export const tantos = (n: number, de: Junta) => `${miles(Math.abs(n))} ${de === 'visitas' ? (Math.abs(n) === 1 ? 'visita' : 'visitas') : Math.abs(n) === 1 ? 'punto' : 'puntos'}`
 
-export function dice({ porque, dato }: No, de: Junta): string {
+export function dice({ porque, dato, frase }: No, de: Junta): string {
+  if (frase) return frase
   const n = Number(dato ?? 0)
   const pon: Record<string, string> = {
     '{dinero}': enDinero(n / 100),

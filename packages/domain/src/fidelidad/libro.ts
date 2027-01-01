@@ -170,6 +170,15 @@ export function alSumar(
   };
 }
 
+/**
+ * Lo que se gana al juntar lo de dos tarjetas de la misma persona, si entre las dos llegan a un premio o la llenan. De lo
+ * que sobra no se pierde nada, sin llegar a llenar otra.
+ */
+export function alUnir(p: Programa, una: Foto, otra: Foto): { readonly gana: readonly Premio[]; readonly llena: number | null } {
+  if (otra.saldo <= 0) return { gana: [], llena: null };
+  return alSubir(p, { ...una, deEstaVuelta: [...una.deEstaVuelta, ...otra.deEstaVuelta] }, otra.saldo, true);
+}
+
 /** Lo que le queda a ese movimiento después de lo que se devolvió de su cuenta. */
 const loSuyo = (movimientos: readonly Movimiento[], uno: Movimiento): number =>
   movimientos.reduce((va, { que, sobre, cuanto }) => (que === 'parte' && sobre === uno.id ? va + cuanto : va), uno.cuanto);

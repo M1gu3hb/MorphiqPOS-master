@@ -48,6 +48,10 @@
 .tc-cerrada h1 {
   font-size: 1.75rem;
 }
+.tc-cerrada button {
+  justify-self: center;
+  margin-top: 16px;
+}
 .tc button {
   cursor: pointer;
   touch-action: manipulation;
@@ -491,6 +495,9 @@
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   transition: opacity 0.25s;
+}
+.tc-quietos button:only-child {
+  grid-column: 1 / -1;
 }
 .tc-quietos[inert] {
   opacity: 0;

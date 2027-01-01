@@ -116,6 +116,31 @@ export async function leerClientes(
   return rows;
 }
 
+export interface ClienteSinTarjeta {
+  readonly id: string;
+  readonly nombre: string;
+  /** Diez cifras. */
+  readonly telefono: string;
+}
+
+/** Los que coinciden y tienen teléfono, pero todavía no una tarjeta de cliente frecuente. */
+export async function sinTarjeta(
+  tx: Transaccion,
+  organizacionId: string,
+  busca: NonNullable<BuscaCliente>,
+  cuantos: number,
+): Promise<readonly ClienteSinTarjeta[]> {
+  const suyo = cifras(sql`c.telefono`);
+  const { rows } = await sql<ClienteSinTarjeta>`
+    select c.id, c.nombre, ${suyo} as telefono
+      from clientes c
+     where c.organizacion_id = ${organizacionId} and c.activo and ${suyo} ~ '^[2-9][0-9]{9}$' and ${coincideCon(busca)}
+       and not exists (select 1 from fidelidad_tarjetas t
+                        where t.organizacion_id = c.organizacion_id and t.telefono = ${suyo})
+     order by c.nombre, c.id limit ${cuantos}`.execute(tx);
+  return rows;
+}
+
 export interface LoDeTodos {
   readonly clientes: number;
   readonly visitas: number;
@@ -218,6 +243,20 @@ export async function apartarTelefono(tx: Transaccion, organizacionId: string, t
                                          hashtext(${`${organizacionId}:${telefono}`}))`.execute(tx);
 }
 
+/** De quién más es: el primero que se dio de alta. Nulo: de nadie. */
+export async function quienMasLoTiene(
+  tx: Transaccion,
+  organizacionId: string,
+  telefono: string,
+  menos: string,
+): Promise<{ readonly id: string; readonly nombre: string } | null> {
+  const { rows } = await sql<{ id: string; nombre: string }>`
+    select c.id, c.nombre from clientes c
+     where c.organizacion_id = ${organizacionId} and c.activo and ${cifras(sql`c.telefono`)} = ${telefono} and c.id <> ${menos}
+     order by c.created_at, c.id limit 1`.execute(tx);
+  return rows[0] ?? null;
+}
+
 /** ¿Lo tiene otro cliente? */
 export async function esDeOtro(
   tx: Transaccion,
@@ -263,6 +302,24 @@ export async function apartar(
     .orderBy('id')
     .forUpdate()
     .execute();
+}
+
+/** El de una cuenta. Mientras dure esto, nadie lo borra ni lo une. */
+export async function elDeLaCuenta(
+  tx: Transaccion,
+  organizacionId: string,
+  cuentaId: string,
+): Promise<ClienteApartado | null> {
+  const fila = await tx
+    .selectFrom('ordenes')
+    .innerJoin('clientes', 'clientes.id', 'ordenes.cliente_id')
+    .select(['clientes.id', 'clientes.nombre', 'clientes.telefono', 'clientes.notas'])
+    .where('ordenes.organizacion_id', '=', organizacionId)
+    .where('ordenes.id', '=', cuentaId)
+    .where('clientes.activo', '=', true)
+    .forShare('clientes')
+    .executeTakeFirst();
+  return fila ?? null;
 }
 
 /** ¿Sigue ahí? Mientras dure esto, nadie lo borra ni lo une. */

@@ -77,8 +77,9 @@ it('con todas aplicadas no falta ninguna; sin alguna, dice cuáles', async () =>
       ['mapas_de_siempre', 'mapa'],
       ['cambios_de_billetes', 'billetes'],
       ['productos', 'visible_para_llevar'],
+      ['fidelidad_movimientos', 'vino_de'],
     ]),
-  ).toEqual([505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 520, 521, 522, 523, 530, 531, 532, 533, 534, 535, 536, 551, 552, 553, 554, 555, 556, 557, 558, 559, 560, 561]);
+  ).toEqual([505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 520, 521, 522, 523, 530, 531, 532, 533, 534, 535, 536, 551, 552, 553, 554, 555, 556, 557, 558, 559, 560, 561, 565]);
 });
 
 it('el rol de la app también se entera, aunque no pueda leer el registro de migraciones', async ({ skip }) => {

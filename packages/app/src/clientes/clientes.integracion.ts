@@ -18,7 +18,8 @@ import { devolverVenta } from '../ventas/devolver.ts';
 import { verVenta } from '../ventas/ver-venta.ts';
 import { anadirCliente, borrarCliente, corregirCliente, unirClientes } from './cambiar.ts';
 import { ponerCliente } from './en-la-cuenta.ts';
-import { TELEFONOS_SIN_NADIE, verCliente, verClientes } from './ver.ts';
+import { TELEFONOS_SIN_NADIE } from './telefonos-de-nadie.ts';
+import { verCliente, verClientes } from './ver.ts';
 
 afterAll(cerrarDb);
 
@@ -212,6 +213,28 @@ describe('encontrarlos', () => {
     for (const texto of ['rosa', '4406']) expect(await busca(texto)).toMatchObject(ROSA);
     expect(await busca('5527184406', 'Cajero')).toMatchObject(ROSA);
     for (let n = 0; n <= TELEFONOS_SIN_NADIE.intentos; n += 1) expect(await busca(deNadie(n), 'Gerente')).toMatchObject({ ok: true });
+  });
+
+  it('lo que ha dejado cada quien lo ve gerencia; mesero y caja, sus visitas y lo que conviene saber', async () => {
+    const rosa = await c.alta('Rosa', '5527184406', 'Alergia a la nuez');
+    await c.viene(rosa, [['Sopa']]);
+    const suya = { nombre: 'Rosa', termina: '4406', visitas: 1, nota: 'Alergia a la nuez', ultimoPedido: 'Sopa' };
+    for (const quien of ['Mesera', 'Cajero'] as const) {
+      expect(await c.lista('', quien)).toMatchObject([{ ...suya, gastadoCentavos: null }]);
+      for (const como of [{}, { busca: 'rosa' }, { busca: '5527184406' }, { cliente: rosa }]) {
+        expect(JSON.stringify(await s.como(quien).hace(verClientes, como))).not.toContain(String(SOPA));
+      }
+    }
+    for (const quien of ['Dueña', 'Gerente'] as const) expect(await c.lista('', quien)).toMatchObject([{ ...suya, gastadoCentavos: SOPA }]);
+  });
+
+  it('lo que no se puede guardar ni leer se rechaza como cualquier entrada mala', async () => {
+    const rosa = await c.alta('Rosa');
+    const mala = { ok: false, error: { codigo: 'ENTRADA_INVALIDA' } };
+    expect(await gerente().intenta(verClientes, { busca: 'Ro\0sa' })).toMatchObject(mala);
+    expect(await gerente().intenta(verClientes, { despuesDe: `0000-01-01T00:00:00.000000Z_${rosa}` })).toMatchObject(mala);
+    expect(await gerente().intenta(corregirCliente, { cliente: rosa, nota: 'Nu\0ez' })).toMatchObject(mala);
+    expect(await gerente().intenta(anadirCliente, { nombre: 'Luis', nota: 'Nu\0ez' })).toMatchObject(mala);
   });
 
   it('los de otro negocio no existen', async () => {

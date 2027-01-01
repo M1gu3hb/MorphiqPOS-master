@@ -182,6 +182,11 @@
   letter-spacing: -0.025em;
   text-wrap: balance;
 }
+.tj-escoge > p:first-child {
+  font-size: 1.0625rem;
+  font-weight: 500;
+  text-wrap: balance;
+}
 .tj-premios {
   display: grid;
   gap: 8px;
@@ -244,6 +249,17 @@
 }
 .tj-abajo > span[role='alert'] {
   color: var(--a-mal-texto);
+}
+/* Con «Darle su tarjeta» son dos: lo que haya que decir va en su propio renglón. */
+.tj-abajo[data-enlace] {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.tj-abajo[data-enlace] > span {
+  flex-basis: 100%;
+}
+.tj-abajo[data-enlace] > span:empty {
+  display: none;
 }
 .tj-abajo button {
   min-height: 44px;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import type { DelCliente } from '../datos/puerta'
+import type { DelCliente, PorEnlace } from '../datos/puerta'
 import type { LoMio, Renglon } from '../datos/vista'
 import { tantos, unPremio } from '../textos'
 
@@ -20,7 +20,7 @@ export function dicePaso(nuevos: readonly Renglon[]): string | null {
   return nuevos.some((x) => x.que === 'regreso') ? 'Se regresó una cuenta' : null
 }
 
-export function useMia(puerta: DelCliente, { ensena, regresa }: { ensena: boolean; /** Vuelve a su frente. */ regresa: () => void }) {
+export function useMia(puerta: DelCliente | PorEnlace, { ensena, regresa }: { ensena: boolean; /** Vuelve a su frente. */ regresa: () => void }) {
   const [mia, setMia] = useState<LoMio | null>(() => puerta.mia())
   const [dicho, setDicho] = useState<string | null>(null)
   const ahi = useRef({ ensena, regresa, mia })

@@ -68,6 +68,23 @@ export async function esDeLaUnicaQueAutoriza(
   return repoFidelidad.esLaUnica(tx, organizacionId, { empleoId: responde.empleoId, puestos: GERENCIA, ahora });
 }
 
+/**
+ * Lo juntado cambia de tarjeta, y ésta puede ser la de quien lo hace. Si `llevan` (las que tienen algo) no eran ya suyas,
+ * es como sumarse: que lo haga alguien más. `cambiar` contesta cuál se quedó; se revisa después, ya con sus datos nuevos.
+ */
+export async function sinQuedarseLoDeOtro(
+  ctx: Contexto,
+  llevan: readonly string[],
+  cambiar: () => Promise<string>,
+): Promise<void> {
+  const { tx, ambito } = ctx;
+  const esSuya = (tarjeta: string) => repoFidelidad.esDelEquipo(tx, ambito.organizacionId, tarjeta, [ambito.empleoId]);
+  let hayDeOtro = false;
+  for (const tarjeta of llevan) hayDeOtro ||= !(await esSuya(tarjeta));
+  const queda = await cambiar();
+  if (hayDeOtro && (await esSuya(queda)) && !(await esDeLaUnicaQueAutoriza(ctx, queda))) throw noSuma('es-tuya');
+}
+
 /** Dice de quién del equipo es una tarjeta, para que gerencia autorice lo que se haga con ella. Nulo: de nadie. */
 export const ponerDelEquipo = definirComando({
   nombre: 'fidelidad.del_equipo',

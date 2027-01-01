@@ -30,7 +30,8 @@ function Ficha({ c, elegido, alElegir }: { c: Cliente; elegido: boolean; alElegi
         </span>
         <span className="a-etiqueta mt-0.5 block tabular-nums">
           {telefonoDe(c)}
-          {c.visitas > 0 && ` · vino ${c.ultima} · ${mxn0(c.gasto)} en total`}
+          {c.visitas > 0 && ` · vino ${c.ultima}`}
+          {c.gasto > 0 && ` · ${mxn0(c.gasto)} en total`}
         </span>
         {c.ultimoPedido && <span className="mt-1.5 block text-[0.8125rem] text-pretty text-suave">Pidió: {c.ultimoPedido}</span>}
         {c.nota &&

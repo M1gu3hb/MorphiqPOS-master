@@ -18,6 +18,7 @@ import { prepararCartaEditada, traerLoQueSeEdita } from './carta-editada'
 import { prepararAjustes } from './cocina-ajustes'
 import { empezarCocina, mandarToques, noHayComandas, traerCocina } from './cocina-viva'
 import { empezarCorte, traerCorte } from './corte-vivo'
+import { empezarFrecuentes } from './frecuentes-vivos'
 import { empezarTickets, ponerAlDiaLasVentas } from './tickets-vivos'
 import { traerDatos } from './datos-vivos'
 import { REVISA, SE_ASOMA, seDuerme } from './descanso'
@@ -90,6 +91,7 @@ export function prepararMotor() {
   empezarOrdenes(persona)
   empezarLlevar()
   empezarCocina(persona)
+  empezarFrecuentes(persona)
   recordarDudas()
 }
 

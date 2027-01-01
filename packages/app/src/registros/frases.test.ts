@@ -83,6 +83,15 @@ describe('cómo se cuenta cada acción', () => {
     expect(FRASES['espera.quitar']?.(una({ ...p, regresar: true }))).toMatchObject({ dice: 'regresó a un grupo a la lista de espera' });
   });
 
+  it('al corregir o unir fichas dice lo que pasó de una tarjeta a otra, sólo si había algo', () => {
+    const tarjeta = { saldo: 5, premios: 1 };
+    expect(FRASES['cliente.corregir']?.(una({ cambio: ['telefono'], tarjeta }))?.detalle)
+      .toBe('El teléfono · Pasó lo de su tarjeta: 5 y 1 premio sin usar');
+    expect(FRASES['cliente.unir']?.(una({ cuentas: 2, tarjeta: { saldo: 30, premios: 0 } }))?.detalle)
+      .toBe('2 cuentas quedaron en la que se conservó · Pasó lo de su tarjeta: 30');
+    expect(FRASES['cliente.unir']?.(una({ cuentas: 0 }))?.detalle).toBeNull();
+  });
+
   it('sacar datos dice cuántos, y avisa si se llevaron a los clientes', () => {
     const sacar = FRASES['datos.sacar'];
     expect(sacar?.(una({ cuantos: { carta: 40 } }))).toMatchObject({ detalle: '40 de la carta', ojo: null });

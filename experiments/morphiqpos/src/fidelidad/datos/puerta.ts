@@ -54,6 +54,27 @@ export type DelNegocio = Readonly<{
   guardarCara: (g: Guardado) => Promise<R<{ ok: true }>>
 }>
 
+/** Un platillo de una cuenta por cobrar, que se va a llevar con su premio. */
+export type EnCuenta = Readonly<{ mesa: number; linea: string; platillo: string }>
+type Tomada = Promise<Readonly<{ ok: true; tarjeta: string }> | No>
+/** Lo que usa quien atiende. Lo opcional sólo lo trae el servidor (datos/viva.ts): ahí buscar y tomar una tarjeta se esperan. */
+export type DeAtender = Pick<DelNegocio, 'leer' | 'buscar' | 'ver' | 'cuentas' | 'previo' | 'sumar' | 'aMano' | 'canjear' | 'deshacer'> &
+  Readonly<{
+    /** Pide lo que se tecleó; `buscar` contesta lo último que llegó. */
+    busca?: (texto: string) => void
+    buscando?: boolean
+    noBusco?: No
+    /** La trae a la mano. Si está en Clientes y no tenía, se le hace. */
+    trae?: (x: Pick<Encontrada, 'id' | 'sinTarjeta'>) => Tomada
+    /** Viene por primera vez: queda en Clientes y con su tarjeta en la mano. */
+    alta?: (datos: Readonly<{ nombre: string; telefono: string }>) => Tomada
+    suelta?: () => void
+    /** Usa un premio en una cuenta por cobrar: una pieza de ese platillo ya no se cobra. */
+    enCuenta?: (p: Parameters<DelNegocio['canjear']>[0] & EnCuenta) => Promise<R<Hecho>>
+    /** Lo que se le da para que vea la suya. */
+    enlace?: (tarjeta: string) => Promise<Readonly<{ ok: true; enlace: string }> | No>
+  }>
+
 export function puertaDelNegocio(a: Almacen, quien: Quien, unica = false): DelNegocio {
   const con = (autoriza: Quien | null = null): Contexto => ({ ahora: a.entorno.ahora(), quien, autoriza, unica, id: a.entorno.id })
   const { ahora } = a.entorno
@@ -95,7 +116,8 @@ export function puertaDelNegocio(a: Almacen, quien: Quien, unica = false): DelNe
 }
 
 export type ProgramaPublico = Pick<Programa, 'como' | 'conDescuento' | 'paraLlevar' | 'caduca' | 'fuera' | 'guardaDias'> & { visitas: Omit<Programa['visitas'], 'premios'>; puntos: Omit<Programa['puntos'], 'premios'>; premios: readonly { id: string; nombre: string; en: number }[] }
-export type Casa = Readonly<{ abierta: false } | { abierta: true; negocio: Negocio; cara: Guardado; programa: ProgramaPublico }>
+/** `falta`: todavía no se sabe si está abierta. */
+export type Casa = Readonly<{ abierta: false; falta?: 'espera' | 'no-llega' } | { abierta: true; negocio: Negocio; cara: Guardado; programa: ProgramaPublico }>
 /** Lo que ganó, sin lo que le cuesta al negocio. */
 type Suyo = Omit<Hecho, 'gano'> & Readonly<{ gano: readonly PremioPublico[] }>
 const suyo = (r: R<Hecho>): R<Suyo> => (r.ok ? { ...r, gano: r.gano.map(publico) } : r)
@@ -110,6 +132,8 @@ export type DelCliente = Readonly<{
   borrar: () => Promise<R<{ ok: true }>>
   oye: (f: () => void) => () => void
 }>
+/** La misma tarjeta, abierta con el enlace que le dio el negocio (cliente/por-enlace.ts): sólo se ve. `mira`: la vuelve a pedir. */
+export type PorEnlace = Pick<DelCliente, 'casa' | 'mia' | 'oye'> & Readonly<{ mira: () => void }>
 
 export function puertaDelCliente(a: Almacen, negocio: Negocio = DE_FABRICA_NEGOCIO): DelCliente {
   const { ahora, id } = a.entorno

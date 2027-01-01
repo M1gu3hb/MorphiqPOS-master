@@ -50,6 +50,8 @@ export class NoSePudo extends Error {
     readonly fueraDeHorario?: true,
     /** Lo que ya cobró la terminal quedó escrito, por aclarar. */
     readonly quedoAnotado = false,
+    /** De la tarjeta de cliente frecuente: cuánto falta, cuánto tiene. */
+    readonly dato?: number | string,
   ) {
     super(`${titulo}. ${detalle}`)
     this.name = 'NoSePudo'

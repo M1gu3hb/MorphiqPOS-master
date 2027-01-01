@@ -1,9 +1,10 @@
 import { cerrarDb, obtenerDb } from '@morphiqpos/data';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { encender, leer, loQueEnsena, noPorque, ponerTarjeta } from '../pruebas/fidelidad.ts';
+import { encender, leer, loQueEnsena, noPorque, ponerTarjeta, SECRETO } from '../pruebas/fidelidad.ts';
 import { servicioDePrueba, type Servicio } from '../pruebas/servicio.ts';
 import { canjear } from './canjear.ts';
+import { guardarCara } from './cara.ts';
 import { DE_FABRICA, guardarPrograma, verEnServicio, verPrograma } from './programa.ts';
 import { sumarAMano, verCuentasPorSumar } from './sumar.ts';
 import { buscarTarjeta, verTarjeta } from './ver.ts';
@@ -24,8 +25,8 @@ const enLaBase = () =>
 describe('las reglas de la tarjeta', () => {
   it('de fábrica está apagada, y apagada no hace nada', async () => {
     expect(await s.como('Gerente').hace(verPrograma, {})).toEqual({ programa: DE_FABRICA, version: 0 });
-    expect(await s.como('Mesera').hace(verEnServicio, {})).toEqual({
-      encendido: false, enCobrar: false, como: 'visitas', canjea: 'piso',
+    expect(await s.como('Mesera').hace(verEnServicio(SECRETO), {})).toEqual({
+      encendido: false, enCobrar: false, como: 'visitas', canjea: 'piso', cuantas: 8, cara: null, enlaces: false,
     });
     const tarjeta = await ponerTarjeta(s);
     const [dueña, una] = [s.como('Dueña'), { tarjeta: tarjeta.id }];
@@ -48,7 +49,13 @@ describe('las reglas de la tarjeta', () => {
     expect(await s.como('Cajero').intenta(verPrograma, {})).toMatchObject({ error: { codigo: 'SIN_PERMISO' } });
     expect(await s.como('Dueña').hace(guardarPrograma, entrada)).toEqual({ programa: entrada.programa, version: 1 });
     expect(await s.como('Gerente').hace(verPrograma, {})).toEqual({ programa: entrada.programa, version: 1 });
-    expect(await s.como('Mesera').hace(verEnServicio, {})).toMatchObject({ encendido: true });
+    expect(await s.como('Mesera').hace(verEnServicio(SECRETO), {})).toMatchObject({ encendido: true, enlaces: true });
+    // Y cómo se ve la tarjeta, que el piso enseña pero no cambia.
+    const cara = { diseno: 'talavera', cambios: { color: '#0a4d8c' } } as const;
+    await s.como('Dueña').hace(guardarCara, { cara, version: 0 });
+    expect(await s.como('Mesera').hace(verEnServicio(SECRETO), {})).toMatchObject({ cara, cuantas: 8 });
+    // Sin la llave de los clientes en el servidor no hay enlaces que dar.
+    expect(await s.como('Mesera').hace(verEnServicio(null), {})).toMatchObject({ encendido: true, enlaces: false });
   });
 
   it('con una versión vieja no se encima, tampoco la primera vez ni si dos guardan juntos', async () => {
@@ -109,7 +116,9 @@ describe('las reglas de la tarjeta', () => {
       ok: false, error: { datos: { regla: 'FIDELIDAD', porque: 'cambia-lo-juntado', ganan, seAlejan } },
     });
     expect(await guarda(4)).toMatchObject(aviso(1, 0));
+    expect(await guarda(4)).toMatchObject({ error: { mensaje: 'Con este cambio, 1 cliente gana un premio en la próxima visita.' } });
     expect(await guarda(20)).toMatchObject(aviso(0, 2));
+    expect(await guarda(20)).toMatchObject({ error: { mensaje: 'Con este cambio, a 2 clientes les queda más lejos su premio.' } });
     expect(await guarda(20, { enterado: false })).toMatchObject(aviso(0, 2));
     expect((await enLaBase())?.version).toBe(version);
     // Lo que no toca lo juntado se guarda sin preguntar.

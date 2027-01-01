@@ -4,7 +4,7 @@ import { TarjetaCliente } from '~/fidelidad/cara/tarjeta'
 import type { Avance } from '~/fidelidad/datos/vista'
 import { useAtiende } from '~/fidelidad/personal/atiende'
 import { Busca, EnLaMano, Soltar } from '~/fidelidad/personal/mostrador'
-import { useFrecuentes, usePuertaDelNegocio } from '~/fidelidad/usa'
+import { useEnServicio } from '~/fidelidad/usa'
 import { momento } from '~/momentos'
 import { useNegocio } from '~/site/negocio-vivo'
 import { usePersona } from '~/site/persona'
@@ -18,9 +18,7 @@ import { Suelta, Tarjeta } from '~/ui/tarjeta'
 // entrega su premio. Dos toques. Sin cliente, en su lugar espera la tarjeta de la casa, sin nombre.
 
 export default function Tarjetas() {
-  const { estado, cara } = useFrecuentes()
-  const { programa } = estado
-  const puerta = usePuertaDelNegocio()
+  const { programa, cara, puerta, enlaces, espera } = useEnServicio()
   const a = useAtiende({ puerta, programa })
   const n = useNegocio()
   const { version } = usePrefs()
@@ -62,10 +60,14 @@ export default function Tarjetas() {
         <Tarjeta i={1} className="pq-panel tj-panel">
           {programa.encendido ? (
             mia ? (
-              <EnLaMano a={a} como={programa.como} sinNombre />
+              <EnLaMano a={a} como={programa.como} sinNombre enlaces={enlaces} />
             ) : (
               <Busca a={a} enfoca={conRaton} conAlta />
             )
+          ) : espera ? (
+            <p className="tj-nota" aria-busy>
+              Buscando la tarjeta de tu negocio…
+            </p>
           ) : (
             <div className="tj-apagada">
               <p>La tarjeta de cliente frecuente está apagada.</p>

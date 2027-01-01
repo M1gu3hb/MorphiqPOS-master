@@ -19,20 +19,23 @@ const imagen = z
   .nullable();
 
 const caraEntrada = z.strictObject({
-  diseno: z.enum(['cristal', 'cartulina', 'placa', 'postal', 'cartel', 'boleto']),
+  diseno: z.enum([
+    'cristal', 'neon', 'tornasol', 'postal', 'talavera', 'picado', 'loteria', 'rotulo', 'cafe', 'brasa', 'mar', 'coctel',
+    'cartulina', 'boleto', 'pasaporte', 'botanica', 'onix', 'placa', 'cartel', 'setenta',
+  ]),
   cambios: z
     .strictObject({
       material: z.enum(['vidrio', 'papel', 'metal', 'foto']),
       acabado: z.enum(['claro', 'esmerilado', 'tornasol', 'algodon', 'liso', 'cepillado', 'pulido', 'brillante', 'mate']),
       color,
       sello2: color,
-      letra: z.enum(['limpia', 'clasica', 'revista', 'rotulo', 'cercana']),
+      letra: z.enum(['limpia', 'clasica', 'revista', 'rotulo', 'cercana', 'maciza', 'alta', 'maquina', 'moderna']),
       logo: imagen,
       foto: imagen,
       revela: z.boolean(),
       sello: z.enum(['circulo', 'flor', 'sol', 'estrella', 'corazon', 'gota', 'hoja', 'flama', 'taza']),
       alSellar: z.enum(['gota', 'tinta', 'perfora', 'estampa']),
-      avance: z.enum(['sellos', 'cifra']),
+      avance: z.enum(['propio', 'sellos', 'cifra']),
       frase: z.string().max(48).regex(/^[^\p{C}<>]*$/u),
     })
     .partial(),

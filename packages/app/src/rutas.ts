@@ -47,10 +47,13 @@ import {
 import { canjear } from './fidelidad/canjear.ts';
 import { guardarCara, verCara } from './fidelidad/cara.ts';
 import { borrarTarjeta, ponerDelEquipo } from './fidelidad/de-quien-es.ts';
+import { hacerTarjeta } from './fidelidad/de-su-ficha.ts';
 import { deshacerDeTarjeta } from './fidelidad/deshacer.ts';
 import { rutaLeerTarjeta } from './fidelidad/leer.ts';
 import { rutaHacerPase } from './fidelidad/pase.ts';
-import { guardarPrograma, verEnServicio, verPrograma } from './fidelidad/programa.ts';
+import { rutaEnlaceDeTarjeta, rutaTarjetaPorEnlace } from './fidelidad/por-enlace.ts';
+import { usarPremioEnCuenta } from './fidelidad/premio-en-cuenta.ts';
+import { guardarPrograma, rutaEnServicio, verPrograma } from './fidelidad/programa.ts';
 import { sumar, sumarAMano, verCuentasPorSumar } from './fidelidad/sumar.ts';
 import { buscarTarjeta, verComoVa, verRegistro, verTarjeta } from './fidelidad/ver.ts';
 import { verCocina } from './cocina/ver.ts';
@@ -329,6 +332,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'mesa-del-comensal': rutaMesaDelComensal,
   'carta-del-comensal': rutaCartaDelComensal,
   'gesto-del-comensal': rutaGestoDelComensal,
+  'tarjeta-por-enlace': rutaTarjetaPorEnlace,
   // Sin PIN: el teléfono de una estación de cocina.
   'entrar-como-cocina': rutaEntrarComoCocina,
   'cocina-del-telefono': rutaCocinaDelTelefono,
@@ -394,14 +398,17 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
 
   'programa-de-tarjeta': rutaDeComando(verPrograma),
   'guardar-programa-de-tarjeta': rutaDeComando(guardarPrograma),
-  'tarjeta-en-servicio': rutaDeComando(verEnServicio),
+  'tarjeta-en-servicio': rutaEnServicio,
   'leer-tarjeta': rutaLeerTarjeta,
   'buscar-tarjeta': rutaDeComando(buscarTarjeta),
+  'hacer-tarjeta': rutaDeComando(hacerTarjeta),
   tarjeta: rutaDeComando(verTarjeta),
   'cuentas-por-sumar': rutaDeComando(verCuentasPorSumar),
   'sumar-a-tarjeta': rutaDeComando(sumar),
   'sumar-a-mano': rutaDeComando(sumarAMano),
   'canjear-premio': rutaDeComando(canjear),
+  'premio-en-la-cuenta': rutaDeComando(usarPremioEnCuenta),
+  'enlace-de-tarjeta': rutaEnlaceDeTarjeta,
   'deshacer-de-tarjeta': rutaDeComando(deshacerDeTarjeta),
   'registro-de-tarjetas': rutaDeComando(verRegistro),
   'como-va-la-tarjeta': rutaDeComando(verComoVa),

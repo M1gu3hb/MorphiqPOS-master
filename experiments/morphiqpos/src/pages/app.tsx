@@ -5,7 +5,7 @@ import { GlassStyles } from '@/components/liquid-glass'
 import { prepareGlassEngine } from '@/components/liquid-glass/engine'
 import { seguirLaCartaDeMuestra } from '~/data/menus/cambiar'
 import { Fondo } from '~/fondo/fondo'
-import { porQueSale, useAjena } from '~/site/ajena'
+import { cabeEn, porQueSale, useAjena } from '~/site/ajena'
 import { cargaViva, cuandoToque, entregarTeclas, soltarCarga } from '~/site/carga'
 import { prepararMotor } from '~/site/datos/vigia'
 import { Entrada, prepararPuerta } from '~/site/entrada'
@@ -14,7 +14,7 @@ import { personaActual, usePuerta } from '~/site/persona'
 import { prefs } from '~/site/prefs'
 import { iniciarApp } from '~/site/pwa'
 import { cargar, claveDe, ponerRuta, useRuta } from '~/site/router'
-import { CASA, esRuta, puede, tituloDe } from '~/site/routes'
+import { CASA, esRuta, tituloDe } from '~/site/routes'
 import { escucharToques } from '~/sonido/clic'
 import { despertarAudio } from '~/sonido/despierta'
 import { escucharGestos } from '~/sonido/gestor'
@@ -147,7 +147,7 @@ function App() {
 // Quien ya había entrado (la pestaña se recargó) sigue dentro, en una pantalla de su rol. Con la puerta cerrada, el
 // fondo nace en papel: la luz llega con la entrada.
 const quien = personaActual()
-if (quien && !puede(quien.rol, claveDe(location.pathname))) ponerRuta(CASA[quien.rol])
+if (quien && !cabeEn(quien.rol, claveDe(location.pathname))) ponerRuta(CASA[quien.rol])
 if (typeof __MOTOR__ !== 'undefined' && __MOTOR__) prepararMotor()
 else seguirLaCartaDeMuestra()
 prepararPuerta()

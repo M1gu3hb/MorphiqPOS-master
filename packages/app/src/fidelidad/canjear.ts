@@ -35,51 +35,71 @@ function loQueCanjea({ programa, movimientos, foto }: EnLaMano, premioId: string
   return { ...canje, cuanto: -premio.en, premio };
 }
 
+export const loQueSePide = {
+  tarjeta: id,
+  premio: z.string().min(1).max(40),
+  lectura: id.optional(),
+  /** El saldo y el precio que tenía la pantalla. */
+  vio: z.strictObject({ saldo: z.number().int(), en: z.number().int() }),
+};
+
 /**
- * Da un premio. Quien atiende lo hace con el código del cliente, leído por ella misma y sin gastar: un código, un
- * canje. Sin eso, ya con muchos en el día, o en la tarjeta de alguien del equipo, lo autoriza gerencia. La
- * dueña, si es la única de gerencia, canjea en la suya con su PIN, y queda anotado.
+ * Saca un premio de la tarjeta que ya se tiene en la mano. Quien atiende lo hace con el código del cliente, leído por ella
+ * misma y sin gastar: un código, un canje. Sin eso, ya con muchos en el día, o en la tarjeta de alguien del equipo, lo
+ * autoriza gerencia. La dueña, si es la única de gerencia, canjea en la suya con su PIN, y queda anotado.
  */
+export async function sacarPremio(
+  ctx: Contexto,
+  mano: EnLaMano,
+  { premio, lectura, vio, cuentaId = null }: {
+    readonly premio: string;
+    readonly lectura?: string | undefined;
+    readonly vio: LoQueVio;
+    readonly cuentaId?: string | null;
+  },
+): Promise<{ readonly hecho: MovimientoDeTarjeta; readonly nombre: string; readonly responde: string; readonly suya: boolean }> {
+  const { tx, ambito, ahora } = ctx;
+  const { organizacionId, empleoId, rol } = ambito;
+  const { id: tarjeta } = mano.tarjeta;
+  const suya = await esDeLaUnicaQueAutoriza(ctx, tarjeta);
+  const delEquipo = suya || (await esDeAlguienDeAqui(ctx, tarjeta));
+  const canje = loQueCanjea(mano, premio, vio);
+
+  const deQuienLee = { tarjetaId: tarjeta, empleadoId: empleoId, ahora };
+  const leida = lectura === undefined ? null : await repoFidelidad.lecturaVigente(tx, deQuienLee, { id: lectura });
+  const conCodigo = leida !== null && !leida.fijo;
+  const permiso = permisoParaCanjear(rol, {
+    canjea: mano.programa.canjea,
+    conCodigo,
+    canjesDeHoy: mano.deHoy.filter(({ que }) => que === 'canje').length,
+    delEquipo,
+    suya,
+  });
+  const responde = exigirPermiso(ctx, permiso);
+  const [movimiento = ''] = await escribir(ctx, mano.donde, [{ ...canje, cuentaId }], {
+    como: conCodigo ? 'codigo' : 'telefono',
+    autorizaId: permiso === 'libre' ? null : responde,
+  });
+  if (canje.sobre != null) await repoFidelidad.usar(tx, organizacionId, canje.sobre, movimiento);
+  if (conCodigo) await repoFidelidad.gastarLectura(tx, leida.id, movimiento);
+  const { saldo } = await comoQueda(ctx, mano);
+  const hecho = { movimiento, cuanto: canje.cuanto, saldo, gano: [] };
+  return { hecho, nombre: canje.premio?.nombre ?? '', responde, suya };
+}
+
+/** Da un premio sin una cuenta de por medio, o con ella ya cobrada. */
 export const canjear = definirComando({
   nombre: 'fidelidad.canjear',
   entidad: 'tarjeta_de_cliente',
   escribe: true,
   roles: DEL_PISO,
   pideGerencia: true,
-  entrada: z.object({
-    tarjeta: id,
-    premio: z.string().min(1).max(40),
-    lectura: id.optional(),
-    /** El saldo y el precio que tenía la pantalla. */
-    vio: z.strictObject({ saldo: z.number().int(), en: z.number().int() }),
-  }),
-  ejecutar: async (ctx: Contexto, { tarjeta, premio, lectura, vio }): Promise<MovimientoDeTarjeta> => {
-    const { tx, ambito, ahora } = ctx;
-    const { organizacionId, empleoId, rol } = ambito;
-    const mano = await tomarTarjeta(ctx, tarjeta, sucursalDe(ambito));
-    const suya = await esDeLaUnicaQueAutoriza(ctx, tarjeta);
-    const delEquipo = suya || (await esDeAlguienDeAqui(ctx, tarjeta));
-    const canje = loQueCanjea(mano, premio, vio);
-
-    const deQuienLee = { tarjetaId: tarjeta, empleadoId: empleoId, ahora };
-    const leida = lectura === undefined ? null : await repoFidelidad.lecturaVigente(tx, deQuienLee, { id: lectura });
-    const conCodigo = leida !== null && !leida.fijo;
-    const permiso = permisoParaCanjear(rol, {
-      canjea: mano.programa.canjea,
-      conCodigo,
-      canjesDeHoy: mano.deHoy.filter(({ que }) => que === 'canje').length,
-      delEquipo,
-      suya,
-    });
-    const responde = exigirPermiso(ctx, permiso);
-    const [movimiento = ''] = await escribir(ctx, mano.donde, [canje], {
-      como: conCodigo ? 'codigo' : 'telefono',
-      autorizaId: permiso === 'libre' ? null : responde,
-    });
-    if (canje.sobre != null) await repoFidelidad.usar(tx, organizacionId, canje.sobre, movimiento);
-    if (conCodigo) await repoFidelidad.gastarLectura(tx, leida.id, movimiento);
-    const { saldo } = await comoQueda(ctx, mano);
-    ctx.auditar({ entidadId: tarjeta, payload: { movimiento, cuanto: canje.cuanto, saldo, ...(suya && { enLaSuya: true }) } });
-    return { movimiento, cuanto: canje.cuanto, saldo, gano: [] };
+  entrada: z.object(loQueSePide),
+  ejecutar: async (ctx: Contexto, { tarjeta, ...pide }): Promise<MovimientoDeTarjeta> => {
+    const mano = await tomarTarjeta(ctx, tarjeta, sucursalDe(ctx.ambito));
+    const { hecho, suya } = await sacarPremio(ctx, mano, pide);
+    const { movimiento, cuanto, saldo } = hecho;
+    ctx.auditar({ entidadId: tarjeta, payload: { movimiento, cuanto, saldo, ...(suya && { enLaSuya: true }) } });
+    return hecho;
   },
 });

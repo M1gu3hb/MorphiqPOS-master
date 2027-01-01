@@ -13,6 +13,7 @@ import type { Ejemplo } from '~/fidelidad/ejemplo'
 import * as P from '~/fidelidad/prueba'
 import { useCodigo } from '~/fidelidad/usa-codigo'
 import { momento } from '~/momentos'
+import { MOTOR } from '~/site/datos/encendido'
 import { Ico } from '~/ui/base'
 import { Boton } from '~/ui/controles'
 import { Barras } from '~/ui/graficas'
@@ -82,7 +83,8 @@ export function Escena({ cara, programa, negocio, pestana, ejemplo, comoVa }: Pr
         <TarjetaCliente cara={cara} negocio={negocio} cliente={mia.nombre} avance={mia.avance} codigo={codigo} atras={atras && !enCartera} alVoltear={setAtras} alCaer={suena} alGanar={() => momento('descuento', { desde: casa.current })} />
       </div>
       <div className="fe-pie" data-ve={pestana === 'cara' || undefined} inert={pestana !== 'cara'}>
-        <Selector<Vista> etiqueta="Dónde se ve" opciones={VISTAS} valor={vista} alCambiar={(v) => (momento('opcion'), setAtras(false), setVista(v))} />
+        {/* Con el motor las carteras están apagadas: faltan las cuentas de Google y de Apple. */}
+        {!MOTOR && <Selector<Vista> etiqueta="Dónde se ve" opciones={VISTAS} valor={vista} alCambiar={(v) => (momento('opcion'), setAtras(false), setVista(v))} />}
         <div className="fe-prueba" role="group" aria-label="Pruébala">
           <Boton tono="secundario" antes={StampIcon} onClick={() => mueve(P.suma)}>
             {programa.como === 'visitas' ? 'Sellar' : 'Sumar'}
@@ -108,7 +110,7 @@ export function Escena({ cara, programa, negocio, pestana, ejemplo, comoVa }: Pr
       {comoVa && (
         <div className="fe-dice fe-numeros" data-ve={pestana === 'va' || undefined} aria-hidden={pestana !== 'va'}>
           <p className="fe-grande">
-            {comoVa.volvieron} de {comoVa.tarjetas} ya volvieron
+            {MOTOR && comoVa.tarjetas === 0 ? 'Todavía no hay tarjetas' : `${comoVa.volvieron} de ${comoVa.tarjetas} ya volvieron`}
           </p>
           <p>
             Consumieron {enDinero(Math.round(comoVa.consumido / 100))} y les regalaste {enDinero(Math.round(comoVa.regalado / 100))} en premios.

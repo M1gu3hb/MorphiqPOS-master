@@ -890,6 +890,7 @@ export interface FidelidadMovimientos {
   dia: string;
   created_at: Generated<Date>;
   cobrado_centavos: bigint | null;
+  vino_de: string | null;
 }
 
 export interface FidelidadPases {

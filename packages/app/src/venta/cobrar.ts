@@ -18,6 +18,7 @@ import { ponerAlDia } from '../cocina/al-dia.ts';
 import { definirComando } from '../definicion.ts';
 import { aNumero, centavosEntrada, id } from '../entradas.ts';
 import { elNegocioNo } from '../fallos.ts';
+import { sumarAlCobrar } from '../fidelidad/al-cobrar.ts';
 import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
 import { vaciarMesas } from '../mesas/soltar.ts';
@@ -179,6 +180,7 @@ export const cobrar = definirComando({
       await repoCobros.marcarParte(tx, organizacionId, cuentaId, parte.indice, ahora);
     }
     let folio = cuenta.folio;
+    let tarjeta: CobroHecho['tarjeta'];
     if (terminada) {
       folio = await tomarFolio();
       await ctx.paso('usar_anticipo', () => usarAnticipo(ctx, cuenta, caja.id, anticipo));
@@ -194,6 +196,7 @@ export const cobrar = definirComando({
         ahora,
       });
       await vaciarMesas(ctx, mesas, 'limpieza');
+      tarjeta = await sumarAlCobrar(ctx, cuenta);
     } else if (pagos.length > 0) {
       // Una parte de $0 no es un pago: mientras nadie pague, la cuenta sigue abierta y se puede dividir de
       // otra forma.
@@ -227,6 +230,7 @@ export const cobrar = definirComando({
       cuenta: await cuentaEnPantalla(ctx, cuentaId, ajustes),
       cambioCentavos: aNumero(pagos.reduce((suma, uno) => suma + uno.cambioCentavos, 0n)),
       terminada,
+      ...(tarjeta !== undefined && { tarjeta }),
     };
   },
 });

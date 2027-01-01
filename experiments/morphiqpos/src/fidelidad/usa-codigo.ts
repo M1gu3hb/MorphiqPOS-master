@@ -4,10 +4,11 @@ import type { DeCodigo } from './cara/dorso'
 import { faltaPara, textoDe } from './datos/codigo'
 
 /** El código de esa tarjeta, siempre el de ahora. Al volver a la pestaña se pone al día sin esperar. */
-export function useCodigo(t: Readonly<{ llave: string; secreto: string }> | null): DeCodigo | null {
+export function useCodigo(t: Readonly<{ llave: string; secreto: string; fijo?: string }> | null): DeCodigo | null {
   const [codigo, setCodigo] = useState<DeCodigo | null>(null)
-  const [llave, secreto] = [t?.llave, t?.secreto]
+  const [llave, secreto, fijo] = [t?.llave, t?.secreto, t?.fijo]
   useEffect(() => {
+    if (fijo) return setCodigo({ texto: fijo })
     if (!llave || !secreto) return setCodigo(null)
     let vivo = true
     let reloj = 0
@@ -27,6 +28,6 @@ export function useCodigo(t: Readonly<{ llave: string; secreto: string }> | null
       clearTimeout(reloj)
       document.removeEventListener('visibilitychange', vuelve)
     }
-  }, [llave, secreto])
+  }, [llave, secreto, fijo])
   return codigo
 }

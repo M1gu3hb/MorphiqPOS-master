@@ -48,7 +48,7 @@ export async function leer(e: Estado, texto: string, c: Contexto): Promise<{ est
   return pon({ ...nueva, fijo: false, paso }, paso)
 }
 
-export type Encontrada = Readonly<{ id: string; nombre: string; /** «termina en 4406». */ termina: string; saldo: number; premios: number }>
+export type Encontrada = Readonly<{ id: string; nombre: string; /** «termina en 4406». */ termina: string; saldo: number; premios: number; /** Está en Clientes y todavía no tiene: `id` es el de su ficha. */ sinTarjeta?: true }>
 const llano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 /**
  * Con las diez cifras, con las últimas cuatro exactas o con tres letras del nombre. Con cinco a nueve, nada: probando cifra por cifra se

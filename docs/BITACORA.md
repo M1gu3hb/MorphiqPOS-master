@@ -2,6 +2,20 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 31 de diciembre de 2026 · Cliente frecuente, con el motor
+
+Con `MOTOR=1`, la tarjeta de cliente frecuente se arma, se suma, se usa y se enseña con lo que dice el servidor. Sin él se ve igual que antes, y nace apagada.
+
+- **Configuración**: la dirección la enciende y elige reglas, premios y diseño; gerencia la ve. Si un cambio mueve lo que la gente ya juntó, dice a cuántos y pregunta.
+- **Cobrar**: con cliente en la cuenta, al terminar de cobrar suma sola, una vez. Antes de cobrar se puede usar su premio: ese platillo queda como cortesía y así sale en Corte y en Ventas. Devolver o cancelar quita lo sumado.
+- **Tarjetas**: buscar a alguien, hacerle la suya, sumarle su cuenta, entregarle un premio con permiso de gerencia o darle su enlace.
+- **El cliente** abre su tarjeta con un enlace, sin cuenta ni contraseña: lo que lleva, lo que le falta y sus últimas visitas.
+- **Una sola persona**: la tarjeta y la ficha de Clientes van juntas por el teléfono. Al unir dos fichas se suma lo juntado; al borrar una, se va también su tarjeta.
+- Lo que ha dejado cada cliente lo ven la dirección y gerencia; mesero y caja ya no lo reciben.
+- Se pide al entrar, al volver a la pestaña y después de cada cambio. No hay consulta por reloj.
+- Migración `565_una_sola_persona.sql`: de qué tarjeta venía cada movimiento, para poder juntarlas. Sólo agrega.
+- Pruebas: `al-cobrar`, `premio-en-cuenta`, `por-enlace` y `su-tarjeta` (`.integracion.ts`), `conexion-frecuentes.test.mjs` y `fidelidad-enlace.test.mjs`.
+
 ## 31 de diciembre de 2026 · Dinero: dos cajas al centavo, un pago de varios y el almacén al cancelar
 
 Sólo se nota al construir con `MOTOR=1`. Sin migraciones.

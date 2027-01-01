@@ -12,7 +12,8 @@ import { RUTAS } from '../rutas.ts';
 
 const DEL_PISO = [
   'tarjeta-en-servicio', 'leer-tarjeta', 'buscar-tarjeta', 'tarjeta', 'cuentas-por-sumar', 'sumar-a-tarjeta',
-  'sumar-a-mano', 'canjear-premio', 'deshacer-de-tarjeta', 'pase-del-ticket',
+  'sumar-a-mano', 'canjear-premio', 'deshacer-de-tarjeta', 'pase-del-ticket', 'hacer-tarjeta', 'premio-en-la-cuenta',
+  'enlace-de-tarjeta',
 ];
 const DE_GERENCIA = [
   'programa-de-tarjeta', 'registro-de-tarjetas', 'como-va-la-tarjeta', 'cara-de-tarjeta', 'enlace-publico',

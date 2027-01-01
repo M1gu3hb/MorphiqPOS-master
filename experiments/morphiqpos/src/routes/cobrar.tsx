@@ -1,5 +1,5 @@
 import { Add01Icon, Alert02Icon, ArrowRight01Icon, BankIcon, Cash01Icon, CreditCardIcon, Discount01Icon, Invoice01Icon, PrinterIcon, Refresh01Icon, SmartphoneNfcIcon, Tick02Icon, UserIcon, WhatsappIcon } from '@hugeicons/core-free-icons'
-import type { PagoEnPantalla, RenglonEnPantalla } from '@morphiqpos/contracts'
+import type { PagoEnPantalla, RenglonEnPantalla, TarjetaAlCobrar as Suma } from '@morphiqpos/contracts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 
 import { billetesPara, METODOS, type Metodo } from '~/data/caja'
@@ -15,7 +15,7 @@ import { momento } from '~/momentos'
 import { deQuienes, mandaAlCobrar, quitaAlCobrar } from '~/portal/pedido'
 import { usePropinaDelPortal } from '~/portal/pos/propina'
 import { useCarta } from '~/site/carta'
-import { avisarCobrado, avisarSiCambio } from '~/site/cobrado'
+import { avisarCobrado, avisarDeSuTarjeta, avisarSiCambio } from '~/site/cobrado'
 import { cobroDe, cobroSin, pagaSolo, porMandar, propinaDe, terminarCobro, tomarCobro, type Ajuste, type Toma } from '~/site/cobro'
 import { useClienteDeMesa } from '~/site/datos/clientes'
 import { alDia, cobrarVivo, sobreDe, type Queda } from '~/site/datos/cobrar-vivo'
@@ -26,7 +26,7 @@ import { alSalirConTarjeta, DE_UN_TOQUE, diceTarjeta, SI_NO_PASO, yaCobro } from
 import { anotarCobro, useTerminal } from '~/site/en-terminal'
 import { enCamino, idDeTrabajo, type Vuelta } from '~/site/idavuelta'
 import { mandarParaCobrar, propinaElegida, quitarParaCobrar } from '~/site/para-cobrar'
-import { hayFrecuentes } from '~/site/frecuentes'
+import { hayFrecuentes, useFrecuentesDelMotor } from '~/site/frecuentes'
 import { ajustesPapel } from '~/site/papel-negocio'
 import { entregarBolsa, sacarPedido, usePedidos } from '~/site/llevar'
 import { usePersona } from '~/site/persona'
@@ -44,6 +44,7 @@ import { cx, Ico, useMedia, vars } from '~/ui/base'
 import { Cifra } from '~/ui/cifra'
 import { HojaCliente } from '~/ui/cuenta/cliente'
 import { HojaDescuento, nombreDescuento, pctTexto } from '~/ui/cuenta/descuento'
+import { SuPremio } from '~/ui/cuenta/premio'
 import { HojaRepartir } from '~/ui/cuenta/repartir'
 import { BotonEnvio } from '~/ui/boton-envio'
 import { Boton, BotonEnlace, BotonLiquido, Segmentado } from '~/ui/controles'
@@ -148,6 +149,8 @@ type Recibo = {
   cliente?: { nombre: string; telefono: string }
   /** Sólo con el motor: para cancelar este cobro. `centavos`: lo que se cobró, con su propina. */
   cuenta?: { id: string; centavos: number; pagos: readonly PagoEnPantalla[]; renglones: readonly RenglonEnPantalla[] }
+  /** Sólo con el motor: la cuenta para la tarjeta de cliente frecuente, y lo que ya le sumó. */
+  suTarjeta?: { cuenta: string; suma?: Suma }
   /** El ticket tal como se imprime: las líneas se guardan al cobrar, porque la mesa se queda sin comanda. */
   ticket: DatosTicket
   /** Centro de la palomita de la escena, para que el recibo la reciba volando. */
@@ -639,7 +642,7 @@ function Exito({ recibo }: { recibo: Recibo }) {
               {llevar ? 'Volver a las bolsas' : 'Volver al mapa'}
             </BotonEnlace>
           )}
-          {!recibo.abierta && hayFrecuentes().enCobrar && <TarjetaAlCobrar folio={recibo.folio} />}
+          {!recibo.abierta && hayFrecuentes().enCobrar && <TarjetaAlCobrar folio={recibo.suTarjeta?.cuenta ?? recibo.folio} suma={recibo.suTarjeta?.suma} />}
           <Boton
             tono="secundario"
             antes={PrinterIcon}
@@ -1009,10 +1012,11 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     const todas = aPagar > 0 ? [...entregas, { metodo, monto: aPagar }] : entregas
     const conQue = new Set(todas.map((e) => e.metodo)).size > 1 ? conQuePago(todas) : undefined
     avisarSiCambio(queda)
+    avisarDeSuTarjeta(queda, cliente?.nombre)
     // De lo que se cobra en la caja se cancela lo de la caja: el anticipo lo resuelve gerencia.
     const pagos = cuenta?.pagos.filter((p) => !p.devuelto && p.metodo !== 'anticipo') ?? []
     const pagado = pagos.reduce((t, p) => t + p.montoCentavos + p.propinaCentavos, 0)
-    alTerminar({ ...(cuenta && pagado && !queda.abierta && { cuenta: { id: cuenta.id, centavos: pagado, pagos, renglones: cuenta.renglones } }), mesa: queda.mesa, ...lugarDe(queda.mesa), abierta: queda.abierta, falta: queda.falta, total: ticket.total, propina: ticket.propina, anticipo: suyo ? (suyo.anticipo ?? 0) : cobro.anticipo, sobra: queda.sobra, metodo, cambio: suyo ? (suyo.cambio ?? 0) : cambio, partes, folio, cliente: cliente ? { nombre: cliente.nombre, telefono: cliente.telefono } : undefined, ticket, desde, conQue })
+    alTerminar({ ...(cuenta && pagado && !queda.abierta && { cuenta: { id: cuenta.id, centavos: pagado, pagos, renglones: cuenta.renglones } }), ...(cuenta && { suTarjeta: { cuenta: cuenta.id, suma: queda.tarjeta } }), mesa: queda.mesa, ...lugarDe(queda.mesa), abierta: queda.abierta, falta: queda.falta, total: ticket.total, propina: ticket.propina, anticipo: suyo ? (suyo.anticipo ?? 0) : cobro.anticipo, sobra: queda.sobra, metodo, cambio: suyo ? (suyo.cambio ?? 0) : cambio, partes, folio, cliente: cliente ? { nombre: cliente.nombre, telefono: cliente.telefono } : undefined, ticket, desde, conQue })
   }
   /**
    * Con el motor, lo que se cobra de un toque: efectivo, transferencia y la tarjeta sin terminal. La escena empieza al tocar y espera a que el servidor diga que quedó: hasta entonces no hay
@@ -1258,6 +1262,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
                 {cliente ? cliente.nombre : 'Cliente'}
               </span>
             </Boton>}
+            {typeof __MOTOR__ !== 'undefined' && __MOTOR__ && cliente && !llevar && <SuFrecuente mesa={mesa.n} cliente={cliente.id} lineas={lineas} disabled={fija} />}
           </div>
           {/* El contexto en una línea de texto; lo que pide atención, como estado en su tono. */}
           <p className="mt-2.5 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[0.9375rem] text-suave">
@@ -1532,6 +1537,11 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
       <HojaRepartir abierta={hoja === 'repartir'} alCerrar={() => setHoja(null)} lineas={lineas} previo={previo} personas={partes} reparto={reparto} alRepartir={(r) => elegir({ reparto: r })} paga={porPlatillo ? montos : undefined} />
     </>
   )
+}
+
+/** Con el programa apagado no hay nada que enseñar. */
+function SuFrecuente(p: Parameters<typeof SuPremio>[0]) {
+  return useFrecuentesDelMotor()?.encendido ? <SuPremio {...p} /> : null
 }
 
 /** El botón se despliega en la retícula de mesas: se puede cobrar cualquiera con consumo. */

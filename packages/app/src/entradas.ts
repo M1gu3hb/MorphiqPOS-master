@@ -6,6 +6,9 @@ import { z } from 'zod';
 export const TOPE_CENTAVOS = 1_000_000_000;
 
 export const id = z.uuid();
+/** Lo que se teclea. La base no acepta el carácter nulo, y nadie lo teclea. */
+export const textoEntrada = (largo: number) =>
+  z.string().trim().max(largo).refine((texto) => !texto.includes('\0'), 'Ese texto trae algo que no se puede guardar.');
 export const centavosEntrada = z.number().int().min(0).max(TOPE_CENTAVOS);
 export const personasEntrada = z.number().int().min(1).max(99);
 export const piezasEntrada = z.number().int().min(1).max(999);

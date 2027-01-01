@@ -1,5 +1,3 @@
-import { randomBytes } from 'node:crypto';
-
 import {
   esErrorDominio,
   type AltaDeTarjeta,
@@ -7,17 +5,17 @@ import {
   type MiTarjeta,
   type MovimientoDeTarjeta,
   type PorqueNoSuma,
-  type PremioDeTarjeta,
 } from '@morphiqpos/contracts';
-import { conTransaccion, repoCuentas, repoFidelidad, repoPlatillos, type Transaccion } from '@morphiqpos/data';
+import { conTransaccion, repoCuentas, repoFidelidad, type Transaccion } from '@morphiqpos/data';
 import { aLaVista, avanceDe, foto, historia } from '@morphiqpos/domain/fidelidad';
 import { limpiarNombre } from '@morphiqpos/domain/publico';
 import { z } from 'zod';
 
-import { leerCara } from '../fidelidad/cara.ts';
+import { casaDe } from '../fidelidad/casa.ts';
 import { secretoDe } from '../fidelidad/codigo.ts';
 import { borrarLoSuyo } from '../fidelidad/de-quien-es.ts';
 import { movimientosDe, tomarTarjeta } from '../fidelidad/en-la-mano.ts';
+import { nuevaLlave } from '../fidelidad/llave.ts';
 import { noSuma } from '../fidelidad/no-suma.ts';
 import { cuentaDelPase } from '../fidelidad/pase.ts';
 import { leerPrograma } from '../fidelidad/programa.ts';
@@ -42,26 +40,8 @@ export const casa = definirPublica({
   entrada: z.object({}),
   ejecutar: async ({ negocio }): Promise<{ datos: CasaDeTarjeta }> =>
     conTransaccion(async (tx) => {
-      const { organizacionId, nombre, direccion, telefono } = negocio;
-      const { como, visitas, puntos, fuera, conDescuento, paraLlevar, caduca, guardaDias } = await programaAbierto(
-        tx,
-        organizacionId,
-      );
-      const sinCosto = <T extends { readonly premios: readonly PremioDeTarjeta[] }>(junta: T) => ({
-        ...junta,
-        premios: junta.premios.map(aLaVista),
-      });
-      const secciones = fuera.length === 0 ? [] : await repoPlatillos.leerSecciones(tx, organizacionId);
-      return {
-        datos: {
-          negocio: { nombre, domicilio: direccion ?? '', contacto: telefono ?? '' },
-          cara: (await leerCara(tx, organizacionId)).cara,
-          programa: {
-            como, visitas: sinCosto(visitas), puntos: sinCosto(puntos), conDescuento, paraLlevar, caduca, guardaDias,
-          },
-          noCuenta: secciones.filter(({ id }) => fuera.includes(id)).map((una) => una.nombre),
-        },
-      };
+      const programa = await programaAbierto(tx, negocio.organizacionId);
+      return { datos: await casaDe(tx, negocio, programa) };
     }),
 });
 
@@ -97,10 +77,6 @@ export const mia = definirPublica({
       return { datos: { mia: suya } };
     }),
 });
-
-/** 130 bits al azar, con letras que no se confunden: 32 no reparte de más ninguna. */
-const LETRAS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const nuevaLlave = () => Array.from(randomBytes(26), (byte) => LETRAS[byte & 31]).join('');
 
 const pase = z.string().min(1).max(80);
 

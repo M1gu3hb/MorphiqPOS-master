@@ -12,7 +12,7 @@ export type Cliente = {
   /** Sus últimas cuatro cifras, cuando completo no se puede ver. */
   termina?: string
   visitas: number
-  /** Lo que ha dejado en total, sin propina. */
+  /** Lo que ha dejado en total, sin propina. Cero: todavía nada, o a quien mira no le toca. */
   gasto: number
   /** Cuándo vino la última vez, como se dice: «hace 2 semanas». */
   ultima: string

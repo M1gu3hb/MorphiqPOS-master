@@ -433,6 +433,11 @@
   color: var(--a-tinta-suave);
 }
 
+/* Lo que el gerente ve y no cambia: no mueve nada de su lugar. */
+.fe-suyo {
+  display: contents;
+}
+
 /* ── Las reglas ── */
 .fe-junta {
   display: grid;
@@ -580,6 +585,8 @@
 }
 .fe-registro small {
   flex: none;
+  /* Con un nombre largo o con el permiso de alguien, baja de renglón en vez de comerse lo que pasó. */
+  max-width: 46%;
   display: grid;
   text-align: right;
   font-size: 0.8125rem;

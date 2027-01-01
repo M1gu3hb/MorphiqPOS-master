@@ -23,6 +23,7 @@ export function avanceDe(
     cuantas: p.visitas.cuantas,
     premios: premios.map(aLaVista),
     ganados: ganados.map(({ id, premio }) => ({ id, premio: aLaVista(premio) })),
+    entregados: deEstaVuelta.filter((id) => !ganados.some(({ premio }) => premio.id === id)),
     sigue: sigue === undefined ? null : { premio: aLaVista(sigue), falta: llena ? 1 : sigue.en - saldo },
   };
 }
@@ -31,9 +32,12 @@ const COMO_SE_DICE: Readonly<Partial<Record<Que, RenglonDeTarjeta['que']>>> = {
   visita: 'sumo', puntos: 'sumo', mano: 'sumo', gana: 'gano', canje: 'canjeo', regresa: 'regreso', parte: 'regreso', caduca: 'caduco',
 };
 
-/** Su historia, de lo último a lo primero. Lo que se deshizo no sale: para el cliente nunca pasó. */
+/** Su historia, de lo último a lo primero. Lo que se deshizo, y un premio que no usó, no salen: para el cliente nunca pasó. */
 export function historia(movimientos: readonly Movimiento[], cuantos: number): readonly RenglonDeTarjeta[] {
-  const deshechos = new Set<string | null>(movimientos.flatMap(({ que, id, sobre }) => (que === 'deshace' ? [id, sobre] : [])));
+  const canjes = new Set<string | null>(movimientos.filter(({ que }) => que === 'canje').map(({ id }) => id));
+  const deshechos = new Set<string | null>(
+    movimientos.flatMap(({ que, id, sobre }) => (que === 'deshace' || (que === 'regresa' && canjes.has(sobre)) ? [id, sobre] : [])),
+  );
   return movimientos
     .flatMap((uno): RenglonDeTarjeta[] => {
       const que = COMO_SE_DICE[uno.que];

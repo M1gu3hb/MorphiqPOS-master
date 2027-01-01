@@ -1,5 +1,5 @@
 import type { Ambito, ClienteEnLista, ClientesEnPantalla, FichaDeCliente } from '@morphiqpos/contracts';
-import { repoClientes, repoLimite } from '@morphiqpos/data';
+import { repoClientes } from '@morphiqpos/data';
 import { esDeGerencia } from '@morphiqpos/domain';
 import { limpiarTelefono } from '@morphiqpos/domain/publico';
 import { folioVisible, loQueLleva } from '@morphiqpos/domain/venta';
@@ -7,16 +7,14 @@ import { z } from 'zod';
 
 import { leerAjustes } from '../ajustes.ts';
 import { definirComando } from '../definicion.ts';
-import { aNumero, id } from '../entradas.ts';
-import { fallo } from '../errores.ts';
-import { Rechazo } from '../fallos.ts';
+import { aNumero, id, textoEntrada } from '../entradas.ts';
 import { DE_GERENCIA } from '../inventario/roles.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
-import { huella } from '../saneado.ts';
 import { fronteraDelAmbito } from '../sucursal/frontera.ts';
 import { clienteNoEncontrado } from './datos.ts';
+import { buscarTelefono } from './telefonos-de-nadie.ts';
 
 /** La lista de clientes, encontrar a cualquiera, y la ficha de uno. */
 
@@ -25,7 +23,7 @@ const MEJORES = 4;
 const EN_LA_FICHA = { platillos: 5, visitas: 10 } as const;
 
 /** Dónde se quedó la página: su momento y su cliente. La pantalla lo regresa tal cual. */
-const DESPUES_DE = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z)_([0-9a-f-]{36})$/;
+const DESPUES_DE = /^((?!0000)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z)_([0-9a-f-]{36})$/;
 const despuesDe = z.string().transform((texto, ctx) => {
   const [, lugar, cliente] = DESPUES_DE.exec(texto) ?? [];
   if (lugar !== undefined && !Number.isNaN(Date.parse(lugar)) && id.safeParse(cliente).success) {
@@ -49,21 +47,6 @@ export function entenderCliente(texto: string, deGerencia: boolean): repoCliente
   return cifras.length === 4 ? { termina: cifras } : 'faltanCifras';
 }
 
-/** Teléfonos completos que puede buscar en un día, sin que sean de nadie, quien sólo ve las últimas cuatro cifras. */
-export const TELEFONOS_SIN_NADIE = { intentos: 60, ventanaSegundos: 24 * 60 * 60 } as const;
-
-/** Cuenta uno, y devuelve con qué clave: si sí era de alguien, se regresa. */
-async function contarTelefono({ tx, ambito: { organizacionId, empleoId } }: Contexto): Promise<string> {
-  const clave = huella({ tope: 'cliente.telefono', organizacionId, empleoId });
-  const rebasado = await repoLimite.contarIntentoEn(tx, [{ ...TELEFONOS_SIN_NADIE, clave }]);
-  if (rebasado === null) return clave;
-  throw new Rechazo('DEMASIADOS_INTENTOS', null, {
-    ...fallo('DEMASIADOS_INTENTOS'),
-    mensaje: 'Van muchos teléfonos que no están. Búscalo por su nombre o por los últimos cuatro números.',
-    datos: { esperaSegundos: rebasado.esperaSegundos },
-  });
-}
-
 /** Lo que dejaron en todas las sucursales es de la dirección; los demás ven lo de la suya. */
 const dondeMira = (ambito: Ambito): repoClientes.DondeMira => {
   const aqui = sucursalDe(ambito);
@@ -79,7 +62,7 @@ function comoSeVe(leido: repoClientes.ClienteLeido, deGerencia: boolean): Client
     termina: telefono === null ? null : telefono.slice(-4),
     nota,
     visitas,
-    gastadoCentavos: aNumero(gastado),
+    gastadoCentavos: deGerencia ? aNumero(gastado) : null,
     ultima: ultima === null ? null : ultima.toISOString(),
     ultimoPedido: loQueLleva(platillos),
     mesa,
@@ -93,7 +76,7 @@ export const verClientes = definirComando({
   roles: DEL_PISO,
   tope: { intentos: 90, ventanaSegundos: 60 },
   entrada: z.object({
-    busca: z.string().max(80).optional(),
+    busca: textoEntrada(80).optional(),
     /** Sólo ése: el de una cuenta. */
     cliente: id.optional(),
     despuesDe: despuesDe.optional(),
@@ -104,13 +87,9 @@ export const verClientes = definirComando({
     const donde = dondeMira(ambito);
     const busca = pedido.cliente === undefined ? entenderCliente(pedido.busca ?? '', deGerencia) : { id: pedido.cliente };
     if (busca === 'faltanCifras') return { clientes: [], siguiente: null, faltanCifras: true, suman: null };
-    const contado = !deGerencia && busca !== null && 'telefono' in busca ? await contarTelefono(ctx) : null;
-    const leidos = await repoClientes.leerClientes(tx, donde, {
-      busca,
-      despuesDe: pedido.despuesDe ?? null,
-      cuantos: POR_PAGINA + 1,
-    });
-    if (contado !== null && leidos.length > 0) await repoLimite.devolverIntento(tx, [contado]);
+    const leer = () =>
+      repoClientes.leerClientes(tx, donde, { busca, despuesDe: pedido.despuesDe ?? null, cuantos: POR_PAGINA + 1 });
+    const leidos = await (busca !== null && 'telefono' in busca ? buscarTelefono(ctx, leer) : leer());
     const pagina = leidos.slice(0, POR_PAGINA);
     const ultimo = leidos.length > POR_PAGINA ? pagina.at(-1) : undefined;
     const suman =

@@ -81,6 +81,15 @@ export interface MiTarjeta {
   readonly historia: readonly RenglonDeTarjeta[];
 }
 
+/**
+ * Su tarjeta, para quien abre el enlace que le dio el negocio. Sin su teléfono ni su apellido. `codigo` es el que no
+ * cambia: quien atiende lo lee y ya sabe de quién es, pero para usar un premio hace falta gerencia.
+ */
+export interface TarjetaPorEnlace {
+  readonly casa: CasaDeTarjeta;
+  readonly mia: Pick<MiTarjeta, 'nombre' | 'alta' | 'avance' | 'vence' | 'historia'> & { readonly codigo: string };
+}
+
 /** Al darse de alta con un ticket: la tarjeta queda hecha aunque esa cuenta no haya sumado. */
 export interface AltaDeTarjeta {
   readonly mia: MiTarjeta;

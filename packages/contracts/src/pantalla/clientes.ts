@@ -11,7 +11,8 @@ export interface ClienteEnLista {
   /** Lo que conviene saber al sentarlo. */
   readonly nota: string | null;
   readonly visitas: number;
-  readonly gastadoCentavos: number;
+  /** Lo que ha dejado, sólo para gerencia. Nulo: a quien mira no le toca. */
+  readonly gastadoCentavos: number | null;
   /** Cuándo pagó la última vez. Nulo: todavía no. */
   readonly ultima: string | null;
   /** Lo que llevaba esa vez: «Arrachera, 2 Agua». */

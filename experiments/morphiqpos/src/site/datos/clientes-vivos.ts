@@ -89,7 +89,7 @@ function traducir({ telefono, termina, nota, gastadoCentavos, ultima, mesa, ...c
     ...c,
     telefono: telefono === null ? '' : comoTelefono(telefono),
     ...(telefono === null && termina !== null && { termina }),
-    gasto: enPesos(gastadoCentavos),
+    gasto: enPesos(gastadoCentavos ?? 0),
     ultima: ultima === null ? 'primera vez' : vinoHace(Date.parse(ultima)),
     ...(nota !== null && { nota }),
     ...(mesa !== null && { mesa }),

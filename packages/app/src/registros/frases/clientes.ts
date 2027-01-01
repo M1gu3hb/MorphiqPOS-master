@@ -29,9 +29,25 @@ const enSuTarjeta =
   };
 
 export const FRASES_DE_TARJETAS: Frases = {
+  'fidelidad.hacer': () => ajuste('tarjeta_hecha', 'le hizo su tarjeta a un cliente'),
   'fidelidad.sumar': enSuTarjeta('tarjeta_sumada', 'sumó una cuenta a una tarjeta de cliente'),
   'fidelidad.sumar_a_mano': enSuTarjeta('tarjeta_a_mano', 'sumó a mano a una tarjeta de cliente', 'Sin una cuenta'),
   'fidelidad.canjear': enSuTarjeta('premio', 'entregó un premio de la tarjeta de cliente'),
+  'fidelidad.premio_en_cuenta': (una) => {
+    const { hilo, dicha } = laCuenta(una, una.rastro.entidadId);
+    const valor = dinero(una.p, 'valorCentavos');
+    const [producto, premio] = [texto(una.p, 'producto'), texto(una.p, 'premio')];
+    return {
+      familia: 'venta',
+      que: 'premio',
+      dice: `usó un premio de la tarjeta en ${dicha}`,
+      detalle: junto(producto !== null && `No se cobró ${producto}`, comoQueda(una.p)),
+      motivo: premio === null ? null : `Premio: ${premio}`,
+      centavos: valor === null ? null : -valor,
+      hilos: [hilo],
+      ojo: esCierto(una.p, 'enLaSuya') ? 'Fue en su propia tarjeta' : null,
+    };
+  },
   'fidelidad.deshacer': (una) => {
     const deshizo = unId(una.p, 'deshace');
     const frase = enSuTarjeta('tarjeta_deshecha', 'deshizo lo último de una tarjeta de cliente')(una);
@@ -50,6 +66,14 @@ const susCuentas = (p: unknown, como: string): string | null => {
   return cuentas === 1 ? `1 cuenta quedó ${como}` : `${String(cuentas)} cuentas quedaron ${como}`;
 };
 
+/** Lo que llevaba su tarjeta, si pasó a otro número o a otra tarjeta. */
+const loDeSuTarjeta = (p: unknown): string | null => {
+  const [saldo, premios] = [numero(p, 'tarjeta.saldo'), numero(p, 'tarjeta.premios')];
+  if (saldo === null || premios === null) return null;
+  const sinUsar = premios === 0 ? '' : premios === 1 ? ' y 1 premio sin usar' : ` y ${String(premios)} premios sin usar`;
+  return `Pasó lo de su tarjeta: ${String(saldo)}${sinUsar}`;
+};
+
 /** La lista de clientes: qué se hizo con una ficha, sin decir de quién es. */
 export const FRASES_DE_LA_LISTA: Frases = {
   'cliente.anadir': () => ajuste('cliente', 'dio de alta a un cliente'),
@@ -59,11 +83,11 @@ export const FRASES_DE_LA_LISTA: Frases = {
   },
   'cliente.corregir': ({ p }) => {
     const cuales = lista(p, 'cambio').flatMap((uno) => QUE_SE_CORRIGE[String(uno)] ?? []);
-    return cuales.length === 0 ? null : { ...ajuste('cliente', 'corrigió la ficha de un cliente'), detalle: junto(...cuales) };
+    return cuales.length === 0 ? null : { ...ajuste('cliente', 'corrigió la ficha de un cliente'), detalle: junto(...cuales, loDeSuTarjeta(p)) };
   },
   'cliente.unir': ({ p }) => ({
     ...ajuste('cliente', 'unió dos fichas del mismo cliente'),
-    detalle: susCuentas(p, 'en la que se conservó'),
+    detalle: junto(susCuentas(p, 'en la que se conservó'), loDeSuTarjeta(p)),
   }),
   'cliente.borrar': ({ p }) => ({ ...ajuste('cliente_borrado', 'borró a un cliente'), detalle: susCuentas(p, 'sin nombre') }),
 };

@@ -37,7 +37,12 @@ before(async () => {
           b.onLoad({ filter: /.*/, namespace: 'mentira' }, () => ({
             contents: `export const momento = (que) => globalThis.dijo.momentos.push(que)
               export const avisar = (x) => globalThis.dijo.avisos.push(x)
-              export const pideGerencia = async (x) => (globalThis.dijo.permisos.push(x), globalThis.dijo.gerencia)`,
+              export async function conPermiso(asunto, de, hace) {
+                const r = await hace(null)
+                if (r.ok || r.porque !== 'pide-permiso') return r
+                globalThis.dijo.permisos.push(asunto)
+                return globalThis.dijo.gerencia && hace(globalThis.dijo.gerencia)
+              }`,
           }))
         },
       },
@@ -110,7 +115,7 @@ test('un código que ya no sirve se dice, y no deja a nadie en la mano', async (
 test('buscado por teléfono, entregar el premio pide a gerencia; si se arrepiente, no pasa nada', async () => {
   const puerta = m.P.puertaDelNegocio(uno, DUENA)
   a().setTexto('1037')
-  a().elige(a().encontradas[0].id)
+  a().elige(a().encontradas[0])
   const id = a().mia.id
   // Hasta el primer premio, a mano y con gerencia.
   const falta = uno.foto().estado.programa.visitas.premios.map((p) => p.en).sort((x, y) => x - y)[0]

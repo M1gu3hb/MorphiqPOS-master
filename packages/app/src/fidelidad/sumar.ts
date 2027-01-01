@@ -66,7 +66,7 @@ export async function sumarCuenta(
   ctx: QuienMueve,
   mano: EnLaMano,
   cuentaId: string,
-  fue: { readonly como: 'codigo' | 'fijo' | 'telefono' | 'ticket'; readonly autorizaId?: string | null },
+  fue: { readonly como?: 'codigo' | 'fijo' | 'telefono' | 'ticket'; readonly autorizaId?: string | null },
 ): Promise<MovimientoDeTarjeta> {
   const { organizacionId } = ctx.ambito;
   const { programa, deHoy, donde } = mano;

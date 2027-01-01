@@ -17,6 +17,7 @@ import {
   notaDeCliente,
   telefonoDeCliente,
 } from './datos.ts';
+import { alBorrarFicha, alCorregirFicha, alUnirFichas } from './su-tarjeta.ts';
 
 /** Dar de alta, corregir, unir y borrar. En el rastro queda quién lo hizo y a cuál ficha; nunca el nombre ni el teléfono. */
 
@@ -67,12 +68,13 @@ export const corregirCliente = definirComando({
     };
     const cuales = Object.keys(cambio);
     if (cuales.length > 0) await repoClientes.corregir(tx, organizacionId, cliente, cambio, ahora);
-    ctx.auditar({ entidadId: cliente, payload: { entrada: { cliente }, cambio: cuales } });
+    const tarjeta = await alCorregirFicha(ctx, antes, { ...antes, ...cambio });
+    ctx.auditar({ entidadId: cliente, payload: { entrada: { cliente }, cambio: cuales, ...(tarjeta !== null && { tarjeta }) } });
     return { cliente };
   },
 });
 
-/** Dos fichas de la misma persona: las cuentas de `seVa` pasan a `queda`, con lo que a ésta le faltaba. */
+/** Dos fichas de la misma persona: las cuentas de `seVa` pasan a `queda`, con lo que a ésta le faltaba y lo de su tarjeta. */
 export const unirClientes = definirComando({
   ...COMUN,
   nombre: 'cliente.unir',
@@ -94,12 +96,13 @@ export const unirClientes = definirComando({
     await repoClientes.heredar(tx, organizacionId, { queda, seVa });
     await repoClientes.corregir(tx, organizacionId, queda, { notas: notas === '' ? null : notas }, ahora);
     await repoClientes.vaciar(tx, organizacionId, seVa, ahora);
-    ctx.auditar({ entidadId: queda, payload: { cuentas } });
+    const tarjeta = await alUnirFichas(ctx, una, otra);
+    ctx.auditar({ entidadId: queda, payload: { cuentas, ...(tarjeta !== null && { tarjeta }) } });
     return { cliente: queda };
   },
 });
 
-/** Se van su nombre, su teléfono y todo lo suyo. Sus cuentas se quedan completas y sin nadie. No se deshace. */
+/** Se van su nombre, su teléfono y todo lo suyo, también de su tarjeta. Sus cuentas se quedan completas y sin nadie. No se deshace. */
 export const borrarCliente = definirComando({
   ...COMUN,
   nombre: 'cliente.borrar',
@@ -108,9 +111,11 @@ export const borrarCliente = definirComando({
   ejecutar: async (ctx: Contexto, { cliente }): Promise<ClienteTocado> => {
     const { tx, ambito, ahora } = ctx;
     const { organizacionId } = ambito;
-    if ((await repoClientes.apartar(tx, organizacionId, [cliente])).length === 0) throw clienteNoEncontrado();
+    const [ficha] = await repoClientes.apartar(tx, organizacionId, [cliente]);
+    if (ficha === undefined) throw clienteNoEncontrado();
     const cuentas = await repoClientes.soltarCuentas(tx, organizacionId, cliente);
     await repoClientes.vaciar(tx, organizacionId, cliente, ahora);
+    await alBorrarFicha(ctx, ficha);
     ctx.auditar({ entidadId: cliente, payload: { cuentas } });
     return { cliente };
   },

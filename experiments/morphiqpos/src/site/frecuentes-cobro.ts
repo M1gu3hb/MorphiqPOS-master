@@ -1,12 +1,14 @@
 import { esDeLlevar } from '~/data/llevar'
 
+import { MOTOR } from './datos/encendido'
 import { hayFrecuentes } from './frecuentes'
 import { brutoDe, cuentaDe, descuentoDe, lineasDe, nombreDeMesa, type Sesion } from './sesion'
 
-// Avisarle a la tarjeta de cliente frecuente que una cuenta se pagó o se canceló. Apagada, no hace nada ni baja nada.
+// Avisarle a la tarjeta de cliente frecuente que una cuenta se pagó o se canceló. Apagada, no hace nada ni baja nada. Con el motor tampoco:
+// lo suma y lo quita el servidor, junto con el cobro.
 
 const despues = (hace: (m: typeof import('~/fidelidad/al-pagar')) => unknown) => {
-  if (!hayFrecuentes().si) return
+  if (MOTOR || !hayFrecuentes().si) return
   // Si no llega, la cuenta ya quedó cobrada igual: sólo no se podrá sumar, y a mano queda registrado por qué.
   void import('~/fidelidad/al-pagar').then(hace).catch((e: unknown) => console.warn('La cuenta no quedó para la tarjeta de cliente frecuente.', e))
 }
@@ -17,7 +19,7 @@ const paseNuevo = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (
  * que va en el código de su ticket, o nada si no hay tarjeta de cliente frecuente.
  */
 export function cuentaPagada(s: Sesion, n: number, folio: string): string | undefined {
-  if (!hayFrecuentes().si) return undefined
+  if (MOTOR || !hayFrecuentes().si) return undefined
   const pase = paseNuevo()
   const c = { pase, folio, mesa: nombreDeMesa(n), cuando: Date.now(), llevar: esDeLlevar(n), bruto: brutoDe(s, n), descuento: descuentoDe(s, n), consumo: cuentaDe(s, n), lineas: lineasDe(s, n) }
   despues((m) => m.anota(c))

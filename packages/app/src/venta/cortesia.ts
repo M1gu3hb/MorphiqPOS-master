@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { definirComando } from '../definicion.ts';
 import { id, motivoEntrada } from '../entradas.ts';
+import { regresarElDelRenglon } from '../fidelidad/regresar-premio.ts';
 import { exigirPermiso } from '../identidad/gerencia.ts';
 import { apartarCuenta, type Contexto } from '../mesas/apartar.ts';
 import { DEL_PISO } from '../mesas/roles.ts';
@@ -50,6 +51,8 @@ export const ponerCortesia = definirComando({
     if (cortesia !== renglon.cortesia) {
       await repoRenglones.escribirCortesia(tx, organizacionId, lineaId, cortesia, ahora);
     }
+    // Si era un premio de su tarjeta, no lo usó.
+    const premioRegresado = cortesia === null ? await regresarElDelRenglon(ctx, lineaId, ajustes.hoy) : null;
     const recalculada = await recalcularCuenta(ctx, cuenta, ajustes);
     ctx.auditar({
       entidadId: cuentaId,
@@ -59,6 +62,7 @@ export const ponerCortesia = definirComando({
         cantidad: renglon.cantidad,
         valorCentavos: String(renglon.subtotalCentavos),
         cortesia: cortesia && { motivo: cortesia.motivo },
+        ...(premioRegresado !== null && { premioRegresado }),
         ...comoQuedo(recalculada),
       },
     });

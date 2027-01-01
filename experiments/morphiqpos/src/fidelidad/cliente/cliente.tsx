@@ -11,7 +11,7 @@ import { estiloDe } from '../cara/estilos'
 import { carteraDe, CARTERAS, Pase } from '../cara/pases'
 import { usePosar } from '../cara/posar'
 import { TarjetaCliente } from '../cara/tarjeta'
-import type { DelCliente } from '../datos/puerta'
+import type { DelCliente, PorEnlace } from '../datos/puerta'
 import type { Avance } from '../datos/vista'
 import { dice } from '../textos'
 import { useCodigo } from '../usa-codigo'
@@ -34,7 +34,8 @@ type Donde = 'casa' | 'codigo' | 'cartera'
 const pinta = (x: ReturnType<typeof cuartoDe>) =>
   vars({ '--cu-en': x.en, '--cu-tinta': x.tinta, '--cu-suave': x.suave, '--cu-boton': x.boton, '--cu-sobre': x.sobreBoton, '--cu-vivo': x.vivo })
 
-export function Cliente({ puerta, telefono, pase, noche = false }: { puerta: DelCliente; telefono: PuertaTelefono; pase?: string; noche?: boolean }) {
+/** `entra`: en esta página se da de alta, se guarda en la cartera y se borra. Sin ella (la abrió con su enlace), sólo se ve. */
+export function Cliente({ puerta, entra, pase, noche = false }: { puerta: DelCliente | PorEnlace; entra?: Readonly<{ puerta: DelCliente; telefono: PuertaTelefono }>; pase?: string; noche?: boolean }) {
   const foto = useSyncExternalStore(puerta.oye, () => JSON.stringify(puerta.casa()))
   const casa = useMemo(() => puerta.casa(), [foto, puerta])
   const [esta, setEsta] = useState<Donde>('casa')
@@ -54,9 +55,9 @@ export function Cliente({ puerta, telefono, pase, noche = false }: { puerta: Del
   const conTarjeta = !!mia
   const usado = useRef(false)
   useEffect(() => {
-    if (!pase || !conTarjeta || usado.current) return
+    if (!entra || !pase || !conTarjeta || usado.current) return
     usado.current = true
-    void puerta.ticket({ pase, intento: `ticket-${pase}` }).then((r) => !r.ok && setAviso(dice(r, casa.abierta ? casa.programa.como : 'visitas')))
+    void entra.puerta.ticket({ pase, intento: `ticket-${pase}` }).then((r) => !r.ok && setAviso(dice(r, casa.abierta ? casa.programa.como : 'visitas')))
   }, [pase, conTarjeta])
   useEffect(() => {
     const cierra = (e: KeyboardEvent) => e.key === 'Escape' && setEsta('casa')
@@ -86,7 +87,7 @@ export function Cliente({ puerta, telefono, pase, noche = false }: { puerta: Del
     const { como, visitas, premios } = abierta.programa
     return { como, saldo: 0, cuantas: visitas.cuantas, premios, ganados: [], sigue: premios[0] ? { premio: premios[0], falta: premios[0].en } : null }
   }, [abierta])
-  const promete = usePromete(vacia, !mia && !comprobado && !nombre)
+  const promete = usePromete(vacia, !!entra && !mia && !comprobado && !nombre)
   const e = useMemo(() => abierta && estiloDe(abierta.cara), [abierta])
   const c = useMemo(() => e && coloresDeCara(e.material, e.color, e.sello2), [e])
   const x = useMemo(() => e && c && cuartoDe(paredDe(e).pared, c, noche), [e, c, noche])
@@ -98,15 +99,23 @@ export function Cliente({ puerta, telefono, pase, noche = false }: { puerta: Del
     m.content = orilla
     document.documentElement.style.background = orilla
   }, [orilla])
-  if (!abierta || !vacia || !e || !c || !x)
+  if (!abierta || !vacia || !e || !c || !x || !(entra || mia)) {
+    const falta = casa.abierta ? 'espera' : casa.falta
     return (
-      <main className="tc-cerrada">
-        <h1>Esta tarjeta no está disponible.</h1>
+      <main className="tc-cerrada" aria-busy={falta === 'espera' || undefined}>
+        {falta !== 'espera' && <h1>{falta ? 'No se pudo abrir tu tarjeta.' : 'Esta tarjeta no está disponible.'}</h1>}
+        {falta === 'no-llega' && 'mira' in puerta && (
+          <button type="button" className="pu-liga" onClick={puerta.mira}>
+            Volver a intentar
+          </button>
+        )}
       </main>
     )
+  }
   const paso = mia ? 'mia' : comprobado ? 'nombre' : 'entra'
   const alta = async (suNombre: string) => {
-    const r = await puerta.alta({ nombre: suNombre.trim(), intento: alAlta.current, pase })
+    if (!entra) return null
+    const r = await entra.puerta.alta({ nombre: suNombre.trim(), intento: alAlta.current, pase })
     if (!r.ok) return dice(r, abierta.programa.como)
     usado.current = true
     alAlta.current = intento()
@@ -114,7 +123,12 @@ export function Cliente({ puerta, telefono, pase, noche = false }: { puerta: Del
     if (r.sumo && !r.sumo.ok) setAviso(dice(r.sumo, abierta.programa.como))
     return null
   }
-  const ve = (d: Donde) => (momento('opcion'), setEsta(d))
+  const ve = (d: Donde) => {
+    momento('opcion')
+    setEsta(d)
+    // Guardó su código: tal vez en la caja ya le sumaron.
+    if (d === 'casa' && 'mira' in puerta) puerta.mira()
+  }
   return (
     <main ref={raiz} className="tc" data-paso={paso} data-esta={esta} data-posada={posada || undefined} data-material={e.material} data-oscuro={x.oscuro || undefined} style={{ ...pinta(x), ...vars(letraEnVars(e.letra)) }}>
       <EnPared e={e} c={c} x={x} />
@@ -134,17 +148,17 @@ export function Cliente({ puerta, telefono, pase, noche = false }: { puerta: Del
         </div>
       </div>
       <div className="tc-abajo" inert={esta !== 'casa'}>
-        {paso === 'entra' && (
+        {paso === 'entra' && entra && (
           <Entrar
             casa={abierta}
             conTicket={!!pase}
-            telefono={telefono}
+            telefono={entra.telefono}
             nombre={nombre}
             alEscribir={setNombre}
             alComprobar={(t) => {
-              puerta.comprobado(t)
+              entra.puerta.comprobado(t)
               // Si ya tenía, aquí aparece; si no y ya escribió su nombre, se hace; si no, falta su nombre.
-              if (puerta.mia()) void alta('')
+              if (entra.puerta.mia()) void alta('')
               else if (nombre.trim().length < 2) setComprobado(true)
               else void alta(nombre).then((mal) => mal && (setAviso(mal), setComprobado(true)))
             }}
@@ -158,16 +172,16 @@ export function Cliente({ puerta, telefono, pase, noche = false }: { puerta: Del
           <div className="tc-ensena" data-ve={esta === 'codigo' || undefined} aria-hidden={esta !== 'codigo'} onClick={() => ve('casa')}>
             <span ref={alCodigo} className="tc-hueco" />
           </div>
-          <div className="tc-cartera" data-ve={esta === 'cartera' || undefined} inert={esta !== 'cartera'}>
+          {entra && <div className="tc-cartera" data-ve={esta === 'cartera' || undefined} inert={esta !== 'cartera'}>
             <Pase cual={CARTERA} de={{ negocio: abierta.negocio, cara: abierta.cara, programa: abierta.programa, sitio: '', emisor: '0', enlace: 'muestra' }} mia={mia} hueco={aCartera} visible={esta === 'cartera'} />
             <p role="status">{esta === 'cartera' && `Así queda en ${CARTERAS[CARTERA]}. En la demostración no se guarda.`}</p>
-          </div>
+          </div>}
           <div className="pu tc-muelle">
             <div className="tc-quietos" inert={esta !== 'casa'}>
-              <button type="button" onClick={() => ve('cartera')} aria-label={`Guardar en ${CARTERAS[CARTERA]}`}>
+              {entra && <button type="button" onClick={() => ve('cartera')} aria-label={`Guardar en ${CARTERAS[CARTERA]}`}>
                 <Ico icon={Wallet02Icon} size={21} />
                 {CARTERAS[CARTERA]}
-              </button>
+              </button>}
               <button type="button" aria-haspopup="dialog" onClick={() => (momento('opcion'), historial.current?.showModal())}>
                 <Ico icon={Clock01Icon} size={21} />
                 Historial
@@ -181,14 +195,14 @@ export function Cliente({ puerta, telefono, pase, noche = false }: { puerta: Del
             hoja={historial}
             mia={mia}
             casa={abierta}
-            alBorrar={async () => {
-              const r = await puerta.borrar()
+            alBorrar={entra && (async () => {
+              const r = await entra.puerta.borrar()
               if (!r.ok) return false
               setComprobado(false)
               setNombre('')
               setAviso(null)
               return true
-            }}
+            })}
           />
         </>
       )}

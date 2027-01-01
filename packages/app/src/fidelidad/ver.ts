@@ -6,13 +6,14 @@ import type {
   TarjetaALaVista,
   TarjetaEncontrada,
 } from '@morphiqpos/contracts';
-import { repoFidelidad, repoFidelidadEnNumeros, repoPublico } from '@morphiqpos/data';
+import { repoClientes, repoFidelidad, repoFidelidadEnNumeros, repoPublico } from '@morphiqpos/data';
 import { avanceDe, cuandoVence, foto, historia, type Programa } from '@morphiqpos/domain/fidelidad';
 import { TOPES_CODIGO } from '@morphiqpos/domain/publico';
 import { z } from 'zod';
 
+import { buscarTelefono } from '../clientes/telefonos-de-nadie.ts';
 import { definirComando } from '../definicion.ts';
-import { aNumero, id } from '../entradas.ts';
+import { aNumero, id, textoEntrada } from '../entradas.ts';
 import { DE_GERENCIA } from '../inventario/roles.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
@@ -33,7 +34,7 @@ async function programaEncendido({ tx, ambito }: Contexto): Promise<Programa> {
 
 /**
  * Con las diez cifras del teléfono, con las últimas cuatro o con tres letras del nombre. Con cinco a nueve, nada: probando
- * cifra por cifra se sacaría el teléfono completo.
+ * cifra por cifra se sacaría el teléfono completo. Los que no son de nadie se cuentan junto con los de Clientes.
  */
 function loQueBusca(texto: string) {
   const cifras = texto.replace(/\D/g, '');
@@ -44,25 +45,38 @@ function loQueBusca(texto: string) {
   return (nombre.match(/\p{L}/gu) ?? []).length >= 3 ? { nombre } : null;
 }
 
+const HALLADAS = 5;
+
+/** También quien está en Clientes con su teléfono y todavía no tiene: es la misma persona, y se le hace al momento. */
 export const buscarTarjeta = definirComando({
   nombre: 'fidelidad.buscar',
   entidad: 'tarjeta_de_cliente',
   escribe: false,
   roles: DEL_PISO,
   tope: { intentos: 30, ventanaSegundos: 60 },
-  entrada: z.object({ texto: z.string().max(80) }),
+  entrada: z.object({ texto: textoEntrada(80) }),
   ejecutar: async (ctx: Contexto, { texto }): Promise<readonly TarjetaEncontrada[]> => {
     const { tx, ambito, ahora } = ctx;
     const programa = await programaEncendido(ctx);
     const busca = loQueBusca(texto);
     if (busca === null) return [];
-    const tarjetas = await repoFidelidad.buscarTarjetas(tx, ambito.organizacionId, busca, 5);
-    const guardados = await repoFidelidad.leerMovimientos(tx, ambito.organizacionId, tarjetas.map((una) => una.id));
-    return tarjetas.map(({ id: suId, nombre, telefono }) => {
-      const suyos = guardados.filter((uno) => uno.tarjetaId === suId).map(comoMovimiento);
-      const { saldo, ganados } = foto(programa, suyos, ahora.getTime());
-      return { id: suId, nombre, termina: telefono.slice(-4), saldo, premios: ganados.length };
-    });
+    const buscar = async (): Promise<readonly TarjetaEncontrada[]> => {
+      const tarjetas = await repoFidelidad.buscarTarjetas(tx, ambito.organizacionId, busca, HALLADAS);
+      const guardados = await repoFidelidad.leerMovimientos(tx, ambito.organizacionId, tarjetas.map((una) => una.id));
+      const faltan = HALLADAS - tarjetas.length;
+      const fichas = faltan === 0 ? [] : await repoClientes.sinTarjeta(tx, ambito.organizacionId, busca, faltan);
+      return [
+        ...tarjetas.map(({ id: suId, nombre, telefono }) => {
+          const suyos = guardados.filter((uno) => uno.tarjetaId === suId).map(comoMovimiento);
+          const { saldo, ganados } = foto(programa, suyos, ahora.getTime());
+          return { id: suId, nombre, termina: telefono.slice(-4), saldo, premios: ganados.length };
+        }),
+        ...fichas.map((ficha) => ({
+          id: ficha.id, nombre: ficha.nombre, termina: ficha.telefono.slice(-4), saldo: 0, premios: 0, sinTarjeta: true as const,
+        })),
+      ];
+    };
+    return 'telefono' in busca ? buscarTelefono(ctx, buscar) : buscar();
   },
 });
 
