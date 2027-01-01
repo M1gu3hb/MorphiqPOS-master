@@ -5,28 +5,53 @@ import { LETRAS, type LetraDeCara } from './letras'
 
 /** «Café de olla» a media frase: «café de olla». Si empieza con siglas se queda igual. */
 export const enFrase = (s: string) => (s.length > 1 && s[1] === s[1].toLowerCase() ? s[0].toLowerCase() + s.slice(1) : s)
+// «un café», «una orden de tacos», «churros»: lo que son varios, o medio, va sin artículo.
+const DE_ELLA = /^(orden|carne|noche|leche|nieve|miel|sal|flor|coliflor|vez|botella|baguette|torre)$|a$|(ci|si)ón$|dad$/i
+const NO_DE_ELLA = /^(agua|mapa|día|aguachile)$/i
+const NI_UNO = /^[\d$%]|^medi[oa]$|s$/i
+/** Lo que manda en el nombre: «Hot cakes», de «Hot cakes con miel». */
+const hastaElCon = /,|\s(con|de|del|al|a|en|para|sin|y|e|o)\s/i
+function articulo(nombre: string, el: string, ella: string): string {
+  const manda = nombre.trim().split(hastaElCon)[0].split(/\s+/)
+  if (manda.some((x) => NI_UNO.test(x))) return ''
+  return DE_ELLA.test(manda[0]) && !NO_DE_ELLA.test(manda[0]) ? `${ella} ` : `${el} `
+}
+type ConNombre = Readonly<{ nombre: string }>
+export const unPremio = ({ nombre }: ConNombre) => articulo(nombre, 'un', 'una') + enFrase(nombre)
+export const elPremio = ({ nombre }: ConNombre) => articulo(nombre, 'el', 'la') + enFrase(nombre)
 export const miles = (v: number) => String(Math.abs(v)).replace(/\B(?=(\d{3})+$)/g, ',').replace(/^/, v < 0 ? '−' : '')
 
 export function loQueSigue(a: Avance): string {
-  if (a.ganados.length) return a.ganados.length === 1 ? `${a.ganados[0].premio.nombre}, ya es tuyo` : `Tienes ${a.ganados.length} premios por canjear`
+  if (a.ganados.length) return a.ganados.length === 1 ? `Ya ganaste ${unPremio(a.ganados[0].premio)}` : `Tienes ${a.ganados.length} premios por canjear`
   if (!a.sigue) return a.como === 'puntos' && a.premios.length ? 'Ya te alcanza para todo' : ''
   const { falta, premio } = a.sigue
   const que = a.como === 'puntos' ? (falta === 1 ? 'punto' : 'puntos') : ''
-  return `${falta === 1 ? 'Falta' : 'Faltan'} ${miles(falta)}${que ? ` ${que}` : ''} para tu ${enFrase(premio.nombre)}`
+  return `${falta === 1 ? 'Falta' : 'Faltan'} ${miles(falta)}${que ? ` ${que}` : ''} para ${unPremio(premio)}`
 }
-/** Lo mismo, tan completo como quepa en `letras`. Lo que se recorta al final es el nombre del premio. */
+/** Lo mismo, tan completo como quepa en `letras`. Lo que se recorta es el nombre del premio. */
 export function loQueSigueEn(a: Avance, letras: number): string {
   const todo = loQueSigue(a)
   if (todo.length <= letras) return todo
-  const corta = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, Math.max(1, n - 1)).trimEnd()}…`)
   if (a.ganados.length === 1) return corta(a.ganados[0].premio.nombre, letras)
   if (!a.sigue) return corta(todo, letras)
-  const [falta, que] = [miles(a.sigue.falta), enFrase(a.sigue.premio.nombre)]
-  const sinPuntos = `${a.sigue.falta === 1 ? 'Falta' : 'Faltan'} ${falta} para tu ${que}`
-  if (sinPuntos.length <= letras) return sinPuntos
-  const antes = `A ${falta} de tu `
-  return antes + corta(que, letras - antes.length)
+  const { falta, premio } = a.sigue
+  const faltan = `${falta === 1 ? 'Falta' : 'Faltan'} ${miles(falta)}`
+  const para = `${faltan} para `
+  const suyo = enteras(unPremio(premio), letras - para.length)
+  return suyo ? para + suyo : `${faltan}: ${corta(enFrase(premio.nombre), letras - `${faltan}: `.length)}`
 }
+const SUELTA = /^(un|una|con|de|del|al|a|en|para|sin|y|e|o|el|la|los|las)$/i
+/** Las palabras enteras que quepan, sin acabar en «de»: «churros con chocolate…». Vacío: no cabe ni la primera. */
+function enteras(s: string, letras: number): string {
+  if (s.length <= letras) return s
+  const palabras = s.split(/\s+/)
+  for (let n = palabras.length - 1; n > 0; n--) {
+    const t = `${palabras.slice(0, n).join(' ').replace(/,$/, '')}…`
+    if (t.length <= letras && !SUELTA.test(palabras[n - 1])) return t
+  }
+  return ''
+}
+const corta = (s: string, letras: number) => enteras(s, letras) || `${s.slice(0, Math.max(1, letras - 1)).trimEnd()}…`
 /** En cuántos renglones de `por` letras queda, sin partir palabras. */
 export function enCuantos(texto: string, por: number): number {
   const r = texto.split(' ').reduce((a, x) => (a.va && a.va + 1 + x.length <= por ? { ...a, va: a.va + 1 + x.length } : { va: x.length, son: a.son + 1 + (x.length > por ? 1 : 0) }), { va: 0, son: 0 })

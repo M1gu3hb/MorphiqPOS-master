@@ -81,12 +81,51 @@ test('un nombre largo en un hueco angosto se parte en tres y se lee; uno corto s
 test('lo que falta se dice como se habla', () => {
   const cafe = { id: 'c', nombre: 'Café de olla', en: 4 }
   const a = (x) => ({ como: 'visitas', saldo: 3, cuantas: 8, premios: [cafe], ganados: [], sigue: { premio: cafe, falta: 1 }, ...x })
-  assert.equal(W.loQueSigue(a({})), 'Falta 1 para tu café de olla')
-  assert.equal(W.loQueSigue(a({ sigue: { premio: cafe, falta: 3 } })), 'Faltan 3 para tu café de olla')
-  assert.equal(W.loQueSigue(a({ como: 'puntos', sigue: { premio: cafe, falta: 1200 } })), 'Faltan 1,200 puntos para tu café de olla')
-  assert.equal(W.loQueSigue(a({ ganados: [{ id: 'g', premio: cafe }] })), 'Café de olla, ya es tuyo')
+  assert.equal(W.loQueSigue(a({})), 'Falta 1 para un café de olla')
+  assert.equal(W.loQueSigue(a({ sigue: { premio: cafe, falta: 3 } })), 'Faltan 3 para un café de olla')
+  assert.equal(W.loQueSigue(a({ como: 'puntos', sigue: { premio: cafe, falta: 1200 } })), 'Faltan 1,200 puntos para un café de olla')
+  assert.equal(W.loQueSigue(a({ ganados: [{ id: 'g', premio: cafe }] })), 'Ya ganaste un café de olla')
   assert.equal(W.enFrase('BBQ para dos'), 'BBQ para dos')
-  assert.equal(W.comoVaEnPalabras(a({})), '3 de 8 visitas. Falta 1 para tu café de olla.')
+  assert.equal(W.comoVaEnPalabras(a({})), '3 de 8 visitas. Falta 1 para un café de olla.')
+})
+test('se lee bien con cualquier platillo: uno, varios, de él o de ella', () => {
+  const con = (nombre, x) => ({ como: 'visitas', saldo: 7, cuantas: 8, premios: [{ id: 'p', nombre }], ganados: [], sigue: { premio: { id: 'p', nombre }, falta: 1 }, ...x })
+  const casos = {
+    'Churros con chocolate de metate': 'churros con chocolate de metate',
+    'Esquites con mayonesa de chicatana': 'esquites con mayonesa de chicatana',
+    'Hot cakes con miel': 'hot cakes con miel',
+    'Papas a la francesa': 'papas a la francesa',
+    'Tres leches': 'tres leches',
+    'Dos tacos de cabeza': 'dos tacos de cabeza',
+    '2 cervezas': '2 cervezas',
+    'Medio pollo al carbón': 'medio pollo al carbón',
+    'Media orden de alitas': 'media orden de alitas',
+    'Mezcal espadín': 'un mezcal espadín',
+    'Rib eye a la leña, 400 g': 'un rib eye a la leña, 400 g',
+    'Aguachile negro de camarón': 'un aguachile negro de camarón',
+    'Agua de jamaica con hierbabuena': 'un agua de jamaica con hierbabuena',
+    'Flan de cajeta ahumada': 'un flan de cajeta ahumada',
+    'Tostada de atún': 'una tostada de atún',
+    'Orden de tacos': 'una orden de tacos',
+    'Coliflor rostizada': 'una coliflor rostizada',
+    'BBQ para dos': 'un BBQ para dos',
+  }
+  for (const [nombre, dicho] of Object.entries(casos)) {
+    assert.equal(W.loQueSigue(con(nombre)), `Falta 1 para ${dicho}`)
+    assert.equal(W.loQueSigue(con(nombre, { ganados: [{ id: 'g', premio: { id: 'p', nombre } }] })), `Ya ganaste ${dicho}`)
+    for (let n = 14; n < 60; n++) {
+      const t = W.loQueSigueEn(con(nombre), n)
+      assert.ok(t.length <= n, t)
+      assert.doesNotMatch(t, / (tu|tuyo|un|una|de|con|a|al|para|la)(…|$)/, `a ${n}: ${t}`)
+    }
+  }
+})
+test('si no cabe entero, el premio se acorta por palabras', () => {
+  const con = (nombre) => ({ como: 'visitas', saldo: 7, cuantas: 8, premios: [{ id: 'p', nombre }], ganados: [], sigue: { premio: { id: 'p', nombre }, falta: 1 } })
+  assert.equal(W.loQueSigueEn(con('Churros con chocolate de metate'), 37), 'Falta 1 para churros con chocolate…')
+  assert.equal(W.loQueSigueEn(con('Churros con chocolate de metate'), 28), 'Falta 1 para churros…')
+  assert.equal(W.loQueSigueEn(con('Tostada de atún'), 28), 'Falta 1 para una tostada…')
+  assert.equal(W.loQueSigueEn(con('Churros con chocolate de metate'), 17), 'Falta 1: churros…')
 })
 test('por largo que sea el premio, el renglón de lo que sigue cabe', () => {
   const largo = { id: 'c', nombre: 'Orden de tacos de arrachera para compartir', en: 4 }
@@ -98,8 +137,9 @@ test('por largo que sea el premio, el renglón de lo que sigue cabe', () => {
 test('un premio ganado se dice entero o sólo con su nombre: nunca a medias', () => {
   const premio = { id: 'p', nombre: 'Postre de la casa', en: 8 }
   const a = { como: 'visitas', saldo: 8, cuantas: 8, premios: [premio], ganados: [{ id: 'g', premio }], sigue: null }
-  assert.equal(W.loQueSigueEn(a, 40), 'Postre de la casa, ya es tuyo')
+  assert.equal(W.loQueSigueEn(a, 40), 'Ya ganaste un postre de la casa')
   assert.equal(W.loQueSigueEn(a, 24), 'Postre de la casa')
+  assert.equal(W.loQueSigueEn(a, 16), 'Postre…')
 })
 test('lo que falta cabe en los renglones que tiene, aunque el premio se llame largo', () => {
   const premio = { id: 'p', nombre: 'Cena para dos personas con vino', en: 12 }
@@ -109,7 +149,7 @@ test('lo que falta cabe en los renglones que tiene, aunque el premio se llame la
     assert.ok(W.enCuantos(t, por) <= 2, `${por}: ${t}`)
     assert.match(t, /5/)
   }
-  assert.equal(W.loQueSigueEnRenglones(a, 60, 40, 2), 'Faltan 5 para tu cena para dos personas con vino')
+  assert.equal(W.loQueSigueEnRenglones(a, 60, 40, 2), 'Faltan 5 para una cena para dos personas con vino')
 })
 test('al llenarse: caen, se celebra llena, y hasta entonces se vacía y entrega el premio', () => {
   const premio = { id: 'p', nombre: 'Postre', en: 8 }

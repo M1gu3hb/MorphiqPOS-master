@@ -9,7 +9,7 @@ import type { DatosDeCliente, FichaEnPantalla, ListaDeClientes, SalioCliente } f
 import { comando } from './comandos/comando'
 import { cuentaDe } from './comandos/mesas'
 import { no, porQueNoLlega } from './contesta'
-import { nombreDeMesa, useSesion } from './estado'
+import { nombreDeMesa, useSesion, type Sesion } from './estado'
 import { esDeGesto, NoSePudo } from './gesto'
 import { FalloMotor, pedir } from './motor'
 import { ponerCuenta, releer } from './ordenes-vivas'
@@ -184,9 +184,10 @@ export function useFicha(id: string | undefined): FichaEnPantalla | Cliente | un
   return id === undefined ? undefined : ficha?.de === yo && ficha?.que.id === id ? ficha.que : conocidos().get(id)
 }
 
-/** El de la cuenta de esa mesa. Si aquí no se ha visto, se pide sólo a él. */
-export function useClienteDeMesa(n: number): Cliente | null {
-  const id = useSesion().cuentas?.[n]?.de.clienteId ?? null
+/** El de la cuenta de esa mesa. Si aquí no se ha visto, se pide sólo a él. `s`: la de cuando se tocó «Cobrar» (datos/clientes.ts). */
+export function useClienteDeMesa(n: number, s?: Sesion): Cliente | null {
+  const deAhora = useSesion()
+  const id = (s ?? deAhora).cuentas?.[n]?.de.clienteId ?? null
   const cual = useVez()
   const yo = usePersona()?.id
   const [, setLlego] = useState(0)

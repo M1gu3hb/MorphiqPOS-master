@@ -3,11 +3,11 @@ import { entreDias, sumaDias } from '@morphiqpos/domain/reservas';
 
 import type { Entorno } from '../../entorno.ts';
 import { losDias, calendarioPara, DIAS_DE_HISTORIA, type Calendario } from './calendario.ts';
-import { pasosDeLaCasa, ponerLaCasa } from './casa.ts';
+import { pasosDeLaCasa, ponerLaCasa, porNombrar } from './casa.ts';
 import { llenarLaDespensa, pasosDeLaDespensa } from './despensa.ts';
 import { apartarMesas, darDeAltaClientes, pasosDeLaGente } from './gente.ts';
 import { RESERVAS } from './negocio-inventado.ts';
-import { comoQuedo } from './revision.ts';
+import { comoQuedo, comoVaHoy } from './revision.ts';
 import { vivirLasSemanas } from './semanas.ts';
 import { abrirNegocio, abrirTaller, aparatosDe, PREFIJO, type Taller } from './taller.ts';
 import { leerSalon, planear } from './ventas.ts';
@@ -85,7 +85,7 @@ export async function llenar({ entorno, ahora, para, ensayo, dias = DIAS_DE_HIST
     }
     avisa(`  ${String(taller.cuantos() - antes)} pasos, ${((performance.now() - empezoA) / 1000).toFixed(1)} s`);
   };
-  await parte('El negocio, sus cajas, sus gastos fijos y su tarjeta', () => ponerLaCasa(taller, calendario));
+  await parte('El negocio, sus cajas, sus gastos fijos y su tarjeta', () => ponerLaCasa(taller, calendario, (texto) => avisa(`  ${texto}`)));
   await parte('El almacén y las recetas', () => llenarLaDespensa(taller, calendario));
   await parte('Los clientes', () => darDeAltaClientes(taller, calendario));
   await parte('Las reservas de hoy y mañana', async () => {
@@ -94,7 +94,13 @@ export async function llenar({ entorno, ahora, para, ensayo, dias = DIAS_DE_HIST
     for (const una of fallaron) avisa(`  No se pudo: ${una}`);
   });
   await parte('Las semanas de ventas', () => vivirLasSemanas({ taller, calendario, ahora, hoy, avisa: (texto) => avisa(`  ${texto}`) }));
-  avisa(hoy < calendario.para ? `Listo por hoy. Córrelo otra vez la mañana del ${calendario.para}, antes de empezar.` : 'Listo.');
+  const va = await comoVaHoy(taller, ahora);
+  if (va !== null) avisa(va);
+  avisa(
+    hoy < calendario.para
+      ? `Listo por hoy. Córrelo otra vez la mañana del ${calendario.para}, antes de empezar.`
+      : 'Listo. Las ventas llegan hasta este momento: córrelo otra vez antes de enseñarlo, y cada rato, para que lo de hoy siga arriba de ayer.',
+  );
   avisa(await comoQuedo(taller, calendario, ahora));
 }
 
@@ -118,6 +124,9 @@ const CON_RECIBO = new Intl.NumberFormat('es-MX', { style: 'currency', currency:
 async function contarLoQueHaria(taller: Taller, { calendario, ahora, hoy, avisa }: Ensayo): Promise<void> {
   const falta = (cuantos: number, que: string) => avisa(`  ${String(cuantos).padStart(4)} ${que}`);
   avisa('ENSAYO: no se escribió nada. Esto haría, si no lo ha hecho ya:');
+  const { id, sucursalId } = taller.negocio;
+  const nombres = porNombrar(await taller.lee((tx) => repoExpo.equipo(tx, id, sucursalId, ahora)));
+  falta(nombres.length, `nombres del equipo, sin tocar puesto, PIN ni sucursal: ${nombres.map(({ era, nombre }) => `«${era}» será ${nombre}`).join(', ') || 'ya todos tienen el suyo'}`);
   falta(pasosDeLaCasa, 'del negocio: nombre, dirección, horario, dos cajas, categorías y gastos fijos, y la tarjeta encendida');
   falta(pasosDeLaDespensa, 'del almacén: proveedores, insumos, preparaciones, recetas y extras');
   falta(pasosDeLaGente, 'de los clientes y sus tarjetas');

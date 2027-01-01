@@ -58,13 +58,16 @@ const deLaMesa = (s: Pick<Sesion, 'clientes' | 'clienteDe'>, n: number) => s.cli
 type Puerto = Readonly<{
   useClientes: (texto: string, abierta?: boolean) => ListaDeClientes
   useFicha: (id: string | undefined) => FichaEnPantalla | Cliente | undefined
-  /** El de la cuenta de esa mesa, si tiene. */
-  useClienteDeMesa: (n: number) => Cliente | null
+  /** El de la cuenta de esa mesa, si tiene. `s`: la de cuando se tocó «Cobrar»; al terminar, la mesa ya quedó libre y en la de ahora no hay nadie. */
+  useClienteDeMesa: (n: number, s?: Sesion) => Cliente | null
 }>
 const ejemplo: Puerto = {
   useClientes: useDeMuestra,
   useFicha: (id) => useSesion().clientes.find((c) => c.id === id),
-  useClienteDeMesa: (n) => deLaMesa(useSesion(), n),
+  useClienteDeMesa: (n, s) => {
+    const deAhora = useSesion()
+    return deLaMesa(s ?? deAhora, n)
+  },
 }
 const puerto: Puerto = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? motor : ejemplo
 

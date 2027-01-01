@@ -19,13 +19,14 @@ import { payloadDeAuditoria } from '../../saneado.ts';
 import { topesDelNegocio } from '../../venta/topes.ts';
 import { azarDe } from '../viva/azar.ts';
 import { leerLaCocina, type Cocina } from '../viva/cocinar.ts';
-import { ABRE_LA_CAJA, planearElDia, type CuentaDelDia } from '../viva/dia.ts';
+import { ABRE_LA_CAJA, cobradaEn, planearElDia, type CuentaDelDia, type DiaPorPlanear } from '../viva/dia.ts';
 import { escribirCuenta, type CuentaHecha, type LoEscrito, type RastroHecho } from '../viva/filas.ts';
 import { pedibles, type CartaDeHoy, type QueSePuede } from '../viva/plan.ts';
 import { quienAtiende, quienesTrabajan, type Quienes } from '../viva/quienes.ts';
 import { descuentoDe } from '../viva/totales.ts';
 import type { Calendario } from './calendario.ts';
 import { idFijo } from './gente.ts';
+import { planearLaExpo, planearLaVispera, semillaDe } from './los-dos-dias.ts';
 import { CLIENTES, SE_ACABO, type Cliente } from './negocio-inventado.ts';
 import type { Negocio, Taller } from './taller.ts';
 
@@ -84,22 +85,31 @@ const sinLoQueSeAcabo = ({ orden, llevar }: CartaDeHoy): CartaDeHoy => ({
   llevar: llevar.filter(({ nombre }) => nombre !== SE_ACABO.platillo),
 });
 
-/** Las cuentas de ese día, con quién de los conocidos vino. */
-export function planear(negocioId: string, calendario: Calendario, { carta, mesas, puede }: Salon, dia: string): readonly CuentaPlaneada[] {
-  const cuentas = planearElDia({
+type LoDelSalon = Pick<Salon, 'carta' | 'mesas' | 'puede'>;
+
+/** El día de la expo se arma sobre su víspera; los demás, cada uno por su lado. */
+function cuentasDe(calendario: Calendario, { carta, mesas, puede }: LoDelSalon, dia: string): readonly CuentaDelDia[] {
+  const por = (suyo: string): DiaPorPlanear => ({
     semilla: SEMILLA,
-    dia,
-    abreEn: calendario.a(dia, ABRE_LA_CAJA),
+    dia: suyo,
+    abreEn: calendario.a(suyo, ABRE_LA_CAJA),
     salon: mesas,
-    carta: dia >= calendario.para ? sinLoQueSeAcabo(carta) : carta,
+    carta: suyo >= calendario.para ? sinLoQueSeAcabo(carta) : carta,
     puede,
-    seLlena: dia === calendario.para,
   });
+  const vispera = calendario.dia(1);
+  if (dia === vispera) return planearLaVispera(por(vispera));
+  return dia === calendario.para ? planearLaExpo(por(dia), planearLaVispera(por(vispera)), por(vispera)) : planearElDia(por(dia));
+}
+
+/** Las cuentas de ese día, con quién de los conocidos vino. */
+export function planear(negocioId: string, calendario: Calendario, { carta, mesas, puede }: LoDelSalon, dia: string): readonly CuentaPlaneada[] {
+  const cuentas = cuentasDe(calendario, { carta, mesas, puede }, dia);
   const nombres = new Map(carta.orden.map(({ id, nombre }) => [id, nombre]));
   const deQuien = repartirClientes(cuentas, { dia, hace: calendario.hace(dia), nombres });
   return cuentas.map((cuenta, i) => ({
     id: idFijo('cuenta', negocioId, dia, String(i)),
-    semilla: `${SEMILLA} ${dia} ${String(i)}`,
+    semilla: semillaDe(SEMILLA, dia, i),
     dia: cuenta,
     cliente: deQuien.get(cuenta) ?? null,
   }));
@@ -125,9 +135,6 @@ function repartirClientes(cuentas: readonly CuentaDelDia[], { dia, hace, nombres
   }
   return suyas;
 }
-
-export const cobradaEn = ({ mesa, pasos, llegaEn }: CuentaDelDia): Date =>
-  mesa === null ? llegaEn : (pasos.find(({ paso }) => paso === 'cobrar')?.en ?? llegaEn);
 
 type SinNumero = Omit<CuentaHecha, 'folio' | 'numero'>;
 type Topes = (rol: string) => TopeDePuesto;

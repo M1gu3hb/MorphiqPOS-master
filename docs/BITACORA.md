@@ -2,6 +2,16 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 1 de enero de 2027 · Detalles que salieron al ensayar con varios aparatos
+
+Sin migraciones.
+
+- **El recibo conserva a su cliente.** El nombre va en el recibo, en el ticket que se manda y en el aviso de su premio, aunque la mesa se libere antes de que acabe el dibujo del cobro. Si otra caja lo cambió en ese momento, no se dice ningún nombre.
+- **Los botones de vidrio** ya no se quedan con letras de la hoja que se acaba de cerrar. Es en la hoja de la casa, así que vale para todas las pantallas que la usan.
+- **En tableta** ya caben la ficha del cliente, «Mandar por WhatsApp» en Ventas y el teclado de Contar en Almacén.
+- **Los premios se dicen bien:** «Falta 1 para churros con chocolate», «Ya ganaste un mezcal espadín». Cada dibujo va con lo que le toca.
+- **Los datos para enseñar el punto de venta** traen ventas un poco arriba de ayer a cualquier hora, la comida como hora fuerte, un equipo con nombres y cuentas por pagar del tamaño del negocio.
+
 ## 1 de enero de 2027 · Se siente que el cambio se guardó
 
 Se nota también sin el motor. Sin migraciones.

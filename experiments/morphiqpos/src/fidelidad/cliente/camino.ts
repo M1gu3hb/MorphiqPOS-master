@@ -38,10 +38,10 @@ export function enGrande(a: Avance): Readonly<{ titulo: string; debajo: string }
   const suyos = listos.map((x) => x.premio)
   const unidad = (n: number) => (a.como === 'visitas' ? (n === 1 ? 'visita' : 'visitas') : n === 1 ? 'punto' : 'puntos')
   // Los que se ganó antes (con visitas) ya son suyos; con los puntos, escoge en qué gastarlos.
-  if (a.como === 'puntos' && listos.length > a.ganados.length) return { titulo: 'Ya te alcanza', debajo: `${mayuscula(unPremio(suyos.at(-1)!))}. Pídelo al pagar.` }
+  if (a.como === 'puntos' && listos.length > a.ganados.length) return { titulo: 'Ya te alcanza', debajo: `${mayuscula(unPremio(suyos.at(-1)!))}. Pide tu premio al pagar.` }
   if (suyos.length > 2) return { titulo: 'Ya son tuyos', debajo: `${suyos.length} premios. Pídelos al pagar.` }
   if (suyos.length === 2) return { titulo: 'Ya son tuyos', debajo: `${mayuscula(unPremio(suyos[0]))} y ${unPremio(suyos[1])}. Pídelos al pagar.` }
-  if (suyos.length) return { titulo: 'Ya es tuyo', debajo: `${mayuscula(unPremio(suyos[0]))}. Pídelo al pagar.` }
+  if (suyos.length) return { titulo: 'Ya ganaste', debajo: `${mayuscula(unPremio(suyos[0]))}. Pide tu premio al pagar.` }
   if (!a.sigue) return { titulo: `Llevas ${miles(a.saldo)}`, debajo: unidad(a.saldo) }
   const { falta, premio } = a.sigue
   return { titulo: `Te ${falta === 1 ? 'falta' : 'faltan'} ${miles(falta)}`, debajo: `${unidad(falta)} para ${unPremio(premio)}` }

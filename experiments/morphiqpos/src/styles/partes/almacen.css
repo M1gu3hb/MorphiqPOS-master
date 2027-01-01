@@ -438,7 +438,7 @@
 }
 @media (min-width: 64rem) {
   .a-contar {
-    grid-template-columns: 1fr 17rem;
+    grid-template-columns: minmax(12rem, 1fr) minmax(0, 17rem);
     align-items: center;
   }
 }

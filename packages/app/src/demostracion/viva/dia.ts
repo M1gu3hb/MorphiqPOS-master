@@ -5,21 +5,25 @@ import { esperaDe, loQueSigue, planearCuenta, type CartaDeHoy, type ClaseDeCuent
 
 /** Un día completo de un restaurante, decidido antes de escribir nada. Con la misma semilla sale siempre el mismo. */
 
-/** Se abre la caja a las 8:55; la gente llega de las 9 a las 9 de la noche y a las 10:40 ya no queda nadie. */
-export const ABRE_LA_CAJA = '08:55';
+/** Se abre la caja a las 7:40; la gente llega de un cuarto para las 8 a las 9 de la noche y a las 10:40 ya no queda nadie. */
+export const ABRE_LA_CAJA = '07:40';
 const MINUTO = 60_000;
-const LLEGA_DESDE = 5 * MINUTO;
-const LLEGA_HASTA = 725 * MINUTO;
-const SE_VAN_ANTES_DE = 825 * MINUTO;
+export const LLEGA_DESDE = 5 * MINUTO;
+const LLEGA_HASTA = 800 * MINUTO;
+export const SE_VAN_ANTES_DE = 900 * MINUTO;
 
-/** Las horas llenas, en minutos después de abrir: desayuno, comida y cena; y cuánta gente llega en cada una. */
+/**
+ * Las horas llenas, en minutos después de abrir: desayuno, comida, la tarde y cena; y cuánta gente llega en cada una. Se cobra
+ * cerca de una hora después de llegar: lo más fuerte de la caja es de 2 a 4 de la tarde.
+ */
 const HORAS_LLENAS = [
-  { minuto: 90, ancho: 80, peso: 25 },
-  { minuto: 325, ancho: 115, peso: 45 },
-  { minuto: 645, ancho: 75, peso: 30 },
+  { minuto: 90, ancho: 95, peso: 18 },
+  { minuto: 375, ancho: 120, peso: 46 },
+  { minuto: 540, ancho: 170, peso: 10 },
+  { minuto: 725, ancho: 85, peso: 26 },
 ] as const;
 const CUENTAS = { entreSemana: [19, 26], finDeSemana: [30, 38] } as const;
-const PARA_LLEVAR = 0.18;
+export const PARA_LLEVAR = 0.18;
 
 export interface HoraDePaso {
   readonly paso: Paso;
@@ -36,6 +40,10 @@ export interface CuentaDelDia {
   /** Nula en lo que es para llevar. */
   readonly mesa: repoExpo.MesaDelSalon | null;
 }
+
+/** Lo de llevar se paga al pedirlo. */
+export const cobradaEn = ({ mesa, pasos, llegaEn }: CuentaDelDia): Date =>
+  mesa === null ? llegaEn : (pasos.find(({ paso }) => paso === 'cobrar')?.en ?? llegaEn);
 
 /** Paso por paso, con lo que dura en un restaurante. */
 export function recorrer(azar: Azar, plan: PlanDeCuenta, llegaEn: Date): readonly HoraDePaso[] {
@@ -55,8 +63,8 @@ export function recorrer(azar: Azar, plan: PlanDeCuenta, llegaEn: Date): readonl
 
 const esFinDeSemana = (dia: string): boolean => [0, 5, 6].includes(new Date(`${dia}T12:00:00Z`).getUTCDay());
 
-function llegadas(azar: Azar, seLlena: boolean): readonly number[] {
-  const [menos, mas] = CUENTAS[seLlena ? 'finDeSemana' : 'entreSemana'];
+function llegadas(azar: Azar, dia: string): readonly number[] {
+  const [menos, mas] = CUENTAS[esFinDeSemana(dia) ? 'finDeSemana' : 'entreSemana'];
   return Array.from({ length: azar.entre(menos, mas) }, () => {
     const { minuto, ancho } = azar.pesando(HORAS_LLENAS, ({ peso }) => peso);
     // Tres tiros juntos se cargan hacia en medio, como la gente.
@@ -75,16 +83,16 @@ export interface DiaPorPlanear {
   readonly salon: readonly repoExpo.MesaDelSalon[];
   readonly carta: CartaDeHoy;
   readonly puede: QueSePuede;
-  /** Viene tanta gente como en fin de semana, aunque no lo sea. */
-  readonly seLlena?: boolean;
+  /** Cuándo llega cada quien, en milisegundos después de abrir y en orden. Sin decirlo, sale del azar. */
+  readonly llegan?: readonly number[];
 }
 
 /** Las cuentas de un día, por hora de llegada. Dos grupos nunca comparten mesa. */
-export function planearElDia({ semilla, dia, abreEn, salon, carta, puede, seLlena = false }: DiaPorPlanear): readonly CuentaDelDia[] {
+export function planearElDia({ semilla, dia, abreEn, salon, carta, puede, llegan }: DiaPorPlanear): readonly CuentaDelDia[] {
   const azar = azarDe(`${semilla} ${dia}`);
   const libreDesde = new Map<string, number>();
   const cierra = abreEn.getTime() + SE_VAN_ANTES_DE;
-  return llegadas(azar, seLlena || esFinDeSemana(dia)).flatMap((tras): readonly CuentaDelDia[] => {
+  return (llegan ?? llegadas(azar, dia)).flatMap((tras): readonly CuentaDelDia[] => {
     const llegaEn = new Date(abreEn.getTime() + tras);
     const clase: ClaseDeCuenta = salon.length === 0 || (carta.llevar.length > 0 && azar.si(PARA_LLEVAR)) ? 'llevar' : 'mesa';
     const libres = salon.filter(({ id }) => (libreDesde.get(id) ?? 0) <= llegaEn.getTime());

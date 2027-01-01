@@ -84,12 +84,12 @@ describe('una cuenta', () => {
 });
 
 describe('un día completo', () => {
-  const abreEn = new Date('2026-12-30T08:55:00-06:00');
+  const abreEn = new Date('2026-12-30T07:40:00-06:00');
   const dia = planearElDia({ semilla: 'x', dia: '2026-12-30', abreEn, salon: SALON, carta: { orden: CARTA, llevar: CARTA }, puede: PUEDE });
 
   it('va en orden, cabe en el horario y dos grupos nunca comparten mesa', () => {
     expect(dia.length).toBeGreaterThan(12);
-    const cierra = abreEn.getTime() + 825 * 60_000;
+    const cierra = abreEn.getTime() + 900 * 60_000;
     for (const { llegaEn, pasos, terminaEn } of dia) {
       const horas = [llegaEn, ...pasos.map(({ en }) => en), terminaEn].map((una) => una.getTime());
       expect(horas).toEqual(horas.toSorted((a, b) => a - b));
@@ -103,13 +103,14 @@ describe('un día completo', () => {
     }
   });
 
-  it('un día que se llena tiene tanta gente como el fin de semana', () => {
-    const lleno = planearElDia({ semilla: 'x', dia: '2026-12-30', abreEn, salon: SALON, carta: { orden: CARTA, llevar: CARTA }, puede: PUEDE, seLlena: true });
-    expect(lleno.length).toBeGreaterThan(dia.length);
+  it('si se le dice cuándo llega cada quien, llegan a esa hora', () => {
+    const llegan = [10, 95, 400].map((minutos) => minutos * 60_000);
+    const dicho = planearElDia({ semilla: 'x', dia: '2026-12-30', abreEn, salon: SALON, carta: { orden: CARTA, llevar: CARTA }, puede: PUEDE, llegan });
+    expect(dicho.map(({ llegaEn }) => llegaEn.getTime() - abreEn.getTime())).toEqual(llegan);
   });
 
   it('en fin de semana llega más gente', () => {
-    const sabado = planearElDia({ semilla: 'x', dia: '2027-01-02', abreEn: new Date('2027-01-02T08:55:00-06:00'), salon: SALON, carta: { orden: CARTA, llevar: CARTA }, puede: PUEDE });
+    const sabado = planearElDia({ semilla: 'x', dia: '2027-01-02', abreEn: new Date('2027-01-02T07:40:00-06:00'), salon: SALON, carta: { orden: CARTA, llevar: CARTA }, puede: PUEDE });
     expect(sabado.length).toBeGreaterThan(dia.length);
   });
 });

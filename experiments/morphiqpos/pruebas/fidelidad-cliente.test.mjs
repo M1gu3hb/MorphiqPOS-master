@@ -45,7 +45,7 @@ test('la fecha en que se vence sale cuando falta poco; un año antes se dice la 
   assert.equal(loQueSeVence(null, null, 'visitas', hoy), '')
 })
 
-test('cada premio dice lo suyo: pídelo, ya canjeado o cuándo llega; uno que se agregó después no se da por canjeado', () => {
+test('cada premio dice lo suyo: ya ganado, ya canjeado o cuándo llega; uno que se agregó después no se da por canjeado', () => {
   const premio = (id, en) => ({ id, nombre: id, en, costo: 0 })
   const p = { como: 'visitas', visitas: { cuantas: 8, minimo: 0, premios: [premio('nuevo', 2), premio('cafe', 4), premio('postre', 8)] }, puntos: { porCada: 1000, da: 1, premios: [] } }
   const dice = (ganados) => {
@@ -53,7 +53,7 @@ test('cada premio dice lo suyo: pídelo, ya canjeado o cuándo llega; uno que se
     return m.C.caminoDe(a).premios.map((x) => diceEnRepisa(x, 'visitas'))
   }
   assert.deepEqual(dice([]), ['2 visitas', 'Ya canjeado', '8 visitas'])
-  assert.deepEqual(dice([{ id: 'g1', premio: premio('cafe', 4) }]), ['2 visitas', 'Pídelo', '8 visitas'])
+  assert.deepEqual(dice([{ id: 'g1', premio: premio('cafe', 4) }]), ['2 visitas', 'Ya ganado', '8 visitas'])
 })
 
 test('para enseñar el código se pone de pie: su largo es el alto del hueco y queda centrada en él', () => {
@@ -65,14 +65,16 @@ test('para enseñar el código se pone de pie: su largo es el alto del hueco y q
 // ─── De un vistazo: qué tengo, qué me falta, qué gano ───────────────────────
 const deVisitas = (saldo, mas = {}) => ({ como: 'visitas', saldo, cuantas: 8, premios: [cafe, postre], ganados: [], entregados: [], sigue: saldo < 4 ? { premio: cafe, falta: 4 - saldo } : saldo < 8 ? { premio: postre, falta: 8 - saldo } : null, ...mas })
 const dePuntos = (saldo) => ({ como: 'puntos', saldo, cuantas: 8, premios: [{ ...cafe, en: 80 }, { ...postre, en: 300 }], ganados: [], sigue: saldo < 80 ? { premio: { ...cafe, en: 80 }, falta: 80 - saldo } : saldo < 300 ? { premio: { ...postre, en: 300 }, falta: 300 - saldo } : null })
-test('lo primero que se lee es cuánto falta y para qué; ya ganado, que es suyo', () => {
+test('lo primero que se lee es cuánto falta y para qué; ya ganado, qué es, sea uno o sean varios', () => {
   const { enGrande } = m.C
   assert.deepEqual(enGrande(deVisitas(3)), { titulo: 'Te falta 1', debajo: 'visita para un café de olla' })
   assert.deepEqual(enGrande(deVisitas(5, { entregados: ['cafe'] })), { titulo: 'Te faltan 3', debajo: 'visitas para un postre de la casa' })
   assert.deepEqual(enGrande(dePuntos(45)), { titulo: 'Te faltan 35', debajo: 'puntos para un café de olla' })
-  assert.deepEqual(enGrande(deVisitas(4, { ganados: [{ id: 'g', premio: cafe }] })), { titulo: 'Ya es tuyo', debajo: 'Un café de olla. Pídelo al pagar.' })
+  assert.deepEqual(enGrande(deVisitas(4, { ganados: [{ id: 'g', premio: cafe }] })), { titulo: 'Ya ganaste', debajo: 'Un café de olla. Pide tu premio al pagar.' })
+  const churros = { id: 'churros', nombre: 'Churros con chocolate', en: 4 }
+  assert.deepEqual(enGrande(deVisitas(4, { ganados: [{ id: 'g', premio: churros }] })), { titulo: 'Ya ganaste', debajo: 'Churros con chocolate. Pide tu premio al pagar.' })
   assert.deepEqual(enGrande(deVisitas(8, { ganados: [{ id: 'g', premio: cafe }, { id: 'h', premio: postre }] })), { titulo: 'Ya son tuyos', debajo: 'Un café de olla y un postre de la casa. Pídelos al pagar.' })
-  assert.deepEqual(enGrande(dePuntos(120)), { titulo: 'Ya te alcanza', debajo: 'Un café de olla. Pídelo al pagar.' })
+  assert.deepEqual(enGrande(dePuntos(120)), { titulo: 'Ya te alcanza', debajo: 'Un café de olla. Pide tu premio al pagar.' })
   assert.equal(enGrande({ ...deVisitas(3), premios: [], sigue: null }).titulo, 'Llevas 3')
 })
 test('el camino: los premios repartidos, y lo andado llega justo al suyo', () => {
@@ -107,6 +109,7 @@ test('la página toma los colores de cualquier tarjeta, y todo se lee de día y 
 test('el dibujo del premio sale de su nombre; lo que no se conoce es un regalo', () => {
   const { dibujoDe } = m.R
   assert.deepEqual(['Café de olla', 'Postre de la casa', 'Orden de tacos', '10% de descuento', 'Margarita', 'Cerveza de barril', 'Sorpresa del chef', 'Pan dulce', 'Agua de jamaica', 'Té helado', 'Costillas en tamarindo', 'Cena para dos'].map(dibujoDe), ['cafe', 'postre', 'taco', 'rebaja', 'copa', 'cerveza', 'regalo', 'pan', 'agua', 'cafe', 'campana', 'campana'])
+  assert.deepEqual(['Flan de cajeta', 'Churros con chocolate', 'Pastel de tres leches', 'Pay de limón', 'Arroz con leche'].map(dibujoDe), ['postre', 'campana', 'campana', 'campana', 'campana'], 'lo dulce que no es un flan va servido y tapado')
 })
 test('la cartera es la del teléfono: Apple en iPhone (con el cartel desde iOS 27) y Google en lo demás', () => {
   const { carteraDe } = m.G

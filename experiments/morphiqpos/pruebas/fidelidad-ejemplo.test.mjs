@@ -14,7 +14,7 @@ const puntos = () => V.conJunta(V.DE_FABRICA, 'puntos')
 
 test('en puntos se dice como lo diría cualquiera', () => {
   const x = J.ejemplo(puntos(), 45_000)
-  assert.equal(x.grande, 'Con $100 junta 10 puntos. Un café de olla cuesta 80.')
+  assert.equal(x.grande, 'Con $100 junta 10 puntos. Con 80 gana un café de olla.')
   assert.equal(x.gana, 'Lo gana al consumir $800.')
   assert.equal(x.cuesta, 'De cada $100 que te consumen, regalas hasta $2.60.')
   assert.equal(x.mucho, false)
@@ -31,7 +31,7 @@ test('si se está regalando de más, se dice', () => {
 })
 test('un premio sin costo escrito no presume que sale gratis', () => {
   const p = V.conPremio(V.DE_FABRICA, { ...V.DE_FABRICA.visitas.premios[1], costo: 0 })
-  assert.equal(J.ejemplo(p, 45_000).cuesta, 'Escribe cuánto te cuesta el postre de la casa y te digo cuánto regalas.')
+  assert.equal(J.ejemplo(p, 45_000).cuesta, 'Escribe cuánto te cuesta dar un postre de la casa y te digo cuánto regalas.')
 })
 test('el promedio sale de sus cuentas; sin cuentas, $450', () => {
   assert.equal(J.cuentaDeSiempre([]), 45_000)

@@ -43,7 +43,8 @@ const DICE: readonly (readonly [DibujoId, RegExp])[] = [
   ['cafe', /caf[eé]|latte|capuch|cappu|espres|americano|chocolate caliente|(^| )t[eé]( |$)|atole|champurrado/],
   ['helado', /helado|nieve|paleta|gelato|malteada/],
   ['pan', /pan |pan$|concha|cuerno|croissant|bolillo|dona|galleta|muffin|rol\b/],
-  ['postre', /postre|flan|pastel|pay|cheesecake|tarta|churro|arroz con leche|gelatina|brownie|crepa/],
+  // El dibujo es un flan: a lo dulce que no se le parece no le toca.
+  ['postre', /postre|flan|gelatina|panna cotta|jericalla/],
   ['taco', /taco|gringa|quesadilla|tostada|sope|gordita|burrito|huarache|tlayuda|flauta|enchilada/],
   ['hamburguesa', /hamburgues|burger|torta|s[aá]ndwich|hot ?dog/],
   ['pizza', /pizza|calzone/],
@@ -51,7 +52,7 @@ const DICE: readonly (readonly [DibujoId, RegExp])[] = [
   ['copa', /margarita|mezcal|tequila|c[oó]ctel|coctel|copa|vino|trago|shot|mojito|carajillo|gin|sangr[ií]a/],
   ['agua', /agua|refresco|soda|jugo|limonada|naranjada|smoothie|bebida|jamaica|horchata/],
   ['plato', /sopa|caldo|pozole|ramen|consom|crema de|menudo|birria|ensalada|ceviche|aguachile|guacamole|mole/],
-  ['campana', /entrada|guarnici|platillo|plato|desayuno|orden|botana|alitas|papas|tabla|queso|costilla|carne|arrachera|cortes?( |$)|pollo|pasta|pescado|camar[oó]n|pulpo|sushi|carnitas|barbacoa|chilaquiles|huevos/],
+  ['campana', /churro|pastel|(^| )pay( |$)|cheesecake|tarta|arroz con leche|brownie|crepa|entrada|guarnici|platillo|plato|desayuno|orden|botana|alitas|papas|tabla|queso|costilla|carne|arrachera|cortes?( |$)|pollo|pasta|pescado|camar[oó]n|pulpo|sushi|carnitas|barbacoa|chilaquiles|huevos/],
 ]
 export const dibujoDe = (nombre: string): DibujoId => DICE.find(([, d]) => d.test(nombre.toLowerCase()))?.[0] ?? 'regalo'
 

@@ -13,11 +13,11 @@ export interface Proveedor {
 
 export const PROVEEDORES = {
   huerta: { nombre: 'Verduras La Huerta', contacto: 'Don Chuy', telefono: '200 000 0101', vieneLos: [1, 3, 5], diasDeCredito: 0 },
-  roble: { nombre: 'Carnes El Roble', contacto: 'Marisol', telefono: '200 000 0102', vieneLos: [2, 5], diasDeCredito: 15 },
+  roble: { nombre: 'Carnes El Roble', contacto: 'Marisol', telefono: '200 000 0102', vieneLos: [2, 5], diasDeCredito: 8 },
   brisa: { nombre: 'Mariscos Brisa', contacto: 'Beto', telefono: '200 000 0103', vieneLos: [2, 4, 6], diasDeCredito: 7 },
   isidro: { nombre: 'Quesos San Isidro', contacto: 'Lupita', telefono: '200 000 0104', vieneLos: [3, 6], diasDeCredito: 8 },
-  centro: { nombre: 'Abarrotes del Centro', contacto: null, telefono: '200 000 0105', vieneLos: [1, 4], diasDeCredito: 30 },
-  cordillera: { nombre: 'Bebidas Cordillera', contacto: 'Iván', telefono: '200 000 0106', vieneLos: [4], diasDeCredito: 15 },
+  centro: { nombre: 'Abarrotes del Centro', contacto: null, telefono: '200 000 0105', vieneLos: [1, 4], diasDeCredito: 15 },
+  cordillera: { nombre: 'Bebidas Cordillera', contacto: 'Iván', telefono: '200 000 0106', vieneLos: [4], diasDeCredito: 8 },
 } as const satisfies Readonly<Record<string, Proveedor>>;
 export type ClaveDeProveedor = keyof typeof PROVEEDORES;
 

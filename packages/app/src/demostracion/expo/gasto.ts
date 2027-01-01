@@ -39,7 +39,7 @@ export async function calcularGasto(taller: Taller, calendario: Calendario, salo
           };
           for (const cuenta of planear(negocio.id, calendario, salon, dia)) {
             for (const { gasta, cantidad, cancelado } of servir({ quienes: salon.quienes, cocina, topeDe }, cuenta, null)?.renglones ?? []) {
-              if (!cancelado) for (const uno of gasta) suma(uno.insumoId, Number(uno.cantidad) * cantidad);
+              if (cancelado !== 'pendiente') for (const uno of gasta) suma(uno.insumoId, Number(uno.cantidad) * cantidad);
             }
           }
           const hace = calendario.hace(dia);

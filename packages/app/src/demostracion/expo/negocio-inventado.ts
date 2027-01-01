@@ -1,4 +1,4 @@
-import type { ProgramaDeTarjeta } from '@morphiqpos/contracts';
+import type { ProgramaDeTarjeta, Rol } from '@morphiqpos/contracts';
 
 import { DE_FABRICA } from '../../fidelidad/programa.ts';
 import type { ClaveDeInsumo } from './almacen-inventado.ts';
@@ -29,6 +29,22 @@ export const CAJAS = {
   barra: { lugar: 2, nombre: 'Barra', aparato: 'Tableta de la barra', fondoCentavos: pesos(800) },
 } as const;
 export type ClaveDeCaja = keyof typeof CAJAS;
+
+export interface NombreNuevo {
+  readonly rol: Rol;
+  /** Como lo dejó la instalación, letra por letra. Quien se llame de otra forma ya es alguien de verdad: no se toca. */
+  readonly era: string;
+  readonly nombre: string;
+}
+/** Con qué nombres se enseña el equipo. Su puesto, su PIN y su sucursal se quedan. */
+export const EQUIPO: readonly NombreNuevo[] = [
+  { rol: 'dueno', era: 'Dueña de prueba', nombre: 'Ofelia Cantoral' },
+  { rol: 'gerente', era: 'Gerente de prueba', nombre: 'Darío Menchaca' },
+  { rol: 'cajero', era: 'Cajera de prueba', nombre: 'Nadia Olvera' },
+  { rol: 'mesero', era: 'Mesero uno', nombre: 'Emilio Barraza' },
+  { rol: 'mesero', era: 'Mesera dos', nombre: 'Ximena Tovar' },
+  { rol: 'cocina', era: 'Cocina de prueba', nombre: 'Lázaro Quintana' },
+];
 
 // ── Lo que se paga ──────────────────────────────────────────────────────────
 
@@ -72,6 +88,9 @@ export const GASTOS_SUELTOS: readonly GastoSuelto[] = [
   { hace: 2, hora: '17:20', concepto: 'Flores para las mesas', categoria: 'Insumos menores', centavos: pesos(360), forma: 'efectivo' },
   { hace: 0, hora: '10:05', concepto: 'Hielo', categoria: 'Insumos menores', centavos: pesos(240), forma: 'efectivo' },
 ];
+
+/** En la mañana de la expo: la nota que vence primero, entera, y a otro proveedor la mitad de la más grande. */
+export const PAGOS_DE_LA_EXPO = { entera: '09:20', abono: '09:35' } as const;
 
 // ── Lo que se pierde y lo que se cuenta ─────────────────────────────────────
 

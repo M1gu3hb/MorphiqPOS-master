@@ -850,7 +850,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
   // Apagadas no se ofrecen. Lo que una cuenta ya trae, o la mesa ya eligió, se termina.
   const conPropina = venta.propina.activa || !!eligio || montoPropina > 0
   const sePuedeDividir = venta.dividir || partes > 1
-  const cliente = useClienteDeMesa(mesa.n)
+  const cliente = useClienteDeMesa(mesa.n, toma?.s)
   const lineas = lineasDe(s, mesa.n)
   const previo = s.previo[mesa.n] ?? 0
   const sinEnviar = piezasDe(lineas.filter((l) => !l.enviada))
@@ -967,6 +967,8 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
   /** Ya quedó cobrado: sigue la otra parte, o el recibo. `queda.cuenta`: con el motor, la cuenta como la contestó el servidor. */
   const terminar = (queda: Queda) => {
     const { folio, cuenta } = queda
+    // De quién es lo dice la cuenta que se cobró. Si otra caja lo cambió cuando ya iba, aquí no se dice ningún nombre: peor sería el de otro.
+    const suyoEs = cuenta?.clienteId === undefined || cuenta.clienteId === cliente?.id ? cliente : null
     const cambio = metodo === 'efectivo' ? centavos(recibido - aPagar) : 0
     // La palomita de la escena (si la hay) es de donde sale la del recibo.
     const caja = enEscena.current ? discoRef.current?.getBoundingClientRect() : undefined
@@ -989,7 +991,7 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
       return
     }
     entrega.current = true
-    const comun = { mesa: queda.mesa, ...lugarDe(queda.mesa), mesero: MESEROS[mesa.mesero].corto, fecha: fechaDePapel(), cliente: cliente?.nombre }
+    const comun = { mesa: queda.mesa, ...lugarDe(queda.mesa), mesero: MESEROS[mesa.mesero].corto, fecha: fechaDePapel(), cliente: suyoEs?.nombre }
     const enPartes = partes > 1 ? `${partes} ${porPlatillo ? 'personas' : 'partes'}` : undefined
     const suyo = typeof __MOTOR__ !== 'undefined' && __MOTOR__ && cuenta ? ticketDelCobro(cuenta, comun, enPartes) : undefined
     const ticket: DatosTicket = suyo ?? {
@@ -1012,8 +1014,8 @@ function Cuenta({ n, alTerminar }: { n: number; alTerminar: (r: Recibo) => void 
     const todas = aPagar > 0 ? [...entregas, { metodo, monto: aPagar }] : entregas
     const conQue = new Set(todas.map((e) => e.metodo)).size > 1 ? conQuePago(todas) : undefined
     avisarSiCambio(queda)
-    avisarDeSuTarjeta(queda, cliente?.nombre)
-    alTerminar({ ...(cuenta && !queda.abierta && { cuenta: porCancelar(cuenta) }), ...(cuenta && { suTarjeta: { cuenta: cuenta.id, suma: queda.tarjeta } }), mesa: queda.mesa, ...lugarDe(queda.mesa), abierta: queda.abierta, falta: queda.falta, total: ticket.total, propina: ticket.propina, anticipo: suyo ? (suyo.anticipo ?? 0) : cobro.anticipo, sobra: queda.sobra, metodo, cambio: suyo ? (suyo.cambio ?? 0) : cambio, partes, folio, cliente: cliente ? { nombre: cliente.nombre, telefono: cliente.telefono } : undefined, ticket, desde, conQue })
+    avisarDeSuTarjeta(queda, suyoEs?.nombre)
+    alTerminar({ ...(cuenta && !queda.abierta && { cuenta: porCancelar(cuenta) }), ...(cuenta && { suTarjeta: { cuenta: cuenta.id, suma: queda.tarjeta } }), mesa: queda.mesa, ...lugarDe(queda.mesa), abierta: queda.abierta, falta: queda.falta, total: ticket.total, propina: ticket.propina, anticipo: suyo ? (suyo.anticipo ?? 0) : cobro.anticipo, sobra: queda.sobra, metodo, cambio: suyo ? (suyo.cambio ?? 0) : cambio, partes, folio, cliente: suyoEs ? { nombre: suyoEs.nombre, telefono: suyoEs.telefono } : undefined, ticket, desde, conQue })
   }
   /**
    * Con el motor, lo que se cobra de un toque: efectivo, transferencia y la tarjeta sin terminal. La escena empieza al tocar y espera a que el servidor diga que quedó: hasta entonces no hay

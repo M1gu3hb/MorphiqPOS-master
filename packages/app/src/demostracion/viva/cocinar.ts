@@ -37,7 +37,7 @@ export async function leerLaCocina(ctx: Contexto, sucursalId: string, carta: Car
   const hay = new Map(libro.insumos.flatMap(({ id, existencia }) => (existencia === null ? [] : [[id, Number(existencia)] as const])));
   const recetaDe = new Map(medidas.map(({ id, recetaPb }) => [id, recetaPb]));
 
-  const renglon = (pedido: PedidoPlaneado, ronda: number, deMesa: boolean, cancelado: boolean): RenglonHecho => {
+  const renglon = (pedido: PedidoPlaneado, ronda: number, deMesa: boolean, cancelado: RenglonHecho['cancelado']): RenglonHecho => {
     const { productoId, cantidad, medidaId, peso } = pedido;
     const { deLaCarta, vale } = (deMesa ? aqui : llevar)(productoId);
     const sale = vale({ cantidad, opciones: pedido.opciones, medidaId, peso, paraLlevar: false });
@@ -65,10 +65,10 @@ export async function leerLaCocina(ctx: Contexto, sucursalId: string, carta: Car
     hay,
     prepara: (azar, plan) => {
       const deMesa = plan.clase === 'mesa';
-      const [primera = []] = plan.rondas;
-      const cual = plan.cancela === null || primera.length < 2 ? -1 : azar.entre(0, primera.length - 1);
+      const cual = loQueSeCancela(azar, plan);
+      const estaba = plan.yaEstabaHecho === true ? 'listo' : 'pendiente';
       try {
-        return plan.rondas.flatMap((ronda, r) => ronda.map((pedido, i) => renglon(pedido, r, deMesa, r === 0 && i === cual)));
+        return plan.rondas.flatMap((ronda, r) => ronda.map((pedido, i) => renglon(pedido, r, deMesa, r === 0 && i === cual ? estaba : null)));
       } catch (error) {
         // Una combinación que la carta no deja pedir: esa cuenta no llega.
         if (loNegoUnaRegla(error)) return null;
@@ -76,6 +76,11 @@ export async function leerLaCocina(ctx: Contexto, sucursalId: string, carta: Car
       }
     },
   };
+}
+
+/** Cuál de la primera ronda, con el azar de esa cuenta todavía sin usar. Negativo: nada. */
+export function loQueSeCancela(azar: Azar, { cancela, rondas: [primera = []] }: PlanDeCuenta): number {
+  return cancela === null || primera.length < 2 ? -1 : azar.entre(0, primera.length - 1);
 }
 
 /** Cuánto se fue de cada insumo. */

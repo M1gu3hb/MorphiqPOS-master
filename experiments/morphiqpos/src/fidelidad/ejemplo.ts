@@ -3,7 +3,7 @@ import { enDinero } from '~/data/restaurante'
 import { miles } from './cara/palabras'
 import { consumoPara, cuestaAlNegocio, premiosDe } from './datos/programa'
 import type { Centavos, Movimiento, Programa } from './datos/tipos'
-import { elPremio, unPremio } from './textos'
+import { unPremio } from './textos'
 
 // LAS REGLAS, DICHAS EN PESOS: lo que gana el cliente y lo que le cuesta al negocio, con su cuenta de siempre.
 
@@ -26,18 +26,17 @@ export function ejemplo(p: Programa, cuenta: Centavos): Ejemplo {
   const cien = `de cada $100 que te consumen`
   const regala = enDinero(porCien / 100)
   const cuesta = sinCosto
-    ? `Escribe cuánto te cuesta ${elPremio(sinCosto)} y te digo cuánto regalas.`
+    ? `Escribe cuánto te cuesta dar ${unPremio(sinCosto)} y te digo cuánto regalas.`
     : p.como === 'puntos'
       ? `De${cien.slice(2)}, regalas hasta ${regala}.`
       : `Con cuentas de ${enDinero(Math.max(cuenta, p.visitas.minimo) / 100)}, ${cien} regalas ${regala}.`
   const mucho = porCien > MUCHO
   if (p.como === 'puntos') {
     const { porCada, da } = p.puntos
-    return { grande: `Con ${enDinero(porCada / 100)} junta ${miles(da)} ${da === 1 ? 'punto' : 'puntos'}. ${mayus(unPremio(primero))} cuesta ${miles(primero.en)}.`, gana: `Lo gana al consumir ${enDinero(consumoPara(p, primero, cuenta) / 100)}.`, cuesta, mucho }
+    return { grande: `Con ${enDinero(porCada / 100)} junta ${miles(da)} ${da === 1 ? 'punto' : 'puntos'}. Con ${miles(primero.en)} gana ${unPremio(primero)}.`, gana: `Lo gana al consumir ${enDinero(consumoPara(p, primero, cuenta) / 100)}.`, cuesta, mucho }
   }
   const medios = premios.slice(0, -1)
   const gana = medios.length ? `Y en la visita ${enLista(medios.map((x, i) => `${i ? 'en la ' : ''}${x.en}, ${unPremio(x)}`))}.` : p.visitas.minimo ? `Cuenta la visita desde ${enDinero(p.visitas.minimo / 100)}.` : 'Cada cuenta pagada es una visita.'
   return { grande: `Con ${p.visitas.cuantas} visitas gana ${unPremio(ultimo)}.`, gana, cuesta, mucho }
 }
-const mayus = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const enLista = (xs: readonly string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join('; ')} y ${xs.at(-1)}`)

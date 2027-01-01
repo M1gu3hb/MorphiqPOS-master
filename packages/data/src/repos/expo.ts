@@ -114,6 +114,7 @@ export async function mesasDelSalon(
 export interface DelEquipo {
   readonly empleoId: string;
   readonly identidadId: string;
+  readonly nombre: string;
   readonly rol: Rol;
 }
 
@@ -125,7 +126,7 @@ export async function equipo(
   ahora: Date,
 ): Promise<readonly DelEquipo[]> {
   const { rows } = await sql<DelEquipo>`
-    select e.id as "empleoId", i.id as "identidadId", e.rol
+    select e.id as "empleoId", i.id as "identidadId", p.nombre, e.rol
       from empleos e
       join identidades i on i.persona_id = e.persona_id and i.activa
       join personas p on p.id = e.persona_id

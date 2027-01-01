@@ -5,6 +5,7 @@ import { aMinutos } from '@morphiqpos/domain/reservas';
 import { verCartaParaEditar } from '../../carta/ver.ts';
 import { verPrograma } from '../../fidelidad/programa.ts';
 import { ajustesEn } from '../../reservas/ajustes.ts';
+import { verReporte } from '../../ventas/reporte.ts';
 import { ABRE_LA_CAJA } from '../viva/dia.ts';
 import { losDias, type Calendario } from './calendario.ts';
 import { pasoDe } from './gente.ts';
@@ -29,6 +30,17 @@ export async function comoQuedo({ negocio, hecho, lee, ve }: Taller, calendario:
   return faltas.length === 0
     ? `Bien: abre de 7:00 a 2:00 los siete días, sin días cerrados, y sus ${String(puestas.length)} reservas caben en ese horario. Los premios de la tarjeta son platillos que sí hay.`
     : `FALTA: ${faltas.join('; ')}.`;
+}
+
+/** Lo que dice El día de hoy contra ayer a esta hora. Nulo si todavía no hay con qué comparar. */
+export async function comoVaHoy({ negocio, ve }: Taller, ahora: Date): Promise<string | null> {
+  const { hoy } = negocio.ajustes;
+  const { dias, horas } = await ve(verReporte, { desde: hoy, hasta: hoy, con: 'horas' }, { quien: negocio.equipo.gerente, en: ahora });
+  const antes = horas?.antesAEstaHoraCentavos ?? 0;
+  if (antes <= 0) return null;
+  const lleva = dias.reduce((suma, { ventaCentavos }) => suma + ventaCentavos, 0);
+  const va = Math.round((lleva / antes - 1) * 1000) / 10;
+  return `Hoy va ${String(Math.abs(va))} % ${va < 0 ? 'abajo' : 'arriba'} de ayer a esta hora.`;
 }
 
 /** Un premio se da con el platillo que se llama igual: que esté en la carta, se venda en caja y no se haya acabado. */

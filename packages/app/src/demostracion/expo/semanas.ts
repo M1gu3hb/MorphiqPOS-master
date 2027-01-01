@@ -20,17 +20,17 @@ import { anotarConteo, explicarDiferencia } from '../../inventario/contar.ts';
 import { registrarConsumo, registrarMerma } from '../../inventario/mermar.ts';
 import type { Contexto } from '../../mesas/apartar.ts';
 import { DE_LA_CAJA } from '../../mesas/roles.ts';
-import { ABRE_LA_CAJA } from '../viva/dia.ts';
+import { ABRE_LA_CAJA, cobradaEn } from '../viva/dia.ts';
 import { numeroDe } from '../viva/azar.ts';
-import { PROVEEDORES, type ClaveDeInsumo } from './almacen-inventado.ts';
+import { PROVEEDORES, type ClaveDeInsumo, type ClaveDeProveedor } from './almacen-inventado.ts';
 import { losDias, masTarde, type Calendario } from './calendario.ts';
 import { insumoDe, llaves, presentacionDe, proveedorDe } from './despensa.ts';
 import { calcularGasto, comeElEquipo } from './gasto.ts';
 import { clienteDe, tarjetaDe } from './gente.ts';
-import { CAJAS, COMIDA_DEL_PERSONAL, CONTEOS, GASTOS_QUE_SE_REPITEN, GASTOS_SUELTOS, LO_QUE_SE_TIRO, SE_ACABO, type ClaveDeCaja } from './negocio-inventado.ts';
+import { CAJAS, COMIDA_DEL_PERSONAL, CONTEOS, GASTOS_QUE_SE_REPITEN, GASTOS_SUELTOS, LO_QUE_SE_TIRO, PAGOS_DE_LA_EXPO, SE_ACABO, type ClaveDeCaja } from './negocio-inventado.ts';
 import { planearCompras, type CompraPlaneada } from './surtido.ts';
 import type { Como, Taller } from './taller.ts';
-import { cobradaEn, leerSalon, planear, vender, type CajaDeLaCuenta, type Salon, type Vendido } from './ventas.ts';
+import { leerSalon, planear, vender, type CajaDeLaCuenta, type Salon, type Vendido } from './ventas.ts';
 
 /** Las semanas de antes, un día tras otro: se abre la caja, llega lo que se compró, se vende, se cuenta y se hace el corte. */
 
@@ -221,8 +221,33 @@ const deDondeSale = (centavos: number, caja: CajaDeLaCuenta | null) =>
     ? { forma: 'efectivo' as const, cajaId: caja.cajaId, centavos }
     : { forma: 'transferencia' as const, centavos, referencia: null };
 
+interface PagoPlaneado {
+  readonly proveedor: ClaveDeProveedor;
+  readonly centavos: number;
+  readonly hora: string;
+}
+
+/** Lo que ya se pagó cuando se enseña Por pagar: una nota entera y un abono. De las que quedan, a cada proveedor se le paga la más vieja. */
+export function pagosDeLaExpo(calendario: Calendario, compras: readonly CompraPlaneada[]): readonly PagoPlaneado[] {
+  const seDeben = compras
+    .map(({ dia, proveedor, renglones }) => ({
+      proveedor,
+      vence: calendario.hace(dia) - PROVEEDORES[proveedor].diasDeCredito,
+      hace: calendario.hace(dia),
+      centavos: renglones.reduce((suma, uno) => suma + uno.centavos, 0),
+    }))
+    .filter(({ proveedor, vence, hace }) => PROVEEDORES[proveedor].diasDeCredito > 0 && vence <= 0 && hace > 0)
+    .toSorted((a, b) => b.vence - a.vence);
+  const [primera, ...otras] = seDeben.filter((una, i) => seDeben.findIndex(({ proveedor }) => proveedor === una.proveedor) === i);
+  const [grande] = otras.toSorted((a, b) => b.centavos - a.centavos);
+  return [
+    ...(primera === undefined ? [] : [{ proveedor: primera.proveedor, centavos: primera.centavos, hora: PAGOS_DE_LA_EXPO.entera }]),
+    ...(grande === undefined ? [] : [{ proveedor: grande.proveedor, centavos: Math.round(grande.centavos / 20_000) * 10_000, hora: PAGOS_DE_LA_EXPO.abono }]),
+  ];
+}
+
 /** Las notas que vencen ese día, los gastos fijos que tocan y los sueltos. */
-async function pagarLoDelDia({ taller, calendario, compras, ahora }: Lista, dia: string, { cajaId }: CajaDeLaCuenta): Promise<void> {
+async function pagarLoDelDia({ taller, calendario, salon, compras, ahora }: Lista, dia: string, { cajaId }: CajaDeLaCuenta): Promise<void> {
   const { gerente } = taller.negocio.equipo;
   const hace = calendario.hace(dia);
   const como = (hora: string): Como => ({ quien: gerente, en: calendario.a(dia, hora) });
@@ -234,6 +259,13 @@ async function pagarLoDelDia({ taller, calendario, compras, ahora }: Lista, dia:
       const centavos = renglones.reduce((suma, uno) => suma + uno.centavos, 0);
       const entrada = { proveedorId: proveedorDe(taller, proveedor), documentos: [], pago: { forma: 'transferencia' as const, centavos, referencia: null } };
       await taller.hace(`pago:${cuando}:${proveedor}`, pagar, entrada, como('11:30'));
+    }
+  }
+  if (hace === 0) {
+    for (const { proveedor, centavos, hora } of pagosDeLaExpo(calendario, compras)) {
+      if (calendario.a(dia, hora) > ahora) continue;
+      const entrada = { proveedorId: proveedorDe(taller, proveedor), documentos: [], pago: { forma: 'transferencia' as const, centavos, referencia: null } };
+      await taller.hace(`pago:expo:${proveedor}`, pagar, entrada, como(hora));
     }
   }
   const categoriaDe = (nombre: string) => taller.dio<{ readonly id: string }>(`categoria:${nombre}`).id;
@@ -251,7 +283,7 @@ async function pagarLoDelDia({ taller, calendario, compras, ahora }: Lista, dia:
         ? { forma, cajaId, centavos }
         : forma === 'tarjeta'
           ? { forma, centavos, referencia: null }
-          : { forma, centavos, quien: 'Gerente de prueba' };
+          : { forma, centavos, quien: salon.quienes.todos.get(gerente.empleoId)?.nombre ?? gerente.nombre };
     await taller.hace(`gasto:${concepto}:${dia}`, registrarGasto, { concepto, categoriaId: categoriaDe(categoria), totalCentavos: centavos, fecha: dia, pagos: [pago], venceEn: null, foto: null, fijoId: null }, como(hora));
   }
 }

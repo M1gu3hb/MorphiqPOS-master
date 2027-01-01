@@ -1,7 +1,7 @@
 import { enDinero } from '~/data/restaurante'
 
 import { miles } from './cara/palabras'
-import type { Junta, No, PorqueNo, Premio } from './datos/tipos'
+import type { Junta, No, PorqueNo } from './datos/tipos'
 
 // LO QUE SE DICE cuando algo no se pudo (los textos de la firma, firmas/FI.ts) y cómo se nombran las cosas.
 
@@ -55,18 +55,7 @@ export function dice({ porque, dato, frase }: No, de: Junta): string {
   return DICE[porque].replace(/\{\w+\}/g, (k) => pon[k] ?? '')
 }
 
-// ─── «un café», «una orden de tacos», «tacos al pastor» ─────────────────────
-const DE_ELLA = /^(orden|carne|noche|leche|nieve|miel|sal|flor|vez|botella)$|a$|(ci|si)ón$|dad$/i
-const NO_DE_ELLA = /^(agua|mapa|día|aguachile)$/i
-const NI_UNO = /^[\d$%]|s$/i
-function articulo({ nombre }: Pick<Premio, 'nombre'>, el: string, ella: string) {
-  const primera = nombre.trim().split(/\s+/)[0] ?? ''
-  if (NI_UNO.test(primera)) return ''
-  return DE_ELLA.test(primera) && !NO_DE_ELLA.test(primera) ? `${ella} ` : `${el} `
-}
-const bajo = (s: string) => (s.length > 1 && s[1] === s[1].toLowerCase() ? s[0].toLowerCase() + s.slice(1) : s)
-export const unPremio = (x: Pick<Premio, 'nombre'>) => articulo(x, 'un', 'una') + bajo(x.nombre)
-export const elPremio = (x: Pick<Premio, 'nombre'>) => articulo(x, 'el', 'la') + bajo(x.nombre)
+export { elPremio, unPremio } from './cara/palabras'
 
 export function hace(cuando: number, ahora = Date.now()) {
   const min = Math.max(0, Math.round((ahora - cuando) / 60_000))

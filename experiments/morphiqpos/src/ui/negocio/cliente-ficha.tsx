@@ -92,7 +92,7 @@ function SuHistoria({ c: { pide, ultimasVisitas, visitas } }: { c: FichaEnPantal
 
 export function Detalle({ c }: { c: Cliente | FichaEnPantalla }) {
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       {c.mesa !== undefined && <p className="rounded-control bg-hundido px-4 py-3 text-[0.9375rem]">Ahora mismo está en <span className="font-medium">{laMesa(c.mesa)}</span>.</p>}
       {'mismoTelefono' in c && c.mismoTelefono.map((otra) => <MismoTelefono key={otra.id} c={c} otra={otra} />)}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-5">
@@ -116,7 +116,7 @@ export function Detalle({ c }: { c: Cliente | FichaEnPantalla }) {
         <p className="border-t border-raya pt-5 text-[0.9375rem] text-pretty">
           <span className="a-etiqueta block">Conviene saber</span>
           {esAlergia(c.nota) ? (
-            <Estado tono="alerta" talla="grande" className="mt-1">
+            <Estado tono="alerta" talla="grande" className="mt-1 whitespace-normal!">
               {c.nota}
             </Estado>
           ) : (

@@ -1,13 +1,16 @@
-import type { PlatilloEnCarta } from '@morphiqpos/contracts';
+import type { PlatilloEnCarta, Rol } from '@morphiqpos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { programaEntrada } from '../../fidelidad/programa.ts';
 import { CARTA_DE_DEMOSTRACION } from '../carta-de-demostracion.ts';
-import { INSUMOS, leerReceta, PREPARACIONES, RECETAS } from './almacen-inventado.ts';
+import { RESTAURANTE_DE_DEMOSTRACION } from '../restaurante.ts';
+import { INSUMOS, leerReceta, PREPARACIONES, PROVEEDORES, RECETAS } from './almacen-inventado.ts';
 import { calendarioPara, losDias, type Calendario } from './calendario.ts';
+import { porNombrar } from './casa.ts';
 import { llaves } from './despensa.ts';
-import { HORARIO, POR_ACABARSE, PROGRAMA, RESERVAS, SE_ACABO } from './negocio-inventado.ts';
+import { EQUIPO, HORARIO, POR_ACABARSE, PROGRAMA, RESERVAS, SE_ACABO } from './negocio-inventado.ts';
 import { loQueFallaDeLosPremios, loQueFallaDelHorario } from './revision.ts';
+import { pagosDeLaExpo } from './semanas.ts';
 import { planearCompras, type LoQueSeGasta } from './surtido.ts';
 
 /** Lo que se compra y lo que lleva cada platillo, sin la base. */
@@ -63,6 +66,38 @@ describe.each(LAS_DOS)('las compras, con ventas desde %s', (_, calendario) => {
   it('cada renglón cuesta pesos enteros', () => {
     const centavos = compras.flatMap(({ renglones }) => renglones.map((uno) => uno.centavos));
     expect(centavos.every((uno) => Number.isInteger(uno) && uno > 0 && uno % 100 === 0)).toBe(true);
+  });
+});
+
+describe.each(LAS_DOS)('lo que se debe, con ventas desde %s', (_, calendario) => {
+  const compras = planearCompras(calendario, gastaEn(calendario), calendario.dia(-9));
+  const pagos = pagosDeLaExpo(calendario, compras);
+
+  it('la mañana de la expo se paga una nota entera y se abona a otro proveedor, sin pagar de más', () => {
+    const [entera, abono] = pagos;
+    expect(pagos).toHaveLength(2);
+    expect(entera?.proveedor).not.toBe(abono?.proveedor);
+    for (const { proveedor, centavos } of pagos) {
+      const { diasDeCredito } = PROVEEDORES[proveedor];
+      const [masVieja] = compras.filter((una) => una.proveedor === proveedor && calendario.hace(una.dia) - diasDeCredito <= 0);
+      const debe = (masVieja?.renglones ?? []).reduce((suma, uno) => suma + uno.centavos, 0);
+      expect(debe).toBeGreaterThan(0);
+      expect(centavos).toBeLessThanOrEqual(debe);
+      if (proveedor === abono?.proveedor) expect(centavos).toBeLessThan(debe);
+      else expect(centavos).toBe(debe);
+    }
+  });
+});
+
+describe('los nombres del equipo', () => {
+  const persona = (nombre: string, rol: Rol) => ({ empleoId: nombre, identidadId: nombre, nombre, rol });
+
+  it('sólo cambian a quien sigue como lo dejó la instalación, con su mismo puesto', () => {
+    const deFabrica = RESTAURANTE_DE_DEMOSTRACION.equipo.map(({ nombre, rol }) => persona(nombre, rol));
+    expect(porNombrar(deFabrica).map(({ era }) => era).toSorted()).toEqual(deFabrica.map(({ nombre }) => nombre).toSorted());
+    expect(new Set(EQUIPO.map(({ nombre }) => nombre)).size).toBe(EQUIPO.length);
+    const ajenos = [persona('Dueña de prueba 2', 'dueno'), persona('dueña de prueba', 'dueno'), persona('Gerente de prueba', 'dueno'), persona('Mesero uno', 'cajero'), persona('Ofelia Cantoral', 'dueno')];
+    expect(porNombrar(ajenos)).toEqual([]);
   });
 });
 

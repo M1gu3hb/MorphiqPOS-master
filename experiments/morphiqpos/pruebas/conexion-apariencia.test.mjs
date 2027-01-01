@@ -31,7 +31,10 @@ after(() => pantalla.cerrar())
 const pasan = async (n = 60) => {
   for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r))
 }
-const pausa = (ms) => new Promise((r) => setTimeout(r, ms))
+/** Espera a que pase, no un tiempo fijo: con la máquina cargada guardar tarda más. Si no pasa, la comprobación que sigue dice qué había. */
+async function cuando(ya) {
+  for (const tope = Date.now() + 20_000; !ya() && Date.now() < tope; ) await new Promise((r) => setTimeout(r, 10))
+}
 async function abre(en, pin) {
   const con = await pantalla.abrir(en)
   con.entrar((await con.puerta.probarPin(pin)).persona)
@@ -67,6 +70,11 @@ const lee = (p) => texto(p.arbol())
 const dice = (p) => {
   const d = senalDe(p).dicha()
   return d && [d.como, m.fraseDe(d)]
+}
+/** Espera a que la señal diga justo eso. */
+async function diga(p, como, frase) {
+  await cuando(() => String(dice(p)) === String([como, frase]))
+  assert.deepEqual(dice(p), [como, frase])
 }
 const boton = (p, que) => piezas(p.arbol()).find((e) => e.type === 'button' && texto(e.props.children) === que)
 const pestana = (p, cual) => piezas(p.arbol()).find((e) => e.props?.etiqueta === 'Qué cambiar').props.alCambiar(cual)
@@ -106,9 +114,8 @@ test('se ve al tocar, va junto y sólo lo que cambió; la señal sale cuando que
   assert.deepEqual(cuerpos(), [])
   pestana(p, 'numeros')
   toca(p, 'Apilada')
-  await pausa(750)
+  await diga(p, 'si', 'Números «Apilada», guardados')
   assert.deepEqual(cuerpos(), [{ apariencia: { paleta: 'cielo', transparencia: 0.7, fondoEstilo: 'seda', cifras: 'apilada' } }])
-  assert.deepEqual(dice(p), ['si', 'Números «Apilada», guardados'])
   assert.deepEqual(srv.apariencia, { paleta: 'cielo', transparencia: 0.7, fondoEstilo: 'seda', cifras: 'apilada' })
   p.salir()
 })
@@ -116,16 +123,15 @@ test('se ve al tocar, va junto y sólo lo que cambió; la señal sale cuando que
 test('«Deshacer» regresa sólo lo suyo, también en el servidor, y no lo que mientras cambió otra persona', async () => {
   const p = m.abrirApariencia()
   toca(p, 'Noche')
-  await pausa(700)
+  await cuando(() => dice(p)?.[0] === 'si')
   assert.equal(srv.apariencia.tema, 'dark')
   pestana(p, 'numeros')
   toca(p, 'Apilada')
-  await pausa(700)
+  await diga(p, 'si', 'Números «Apilada», guardados')
   srv.apariencia = { ...srv.apariencia, colorCategoria: false }
   await m.traerNegocio()
   senalDe(p).deshace()
-  await pausa(700)
-  assert.deepEqual(dice(p), ['si', 'Quedó como estaba'])
+  await diga(p, 'si', 'Quedó como estaba')
   assert.deepEqual(srv.apariencia, { tema: 'dark', paleta: 'brasa', transparencia: 0.55, fondoEstilo: 'aurora', colorCategoria: false }, 'lo de antes de ese toque y lo de la otra persona se quedan')
   assert.deepEqual(Object.keys(cuerpos().at(-1).apariencia), ['cifras'])
   p.salir()
@@ -136,7 +142,7 @@ test('volver a lo recomendado no deja nada guardado', async () => {
   await m.traerNegocio()
   const p = m.abrirApariencia()
   boton(p, 'Volver a lo recomendado').props.onClick()
-  await pausa(700)
+  await cuando(() => dice(p)?.[0] === 'si')
   assert.deepEqual(cuerpos(), [{ apariencia: { tema: null, cifras: null } }])
   assert.deepEqual(srv.apariencia, {})
   p.salir()
@@ -149,7 +155,7 @@ test('lo que llega mientras se cambia no lo pisa, y lo que cambió otra persona 
   await m.traerNegocio()
   assert.equal(m.pre.prefs().tema, 'dark')
   assert.equal(m.pre.prefs().cifras, 'matriz')
-  await pausa(700)
+  await cuando(() => dice(p)?.[0] === 'si')
   assert.equal(srv.apariencia.tema, 'dark')
   assert.equal(srv.apariencia.cifras, 'matriz', 'no se le regresa')
   assert.ok(!('cifras' in cuerpos()[0].apariencia))
@@ -160,15 +166,12 @@ test('sin red se queda como se dejó, dice que no se guardó y se reintenta', as
   const p = m.abrirApariencia()
   a.red['guardar-negocio'] = 'noLlega'
   toca(p, 'Papel')
-  await pausa(900)
-  await pasan()
-  assert.deepEqual(dice(p), ['no', 'No se guardó'])
+  await diga(p, 'no', 'No se guardó')
   assert.match(senalDe(p).dicha().detalle, /conexión/)
   assert.equal(m.pre.prefs().paleta, 'humo')
   a.red = {}
   senalDe(p).reintenta()
-  await pausa(700)
-  assert.deepEqual(dice(p), ['si', 'Estilo «Papel», guardado'])
+  await diga(p, 'si', 'Estilo «Papel», guardado')
   assert.equal(srv.apariencia.paleta, 'humo')
   p.salir()
 })
@@ -177,9 +180,8 @@ test('si el servidor dice que no, se ve lo que de verdad hay y por qué', async 
   const p = m.abrirApariencia()
   srv.temas['guardar-negocio'].roles = []
   toca(p, 'Noche')
-  await pausa(700)
+  await diga(p, 'no', 'La apariencia no se guardó')
   assert.equal(m.pre.prefs().tema, 'light')
-  assert.deepEqual(dice(p), ['no', 'La apariencia no se guardó'])
   assert.match(senalDe(p).dicha().detalle, /permiso/)
   assert.deepEqual(globalThis.AVISOS, [], 'lo dice la señal, una vez')
   p.salir()
@@ -189,7 +191,7 @@ test('lo que alguien dejó sin guardar no se queda pintado para quien entra desp
   const p = m.abrirApariencia()
   a.red['guardar-negocio'] = 'noLlega'
   toca(p, 'Noche')
-  await pausa(900)
+  await diga(p, 'no', 'No se guardó')
   p.salir()
   m.salir()
   m.cerrar()

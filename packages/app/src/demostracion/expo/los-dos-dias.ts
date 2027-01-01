@@ -1,0 +1,246 @@
+import { aMinutos } from '@morphiqpos/domain/reservas';
+
+import { cotizar } from '../../orden/cotizar.ts';
+import { azarDe, type Azar } from '../viva/azar.ts';
+import { loQueSeCancela } from '../viva/cocinar.ts';
+import { ABRE_LA_CAJA, cobradaEn, LLEGA_DESDE, PARA_LLEVAR, planearElDia, recorrer, type CuentaDelDia, type DiaPorPlanear } from '../viva/dia.ts';
+import { planearCuenta, type CartaDeHoy, type ClaseDeCuenta, type PlanDeCuenta } from '../viva/plan.ts';
+import { descuentoDe } from '../viva/totales.ts';
+
+/**
+ * La víspera y el día de la expo. En pantalla van juntos («14 % arriba de ayer»), así que el segundo se arma sobre el primero,
+ * cobro por cobro: a cualquier hora lleva un poco más de lo que se llevaba ayer. Aquí no se toca la base.
+ */
+
+const MINUTO = 60_000;
+/** Cuánto lleva contra la víspera. Más apretado que lo que se promete, del 5 al 25 %: un cobro unos minutos antes no lo saca. */
+const ARRIBA = { desde: 1.1, hasta: 1.19 } as const;
+const CON_MARGEN = { desde: 1.06, hasta: 1.23 } as const;
+/** Cuánto sube o baja de un cobro a otro. */
+const VAIVEN = 0.03;
+/** Con la cuenta que queda así de cerca ya no se busca otra. */
+const CERCA = 0.01;
+const CUENTAS_POR_PROBAR = 800;
+const DIAS_POR_PROBAR = 600;
+const EXPOS_POR_PROBAR = 30;
+/** Lo que se corre un cobro para que no caiga a la misma hora que ayer. */
+const CORRIMIENTOS = [5, 3, 1].map((minutos) => minutos * MINUTO);
+
+/** Cuándo llega la gente la víspera, más o menos: todo el día hay alguien, y a la hora de la comida se llena. */
+const LLEGAN = [
+  ...['07:48', '07:52', '08:05', '08:25', '08:50', '09:20', '09:50', '10:25', '11:00', '11:35', '12:05', '12:30'],
+  ...['12:45', '13:00', '13:10', '13:20', '13:30', '13:40', '13:55', '14:05', '14:20', '14:35', '14:55', '15:20', '15:50'],
+  ...['16:30', '17:10', '17:50', '18:30', '19:00', '19:25', '19:45', '20:05', '20:20', '20:40', '21:00'],
+] as const;
+const MAS_O_MENOS = 3 * MINUTO;
+
+/** Para que a las 9 ya haya con qué comparar; y no antes, o al abrir no le daría tiempo a la cuenta de hoy. */
+const TEMPRANO = { desde: '08:10', antesDe: '08:50', cobros: 2 } as const;
+/** La comida: ninguna hora vende más que la mejor de éstas, y la otra tampoco se queda vacía. */
+const HORAS_FUERTES = [14, 15] as const;
+/** Cuánto, contra la mejor. Hoy se cobra minutos antes que ayer, y algo de las dos cae en la una: por eso se pide menos. */
+const LA_OTRA_ALCANZA = { ayer: 0.5, hoy: 0.3 } as const;
+/** La mejor hora de la mañana, contra la mejor de la comida. */
+const LA_MANANA = { hasta: 12, alcanza: 0.7 } as const;
+/** Entre la primera hora y la cena siempre se está cobrando algo. */
+const SIN_HUECOS = { desde: '09:00', hasta: '21:00', minutos: 90 } as const;
+/** Quien atiende puede dar hasta 10 %: éste lo autoriza gerencia, y Registros lo señala. */
+const DESCUENTO_GRANDE = { puntosBase: 1500, motivo: 'Cumpleaños' } as const;
+const SE_CANCELA = { motivo: 'Cambió de opinión', cercaDe: '14:30' } as const;
+
+/** La de cada cuenta: de aquí sale quién la atendió y, si se canceló algo, qué. */
+export const semillaDe = (semilla: string, dia: string, cual: number): string => `${semilla} ${dia} ${String(cual)}`;
+
+/** Lo que se cobra por esa cuenta, igual que al escribirla. Nulo: la carta no la deja pedir. */
+export function loQueSuma({ orden, llevar }: CartaDeHoy, plan: PlanDeCuenta, semilla: string): number | null {
+  const carta = plan.clase === 'mesa' ? orden : llevar;
+  const seCancela = loQueSeCancela(azarDe(semilla), plan);
+  let base = 0n;
+  for (const [ronda, pedidos] of plan.rondas.entries()) {
+    for (const [i, pedido] of pedidos.entries()) {
+      const platillo = carta.find(({ id }) => id === pedido.productoId);
+      if (platillo === undefined) return null;
+      try {
+        const { precioCentavos } = cotizar(platillo, pedido);
+        if (ronda > 0 || i !== seCancela) base += precioCentavos * BigInt(pedido.cantidad);
+      } catch {
+        return null;
+      }
+    }
+  }
+  const descuento = plan.descuento === null ? 0n : descuentoDe(base, plan.descuento.puntosBase);
+  return base <= 0n ? null : Number(base - descuento);
+}
+
+// ── La víspera ──────────────────────────────────────────────────────────────
+
+/** El primer día que sirve: con algo cobrado temprano y la comida como lo más fuerte. Lo único raro es un platillo que se perdió. */
+export function planearLaVispera(por: DiaPorPlanear): readonly CuentaDelDia[] {
+  return elPrimeroQueSirva(DIAS_POR_PROBAR, (intento) => {
+    const cuentas = planearElDia({ ...por, semilla: `${por.semilla} ${String(intento)}`, llegan: llegadas(por, intento) }).map(sinPercances);
+    const conUna = cancelarUnoYaHecho(por, cuentas);
+    const cobros = cobrosDe(por, conUna);
+    const aTiempo = (cobros[0]?.en ?? 0) >= horaDe(por, TEMPRANO.desde);
+    const temprano = cobros.filter(({ en }) => en <= horaDe(por, TEMPRANO.antesDe)).length;
+    return { dia: conUna, sirve: conUna !== cuentas && aTiempo && temprano >= TEMPRANO.cobros && laComidaEsLoFuerte(por, cobros, LA_OTRA_ALCANZA.ayer) && noHayHuecos(por, cobros) };
+  });
+}
+
+function llegadas(por: DiaPorPlanear, intento: number): readonly number[] {
+  const azar = azarDe(`llegan ${por.semilla} ${por.dia} ${String(intento)}`);
+  return LLEGAN.map((hora) => horaDe(por, hora) - por.abreEn.getTime() + Math.round(((azar.decimal() * 2 - 1) * MAS_O_MENOS) / 1000) * 1000).toSorted((a, b) => a - b);
+}
+
+function elPrimeroQueSirva<T>(intentos: number, hacer: (intento: number) => { readonly dia: T; readonly sirve: boolean }): T {
+  for (let intento = 0; ; intento += 1) {
+    const { dia, sirve } = hacer(intento);
+    // Con una carta o un salón muy raros puede no haber ninguno: se queda el último, que también es un día completo.
+    if (sirve || intento >= intentos) return dia;
+  }
+}
+
+const sinPercances = (una: CuentaDelDia): CuentaDelDia => ({ ...una, plan: { ...una.plan, descuento: null, cancela: null } });
+
+/** El de la cuenta más cercana a la comida donde lo que se cancela es de cocina: ahí duele, y se entiende por qué conviene verlo. */
+function cancelarUnoYaHecho(por: DiaPorPlanear, cuentas: readonly CuentaDelDia[]): readonly CuentaDelDia[] {
+  const { semilla, dia, carta } = por;
+  const cancelada = ({ plan }: CuentaDelDia): PlanDeCuenta => ({ ...plan, cancela: SE_CANCELA.motivo, yaEstabaHecho: true });
+  const esDeCocina = (una: CuentaDelDia, i: number) => {
+    const [primera = []] = una.plan.rondas;
+    const suyo = primera[loQueSeCancela(azarDe(semillaDe(semilla, dia, i)), cancelada(una))];
+    return primera.length > 2 && suyo?.cantidad === 1 && carta.orden.some(({ id, area }) => id === suyo.productoId && area === 'cocina');
+  };
+  const lejos = (una: CuentaDelDia) => Math.abs(una.llegaEn.getTime() - horaDe(por, SE_CANCELA.cercaDe));
+  const [cual] = cuentas.filter((una, i) => una.mesa !== null && esDeCocina(una, i)).toSorted((a, b) => lejos(a) - lejos(b));
+  return cual === undefined ? cuentas : cuentas.map((una) => (una === cual ? { ...una, plan: cancelada(una) } : una));
+}
+
+// ── El día de la expo ───────────────────────────────────────────────────────
+
+interface Cobro {
+  /** En milisegundos después de abrir, para comparar un día con otro. */
+  readonly en: number;
+  readonly centavos: number;
+  readonly clase: ClaseDeCuenta;
+}
+
+const horaDe = ({ abreEn }: Pick<DiaPorPlanear, 'abreEn'>, hora: string): number => abreEn.getTime() + (aMinutos(hora) - aMinutos(ABRE_LA_CAJA)) * MINUTO;
+
+function cobrosDe({ semilla, dia, carta }: DiaPorPlanear, cuentas: readonly CuentaDelDia[]): readonly Cobro[] {
+  return cuentas
+    .map((una, i) => ({ en: cobradaEn(una).getTime(), centavos: loQueSuma(carta, una.plan, semillaDe(semilla, dia, i)) ?? 0, clase: una.plan.clase }))
+    .filter(({ centavos }) => centavos > 0)
+    .toSorted((a, b) => a.en - b.en);
+}
+
+function laComidaEsLoFuerte(por: DiaPorPlanear, cobros: readonly Cobro[], laOtraAlcanza: number): boolean {
+  const porHora = new Map<number, number>();
+  for (const { en, centavos } of cobros) {
+    const hora = Math.floor((en - horaDe(por, '00:00')) / (60 * MINUTO));
+    porHora.set(hora, (porHora.get(hora) ?? 0) + centavos);
+  }
+  const comida = HORAS_FUERTES.map((hora) => porHora.get(hora) ?? 0);
+  const fuerte = Math.max(...comida);
+  const enLaManana = Math.max(0, ...[...porHora].flatMap(([hora, suma]) => (hora < LA_MANANA.hasta ? [suma] : [])));
+  return Math.max(...porHora.values()) <= fuerte && Math.min(...comida) >= fuerte * laOtraAlcanza && enLaManana <= fuerte * LA_MANANA.alcanza;
+}
+
+function noHayHuecos(por: DiaPorPlanear, cobros: readonly Cobro[]): boolean {
+  const [desde, hasta] = [horaDe(por, SIN_HUECOS.desde), horaDe(por, SIN_HUECOS.hasta)];
+  const horas = [desde, ...cobros.map(({ en }) => en).filter((en) => en > desde && en < hasta), hasta];
+  return horas.slice(1).every((en, i) => en - (horas[i] ?? en) <= SIN_HUECOS.minutos * MINUTO);
+}
+
+/** `vispera`: lo que se planeó para ayer, y con qué. */
+export function planearLaExpo(por: DiaPorPlanear, vispera: readonly CuentaDelDia[], deAyer: DiaPorPlanear): readonly CuentaDelDia[] {
+  const ayer = cobrosDe(deAyer, vispera).map((uno) => ({ ...uno, en: uno.en - deAyer.abreEn.getTime() }));
+  return elPrimeroQueSirva(EXPOS_POR_PROBAR, (intento) => {
+    const { cuentas, cabal } = seguirLosPasos(azarDe(`${por.semilla} ${por.dia} ${String(intento)}`), por, ayer);
+    return { dia: cuentas, sirve: cabal && laComidaEsLoFuerte(por, cobrosDe(por, cuentas), LA_OTRA_ALCANZA.hoy) };
+  });
+}
+
+interface VaElDia {
+  readonly cuentas: readonly CuentaDelDia[];
+  /** Ninguna cuenta se salió del margen. */
+  readonly cabal: boolean;
+}
+
+/**
+ * Por cada cobro de ayer, una cuenta de hoy que termina casi a la misma hora. Termina, y no se cobra: las ventas se escriben ya
+ * terminadas, y hasta entonces no se ven.
+ */
+function seguirLosPasos(azar: Azar, por: DiaPorPlanear, ayer: readonly Cobro[]): VaElDia {
+  const cuentas: CuentaDelDia[] = [];
+  let [llevaba, va, ultimo, arriba] = [0, 0, 0, (ARRIBA.desde + ARRIBA.hasta) / 2];
+  let cabal = true;
+  let faltaElDescuento = por.puede.descuentos;
+  for (const [i, { en, centavos, clase }] of ayer.entries()) {
+    const ayerLleva = llevaba + centavos;
+    arriba = Math.min(ARRIBA.hasta, Math.max(ARRIBA.desde, arriba + (azar.decimal() * 2 - 1) * VAIVEN));
+    const sePuedeCorrer = (cuanto: number) => {
+      const cuando = en + cuanto;
+      if (cuando <= ultimo || cuando >= (ayer[i + 1]?.en ?? Infinity)) return false;
+      // Antes que ayer, hoy se adelanta; después, se atrasa.
+      return cuanto < 0 ? arriba * ayerLleva <= CON_MARGEN.hasta * llevaba : va >= CON_MARGEN.desde * ayerLleva;
+    };
+    const cuanto = CORRIMIENTOS.map((hasta) => Math.round(((azar.decimal() * 2 - 1) * hasta) / 1000) * 1000).find(sePuedeCorrer) ?? 0;
+    const conDescuento = faltaElDescuento && i > 0;
+    const busca = { por, termina: por.abreEn.getTime() + en + cuanto, ocupadas: cuentas, conDescuento };
+    const suya = laQueMejorQueda(azar, busca, clase, (suma) => Math.abs((va + suma) / ayerLleva - arriba));
+    if (suya === null) {
+      cabal = false;
+    } else {
+      cuentas.push(suya.cuenta);
+      va += suya.centavos;
+      if (suya.cuenta.plan.descuento !== null) faltaElDescuento = false;
+      cabal &&= va >= CON_MARGEN.desde * ayerLleva && va <= CON_MARGEN.hasta * ayerLleva;
+    }
+    llevaba = ayerLleva;
+    ultimo = Math.max(en, en + cuanto);
+  }
+  return { cuentas: cuentas.toSorted((a, b) => a.llegaEn.getTime() - b.llegaEn.getTime()), cabal: cabal && !faltaElDescuento };
+}
+
+interface PorBuscar {
+  readonly por: DiaPorPlanear;
+  /** Cuándo se va. */
+  readonly termina: number;
+  readonly ocupadas: readonly CuentaDelDia[];
+  readonly conDescuento: boolean;
+}
+
+interface Candidata {
+  readonly cuenta: CuentaDelDia;
+  readonly centavos: number;
+}
+
+function laQueMejorQueda(azar: Azar, busca: PorBuscar, clase: ClaseDeCuenta, lejos: (centavos: number) => number): Candidata | null {
+  let mejor: Candidata | null = null;
+  for (let i = 0; i < CUENTAS_POR_PROBAR && (mejor === null || lejos(mejor.centavos) > CERCA); i += 1) {
+    // Si como ayer no sale, de la otra forma.
+    const suya = i < CUENTAS_POR_PROBAR / 2 ? clase : azar.si(PARA_LLEVAR) ? 'llevar' : 'mesa';
+    const otra = candidata(azar, busca, suya);
+    if (otra !== null && (mejor === null || lejos(otra.centavos) < lejos(mejor.centavos))) mejor = otra;
+  }
+  return mejor;
+}
+
+/** Nula: no le da tiempo desde que se abrió, o su mesa estaba ocupada. */
+function candidata(azar: Azar, { por, termina, ocupadas, conDescuento }: PorBuscar, clase: ClaseDeCuenta): Candidata | null {
+  const { abreEn, salon, puede } = por;
+  const carta = clase === 'mesa' ? por.carta.orden : por.carta.llevar;
+  if (carta.length === 0 || (clase === 'mesa' && salon.length === 0)) return null;
+  const mesa = clase === 'mesa' ? azar.elige(salon) : null;
+  const planeada = planearCuenta(azar, carta, { clase, capacidad: mesa?.capacidad ?? 1, puede });
+  const plan = { ...planeada, cancela: null, descuento: conDescuento && clase === 'mesa' ? DESCUENTO_GRANDE : null };
+  const deCorrido = recorrer(azar, plan, abreEn);
+  const atras = termina - (deCorrido.at(-1)?.en ?? abreEn).getTime();
+  const llega = abreEn.getTime() + atras;
+  const choca = mesa !== null && ocupadas.some((una) => una.mesa?.id === mesa.id && una.llegaEn.getTime() <= termina + MINUTO && llega <= una.terminaEn.getTime() + MINUTO);
+  if (atras < LLEGA_DESDE || choca) return null;
+  const centavos = loQueSuma(por.carta, plan, '');
+  if (centavos === null) return null;
+  const pasos = deCorrido.map((uno) => ({ ...uno, en: new Date(uno.en.getTime() + atras) }));
+  return { centavos, cuenta: { plan, llegaEn: new Date(llega), pasos, terminaEn: new Date(termina), mesa } };
+}

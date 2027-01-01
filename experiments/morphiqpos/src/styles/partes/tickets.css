@@ -675,6 +675,16 @@
     font-size: 0.8125rem;
   }
 }
+/* Al lado del ticket quedan 200 px: los botones se aprietan, y si la letra es más grande se parten en dos renglones. */
+@media (min-width: 1024px) and (max-width: 1179px) {
+  .ve-lado .a-boton {
+    max-width: 100%;
+    padding-inline: 0.8125rem;
+    font-size: 0.875rem;
+    line-height: 1.2;
+    white-space: normal;
+  }
+}
 @media (min-width: 1024px) and (max-height: 830px) {
   .ve-izquierda {
     padding-top: 14px;

@@ -30,7 +30,7 @@ before(async () => {
     import { HojaCliente as LaHoja } from '~/ui/cuenta/cliente'
     export const deLaMesa = (mesa, alCerrar = () => {}) => function Prueba() { return createElement(LaHoja, { abierta: true, alCerrar, mesa }) }
     import { useClienteDeMesa as deQuien } from '~/site/datos/clientes'
-    export const quienEn = (mesa) => function Quien() { return createElement('p', null, deQuien(mesa)?.nombre ?? 'nadie') }
+    export const quienEn = (mesa, s) => function Quien() { return createElement('p', null, deQuien(mesa, s)?.nombre ?? 'nadie') }
     export { comoTelefono, telefonoDe, vinoHace } from '~/data/clientes'
     export { relevar } from '~/site/persona'
     export { vivir } from 'react'`,
@@ -446,6 +446,20 @@ test('se perdió la respuesta al ponerlo: se pregunta, y la cuenta se vuelve a l
   await llega(quien, /Lola Prueba/)
   assert.equal(mandado('cliente-de-la-cuenta').length, 1)
   assert.deepEqual(mandado('clientes'), [{ cliente: 'cli-1' }], 'de la cuenta sólo se pide a él')
+})
+
+test('al terminar de cobrar la mesa ya quedó libre, y el recibo sigue sabiendo de quién era', async () => {
+  await entra(DUENA)
+  await m.ponerCliente(1, 'cli-1')
+  const ahora = pon(m.quienEn(1))
+  await llega(ahora, /Lola Prueba/)
+  const alTocarCobrar = m.sesion()
+  srv.cuentas.get(cuenta).estado = 'pagada'
+  Object.assign(srv.mesas[0], { estado: 'limpiar', cuentaId: null })
+  await m.traerMesas()
+  await m.traerOrdenes()
+  await llega(ahora, /nadie/)
+  await llega(pon(m.quienEn(1, alTocarCobrar)), /Lola Prueba/)
 })
 
 test('una cuenta ya cobrada no cambia de cliente, y se dice', async () => {

@@ -36,6 +36,14 @@ export function useSinSegundoToque(paso: unknown) {
   return (e: Parameters<typeof toqueDe>[0]) => void (toque.current = toqueDe(e))
 }
 
+/**
+ * La hoja acabó de irse. Un vidrio pinta la página con una foto: si algo se recorrió mientras la hoja se iba, la foto la trae encima y sus
+ * letras se quedan en el botón. Se le avisa como si lo de atrás se hubiera deslizado, que es cuando toma otra.
+ */
+function alIrse(d: HTMLDialogElement) {
+  void Promise.allSettled(d.getAnimations().map((a) => a.finished)).then(() => !d.open && document.body.dispatchEvent(new Event('scroll')))
+}
+
 export function Hoja({
   abierta,
   alCerrar,
@@ -84,7 +92,7 @@ export function Hoja({
       data-lado={lado}
       aria-labelledby={`${id}-t`}
       aria-describedby={nota ? `${id}-n` : undefined}
-      onClose={alCerrar}
+      onClose={(e) => (alCerrar(), alIrse(e.currentTarget))}
       onClickCapture={(e) => (toque.current = toqueDe(e))}
       // Tocar fuera: el fondo oscurecido es el propio <dialog>; la caja lo llena por dentro.
       onClick={(e) => e.target === e.currentTarget && alCerrar()}

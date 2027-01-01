@@ -11,6 +11,7 @@ import { Negado } from '../../publico/accion.ts';
 import { SIN_PROVEEDORES } from '../../publico/proveedores.ts';
 import { apartar } from '../../reservas/apartar.ts';
 import { configurarCon, dondeSeAbre } from '../../reservas/configurar.ts';
+import { ABRE_LA_CAJA } from '../viva/dia.ts';
 import { masTarde, type Calendario } from './calendario.ts';
 import { CLIENTES, RESERVAS, type Cliente, type ReservaInventada } from './negocio-inventado.ts';
 import type { Taller } from './taller.ts';
@@ -27,7 +28,7 @@ export async function darDeAltaClientes(taller: Taller, calendario: Calendario):
   const { gerente } = taller.negocio.equipo;
   for (const { nombre, telefono, nota, conTarjeta, vino } of CLIENTES) {
     const primera = Math.max(...vino);
-    const como = { quien: gerente, en: calendario.a(calendario.dia(primera), '09:05') };
+    const como = { quien: gerente, en: calendario.a(calendario.dia(primera), ABRE_LA_CAJA) };
     const { cliente } = await taller.hace(`cliente:${nombre}`, anadirCliente, { nombre, telefono, nota }, como);
     if (conTarjeta) await taller.hace(`tarjeta:${nombre}`, hacerTarjeta, { cliente }, { ...como, en: masTarde(como.en, 1) });
   }

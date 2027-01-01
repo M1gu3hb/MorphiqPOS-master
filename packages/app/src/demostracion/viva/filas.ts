@@ -34,8 +34,8 @@ export interface RenglonHecho {
   /** De una pieza. */
   readonly gasta: readonly repoGastoVendido.GastoDeInsumo[];
   readonly ronda: number;
-  /** Se arrepintieron antes de que la cocina lo empezara. */
-  readonly cancelado: boolean;
+  /** Cómo estaba al cancelarse: sin empezar, o ya hecho y entonces se perdió. Nulo: se sirvió. */
+  readonly cancelado: 'pendiente' | 'listo' | null;
 }
 
 export interface CuentaHecha {
@@ -87,6 +87,7 @@ export interface LoEscrito {
 }
 
 const enNumero = (centavos: bigint): number => Number(centavos);
+const seSirvio = ({ cancelado }: RenglonHecho): boolean => cancelado === null;
 
 interface Armada extends CuentaHecha {
   readonly casa: Casa;
@@ -102,7 +103,7 @@ export function escribirCuenta(casa: Casa, cuenta: CuentaHecha): LoEscrito {
   const deMesa = dia.plan.clase === 'mesa';
   const horaDe = (paso: Paso, ronda: number) =>
     dia.pasos.find((uno) => uno.paso === paso && (uno.ronda === ronda || paso === 'cobrar' || paso === 'limpiar'))?.en ?? dia.llegaEn;
-  const vivos = renglones.filter((uno) => !uno.cancelado);
+  const vivos = renglones.filter(seSirvio);
   const suma = sumar(
     vivos.map(({ vale, cantidad }) => ({
       subtotalCentavos: vale.precioCentavos * BigInt(cantidad),
@@ -178,10 +179,15 @@ function filaDeLaOrden({ id, dia, casa, suma, deMesa, atiende, cobra, clienteId,
   };
 }
 
-function filasDeRenglones({ id: ordenId, renglones, casa, suma, horaDe, gerencia, dia, deMesa }: Armada): readonly Fila[] {
-  const vivos = renglones.filter((uno) => !uno.cancelado);
+/** Lo que ya estaba hecho se cancela al llevarlo a la mesa. */
+const canceladoEn = ({ horaDe }: Pick<Armada, 'horaDe'>, { cancelado, ronda }: RenglonHecho): Date => horaDe(cancelado === 'listo' ? 'servir' : 'preparar', ronda);
+
+function filasDeRenglones(armada: Armada): readonly Fila[] {
+  const { id: ordenId, renglones, casa, suma, horaDe, gerencia, dia, deMesa } = armada;
+  const vivos = renglones.filter(seSirvio);
   return renglones.map((renglon, i) => {
-    const { vale, cantidad, cancelado, ronda } = renglon;
+    const { vale, cantidad, ronda } = renglon;
+    const cancelado = !seSirvio(renglon);
     const subtotal = vale.precioCentavos * BigInt(cantidad);
     const importe = suma.renglones[vivos.indexOf(renglon)];
     const pedidoEn = deMesa ? horaDe('pedir', ronda) : dia.llegaEn;
@@ -199,7 +205,7 @@ function filasDeRenglones({ id: ordenId, renglones, casa, suma, horaDe, gerencia
       subtotal_centavos: enNumero(subtotal),
       descuento_centavos: enNumero(importe?.descuento ?? 0n),
       total_centavos: enNumero(importe?.total ?? subtotal),
-      // Cancelado antes de empezarse no lleva costo ni ganancia: la cuenta nunca lo sumó.
+      // Lo cancelado no lleva ganancia: la cuenta nunca lo sumó.
       utilidad_centavos: enNumero(importe?.utilidad ?? 0n),
       area_preparacion_snapshot: renglon.area,
       marcha_estado: 'inmediata',
@@ -214,11 +220,11 @@ function filasDeRenglones({ id: ordenId, renglones, casa, suma, horaDe, gerencia
       orden_visual: i + 1,
       estado_preparacion: cancelado ? 'cancelado' : 'entregado',
       gasto: renglon.gasta,
-      gasto_regresado: cancelado && renglon.gasta.length > 0,
+      gasto_regresado: renglon.cancelado === 'pendiente' && renglon.gasta.length > 0,
       es_mayoreo: false,
       tipo_linea: 'venta',
       material_centavos: 0,
-      anulada_en: cancelado ? horaDe('preparar', ronda) : null,
+      anulada_en: cancelado ? canceladoEn(armada, renglon) : null,
       motivo_anulacion: cancelado ? dia.plan.cancela : null,
       empleado_anula_id: cancelado ? gerencia.empleoId : null,
       created_at: pedidoEn,
@@ -274,7 +280,7 @@ function filasDeCocina(armada: Armada): { readonly comandas: readonly Fila[]; re
   return {
     comandas: comandas.map(({ id, area, ronda, renglones: suyos }) => {
       const { pedidoEn, empezoEn, listoEn, servidoEn } = horas(ronda);
-      const nada = suyos.every((uno) => uno.cancelado);
+      const nada = !suyos.some(seSirvio);
       return {
         id,
         organizacion_id: casa.organizacionId,
@@ -300,28 +306,33 @@ function filasDeCocina(armada: Armada): { readonly comandas: readonly Fila[]; re
     }),
     items: comandas.flatMap(({ id: comandaId, ronda, renglones: suyos }) => {
       const { pedidoEn, empezoEn, listoEn, servidoEn } = horas(ronda);
-      return suyos.map(({ id, productoId, nombre, cantidad, vale, cancelado }, i) => ({
-        id: randomUUID(),
-        organizacion_id: casa.organizacionId,
-        comanda_id: comandaId,
-        orden_linea_id: id,
-        producto_id: productoId,
-        producto_nombre: nombre,
-        cantidad: String(cantidad),
-        tipo_venta: vale.peso === null ? 'precio_fijo' : 'variable_medida',
-        nombre_porcion: vale.medida?.nombre ?? null,
-        cantidad_variable: vale.peso === null ? null : String(vale.peso.cuanto),
-        unidad_variable: vale.peso?.unidad ?? null,
-        para_llevar: false,
-        orden_visual: i,
-        estado: cancelado ? 'cancelado' : 'entregado',
-        iniciado_en: cancelado ? null : empezoEn,
-        listo_en: cancelado ? null : listoEn,
-        cancelacion_vista_en: cancelado ? listoEn : null,
-        cancelacion_vista_por: cancelado ? cocina.empleoId : null,
-        created_at: pedidoEn,
-        updated_at: cancelado ? empezoEn : servidoEn,
-      }));
+      return suyos.map((uno, i) => {
+        const { id, productoId, nombre, cantidad, vale } = uno;
+        const cancelado = !seSirvio(uno);
+        const nuncaSeHizo = uno.cancelado === 'pendiente';
+        return {
+          id: randomUUID(),
+          organizacion_id: casa.organizacionId,
+          comanda_id: comandaId,
+          orden_linea_id: id,
+          producto_id: productoId,
+          producto_nombre: nombre,
+          cantidad: String(cantidad),
+          tipo_venta: vale.peso === null ? 'precio_fijo' : 'variable_medida',
+          nombre_porcion: vale.medida?.nombre ?? null,
+          cantidad_variable: vale.peso === null ? null : String(vale.peso.cuanto),
+          unidad_variable: vale.peso?.unidad ?? null,
+          para_llevar: false,
+          orden_visual: i,
+          estado: cancelado ? 'cancelado' : 'entregado',
+          iniciado_en: nuncaSeHizo ? null : empezoEn,
+          listo_en: nuncaSeHizo ? null : listoEn,
+          cancelacion_vista_en: cancelado ? (nuncaSeHizo ? listoEn : servidoEn) : null,
+          cancelacion_vista_por: cancelado ? cocina.empleoId : null,
+          created_at: pedidoEn,
+          updated_at: nuncaSeHizo ? empezoEn : servidoEn,
+        };
+      });
     }),
   };
 }
@@ -356,17 +367,17 @@ function filaDelPago(armada: Armada): Fila {
 }
 
 /** Lo cancelado, como lo dejan escrito la cuenta y Registros. */
-const loCancelado = ({ id, nombre, cantidad, vale }: RenglonHecho) => ({
+const loCancelado = ({ id, nombre, cantidad, vale, cancelado }: RenglonHecho) => ({
   renglon_id: id,
   producto: nombre,
   cantidad: String(cantidad),
   total_centavos: String(vale.precioCentavos * BigInt(cantidad)),
-  estaba: 'pendiente',
+  estaba: cancelado,
 });
 
 const filasDeCancelacion = ({ id, casa, dia, renglones, atiende, horaDe }: Armada): readonly Fila[] =>
   renglones
-    .filter((uno) => uno.cancelado)
+    .filter((uno) => !seSirvio(uno))
     .map((uno) => ({
       id: randomUUID(),
       organizacion_id: casa.organizacionId,
@@ -376,7 +387,7 @@ const filasDeCancelacion = ({ id, casa, dia, renglones, atiende, horaDe }: Armad
       motivo: dia.plan.cancela,
       lineas: [loCancelado(uno)],
       empleado_id: atiende.empleoId,
-      created_at: horaDe('preparar', uno.ronda),
+      created_at: canceladoEn({ horaDe }, uno),
     }));
 
 function movimientosDe({ id, dia, deMesa, horaDe }: Armada, renglon: RenglonHecho): readonly repoExistencias.MovimientoDeStock[] {
@@ -391,7 +402,7 @@ function movimientosDe({ id, dia, deMesa, horaDe }: Armada, renglon: RenglonHech
       referencia: { tipo: 'orden' as const, id },
       ocurrioEn,
     }));
-  return [...mueve('salida_venta', '-', salio), ...(cancelado ? mueve('cancelacion', '', horaDe('preparar', ronda)) : [])];
+  return [...mueve('salida_venta', '-', salio), ...(cancelado === 'pendiente' ? mueve('cancelacion', '', horaDe('preparar', ronda)) : [])];
 }
 
 /** Los renglones de Registros: los mismos que se leen de una venta en vivo. Lo que ahí no se cuenta no se escribe. */
@@ -434,11 +445,11 @@ function rastrosDe(armada: Armada): readonly RastroHecho[] {
     });
   });
   const cancelados = renglones
-    .filter((uno) => uno.cancelado)
+    .filter((uno) => !seSirvio(uno))
     .map((uno) =>
       rastro(
         atiende,
-        horaDe('preparar', uno.ronda),
+        canceladoEn(armada, uno),
         cancelarRenglon,
         { entrada: { cuentaId: id, lineaId: uno.id, motivo: plan.cancela }, cancelado: loCancelado(uno), totalCentavos: String(suma.total) },
         { autoriza: gerencia },
@@ -459,7 +470,8 @@ function rastrosDe(armada: Armada): readonly RastroHecho[] {
               antes: null,
               totalCentavos: String(suma.total),
             },
-            { autoriza: descuento.autoriza },
+            // Si le alcanza su tope, no pidió permiso: con esto Registros sabe cuál señalar.
+            { autoriza: descuento.autoriza.empleoId === atiende.empleoId ? null : descuento.autoriza },
           ),
         ];
   return [

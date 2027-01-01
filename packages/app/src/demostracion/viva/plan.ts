@@ -31,6 +31,8 @@ export interface PlanDeCuenta {
   readonly descuento: { readonly puntosBase: number; readonly motivo: string } | null;
   /** Por qué se cancela un platillo de la primera ronda. Nulo: no se cancela nada. */
   readonly cancela: string | null;
+  /** Lo que se cancela ya estaba hecho: se perdió, y Registros lo señala. */
+  readonly yaEstabaHecho?: true;
   readonly metodo: FormaDePago;
   /** De lo que se paga, en puntos base. */
   readonly propinaPb: number;

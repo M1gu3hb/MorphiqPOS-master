@@ -8,7 +8,7 @@ import { caminoDe, type EnCamino } from './camino'
 // LA REPISA: los premios parados en su lugar, y lo andado hasta ellos. El que sigue es el grande.
 
 export function diceEnRepisa({ premio, estado }: EnCamino, como: Avance['como']): string {
-  if (estado === 'ya') return 'Pídelo'
+  if (estado === 'ya') return 'Ya ganado'
   if (estado === 'dado') return 'Ya canjeado'
   return como === 'puntos' ? `${miles(premio.en)} puntos` : `${premio.en} ${premio.en === 1 ? 'visita' : 'visitas'}`
 }
