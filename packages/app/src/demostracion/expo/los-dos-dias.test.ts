@@ -6,9 +6,9 @@ import { CARTA_DE_DEMOSTRACION } from '../carta-de-demostracion.ts';
 import { RESTAURANTE_DE_DEMOSTRACION } from '../restaurante.ts';
 import { azarDe } from '../viva/azar.ts';
 import { loQueSeCancela } from '../viva/cocinar.ts';
-import { ABRE_LA_CAJA, cobradaEn, type CuentaDelDia } from '../viva/dia.ts';
+import { ABRE_LA_CAJA, cobradaEn, type CuentaDelDia, type LoQueHay } from '../viva/dia.ts';
 import { calendarioPara } from './calendario.ts';
-import { loQueSuma, planearLaExpo, planearLaVispera, semillaDe } from './los-dos-dias.ts';
+import { loDeAyer, loQueSuma, planearLaExpo, planearLaVispera, semillaDe } from './los-dos-dias.ts';
 
 /** El día de la expo junto a su víspera, con la carta y las mesas de la demostración, sin la base. */
 
@@ -49,18 +49,30 @@ const UN_DIA = 1_440 * MINUTO;
 /** Tres semanas de fechas: la expo puede caer en cualquier día de la semana. */
 const FECHAS = Array.from({ length: 21 }, (_, i) => sumaDias('2027-01-02', i));
 
-function losDos(para: string) {
+/** `deHoy`: la carta del día de la expo, si cambió en la noche. */
+function losDos(para: string, { deHoy = CARTA, almacen = null }: { readonly deHoy?: typeof CARTA; readonly almacen?: LoQueHay | null } = {}) {
   const calendario = calendarioPara(para, 'America/Mexico_City');
-  const por = (dia: string) => ({ semilla: 'tepalcate', dia, abreEn: calendario.a(dia, ABRE_LA_CAJA), salon: MESAS, carta: CARTA, puede: PUEDE });
+  const por = (dia: string, carta = CARTA) => ({ semilla: 'tepalcate', dia, abreEn: calendario.a(dia, ABRE_LA_CAJA), salon: MESAS, carta, puede: PUEDE });
   const ayer = por(calendario.dia(1));
   const vispera = planearLaVispera(ayer);
-  const expo = planearLaExpo(por(para), vispera, ayer);
-  const suma = (dia: string, cuentas: readonly CuentaDelDia[]) => cuentas.map((una, i) => ({ una, centavos: loQueSuma(CARTA, una.plan, semillaDe('tepalcate', dia, i)) ?? NaN }));
-  return { calendario, vispera: suma(calendario.dia(1), vispera), expo: suma(para, expo) };
+  const expo = planearLaExpo({ ...por(para, deHoy), almacen }, loDeAyer(ayer, vispera));
+  const suma = (dia: string, cuentas: readonly CuentaDelDia[], carta: typeof CARTA) => cuentas.map((una, i) => ({ una, centavos: loQueSuma(carta, una.plan, semillaDe('tepalcate', dia, i)) ?? NaN }));
+  return { calendario, vispera: suma(calendario.dia(1), vispera, CARTA), expo: suma(para, expo, deHoy) };
 }
 type Dias = ReturnType<typeof losDos>;
 
 const total = (de: Dias['expo'], sirve: (una: CuentaDelDia) => boolean) => de.reduce((van, { una, centavos }) => van + (sirve(una) ? centavos : 0), 0);
+
+/** Los minutos en que no va del 5 al 25 % arriba de ayer, contando sólo lo que ya terminó. */
+function seSale({ calendario, vispera, expo }: Dias, para: string): readonly string[] {
+  const fuera: string[] = [];
+  for (let t = calendario.a(para, '09:00').getTime(); t <= calendario.a(para, '23:30').getTime(); t += MINUTO) {
+    const llevaba = total(vispera, (una) => cobradaEn(una).getTime() <= t - UN_DIA);
+    const va = total(expo, ({ terminaEn }) => terminaEn.getTime() <= t) / llevaba;
+    if (!(va >= 1.05 && va <= 1.25)) fuera.push(`${new Date(t).toISOString()} ${va.toFixed(3)}`);
+  }
+  return fuera;
+}
 
 /** Lo que se cobró en cada hora del día. */
 function porHora({ calendario }: Dias, dia: string, de: Dias['expo']): readonly number[] {
@@ -75,13 +87,12 @@ describe.each(FECHAS)('con la expo el %s', (para) => {
   const { calendario, vispera, expo } = dias;
 
   it('a cualquier minuto desde las 9 va del 5 al 25 % arriba de ayer, contando sólo lo que ya terminó', () => {
-    const fuera: string[] = [];
-    for (let t = calendario.a(para, '09:00').getTime(); t <= calendario.a(para, '23:30').getTime(); t += MINUTO) {
-      const llevaba = total(vispera, (una) => cobradaEn(una).getTime() <= t - UN_DIA);
-      const va = total(expo, ({ terminaEn }) => terminaEn.getTime() <= t) / llevaba;
-      if (!(va >= 1.05 && va <= 1.25)) fuera.push(`${new Date(t).toISOString()} ${va.toFixed(3)}`);
-    }
-    expect(fuera).toEqual([]);
+    expect(seSale(dias, para)).toEqual([]);
+  });
+
+  it('también si en la noche subieron unos precios y se sacó un platillo', () => {
+    const otra = PLATILLOS.filter((_, i) => i % 9 !== 4).map((uno, i) => (i % 5 === 2 ? { ...uno, precioCentavos: uno.precioCentavos + 1_400n } : uno));
+    expect(seSale(losDos(para, { deHoy: { orden: otra, llevar: otra } }), para)).toEqual([]);
   });
 
   it('lo más fuerte de los dos días es la comida', () => {
@@ -108,7 +119,7 @@ describe.each(FECHAS)('con la expo el %s', (para) => {
   it('nadie llega antes de abrir, y dos grupos nunca comparten mesa', () => {
     const abre = calendario.a(para, ABRE_LA_CAJA).getTime();
     expect(expo.every(({ una }) => una.llegaEn.getTime() > abre)).toBe(true);
-    expect(expo.length).toBe(vispera.length);
+    expect(expo.length).toBeGreaterThanOrEqual(vispera.length);
     for (const { id } of MESAS) {
       const suyas = expo.map(({ una }) => una).filter(({ mesa }) => mesa?.id === id);
       for (const [i, una] of suyas.slice(1).entries()) expect(una.llegaEn.getTime()).toBeGreaterThan(suyas[i]?.terminaEn.getTime() ?? Infinity);
@@ -116,6 +127,67 @@ describe.each(FECHAS)('con la expo el %s', (para) => {
   });
 });
 
+it('el descuento grande no cae en una mesa que siempre atiende otra persona', () => {
+  const calendario = calendarioPara('2027-01-08', 'America/Mexico_City');
+  const deQuien = (numero: number) => (numero % 6 === 0 ? 'ella' : 'otra persona');
+  const por = (dia: string) => ({
+    semilla: 'tepalcate',
+    dia,
+    abreEn: calendario.a(dia, ABRE_LA_CAJA),
+    salon: MESAS.map((una) => ({ ...una, deFijoId: deQuien(una.numero) })),
+    carta: CARTA,
+    puede: PUEDE,
+    descuentaId: 'ella',
+  });
+  const ayer = por(calendario.dia(1));
+  const expo = planearLaExpo(por('2027-01-08'), loDeAyer(ayer, planearLaVispera(ayer)));
+  expect(expo.filter(({ plan }) => plan.descuento !== null).map(({ mesa }) => mesa?.deFijoId)).toEqual(['ella']);
+});
+
 it('con las mismas fechas salen siempre los mismos dos días', () => {
   expect(losDos('2027-01-08')).toMatchObject({ vispera: losDos('2027-01-08').vispera, expo: losDos('2027-01-08').expo });
+});
+
+describe('con lo que hay en el almacén', () => {
+  const para = '2027-01-08';
+  const cuantos = (platillo: string, { rondas }: CuentaDelDia['plan']) => rondas.flat().reduce((suma, { productoId, cantidad }) => suma + (productoId === platillo ? cantidad : 0), 0);
+  const pedidos = (platillo: string, { expo }: Dias) => expo.reduce((suma, { una }) => suma + cuantos(platillo, una.plan), 0);
+  const deSobra = losDos(para);
+  const [elMasPedido = ''] = PLATILLOS.map(({ id }) => id).toSorted((a, b) => pedidos(b, deSobra) - pedidos(a, deSobra));
+  const conSolo = (hay: number): LoQueHay => ({ hay: new Map([[elMasPedido, hay]]), gasta: (plan) => new Map([[elMasPedido, cuantos(elMasPedido, plan)]]) });
+
+  it('no se planea más de lo que alcanza, y el día sigue del 5 al 25 % arriba', () => {
+    expect(pedidos(elMasPedido, deSobra)).toBeGreaterThan(2);
+    const justo = losDos(para, { almacen: conSolo(2) });
+    expect(pedidos(elMasPedido, justo)).toBeLessThanOrEqual(2);
+    expect(seSale(justo, para)).toEqual([]);
+  });
+
+  it('si alcanza para todo, sale el mismo día que sin mirarlo', () => {
+    expect(losDos(para, { almacen: conSolo(1_000) }).expo).toEqual(deSobra.expo);
+  });
+});
+
+it('lo de ayer puede venir en cualquier orden', () => {
+  const calendario = calendarioPara('2027-01-08', 'America/Mexico_City');
+  const por = (dia: string) => ({ semilla: 'tepalcate', dia, abreEn: calendario.a(dia, ABRE_LA_CAJA), salon: MESAS, carta: CARTA, puede: PUEDE });
+  const ayer = por(calendario.dia(1));
+  const cobros = loDeAyer(ayer, planearLaVispera(ayer));
+  expect(planearLaExpo(por('2027-01-08'), cobros.toReversed())).toEqual(planearLaExpo(por('2027-01-08'), cobros));
+});
+
+it('si ayer un solo grupo pagó muchísimo muy temprano, hoy se junta entre varios, y el descuento queda para otra cuenta', () => {
+  const calendario = calendarioPara('2027-01-08', 'America/Mexico_City');
+  const abreEn = calendario.a('2027-01-08', ABRE_LA_CAJA);
+  const por = { semilla: 'tepalcate', dia: '2027-01-08', abreEn, salon: MESAS, carta: CARTA, puede: PUEDE };
+  const ayer = [[48, 103_200], [69, 320_000], [105, 34_800], [130, 90_000], [170, 70_000]].map(([minuto = 0, centavos = 0]) => ({ en: minuto * MINUTO, centavos, clase: 'mesa' as const }));
+  const expo = planearLaExpo(por, ayer);
+  const llega = (minuto: number) => expo.reduce((van, una) => van + (una.terminaEn.getTime() <= abreEn.getTime() + minuto * MINUTO ? (loQueSuma(CARTA, una.plan, '') ?? NaN) : 0), 0);
+  const llegaba = (minuto: number) => ayer.reduce((van, { en, centavos }) => van + (en <= minuto * MINUTO ? centavos : 0), 0);
+  for (const minuto of [80, 100, 120, 150, 180]) {
+    expect(llega(minuto) / llegaba(minuto)).toBeGreaterThanOrEqual(1.05);
+    expect(llega(minuto) / llegaba(minuto)).toBeLessThanOrEqual(1.25);
+  }
+  expect(expo.length).toBeGreaterThan(ayer.length);
+  expect(expo.filter(({ plan }) => plan.descuento !== null)).toHaveLength(1);
 });

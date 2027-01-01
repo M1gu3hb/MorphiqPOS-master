@@ -45,6 +45,8 @@ export const EQUIPO: readonly NombreNuevo[] = [
   { rol: 'mesero', era: 'Mesera dos', nombre: 'Ximena Tovar' },
   { rol: 'cocina', era: 'Cocina de prueba', nombre: 'Lázaro Quintana' },
 ];
+/** Quien hace el descuento que Registros señala el día de la expo. Siempre la misma persona: así la nombra la guía. */
+export const DESCUENTA = { rol: 'mesero', nombre: 'Ximena Tovar' } as const;
 
 // ── Lo que se paga ──────────────────────────────────────────────────────────
 

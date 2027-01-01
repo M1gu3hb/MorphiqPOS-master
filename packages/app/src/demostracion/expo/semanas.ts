@@ -20,19 +20,24 @@ import { anotarConteo, explicarDiferencia } from '../../inventario/contar.ts';
 import { registrarConsumo, registrarMerma } from '../../inventario/mermar.ts';
 import type { Contexto } from '../../mesas/apartar.ts';
 import { DE_LA_CAJA } from '../../mesas/roles.ts';
-import { ABRE_LA_CAJA, cobradaEn } from '../viva/dia.ts';
 import { numeroDe } from '../viva/azar.ts';
+import type { Cocina } from '../viva/cocinar.ts';
+import { ABRE_LA_CAJA, cobradaEn } from '../viva/dia.ts';
 import { PROVEEDORES, type ClaveDeInsumo, type ClaveDeProveedor } from './almacen-inventado.ts';
 import { losDias, masTarde, type Calendario } from './calendario.ts';
 import { insumoDe, llaves, presentacionDe, proveedorDe } from './despensa.ts';
-import { calcularGasto, comeElEquipo } from './gasto.ts';
-import { clienteDe, tarjetaDe } from './gente.ts';
-import { CAJAS, COMIDA_DEL_PERSONAL, CONTEOS, GASTOS_QUE_SE_REPITEN, GASTOS_SUELTOS, LO_QUE_SE_TIRO, PAGOS_DE_LA_EXPO, SE_ACABO, type ClaveDeCaja } from './negocio-inventado.ts';
+import { calcularGasto, comeElEquipo, saleSinVenderse } from './gasto.ts';
+import { tarjetaDe } from './gente.ts';
+import { CAJAS, CLIENTES, COMIDA_DEL_PERSONAL, CONTEOS, GASTOS_QUE_SE_REPITEN, GASTOS_SUELTOS, LO_QUE_SE_TIRO, PAGOS_DE_LA_EXPO, SE_ACABO, type ClaveDeCaja } from './negocio-inventado.ts';
+import { guardarElPlan, haySuPlan, loQueSeSirvio, saltadasDe, suPlan } from './plan-guardado.ts';
 import { planearCompras, type CompraPlaneada } from './surtido.ts';
-import type { Como, Taller } from './taller.ts';
-import { leerSalon, planear, vender, type CajaDeLaCuenta, type Salon, type Vendido } from './ventas.ts';
+import { NoSalio, type Como, type Taller } from './taller.ts';
+import { leerSalon, paraVender, planear, servirElDia, vender, type CajaDeLaCuenta, type CuentaServida, type Salon, type Vendido } from './ventas.ts';
 
-/** Las semanas de antes, un día tras otro: se abre la caja, llega lo que se compró, se vende, se cuenta y se hace el corte. */
+/**
+ * Las semanas de antes, un día tras otro: se abre la caja, llega lo que se compró, se vende, se cuenta y se hace el corte. El día
+ * que ya se cortó no se vuelve a ver, y el que se está viviendo sigue el plan de su primera corrida.
+ */
 
 /** Ya se fueron todos. */
 const YA_NO_HAY_NADIE = '22:41';
@@ -63,9 +68,7 @@ interface Lista extends Semanas {
 export async function vivirLasSemanas(semanas: Semanas): Promise<void> {
   const { taller, calendario, ahora, hoy, avisa } = semanas;
   const salon = await leerSalon(taller, ahora);
-  const hasta = calendario.dia(-DIAS_DE_MAS);
-  const gasta = await calcularGasto(taller, calendario, salon, losDias(calendario.inicio, hasta > hoy ? hasta : hoy).slice(1));
-  const lista = { ...semanas, salon, compras: planearCompras(calendario, gasta, hasta > hoy ? hasta : hoy) };
+  const lista = { ...semanas, salon, compras: await lasCompras(semanas, salon) };
   for (const dia of losDias(calendario.inicio, hoy)) {
     const antes = taller.cuantos();
     const vendido = await unDia(lista, dia);
@@ -73,8 +76,19 @@ export async function vivirLasSemanas(semanas: Semanas): Promise<void> {
   }
 }
 
+/** También una sola vez: con otra carta saldrían otras notas, y lo que se paga ya no sería lo que se debe. */
+async function lasCompras({ taller, calendario, hoy }: Semanas, salon: Salon): Promise<readonly CompraPlaneada[]> {
+  const conMargen = calendario.dia(-DIAS_DE_MAS);
+  const hasta = conMargen > hoy ? conMargen : hoy;
+  const paso = `compras:${hasta}`;
+  if (taller.hecho(paso)) return taller.dio(paso);
+  const gasta = await calcularGasto(taller, calendario, salon, losDias(calendario.inicio, hasta).slice(1));
+  return taller.apunta(paso, planearCompras(calendario, gasta, hasta));
+}
+
 async function unDia(lista: Lista, dia: string): Promise<Vendido | null> {
   const { taller, calendario, ahora } = lista;
+  if (taller.hecho(elCorte('principal', dia))) return null;
   if (dia === calendario.para) await marcarLoQueSeAcabo(lista, dia);
   const esDeVentas = dia > calendario.inicio;
   const caja = esDeVentas ? await abrir(lista, dia, 'principal', ABRE_LA_CAJA) : null;
@@ -136,6 +150,8 @@ async function cerrarElDia(lista: Lista, dia: string, caja: CajaDeLaCuenta): Pro
   await cortar(lista, dia, { cual: 'principal', cajaId: caja.cajaId, hora: '22:50', noCuadro: NO_CUADRO[calendario.hace(dia)] ?? 0 });
 }
 
+const elCorte = (cual: ClaveDeCaja, dia: string) => `cortar:${cual}:${dia}`;
+
 interface Corte {
   readonly cual: ClaveDeCaja;
   readonly cajaId: string;
@@ -144,7 +160,7 @@ interface Corte {
 }
 
 async function cortar({ taller, calendario }: Lista, dia: string, { cual, cajaId, hora, noCuadro }: Corte): Promise<void> {
-  const paso = `cortar:${cual}:${dia}`;
+  const paso = elCorte(cual, dia);
   if (taller.hecho(paso) || !(await sigueAbierta(taller, cajaId))) return;
   const { cajera, gerente } = taller.negocio.equipo;
   const como: Como = { quien: cajera, autoriza: gerente, en: calendario.a(dia, hora), caja: cual };
@@ -246,8 +262,20 @@ export function pagosDeLaExpo(calendario: Calendario, compras: readonly CompraPl
   ];
 }
 
+/** Si alguien ya la pagó a mano, esa nota se queda como está y lo demás sigue. */
+async function pagarle({ taller, calendario, avisa }: Lista, dia: string, paso: string, { proveedor, centavos, hora }: PagoPlaneado): Promise<void> {
+  const entrada = { proveedorId: proveedorDe(taller, proveedor), documentos: [], pago: { forma: 'transferencia' as const, centavos, referencia: null } };
+  try {
+    await taller.hace(paso, pagar, entrada, { quien: taller.negocio.equipo.gerente, en: calendario.a(dia, hora) });
+  } catch (error) {
+    if (!(error instanceof NoSalio)) throw error;
+    avisa(`${dia}: no se le pagó a ${PROVEEDORES[proveedor].nombre}. ${error.message}`);
+  }
+}
+
 /** Las notas que vencen ese día, los gastos fijos que tocan y los sueltos. */
-async function pagarLoDelDia({ taller, calendario, salon, compras, ahora }: Lista, dia: string, { cajaId }: CajaDeLaCuenta): Promise<void> {
+async function pagarLoDelDia(lista: Lista, dia: string, { cajaId }: CajaDeLaCuenta): Promise<void> {
+  const { taller, calendario, salon, compras, ahora } = lista;
   const { gerente } = taller.negocio.equipo;
   const hace = calendario.hace(dia);
   const como = (hora: string): Como => ({ quien: gerente, en: calendario.a(dia, hora) });
@@ -257,15 +285,12 @@ async function pagarLoDelDia({ taller, calendario, salon, compras, ahora }: List
       const { diasDeCredito } = PROVEEDORES[proveedor];
       if (diasDeCredito === 0 || calendario.hace(cuando) - diasDeCredito !== hace) continue;
       const centavos = renglones.reduce((suma, uno) => suma + uno.centavos, 0);
-      const entrada = { proveedorId: proveedorDe(taller, proveedor), documentos: [], pago: { forma: 'transferencia' as const, centavos, referencia: null } };
-      await taller.hace(`pago:${cuando}:${proveedor}`, pagar, entrada, como('11:30'));
+      await pagarle(lista, dia, `pago:${cuando}:${proveedor}`, { proveedor, centavos, hora: '11:30' });
     }
   }
   if (hace === 0) {
-    for (const { proveedor, centavos, hora } of pagosDeLaExpo(calendario, compras)) {
-      if (calendario.a(dia, hora) > ahora) continue;
-      const entrada = { proveedorId: proveedorDe(taller, proveedor), documentos: [], pago: { forma: 'transferencia' as const, centavos, referencia: null } };
-      await taller.hace(`pago:expo:${proveedor}`, pagar, entrada, como(hora));
+    for (const pago of pagosDeLaExpo(calendario, compras)) {
+      if (calendario.a(dia, pago.hora) <= ahora) await pagarle(lista, dia, `pago:expo:${pago.proveedor}`, pago);
     }
   }
   const categoriaDe = (nombre: string) => taller.dio<{ readonly id: string }>(`categoria:${nombre}`).id;
@@ -352,27 +377,50 @@ async function contarUno(taller: Taller, insumo: ClaveDeInsumo, faltan: number |
 
 // ── Las ventas ──────────────────────────────────────────────────────────────
 
-async function venderElDia(lista: Lista, dia: string, caja: CajaDeLaCuenta): Promise<Vendido> {
+/**
+ * Lo que se sirve ese día. El que todavía no termina se planea una vez y se guarda con todo y precios: si durante la visita cambian
+ * la carta, un nombre o las mesas, las demás corridas siguen el mismo plan. La víspera también, porque sobre ella se arma la expo.
+ */
+async function lasDelDia(lista: Lista, dia: string, completo: boolean): Promise<readonly CuentaServida[]> {
   const { taller, calendario, salon, ahora } = lista;
+  if (haySuPlan(taller, dia)) return suPlan(taller, dia);
+  const vispera = calendario.dia(1);
+  // Lo que ya se vendió sin guardar su plan salió de un almacén más lleno: para que salga igual, no se mira cuánto queda.
+  const yaVendio = taller.dieron(`ventas:${dia}:`).length > 0;
+  const deLaExpo = (cocina: Cocina) => ({
+    ayer: loQueSeSirvio(taller, vispera),
+    almacen: yaVendio ? null : paraVender(cocina, saleSinVenderse(lista, cocina.libro, dia, ahora)),
+  });
+  const planea = (cocina: Cocina) => planear(taller.negocio.id, calendario, salon, dia, dia === calendario.para ? deLaExpo(cocina) : {});
+  const servidas = await servirElDia(taller, salon, planea, calendario.a(dia, ABRE_LA_CAJA));
+  return completo && dia !== vispera ? servidas : guardarElPlan(taller, dia, servidas);
+}
+
+async function venderElDia(lista: Lista, dia: string, caja: CajaDeLaCuenta): Promise<Vendido> {
+  const { taller, calendario, salon, ahora, avisa } = lista;
   const { negocio } = taller;
-  const todas = planear(negocio.id, calendario, salon, dia);
   const completo = calendario.a(dia, YA_NO_HAY_NADIE) <= ahora;
+  const todas = await lasDelDia(lista, dia, completo);
   const barra = await abrirLaBarra(lista, dia, completo);
   const empiezaLaBarra = calendario.a(dia, '13:00');
-  const cuentas = completo ? todas : todas.filter((una) => una.dia.terminaEn <= ahora);
+  const terminadas = completo ? todas : todas.filter((una) => una.dia.terminaEn <= ahora);
   const hasta = completo ? calendario.a(dia, YA_NO_HAY_NADIE) : ahora;
-  const paso = `ventas:${dia}:${completo ? 'completo' : String(cuentas.length)}`;
-  if (cuentas.length === 0 || (!taller.hecho(paso) && !(await sigueAbierta(taller, caja.cajaId)))) return { cuentas: 0, centavos: 0 };
+  const paso = `ventas:${dia}:${completo ? 'completo' : String(terminadas.length)}`;
+  if (terminadas.length === 0 || (!taller.hecho(paso) && !(await sigueAbierta(taller, caja.cajaId)))) return { cuentas: 0, centavos: 0 };
+  const yaSaltadas = saltadasDe(taller, dia);
+  const cuentas = terminadas.filter(({ id }) => !yaSaltadas.has(id));
   const hacer = vender({
     negocio,
-    salon,
+    saca: salon.quienes.piso[0] ?? null,
     cuentas,
-    clienteDe: (cliente) => clienteDe(taller, cliente),
     cajaDe: (una) => (barra !== null && cobradaEn(una) >= empiezaLaBarra && (una.mesa === null || una.mesa.zona === SECCION_DE_LA_BARRA) ? barra : caja),
   });
   const vendido = await taller.hace(paso, hacer, { dia, cuentas: cuentas.map(({ id }) => id) }, { quien: negocio.equipo.duena, en: hasta });
-  for (const { id, dia: cuenta, cliente } of cuentas) {
-    if (cliente?.conTarjeta === true) await sumarVisita(lista, dia, { cuentaId: id, cliente, en: masTarde(cobradaEn(cuenta), 2) });
+  const saltadas = saltadasDe(taller, dia);
+  if (saltadas.size > yaSaltadas.size) avisa(`${dia}: ${String(saltadas.size - yaSaltadas.size)} cuentas no se escribieron: ya no alcanzaba lo que hay en el almacén.`);
+  for (const { id, dia: cuenta, cliente: nombre } of cuentas) {
+    const cliente = CLIENTES.find((uno) => uno.nombre === nombre);
+    if (cliente?.conTarjeta === true && !saltadas.has(id)) await sumarVisita(lista, dia, { cuentaId: id, cliente, en: masTarde(cobradaEn(cuenta), 2) });
   }
   return vendido;
 }

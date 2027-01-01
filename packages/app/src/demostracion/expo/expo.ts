@@ -7,6 +7,7 @@ import { pasosDeLaCasa, ponerLaCasa, porNombrar } from './casa.ts';
 import { llenarLaDespensa, pasosDeLaDespensa } from './despensa.ts';
 import { apartarMesas, darDeAltaClientes, pasosDeLaGente } from './gente.ts';
 import { RESERVAS } from './negocio-inventado.ts';
+import { haySuPlan, suPlan } from './plan-guardado.ts';
 import { comoQuedo, comoVaHoy } from './revision.ts';
 import { vivirLasSemanas } from './semanas.ts';
 import { abrirNegocio, abrirTaller, aparatosDe, PREFIJO, type Taller } from './taller.ts';
@@ -134,7 +135,8 @@ async function contarLoQueHaria(taller: Taller, { calendario, ahora, hoy, avisa 
   const salon = await leerSalon(taller, ahora);
   let [cuentas, pesos] = [0, 0];
   for (const dia of losDias(calendario.desde, hoy)) {
-    const suyas = planear(taller.negocio.id, calendario, salon, dia).filter((una) => una.dia.terminaEn <= ahora);
+    const todas = haySuPlan(taller, dia) ? suPlan(taller, dia) : planear(taller.negocio.id, calendario, salon, dia);
+    const suyas = todas.filter((una) => una.dia.terminaEn <= ahora);
     const precio = new Map([...salon.carta.orden, ...salon.carta.llevar].map(({ id, precioCentavos }) => [id, Number(precioCentavos)]));
     const vende = suyas.reduce(
       (suma, { dia: { plan } }) => suma + plan.rondas.flat().reduce((van, uno) => van + (precio.get(uno.productoId) ?? 0) * uno.cantidad, 0),

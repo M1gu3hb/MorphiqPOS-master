@@ -1,16 +1,25 @@
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
-import { cerrarDb, conTransaccion, repoExpo } from '@morphiqpos/data';
+import { cerrarDb, conTransaccion, repoExpo, type Transaccion } from '@morphiqpos/data';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { ZodType } from 'zod';
 
+import { agotar } from '../../carta/agotar.ts';
+import { archivarPlatillo, crearPlatillo, guardarPlatillo } from '../../carta/platillos.ts';
+import { verFichaDePlatillo } from '../../carta/ver.ts';
+import type { DefinicionComando } from '../../definicion.ts';
 import type { Entorno } from '../../entorno.ts';
+import { ponerNombre } from '../../personas/cambiar.ts';
 import { comoDueno } from '../../pruebas/dueno.ts';
 import { crearNegocio } from '../negocio.ts';
 import { RESTAURANTE_DE_DEMOSTRACION } from '../restaurante.ts';
+import { masTarde } from './calendario.ts';
 import { llenar, type PorLlenar } from './expo.ts';
-import { NEGOCIO_DE_PRUEBA } from './taller.ts';
+import { suPlan } from './plan-guardado.ts';
+import { abrirNegocio, abrirTaller, aparatosDe, NEGOCIO_DE_PRUEBA, type Taller } from './taller.ts';
+import type { CuentaServida } from './ventas.ts';
 
 /** El guion que llena el negocio de prueba, de punta a punta. Con pocos días de ventas, para que no tarde. */
 
@@ -78,6 +87,57 @@ async function retrato(): Promise<Readonly<Record<string, unknown>>> {
   });
 }
 
+
+/** Lo que corre el guion dice cuánto va arriba de ayer. */
+async function cuantoVa(ahora: Date): Promise<number> {
+  const dicho: string[] = [];
+  await correr({ ahora, para: null, avisa: (texto) => dicho.push(texto) });
+  return Number(/Hoy va ([\d.]+) % arriba de ayer/.exec(dicho.join('\n'))?.[1]);
+}
+/** El mismo taller del guion, para hacer a mano lo que se haría enfrente del prospecto. */
+async function conTaller<T>(ahora: Date, hacer: (taller: Taller) => Promise<T>): Promise<T> {
+  const negocio = await abrirNegocio(NEGOCIO_DE_PRUEBA, ahora);
+  return hacer(await abrirTaller({ ...negocio, aparatos: await aparatosDe(negocio) }, entorno.pimienta));
+}
+const aMano = <E extends ZodType, S>(ahora: Date, accion: DefinicionComando<Transaccion, E, S>, entrada: E['_input']): Promise<S> =>
+  conTaller(ahora, (taller) => taller.ve(accion, entrada, { quien: taller.negocio.equipo.duena, en: ahora }));
+
+interface Escrita {
+  readonly id: string;
+  readonly total: number;
+  readonly renglones: readonly { readonly que: string; readonly cuantos: number; readonly precio: number }[];
+}
+/** Las cuentas de la expo que ya están escritas, con lo que lleva cada una. */
+async function escritas(): Promise<readonly Escrita[]> {
+  return conTransaccion(async (tx) => {
+    const { rows } = await sql<Escrita>`
+      select o.id, o.total_centavos::float8 as total,
+             (select jsonb_agg(jsonb_build_object('que', l.producto_nombre, 'cuantos', l.cantidad::float8, 'precio', l.precio_unitario_centavos) order by l.orden_visual)
+                from orden_lineas l where l.orden_id = o.id) as renglones
+        from ordenes o
+       where o.organizacion_id = ${negocioId} and (o.created_at at time zone 'America/Mexico_City')::date = ${PARA}::date
+       order by o.id
+    `.execute(tx);
+    return rows;
+  });
+}
+const comoEscrita = ({ id, renglones, descuento }: CuentaServida): Escrita => ({
+  id,
+  total: renglones.reduce((suma, { vale, cantidad }) => suma + Number(vale.precioCentavos) * cantidad, 0) - Number(descuento?.centavos ?? 0n),
+  renglones: renglones.map(({ nombre, cantidad, vale }) => ({ que: nombre, cuantos: cantidad, precio: Number(vale.precioCentavos) })),
+});
+/** Quién pidió el descuento grande. */
+async function quienDescuenta(): Promise<readonly string[]> {
+  return conTransaccion(async (tx) => {
+    const { rows } = await sql<{ nombre: string }>`
+      select p.nombre from ordenes o join empleos e on e.id = o.descuento_pide_id join personas p on p.id = e.persona_id
+       where o.organizacion_id = ${negocioId} and o.descuento_valor = 1500 and o.descuento_autoriza_id <> o.descuento_pide_id
+         and (o.created_at at time zone 'America/Mexico_City')::date = ${PARA}::date
+    `.execute(tx);
+    return rows.map(({ nombre }) => nombre);
+  });
+}
+
 beforeAll(async () => {
   const esta = await conTransaccion((tx) => repoExpo.leerPorSlug(tx, NEGOCIO_DE_PRUEBA));
   if (esta === null) await conTransaccion((tx) => crearNegocio(tx, { ...RESTAURANTE_DE_DEMOSTRACION, slug: NEGOCIO_DE_PRUEBA }));
@@ -134,5 +194,109 @@ describe('llenar el negocio de prueba', () => {
     expect(await paraMirar('2026-12-17')).toEqual({ descuentos: 0, hechos: 1 });
     expect((await nombres()).filter((nombre) => /prueba|^Meser/.test(nombre))).toEqual([]);
     expect(await nombres()).toContain('Ofelia Cantoral');
+    expect(await quienDescuenta()).toEqual(['Ximena Tovar']);
+  }, UN_RATO_MS);
+
+  it('si durante la visita cambian precios, carta, nombres y mesas, las demás corridas siguen el plan de la primera', async () => {
+    const primeras = await escritas();
+    const plan = await conTaller(EN_LA_EXPO, async (taller) => suPlan(taller, PARA));
+    const platillos = [...new Set(plan.filter(({ dia }) => dia.terminaEn > EN_LA_EXPO).flatMap(({ renglones }) => renglones.map(({ productoId }) => productoId)))];
+    const [sube = '', seAcaba = '', sale = ''] = platillos;
+    const { version, precioCentavos, seccionId } = await aMano(EN_LA_EXPO, verFichaDePlatillo, { id: sube });
+    await aMano(EN_LA_EXPO, guardarPlatillo, { id: sube, version, cambio: { precioCentavos: precioCentavos + 1_400 } });
+    await aMano(EN_LA_EXPO, agotar, { tipo: 'platillo', id: seAcaba, agotado: true });
+    await aMano(EN_LA_EXPO, archivarPlatillo, { id: sale });
+    await aMano(EN_LA_EXPO, crearPlatillo, { nombre: 'Aguachile de la visita', precioCentavos: 21_000, seccionId });
+    const deQuien = await conTransaccion((tx) => sql<{ id: string }>`select e.id from empleos e join personas p on p.id = e.persona_id where e.organizacion_id = ${negocioId} and p.nombre = 'Ximena Tovar'`.execute(tx));
+    await aMano(EN_LA_EXPO, ponerNombre, { persona: deQuien.rows[0]?.id ?? '', nombre: 'Abril Zamudio' });
+    await conTransaccion((tx) =>
+      sql`insert into mesas (organizacion_id, sucursal_id, zona_id, numero, capacidad, orden)
+          select organizacion_id, sucursal_id, zona_id, 97, 6, 97 from mesas where organizacion_id = ${negocioId} and zona_id is not null limit 1`.execute(tx),
+    );
+
+    const mal: unknown[] = [];
+    for (const minutos of [5, 10, 30, 120, 300, 510]) {
+      const ahora = masTarde(EN_LA_EXPO, minutos);
+      const va = await cuantoVa(ahora);
+      if (!(va >= 5 && va <= 25)) mal.push({ minutos, va });
+      const tocan = plan.filter(({ dia }) => dia.terminaEn <= ahora);
+      const ya = await escritas();
+      expect(ya).toEqual(tocan.map(comoEscrita).toSorted((a, b) => (a.id < b.id ? -1 : 1)));
+      expect(ya.filter(({ id }) => primeras.some((una) => una.id === id))).toEqual(primeras);
+      expect(await paraMirar(PARA)).toEqual({ descuentos: 1, hechos: 0 });
+    }
+    expect(mal).toEqual([]);
+    expect(await escritas()).toHaveLength(plan.length);
+    expect(await quienDescuenta()).toEqual(['Abril Zamudio']);
+    expect(await retrato()).toMatchObject({ en_negativo: 0, abiertas: 0 });
+  }, UN_RATO_MS);
+
+  it('vaciado, se vuelve a planear con la carta de ahora', async () => {
+    await vaciar();
+    const [suyo] = await conTransaccion((tx) => repoExpo.loQueSeVende(tx, negocioId));
+    const { id = '', nombre = '' } = suyo ?? {};
+    const { version } = await aMano(EN_LA_EXPO, verFichaDePlatillo, { id });
+    await aMano(EN_LA_EXPO, guardarPlatillo, { id, version, cambio: { precioCentavos: 12_300 } });
+    expect(await cuantoVa(EN_LA_EXPO)).toBeGreaterThanOrEqual(5);
+    const plan = await conTaller(EN_LA_EXPO, async (taller) => suPlan(taller, PARA));
+    const suyos = plan.flatMap(({ renglones }) => renglones.filter((uno) => uno.nombre === nombre).map(({ vale }) => Number(vale.precioCentavos)));
+    expect(Math.min(...suyos)).toBeGreaterThanOrEqual(12_300);
+    expect(new Set((await escritas()).map(({ id: una }) => una)).size).toBe(plan.filter(({ dia }) => dia.terminaEn <= EN_LA_EXPO).length);
+  }, UN_RATO_MS);
+
+  it('lo que ya no alcanza se salta entero y no aparece después, y nada queda en negativo', async () => {
+    const despues = masTarde(EN_LA_EXPO, 90);
+    const plan = await conTaller(EN_LA_EXPO, async (taller) => suPlan(taller, PARA));
+    const tocan = plan.filter(({ dia }) => dia.terminaEn > EN_LA_EXPO && dia.terminaEn <= despues);
+    const insumoId = tocan[0]?.renglones.find(({ gasta }) => gasta.length > 0)?.gasta[0]?.insumoId ?? '';
+    const poner = (cantidad: number) => conTransaccion((tx) => sql`update existencias set cantidad = ${cantidad} where insumo_id = ${insumoId}`.execute(tx));
+    await poner(0);
+    await cuantoVa(despues);
+    const ya = new Set((await escritas()).map(({ id }) => id));
+    for (const { id, renglones } of tocan) expect([id, ya.has(id)]).toEqual([id, !renglones.some(({ gasta }) => gasta.some((uno) => uno.insumoId === insumoId))]);
+    expect(ya.has(tocan[0]?.id ?? '')).toBe(false);
+    await poner(1_000_000);
+    await cuantoVa(masTarde(despues, 5));
+    expect((await escritas()).some(({ id }) => id === tocan[0]?.id)).toBe(false);
+    expect(await retrato()).toMatchObject({ en_negativo: 0 });
+  }, UN_RATO_MS);
+
+  it('sembrado antes de que se guardara el plan, sigue sin tronar ni repetir', async () => {
+    const antes = await escritas();
+    await comoDueno((tx) => sql`delete from comandos_ejecutados where organizacion_id = ${negocioId} and (idempotency_key like 'expo:plan:%' or idempotency_key like 'expo:compras:%')`.execute(tx));
+    const [suyo] = await conTransaccion((tx) => repoExpo.loQueSeVende(tx, negocioId));
+    const { version } = await aMano(EN_LA_EXPO, verFichaDePlatillo, { id: suyo?.id ?? '' });
+    await aMano(EN_LA_EXPO, guardarPlatillo, { id: suyo?.id ?? '', version, cambio: { precioCentavos: 15_700 } });
+    await correr({ ahora: masTarde(EN_LA_EXPO, 240), para: null });
+    await correr({ ahora: masTarde(EN_LA_EXPO, 510), para: null });
+    const ya = await escritas();
+    expect(ya.length).toBeGreaterThan(antes.length);
+    expect(ya.filter(({ id }) => antes.some((una) => una.id === id))).toEqual(antes);
+    expect(await retrato()).toMatchObject({ en_negativo: 0, abiertas: 0 });
+  }, UN_RATO_MS);
+
+  it('si la carta cambia la noche antes, sólo se planea lo que alcanza: no se salta ninguna y sigue del 5 al 25 % arriba', async () => {
+    await vaciar();
+    await correr();
+    const vendidos = await conTransaccion((tx) =>
+      sql<{ id: string }>`
+        select p.id from orden_lineas l join productos p on p.id = l.producto_id and p.activo and p.destino = 'venta'
+         where p.organizacion_id = ${negocioId} group by p.id order by count(*) desc, p.nombre limit 7`.execute(tx),
+    );
+    const [sale, ...suben] = vendidos.rows.map(({ id }) => id).toReversed();
+    for (const id of suben) {
+      const { version, precioCentavos } = await aMano(AHORA, verFichaDePlatillo, { id });
+      await aMano(AHORA, guardarPlatillo, { id, version, cambio: { precioCentavos: precioCentavos + 1_400 } });
+    }
+    await aMano(AHORA, archivarPlatillo, { id: sale ?? '' });
+    const mal: unknown[] = [];
+    for (const hora of ['09:00', '11:00', '13:00', '15:00', '18:00', '21:00', '23:30']) {
+      const va = await cuantoVa(new Date(`${PARA}T${hora}:00-06:00`));
+      if (!(va >= 5 && va <= 25)) mal.push({ hora, va });
+    }
+    expect(mal).toEqual([]);
+    const plan = await conTaller(EN_LA_EXPO, async (taller) => suPlan(taller, PARA));
+    expect((await escritas()).map(({ id }) => id)).toEqual(plan.map(({ id }) => id).toSorted());
+    expect(await retrato()).toMatchObject({ en_negativo: 0, abiertas: 0 });
   }, UN_RATO_MS);
 });

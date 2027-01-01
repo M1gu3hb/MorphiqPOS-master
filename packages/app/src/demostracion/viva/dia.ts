@@ -74,6 +74,13 @@ function llegadas(azar: Azar, dia: string): readonly number[] {
   }).toSorted((a, b) => a - b);
 }
 
+/** Lo que hay para vender, y cuánto se lleva cada cuenta. */
+export interface LoQueHay {
+  readonly hay: ReadonlyMap<string, number>;
+  /** Nulo: la carta no la deja pedir. */
+  readonly gasta: (plan: PlanDeCuenta) => ReadonlyMap<string, number> | null;
+}
+
 export interface DiaPorPlanear {
   readonly semilla: string;
   /** `AAAA-MM-DD`. */
@@ -85,6 +92,10 @@ export interface DiaPorPlanear {
   readonly puede: QueSePuede;
   /** Cuándo llega cada quien, en milisegundos después de abrir y en orden. Sin decirlo, sale del azar. */
   readonly llegan?: readonly number[];
+  /** Quién hace el descuento grande del día, si ya se sabe. */
+  readonly descuentaId?: string | null;
+  /** Para no planear lo que no se podría servir. Sin decirlo, alcanza para todo. */
+  readonly almacen?: LoQueHay | null;
 }
 
 /** Las cuentas de un día, por hora de llegada. Dos grupos nunca comparten mesa. */

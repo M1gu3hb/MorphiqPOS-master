@@ -67,6 +67,8 @@ export interface Taller {
   apunta<S>(paso: string, datos: S): Promise<S>;
   /** Lo que contestó un paso que ya se hizo. */
   dio<S>(paso: string): S;
+  /** Lo que contestaron todos los que empiezan así. */
+  dieron<S>(prefijo: string): readonly S[];
   /** Una acción que sólo mira. */
   ve<E extends ZodType, S>(accion: Accion<E, S>, entrada: E['_input'], como: Como): Promise<S>;
   /** Una lectura suelta, con sus reintentos. */
@@ -203,6 +205,7 @@ export async function abrirTaller(negocio: Negocio, pimienta: string): Promise<T
       if (!ya.has(PREFIJO + paso)) throw new Error(`Falta hacer «${paso}».`);
       return ya.get(PREFIJO + paso) as S;
     },
+    dieron: <S>(prefijo: string) => [...ya].filter(([clave]) => clave.startsWith(PREFIJO + prefijo)).map(([, dio]) => dio as S),
     lee: (fn) => insistiendo(() => conTransaccion(fn)),
     // La clave de lo que sólo mira no se guarda; la de lo suelto que escribe no se repite.
     ve: (accion, entrada, como) => pedir(accion.nombre, accion, entrada, como, randomUUID()),

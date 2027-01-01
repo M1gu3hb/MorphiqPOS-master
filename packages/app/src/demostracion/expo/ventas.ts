@@ -18,21 +18,22 @@ import { areasDe } from '../../orden/enviar.ts';
 import { payloadDeAuditoria } from '../../saneado.ts';
 import { topesDelNegocio } from '../../venta/topes.ts';
 import { azarDe } from '../viva/azar.ts';
-import { leerLaCocina, type Cocina } from '../viva/cocinar.ts';
-import { ABRE_LA_CAJA, cobradaEn, planearElDia, type CuentaDelDia, type DiaPorPlanear } from '../viva/dia.ts';
+import { leerLaCocina, seGasto, type Cocina } from '../viva/cocinar.ts';
+import { ABRE_LA_CAJA, cobradaEn, planearElDia, type CuentaDelDia, type DiaPorPlanear, type LoQueHay } from '../viva/dia.ts';
 import { escribirCuenta, type CuentaHecha, type LoEscrito, type RastroHecho } from '../viva/filas.ts';
 import { pedibles, type CartaDeHoy, type QueSePuede } from '../viva/plan.ts';
-import { quienAtiende, quienesTrabajan, type Quienes } from '../viva/quienes.ts';
+import { quienAtiende, quienesTrabajan, type Persona, type Quienes } from '../viva/quienes.ts';
 import { descuentoDe } from '../viva/totales.ts';
+import { loQueSobra } from './alcanza.ts';
 import type { Calendario } from './calendario.ts';
-import { idFijo } from './gente.ts';
-import { planearLaExpo, planearLaVispera, semillaDe } from './los-dos-dias.ts';
-import { CLIENTES, SE_ACABO, type Cliente } from './negocio-inventado.ts';
+import { clienteDe, idFijo } from './gente.ts';
+import { loDeAyer, planearLaExpo, planearLaVispera, semillaDe, type Cobro } from './los-dos-dias.ts';
+import { CLIENTES, DESCUENTA, SE_ACABO, type Cliente } from './negocio-inventado.ts';
 import type { Negocio, Taller } from './taller.ts';
 
 /**
- * Las ventas de un día. Con la misma carta salen siempre las mismas cuentas, en la misma base y en otra: por eso se pueden
- * escribir por partes, y repetirlas no las hace dos veces.
+ * Las ventas de un día: se planea quién viene y qué pide, se sirve —ahí queda cuánto vale cada cosa y quién la atendió— y se
+ * escribe por partes, conforme cada cuenta termina. Con la misma carta sale siempre el mismo día, en esta base y en otra.
  */
 
 /** La semilla no es del negocio a propósito: lo que se revisó en una base de prueba es lo que sale en la de verdad. */
@@ -43,6 +44,8 @@ export interface Salon {
   readonly mesas: readonly repoExpo.MesaDelSalon[];
   readonly puede: QueSePuede;
   readonly quienes: Quienes;
+  /** Quien pide el descuento grande del día de la expo. Nula: no hay nadie que se llame así. */
+  readonly descuenta: Persona | null;
 }
 
 export interface CuentaPlaneada {
@@ -50,6 +53,14 @@ export interface CuentaPlaneada {
   readonly semilla: string;
   readonly dia: CuentaDelDia;
   readonly cliente: Cliente | null;
+  /** Nula: quien le toque. */
+  readonly atiende: Persona | null;
+}
+
+/** Con todo decidido, hasta lo que vale cada cosa: sólo le faltan su folio y su caja. */
+export interface CuentaServida extends Omit<CuentaHecha, 'folio' | 'numero'> {
+  /** Cómo se llama el conocido que vino. */
+  readonly cliente: string | null;
 }
 
 const porNombre = (a: { readonly nombre: string }, b: { readonly nombre: string }) => a.nombre.localeCompare(b.nombre, 'es');
@@ -74,6 +85,7 @@ export async function leerSalon(taller: Taller, ahora: Date): Promise<Salon> {
       mesas: await repoExpo.mesasDelSalon(tx, id, sucursalId),
       puede: { formasDePago, propina: propina.activa, descuentos: descuentosActivos },
       quienes,
+      descuenta: quienes.piso.find(({ nombre, rol }) => nombre === DESCUENTA.nombre && rol === DESCUENTA.rol) ?? null,
     };
     if (salon.carta.orden.length === 0 || salon.mesas.length === 0) throw new Error('El negocio de prueba no tiene carta o mesas.');
     return salon;
@@ -85,10 +97,22 @@ const sinLoQueSeAcabo = ({ orden, llevar }: CartaDeHoy): CartaDeHoy => ({
   llevar: llevar.filter(({ nombre }) => nombre !== SE_ACABO.platillo),
 });
 
-type LoDelSalon = Pick<Salon, 'carta' | 'mesas' | 'puede'>;
+type LoDelSalon = Pick<Salon, 'carta' | 'mesas' | 'puede' | 'descuenta'>;
+
+const loCobrado = ({ renglones, descuento }: CuentaServida): bigint => sinCancelar(renglones) - (descuento?.centavos ?? 0n);
+const sinCancelar = (renglones: CuentaServida['renglones']): bigint =>
+  renglones.reduce((suma, { vale, cantidad, cancelado }) => suma + (cancelado ? 0n : vale.precioCentavos * BigInt(cantidad)), 0n);
+
+/** Lo que ya se sabe cuando se planea el día de la expo. */
+interface AntesDeLaExpo {
+  /** Lo que se sirvió la víspera. */
+  readonly ayer?: readonly CuentaServida[] | null;
+  /** Lo que hay para vender: si la carta cambió después de comprar, sólo se planea lo que alcanza. */
+  readonly almacen?: LoQueHay | null;
+}
 
 /** El día de la expo se arma sobre su víspera; los demás, cada uno por su lado. */
-function cuentasDe(calendario: Calendario, { carta, mesas, puede }: LoDelSalon, dia: string): readonly CuentaDelDia[] {
+function cuentasDe(calendario: Calendario, { carta, mesas, puede, descuenta }: LoDelSalon, dia: string, { ayer = null, almacen = null }: AntesDeLaExpo): readonly CuentaDelDia[] {
   const por = (suyo: string): DiaPorPlanear => ({
     semilla: SEMILLA,
     dia: suyo,
@@ -96,15 +120,24 @@ function cuentasDe(calendario: Calendario, { carta, mesas, puede }: LoDelSalon, 
     salon: mesas,
     carta: suyo >= calendario.para ? sinLoQueSeAcabo(carta) : carta,
     puede,
+    descuentaId: descuenta?.empleoId ?? null,
   });
   const vispera = calendario.dia(1);
   if (dia === vispera) return planearLaVispera(por(vispera));
-  return dia === calendario.para ? planearLaExpo(por(dia), planearLaVispera(por(vispera)), por(vispera)) : planearElDia(por(dia));
+  if (dia !== calendario.para) return planearElDia(por(dia));
+  return planearLaExpo({ ...por(dia), almacen }, ayer === null ? loDeAyer(por(vispera), planearLaVispera(por(vispera))) : ayer.map((una) => comoCobro(una, por(vispera).abreEn)));
 }
 
+const comoCobro = (una: CuentaServida, abreEn: Date): Cobro => ({
+  en: cobradaEn(una.dia).getTime() - abreEn.getTime(),
+  centavos: Number(loCobrado(una)),
+  clase: una.dia.plan.clase,
+});
+
 /** Las cuentas de ese día, con quién de los conocidos vino. */
-export function planear(negocioId: string, calendario: Calendario, { carta, mesas, puede }: LoDelSalon, dia: string): readonly CuentaPlaneada[] {
-  const cuentas = cuentasDe(calendario, { carta, mesas, puede }, dia);
+export function planear(negocioId: string, calendario: Calendario, salon: LoDelSalon, dia: string, yaSeSabe: AntesDeLaExpo = {}): readonly CuentaPlaneada[] {
+  const { carta, descuenta } = salon;
+  const cuentas = cuentasDe(calendario, salon, dia, yaSeSabe);
   const nombres = new Map(carta.orden.map(({ id, nombre }) => [id, nombre]));
   const deQuien = repartirClientes(cuentas, { dia, hace: calendario.hace(dia), nombres });
   return cuentas.map((cuenta, i) => ({
@@ -112,6 +145,7 @@ export function planear(negocioId: string, calendario: Calendario, { carta, mesa
     semilla: semillaDe(SEMILLA, dia, i),
     dia: cuenta,
     cliente: deQuien.get(cuenta) ?? null,
+    atiende: dia === calendario.para && cuenta.plan.descuento !== null ? descuenta : null,
   }));
 }
 
@@ -136,25 +170,25 @@ function repartirClientes(cuentas: readonly CuentaDelDia[], { dia, hace, nombres
   return suyas;
 }
 
-type SinNumero = Omit<CuentaHecha, 'folio' | 'numero'>;
 type Topes = (rol: string) => TopeDePuesto;
 
 /** Quién la atendió, qué se sirvió y cuánto se le descontó. Nulo: pidieron algo que la carta no deja. */
 export function servir(
   { quienes, cocina, topeDe }: { readonly quienes: Quienes; readonly cocina: Cocina; readonly topeDe: Topes },
-  { id, semilla, dia }: CuentaPlaneada,
+  { id, semilla, dia, cliente, atiende: suya }: CuentaPlaneada,
   clienteId: string | null,
-): SinNumero | null {
+): CuentaServida | null {
   const azar = azarDe(semilla);
   const renglones = cocina.prepara(azar, dia.plan);
   if (renglones === null) return null;
   const cobra = azar.elige(quienes.caja);
-  const atiende = dia.mesa === null ? cobra : quienAtiende(quienes, azar, dia.mesa.deFijoId);
+  const leToca = dia.mesa === null ? cobra : quienAtiende(quienes, azar, dia.mesa.deFijoId);
+  const atiende = suya ?? leToca;
   const gerencia = azar.elige(quienes.gerencia);
-  const base = renglones.reduce((suma, { vale, cantidad, cancelado }) => suma + (cancelado ? 0n : vale.precioCentavos * BigInt(cantidad)), 0n);
+  const base = sinCancelar(renglones);
   if (base <= 0n) return null;
   const descuento = descuentoPermitido(topeDe, base, dia.plan.descuento?.puntosBase ?? 0, { atiende, gerencia });
-  return { id, dia, renglones, atiende, cobra, cocina: azar.elige(quienes.cocina), gerencia, clienteId, descuento };
+  return { id, dia, renglones, atiende, cobra, cocina: azar.elige(quienes.cocina), gerencia, clienteId, descuento, cliente: cliente?.nombre ?? null };
 }
 
 /** El mismo permiso que en la pantalla: lo da quien atiende si le alcanza su tope; si no, gerencia. */
@@ -172,6 +206,36 @@ function descuentoPermitido(
   return puedeAutorizar(monto, base, tope) ? { centavos: monto, autoriza, ...tope } : null;
 }
 
+/** Lo que hay para vender. `aparte`: lo que ese día se va a ir de otra forma. */
+export const paraVender = ({ hay, prepara }: Cocina, aparte: ReadonlyMap<string, number>): LoQueHay => ({
+  hay: new Map([...hay].map(([insumoId, cuanto]) => [insumoId, cuanto - (aparte.get(insumoId) ?? 0)])),
+  gasta: (plan) => {
+    const renglones = prepara(azarDe(''), plan);
+    return renglones === null ? null : seGasto(renglones);
+  },
+});
+
+/** Con la carta, los precios y los costos de este momento. La que la carta no deja pedir no llega. */
+export function servirElDia(taller: Taller, salon: Salon, planea: (cocina: Cocina) => readonly CuentaPlaneada[], en: Date): Promise<readonly CuentaServida[]> {
+  const { negocio } = taller;
+  const mirar = definirComando({
+    nombre: 'demostracion.expo_servir',
+    entidad: 'orden',
+    escribe: false,
+    roles: DE_LA_DIRECCION,
+    entrada: z.object({}),
+    ejecutar: async (ctx: Contexto): Promise<readonly CuentaServida[]> => {
+      const con = {
+        quienes: salon.quienes,
+        cocina: await leerLaCocina(ctx, negocio.sucursalId, salon.carta),
+        topeDe: await topesDelNegocio(ctx.tx, negocio.id, negocio.ajustes.venta),
+      };
+      return planea(con.cocina).flatMap((una) => servir(con, una, una.cliente && clienteDe(taller, una.cliente)) ?? []);
+    },
+  });
+  return taller.ve(mirar, {}, { quien: negocio.equipo.duena, en });
+}
+
 export interface CajaDeLaCuenta {
   readonly cajaId: string;
   readonly terminalId: string;
@@ -179,15 +243,32 @@ export interface CajaDeLaCuenta {
 
 export interface PorVender {
   readonly negocio: Negocio;
-  readonly salon: Salon;
-  readonly cuentas: readonly CuentaPlaneada[];
-  readonly clienteDe: (cliente: Cliente) => string;
+  /** Quien saca del almacén lo que se vendió. */
+  readonly saca: Persona | null;
+  readonly cuentas: readonly CuentaServida[];
   readonly cajaDe: (cuenta: CuentaDelDia) => CajaDeLaCuenta;
 }
 
 export interface Vendido {
   readonly cuentas: number;
   readonly centavos: number;
+  /** Las que no se escribieron, porque en el almacén ya no alcanzaba. Ya no se escriben después: nadie vende una hora tarde. */
+  readonly saltadas?: readonly string[];
+}
+
+/** Las que alcanzan con lo que hay, en el orden en que se cobraron. La que dejaría algo en negativo se queda fuera entera. */
+export function lasQueAlcanzan(
+  cuentas: readonly CuentaServida[],
+  hay: ReadonlyMap<string, number>,
+): { readonly alcanzan: readonly CuentaServida[]; readonly saltadas: readonly string[] } {
+  let queda = hay;
+  const fuera = new Set<string>();
+  for (const cuenta of cuentas.toSorted((a, b) => cobradaEn(a.dia).getTime() - cobradaEn(b.dia).getTime())) {
+    const sobra = loQueSobra(queda, seGasto(cuenta.renglones));
+    if (sobra === null) fuera.add(cuenta.id);
+    else queda = sobra;
+  }
+  return { alcanzan: cuentas.filter(({ id }) => !fuera.has(id)), saltadas: [...fuera] };
 }
 
 /** Escribe de una vez las cuentas de ese día que ya terminaron. Una sola transacción: o quedan todas, o ninguna. */
@@ -200,7 +281,7 @@ export const vender = (por: PorVender) =>
     entrada: z.object({ dia: z.string(), cuentas: z.array(z.string()) }),
     ejecutar: async (ctx: Contexto, { dia }): Promise<Vendido> => {
       const { tx } = ctx;
-      const { negocio, salon, cajaDe } = por;
+      const { negocio, saca, cajaDe } = por;
       const { id: organizacionId, sucursalId, ajustes } = negocio;
       ctx.auditar({ entidadId: organizacionId, payload: { dia } });
 
@@ -209,30 +290,29 @@ export const vender = (por: PorVender) =>
       if (faltan.length === 0) return { cuentas: 0, centavos: 0 };
       const cajas = [...new Set(faltan.map((una) => cajaDe(una.dia).cajaId))];
       await repoCajas.apartarCajas(tx, organizacionId, cajas, 'cobrar');
-      const cocina = await leerLaCocina(ctx, sucursalId, salon.carta);
-      const topeDe = await topesDelNegocio(tx, organizacionId, ajustes.venta);
-      const sinNumero = faltan.flatMap((una) => servir({ quienes: salon.quienes, cocina, topeDe }, una, una.cliente && por.clienteDe(una.cliente)) ?? []);
 
       const almacenId = await repoExistencias.almacenDe(tx, organizacionId, sucursalId);
       await repoInsumos.apartarUniones(tx, organizacionId, 'mover');
-      await repoExistencias.apartarExistencias(tx, { organizacionId, almacenId, ahora: ctx.ahora }, [...cocina.hay.keys()]);
+      const insumoIds = [...new Set(faltan.flatMap(({ renglones }) => renglones.flatMap(({ gasta }) => gasta.map(({ insumoId }) => insumoId))))];
+      await repoExistencias.apartarExistencias(tx, { organizacionId, almacenId, ahora: ctx.ahora }, insumoIds);
+      const { alcanzan, saltadas } = lasQueAlcanzan(faltan, await repoExpo.cuantoHay(tx, almacenId, insumoIds));
       const { impuesto, reglas } = ajustes;
-      const escritas = (await numerar(tx, { organizacionId, sucursalId, dia }, sinNumero)).map((cuenta) =>
+      const escritas = (await numerar(tx, { organizacionId, sucursalId, dia }, alcanzan)).map((cuenta) =>
         escribirCuenta({ organizacionId, sucursalId, ...cajaDe(cuenta.dia), dia, impuesto, cocinaPct: reglas.cocina }, cuenta),
       );
       await guardar(tx, escritas);
       await repoExistencias.moverExistencia(
         tx,
-        { organizacionId, almacenId, empleadoId: salon.quienes.piso[0]?.empleoId ?? null, ahora: ctx.ahora },
+        { organizacionId, almacenId, empleadoId: saca?.empleoId ?? null, ahora: ctx.ahora },
         escritas.flatMap((una) => una.movimientos),
       );
-      await repoExpo.anotar(tx, organizacionId, escritas.flatMap(({ rastros }, i) => rastros.map((uno) => anotado(negocio, uno, terminalDe(sinNumero[i], cajaDe), ctx.correlationId))));
+      await repoExpo.anotar(tx, organizacionId, escritas.flatMap(({ rastros }, i) => rastros.map((uno) => anotado(negocio, uno, terminalDe(alcanzan[i], cajaDe), ctx.correlationId))));
       const centavos = escritas.flatMap(({ filas }) => filas.ordenes ?? []).reduce((suma, orden) => suma + Number(orden['total_centavos']), 0);
-      return { cuentas: escritas.length, centavos };
+      return { cuentas: escritas.length, centavos, saltadas };
     },
   });
 
-const terminalDe = (cuenta: SinNumero | undefined, cajaDe: PorVender['cajaDe']): string | null => (cuenta === undefined ? null : cajaDe(cuenta.dia).terminalId);
+const terminalDe = (cuenta: CuentaServida | undefined, cajaDe: PorVender['cajaDe']): string | null => (cuenta === undefined ? null : cajaDe(cuenta.dia).terminalId);
 
 /** El renglón de Registros, igual al que deja el envoltorio de las acciones. */
 function anotado(
@@ -272,7 +352,7 @@ async function guardar(tx: Transaccion, escritas: readonly LoEscrito[]): Promise
 async function numerar(
   tx: Transaccion,
   { organizacionId, sucursalId, dia }: Readonly<Record<'organizacionId' | 'sucursalId' | 'dia', string>>,
-  cuentas: readonly SinNumero[],
+  cuentas: readonly CuentaServida[],
 ): Promise<readonly CuentaHecha[]> {
   if (cuentas.length === 0) return [];
   const paraLlevar = cuentas.filter((una) => una.dia.mesa === null);

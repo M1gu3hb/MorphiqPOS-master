@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { esErrorDominio } from '@morphiqpos/contracts';
 import { repoCarta, repoGastoVendido, type repoExistencias } from '@morphiqpos/data';
-import { gastaUno } from '@morphiqpos/domain/inventario';
+import { gastaUno, type Libro } from '@morphiqpos/domain/inventario';
 
 import { leerLibro } from '../../inventario/libro.ts';
 import { Rechazo } from '../../fallos.ts';
@@ -18,6 +18,8 @@ export interface Cocina {
   readonly prepara: (azar: Azar, plan: PlanDeCuenta) => readonly RenglonHecho[] | null;
   /** Lo que decía haber de cada insumo al que se le lleva cuenta. */
   readonly hay: ReadonlyMap<string, number>;
+  /** Las recetas, y de qué se hace cada cosa. */
+  readonly libro: Libro;
 }
 
 /** ¿Se negó una regla del negocio? Lo demás es un error de verdad. */
@@ -63,6 +65,7 @@ export async function leerLaCocina(ctx: Contexto, sucursalId: string, carta: Car
 
   return {
     hay,
+    libro,
     prepara: (azar, plan) => {
       const deMesa = plan.clase === 'mesa';
       const cual = loQueSeCancela(azar, plan);
@@ -81,6 +84,16 @@ export async function leerLaCocina(ctx: Contexto, sucursalId: string, carta: Car
 /** Cuál de la primera ronda, con el azar de esa cuenta todavía sin usar. Negativo: nada. */
 export function loQueSeCancela(azar: Azar, { cancela, rondas: [primera = []] }: PlanDeCuenta): number {
   return cancela === null || primera.length < 2 ? -1 : azar.entre(0, primera.length - 1);
+}
+
+/** Cuánto se lleva del almacén una cuenta. Lo que se canceló sin empezar no gasta. */
+export function seGasto(renglones: readonly RenglonHecho[]): ReadonlyMap<string, number> {
+  const suma = new Map<string, number>();
+  for (const { gasta, cantidad, cancelado } of renglones) {
+    if (cancelado === 'pendiente') continue;
+    for (const uno of gasta) suma.set(uno.insumoId, (suma.get(uno.insumoId) ?? 0) + Number(uno.cantidad) * cantidad);
+  }
+  return suma;
 }
 
 /** Cuánto se fue de cada insumo. */

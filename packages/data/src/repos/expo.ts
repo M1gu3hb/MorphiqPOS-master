@@ -173,6 +173,20 @@ export async function yaEscritas(
   return new Set(filas.map(({ id }) => id));
 }
 
+/** Cuánto hay de esos insumos en un almacén. Los que no llevan cuenta no vienen. */
+export async function cuantoHay(
+  tx: Transaccion,
+  almacenId: string,
+  insumoIds: readonly string[],
+): Promise<ReadonlyMap<string, number>> {
+  const { rows } = await sql<{ id: string; hay: number }>`
+    select e.insumo_id as id, e.cantidad::float8 as hay
+      from existencias e join insumos i on i.id = e.insumo_id and i.lleva_cuenta
+     where e.almacen_id = ${almacenId} and e.insumo_id = any(${insumoIds as string[]}::uuid[])
+  `.execute(tx);
+  return new Map(rows.map(({ id, hay }) => [id, hay]));
+}
+
 export interface Anotado {
   readonly identidadId: string | null;
   readonly terminalId: string | null;

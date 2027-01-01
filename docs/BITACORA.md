@@ -2,6 +2,14 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## El plan del día de la expo queda fijo
+
+- El guion que llena el negocio de prueba planea el día de la expo una sola vez, en su primera corrida, y guarda el plan con sus precios. Las demás corridas lo siguen, aunque durante la visita cambien un precio, la carta, un nombre o las mesas. Vaciar y volver a llenar (`--de-nuevo`) sí planea otra vez.
+- Una cuenta que ya no alcanza con lo que hay en el almacén no se escribe, ni entonces ni después. Ninguna queda a medias y nada queda en negativo.
+- Si la carta cambió después de hacer las compras, sólo se planea lo que alcanza con lo que hay.
+- El descuento de 15 % del día de la expo siempre lo pide Ximena Tovar, y cae en una mesa que ella puede atender.
+- Sin migraciones y sin nada nuevo en pantalla: el plan va donde el guion ya apuntaba sus pasos.
+
 ## 1 de enero de 2027 · Una respuesta perdida ya no deja esperando
 
 Se nota sólo al construir con `MOTOR=1`. Sin migraciones y sin más llamadas.
