@@ -59,13 +59,25 @@ async function conOtra(hacer) {
   }
 }
 
+/** La base suelta lo que se quedó a medias: callado este tiempo, también el candado. Mientras trabaja, da señales de vida. */
+const CALLADO_A_LO_MAS = '40s';
+const SENAL_CADA_MS = 10_000;
+
 /** Dos corridas a la vez se estorban. El candado dura lo que esa conexión. */
 const soloUno = (hacer) =>
   conOtra(async (conexion) => {
     await conexion.query('begin');
-    const { rows } = await conexion.query("select pg_try_advisory_xact_lock(hashtext('guion-de-la-expo')) as es_mio");
+    const { rows } = await conexion.query(
+      "select pg_try_advisory_xact_lock(hashtext('guion-de-la-expo')) as es_mio, set_config('idle_in_transaction_session_timeout', $1, true)",
+      [CALLADO_A_LO_MAS],
+    );
     if (!rows[0].es_mio) throw new HayOtra();
-    return hacer();
+    const senales = setInterval(() => conexion.query('select 1').catch(() => undefined), SENAL_CADA_MS);
+    try {
+      return await hacer();
+    } finally {
+      clearInterval(senales);
+    }
   });
 
 const contesta = () =>

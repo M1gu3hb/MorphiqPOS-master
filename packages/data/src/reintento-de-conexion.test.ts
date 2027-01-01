@@ -19,6 +19,7 @@ function lecturaQueFalla(errores: readonly Error[]) {
 describe('reconocer que se cayó la conexión', () => {
   it('por su código o por el texto de pg', () => {
     expect(esFalloDeConexion(conCodigo('ECONNRESET'))).toBe(true);
+    expect(esFalloDeConexion(conCodigo('25P03'))).toBe(true);
     expect(esFalloDeConexion(new Error('Connection terminated unexpectedly'))).toBe(true);
   });
 

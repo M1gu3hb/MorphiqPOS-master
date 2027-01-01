@@ -1,7 +1,8 @@
 import { attachDatabasePool } from '@vercel/functions';
-import { Kysely, PostgresDialect, type Transaction } from 'kysely';
+import { Kysely, type Transaction } from 'kysely';
 import pg from 'pg';
 
+import { PostgresConLimite } from './con-limite.ts';
 import type { Esquema } from './esquema.ts';
 import { registrar } from './observabilidad.ts';
 import { tlsPara } from './tls.ts';
@@ -63,13 +64,25 @@ export function obtenerDb(): Kysely<Esquema> {
   // En Vercel la función se congela entre peticiones y las conexiones ociosas no se cierran a tiempo.
   // Esto la mantiene despierta hasta que se cierren. Fuera de Vercel no hace nada.
   attachDatabasePool(pool);
-  // Sin alguien que lo escuche, un error de una conexión ociosa tumba el proceso entero.
-  pool.on('error', () => {
-    registrar({ nivel: 'error', modulo: 'postgres', mensaje: 'Se cayó una conexión ociosa.' });
-  });
+  // Un corte que nadie escucha tumba el proceso entero, con todo lo que esté atendiendo.
+  pool.on('connect', escucharElCorte);
+  // De la que estaba sin usar avisa además el grupo. Ya quedó anotado.
+  pool.on('error', () => undefined);
 
-  db = new Kysely<Esquema>({ dialect: new PostgresDialect({ pool }) });
+  db = new Kysely<Esquema>({ dialect: new PostgresConLimite({ pool }) });
   return db;
+}
+
+/**
+ * Desde que se abre y mientras dure: el grupo sólo escucha a las que nadie usa. Lo anota una vez, sin el error, que trae datos.
+ * La consulta que iba falla sola, y el grupo tira la conexión.
+ */
+function escucharElCorte(conexion: pg.PoolClient): void {
+  let anotado = false;
+  conexion.on('error', () => {
+    if (!anotado) registrar({ nivel: 'error', modulo: 'postgres', mensaje: 'Se cortó una conexión con la base.' });
+    anotado = true;
+  });
 }
 
 /** Cierra las conexiones. Lo usan las pruebas y los guiones. */

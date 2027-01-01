@@ -14,6 +14,8 @@ const DE_LA_CONEXION = [
   'Connection terminated unexpectedly',
   'Client has encountered a connection error',
   'terminating connection due to administrator command',
+  // La base soltó lo que se quedó a medias.
+  '25P03',
 ];
 
 export function esFalloDeConexion(error: unknown): boolean {

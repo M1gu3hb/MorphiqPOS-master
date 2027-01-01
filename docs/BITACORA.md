@@ -2,6 +2,16 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 1 de enero de 2027 · Un corte de internet ya no detiene al motor
+
+- Si la conexión con la base se corta a media operación, falla sólo esa operación. Antes podía detenerse el proceso con todo lo que estuviera atendiendo.
+- La base suelta lo que se quedó a medias a los 20 segundos. El límite viaja en el mismo mensaje que abre la transacción: no cuesta otra consulta y se acaba con ella.
+- Lo que se quedó a medias contesta como corte y no como un «no»: la pantalla pregunta con la misma clave antes de ofrecer repetirlo.
+- El guion de los datos de ejemplo sigue solo al volver el internet.
+- Sin migraciones ni cambios en la base.
+- Comprobado: 600 transacciones con cortes a propósito, ninguna escritura a medias y ninguna repetida. La operación más larga se quedó callada menos de un segundo, con una conexión muy lenta.
+- **Falta:** verlo en el sitio publicado.
+
 ## 1 de enero de 2027 · «El día» cambia en cuanto se cobra
 
 Se nota sólo al construir con `MOTOR=1`. Sin migraciones y sin más llamadas.
