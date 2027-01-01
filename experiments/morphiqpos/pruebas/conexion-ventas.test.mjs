@@ -37,7 +37,6 @@ beforeEach(async () => {
   await m.traerVenta()
 })
 const cuerpos = (de = a) => de.mandadas(RUTA).map((x) => x.cuerpo)
-const pausa = (ms) => new Promise((listo) => setTimeout(listo, ms))
 
 test('mientras no contesta el servidor no se enseña nada inventado; luego, lo suyo', async () => {
   const con = await abre(aparato('Otra', srv), DUENA)
@@ -166,10 +165,11 @@ test('lo que cambia otra persona se ve, y no se pisa: cada quien manda sólo lo 
 test('lo que dejó a medias una persona no sale con la sesión de otra', async () => {
   const va = m.vc.ponerPropina(20)
   m.salir()
+  m.cerrar()
   m.entrar((await m.puerta.probarPin(ADMIN)).persona)
   m.asentar()
   assert.equal(await va.va, false)
-  await pausa(50)
+  await pantalla.quieta()
   assert.deepEqual(cuerpos(), [])
   await m.traerVenta()
   assert.equal(m.vc.ventasVivas().propina.puesta, AJUSTES.propina.puesta)
@@ -178,7 +178,7 @@ test('lo que dejó a medias una persona no sale con la sesión de otra', async (
 test('anotar billetes se guarda en el servidor, y al recargar sigue como se dejó', async () => {
   assert.equal(m.vc.ponerBilletes(true).ok, true)
   assert.equal(m.vc.ventasVivas().anotarBilletes, true)
-  await pausa(700)
+  await pantalla.quieta()
   assert.deepEqual(cuerpos(), [{ anotarBilletes: true }])
   assert.equal(srv.ajustes.anotarBilletes, true)
   await m.traerVenta()
@@ -191,7 +191,7 @@ test('cobro con terminal nace apagado, y se prende y se apaga en el servidor', a
   assert.equal(m.vc.ventasVivas().cobroConTerminal, false)
   for (const aparte of [true, false]) {
     assert.equal(m.vc.ponerTerminalAparte(aparte).ok, true)
-    await pausa(700)
+    await pantalla.quieta()
     assert.equal(srv.ajustes.cobroConTerminal, aparte)
     await m.traerVenta()
     assert.equal(m.vc.ventasVivas().cobroConTerminal, aparte)

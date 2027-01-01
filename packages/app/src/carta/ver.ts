@@ -1,5 +1,5 @@
 import type { CartaParaEditar, FichaDePlatillo, GrupoDeBiblioteca, PlatilloEnCarta } from '@morphiqpos/contracts';
-import { repoGrupos, repoPlatillos, repoSeccionesDeCarta } from '@morphiqpos/data';
+import { repoGrupos, repoPlatillos, repoSeccionesDeCarta, repoVersionDeCarta } from '@morphiqpos/data';
 import { alcanzaPara, costoDe, type Libro } from '@morphiqpos/domain/inventario';
 import { z } from 'zod';
 
@@ -10,7 +10,7 @@ import { DE_GERENCIA } from '../inventario/roles.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
 import { yaNoEsta } from './entradas.ts';
-import { fotosDeLaCarta } from './fotos.ts';
+import { AJUSTE_DE_FOTOS, fotosDeLaCarta } from './fotos.ts';
 import { esMarca } from './marcas.ts';
 
 const TREINTA_DIAS = 30 * 86_400_000;
@@ -68,6 +68,25 @@ export const verCartaParaEditar = definirComando({
       gruposQuitados: await repoGrupos.leerQuitados(tx, organizacionId),
     };
   },
+});
+
+/**
+ * Sólo su versión, para quien ya la tiene y pregunta si cambió. Sirve también para la ficha de un platillo: si cambia la de toda la
+ * carta se vuelve a leer la suya, que es una.
+ */
+export const versionParaEditar = definirComando({
+  nombre: 'carta.version_para_editar',
+  entidad: 'producto',
+  escribe: false,
+  roles: DE_GERENCIA,
+  entrada: z.object({ id: id.optional() }),
+  ejecutar: async ({ tx, ambito, ahora }: Contexto) =>
+    repoVersionDeCarta.versionParaEditar(tx, {
+      organizacionId: ambito.organizacionId,
+      sucursalId: sucursalDe(ambito),
+      ahora,
+      ajuste: AJUSTE_DE_FOTOS,
+    }),
 });
 
 export async function fichaEnPantalla(

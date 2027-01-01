@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
 
 import { conMesas, mesaEn, SALA, uuid } from './conexion-mesas.mjs'
-import { aparato, pantallaConMotor, servidorDeMentira } from './conexion-motor.mjs'
+import { aparato, enElCamino, pantallaConMotor, servidorDeMentira } from './conexion-motor.mjs'
 
 const PINES = {
   '0901': { id: uuid(1001), quien: 'Dora Prueba', rol: 'dueno' },
@@ -25,20 +25,14 @@ before(async () => {
 })
 after(() => pantalla.cerrar())
 
-const pasan = async (n = 30) => {
-  for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r))
-}
-/** Lo que se espera a que se deje de escribir, y lo que tarda en ir y volver. */
-const seGuarda = async () => {
-  await new Promise((r) => setTimeout(r, 700))
-  await pasan()
-}
+/** Se deja de escribir, va y vuelve. */
+const seGuarda = () => pantalla.quieta()
 async function entra(con, pin) {
   const r = await con.puerta.probarPin(pin)
   con.entrar(r.persona)
   con.asentar()
   await con.traerNegocio()
-  await pasan()
+  await seGuarda()
 }
 beforeEach(async () => {
   srv = servidorDeMentira({ ...PINES })
@@ -140,7 +134,7 @@ test('sin red se queda como se dejó, se dice, y sale solo cuando vuelve', async
   assert.equal(m.vivo.negocio().telefono, '55 1111 2222')
   a.red = {}
   await m.traerNegocio()
-  await pasan()
+  await seGuarda()
   assert.deepEqual(dijo, [false, true])
   assert.equal(t.negocio.telefono, '55 1111 2222')
 })
@@ -153,7 +147,7 @@ test('se pierde la respuesta: no se afirma nada, se guarda una vez y luego se ve
   assert.deepEqual(dijo, [null])
   a.red = {}
   await m.revisar()
-  await pasan()
+  await seGuarda()
   assert.equal(m.vivo.negocio().telefono, '55 1111 2222')
   assert.equal(mandado().length, 1)
 })
@@ -180,10 +174,13 @@ test('lo que cambió otro aparato no pisa lo que aquí se está cambiando, ni se
 
 test('dos cambios seguidos llegan en su orden y queda el último', async () => {
   await entra(m, DUENA)
+  const va = (a.red['guardar-negocio'] = enElCamino())
   cambia({ telefono: '55 1111 1111' })
-  await new Promise((r) => setTimeout(r, 470))
+  await va.salio
   cambia({ telefono: '55 2222 2222' })
+  va.suelta()
   await seGuarda()
+  assert.deepEqual(mandado(), [{ telefono: '55 1111 1111' }, { telefono: '55 2222 2222' }])
   assert.equal(t.negocio.telefono, '55 2222 2222')
   assert.equal(m.vivo.negocio().telefono, '55 2222 2222')
 })
@@ -200,17 +197,17 @@ test('lo que dejó a medias una persona no se manda con la sesión de otra', asy
 
 test('lo de una persona contesta que no cuando ya está otra: no se le dice, y lo que ella escribe se guarda', async () => {
   await entra(m, GERENTE)
-  let suelta
-  a.red = { 'guardar-negocio': { espera: new Promise((r) => (suelta = r)), yaSalio: true } }
+  const va = enElCamino({ yaSalio: true })
+  a.red = { 'guardar-negocio': va }
   const suyo = cambia({ telefono: '55 8888 8888' })
-  await new Promise((r) => setTimeout(r, 500))
+  await va.salio
   m.salir()
   m.cerrar()
   a.red = {}
   await entra(m, DUENA)
   const dijo = cambia({ telefono: '55 7777 7777' })
-  suelta()
-  await pasan()
+  va.suelta()
+  await seGuarda()
   assert.equal(m.vivo.negocio().telefono, '55 7777 7777')
   await seGuarda()
   assert.equal(t.negocio.telefono, '55 7777 7777')

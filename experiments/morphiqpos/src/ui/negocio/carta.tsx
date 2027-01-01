@@ -13,7 +13,7 @@ import { avisar } from '../aviso'
 import { cx, teclasRadio, useMedia } from '../base'
 import { Continuo } from '../continuo'
 import { Boton } from '../controles'
-import { useDeshacer } from '../en-su-lugar'
+import { NoSeGuarda, useDeshacer } from '../en-su-lugar'
 import { Hoja } from '../hoja'
 import { Tarjeta } from '../tarjeta'
 import { DESDE_AHORA } from './cambiar-precio'
@@ -24,6 +24,7 @@ import { ListaCarta } from './lista-carta'
 import { PlatilloNuevo } from './platillo-nuevo'
 import { PreciosEnLote } from './precios-lote'
 import { Receta } from './receta'
+import { SalioDeLaCarta } from './salio-de-la-carta'
 
 // La carta, para la dueña: a la izquierda la lista, con el precio a un toque; a la derecha la ficha viva, igual a como sale en
 // Tomar orden, y en su reverso la receta. Es la misma carta del turno: lo que se cambia aquí ya lo trae Orden.
@@ -50,10 +51,20 @@ export function Carta() {
   const [guardando, setGuardando] = useState(false)
   const lo = useLoDeLaCarta()
   const d = useDeshacer()
-  // En pantalla ancha siempre hay una ficha a la vista: la elegida, o la primera.
-  const p = viva.find((x) => x.id === elegido) ?? (ancha ? carta[0] : undefined)
-  const cual = p?.id ?? null
+  // En pantalla ancha siempre hay una ficha a la vista: la elegida, o la primera. Si otra persona saca la elegida no se cierra sola: puede
+  // tener algo escrito.
+  const p = toda.find((x) => x.id === elegido) ?? (ancha ? carta[0] : undefined)
+  /** La que se pidió que volviera y todavía no contesta. */
+  const [vuelve, setVuelve] = useState<string | null>(null)
+  const salio = p !== undefined && (p.id === vuelve || Boolean(p.baja))
+  // La que salió ya no tiene ficha que pedir.
+  const cual = (!salio && p?.id) || null
   useEffect(() => mirarCarta(cual), [cual])
+  const regresar = (id: string) => {
+    setVuelve(id)
+    momento('agregar')
+    despues(darDeBaja(id, false), () => setVuelve(null), () => setVuelve(null))
+  }
   const elegir = (id: string) => {
     if (id !== elegido) setLado('ficha')
     setElegido(id)
@@ -71,8 +82,12 @@ export function Carta() {
     momento('abrir')
   }
   const ficha = p && (
-    <div key={`${p.id}-${lado}`} className="a-voltea" data-lado={lado}>
-      {lado === 'ficha' ? <FichaViva p={p} d={d} alVoltear={voltear} alCerrar={() => setElegido(null)} /> : <Receta p={p} d={d} alVoltear={voltear} />}
+    // Tocarla es elegirla: si otra persona pone un platillo antes que éste, no se cambia por el primero a media palabra.
+    <div key={`${p.id}-${lado}`} className="a-voltea" data-lado={lado} onFocus={() => setElegido(p.id)}>
+      <Continuo>{salio && <div key="salio" className="pb-5"><SalioDeLaCarta nombre={p.nombre} vuelve={p.id === vuelve} alVolver={() => regresar(p.id)} alCerrar={() => setElegido(null)} /></div>}</Continuo>
+      <NoSeGuarda value={salio}>
+        {lado === 'ficha' ? <FichaViva p={p} d={d} alVoltear={voltear} alCerrar={() => setElegido(null)} /> : <Receta p={p} d={d} alVoltear={voltear} />}
+      </NoSeGuarda>
     </div>
   )
 
@@ -155,7 +170,10 @@ export function Carta() {
               setFiltro('todo')
               setLado('ficha')
               setElegido(id)
-              avisar({ titulo: `Entró a la carta: ${x.nombre}`, detalle: 'Ya se puede pedir', icono: Add01Icon, accion: { texto: 'Deshacer', alHacer: d.anota(() => void darDeBaja(id, true)) } })
+              avisar({ titulo: `Entró a la carta: ${x.nombre}`, detalle: 'Ya se puede pedir', icono: Add01Icon, accion: { texto: 'Deshacer', alHacer: d.anota(() => {
+                  setElegido((x) => (x === id ? null : x))
+                  void darDeBaja(id, true)
+                }) } })
             },
             () => setGuardando(false),
           )

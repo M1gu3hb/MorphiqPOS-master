@@ -153,13 +153,15 @@ export async function quitar(
 }
 
 /** Las que se quitaron y pueden regresar, la última primero. */
-export async function leerQuitadas(tx: Transaccion, organizacionId: string): Promise<readonly SeccionQuitada[]> {
-  const { rows } = await sql<SeccionQuitada>`
+export const lasQuitadas = (organizacionId: string) => sql<SeccionQuitada>`
     select id, quitada ->> 'nombre' as nombre, quitada ->> 'pasaronA' as "pasaronA", quitada -> 'platillos' as platillos
       from categorias
      where organizacion_id = ${organizacionId} and tipo = 'producto' and not activa and quitada is not null
      order by quitada ->> 'en' desc, id
-  `.execute(tx);
+  `;
+
+export async function leerQuitadas(tx: Transaccion, organizacionId: string): Promise<readonly SeccionQuitada[]> {
+  const { rows } = await lasQuitadas(organizacionId).execute(tx);
   return rows;
 }
 

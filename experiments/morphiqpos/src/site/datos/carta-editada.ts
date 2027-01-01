@@ -9,6 +9,7 @@ import { idDeTrabajo } from '../idavuelta'
 import { personaActual } from '../persona'
 import { alEmpezarCarta, estaLaDeOrden, pusieronOtraCarta, traerCarta } from './carta-viva'
 import { comando } from './comandos/comando'
+import { vieneEnElPulso } from './espejo'
 import { aLaVista, conVuelta, cuidarLoQueVa, decirLoQueQuedo, falta, formar as formarse, porQueNoLlega, sinRepetir, soltarFila, yaNoEsLoQueVeia, type Contesta, type Lee, type Paro } from './fila'
 import { NoSePudo } from './gesto'
 import { huella } from './huella'
@@ -22,7 +23,7 @@ import { cambioParaElMotor, detalleDeFicha, detallesDeOrden, DONDE, grupoDeBibli
 // tocó, no se guarda encima y se dice. Dos personas pueden cambiar cosas distintas del mismo platillo; la misma cosa, no sin verla.
 // Lo que ya salió a cocina conserva su precio: eso lo cuida el servidor.
 
-/** Cada cuánto se vuelve a pedir mientras se está viendo (ms). */
+/** Con el pulso llega en cada vuelta. Si no viene ahí, cada cuánto se pide mientras se está viendo (ms). */
 const CADA = 10_000
 
 let leida: CartaParaEditar | null = null
@@ -68,16 +69,28 @@ async function traerParaEditar(sola = false): Promise<void> {
   // Ya es de otra persona, contestó después de una más nueva, o se guardó algo mientras venía.
   if (!de || personaActual()?.id !== de || turno < puestas || van !== guardadas) return
   puestas = turno
-  alDiaCon = van
   llego = performance.now()
+  const abierta = suya && ([suya.datos.id, detalleDeFicha(suya.datos)] as const)
+  // La misma que ya se ve: no hay nada que volver a pintar. Después de guardar sí se pone, aunque haya quedado como estaba antes.
+  if (sola && alDiaCon === van && !estaLaDeOrden() && !deOrden && igual(leida, carta.datos) && (!abierta || igual(detalles.get(abierta[0]), abierta[1]))) return
+  alDiaCon = van
   leida = carta.datos
-  detalles = new Map([...detalles, ...(deOrden ? detallesDeOrden(deOrden.datos) : []), ...(suya ? [[suya.datos.id, detalleDeFicha(suya.datos)] as const] : [])])
+  detalles = new Map([...detalles, ...(deOrden ? detallesDeOrden(deOrden.datos) : []), ...(abierta ? [abierta] : [])])
   colocar()
 }
-/** Mientras alguien la ve. Lo llama datos/vigia.ts en cada vuelta. */
+/**
+ * Mientras alguien la ve. Lo llama datos/vigia.ts en cada vuelta. La carta y la ficha abierta vienen en el pulso, y sólo si cambiaron: así lo
+ * que hace otra persona se ve en la que sigue, sin otra llamada.
+ */
 export async function traerLoQueSeEdita(sola = false): Promise<void> {
-  if (!viendo || performance.now() - llego < CADA) return
-  await buscar(sola)
+  if (!viendo) return
+  const viene = sola && yaViene()
+  if (viene || performance.now() - llego >= CADA) await buscar(sola)
+}
+function yaViene(): boolean {
+  // Se pregunta por las dos: la que todavía no iba se forma para el pulso que sigue.
+  const [lista, suya] = [vieneEnElPulso('carta-para-editar', {}), !ficha || vieneEnElPulso('ficha-de-platillo', { id: ficha })]
+  return lista && suya
 }
 async function buscar(sola = false) {
   try {

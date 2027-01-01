@@ -12,13 +12,13 @@ import { build } from 'esbuild'
 import { conGanchos, piezas, SRC, texto } from './pantalla-viva.mjs'
 
 const nada = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? [][Symbol.iterator].bind([]) : k === 'visibilityState' ? 'hidden' : k === 'getAttribute' || k === 'getElementById' ? () => null : nada), apply: () => nada, set: () => true, construct: () => nada })
-const ADENTRO = ['ListaCarta', 'Seccion', 'PrecioEnFila', 'NumeroEnSuLugar', 'TextoEnSuLugar', 'FichaViva', 'OpcionesDelGrupo', 'BotonDeshacer', 'PreciosEnLote', 'Receta', 'RenglonDeReceta', 'GastosFijos', 'LoUltimo', 'QueMasTrajo', 'Pagar', 'DeshacerPago', 'Boton']
+const ADENTRO = ['ListaCarta', 'Seccion', 'PrecioEnFila', 'NumeroEnSuLugar', 'TextoEnSuLugar', 'FichaViva', 'LaTarjeta', 'OpcionesDelGrupo', 'BotonDeshacer', 'PreciosEnLote', 'Receta', 'RenglonDeReceta', 'GastosFijos', 'LoUltimo', 'QueMasTrajo', 'Pagar', 'DeshacerPago', 'Boton']
 let dir, url, serie = 0
 /** Lo que se avisó, en orden. */
 let dicho = []
 before(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'carta-y-almacen-'))
-  const contents = `export * from '~/site/sesion'; export { entrar } from '~/site/persona'; export { equipo } from '~/data/personal'; export * as alm from '~/site/almacen'; export * as reglas from '~/data/almacen'; export * as menu from '~/data/menu'
+  const contents = `export * from '~/site/sesion'; export { entrar } from '~/site/persona'; export { equipo } from '~/data/personal'; export * as alm from '~/site/almacen'; export * as reglas from '~/data/almacen'; export * as menu from '~/data/menu'; export { darDeBaja } from '~/site/carta'
     export * as numeros from '~/ui/en-su-lugar'; export * as editar from '~/data/carta-editar'; export * as nota from '~/data/nota-compra'; export { cifrasDelTurno } from '~/site/datos/estado'
     import { vivir } from 'react'; import { Carta } from '~/ui/negocio/carta'; import { Compras } from '~/ui/almacen/compras'; import { PorPagar } from '~/ui/almacen/por-pagar'
     const TODAS = ${JSON.stringify(ADENTRO)}
@@ -65,6 +65,51 @@ const pega = (p, dice, que) => {
   campo(p, dice).props.onChange({ target: { value: que } })
   campo(p, dice).props.onBlur()
 }
+
+// ─── Otra persona saca el platillo que se está escribiendo ──────────────────
+
+const queLleva = (p) => todo(p).find((e) => e.type === 'textarea' && e.props['aria-label'] === 'Qué lleva')
+const nombreEnFicha = (p) => todo(p).find((e) => e.type === 'textarea' && e.props['aria-label'] === 'Nombre del platillo').props.value
+async function escribiendo() {
+  const v = await ventana()
+  const p = v.abreCarta()
+  toca(p, /Rib eye/)
+  const era = v.menu.platillo('ribeye')
+  queLleva(p).props.onFocus()
+  queLleva(p).props.onChange({ target: { value: 'Con nopales' } })
+  v.darDeBaja('ribeye', true)
+  return { v, p, era }
+}
+const avisaQueSalio = (p) => todo(p).some((e) => e.type?.name === 'SalioDeLaCarta')
+
+test('la ficha no se cierra y lo escrito sigue ahí; al volver a ponerlo se guarda', async () => {
+  const { v, p, era } = await escribiendo()
+  assert.ok(avisaQueSalio(p))
+  assert.deepEqual([nombreEnFicha(p), queLleva(p).props.value], [era.nombre, 'Con nopales'])
+  queLleva(p).props.onBlur()
+  assert.deepEqual([queLleva(p).props.value, v.menu.platillo('ribeye').nota], ['Con nopales', era.nota])
+  todo(p).find((e) => e.type?.name === 'SalioDeLaCarta').props.alVolver()
+  assert.ok(!avisaQueSalio(p))
+  assert.deepEqual([v.menu.platillo('ribeye').baja, v.menu.platillo('ribeye').nota, queLleva(p).props.value], [undefined, 'Con nopales', 'Con nopales'])
+})
+
+test('si la cierra, se va lo escrito y se ve la primera', async () => {
+  const { v, p, era } = await escribiendo()
+  todo(p).find((e) => e.type?.name === 'SalioDeLaCarta').props.alCerrar()
+  assert.ok(!avisaQueSalio(p))
+  assert.notEqual(nombreEnFicha(p), era.nombre)
+  assert.equal(v.menu.platillo('ribeye').nota, era.nota)
+})
+
+test('si la quita quien la está viendo, se cierra como siempre', async () => {
+  const v = await ventana()
+  const p = v.abreCarta()
+  toca(p, /Rib eye/)
+  toca(p, /^Quitar de la carta/)
+  assert.ok(v.menu.platillo('ribeye').baja)
+  assert.ok(!avisaQueSalio(p))
+  assert.notEqual(nombreEnFicha(p), v.menu.platillo('ribeye').nombre)
+})
 
 // ─── Lo que se teclea es lo que se guarda ───────────────────────────────────
 

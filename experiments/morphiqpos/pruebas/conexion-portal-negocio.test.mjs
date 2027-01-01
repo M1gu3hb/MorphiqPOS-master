@@ -34,18 +34,12 @@ before(async () => {
 })
 after(() => pantalla.cerrar())
 
-const pasan = async (n = 40) => {
-  for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r))
-}
-const seGuarda = async () => {
-  await new Promise((r) => setTimeout(r, 700))
-  await pasan()
-}
+const seGuarda = () => pantalla.quieta()
 async function entra(con, pin) {
   con.entrar((await con.puerta.probarPin(pin)).persona)
   con.asentar()
   await con.traerMesas()
-  await pasan()
+  await seGuarda()
 }
 
 const ANA = { id: 'q1', numero: 1, nombre: 'Ana', silla: 0, alergia: 'nuez' }
@@ -208,7 +202,7 @@ test('cambió mientras se veía: no se manda, y se vuelve a ver como quedó', as
   await entra(m, MEMO)
   t.de(1).llamada = llamada([{ ...TACOS, cantidad: 3 }])
   await assert.rejects(m.pedido.abreYManda(1, 1, 0, [TACOS.renglonId]), /cambió mientras lo veías/i)
-  await pasan()
+  await seGuarda()
   assert.equal(m.pedido.pedidoDe(mesa(1)).renglones[0].linea.cantidad, 3)
   assert.equal(s.salieron.length, 0)
 })
@@ -249,7 +243,7 @@ test('Portal QR: la muestra pide de la carta de ese negocio, y sin platillos no 
     m.ponerCarta(carta)
     const puerta = m.puertaDeMuestra(viste)
     puerta.foto()
-    await pasan()
+    await seGuarda()
     return [...new Set(puerta.foto().lineas.map((l) => l.nombre))]
   }
   assert.deepEqual(await piden([{ id: 'x1', nombre: 'Mole', categoria: 'brasa', precio: 90, nota: '' }, { id: 'x2', nombre: 'Atole', categoria: 'bebidas', precio: 30, nota: '', agotado: true }]), ['Mole'])
@@ -284,7 +278,7 @@ test('lo que dejó a medias una persona no sale con la sesión de otra', async (
   await seGuarda()
   a.red = {}
   m.salir()
-  await pasan()
+  await seGuarda()
   await entra(m, MEMO)
   assert.equal(m.puesto.faltaElPuesto(), false)
   await m.puesto.traerPuesto().catch(() => undefined)

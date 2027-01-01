@@ -2,6 +2,22 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 1 de enero de 2027 · La carta se actualiza sola mientras la dueña la edita
+
+Se nota sólo al construir con `MOTOR=1`. Sin migraciones y sin más llamadas.
+
+- **Lo que cambia otra persona se ve en 6 segundos o menos** (antes, de 7 a 16): un precio, lo que lleva un platillo, uno nuevo o uno que salió.
+- **Lo que está escribiendo no se borra.** Si alguien cambió lo mismo, se le avisa y ella decide cuál queda.
+- **Si otra persona saca el platillo que tiene abierto, su ficha no se cierra.** Le dice que ya no está en la carta y puede volver a ponerlo con lo que había escrito.
+
+## 1 de enero de 2027 · Seis pruebas que ya no dependen del reloj
+
+Sólo pruebas; la app no cambia.
+
+- **Ya no fallan porque la computadora esté ocupada.** Esperaban un tiempo fijo; ahora esperan a que pase lo que van a mirar.
+- **Con un servidor lento** (900 milésimas por respuesta) pasan las 82; antes fallaban 29.
+- **La de reservas ya no falla de madrugada.** Usaba la hora de la computadora y, cerca de las cinco, sus reservas caían en otro día. Ahora en esa prueba siempre son las ocho de la noche.
+
 ## Los datos de ejemplo aguantan los cambios de la visita
 
 - **Los datos de la expo aguantan que alguien quite o dé de baja cosas durante la visita.** Si falta el gerente, la caja o la cocina, suple alguien de gerencia. La cuenta de un cliente que se borró o se unió va sin cliente, y lo de un insumo unido sale del que se quedó.

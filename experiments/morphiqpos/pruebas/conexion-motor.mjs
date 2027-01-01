@@ -63,7 +63,7 @@ export function servidorDeMentira(pines) {
 }
 
 /** Un aparato: su cookie, lo que guarda y su red. `red`: `bien`; `noLlega`; `pierde` (llega y se pierde la respuesta); `cae` (500);
- * `{ espera }`: llega cuando se cumpla; `{ tarde }`: igual, pero aquí ya se dejó de esperar. */
+ * `{ espera }`: llega cuando se cumpla (`enElCamino`); `{ tarde }`: igual, pero aquí ya se dejó de esperar. */
 export function aparato(nombre, servidor) {
   const local = new Map()
   const deLaPestana = new Map()
@@ -166,6 +166,23 @@ export function aparato(nombre, servidor) {
   return a
 }
 
+/** Para `a.red[ruta]`: se queda en el camino. `await x.salio` es cuando ya iba, y `x.suelta()` la deja llegar. */
+export function enElCamino(mas = {}) {
+  let llega, iba
+  const [espera, salio] = [new Promise((si) => (llega = si)), new Promise((si) => (iba = si))]
+  const va = { ...mas, salio, detenida: true, suelta: () => ((va.detenida = false), llega()), get espera() { return iba(), espera } }
+  return va
+}
+
+/** Espera a que pase, no un tiempo fijo: con la máquina cargada todo tarda más. Si no pasa, la comprobación que sigue dice qué había. */
+export async function cuando(ya) {
+  for (const tope = Date.now() + 20_000; !ya() && Date.now() < tope; ) await new Promise((r) => setTimeout(r, 5))
+}
+
+/** Lo que se junta antes de mandarse espera menos que esto (ms); lo que se quita solo y las vueltas del vigía, más. */
+const SE_JUNTA = 1000
+const VUELTAS_QUIETA = 40
+
 /** Lo que el navegador tiene y Node no: lo justo para que la pantalla corra. Lo que no se nombra contesta sin hacer nada. */
 const nada = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? [][Symbol.iterator].bind([]) : k === 'getAttribute' || k === 'getElementById' || k === 'querySelector' ? () => null : k === 'querySelectorAll' ? () => [] : nada), apply: () => nada, set: () => true, deleteProperty: () => true })
 const conLoSuyo = (suyo) => new Proxy(function () {}, { get: (_, k) => (k in suyo ? suyo[k] : nada[k]), set: (_, k, v) => ((suyo[k] = v), true), apply: () => nada })
@@ -203,19 +220,35 @@ export async function pantallaConMotor(mas = '', { react = enTexto } = {}) {
   const archivo = path.join(dir, 'm.mjs')
   const TEMAS = ['mesas', 'orden', 'cocina', 'cobro', 'caja']
   const temas = { name: 'temas', setup: (b) => (b.onResolve({ filter: /todos-para-pruebas$/ }, () => ({ path: 'temas', namespace: 'temas' })), b.onLoad({ filter: /.*/, namespace: 'temas' }, () => ({ contents: TEMAS.map((t) => `export { ${t} } from '~/site/datos/comandos/${t}'`).join('\n'), resolveDir: SRC }))) }
-  await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', keepNames: react !== enTexto, outfile: archivo, alias: { '~': SRC }, define: { __MOTOR__: 'true' }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, plugins: [react, temas], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as traer } from 'node:module'; const require = traer(import.meta.url);" } })
+  await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', keepNames: react !== enTexto, outfile: archivo, alias: { '~': SRC }, define: { __MOTOR__: 'true' }, loader: { '.png': 'dataurl', '.webp': 'dataurl' }, plugins: [react, temas], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as traer } from 'node:module'; const require = traer(import.meta.url); const { ponReloj: setTimeout, quitaReloj: clearTimeout } = globalThis.RELOJ;" } })
   let serie = 0
   let ahora = null
   const usar = (a) => {
     ahora = a
   }
-  const reloj = { setTimeout: (f, ms) => setTimeout(f, ms).unref(), clearTimeout, setInterval: (f, ms) => setInterval(f, ms).unref(), clearInterval }
+  /** Lo que está por pasar: lo que se está juntando y lo que va en camino. Lo que una prueba dejó en el camino (`enElCamino`) no, hasta que lo suelta. */
+  const falta = new Map()
+  const algoFalta = () => [...falta.values()].some((va) => !va?.detenida)
+  const ponReloj = (f, ms, ...x) => {
+    const t = globalThis.setTimeout(() => (falta.delete(t), f(...x)), ms)
+    if (ms <= SE_JUNTA) falta.set(t)
+    return t
+  }
+  const quitaReloj = (t) => (falta.delete(t), globalThis.clearTimeout(t))
+  globalThis.RELOJ = { ponReloj, quitaReloj }
+  const reloj = { setTimeout: (f, ms) => ponReloj(f, ms).unref(), clearTimeout: quitaReloj, setInterval: (f, ms) => setInterval(f, ms).unref(), clearInterval }
   globalThis.window = conLoSuyo({ ...reloj })
   globalThis.document = conLoSuyo({ hidden: false, visibilityState: 'visible' })
   globalThis.history = conLoSuyo({})
   for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(globalThis, k, { configurable: true, get: () => ahora[k] })
   Object.defineProperty(globalThis, 'navigator', { configurable: true, get: () => ({ get onLine() { return ahora.hayRed }, userAgent: '' }) })
-  globalThis.fetch = (...x) => ahora.fetch(...x)
+  globalThis.fetch = (...x) => {
+    const modo = ahora.red[String(x[0]).split('/').at(-1)] ?? ahora.red.todo
+    const va = ahora.fetch(...x)
+    falta.set(va, modo)
+    void va.catch(() => undefined).then(() => falta.delete(va))
+    return va
+  }
   globalThis.BroadcastChannel = undefined
   return {
     /** Carga la página en ese aparato, con lo que tenga guardado. Las pruebas usan un aparato a la vez: `usar` lo cambia. */
@@ -226,6 +259,11 @@ export async function pantallaConMotor(mas = '', { react = enTexto } = {}) {
       return m
     },
     usar,
+    /** Hasta que no falta nada: se mandó lo que se juntaba, contestaron y se acomodó. Sirve también para ver que algo no se manda. */
+    async quieta() {
+      const tope = Date.now() + 20_000
+      for (let van = 0; van < VUELTAS_QUIETA && Date.now() < tope; van = algoFalta() ? 0 : van + 1) await new Promise((r) => (algoFalta() ? setTimeout(r, 5) : setImmediate(r)))
+    },
     cerrar: () => rm(dir, { recursive: true, force: true }),
   }
 }

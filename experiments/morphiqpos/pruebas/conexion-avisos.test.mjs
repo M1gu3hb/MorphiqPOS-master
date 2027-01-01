@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
 
 import { conAvisos } from './conexion-avisos-motor.mjs'
-import { aparato, pantallaConMotor, servidorDeMentira, texto } from './conexion-motor.mjs'
+import { aparato, cuando, enElCamino, pantallaConMotor, servidorDeMentira, texto } from './conexion-motor.mjs'
 
 const PINES = {
   '0901': { id: 'd', quien: 'Dora Prueba', rol: 'dueno' },
@@ -56,12 +56,8 @@ beforeEach(async () => {
 const hay = (con = m) => con.av.avisosVivos()
 const mandado = (x = a) => x.mandadas('fijar-avisos').map(({ cuerpo }) => cuerpo)
 const dicho = (con = m) => texto(con.pintaAvisos())
-const pausa = (ms) => new Promise((si) => setTimeout(si, ms))
 /** Hasta que ya no va nada en camino. */
-async function guardado(con = m) {
-  for (let i = 0; i < 300 && hay(con).guardando; i++) await pausa(10)
-  await pausa(10)
-}
+const guardado = (con = m) => cuando(() => !hay(con).guardando)
 
 test('de fábrica es lo de siempre, y la pantalla ya se ofrece', () => {
   assert.deepEqual(hay().reglas, srv.avisos.reglas)
@@ -185,18 +181,19 @@ test('dos guardan en el mismo instante, sin alcanzar a leerse: quedan las dos, s
   await guardado()
   const n = await abre(b, GERENTE)
   // Los dos ya salieron cuando el primero llega.
-  let abren
-  a.red['fijar-avisos'] = b.red['fijar-avisos'] = { espera: new Promise((si) => (abren = si)) }
+  const suyo = (a.red['fijar-avisos'] = enElCamino())
+  const otro = (b.red['fijar-avisos'] = enElCamino())
   pantalla.usar(a)
   m.av.ponerSonido('error', dos)
   m.av.ponerRegla('lista', { a: 'meseros' })
-  await pausa(700)
+  await suyo.salio
   pantalla.usar(b)
   n.av.ponerSonido('agregar', tres)
   n.av.ponerSonido('cobro', null)
   n.av.ponerRegla('lista', { sube: 0 })
-  await pausa(700)
-  abren()
+  await otro.salio
+  suyo.suelta()
+  otro.suelta()
   await guardado(n)
   await guardado()
   assert.deepEqual(srv.avisos.voz.aMano, { error: dos, agregar: tres })
@@ -253,6 +250,8 @@ test('lo que llega de otra persona se ve, sin quitar lo que aquí se está cambi
   srv.avisos = { ...srv.avisos, reglas: { ...srv.avisos.reglas, corte: { a: 'nadie', sube: 0 } } }
   m.av.ponerRegla('cuenta', { a: 'caja' })
   await m.traerAvisos()
+  // Si el servidor tarda, lo suyo sale antes de que conteste, y lo de la otra persona llega con lo que se guardó.
+  await cuando(() => hay().reglas.corte.a === 'nadie')
   assert.equal(hay().reglas.corte.a, 'nadie')
   assert.equal(hay().reglas.cuenta.a, 'caja')
   await guardado()
@@ -275,13 +274,12 @@ test('se deshace de uno en uno, sin regresarle a nadie lo que cambió después',
 })
 
 test('se deshace mientras el cambio va en camino: gana lo último', async () => {
-  let abre
-  a.red['fijar-avisos'] = { espera: new Promise((si) => (abre = si)) }
+  const va = (a.red['fijar-avisos'] = enElCamino())
   m.av.ponerRegla('cuenta', { a: 'caja' })
-  await pausa(700)
+  await va.salio
   m.av.deshacerAvisos()
   a.red = {}
-  abre()
+  va.suelta()
   await guardado()
   assert.equal(srv.avisos.reglas.cuenta.a, 'mesero')
   assert.equal(hay().reglas.cuenta.a, 'mesero')
@@ -291,12 +289,12 @@ test('sin red se queda como se dejó y sale solo al volver, sin pedirle a nadie 
   a.hayRed = false
   a.red.todo = 'noLlega'
   m.av.ponerRegla('cuenta', { a: 'caja' })
-  await pausa(700)
+  await pantalla.quieta()
   assert.equal(hay().reglas.cuenta.a, 'caja')
   // «Sin conexión. Se guarda al volver.»: lo dice la nota de siempre.
   assert.equal(hay().guardado, true)
   m.av.ponerVoz({ familia: 'cine' })
-  await pausa(700)
+  await pantalla.quieta()
   a.hayRed = true
   a.red = {}
   await m.mandarAvisos()
@@ -308,7 +306,7 @@ test('sin red se queda como se dejó y sale solo al volver, sin pedirle a nadie 
 test('hay red y no contesta: dice que no se guardó, y «Reintentar» lo manda', async () => {
   a.red['fijar-avisos'] = 'cae'
   m.av.ponerRegla('cuenta', { a: 'caja' })
-  await pausa(700)
+  await pantalla.quieta()
   assert.equal(hay().guardado, false)
   assert.equal(hay().reglas.cuenta.a, 'caja')
   a.red = {}
@@ -321,9 +319,9 @@ test('hay red y no contesta: dice que no se guardó, y «Reintentar» lo manda',
 test('se pierde la respuesta y mientras se cambia otra cosa: quedan las dos, y no se dice que falló', async () => {
   a.red = { 'fijar-avisos': 'pierde', intento: 'noLlega' }
   m.av.ponerRegla('cuenta', { a: 'caja' })
-  await pausa(700)
+  await pantalla.quieta()
   m.av.ponerRegla('corte', { a: 'nadie' })
-  await pausa(700)
+  await pantalla.quieta()
   a.red = {}
   await m.mandarAvisos()
   await m.revisar()
@@ -336,11 +334,11 @@ test('se pierde la respuesta y mientras se cambia otra cosa: quedan las dos, y n
 test('se perdió la respuesta y luego se deshizo: queda deshecho', async () => {
   a.red = { 'fijar-avisos': 'pierde', intento: 'noLlega' }
   m.av.ponerRegla('cuenta', { a: 'caja' })
-  await pausa(700)
+  await pantalla.quieta()
   assert.equal(srv.avisos.reglas.cuenta.a, 'caja')
   a.red = { todo: 'noLlega' }
   m.av.deshacerAvisos()
-  await pausa(700)
+  await pantalla.quieta()
   a.red = {}
   await m.mandarAvisos()
   assert.equal(srv.avisos.reglas.cuenta.a, 'mesero')
@@ -353,7 +351,7 @@ test('lo que alguien dejó sin guardar no sale con la sesión de quien entra, ni
   a.hayRed = false
   a.red.todo = 'noLlega'
   m.av.ponerVoz({ familia: 'cine' })
-  await pausa(700)
+  await pantalla.quieta()
   assert.equal(m.prefs().familia, 'cine')
   a.hayRed = true
   a.red = {}
@@ -374,7 +372,7 @@ test('quien no es de gerencia lo oye pero no lo cambia; y si le quitaron el pues
   pantalla.usar(a)
   a.sesion = { ...a.sesion, rol: 'cajero' }
   m.av.ponerRegla('cuenta', { a: 'caja' })
-  await pausa(700)
+  await pantalla.quieta()
   assert.equal(hay().reglas.cuenta.a, 'mesero')
   assert.match(dicho(), /Avisos y sonido no se guardó/)
 })
@@ -413,14 +411,13 @@ test('si no llegan, la pantalla dice por qué; al llegar, se quita', async () =>
 })
 
 test('una respuesta vieja no pisa lo que se acaba de guardar', async () => {
-  let abre
-  a.red['ajustes-de-avisos'] = { espera: new Promise((si) => (abre = si)) }
+  const va = (a.red['ajustes-de-avisos'] = enElCamino())
   const vieja = m.traerAvisos()
-  await pausa(5)
+  await va.salio
   m.av.ponerRegla('cuenta', { a: 'caja' })
   await guardado()
   srv.avisos = { ...srv.avisos, reglas: { ...srv.avisos.reglas, cuenta: { a: 'mesero', sube: 5 } } }
-  abre()
+  va.suelta()
   await vieja
   assert.equal(hay().reglas.cuenta.a, 'caja')
 })

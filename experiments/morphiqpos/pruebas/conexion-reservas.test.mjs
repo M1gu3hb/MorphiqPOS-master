@@ -43,13 +43,22 @@ const seGuarda = async () => {
 }
 const dos = (n) => String(n).padStart(2, '0')
 const enHora = (min) => `${dos(Math.floor(min / 60) % 24)}:${dos(min % 60)}`
+const HOY = '2027-03-04'
+/** Aquí siempre son las ocho de la noche de ese día, y el reloj corre. Con la hora de la computadora, media hora antes o después podía caer
+ *  del otro lado de las cinco de la mañana, que es cuando cambia el día. */
+const DeVerdad = Date
+const CORRE = new DeVerdad(2027, 2, 4, 20, 0).getTime() - DeVerdad.now()
+globalThis.Date = class extends DeVerdad {
+  constructor(...x) {
+    super(...(x.length ? x : [DeVerdad.now() + CORRE]))
+  }
+  static now = () => DeVerdad.now() + CORRE
+}
 /** Ahora, en minutos de la noche. */
 const ya = () => {
   const d = new Date()
-  const min = d.getHours() * 60 + d.getMinutes()
-  return min < 300 ? min + 1440 : min
+  return d.getHours() * 60 + d.getMinutes()
 }
-const HOY = '2027-03-04'
 
 /** Lo de reservar que aquí importa, en el servidor de mentira. */
 function conReservas() {

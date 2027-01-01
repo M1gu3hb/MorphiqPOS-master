@@ -7,7 +7,7 @@ import { verAvisos } from '../avisos/configurar.ts';
 import { verCorteCompleto } from '../caja/corte-completo.ts';
 import { verPropinas } from '../caja/propinas.ts';
 import { verCaja } from '../caja/ver.ts';
-import { verCartaParaEditar, verFichaDePlatillo } from '../carta/ver.ts';
+import { verCartaParaEditar, verFichaDePlatillo, versionParaEditar } from '../carta/ver.ts';
 import { verCocina } from '../cocina/ver.ts';
 import type { PeticionComando } from '../comando.ts';
 import { verGastosFijos } from '../compras/gastos.ts';
@@ -79,8 +79,8 @@ export const LECTURAS = {
   datos: lectura(verDatos),
   'portal-del-negocio': lectura(verPortal),
   codigos: lectura(verCodigos),
-  'carta-para-editar': lectura(verCartaParaEditar),
-  'ficha-de-platillo': lectura(verFichaDePlatillo),
+  'carta-para-editar': { ...lectura(verCartaParaEditar), version: lectura(versionParaEditar).corre },
+  'ficha-de-platillo': { ...lectura(verFichaDePlatillo), version: lectura(versionParaEditar).corre },
   receta: lectura(verReceta),
   preparaciones: lectura(verPreparaciones),
   inventario: lectura(verInventario),

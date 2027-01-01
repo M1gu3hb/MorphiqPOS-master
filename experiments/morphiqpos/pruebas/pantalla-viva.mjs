@@ -35,6 +35,13 @@ const GANCHOS = `import R from ${REACT}; export * from ${REACT}; export default 
         const baja = (e, ruta) => {
           if (Array.isArray(e)) return e.map((x, i) => baja(x, ruta + '.' + (x?.key ?? i)))
           if (!e?.props) return e
+          if (e.type?.$$typeof === Symbol.for('react.context')) {
+            const antes = e.type._currentValue
+            e.type._currentValue = e.props.value
+            const children = baja(e.props.children, ruta + '>')
+            e.type._currentValue = antes
+            return { type: e.type, key: e.key, props: { ...e.props, children } }
+          }
           if (typeof e.type !== 'function' || !(e.type === pieza || abre.includes(e.type.name))) return { type: e.type, key: e.key, props: { ...e.props, children: baja(e.props.children, ruta + '>') } }
           const suya = ruta + '/' + e.type.name + ':' + e.key
           vistas.add(suya)

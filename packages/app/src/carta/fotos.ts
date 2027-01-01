@@ -8,14 +8,14 @@ import type { Contexto } from '../mesas/apartar.ts';
 
 /** Cómo se enseña la carta en todo el negocio. Las fotos de cada platillo esperan a saber dónde se guardan. */
 
-const CLAVE = 'fotos_de_la_carta';
+export const AJUSTE_DE_FOTOS = 'fotos_de_la_carta';
 const fotosEntrada = z.enum(FOTOS_DE_LA_CARTA);
-const guardado = z.object({ [CLAVE]: fotosEntrada });
+const guardado = z.object({ [AJUSTE_DE_FOTOS]: fotosEntrada });
 
 export async function fotosDeLaCarta(tx: Transaccion, organizacionId: string): Promise<FotosDeLaCarta> {
   const { valores } = await repoCuentas.leerAjustes(tx, organizacionId);
   const leido = guardado.safeParse(valores);
-  return leido.success ? leido.data[CLAVE] : 'sin';
+  return leido.success ? leido.data[AJUSTE_DE_FOTOS] : 'sin';
 }
 
 export const fijarFotosDeLaCarta = definirComando({
@@ -27,7 +27,7 @@ export const fijarFotosDeLaCarta = definirComando({
   ejecutar: async ({ tx, ambito, auditar }: Contexto, { fotos }) => {
     const { organizacionId } = ambito;
     const antes = await fotosDeLaCarta(tx, organizacionId);
-    await repoAjustes.guardarAjustes(tx, organizacionId, { [CLAVE]: fotos });
+    await repoAjustes.guardarAjustes(tx, organizacionId, { [AJUSTE_DE_FOTOS]: fotos });
     auditar({ entidadId: organizacionId, payload: { antes, despues: fotos } });
     return { fotos };
   },

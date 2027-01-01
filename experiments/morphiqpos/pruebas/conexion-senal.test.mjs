@@ -36,13 +36,7 @@ before(async () => {
 })
 after(() => pantalla.cerrar())
 
-const pasan = async (n = 60) => {
-  for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r))
-}
-const seGuarda = async () => {
-  await new Promise((r) => setTimeout(r, 750))
-  await pasan()
-}
+const seGuarda = () => pantalla.quieta()
 const conflicto = () => {
   throw Object.assign(new Error('Otra persona lo cambió.'), { codigo: 'CONFLICTO_ESTADO' })
 }
@@ -82,7 +76,7 @@ async function entra(con, pin) {
   await con.traerMesas()
   await con.traerNegocio()
   await Promise.all([con.puesto.traerPuesto(), con.codigos.traerCodigos(), con.reservas.traerReservas()])
-  await pasan()
+  await seGuarda()
   return con
 }
 beforeEach(async () => {

@@ -22,14 +22,8 @@ export interface GrupoGuardado {
   readonly loUsan: readonly { readonly id: string; readonly nombre: string }[];
 }
 
-export async function leerGrupos(
-  tx: Transaccion,
-  organizacionId: string,
-  ahora: Date,
-  ids: readonly string[] | null = null,
-): Promise<readonly GrupoGuardado[]> {
-  const cuales = ids as string[] | null;
-  const { rows } = await sql<GrupoGuardado>`
+/** La consulta, sin correrla: de aquí sale también su versión (`version-de-carta.ts`). */
+export const losGrupos = (organizacionId: string, ahora: Date, cuales: string[] | null = null) => sql<GrupoGuardado>`
     select g.id, g.nombre, g.version,
            greatest(coalesce(g.minimo_elecciones, 0), g.obligatorio::int) as minimo,
            case when g.tipo = 'unica' then 1 else g.maximo_elecciones end as maximo,
@@ -50,7 +44,15 @@ export async function leerGrupos(
       from modificadores g
      where g.organizacion_id = ${organizacionId} and g.activo and (${cuales}::uuid[] is null or g.id = any(${cuales}::uuid[]))
      order by public.clave_texto(g.nombre), g.id
-  `.execute(tx);
+  `;
+
+export async function leerGrupos(
+  tx: Transaccion,
+  organizacionId: string,
+  ahora: Date,
+  ids: readonly string[] | null = null,
+): Promise<readonly GrupoGuardado[]> {
+  const { rows } = await losGrupos(organizacionId, ahora, ids as string[] | null).execute(tx);
   return rows;
 }
 
@@ -134,19 +136,18 @@ export async function regresarGrupo(tx: Transaccion, organizacionId: string, id:
 }
 
 /** Los que se quitaron y pueden regresar, el último primero. */
+export const losQuitados = (organizacionId: string) => sql<{ readonly id: string; readonly nombre: string }>`
+    select id, nombre from modificadores
+     where organizacion_id = ${organizacionId} and not activo and quitado_en is not null
+     order by quitado_en desc, id
+  `;
+
 export async function leerQuitados(
   tx: Transaccion,
   organizacionId: string,
 ): Promise<readonly { readonly id: string; readonly nombre: string }[]> {
-  return tx
-    .selectFrom('modificadores')
-    .select(['id', 'nombre'])
-    .where('organizacion_id', '=', organizacionId)
-    .where('activo', '=', false)
-    .where('quitado_en', 'is not', null)
-    .orderBy('quitado_en', 'desc')
-    .orderBy('id')
-    .execute();
+  const { rows } = await losQuitados(organizacionId).execute(tx);
+  return rows;
 }
 
 /** ¿Alguna de ésas ya es de otro grupo? */

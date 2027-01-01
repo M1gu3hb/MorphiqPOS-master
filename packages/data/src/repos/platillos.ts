@@ -33,18 +33,8 @@ export interface PlatilloGuardado {
   readonly version: number;
 }
 
-/**
- * Los platillos de la carta, en el orden en que se ven. Sólo lo que se vende por pieza o por peso: los contenedores,
- * servicios y paquetes son de otros giros.
- */
-export async function leerPlatillos(
-  tx: Transaccion,
-  organizacionId: string,
-  ahora: Date,
-  ids: readonly string[] | null = null,
-): Promise<readonly PlatilloGuardado[]> {
-  const cuales = ids as string[] | null;
-  const { rows } = await sql<PlatilloGuardado>`
+/** La consulta, sin correrla: de aquí sale también su versión (`version-de-carta.ts`). */
+export const losPlatillos = (organizacionId: string, ahora: Date, cuales: string[] | null = null) => sql<PlatilloGuardado>`
     select p.id, p.nombre, p.descripcion, p.categoria_id as "seccionId", p.activo,
            ${PRECIO} as "precioCentavos",
            ${seAgoto(ahora)} as agotado,
@@ -63,7 +53,19 @@ export async function leerPlatillos(
        and p.tipo_venta in ('precio_fijo', 'variable_medida') and coalesce(p.unidad_variable, 'kg') <> 'm'
        and (${cuales}::uuid[] is null or p.id = any(${cuales}::uuid[]))
      order by k.orden, k.nombre, p.orden_en_categoria nulls last, p.nombre, p.id
-  `.execute(tx);
+  `;
+
+/**
+ * Los platillos de la carta, en el orden en que se ven. Sólo lo que se vende por pieza o por peso: los contenedores,
+ * servicios y paquetes son de otros giros.
+ */
+export async function leerPlatillos(
+  tx: Transaccion,
+  organizacionId: string,
+  ahora: Date,
+  ids: readonly string[] | null = null,
+): Promise<readonly PlatilloGuardado[]> {
+  const { rows } = await losPlatillos(organizacionId, ahora, ids as string[] | null).execute(tx);
   return rows;
 }
 
@@ -102,11 +104,7 @@ export interface SeccionGuardada {
   readonly estacionId: string;
 }
 
-export async function leerSecciones(
-  tx: Transaccion,
-  organizacionId: string,
-): Promise<readonly SeccionGuardada[]> {
-  const { rows } = await sql<SeccionGuardada>`
+export const lasSecciones = (organizacionId: string) => sql<SeccionGuardada>`
     select k.id, k.nombre, e.id as "estacionId"
       from categorias k
       join lateral (
@@ -116,7 +114,13 @@ export async function leerSecciones(
       ) e on true
      where k.organizacion_id = ${organizacionId} and k.tipo = 'producto' and k.activa
      order by k.orden, k.nombre
-  `.execute(tx);
+  `;
+
+export async function leerSecciones(
+  tx: Transaccion,
+  organizacionId: string,
+): Promise<readonly SeccionGuardada[]> {
+  const { rows } = await lasSecciones(organizacionId).execute(tx);
   return rows;
 }
 
@@ -138,19 +142,18 @@ export async function apartarSeccion(
   return suya !== undefined;
 }
 
+export const lasEstaciones = (organizacionId: string) => sql<{ readonly id: string; readonly nombre: string }>`
+    select id, nombre from estaciones_preparacion
+     where organizacion_id = ${organizacionId} and activa
+     order by es_general desc, orden, nombre
+  `;
+
 export async function leerEstaciones(
   tx: Transaccion,
   organizacionId: string,
 ): Promise<readonly { readonly id: string; readonly nombre: string }[]> {
-  return tx
-    .selectFrom('estaciones_preparacion')
-    .select(['id', 'nombre'])
-    .where('organizacion_id', '=', organizacionId)
-    .where('activa', '=', true)
-    .orderBy('es_general', 'desc')
-    .orderBy('orden')
-    .orderBy('nombre')
-    .execute();
+  const { rows } = await lasEstaciones(organizacionId).execute(tx);
+  return rows;
 }
 
 /** ¿Ya se vende otro con ese nombre en esa parte de la carta? */

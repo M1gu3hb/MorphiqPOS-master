@@ -61,12 +61,13 @@ export function traducirParaEditar(c: CartaParaEditar, detalles: ReadonlyMap<str
       }
     }),
   )
+  // El que acaba de salir conserva lo que ya se sabía de él: su ficha puede seguir abierta, y si vuelve no llega en blanco.
   const archivados = c.archivados.map((p): Platillo => ({
+    ...(ya?.platillos.find((x) => x.id === p.id) ?? { nota: '' }),
     id: p.id,
     nombre: p.nombre,
     categoria: ids[c.secciones.findIndex((s) => s.nombre === p.seccion)] ?? ids[0] ?? 'entradas',
     precio: enPesos(p.precioCentavos),
-    nota: '',
     baja: true,
   }))
   return {
