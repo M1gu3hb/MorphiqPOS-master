@@ -21,6 +21,9 @@ import { LECTURAS, type Lectura } from './lecturas.ts';
  * No hay permisos nuevos: la sesión se resuelve una vez y cada lectura pasa por el mismo envoltorio que pedida sola. La versión
  * sale de lo que esa persona puede leer, después de revisar que puede. Aparte va la versión de lo que el negocio dice de sí
  * mismo, que leen todos: así cada aparato lo pide en cuanto cambia, y no cada rato.
+ *
+ * Sólo «sigue igual» puede salir sin pasar por el envoltorio, en la lectura que lleva marca: es para quien por su puesto la puede ver, no
+ * lleva ningún dato, y cuando mucho al minuto se vuelve a pasar por él.
  */
 
 /** Lo que cabe en una vuelta: la pantalla que más pide lleva ocho. */
@@ -54,6 +57,20 @@ interface DeQuien {
   readonly pimienta: string;
 }
 
+/** Entre la marca y la versión, en lo que guarda la pantalla. Ninguna de las dos lo lleva. */
+const PUNTO = '.';
+
+/** Si no se pudo leer va nula, y se pregunta la versión como siempre. */
+async function laMarca({ marca }: Lectura, cuerpo: PreguntaDelPulso['cuerpo'], { ambito, correlationId }: DeQuien): Promise<string | null> {
+  try {
+    return (await marca?.(ambito, cuerpo)) ?? null;
+  } catch (error) {
+    const { organizacionId } = ambito;
+    registrar({ nivel: 'alerta', modulo: 'pulso', correlationId, organizacionId, mensaje: `Una marca no se pudo leer. ${claseDelFallo(error)}` });
+    return null;
+  }
+}
+
 async function leerUna(
   { accion, cuerpo, version }: PreguntaDelPulso,
   quien: DeQuien,
@@ -61,15 +78,21 @@ async function leerUna(
 ): Promise<LecturaDelPulso> {
   const lectura = Object.hasOwn(lecturas, accion) ? lecturas[accion] : undefined;
   if (lectura === undefined) return { error: fallo('NO_ENCONTRADO') };
-  // La versión primero: si cambia entre una y otra, en la vuelta que sigue va otra vez.
+  // Primero la marca y luego la versión: si algo cambia entre una y otra, en la vuelta que sigue va otra vez.
+  const marca = await laMarca(lectura, cuerpo, quien);
+  if (marca !== null && version?.startsWith(marca + PUNTO)) return { igual: true };
+  const conMarca = (cual: string) => (marca === null ? cual : marca + PUNTO + cual);
+  const tenia = marca === null ? version : version?.slice(version.indexOf(PUNTO) + 1);
+  const seguir = (): LecturaDelPulso => (marca === null ? { igual: true } : { igual: true, version: conMarca(tenia ?? '') });
+
   const sola = await lectura.version?.({ ...quien, entrada: cuerpo });
   if (sola?.ok === false) return { error: sola.error };
-  if (sola !== undefined && sola.datos === version) return { igual: true };
+  if (sola !== undefined && sola.datos === tenia) return seguir();
   const resultado = await lectura.corre({ ...quien, entrada: cuerpo });
   if (!resultado.ok) return { error: resultado.error };
   const { datos } = resultado;
   const nueva = sola?.datos ?? versionDe(datos);
-  return nueva === version ? { igual: true } : { version: nueva, datos };
+  return nueva === tenia ? seguir() : { version: conMarca(nueva), datos };
 }
 
 /** Contesta en el orden en que se pidió. */

@@ -163,7 +163,7 @@ export function llegoElPulso(pide: readonly PreguntaDelPulso[], van: readonly Le
     const { version: __, ...sinVersion } = pregunta
     if ('error' in llego) nuevas.set(clave, { ...suya, pregunta: sinVersion, no: llego.error })
     else if ('datos' in llego) nuevas.set(clave, { ...suya, pregunta: { ...sinVersion, version: llego.version }, datos: llego.datos })
-    else nuevas.set(clave, { ...suya, datos })
+    else nuevas.set(clave, { ...suya, ...(llego.version && { pregunta: { ...sinVersion, version: llego.version } }), datos })
   })
   lecturas = nuevas
 }

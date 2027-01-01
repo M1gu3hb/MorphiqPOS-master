@@ -376,7 +376,7 @@ export function arrancarMotor() {
     }
   }
 
-  /** Cómo va el día, mientras se ve: cada minuto. Si no llega se sigue viendo lo de antes, con su hora. */
+  /** Cómo va el día, mientras se ve: en cada vuelta, dentro de la misma llamada. Si no llega se sigue viendo lo de antes, con su hora. */
   async function elDia(sola: boolean) {
     try {
       await traerElDia({ cuando: cuandoSuelte, sola })

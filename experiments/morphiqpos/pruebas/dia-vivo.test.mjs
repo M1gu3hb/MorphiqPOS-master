@@ -12,7 +12,7 @@ import { build } from 'esbuild'
 import { conGanchos, SRC } from './pantalla-viva.mjs'
 
 const nada = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? [][Symbol.iterator].bind([]) : nada), apply: () => nada, construct: () => nada, set: () => true })
-let dir, m, serie = 0, reloj, salen, contesta, alVolver
+let dir, m, serie = 0, reloj, salen, contesta, alVolver, leidos, revisadas
 const de_verdad = performance.now.bind(performance)
 before(async () => {
   Object.assign(globalThis, { QUIEN: null, window: globalThis, innerWidth: 1280, innerHeight: 860, location: { pathname: '/morphiqpos', search: '', hash: '' }, history: nada, matchMedia: () => nada, removeEventListener() {}, addEventListener() {} })
@@ -21,8 +21,8 @@ before(async () => {
   globalThis.localStorage = globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} }
   performance.now = () => reloj
   dir = await mkdtemp(path.join(os.tmpdir(), 'dia-vivo-'))
-  const contents = `import { vivir } from 'react'; import { diaDelMotor, traerElDia } from '~/site/datos/dia-vivo'; export { traerElDia }; export { preguntas } from '~/site/datos/espejo'
-    export const abrir = () => { let v; const p = vivir(function Pantalla() { v = diaDelMotor.useElDia(); return null }); return { ve: () => (p.arbol(), v), salir: p.salir } }`
+  const contents = `import { vivir } from 'react'; import { diaDelMotor, traerElDia } from '~/site/datos/dia-vivo'; export { traerElDia }; export { porPreguntar, llegoElPulso } from '~/site/datos/espejo'
+    export let veces = 0; export const pintadas = () => veces; export const abrir = () => { let v; const p = vivir(function Pantalla() { veces++; v = diaDelMotor.useElDia(); return null }); return { ve: () => (p.arbol(), v), salir: p.salir } }`
   await build({ stdin: { contents, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', keepNames: true, outfile: path.join(dir, 'm.mjs'), define: { __MOTOR__: 'true' }, alias: { '~': SRC }, loader: { '.png': 'empty', '.webp': 'empty' }, plugins: [conGanchos({ '~/site/persona': "import { useSyncExternalStore } from 'react'; const oyen = new Set(); export const personaActual = () => globalThis.QUIEN; export const usePersona = () => useSyncExternalStore((f) => (oyen.add(f), () => oyen.delete(f)), personaActual); globalThis.entra = (q) => { globalThis.QUIEN = q; oyen.forEach((f) => f()) }" })], jsx: 'automatic', logLevel: 'error', banner: { js: "import { createRequire as __c } from 'node:module'; const require = __c(import.meta.url)" } })
 })
 after(async () => {
@@ -43,6 +43,7 @@ beforeEach(async () => {
   Object.assign(globalThis, { QUIEN: { id: 'e-1', rol: 'duena' } })
   reloj = 1000
   salen = []
+  leidos = revisadas = 0
   contesta = { dia: '2027-03-04', venta: 100_050 }
   globalThis.fetch = async (url, { body }) => {
     const accion = url.replace('/api/motor/', '')
@@ -55,6 +56,8 @@ beforeEach(async () => {
     return { status: r.ok ? 200 : 403, headers: new Map([['date', new Date(0).toUTCString()]]), text: async () => JSON.stringify(r) }
   }
   m = await import(`${pathToFileURL(path.join(dir, 'm.mjs')).href}?v=${++serie}`)
+  // Ya iba preguntando desde otra pantalla.
+  m.porPreguntar(QUIEN.id)
 })
 const asienta = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r)) }
 const cuantas = () => salen.length
@@ -62,6 +65,28 @@ const cuantas = () => salen.length
 const vuelta = async (ms) => {
   reloj += ms
   await m.traerElDia({ sola: true }).catch(() => undefined)
+}
+
+/** Una vuelta en que la llamada de siempre sí contesta: lo que se pidió vuelve con su versión, o «igual». Adelante lleva una marca que
+ *  cambia al vender y cada minuto: si sólo cambió la marca, el servidor dice «igual» y manda la que sigue. */
+const conPulso = async (ms = 4500) => {
+  reloj += ms
+  const pide = m.porPreguntar(QUIEN.id)
+  const ahora = contesta.ahora ?? `${contesta.dia}T20:00:00.000Z`
+  const van = pide.map((p) => {
+    if (contesta.no) return { error: { codigo: contesta.no, mensaje: 'Esto no te toca.' } }
+    const dice = `${contesta.dia} ${contesta.venta}`
+    const marca = `${Math.floor(reloj / 60_000)}-${dice}`
+    const [suMarca, tenia] = p.version?.split('.') ?? []
+    if (suMarca === marca) return { igual: true }
+    revisadas++
+    const version = `${marca}.${dice}`
+    return tenia === dice ? { igual: true, version } : { version, datos: reporte(p.cuerpo) }
+  })
+  leidos += van.filter((x) => x.datos).length
+  m.llegoElPulso(pide, van, { de: QUIEN.id, salio: reloj, hora: 0, ahora })
+  await m.traerElDia({ sola: true }).catch(() => undefined)
+  return pide.length
 }
 
 test('al entrar, los tres reportes van en una sola llamada', async () => {
@@ -83,6 +108,73 @@ test('abierta, sólo se vuelve a pedir el de hoy, y una vez por minuto', async (
   assert.deepEqual([salen.at(-1).accion, salen.at(-1).cuerpo], ['reporte', { desde: 0, hasta: 0, con: 'horas' }])
   assert.equal(p.ve().dia.hoy.venta, 2000)
   assert.equal(cuantas(), 2)
+})
+
+test('se cobra una cuenta: el número cambia en la vuelta que sigue, sin otra llamada', async () => {
+  const p = m.abrir()
+  await asienta()
+  for (let i = 0; i < 3; i++) await conPulso()
+  contesta.venta = 200_000
+  await conPulso()
+  assert.equal(p.ve().dia.hoy.venta, 2000)
+  contesta.venta = 150_000
+  await conPulso()
+  assert.equal(p.ve().dia.hoy.venta, 1500, 'y si se cancela, baja')
+  assert.equal(cuantas(), 1)
+})
+
+test('mientras no se cobra nada va en cada vuelta, pero no se vuelve a leer ni a pintar', async () => {
+  const p = m.abrir()
+  await asienta()
+  await conPulso()
+  const antes = [p.ve().dia, leidos, revisadas]
+  for (let i = 0; i < 40; i++) assert.equal(await conPulso(), 1)
+  assert.deepEqual([p.ve().dia === antes[0], leidos], [true, antes[1]])
+  assert.equal(cuantas(), 1)
+  // Tres minutos: si la pantalla no se quedara con la versión que sigue, el servidor la revisaría en las cuarenta.
+  assert.equal(revisadas - antes[2], 3)
+})
+
+test('sin ventas nuevas, la hora sí avanza: cada minuto', async () => {
+  const p = m.abrir()
+  await asienta()
+  await conPulso()
+  const antes = p.ve().dia
+  contesta.ahora = '2027-03-04T20:00:40.000Z'
+  await conPulso()
+  assert.equal(p.ve().dia, antes)
+  contesta.ahora = '2027-03-04T20:01:02.000Z'
+  await conPulso()
+  assert.equal(p.ve().dia.hora, '14:01')
+  assert.equal(p.ve().dia.hoy.venta, 1000.5)
+})
+
+test('si cambia el día en el pulso, también se piden los tres', async () => {
+  const p = m.abrir()
+  await asienta()
+  await conPulso()
+  contesta.dia = '2027-03-05'
+  await conPulso()
+  assert.deepEqual(salen.slice(1).map((x) => x.accion), ['pulso'])
+  assert.equal(p.ve().dia.semana.at(-1).nombre, 'viernes')
+})
+
+test('si deja de poder verlo, se dice una vez y no se pinta en cada vuelta', async () => {
+  const p = m.abrir()
+  await asienta()
+  await conPulso()
+  contesta.no = 'SIN_PERMISO'
+  await conPulso()
+  assert.equal(p.ve().porque, 'Esto no te toca.')
+  const pintadas = m.pintadas()
+  for (let i = 0; i < 5; i++) {
+    await conPulso()
+    p.ve()
+  }
+  assert.equal(m.pintadas(), pintadas)
+  contesta.no = undefined
+  await conPulso()
+  assert.equal(p.ve().porque, undefined)
 })
 
 test('al volver a la pestaña, ayer y la semana sólo si ya llevan rato', async () => {

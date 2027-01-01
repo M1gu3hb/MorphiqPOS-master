@@ -1,5 +1,5 @@
-import { LARGO_DEL_REPORTE, ROLES, type ReporteDePeriodo } from '@morphiqpos/contracts';
-import { repoReporte } from '@morphiqpos/data';
+import { LARGO_DEL_REPORTE, ROLES, type Ambito, type ReporteDePeriodo } from '@morphiqpos/contracts';
+import { leyendoConReintento, obtenerDb, repoReporte, repoVersionDelReporte } from '@morphiqpos/data';
 import { esDeGerencia } from '@morphiqpos/domain';
 import { z } from 'zod';
 
@@ -36,13 +36,16 @@ function diasEntre(desde: string, hasta: string): readonly string[] {
 /** Una fecha, o cuántos días hace: 0 es hoy, el del negocio, que quien pregunta no tiene por qué saber. */
 const unDia = z.union([z.iso.date(), z.number().int().min(1 - LARGO_DEL_REPORTE).max(0)]);
 
+const DE_GERENCIA = ROLES.filter(esDeGerencia);
+const unPeriodo = z.object({ desde: unDia, hasta: unDia, con: z.enum(['horas', 'costumbre']).optional() });
+
 /** Cómo fue un periodo en la sucursal de este aparato. */
 export const verReporte = definirComando({
   nombre: 'negocio.ver_reporte',
   entidad: 'orden',
   escribe: false,
-  roles: ROLES.filter(esDeGerencia),
-  entrada: z.object({ desde: unDia, hasta: unDia, con: z.enum(['horas', 'costumbre']).optional() }),
+  roles: DE_GERENCIA,
+  entrada: unPeriodo,
   ejecutar: async (ctx: Contexto, pedido): Promise<ReporteDePeriodo> => {
     const { tx, ambito, ahora } = ctx;
     const { organizacionId } = ambito;
@@ -92,3 +95,38 @@ export const verReporte = definirComando({
     };
   },
 });
+
+/** El de hoy, hora por hora: el que «El día» deja abierto. */
+const esElDeHoy = ({ desde, hasta, con }: z.infer<typeof unPeriodo>) => desde === 0 && hasta === 0 && con === 'horas';
+
+/**
+ * Sólo su versión, para quien ya lo tiene y pregunta si cambió. Es la del de hoy; de los demás contesta nulo, y su
+ * versión sale de leerlos.
+ */
+export const versionDelReporte = definirComando({
+  nombre: 'negocio.version_del_reporte',
+  entidad: 'orden',
+  escribe: false,
+  roles: DE_GERENCIA,
+  entrada: unPeriodo,
+  ejecutar: async (ctx: Contexto, pedido): Promise<string | null> => {
+    if (!esElDeHoy(pedido)) return null;
+    const { tx, ambito, ahora } = ctx;
+    const { organizacionId } = ambito;
+    const ajustes = await leerAjustes(tx, organizacionId, ahora);
+    const { hoy, zona, horaCambio, minutosDeCocina } = ajustes;
+    const aCiegas = await faltaContarACiegas(ctx, ajustes);
+    return repoVersionDelReporte.versionDeHoy(
+      tx,
+      { organizacionId, sucursalId: sucursalDe(ambito), desde: hoy, hasta: hoy, zona, horaCambio },
+      { ayer: masDias(hoy, -1), ahora, ajustes: JSON.stringify([zona, horaCambio, minutosDeCocina.atrasada, aCiegas]) },
+    );
+  },
+});
+
+/** Su marca, para preguntar en cada vuelta: una consulta, sin abrir transacción. Sólo de quien lo puede ver. */
+export async function marcaDelReporte({ organizacionId, sucursalId, rol }: Ambito, cuerpo: Readonly<Record<string, unknown>>): Promise<string | null> {
+  const pedido = unPeriodo.safeParse(cuerpo);
+  if (sucursalId === null || !DE_GERENCIA.includes(rol) || !pedido.success || !esElDeHoy(pedido.data)) return null;
+  return leyendoConReintento(() => repoVersionDelReporte.marcaDeHoy(obtenerDb(), { organizacionId, sucursalId }, new Date()));
+}

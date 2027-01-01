@@ -75,6 +75,35 @@ describe('contestar una vuelta', () => {
     expect(carta.corre).toHaveBeenCalledTimes(1);
   });
 
+  it('la que además lleva una marca ni su versión pregunta mientras la marca siga igual', async () => {
+    let [marca, cual]: [string | null, string] = ['m1', 'v1'];
+    const dia = { ...de(async () => bien({ venta: 3 })), version: vi.fn(async () => bien(cual) as Resultado<string>), marca: vi.fn(async () => marca) };
+    const pide = async (version?: string) => (await contestar([{ accion: 'reporte', cuerpo: { desde: 0 }, ...(version && { version }) }], quien, { reporte: dia }))[0];
+    expect(await pide()).toEqual({ version: 'm1.v1', datos: { venta: 3 } });
+    dia.version.mockClear();
+    expect(await pide('m1.v1')).toEqual({ igual: true });
+    expect(dia.marca).toHaveBeenLastCalledWith(ambito, { desde: 0 });
+    expect(dia.version).not.toHaveBeenCalled();
+    // Pudo cambiar y no cambió: se lleva la marca nueva, para no volver a preguntar en cada vuelta.
+    marca = 'm2';
+    expect(await pide('m1.v1')).toEqual({ igual: true, version: 'm2.v1' });
+    expect(dia.corre).toHaveBeenCalledTimes(1);
+    [marca, cual] = ['m3', 'v2'];
+    expect(await pide('m2.v1')).toEqual({ version: 'm3.v2', datos: { venta: 3 } });
+    // Sin marca, todo pasa por su versión y por su permiso.
+    const error = { codigo: 'SIN_PERMISO', mensaje: 'No.' } as const;
+    dia.version.mockResolvedValue({ ok: false, error, correlationId: 'c' });
+    marca = null;
+    expect(await pide('m3.v2')).toEqual({ error });
+  });
+
+  it('si la marca no se pudo leer, se pregunta su versión como siempre', async () => {
+    const dia = { ...de(async () => bien({ venta: 3 })), version: vi.fn(async () => bien('v1') as Resultado<string>), marca: () => Promise.reject(new Error('sin base')) };
+    const callado = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await contestar([{ accion: 'reporte', cuerpo: {}, version: 'm1.v1' }], quien, { reporte: dia })).toEqual([{ version: 'v1', datos: { venta: 3 } }]);
+    callado.mockRestore();
+  });
+
   it('lo que no está en la lista no se busca en ningún otro lado', async () => {
     const lecturas = { mesas: de(async () => bien({})) };
     const van = await contestar(['cobrar', 'constructor', '__proto__', 'toString', ''].map((accion) => ({ accion, cuerpo: {} })), quien, lecturas);

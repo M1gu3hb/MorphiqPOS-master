@@ -34,13 +34,6 @@ before(async () => {
 })
 after(() => pantalla.cerrar())
 
-const pasan = async (n = 40) => {
-  for (let i = 0; i < n; i++) await new Promise((si) => setImmediate(si))
-}
-const seGuarda = async () => {
-  await new Promise((si) => setTimeout(si, 700))
-  await pasan()
-}
 const dos = (n) => String(n).padStart(2, '0')
 const enHora = (min) => `${dos(Math.floor(min / 60) % 24)}:${dos(min % 60)}`
 const HOY = '2027-03-04'
@@ -143,7 +136,7 @@ async function entra(con, pin) {
   con.entrar((await con.puerta.probarPin(pin)).persona)
   con.asentar()
   await con.traerMesas()
-  await pasan()
+  await pantalla.quieta()
 }
 beforeEach(async () => {
   srv = servidorDeMentira({ ...PINES })
@@ -169,7 +162,7 @@ test('de fábrica, apagadas; no se guarda nada mientras no llega lo del servidor
   assert.equal(m.config.reservasEnLinea().publicacion.estado, 'apagada')
   const { ajustes } = m.config.reservasEnLinea()
   assert.equal(m.config.guardaAjustes(ajustes, { ...ajustes, maxPersonas: 4 }), false)
-  await seGuarda()
+  await pantalla.quieta()
   assert.deepEqual(mandado('reservas-guardar-ajustes'), [])
 })
 
@@ -184,7 +177,7 @@ test('lo que se toca seguido sale junto, y otra computadora lo ve', async () => 
   cambia({ elige: 'zona' })
   cambia({ textos: { titulo: 'Ven <hoy>', bienvenida: '', gracias: '' } })
   assert.deepEqual([m.config.reservasEnLinea().ajustes.maxPersonas, m.alla.comoVaLoGuardado()], [6, 'guardando'])
-  await seGuarda()
+  await pantalla.quieta()
   assert.equal(mandado('reservas-guardar-ajustes').length, 1)
   assert.deepEqual([r.config.ajustes.maxPersonas, r.config.ajustes.elige, r.config.ajustes.textos.titulo, r.config.version], [6, 'zona', 'Ven hoy', 1])
   assert.equal(m.alla.comoVaLoGuardado(), 'guardado')
@@ -201,7 +194,7 @@ test('si en otra computadora guardaron antes, cada quien conserva lo que tocó',
   Object.assign(r.config, { ajustes: { ...r.config.ajustes, tolerancia: 30 }, version: 5 })
   const { ajustes } = m.config.reservasEnLinea()
   m.config.guardaAjustes(ajustes, { ...ajustes, maxPersonas: 3 })
-  await seGuarda()
+  await pantalla.quieta()
   assert.deepEqual([r.config.ajustes.tolerancia, r.config.ajustes.maxPersonas, r.config.version], [30, 3, 6])
   assert.equal(m.config.reservasEnLinea().ajustes.tolerancia, 30)
 })
@@ -212,7 +205,7 @@ test('sin internet se queda por guardar y sale al volver', async () => {
   const { ajustes } = m.config.reservasEnLinea()
   a.red = { todo: 'noLlega' }
   m.config.guardaAjustes(ajustes, { ...ajustes, maxPersonas: 5 })
-  await seGuarda()
+  await pantalla.quieta()
   assert.deepEqual([r.config.version, m.alla.comoVaLoGuardado(), m.alla.faltanLasReservas()], [0, 'guardando', true])
   a.red = {}
   await m.alla.traerReservas()
@@ -229,7 +222,7 @@ test('se corta a medio guardar: no se pierde lo que se tocó ni se guarda dos ve
   // Pasó y se perdió la respuesta; mientras no hay red, se cambia algo más.
   a.red = { 'reservas-guardar-ajustes': 'pierde', intento: 'noLlega' }
   cambia({ maxPersonas: 5 })
-  await seGuarda()
+  await pantalla.quieta()
   assert.deepEqual([r.config.ajustes.maxPersonas, r.config.version, m.alla.comoVaLoGuardado()], [5, 1, 'guardando'])
   a.red = {}
   await m.alla.traerReservas()
@@ -237,10 +230,10 @@ test('se corta a medio guardar: no se pierde lo que se tocó ni se guarda dos ve
   // Otra vez, y ahora ni sale: primero se quiere saber qué pasó con lo de antes.
   a.red = { 'reservas-guardar-ajustes': 'pierde', intento: 'noLlega' }
   cambia({ maxPersonas: 6 })
-  await seGuarda()
+  await pantalla.quieta()
   a.red = { todo: 'noLlega' }
   cambia({ tolerancia: 45 })
-  await seGuarda()
+  await pantalla.quieta()
   a.red = {}
   await m.alla.traerReservas()
   assert.deepEqual([r.config.ajustes.maxPersonas, r.config.ajustes.tolerancia, r.config.version, m.alla.comoVaLoGuardado()], [6, 45, 2, 'guardado'])
@@ -252,7 +245,7 @@ test('la gerencia la ve y la pausa, pero no la cambia: se dice y se regresa a co
   await m.alla.traerReservas()
   const { ajustes } = m.config.reservasEnLinea()
   m.config.guardaAjustes(ajustes, { ...ajustes, maxPersonas: 2 })
-  await seGuarda()
+  await pantalla.quieta()
   assert.deepEqual([r.config.version, m.config.reservasEnLinea().ajustes.maxPersonas, m.alla.comoVaLoGuardado()], [0, 8, 'no'])
   await m.config.ponPublicacion('pausada')
   assert.deepEqual([r.config.estado, m.config.reservasEnLinea().publicacion.estado], ['pausada', 'pausada'])
@@ -331,7 +324,7 @@ test('apagada y sin nadie por atender no hay libro, y casi no se pregunta', asyn
   assert.equal(a.mandadas('reservas-libro').length, 1)
   r.pone(1)
   await fallo(m.libro.aceptaReserva(uuid(6001)))
-  await pasan()
+  await pantalla.quieta()
   assert.equal(m.verElLibro().del(HOY).length, 1, 'si quedó una, se atiende aunque ya se haya apagado')
 })
 
@@ -356,7 +349,7 @@ test('si otra persona ya la contestó, se dice y se ve cómo quedó', async () =
   una.estado = 'rechazada'
   const e = await fallo(m.libro.aceptaReserva(una.id))
   assert.deepEqual([e.titulo, e.detalle], ['La reserva no se aceptó', 'Esa reserva ya cambió. Mira cómo quedó.'])
-  await pasan()
+  await pantalla.quieta()
   assert.equal(m.verElLibro().contestar.length, 0)
 })
 
@@ -447,7 +440,7 @@ test('con el libro abierto llegan los otros días; bloquear es de gerencia', asy
   await vuelta()
   assert.equal(m.verElLibro().falta('2027-03-06'), 'buscando')
   m.verDelLibro({ dia: '2027-03-06', dias: [HOY, '2027-03-06'], bloqueados: true })
-  await pasan()
+  await pantalla.quieta()
   const l = m.verElLibro()
   assert.deepEqual([l.falta('2027-03-06'), l.del('2027-03-06').length, l.cuenta([HOY, '2027-03-06']).map((x) => x.reservas)], [null, 1, [0, 1]])
   assert.equal(await m.libro.bloqueaReserva(uuid(6001)), true)
@@ -456,7 +449,7 @@ test('con el libro abierto llegan los otros días; bloquear es de gerencia', asy
   assert.deepEqual(m.verElLibro().bloqueados(), [])
   a.red = { 'reservas-libro': 'noLlega' }
   m.verDelLibro({ dia: '2027-03-07', dias: [HOY], bloqueados: true })
-  await pasan()
+  await pantalla.quieta()
   assert.equal(m.verElLibro().falta('2027-03-07'), 'no')
 })
 

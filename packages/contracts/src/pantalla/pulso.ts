@@ -23,7 +23,8 @@ export interface PreguntaDelPulso {
 }
 
 export type LecturaDelPulso =
-  | { readonly igual: true }
+  /** Lo mismo que ya tenía. Si trae versión, es la que hay que mandar desde ahora. */
+  | { readonly igual: true; readonly version?: string }
   | { readonly version: string; readonly datos: unknown }
   /** El mismo «no» que contestaría esa acción pedida sola. */
   | { readonly error: ErrorComando };

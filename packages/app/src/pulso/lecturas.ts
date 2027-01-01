@@ -1,4 +1,4 @@
-import type { AccionDelPulso, Resultado } from '@morphiqpos/contracts';
+import type { AccionDelPulso, Ambito, Resultado } from '@morphiqpos/contracts';
 import type { Transaccion } from '@morphiqpos/data';
 import type { ZodType } from 'zod';
 
@@ -35,15 +35,24 @@ import { cuentaDeDias, verLibro } from '../reservas/libro.ts';
 import { verSalon } from '../salon/ver-salon.ts';
 import { verAjustesDeVenta } from '../venta/ajustes-de-venta.ts';
 import { verCuenta } from '../venta/ver-cuenta.ts';
-import { verReporte } from '../ventas/reporte.ts';
+import { marcaDelReporte, verReporte, versionDelReporte } from '../ventas/reporte.ts';
 import { verVenta } from '../ventas/ver-venta.ts';
 import { verVentas } from '../ventas/ver-ventas.ts';
 
 type Corre<S> = (peticion: Pick<PeticionComando, 'ambito' | 'entrada' | 'correlationId' | 'pimienta'>) => Promise<Resultado<S>>;
 export interface Lectura {
   readonly corre: Corre<unknown>;
-  /** Sólo su versión, para la que pesa y casi nunca cambia: así no se lee entera en cada vuelta. Con el mismo permiso. */
-  readonly version?: Corre<string>;
+  /**
+   * Sólo su versión, para la que pesa y casi nunca cambia: así no se lee entera en cada vuelta. Con el mismo permiso. Nula si de
+   * eso no hay: entonces sale de leerla.
+   */
+  readonly version?: Corre<string | null>;
+  /**
+   * Una marca que cuesta una sola consulta, para la que hay que ver en cada vuelta: si es la de la vez pasada, sigue igual y ni su
+   * versión se pregunta. Con ella no sale ningún dato: para eso siempre se pasa por el envoltorio. Nula si a esa persona no le toca
+   * o de eso no hay: entonces todo va como siempre.
+   */
+  readonly marca?: (ambito: Ambito, cuerpo: Readonly<Record<string, unknown>>) => Promise<string | null>;
 }
 
 /** Corre por el envoltorio de siempre: el puesto, el módulo, la sucursal y la entrada se revisan igual que pedida sola. */
@@ -72,7 +81,7 @@ export const LECTURAS = {
   negocio: lectura(verNegocio),
   ventas: lectura(verVentas),
   venta: lectura(verVenta),
-  reporte: lectura(verReporte),
+  reporte: { ...lectura(verReporte), version: lectura(versionDelReporte).corre, marca: marcaDelReporte },
   registros: lectura(verRegistros),
   'mi-aparato': lectura(verMiAparato),
   aparatos: lectura(verAparatos),

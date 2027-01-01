@@ -71,4 +71,5 @@ export * as repoSalon from './repos/salon.ts';
 export * as repoSecciones from './repos/secciones.ts';
 export * as repoSeccionesDeCarta from './repos/secciones-de-carta.ts';
 export * as repoVersionDeCarta from './repos/version-de-carta.ts';
+export * as repoVersionDelReporte from './repos/version-del-reporte.ts';
 export * as repoSesion from './repos/sesion.ts';

@@ -6,15 +6,16 @@ import type { ElDia } from '~/data/dia'
 import { useNegocio } from '../negocio-vivo'
 import { personaActual, usePersona } from '../persona'
 import { estaAbierto } from './descanso'
-import { recordar } from './espejo'
+import { recordar, vieneEnElPulso } from './espejo'
 import { porQueNoLlego } from './fila'
 import { elHorarioDeAqui } from './lugar'
 import { FalloMotor, pedir, SERVIDOR, SIN_RESPUESTA } from './motor'
 import { traducirDia, type LosReportes } from './traducir-dia'
 
-// «EL DÍA» CON EL MOTOR: tres reportes, los mismos de «Negocio». El de hoy se pregunta cada minuto y viaja en el pulso, sin otra llamada; el
-// de ayer y el de la semana casi no cambian: vienen al entrar, y al volver si ya llevan rato. Cada uno se pide por cuántos días hace, así que
-// qué día es lo dice el servidor. Es dinero y lleva nombres: no se guarda en el aparato, y se olvida cuando entra otra persona.
+// «EL DÍA» CON EL MOTOR: tres reportes, los mismos de «Negocio». El de hoy va en el pulso de cada vuelta, sin otra llamada, y el servidor sólo lo
+// vuelve a leer si algo se cobró, se canceló o se devolvió; el de ayer y el de la semana casi no cambian: vienen al entrar, y al volver si ya
+// llevan rato. Cada uno se pide por cuántos días hace, así que qué día es lo dice el servidor. Es dinero y lleva nombres: no se guarda en el
+// aparato, y se olvida cuando entra otra persona.
 
 const PIDE = {
   hoy: { desde: 0, hasta: 0, con: 'horas' },
@@ -22,7 +23,7 @@ const PIDE = {
   semana: { desde: -6, hasta: 0, con: 'costumbre' },
 } as const
 const TODOS = ['hoy', 'ayer', 'semana'] as const
-/** Cada cuánto el de hoy (ms). */
+/** Cada cuánto el de hoy, si no viene en el pulso (ms). */
 const CADA = 60_000
 /** Al volver a la pantalla, desde cuándo los otros dos ya son viejos (ms). */
 const VIEJOS = 10 * 60_000
@@ -41,7 +42,12 @@ const suscribir = (o: () => void) => {
   return () => void oyentes.delete(o)
 }
 const loSuyo = () => (deQuien !== undefined && deQuien === personaActual()?.id ? vivo : NADA)
+/** Lo mismo que ya se ve, y en el mismo minuto: de la hora salen el reloj y lo que falta por vender. */
+const AL_MINUTO = 'AAAA-MM-DDTHH:MM'.length
+const loQueDice = ({ reportes, porque }: Vivo) => JSON.stringify([reportes && { ...reportes, hoy: { ...reportes.hoy, ahora: reportes.hoy.ahora?.slice(0, AL_MINUTO) } }, porque])
+const esLoQueSeVe = (v: Vivo) => loQueDice(v) === loQueDice(vivo)
 function poner(v: Vivo) {
+  if (esLoQueSeVe(v)) return
   vivo = v
   oyentes.forEach((o) => o())
 }
@@ -59,7 +65,7 @@ async function losTres(sola: boolean): Promise<LosReportes | null> {
     if ('error' in va) throw new FalloMotor(va.error.codigo, va.error.mensaje)
     return 'datos' in va ? (va.datos as ReporteDePeriodo) : undefined
   })
-  // Desde aquí el de hoy va en el pulso de cada minuto.
+  // Desde aquí el de hoy va en el pulso de cada vuelta.
   recordar('reporte', PIDE.hoy)
   return hoy && ayer && semana ? { hoy, ayer, semana } : null
 }
@@ -76,8 +82,9 @@ async function pedirlos(faltan: boolean, cuando: (() => Promise<void>) | undefin
       reportes = await losTres(sola)
       alosDemas = performance.now()
     }
+    if (!reportes || esLoQueSeVe({ reportes })) return
     await cuando?.()
-    if (reportes && deQuien === de && personaActual()?.id === de) poner({ reportes })
+    if (deQuien === de && personaActual()?.id === de) poner({ reportes })
   } catch (e) {
     if (deQuien !== de) return
     ;({ alHoy, alosDemas } = antes)
@@ -106,7 +113,9 @@ export async function traerElDia({ cuando, sola = false, entra }: Readonly<{ cua
   if (enCamino) return enCamino
   const ahora = performance.now()
   const faltan = vivo.reportes ? !!entra && ahora - alosDemas >= VIEJOS : !!entra || ahora - alHoy >= CADA
-  const tocaHoy = !!vivo.reportes && entra !== 'vuelve' && ahora - alHoy >= CADA
+  // Nadie tocó nada: si ya venía en el pulso de esta vuelta, se ve sin otra llamada.
+  const viene = sola && !entra && !!vivo.reportes && vieneEnElPulso('reporte', PIDE.hoy)
+  const tocaHoy = !!vivo.reportes && entra !== 'vuelve' && (viene || ahora - alHoy >= CADA)
   if (!faltan && !tocaHoy) return
   const va = pedirlos(faltan, cuando, sola).finally(() => {
     if (enCamino === va) enCamino = null

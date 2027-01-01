@@ -2,6 +2,14 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 1 de enero de 2027 · «El día» cambia en cuanto se cobra
+
+Se nota sólo al construir con `MOTOR=1`. Sin migraciones y sin más llamadas.
+
+- **Un cobro o una devolución se ve en menos de 5 segundos** en la pantalla de la dueña. Antes tardaba hasta un minuto. Una cancelación también llega en la vuelta que sigue.
+- **Mientras no se cobra nada, no cuesta más que antes:** el servidor sólo revisa si algo cambió, y no vuelve a leer el reporte.
+- **Las pruebas de reservas en línea** ya no dependen de un tiempo fijo.
+
 ## 1 de enero de 2027 · Hoy siempre arriba de ayer, y un solo comando para el día de la visita
 
 - **En el negocio de prueba, hoy nunca se ve abajo de ayer.** Las cuentas de hoy terminan al menos dos minutos y medio antes que las de ayer: alcanza aunque se pierda una vuelta del guion. Y ayer ya no trae cobros tan grandes que disparen lo de hoy. La prueba mira cada segundo de las 9:00 a las 22:30, en 21 fechas.
