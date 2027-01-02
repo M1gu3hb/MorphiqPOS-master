@@ -57,6 +57,7 @@ export function traducirParaEditar(c: CartaParaEditar, detalles: ReadonlyMap<str
         ...(lleva.length && { grupos: lleva }),
         ...(oculto.length && { oculto }),
         ...(p.agotado && { agotado: true }),
+        ...(p.foto && { foto: p.foto }),
         cuentas: { costo: p.costoCentavos, falta: p.falta, alcanza: p.alcanzaPara },
       }
     }),

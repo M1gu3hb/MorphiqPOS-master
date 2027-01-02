@@ -32,6 +32,7 @@ export * as repoDatos from './repos/datos.ts';
 export * as repoDemostracion from './repos/demostracion.ts';
 export * as repoDemostracionHistoria from './repos/demostracion-historia.ts';
 export * as repoIgualar from './repos/igualar.ts';
+export * as repoImagenes from './repos/imagenes.ts';
 export * as repoPareja from './repos/pareja.ts';
 export * as repoDescuentoQuitado from './repos/descuento-quitado.ts';
 export * as repoEstaciones from './repos/estaciones.ts';

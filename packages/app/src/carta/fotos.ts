@@ -6,16 +6,19 @@ import { definirComando } from '../definicion.ts';
 import { DE_GERENCIA } from '../inventario/roles.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 
-/** Cómo se enseña la carta en todo el negocio. Las fotos de cada platillo esperan a saber dónde se guardan. */
+/** Cómo se enseña la carta en todo el negocio. La foto de cada platillo va con él. */
 
 export const AJUSTE_DE_FOTOS = 'fotos_de_la_carta';
 const fotosEntrada = z.enum(FOTOS_DE_LA_CARTA);
 const guardado = z.object({ [AJUSTE_DE_FOTOS]: fotosEntrada });
 
-export async function fotosDeLaCarta(tx: Transaccion, organizacionId: string): Promise<FotosDeLaCarta> {
-  const { valores } = await repoCuentas.leerAjustes(tx, organizacionId);
+export function fotosEn(valores: unknown): FotosDeLaCarta {
   const leido = guardado.safeParse(valores);
   return leido.success ? leido.data[AJUSTE_DE_FOTOS] : 'sin';
+}
+
+export async function fotosDeLaCarta(tx: Transaccion, organizacionId: string): Promise<FotosDeLaCarta> {
+  return fotosEn((await repoCuentas.leerAjustes(tx, organizacionId)).valores);
 }
 
 export const fijarFotosDeLaCarta = definirComando({

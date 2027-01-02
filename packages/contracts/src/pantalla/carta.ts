@@ -22,6 +22,8 @@ export interface PlatilloEnPantalla {
   readonly id: string;
   readonly nombre: string;
   readonly descripcion: string | null;
+  /** La dirección de su foto. */
+  readonly foto: string | null;
   /** Por peso, el de un kilo o un litro. Con medidas, el de la primera. */
   readonly precioCentavos: number;
   readonly vende: ComoSeVende;

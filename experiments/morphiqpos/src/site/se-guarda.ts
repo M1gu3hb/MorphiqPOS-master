@@ -6,7 +6,7 @@ import { esDeGesto } from './datos/gesto'
 // LO QUE CONTESTÓ EL SERVIDOR a lo que se guarda solo. Cada almacén lo dice aquí, y lo enseña la señal (ui/senal.tsx) de la pantalla que
 // lo cambió. Si esa pantalla ya no está, nadie lo toma: entonces lo dice un aviso.
 
-export type Cosa = 'portal' | 'reservas' | 'codigos' | 'negocio'
+export type Cosa = 'portal' | 'reservas' | 'codigos' | 'negocio' | `foto ${string}`
 /** `espera`: no hay red, y sale solo cuando vuelva. `no`: no se guardó, y por qué. */
 export type Contesto = Readonly<{ como: 'si' } | { como: 'espera' | 'no'; titulo: string; detalle?: string }>
 /** Cómo acabó. `null`: otro cambio se lo llevó, y ése lo dirá. `nada`: se dejó como estaba. */

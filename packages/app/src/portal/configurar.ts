@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { leerAjustes } from '../ajustes.ts';
 import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
+import { exigirPortada } from '../imagenes/usar.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { DE_LA_DIRECCION } from '../mesas/roles.ts';
 import { alCambiar, comoAjuste, partesDistintas, sinHuecos } from '../por-partes.ts';
@@ -120,6 +121,7 @@ export const fijarPortal = definirComando({
         .map((seccion) => `color:${seccion}`),
     ];
     await exigirQueNoChoque(tx, organizacionId, antes.historial, version, partes);
+    await exigirPortada(ctx, guardado, antes.aspecto.guardado);
     if (partes.includes('encendido') && queda.puede.encendido) await exigirCarta(ctx);
 
     const historial =

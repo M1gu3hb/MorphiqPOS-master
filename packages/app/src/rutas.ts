@@ -78,6 +78,7 @@ import { moverVencimiento, pagar, verPorPagar } from './compras/por-pagar.ts';
 import { archivarProveedor, guardarProveedor, verProveedor, verProveedores } from './compras/proveedores.ts';
 import { registrarCompra } from './compras/registrar.ts';
 import { verComprasYGastos, verNotaPropuesta } from './compras/ver.ts';
+import { rutaSubirImagen } from './imagenes/subir.ts';
 import { verIntento } from './intento.ts';
 import { anotarConteo, explicarDiferencia, verPorContar, verResumenDelConteo } from './inventario/contar.ts';
 import { deshacerOperacion } from './inventario/deshacer.ts';
@@ -105,8 +106,8 @@ import {
 import { sacarDelGrupo } from './mesas/sacar-del-grupo.ts';
 import { liberarMesa, mesaPorLimpiar } from './mesas/soltar.ts';
 import { separarMesas, unirMesas } from './mesas/unir.ts';
-import { guardarNegocio, verNegocio } from './negocio/datos.ts';
 import { guardarHorario } from './negocio/horario.ts';
+import { rutaGuardarNegocio, rutaNegocio } from './negocio/rutas.ts';
 import { cancelarRenglon } from './orden/cancelar.ts';
 import { enviarACocina } from './orden/enviar.ts';
 import { guardarRenglones } from './orden/guardar.ts';
@@ -185,8 +186,9 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'cerrar-seccion': rutaDeComando(cerrarSeccion),
   'marcar-mapa-de-siempre': rutaDeComando(marcarDeSiempre),
   'volver-al-mapa-de-siempre': rutaDeComando(volverAlDeSiempre),
-  negocio: rutaDeComando(verNegocio),
-  'guardar-negocio': rutaDeComando(guardarNegocio),
+  negocio: rutaNegocio,
+  'guardar-negocio': rutaGuardarNegocio,
+  'subir-imagen': rutaSubirImagen,
   'guardar-horario': rutaDeComando(guardarHorario),
   equipo: rutaDeComando(verEquipo),
   'abrir-mesa': rutaDeComando(abrirMesa),

@@ -4,6 +4,7 @@ import { valeDesde } from '@morphiqpos/domain/portal';
 
 import type { Ajustes } from '../ajustes.ts';
 import { aNumero } from '../entradas.ts';
+import { conSuLogo } from '../negocio/logo.ts';
 import { ajustesDelPortal, correr, type EnElPortal, type Telefono } from './correr.ts';
 import { conSusMedidas } from './medida.ts';
 import { conVersion } from './mesa.ts';
@@ -21,6 +22,7 @@ const comoSuena = ({ voz }: Ajustes): CartaDelComensal['suena'] =>
 export const vistaDe = async ({ tx, ambito, ahora }: EnElPortal, ajustes: Ajustes): Promise<number> =>
   conVersion({
     nombre: ajustes.nombre,
+    ...conSuLogo(ajustes.logo),
     ...ajustes.aspecto,
     puede: ajustes.portal,
     suena: comoSuena(ajustes),
@@ -44,7 +46,7 @@ export async function verCarta(
     const { sucursalId } = suyo.visita;
     return conVersion({
       vista: vista ?? (await vistaDe(ctx, ajustes)),
-      negocio: await repoPortalCarta.leerLetrero(tx, ambito.organizacionId, sucursalId),
+      negocio: { ...(await repoPortalCarta.leerLetrero(tx, ambito.organizacionId, sucursalId)), ...conSuLogo(ajustes.logo) },
       ...aspecto,
       puede: portal,
       suena: comoSuena(ajustes),

@@ -34,7 +34,7 @@ export function mesaDeLaLamina({ ahora, visita }: { ahora: number; visita: strin
     const platillo = deMuestra(deFabrica)
     const p = carta.find((x) => x.id === platillo) ?? hay[i % hay.length]
     if (!p) return []
-    const opciones = opcionesLimpias(p, opcionesDeMuestra({ ...p, grupos: p.grupos?.map((g) => g.id), peso: undefined }, o, GRUPOS) ?? {})
+    const opciones = opcionesLimpias(p, opcionesDeMuestra({ ...p, grupos: p.grupos?.map((g) => g.id), peso: undefined, foto: undefined }, o, GRUPOS) ?? {})
     return [{ id, de, platillo: p.id, cantidad, opciones, precio: precioDe(p, opciones) }]
   })
   return { ...mesaNueva({ n: MESA_DE_LA_LAMINA, ahora, visita, sillas: 6, mesero: 'Itzel' }), personas: GENTE.map((p) => ({ ...p, toco: ahora })), lineas }

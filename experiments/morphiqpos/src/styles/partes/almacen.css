@@ -227,6 +227,9 @@
 .a-ficha-viva .a-platillo > :is(h3, p:has(+ h3)) {
   max-width: 9rem;
 }
+.a-ficha-viva > .a-hueco[data-foto] .a-platillo > :is(h3, p:has(+ h3)) {
+  max-width: 8.25rem;
+}
 /* Mide el ancho de la ficha para que el botón se vaya donde estaba; lo de atrás se sigue tocando. Va montado en la orilla del
    panel: así no tapa «Cambiar foto» ni empuja lo que se está tocando. */
 .a-ficha-panel-deshacer {

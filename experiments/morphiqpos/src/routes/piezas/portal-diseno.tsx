@@ -8,6 +8,8 @@ import { puertaDeMuestra, type Viste } from '~/portal/datos/puerta-de-muestra'
 import { cambiarDiseno, cambiarEstilo, DISENOS, estiloDe, FONDOS, FORMAS, LETRAS, ORDEN_DISENOS, varsDeEstilo, type Cambios, type ColorDe, type DisenoId, type Estilo, type FondoId, type FormaId, type Guardado, type LetraId } from '~/portal/estilos'
 import { Portal } from '~/portal/portal'
 import { traeLetra } from '~/portal/trae'
+import { useHayImagenes } from '~/site/datos/hay-imagenes'
+import { subirPortada } from '~/site/datos/portada-del-motor'
 import { Ico, teclasRadio, vars } from '~/ui/base'
 import { Boton } from '~/ui/controles'
 import { Desplegable, DesplegableBoton, DesplegableCaja } from '~/ui/menus'
@@ -165,7 +167,31 @@ function OtroColor({ suyo, tema, alPoner }: { suyo: Hex | null; tema: Tema; alPo
 /** `sinFotos`: donde se guarda todavía no caben imágenes; se dice y no se ofrece. */
 export function Resto({ e, conLogo, alPoner, sinFotos = false }: { e: Estilo; conLogo: boolean; alPoner: Pone; sinFotos?: boolean }) {
   const archivo = useRef<HTMLInputElement>(null)
-  const [falla, setFalla] = useState(false)
+  const enTodos = useHayImagenes()
+  const [falla, setFalla] = useState<string | null>(null)
+  /** Va subiendo. `espera`: no hay red, y sigue sola cuando vuelva. */
+  const [sube, setSube] = useState<'va' | 'espera' | null>(null)
+  // Mientras sube se pudo cambiar otra cosa: se pone sobre lo que haya al terminar.
+  const pone = useRef(alPoner)
+  useLayoutEffect(() => void (pone.current = alPoner), [alPoner])
+  const llega = async (f: File) => {
+    setFalla(null)
+    setSube('va')
+    try {
+      const lienzo = await recorta(f).catch(() => {
+        throw new Error(NO_ABRE)
+      })
+      const src = enTodos && subirPortada ? await subirPortada(lienzo, () => setSube('espera')) : lienzo.toDataURL('image/webp', 0.8)
+      if (src === null) return
+      momento('agregar')
+      pone.current('portada', src)
+    } catch (e) {
+      setFalla(e instanceof Error ? e.message : NO_ABRE)
+      momento('error')
+    } finally {
+      setSube(null)
+    }
+  }
   return (
     <Desplegable>
       <DesplegableBoton flecha className="pq-resto">
@@ -190,11 +216,11 @@ export function Resto({ e, conLogo, alPoner, sinFotos = false }: { e: Estilo; co
         <div className="pq-portada">
           <span>
             <b>Foto de portada</b>
-            <small>{sinFotos ? 'Todavía no se puede poner en esta página.' : falla ? 'Ese archivo no se pudo abrir. Usa un JPG o un PNG.' : e.portada ? 'Sale arriba de la carta.' : 'Opcional. Una foto ancha de tu lugar.'}</small>
+            <small>{sinFotos ? 'Todavía no se puede poner en esta página.' : sube === 'espera' ? 'No hay conexión. Se pone sola en cuanto vuelva.' : falla ? falla : e.portada ? 'Sale arriba de la carta.' : 'Opcional. Una foto ancha de tu lugar.'}</small>
           </span>
           {e.portada && <img src={e.portada} alt="La portada" />}
           {!sinFotos && (<span className="pq-portada-botones">
-            <Boton tono="secundario" talla="chico" antes={ImageUpload01Icon} onClick={() => archivo.current?.click()}>
+            <Boton tono="secundario" talla="chico" antes={ImageUpload01Icon} cargando={enTodos && sube !== null} onClick={() => archivo.current?.click()}>
               {e.portada ? 'Cambiar' : 'Elegir foto'}
             </Boton>
             {e.portada && (
@@ -218,18 +244,7 @@ export function Resto({ e, conLogo, alPoner, sinFotos = false }: { e: Estilo; co
             onChange={(ev) => {
               const f = ev.target.files?.[0]
               ev.target.value = ''
-              if (!f) return
-              recorta(f).then(
-                (src) => {
-                  setFalla(false)
-                  momento('agregar')
-                  alPoner('portada', src)
-                },
-                () => {
-                  setFalla(true)
-                  momento('error')
-                },
-              )
+              if (f) void llega(f)
             }}
           />
         </div>
@@ -248,8 +263,9 @@ async function recorta(f: File) {
   c.height = h
   c.getContext('2d')!.drawImage(img, (w - img.width * k) / 2, (h - img.height * k) / 2, img.width * k, img.height * k)
   img.close()
-  return c.toDataURL('image/webp', 0.8)
+  return c
 }
+const NO_ABRE = 'Ese archivo no se pudo abrir. Usa un JPG o un PNG.'
 
 /** Lo que se le cambió a cómo se ve. El saludo, el logo, la portada y las secciones son del negocio: ésos se quedan. */
 export const alDiseno = (g: Guardado) => cambiarDiseno(g, g.diseno)

@@ -10,7 +10,7 @@ import { personaActual } from '../persona'
 import { alEmpezarCarta, estaLaDeOrden, pusieronOtraCarta, traerCarta } from './carta-viva'
 import { comando } from './comandos/comando'
 import { vieneEnElPulso } from './espejo'
-import { aLaVista, conVuelta, cuidarLoQueVa, decirLoQueQuedo, falta, formar as formarse, porQueNoLlega, sinRepetir, soltarFila, yaNoEsLoQueVeia, type Contesta, type Lee, type Paro } from './fila'
+import { aLaVista, conVuelta, cuidarLoQueVa, decirLoQueQuedo, falta, formar as formarse, porQueNoLlega, sinRepetir, soltarFila, yaNoEsLoQueVeia, type Contesta, type Dice, type Lee, type Paro } from './fila'
 import { NoSePudo } from './gesto'
 import { huella } from './huella'
 import { claveDe } from './intentos'
@@ -227,7 +227,7 @@ const regresarSeccion = /* @__PURE__ */ comando('volverSeccion', {
 // ─── La fila ────────────────────────────────────────────────────────────────
 
 /** Se ve de inmediato (`encima`) y se manda cuando le toca (datos/fila.ts). `titulo`: en vez de «No se guardó: …». */
-function formar(que: string, encima: Cambio, hacer: (lee: Lee) => Promise<unknown>, deQuienes?: Iterable<string>, titulo?: string): Promise<Paro> {
+function formar(que: string, encima: Cambio, hacer: (lee: Lee) => Promise<unknown>, deQuienes?: Iterable<string>, titulo?: string, dice?: Dice): Promise<Paro> {
   const capa = porEncima(encima)
   const si = () => (alDiaCon === guardadas ? capa.quita() : capa.asienta())
   const no = () => {
@@ -235,7 +235,7 @@ function formar(que: string, encima: Cambio, hacer: (lee: Lee) => Promise<unknow
     capa.quita()
     void (viendo ? buscar() : traerCarta()).catch(nada)
   }
-  return formarse(que, { titulo, si, no }, hacer, deQuienes)
+  return formarse(que, { titulo, si, no, dice }, hacer, deQuienes)
 }
 const enFila = (...x: Parameters<typeof formar>) => formar(...x).then((paro) => paro === 'si')
 /** Lo que se ve cuando contesta, y no antes. */
@@ -383,7 +383,18 @@ function moverSeccion(cual: Categoria, antesDe: Categoria | null): Vuelve {
   return conVuelta(listo, () => void moverSeccion(cual, sigue))
 }
 
+/** Se subió por su lado: para entonces la carta puede ser otra, y vale la foto que se veía al escogerla. */
+function ponerFoto(id: string, foto: string | undefined, veia: string | undefined, dice: Dice): Promise<boolean> {
+  const cambio = { foto }
+  return formar(nombreDe(id), con(id, cambio), async (lee) => {
+    const f = await lee<FichaDePlatillo>('ficha-de-platillo', { id })
+    if (!falta<Platillo>(cambio, [{ foto: veia }], { foto: f.foto ?? undefined })) return alDiaLaCarta()
+    await guardarPlatillo(f, { foto: foto ?? null })
+  }, [], undefined, dice).then((paro) => paro === 'si')
+}
+
 const editor: EditorDelMotor = {
+  ponerFoto,
   nombrarSeccion: (cual, nombre) => nombrarSeccion(cual, nombre),
   moverSeccion,
   async seccionNueva(nombre) {

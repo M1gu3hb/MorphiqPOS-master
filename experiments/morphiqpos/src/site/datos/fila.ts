@@ -14,6 +14,12 @@ let cola: Promise<unknown> = Promise.resolve()
 type DeQuien = string | undefined
 /** Lo que ya se ve y todavía no se sabe si se guardó, y de quién. */
 let enCamino: readonly Readonly<{ de: DeQuien; que: string }>[] = []
+/** Algo va en camino. Devuelve cómo decir que ya se supo. Una imagen va por fuera de la fila, y también se cuida. */
+export function vaEnCamino(que: string): () => void {
+  const este = { de: personaActual()?.id, que }
+  enCamino = [...enCamino, este]
+  return () => void (enCamino = enCamino.filter((x) => x !== este))
+}
 /** Lo que iba en camino cuando esa persona salió: se le dice a ella, al volver. */
 let quedo: ReadonlyMap<DeQuien, readonly string[]> = new Map()
 
@@ -53,12 +59,15 @@ export type AlSaberse = Readonly<{
   si?: () => void
   /** No se guardó, o no se supo: se quita de la vista y se vuelve a pedir cómo está. `true`: ya se dijo por qué. */
   no?: (e: NoSePudo | NoSeSabe | FalloMotor) => boolean | void
+  /** Quién dice por qué no se guardó, si no es un aviso. */
+  dice?: Dice
 }>
+export type Dice = (porque: Readonly<{ titulo: string; detalle: string; tono: 'alerta' }>) => void
 export type Paro = 'si' | 'no' | 'nose'
 const nada = () => null
 
 /** Lo manda cuando le toca. Si no se guardó, ya se dijo por qué. `que`: cómo se le llama. `deQuienes`: lo que se apuntó con `aLaVista`. */
-export async function formar(que: string, { titulo, si, no }: AlSaberse, hacer: (lee: Lee) => Promise<unknown>, deQuienes: Iterable<string> = []): Promise<Paro> {
+export async function formar(que: string, { titulo, si, no, dice }: AlSaberse, hacer: (lee: Lee) => Promise<unknown>, deQuienes: Iterable<string> = []): Promise<Paro> {
   const de = personaActual()?.id
   const mio = turno
   const sigue = () => mio === turno && personaActual()?.id === de
@@ -67,8 +76,7 @@ export async function formar(que: string, { titulo, si, no }: AlSaberse, hacer: 
     if (!sigue()) throw new NoSePudo('No se guardó', 'Ya entró otra persona.', 'NO_AUTENTICADO')
     return datos as never
   }
-  const este = { de, que }
-  enCamino = [...enCamino, este]
+  const termino = vaEnCamino(que)
   const va = cola.then(async () => {
     // Lo formó alguien que ya no está: no se hace a nombre de otra persona.
     if (!sigue()) return false
@@ -83,20 +91,21 @@ export async function formar(que: string, { titulo, si, no }: AlSaberse, hacer: 
   } catch (e) {
     if (!esDeGesto(e) && !(e instanceof FalloMotor)) throw e
     if (!sigue()) return 'no'
-    if (!no?.(e)) decir(titulo ?? `No se guardó: ${que}`, e)
+    if (!no?.(e)) decir(titulo ?? `No se guardó: ${que}`, e, dice)
     return e instanceof NoSeSabe ? 'nose' : 'no'
   } finally {
-    enCamino = enCamino.filter((x) => x !== este)
+    termino()
     if (mio === turno) for (const id of deQuienes) yaNoVa(id)
   }
 }
 export const enFila = (...x: Parameters<typeof formar>): Promise<boolean> => formar(...x).then((paro) => paro === 'si')
 
-function decir(titulo: string, e: NoSePudo | NoSeSabe | FalloMotor) {
+function decir(titulo: string, e: NoSePudo | NoSeSabe | FalloMotor, suya?: Dice) {
   // Eso ya lo dijo quien lo supo (datos/intentos.ts).
-  if ('codigo' in e && e.codigo === 'YA_HABIA_PASADO') return
-  if (e instanceof NoSeSabe) return avisar({ titulo: e.titulo, detalle: e.detalle, tono: 'alerta' })
-  avisar({ titulo, detalle: e instanceof NoSePudo ? e.detalle : porQueNoSeLeyo(e), tono: 'alerta' })
+  if (!suya && 'codigo' in e && e.codigo === 'YA_HABIA_PASADO') return
+  const dice = suya ?? avisar
+  if (e instanceof NoSeSabe) return dice({ titulo: e.titulo, detalle: e.detalle, tono: 'alerta' })
+  dice({ titulo, detalle: e instanceof NoSePudo ? e.detalle : porQueNoSeLeyo(e), tono: 'alerta' })
 }
 const porQueNoSeLeyo = (e: FalloMotor) => (e.codigo === SIN_RESPUESTA ? 'No hay conexión.' : e.message || 'Falló el servidor.')
 /** Por qué todavía no se ve lo que se pidió. */

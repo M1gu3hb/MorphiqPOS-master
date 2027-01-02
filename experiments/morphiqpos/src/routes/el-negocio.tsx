@@ -7,7 +7,7 @@ import { momento } from '~/momentos'
 import { REGRESO } from '~/site/configuracion'
 import { MOTOR } from '~/site/datos/encendido'
 import { LA_CAMBIAN, useSoloLaVe } from '~/site/datos/puestos'
-import { cambiarNegocio, comoEsta, cuidaNombre, dejarSoloElNombre, deshacerNegocio, esDelNegocio, useNegocio, type Antes } from '~/site/negocio-vivo'
+import { cambiarNegocio, comoEsta, cuidaNombre, dejarSoloElNombre, deshacerNegocio, esDelNegocio, negocio, useNegocio, type Antes } from '~/site/negocio-vivo'
 import { useAjustesPapel } from '~/site/papel-negocio'
 import { usePrefs } from '~/site/prefs'
 import { Enlace } from '~/site/router'
@@ -92,7 +92,7 @@ export default function ElNegocio() {
   const { version, paleta } = usePrefs()
   /** El gerente de turno ve lo que es del negocio; no lo cambia. */
   const soloVe = useSoloLaVe()
-  const deQuien = soloVe && <p className="a-etiqueta order-3 col-span-full mt-1.5">El nombre, el teléfono, la dirección y la meta del día los cambia {LA_CAMBIAN}. Lo demás es de este aparato.</p>
+  const deQuien = soloVe && <p className="a-etiqueta order-3 col-span-full mt-1.5">{esDelNegocio('logo') ? 'El logo, el' : 'El'} nombre, el teléfono, la dirección y la meta del día los cambia {LA_CAMBIAN}. Lo demás es de este aparato.</p>
   const movil = useMedia('(max-width: 699px)')
   const [toque, ponToque] = useState<Toque | null>(null)
   /** El de ahora, para lo que termina después (abrir un logo, guardar): el de su dibujo ya puede ser otro. */
@@ -132,7 +132,7 @@ export default function ElNegocio() {
       // Con el motor, el aviso ya dijo por qué y el dato volvió a como está en el servidor.
       if (bien === null) return setToque(null)
       // El logo que no cabe no se pone: sigue valiendo el de antes, con su «Deshacer».
-      if (!bien && que === 'logo') {
+      if (!bien && valor.logo && negocio().logo !== valor.logo) {
         setToque(previo)
         return setFalloLogo({ por: 'cupo' })
       }
@@ -146,7 +146,7 @@ export default function ElNegocio() {
     deshacerNegocio(antes, JUNTOS[que] ?? [que], (bien) => {
       if (bien) return
       momento('error')
-      if (que === 'logo') setFalloLogo({ por: 'cupo' })
+      if (que === 'logo' && negocio().logo !== antes.negocio.logo) setFalloLogo({ por: 'cupo' })
       else if (bien !== null) setToque({ que, antes, estado: 'fallo' })
     })
     setToque(null)
@@ -242,7 +242,9 @@ export default function ElNegocio() {
     <LogoDelNegocio
       n={n}
       letrero={letrero}
-      guardado={guardado('logo', n.logo ? undefined : 'Quitado') || noGuardado('logoConNombre')}
+      soloVe={soloVe && esDelNegocio('logo')}
+      va={toque?.que === 'logo' && toque.estado !== 'listo'}
+      guardado={guardado('logo', n.logo ? undefined : 'Quitado') || noGuardado('logo') || noGuardado('logoConNombre')}
       fallo={falloLogo}
       alFallar={setFalloLogo}
       alPoner={(cambio) => cambia('logo', cambio)}

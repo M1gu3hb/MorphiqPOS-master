@@ -1,6 +1,6 @@
 import type { Frases, Hilo, ParaEscribir } from '../frase.ts';
 import { conSigno, junto } from '../frase.ts';
-import { dinero, esCierto, lista, numero, texto } from '../leer-rastro.ts';
+import { campo, dinero, esCierto, lista, numero, texto } from '../leer-rastro.ts';
 
 /** Lo que se cambia en la carta. No toca lo que ya se vendió. */
 
@@ -12,6 +12,12 @@ const suHilo = (id: string | null, nombre: string): readonly (Hilo | null)[] => 
 /** «1 platillo pasó», «3 platillos pasaron». */
 const losPlatillos = (cuantos: number, uno = '', varios = '') =>
   (cuantos === 1 ? `1 platillo ${uno}` : `${String(cuantos)} platillos ${varios}`).trimEnd();
+
+/** Lo que se mandó cambiar del platillo. */
+const loCambiado = (p: unknown): object => {
+  const cambio = campo(p, 'cambio');
+  return typeof cambio === 'object' && cambio !== null ? cambio : {};
+};
 
 /** «5 % más», «$10.00 menos». */
 function cuantoCambia({ p }: ParaEscribir): string | null {
@@ -53,6 +59,10 @@ export const FRASES_DE_LA_CARTA: Frases = {
     const [antes, ahora] = [dinero(p, 'precioAntes'), dinero(p, 'precioAhora')];
     const hilos = suHilo(rastro.entidadId, nombre);
     if (antes === null || ahora === null || antes === ahora) {
+      const [cual, otro] = Object.keys(loCambiado(p));
+      if (cual === 'foto' && otro === undefined) {
+        return { familia: 'ajuste', que: 'platillo', dice: `${texto(p, 'cambio.foto') === null ? 'quitó' : 'cambió'} la foto de ${nombre}`, hilos };
+      }
       return { familia: 'ajuste', que: 'platillo', dice: `cambió ${nombre} en la carta`, hilos };
     }
     const detalle = `De ${conSigno(antes) ?? ''} a ${conSigno(ahora) ?? ''}`;

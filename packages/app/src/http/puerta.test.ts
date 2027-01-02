@@ -14,6 +14,7 @@ const entorno: Entorno = {
   secretoDeClientes: null,
   origenDeClientes: null,
   reservasAbiertas: false,
+  almacenDeImagenes: null,
 };
 
 const bien = (datos: unknown): Resultado<unknown> => ({

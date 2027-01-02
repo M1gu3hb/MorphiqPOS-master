@@ -10,6 +10,7 @@ import type { Ruta } from '../http/puerta.ts';
 import { sinSesion } from '../http/ruta.ts';
 import { bien } from '../http/sin-sesion.ts';
 import { versionDelNegocio } from '../negocio/datos.ts';
+import { conImagenes } from '../negocio/rutas.ts';
 import { claseDelFallo, registrar } from '../observabilidad.ts';
 import { resolverSesion } from '../sesion/resolver.ts';
 import { LECTURAS, type Lectura } from './lecturas.ts';
@@ -130,6 +131,7 @@ export const rutaPulso: Ruta = async ({ entrada, cabeceras, entorno, correlation
   if (!leida.ok) return { resultado: { ok: false, error: leida.error, correlationId } };
   const pide = leida.datos.pide.map(({ version, ...una }) => ({ ...una, ...(version !== undefined && { version }) }));
   const negocio = await laDelNegocio(sesion.ambito, correlationId);
-  const van = await contestar(pide, { ambito: sesion.ambito, correlationId, pimienta: entorno.pimienta });
+  const lecturas = { ...LECTURAS, negocio: { corre: async (peticion) => conImagenes(await LECTURAS.negocio.corre(peticion), entorno) } satisfies Lectura };
+  const van = await contestar(pide, { ambito: sesion.ambito, correlationId, pimienta: entorno.pimienta }, lecturas);
   return bien({ ahora: ahora.toISOString(), de: sesion.pantalla.id, negocio, van } satisfies PulsoEnPantalla, correlationId);
 };

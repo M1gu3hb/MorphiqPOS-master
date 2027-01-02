@@ -14,6 +14,8 @@ export type LogoNegocio = Readonly<{
   formaTinta: number
   /** En una tinta se entiende. Si no, «El negocio» propone dejar sólo el nombre en el papel. */
   seLee: boolean
+  /** Su dirección en el servidor. Sin ella, sólo está en este aparato. */
+  de?: string
 }>
 export type FondoLogo = 'claro' | 'oscuro' | 'tinta'
 export const FONDOS_LOGO: readonly FondoLogo[] = ['claro', 'oscuro', 'tinta']
@@ -109,9 +111,9 @@ const esForma = (v: unknown): v is number => typeof v === 'number' && v > 0.05 &
 /** Un logo guardado, revisado: sólo imágenes que viajan dentro, y las tres. */
 export function leerLogo(crudo: unknown): LogoNegocio | null {
   const l = objeto(crudo)
-  const { claro, oscuro, tinta, forma, formaTinta = forma, seLee } = l
+  const { claro, oscuro, tinta, forma, formaTinta = forma, seLee, de } = l
   if (!imagen(claro) || !imagen(oscuro) || !imagen(tinta) || !esForma(forma) || !esForma(formaTinta)) return null
-  return { claro, oscuro, tinta, forma, formaTinta, seLee: seLee !== false }
+  return { claro, oscuro, tinta, forma, formaTinta, seLee: seLee !== false, ...(typeof de === 'string' && de && { de }) }
 }
 
 /** Lo guardado, revisado: lo que no sirve vuelve a lo de fábrica. */

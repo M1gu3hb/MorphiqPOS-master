@@ -57,8 +57,17 @@ describe('cómo se cuenta cada acción', () => {
     const dice = (...cambio: string[]) => JSON.stringify(FRASES['negocio.guardar']?.(una({ cambio, entrada: { metaDiaCentavos: 4_250_000 } })));
     expect(dice('metaDiaCentavos')).toContain('cambió la meta del día');
     expect(dice('apariencia')).toContain('cambió cómo se ve el punto de venta');
+    expect(dice('logo')).toContain('cambió el logo del negocio');
     expect(dice('metaDiaCentavos', 'nombre')).toContain('cambió los datos del negocio');
     expect(dice('metaDiaCentavos')).not.toMatch(/4250000|42,?500/);
+  });
+
+  it('la foto de un platillo se cuenta: que se cambió o que se quitó; con algo más, es un cambio del platillo', () => {
+    const dice = (cambio: object) => JSON.stringify(FRASES['carta.guardar_platillo']?.(una({ cambio, nombre: 'Sopa' })));
+    expect(dice({ foto: 'https://x.mx/0a/grande.webp' })).toMatch(/cambió la foto de /);
+    expect(dice({ foto: 'https://x.mx/0a/grande.webp' })).not.toContain('x.mx');
+    expect(dice({ foto: null })).toMatch(/quitó la foto de /);
+    expect(dice({ foto: null, descripcion: 'Del día' })).not.toMatch(/foto/);
   });
 
   it('los motivos se cuentan por su nombre; con algo más, es un cambio de cómo se cobra', () => {

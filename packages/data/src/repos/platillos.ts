@@ -14,6 +14,8 @@ export interface PlatilloGuardado {
   readonly id: string;
   readonly nombre: string;
   readonly descripcion: string | null;
+  /** La dirección de su foto. */
+  readonly foto: string | null;
   readonly seccionId: string;
   readonly activo: boolean;
   /** Por pieza, o por kilo o litro. */
@@ -35,7 +37,7 @@ export interface PlatilloGuardado {
 
 /** La consulta, sin correrla: de aquí sale también su versión (`version-de-carta.ts`). */
 export const losPlatillos = (organizacionId: string, ahora: Date, cuales: string[] | null = null) => sql<PlatilloGuardado>`
-    select p.id, p.nombre, p.descripcion, p.categoria_id as "seccionId", p.activo,
+    select p.id, p.nombre, p.descripcion, p.imagen_url as foto, p.categoria_id as "seccionId", p.activo,
            ${PRECIO} as "precioCentavos",
            ${seAgoto(ahora)} as agotado,
            p.visible_en_pos as "enPuntoDeVenta", p.visible_en_menu_digital as "enPortal",
@@ -210,6 +212,7 @@ export async function crearPlatillo(
 export interface CambioDePlatillo {
   readonly nombre?: string | undefined;
   readonly descripcion?: string | null | undefined;
+  readonly foto?: string | null | undefined;
   readonly seccionId?: string | undefined;
   readonly estacionId?: string | null | undefined;
   readonly area?: Area | undefined;
@@ -262,6 +265,7 @@ export async function cambiarPlatillo(
     .set({
       ...(uno.nombre !== undefined && { nombre: uno.nombre }),
       ...(uno.descripcion !== undefined && { descripcion: uno.descripcion }),
+      ...(uno.foto !== undefined && { imagen_url: uno.foto }),
       ...(uno.seccionId !== undefined && { categoria_id: uno.seccionId }),
       ...(uno.estacionId !== undefined && { estacion_preparacion_id: uno.estacionId }),
       ...(uno.area !== undefined && { area_preparacion: uno.area }),

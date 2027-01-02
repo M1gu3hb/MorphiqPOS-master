@@ -131,6 +131,7 @@ describe('los premios de la tarjeta', () => {
     nombre,
     precioCentavos: 10_000,
     agotado: nombre === SE_ACABO.platillo,
+    foto: null,
     seVe: { puntoDeVenta: true, portal: true, paraLlevar: true },
     costoCentavos: 1_000,
     falta: null,

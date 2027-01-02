@@ -1,25 +1,33 @@
-import type { HorarioDelNegocio, NegocioEnPantalla, SesionEnPantalla } from '@morphiqpos/contracts'
+import type { HorarioDelNegocio, LogoDelNegocio, NegocioEnPantalla, SesionEnPantalla } from '@morphiqpos/contracts'
 
+import { FOTOS_DE_LA_CARTA, type Negocio } from '~/data/negocio'
 import { DE_FABRICA } from '~/data/papel'
 import { papelElegido, ponerPapel } from '~/ui/impresora'
 
 import { negocio, ponerDelNegocio } from '../negocio-vivo'
 import { ajustesPapel, ponerMensaje } from '../papel-negocio'
 import { MOTOR } from './encendido'
+import { hayImagenes, ponerHayImagenes } from './hay-imagenes'
 import { esUnLado, ponerDemostracion } from './lado'
 
 // De qué restaurante es este aparato, con el motor encendido, y lo que ese restaurante dice de sí mismo: cómo se llama, dónde
-// está, su teléfono, el mensaje de su ticket, de qué ancho es su rollo y su meta del día. Se recuerda aquí, menos la meta (no es secreto: es el letrero de la
+// está, su teléfono, el mensaje de su ticket, de qué ancho es su rollo, su meta del día, su logo y cómo se ven sus fotos. Se recuerda aquí, menos la meta (no es secreto: es el letrero de la
 // calle y su ticket) para que la entrada y el primer papel lo digan desde antes de que conteste el servidor. En un aparato donde
 // nadie ha entrado no se sabe, y la entrada enseña sólo la hora.
 
 const CLAVE = 'morphiqpos-lugar'
 
-/** `meta`: en centavos; cero, no la ha puesto o a quien está no le toca verla. */
-export type DatoDelNegocio = 'nombre' | 'domicilio' | 'telefono' | 'mensaje' | 'ancho' | 'metaDia'
-/** `demostracion`: en cuál de los dos negocios de la demostración está (datos/lado.ts). Vacío: no es de demostración. */
-type Lugar = Readonly<Record<DatoDelNegocio | 'sucursal' | 'demostracion', string>>
-const NADA: Lugar = { sucursal: '', demostracion: '', nombre: '', domicilio: '', telefono: '', mensaje: DE_FABRICA.mensaje, ancho: '80', metaDia: '0' }
+/**
+ * `meta`: en centavos; cero, no la ha puesto o a quien está no le toca verla. `logo`: como lo escribe `textoDelLogo`; vacío, no tiene. El logo y
+ * las `fotos` (cómo se ven en Tomar orden) son de todos sólo donde el servidor guarda imágenes.
+ */
+export type DatoDelNegocio = 'nombre' | 'domicilio' | 'telefono' | 'mensaje' | 'ancho' | 'metaDia' | 'logo' | 'fotos'
+/**
+ * `demostracion`: en cuál de los dos negocios de la demostración está (datos/lado.ts). Vacío: no es de demostración. `imagenes`: con algo, el
+ * servidor las guarda (datos/hay-imagenes.ts).
+ */
+type Lugar = Readonly<Record<DatoDelNegocio | 'sucursal' | 'demostracion' | 'imagenes', string>>
+const NADA: Lugar = { sucursal: '', demostracion: '', nombre: '', domicilio: '', telefono: '', mensaje: DE_FABRICA.mensaje, ancho: '80', metaDia: '0', logo: '', fotos: 'sin', imagenes: '' }
 
 /** Lo último que dijo el servidor. */
 let aqui: Lugar = NADA
@@ -50,15 +58,28 @@ export const tocados = new Set<DatoDelNegocio>()
 const seOlvida = new Set<() => void>()
 /** Lo que cada pantalla suelta cuando se va quien la usaba. */
 export const alOlvidar = (f: () => void) => void seOlvida.add(f)
-/** Alguien sale, entra otra persona o el servidor dijo que no: lo que no se guardó no se queda pintado, ni sale con la sesión de otro. */
-export function olvidarLoTocado() {
+/**
+ * Alguien sale, entra otra persona o el servidor dijo que no: lo que no se guardó no se queda pintado, ni sale con la sesión de otro. `menos`:
+ * lo que todavía va en camino, por su lado.
+ */
+export function olvidarLoTocado(menos: readonly DatoDelNegocio[] = []) {
   seOlvida.forEach((f) => f())
   tocados.clear()
+  menos.forEach((d) => tocados.add(d))
   pintarLugar()
 }
 
 export const limpio = (t: string) => t.trim()
-export const enPantalla = (d: DatoDelNegocio): string => (d === 'mensaje' ? ajustesPapel().mensaje : d === 'ancho' ? papelElegido() : String(negocio()[d]))
+export const enPantalla = (d: DatoDelNegocio): string => (d === 'mensaje' ? ajustesPapel().mensaje : d === 'ancho' ? papelElegido() : d === 'logo' ? logoALaVista(negocio()) : String(negocio()[d]))
+
+const aprox = (forma: number) => Math.round(forma * 10_000) / 10_000
+/** Para compararlo y recordarlo: siempre con las mismas palabras y en el mismo orden. */
+const textoDelLogo = ({ direccion, forma, formaTinta, seLee, conNombre }: LogoDelNegocio) => JSON.stringify({ direccion, forma: aprox(forma), formaTinta: aprox(formaTinta), seLee, conNombre } satisfies LogoDelNegocio)
+/** El que no se ha subido va sin dirección. */
+const logoALaVista = ({ logo, logoConNombre }: Negocio) => (logo ? textoDelLogo({ ...logo, direccion: logo.de ?? '', conNombre: logoConNombre }) : '')
+/** Cómo se trae y se pone el que llegó: lo sabe datos/logo-del-motor.ts. */
+let alLlegarElLogo: ((texto: string) => void) | null = null
+export const cuandoLlegueElLogo = (f: typeof alLlegarElLogo) => void (alLlegarElLogo = f)
 
 /** Alguien tiene el cursor en uno de esos datos. */
 const escribiendo = () => {
@@ -80,11 +101,15 @@ export function pintarLugar() {
   if (cambio('metaDia')) ponerDelNegocio({ metaDia: Number(aqui.metaDia) })
   if (cambio('mensaje')) ponerMensaje(aqui.mensaje)
   if (cambio('ancho')) ponerPapel(aqui.ancho === '58' ? '58' : '80')
+  if (!hayImagenes()) return
+  if (cambio('fotos')) ponerDelNegocio({ fotos: FOTOS_DE_LA_CARTA.find((x) => x === aqui.fotos) ?? 'sin' })
+  if (cambio('logo')) alLlegarElLogo?.(aqui.logo)
 }
 
 function poner(l: Lugar) {
   aqui = l
   decirElLado()
+  ponerHayImagenes(aqui.imagenes !== '')
   pintarLugar()
   try {
     const { metaDia: _, ...seRecuerda } = aqui
@@ -113,7 +138,7 @@ export function llegoDelNegocio({ nombre, direccion, telefono, papel, ...suyo }:
   alLlegarLaApariencia?.(suyo.apariencia)
   horario = suyo.horario ?? null
   ponerLoPuesto({ domicilio: !!direccion, portal: suyo.portalPuesto ?? null })
-  poner({ sucursal: aqui.sucursal, demostracion: aqui.demostracion, nombre, domicilio: direccion ?? '', telefono: telefono ?? '', mensaje: papel.mensaje, ancho: String(papel.anchoMm), metaDia: String(suyo.metaDiaCentavos ?? 0) })
+  poner({ sucursal: aqui.sucursal, demostracion: aqui.demostracion, nombre, domicilio: direccion ?? '', telefono: telefono ?? '', mensaje: papel.mensaje, ancho: String(papel.anchoMm), metaDia: String(suyo.metaDiaCentavos ?? 0), logo: suyo.logo ? textoDelLogo(suyo.logo) : '', fotos: suyo.fotos ?? 'sin', imagenes: suyo.imagenes ? 'si' : '' })
 }
 /** Lo que el servidor acaba de guardar. */
 export const quedoDelNegocio = (cambio: Partial<Lugar>) => poner({ ...aqui, ...cambio })
@@ -129,5 +154,6 @@ export function recordarLugar() {
   }
   aqui = Object.fromEntries(Object.entries(NADA).map(([k, nada]) => [k, typeof l[k as keyof Lugar] === 'string' ? l[k as keyof Lugar] : nada])) as Lugar
   decirElLado()
+  ponerHayImagenes(aqui.imagenes !== '')
   pintarLugar()
 }

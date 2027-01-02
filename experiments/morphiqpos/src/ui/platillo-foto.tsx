@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import type { FotosDeLaCarta } from '~/data/negocio'
+import type { FotoPlatillo } from '~/portal/datos/tipos'
 import { fotoDe, useFotos } from '~/site/fotos-carta'
 import { negocio, useNegocio } from '~/site/negocio-vivo'
 
@@ -56,11 +57,15 @@ export function useModoFoto(id: string) {
 export const llevaSombra = (fotos: FotosDeLaCarta) => fotos === 'foto'
 export const SombraSinFoto = () => (llevaSombra(useNegocio().fotos) ? <span aria-hidden className="a-foto-sombra" /> : null)
 
-export function PlatilloFoto({ id, modo, tallas }: { id: string; modo: ModoFoto; /** Cuánto mide en pantalla, para pedir el tamaño justo. */ tallas: string }) {
+type Como = { modo: ModoFoto; /** Cuánto mide en pantalla, para pedir el tamaño justo. */ tallas: string }
+export function PlatilloFoto({ id, ...como }: Como & { id: string }) {
   const f = fotoDe(id)
-  const cual = f?.chica ?? ''
+  // Una foto nueva empieza de cero: ni aparece como ya vista, ni se queda en que la de antes no llegó.
+  return f && <LaFoto key={f.chica} f={f} {...como} />
+}
+function LaFoto({ f, modo, tallas }: Como & { f: FotoPlatillo }) {
+  const cual = f.chica
   const [estado, setEstado] = useState<'llega' | 'lista' | 'falla'>(() => (vistas.has(cual) ? 'lista' : 'llega'))
-  if (!f) return null
   const ya = vistas.has(cual)
   return (
     <span aria-hidden className="a-foto" style={vars({ '--mancha-dia': enCss(f.dia), '--mancha-noche': enCss(f.noche) })}>

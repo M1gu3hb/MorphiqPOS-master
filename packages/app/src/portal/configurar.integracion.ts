@@ -190,8 +190,10 @@ describe('lo que no se acepta', () => {
         INVALIDA,
       );
     }
-    const portada = 'https://fotos.ejemplo.mx/portada.webp';
     const { version } = await ver();
+    // La de otro sitio tampoco: la suya se sube (imagenes/subir.ts).
+    expect(await duena().intenta(fijarPortal, { version, ...aspecto({ portada: 'https://fotos.ejemplo.mx/portada.webp' }) })).toMatchObject(CONFLICTO);
+    const portada = '/morphiqpos/assets/portada.webp';
     expect((await fijar({ guardado: { diseno: 'color', cambios: { portada } } }, version)).guardado).toEqual({
       diseno: 'color',
       cambios: { portada },

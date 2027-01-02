@@ -66,7 +66,7 @@ export function crearPuerta(
       if (!/^application\/json\b/i.test(cabeceras.get('content-type') ?? '')) {
         return rechazar(415, 'ENTRADA_INVALIDA', 'El cuerpo tiene que ser JSON.');
       }
-      if (!cuerpoCabe(cabeceras)) return rechazar(413, 'ENTRADA_INVALIDA', 'El cuerpo no cabe.');
+      if (!cuerpoCabe(cabeceras, accion)) return rechazar(413, 'ENTRADA_INVALIDA', 'El cuerpo no cabe.');
 
       let entrada: unknown;
       try {

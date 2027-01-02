@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import type { AlmacenDeImagenes } from './imagenes/almacen.ts';
+
 /** La configuración del servidor. Se comprueba entera al primer uso: es mejor no abrir que abrir a medias. */
 export interface Entorno {
   /** Firma las cookies de sesión. */
@@ -19,6 +21,8 @@ export interface Entorno {
   readonly origenDeClientes: string | null;
   /** Si la página de reservaciones se abre ahí. Apagada mientras no se pida. */
   readonly reservasAbiertas: boolean;
+  /** Dónde se guardan las imágenes de los negocios. Nulo: en ningún lado, y cada una se queda en el aparato que la puso. */
+  readonly almacenDeImagenes: AlmacenDeImagenes | null;
 }
 
 /** Lo que falta o está mal. Su mensaje nombra variables, nunca valores: se puede anotar. */
@@ -51,6 +55,10 @@ const claveDePines = z
 
 const vacia = (valor: unknown) => (valor === '' ? undefined : valor);
 
+/** Todo lo del almacén es opcional: si falta algo o no sirve, es como no tenerlo, y el negocio abre igual. */
+const siSirve = <T extends z.ZodType>(que: T) => z.preprocess(vacia, que.optional()).catch(undefined);
+const cubeta = siSirve(z.url({ protocol: /^https?$/ }).transform((valor) => valor.replace(/\/+$/, '')));
+
 const esquema = z
   .object({
     DATABASE_URL: z.string().min(1),
@@ -68,12 +76,23 @@ const esquema = z
     CLIENTES_SECRET: z.preprocess(vacia, secreto.optional()),
     CLIENTES_URL: z.preprocess(vacia, direccion.optional()),
     RESERVAS_ABIERTAS: z.string().default(''),
+    IMAGENES_ESCRIBE: cubeta,
+    IMAGENES_SE_VEN: cubeta,
+    IMAGENES_REGION: siSirve(z.string().regex(/^[a-z0-9-]{2,40}$/)),
+    IMAGENES_LLAVE_ID: siSirve(z.string().min(8)),
+    IMAGENES_LLAVE: siSirve(z.string().min(16)),
   })
   .refine((e) => e.PIN_PEPPER !== e.SESSION_SECRET, { path: ['PIN_PEPPER'] })
   .refine((e) => ![e.PIN_PEPPER, e.SESSION_SECRET].includes(e.CLIENTES_SECRET ?? ''), { path: ['CLIENTES_SECRET'] })
   // En la misma dirección, un descuido de la página pública trabajaría con la sesión de quien atiende.
   .refine((e) => ![e.APP_URL, ...e.APP_URL_ALTERNAS].includes(e.CLIENTES_URL ?? ''), { path: ['CLIENTES_URL'] })
   .refine((e) => e.CLIENTES_URL === undefined || e.CLIENTES_SECRET !== undefined, { path: ['CLIENTES_SECRET'] });
+
+type Leido = z.infer<typeof esquema>;
+function almacenDe(data: Leido): AlmacenDeImagenes | null {
+  const { IMAGENES_ESCRIBE: escribe, IMAGENES_SE_VEN: seVen, IMAGENES_REGION: region, IMAGENES_LLAVE_ID: llaveId, IMAGENES_LLAVE: llave } = data;
+  return escribe && seVen && region && llaveId && llave ? { escribe, seVen, region, llaveId, llave } : null;
+}
 
 export function leerEntorno(variables: Readonly<Record<string, string | undefined>>): Entorno {
   const leido = esquema.safeParse(variables);
@@ -93,5 +112,6 @@ export function leerEntorno(variables: Readonly<Record<string, string | undefine
     secretoDeClientes: data.CLIENTES_SECRET ?? null,
     origenDeClientes: data.CLIENTES_URL ?? null,
     reservasAbiertas: data.CLIENTES_URL !== undefined && data.RESERVAS_ABIERTAS === '1',
+    almacenDeImagenes: almacenDe(data),
   };
 }

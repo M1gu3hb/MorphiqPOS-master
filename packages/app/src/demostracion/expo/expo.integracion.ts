@@ -43,6 +43,7 @@ const entorno: Entorno = {
   secretoDeClientes: null,
   origenDeClientes: null,
   reservasAbiertas: false,
+  almacenDeImagenes: null,
 };
 const correr = (cambios: Partial<PorLlenar> = {}) =>
   llenar({ entorno, ahora: AHORA, para: PARA, ensayo: false, dias: 4, avisa: () => undefined, ...cambios });

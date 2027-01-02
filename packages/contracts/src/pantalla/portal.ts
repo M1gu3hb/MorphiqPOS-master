@@ -1,5 +1,6 @@
 import type { VozDelNegocio } from './avisos.ts';
 import type { GrupoEnPantalla } from './carta.ts';
+import type { LogoEnPagina } from './imagenes.ts';
 import type { AspectoDelPortal } from './portal-del-negocio.ts';
 
 /**
@@ -219,7 +220,7 @@ export interface CartaDelComensal extends AspectoDelPortal {
   readonly version: number;
   /** La versión de cómo se ve y qué se puede, sin los platillos: la mesa ya la sabe, y con ella avisa enseguida. */
   readonly vista: number;
-  readonly negocio: { readonly nombre: string; readonly lugar: string };
+  readonly negocio: { readonly nombre: string; readonly lugar: string; readonly logo?: LogoEnPagina };
   readonly puede: AjustesDelPortal;
   /** Con qué suena el teléfono. Nulo: callado. */
   readonly suena: Pick<VozDelNegocio, 'familia' | 'aMano'> | null;

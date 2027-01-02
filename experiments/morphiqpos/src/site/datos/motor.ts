@@ -9,7 +9,7 @@ import { delEspejo, recordar, vaUnCambio } from './espejo'
 // Cómo se le pide algo al motor: siempre POST a /api/motor/<acción>, con JSON y del mismo sitio. La cookie de la sesión
 // viaja sola y la pantalla nunca la ve. El negocio y la sucursal no se mandan: los sabe el servidor.
 
-export type Accion = 'pulso' | 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta | DeAlmacen | DePersonas | DelPortal | 'registros' | 'exportar-registros' | DeAvisos | DeDatos | DeAparatos | DeClientes | DeReservas | DeFrecuentes | DeLaDemostracion
+export type Accion = 'pulso' | 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | 'subir-imagen' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta | DeAlmacen | DePersonas | DelPortal | 'registros' | 'exportar-registros' | DeAvisos | DeDatos | DeAparatos | DeClientes | DeReservas | DeFrecuentes | DeLaDemostracion
 /** Lo que piden desde sus teléfonos, cómo es el portal y los códigos de las mesas (datos/pedido-del-motor.ts, puesto-del-motor.ts y codigos-del-motor.ts). */
 type DelPortal =
   | 'mandar-lo-que-pidieron' | 'portal-del-negocio' | 'fijar-portal' | 'codigos' | 'fijar-diseno-de-codigos' | 'cambiar-codigo' | 'regresar-codigo' | 'codigos-impresos' | 'codigos-no-salieron'
@@ -39,7 +39,7 @@ type DeAvisos = 'ajustes-de-avisos' | 'fijar-avisos'
 type DeCarta =
   | 'carta-para-editar' | 'ficha-de-platillo' | 'crear-platillo' | 'guardar-platillo' | 'archivar-platillo' | 'volver-platillo'
   | 'ordenar-carta' | 'cambiar-precios' | 'guardar-grupo' | 'quitar-grupo' | 'volver-grupo' | 'agotar' | 'deshacer-operacion'
-  | 'guardar-seccion' | 'ordenar-secciones' | 'quitar-seccion' | 'volver-seccion'
+  | 'guardar-seccion' | 'ordenar-secciones' | 'quitar-seccion' | 'volver-seccion' | 'fijar-fotos-de-la-carta'
 /** El almacén, lo que se compra y se debe, y las recetas (datos/almacen-vivo.ts y almacen-editado.ts). */
 type DeAlmacen =
   | 'inventario' | 'movimientos-de-insumo' | 'guardar-insumo' | 'archivar-insumo' | 'poner-costo' | 'por-atender' | 'motivos-de-merma' | 'registrar-merma' | 'registrar-consumo' | 'registrar-entrada' | 'anotar-conteo'
@@ -125,18 +125,19 @@ function aguanteDe(accion: Accion) {
  * `sola`: la pantalla lo pide sin que nadie haya tocado nada; se contesta igual, pero no alarga la sesión de gerencia.
  * `clave`: la de intento, en todo lo que cambia algo. La pone datos/intentos.ts.
  * `seRepite`: es una pregunta chica que de todos modos se vuelve a hacer: si se pierde, se deja de esperar antes (data/aguante.ts).
+ * `espera`: sube algo que pesa y todavía no cambia nada de lo que se ve: se le espera todo esto (ms), y lo del pulso sigue valiendo.
  */
-export async function pedir<T>(accion: Accion, cuerpo: object = {}, { sola = false, clave, seRepite = false }: { sola?: boolean; clave?: string; seRepite?: boolean } = {}): Promise<{ datos: T; hora: number }> {
+export async function pedir<T>(accion: Accion, cuerpo: object = {}, { sola = false, clave, seRepite = false, espera }: { sola?: boolean; clave?: string; seRepite?: boolean; espera?: number } = {}): Promise<{ datos: T; hora: number }> {
   if (!hayRed()) throw new FalloMotor(SIN_RESPUESTA, '', { noSalio: true })
   // Lo que se pide solo y ya llegó junto en el pulso de esta vuelta (datos/pulso.ts) no se vuelve a pedir.
   const ya = sola && !clave ? delEspejo(accion, cuerpo) : undefined
   if (ya && 'no' in ya) throw falloDe(ya.no)
   if (ya) return { datos: ya.datos as T, hora: ya.hora }
-  const termino = clave ? vaUnCambio() : undefined
+  const termino = clave && espera === undefined ? vaUnCambio() : undefined
   const salio = performance.now()
   let contesto = true
   try {
-    return await alServidor<T>(accion, cuerpo, { sola, clave, aguante: seRepite ? aguanteDe(accion) : undefined })
+    return await alServidor<T>(accion, cuerpo, { sola, clave, aguante: seRepite ? aguanteDe(accion) : undefined, espera })
   } catch (e) {
     contesto = e instanceof FalloMotor && ![SIN_RESPUESTA, SERVIDOR, 'NO_AUTENTICADO'].includes(e.codigo)
     throw e
@@ -146,13 +147,13 @@ export async function pedir<T>(accion: Accion, cuerpo: object = {}, { sola = fal
   }
 }
 
-type Como = Readonly<{ sola: boolean; clave?: string; aguante?: ReturnType<typeof creaAguante> }>
-async function alServidor<T>(accion: Accion, cuerpo: object, { sola, clave, aguante }: Como): Promise<{ datos: T; hora: number }> {
+type Como = Readonly<{ sola: boolean; clave?: string; aguante?: ReturnType<typeof creaAguante>; espera?: number }>
+async function alServidor<T>(accion: Accion, cuerpo: object, { sola, clave, aguante, espera }: Como): Promise<{ datos: T; hora: number }> {
   const ensayo = fallaEnsayada(accion, clave)
   if (ensayo) await new Promise((listo) => window.setTimeout(listo, SE_RINDE))
   if (ensayo === 'sinRespuesta') throw new FalloMotor(SIN_RESPUESTA)
   const corta = new AbortController()
-  const reloj = window.setTimeout(() => corta.abort(), aguante?.cuanto() ?? TOPE)
+  const reloj = window.setTimeout(() => corta.abort(), espera ?? aguante?.cuanto() ?? TOPE)
   const salio = performance.now()
   let r: Response
   let texto: string

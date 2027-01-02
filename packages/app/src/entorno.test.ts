@@ -68,6 +68,19 @@ describe('la configuración del servidor', () => {
     expect(() => con({ CLIENTES_URL: 'https://clientes.example', CLIENTES_SECRET: '' })).toThrow('CLIENTES_SECRET');
   });
 
+  it('las imágenes están apagadas mientras falte algo o no sirva: el negocio abre igual', () => {
+    const suyo = {
+      IMAGENES_ESCRIBE: 'https://x.storage.example/storage/v1/s3/fotos/', IMAGENES_SE_VEN: 'https://x.example/public/fotos', IMAGENES_REGION: 'us-east-1',
+      IMAGENES_LLAVE_ID: 'i'.repeat(32), IMAGENES_LLAVE: 'l'.repeat(64),
+    };
+    const con = (mas: object) => leerEntorno({ ...bueno, ...mas }).almacenDeImagenes;
+    expect(con(suyo)).toEqual({
+      escribe: 'https://x.storage.example/storage/v1/s3/fotos', seVen: suyo.IMAGENES_SE_VEN, region: 'us-east-1', llaveId: suyo.IMAGENES_LLAVE_ID, llave: suyo.IMAGENES_LLAVE,
+    });
+    expect(con({})).toBeNull();
+    for (const nombre of Object.keys(suyo)) for (const mal of [undefined, '', ' ', 'NO']) expect(con({ ...suyo, [nombre]: mal }), nombre).toBeNull();
+  });
+
   it('la página de reservaciones no se abre sola: se pide, y necesita dónde', () => {
     const con = (mas: object) => leerEntorno({ ...bueno, CLIENTES_SECRET: 'c'.repeat(32), ...mas }).reservasAbiertas;
     const CLIENTES_URL = 'https://clientes.example';

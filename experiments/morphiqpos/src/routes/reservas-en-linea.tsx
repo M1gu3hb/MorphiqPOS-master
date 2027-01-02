@@ -13,7 +13,7 @@ import { usePrefs } from '~/site/prefs'
 import { guardaAjustes, useCarga, useReservasEnLinea } from '~/site/reservas-en-linea'
 import { Enlace } from '~/site/router'
 import { loSabra } from '~/site/se-guarda'
-import { entornoDeLaVista, laCaraDelPortal, usePlanoDeCasa } from '~/site/vista-de-reservas'
+import { entornoDeLaVista, laCaraDelPortal, logoQueSale, usePlanoDeCasa } from '~/site/vista-de-reservas'
 import { Ico } from '~/ui/base'
 import { Segmentado } from '~/ui/controles'
 import { Senal, useSenal } from '~/ui/senal'
@@ -83,7 +83,7 @@ export default function ReservasEnLinea() {
       </Suelta>
       <figure className="rl-mesa" aria-label="Así la ve tu cliente">
         <Camino a={a} m={m} alIr={(p) => (momento('opcion'), ensena(p))} />
-        <Telefono key={MOTOR ? `${cargando ? 'trayendo' : 'listo'} ${n.nombre}` : undefined} c={c} m={m} tema={tema} alPaso={(paso) => ponM((x) => ({ ...x, paso }))} />
+        <Telefono key={MOTOR ? `${cargando ? 'trayendo' : 'listo'} ${n.nombre} ${logoQueSale()?.de ?? ''}` : undefined} c={c} m={m} tema={tema} alPaso={(paso) => ponM((x) => ({ ...x, paso }))} />
       </figure>
       <Tarjeta i={1} className="rl-panel">
         <Segmentado
@@ -100,7 +100,7 @@ export default function ReservasEnLinea() {
           {pestana === 'forma' && <PanelForma {...panel} />}
           {pestana === 'horario' && <PanelHorario {...panel} />}
           {pestana === 'lugares' && <PanelLugares {...panel} />}
-          {pestana === 'cara' && <PanelCara {...panel} tema={tema} conLogo={!MOTOR && !!n.logo} />}
+          {pestana === 'cara' && <PanelCara {...panel} tema={tema} conLogo={!!logoQueSale()} />}
         </div>
       </Tarjeta>
       <Senal de={senal} muestra=".rl-mesa" panel=".rl-panel" />

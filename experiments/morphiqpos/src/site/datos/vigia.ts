@@ -20,6 +20,7 @@ import { prepararAjustes } from './cocina-ajustes'
 import { empezarCocina, mandarToques, noHayComandas, traerCocina } from './cocina-viva'
 import { empezarCorte, traerCorte } from './corte-vivo'
 import { empezarFrecuentes } from './frecuentes-vivos'
+import { prepararImagenes } from './subir-imagen'
 import { empezarTickets, ponerAlDiaLasVentas } from './tickets-vivos'
 import { traerDatos } from './datos-vivos'
 import { moverLaDemostracion } from './demostracion-viva'
@@ -84,6 +85,7 @@ export function prepararMotor() {
   prepararAjustes()
   prepararCajas()
   prepararNegocio()
+  prepararImagenes()
   prepararCartaEditada()
   prepararAlmacen()
   recordarLugar()

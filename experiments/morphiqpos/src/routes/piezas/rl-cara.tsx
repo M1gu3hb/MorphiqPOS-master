@@ -10,6 +10,7 @@ import type { Ajustes } from '~/reservar/datos/tipos'
 import { Reservar } from '~/reservar/reservar'
 import { traeLetra } from '~/reservar/vestir'
 import { MOTOR } from '~/site/datos/encendido'
+import { useHayImagenes } from '~/site/datos/hay-imagenes'
 import { comoSeVe, entornoDeLaVista, laCaraDelPortal } from '~/site/vista-de-reservas'
 import type { Tema } from '~/tokens'
 import { teclasRadio } from '~/ui/base'
@@ -24,6 +25,7 @@ import type { DePanel } from './rl-panel'
 
 export function PanelCara({ a, alPoner, tema, conLogo }: DePanel & { tema: Tema; conLogo: boolean }) {
   const [portal] = useState(laCaraDelPortal)
+  const enTodos = useHayImagenes()
   const g = a.cara ?? portal
   const e = estiloDe(g)
   useEffect(() => (Object.keys(LETRAS) as LetraId[]).forEach(traeLetra), [])
@@ -49,7 +51,7 @@ export function PanelCara({ a, alPoner, tema, conLogo }: DePanel & { tema: Tema;
         </Muestras>
       </Grupo>
       <div className="pq-mas">
-        <Resto e={e} conLogo={conLogo} alPoner={cambia} sinFotos={MOTOR} />
+        <Resto e={e} conLogo={conLogo} alPoner={cambia} sinFotos={MOTOR && !enTodos} />
         {a.cara && (
           <button type="button" className="pq-volver" onClick={() => (momento('deshacer'), pon('cara', null))}>
             Como tu portal

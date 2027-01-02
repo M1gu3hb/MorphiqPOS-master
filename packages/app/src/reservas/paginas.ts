@@ -3,6 +3,7 @@ import { conTransaccion, type Transaccion } from '@morphiqpos/data';
 import { diasDe, esDia, horasDe, lugaresDe, planoEnLinea, sinCobrar, sumaDias, TOPES_RESERVA } from '@morphiqpos/domain/reservas';
 import { z } from 'zod';
 
+import { conSuLogo } from '../negocio/logo.ts';
 import { definirPublica, Negado, type ContextoPublico } from '../publico/accion.ts';
 import { consultaDe, leerCasa, leerMapa, leerPlano } from './casa.ts';
 import { abrir, exigirCasa, llaveEntrada } from './mia.ts';
@@ -20,7 +21,7 @@ export const casaDeReservas = definirPublica({
       if (casa.estado === 'apagada') throw new Negado('cerrada');
       const { textos, preguntas, elige, maxPersonas, tolerancia, guardaDias, semana, antes, cancela } = casa.ajustes;
       const laCasa = {
-        negocio: { nombre: negocio.nombre, domicilio: negocio.direccion ?? '', contacto: negocio.telefono ?? '' },
+        negocio: { nombre: negocio.nombre, domicilio: negocio.direccion ?? '', contacto: negocio.telefono ?? '', ...conSuLogo(casa.negocio.logo) },
         zona: casa.negocio.zona,
         cara: casa.ajustes.cara ?? casa.negocio.aspecto.guardado,
         comprueba: seComprueba(proveedores),

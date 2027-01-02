@@ -2,7 +2,7 @@ import type { FotosDeLaCarta } from '~/data/negocio'
 import type { Platillo } from '~/data/menu'
 import { enDinero } from '~/data/restaurante'
 import { momento } from '~/momentos'
-import { fotoDe } from '~/portal/datos/fotos'
+import { fotoDe } from '~/site/fotos-carta'
 import { cambiarNegocio, useNegocio } from '~/site/negocio-vivo'
 import { Tejas } from '~/site/panel/piezas'
 

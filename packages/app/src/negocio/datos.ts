@@ -5,13 +5,16 @@ import { leyendoConReintento, obtenerDb, repoAjustes, repoNegocio, repoReservasE
 import { esDeGerencia } from '@morphiqpos/domain';
 import { z } from 'zod';
 
+import { AJUSTE_DE_FOTOS, fotosEn } from '../carta/fotos.ts';
 import { definirComando } from '../definicion.ts';
+import { exigirImagen } from '../imagenes/usar.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
 import { DE_LA_DIRECCION } from '../mesas/roles.ts';
 import { comoAjuste, sinHuecos } from '../por-partes.ts';
 import { CLAVE_PORTAL } from '../portal/ajustes-guardados.ts';
 import { ajustesEn, texto } from '../reservas/ajustes.ts';
+import { CLAVE_LOGO, logoEn, logoEntrada } from './logo.ts';
 
 /**
  * Cómo se llama el negocio, dónde está y qué dice su ticket. El nombre es del negocio; la dirección y el teléfono, de la sucursal,
@@ -69,7 +72,7 @@ const aparienciaEntrada = z
 const limpio = (valor: string | null) => (valor === null || valor.trim() === '' ? null : valor.trim());
 
 /** Las claves de sus ajustes que lee cualquiera del equipo. */
-const DE_TODOS = Object.keys({ ...delPapel.shape, ...deAntes.shape, ...guardada.shape });
+const DE_TODOS = [...Object.keys({ ...delPapel.shape, ...deAntes.shape, ...guardada.shape }), CLAVE_LOGO, AJUSTE_DE_FOTOS];
 
 /** Lo que el negocio dice de sí mismo y lee cualquiera del equipo. */
 function loDeTodos({ nombre, direccion, telefono }: repoNegocio.SenasDelNegocio, valores: unknown) {
@@ -80,6 +83,8 @@ function loDeTodos({ nombre, direccion, telefono }: repoNegocio.SenasDelNegocio,
     telefono: limpio(telefono) ?? limpio(general.telefono),
     papel: { mensaje: papel.mensaje_ticket, anchoMm: papel.ancho_papel_ticket },
     apariencia: aparienciaEn(valores),
+    logo: logoEn(valores),
+    fotos: fotosEn(valores),
   };
 }
 const versionDe = (lo: ReturnType<typeof loDeTodos>) => createHash('sha256').update(JSON.stringify(lo)).digest('base64url').slice(0, 22);
@@ -126,6 +131,7 @@ const entrada = z
     telefono: texto(telefono).optional(),
     metaDiaCentavos: metaEntrada.nullable().optional(),
     apariencia: aparienciaEntrada.optional(),
+    logo: logoEntrada.nullable().optional(),
     papel: z.strictObject({ mensaje: texto(mensaje).optional(), anchoMm: z.literal(ANCHOS_DE_PAPEL).optional() }).optional(),
   })
   .refine(({ papel, ...lo }) => Object.keys({ ...lo, ...papel }).length > 0, 'No dice qué cambia.');
@@ -149,6 +155,7 @@ export const guardarNegocio = definirComando({
     // En fila con los demás que cambian los ajustes del negocio.
     const valores = z.record(z.string(), z.unknown()).catch({}).parse(await repoAjustes.apartarValores(tx, donde.organizacionId));
 
+    if (lo.logo) await exigirImagen(ctx, 'logo', lo.logo.direccion, logoEn(valores)?.direccion ?? null);
     if (lo.nombre !== undefined) await repoNegocio.ponerNombre(tx, donde.organizacionId, lo.nombre);
     const senas = {
       ...(lo.direccion !== undefined && { direccion: limpio(lo.direccion) }),
@@ -160,6 +167,7 @@ export const guardarNegocio = definirComando({
       ...Object.fromEntries(Object.entries(senas).filter(([clave]) => clave in valores)),
       ...(lo.metaDiaCentavos !== undefined && { meta_del_dia_centavos: lo.metaDiaCentavos }),
       ...(lo.apariencia !== undefined && { apariencia_del_pos: conLaApariencia(valores, lo.apariencia) }),
+      ...(lo.logo !== undefined && { [CLAVE_LOGO]: lo.logo }),
       ...(papel.mensaje !== undefined && { mensaje_ticket: limpio(papel.mensaje) }),
       ...(papel.anchoMm !== undefined && { ancho_papel_ticket: papel.anchoMm }),
     };

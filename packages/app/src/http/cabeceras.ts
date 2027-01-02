@@ -56,10 +56,13 @@ export function esAutomatica(cabeceras: Cabeceras): boolean {
   return cabeceras.get('x-morphiqpos-automatica') !== null;
 }
 
-const MAXIMO_BYTES = 256 * 1024;
+const KB = 1024;
+const MAXIMO_BYTES = 256 * KB;
+/** Una imagen con todos sus tamaños pesa más que todo lo demás. Sólo esa acción la recibe. */
+const MAS_GRANDES: ReadonlyMap<string, number> = new Map([['subir-imagen', 1_200 * KB]]);
 
 /** Sin tamaño declarado no se puede saber si cabe antes de leerlo: tampoco pasa. */
-export function cuerpoCabe(cabeceras: Cabeceras): boolean {
+export function cuerpoCabe(cabeceras: Cabeceras, accion = ''): boolean {
   const declarado = cabeceras.get('content-length')?.trim() ?? '';
-  return /^\d{1,9}$/.test(declarado) && Number(declarado) <= MAXIMO_BYTES;
+  return /^\d{1,9}$/.test(declarado) && Number(declarado) <= (MAS_GRANDES.get(accion) ?? MAXIMO_BYTES);
 }

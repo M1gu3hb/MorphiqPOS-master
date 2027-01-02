@@ -130,6 +130,8 @@ export type Platillo = {
   baja?: boolean
   /** Dónde no se ve. Sin esto, se ve en todos lados. */
   oculto?: readonly DondeSeVe[]
+  /** Sólo con el motor: la dirección de su foto. Cómo se enseña lo sabe site/fotos-carta.ts. */
+  foto?: string
   /** Sólo con el motor: la estación que lo prepara, si no es la de su sección. */
   estacion?: string
   /** Sólo con el motor: lo que el servidor sabe de su receta. El costo, en centavos. */

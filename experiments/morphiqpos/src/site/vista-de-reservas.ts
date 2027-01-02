@@ -10,6 +10,7 @@ import type { Plano } from '~/reservar/datos/tipos'
 
 import { MOTOR } from './datos/encendido'
 import { alCambiarSesion, CLAVE_DEL_MAPA } from './datos/estado'
+import { hayImagenes } from './datos/hay-imagenes'
 import { mapaDelServidor } from './datos/mapa-vivo'
 import { puestoDelMotor } from './datos/puesto-del-motor'
 import { seMandaCodigo } from './datos/reservas-del-motor'
@@ -17,12 +18,18 @@ import { seMandaCodigo } from './datos/reservas-del-motor'
 // CON QUÉ SE ARMA LA VISTA PREVIA DE «RESERVAS EN LÍNEA». Es la página de verdad contestada en memoria: en la demostración, con lo de
 // muestra; con el motor, con el nombre, el mapa, la cara y la hora de este negocio.
 
+/** El que sale en la página de verdad: el que ya está en el servidor. */
+export function logoQueSale() {
+  const { logo } = negocio()
+  return !MOTOR || (hayImagenes() && logo?.de) ? logo : null
+}
+
 /** Lo de este negocio, puesto donde la vista previa lo lee. */
 function entornoDelNegocio(): Entorno {
   const t = entornoReal()
   const deAqui: Readonly<Record<string, () => unknown>> = {
     'morphiqpos-negocio': () => ({ ...negocio(), logo: undefined, propio: true }),
-    'morphiqpos-negocio-logo': () => null,
+    'morphiqpos-negocio-logo': () => logoQueSale(),
     'morphiqpos-portal': () => ({ guardado: puestoDelMotor().guardado }),
     [CLAVE_DEL_MAPA]: () => mapaDelServidor(),
   }

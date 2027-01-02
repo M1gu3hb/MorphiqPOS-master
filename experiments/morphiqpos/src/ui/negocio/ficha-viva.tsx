@@ -10,8 +10,11 @@ import { useAlmacen } from '~/site/almacen'
 import { agotar, agregarGrupo, darDeBaja, editar, useCarta, useLoDeLaCarta, verEn } from '~/site/carta'
 import { MOTOR } from '~/site/datos/encendido'
 import { despues } from '~/site/datos/gesto'
+import { useHayImagenes } from '~/site/datos/hay-imagenes'
 import { cocinaGuardada, guardarEstaciones, useEstaciones } from '~/site/estaciones'
-import { ponerFoto } from '~/site/fotos-carta'
+import { fotoDe, ponerFoto, quitarFoto } from '~/site/fotos-carta'
+import { cambiarNegocio } from '~/site/negocio-vivo'
+import type { Quedo } from '~/site/se-guarda'
 
 import { avisar } from '../aviso'
 import { Ico } from '../base'
@@ -21,6 +24,8 @@ import { FilaInterruptor } from '../entradas'
 import { Selector } from '../menus'
 import { Motivos } from '../motivos'
 import { PlatilloFoto, useModoFoto } from '../platillo-foto'
+import { Senal, useSenal } from '../senal'
+import type { Nombre } from '../senal-dice'
 import { cambiarPrecio } from './cambiar-precio'
 import { cuentasDe } from './cuentas'
 import { MedidasDelPlatillo } from './medidas-platillo'
@@ -39,18 +44,35 @@ const DONDE: readonly { id: DondeSeVe; nombre: string }[] = [
 const useCuentas = (p: Platillo) => cuentasDe(useAlmacen(), p)
 
 function LaTarjeta({ p, d }: { p: Platillo; d: Deshacer }) {
-  const foto = useModoFoto(p.id)
+  const enTodos = useHayImagenes()
+  const modo = useModoFoto(p.id)
+  // Donde se guardan, la que ya tiene se ve aquí aunque en Tomar orden vayan sin foto.
+  const escondida = enTodos && !modo && Boolean(fotoDe(p.id))
+  const foto = escondida ? 'foto' : modo
+  const senal = useSenal(`foto ${p.id}`)
   const archivo = useRef<HTMLInputElement>(null)
   const [sube, setSube] = useState(false)
   const cambia = (c: Parameters<typeof editar>[1]) => {
     d.anota(editar(p.id, c))
     momento('opcion')
   }
+  /** Se ve ya. Donde se guarda en el servidor, la señal dice cuándo quedó. */
+  const ponla = async (hace: () => Promise<() => Quedo>, como: Nombre) => {
+    let regresa = await hace()
+    let quedo: Quedo = true
+    const una = d.anota(() => void (quedo = regresa()))
+    if (!enTodos) return
+    const otra = () => {
+      void hace().then((r) => (regresa = r))
+      return 'va' as const
+    }
+    senal.anota({ ...como, clave: 'foto', deshacer: () => (una(), quedo), otra }, 'va')
+  }
   const llega = async (f: Blob | undefined) => {
     if (!f) return
     setSube(true)
     try {
-      d.anota(await ponerFoto(p.id, f))
+      await ponla(() => ponerFoto(p.id, f), { que: 'Foto', dice: 'guardada' })
       momento('agregar')
     } catch (e) {
       momento('error')
@@ -89,8 +111,21 @@ function LaTarjeta({ p, d }: { p: Platillo; d: Deshacer }) {
         <Boton tono="secundario" talla="chico" antes={Camera01Icon} cargando={sube} className="a-ficha-viva-foto" onClick={() => archivo.current?.click()}>
           {foto ? 'Cambiar foto' : 'Poner foto'}
         </Boton>
-        {MOTOR && foto && <p className="a-etiqueta mt-2">Por ahora la foto sólo se ve aquí, mientras no se cierre la página</p>}
+        {MOTOR && !enTodos && foto && <p className="a-etiqueta mt-2">Por ahora la foto sólo se ve aquí, mientras no se cierre la página</p>}
+        {enTodos && foto && (
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4">
+            <Boton tono="fantasma" talla="chico" antes={Delete02Icon} onClick={() => (momento('quitar'), void ponla(async () => quitarFoto(p.id), { listo: 'Foto quitada' }))} data-sonido="ninguno">
+              Quitar foto
+            </Boton>
+            {escondida && (
+              <Boton tono="fantasma" talla="chico" onClick={() => (momento('opcion'), cambiarNegocio({ fotos: 'foto' }))}>
+                Enseñar las fotos en Tomar orden
+              </Boton>
+            )}
+          </div>
+        )}
         <input ref={archivo} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void llega(e.target.files?.[0]).then(() => (e.target.value = ''))} />
+        {enTodos && <Senal de={senal} muestra=".a-ficha-viva .a-platillo" panel=".a-ficha-viva" />}
       </li>
     </ul>
   )

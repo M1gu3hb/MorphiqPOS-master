@@ -1,5 +1,6 @@
 import type { AspectoDelPortal, CartaDelComensal, MesaDelComensal, PersonaDelPortal } from '@morphiqpos/contracts'
 
+import { versionesDe } from '~/data/foto-guardada'
 import type { Categoria, Grupo as DelMenu, Opciones } from '~/data/menu'
 import { grupoDe, seccionesDe } from '~/data/secciones'
 
@@ -39,11 +40,6 @@ export function guardadoParaAlla({ diseno, cambios }: Guardado, s: Secciones): A
 
 // ─── La carta ───────────────────────────────────────────────────────────────
 
-/** Las fotos que la página deja entrar (`vercel.json`): las de aquí mismo y las del almacén del negocio. */
-const ENTRA = /^(\/(?!\/)|data:image\/|https:\/\/[\w-]+\.public\.blob\.vercel-storage\.com\/)/
-/** Una foto del negocio no trae su mancha. */
-const SIN_MANCHA = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
-
 const conId = (id: string, g: DelMenu): Grupo => ({ ...g, id: id as Grupo['id'] })
 
 export type Menu = Pick<Foto, 'carta' | 'guardado' | 'colores' | 'puede' | 'negocio'> & { categorias: Secciones['categorias']; /** Para `~/data/menu`: con esto dice cuántas se eligen. */ grupos: Readonly<Record<string, Grupo>> }
@@ -58,7 +54,7 @@ export function menuDe(c: CartaDelComensal): Menu {
       nota: p.descripcion ?? '',
       ...(p.grupos.length > 0 && { grupos: p.grupos.map((g) => conId(g.id, grupoDe(g, (centavos) => centavos))) }),
       ...(p.agotado && { agotado: true }),
-      ...(p.foto && ENTRA.test(p.foto) && { foto: { chica: p.foto, grande: p.foto, dia: SIN_MANCHA, noche: SIN_MANCHA } }),
+      ...(p.foto && { foto: versionesDe(p.foto) }),
     })),
   )
   return { carta, ...aspectoDeAlla(c, s), puede: c.puede, negocio: c.negocio, categorias: s.categorias, grupos: Object.fromEntries(carta.flatMap((p) => (p.grupos ?? []).map((g) => [g.id, g]))) }

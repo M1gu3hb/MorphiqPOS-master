@@ -225,6 +225,13 @@ const MOTIVOS_PARA = [
   ['cortesia', 'para invitar'],
 ] as const;
 
+/** Cuando sólo se cambió una cosa del negocio, se dice cuál. */
+const DEL_NEGOCIO: Readonly<Record<string, string>> = {
+  metaDiaCentavos: 'cambió la meta del día',
+  apariencia: 'cambió cómo se ve el punto de venta',
+  logo: 'cambió el logo del negocio',
+};
+
 export const FRASES_DEL_NEGOCIO: Frases = {
   'mapa.guardar': ({ p }) => queLePasoAlMapa(p, 'cambió el mapa de mesas'),
   'mapa.volver_al_de_siempre': ({ p }) => queLePasoAlMapa(p, 'regresó al mapa de siempre'),
@@ -241,7 +248,7 @@ export const FRASES_DEL_NEGOCIO: Frases = {
   'negocio.guardar': ({ p }) => {
     const cambio = lista(p, 'cambio');
     const solo = cambio.length === 1 ? cambio[0] : undefined;
-    return ajuste('negocio', solo === 'metaDiaCentavos' ? 'cambió la meta del día' : solo === 'apariencia' ? 'cambió cómo se ve el punto de venta' : 'cambió los datos del negocio');
+    return ajuste('negocio', DEL_NEGOCIO[typeof solo === 'string' ? solo : ''] ?? 'cambió los datos del negocio');
   },
   'negocio.guardar_horario': () => ajuste('horario', 'cambió el horario del negocio'),
   'mesa.sacar_de_servicio': ({ p }) =>

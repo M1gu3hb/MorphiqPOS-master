@@ -31,6 +31,7 @@ export const NO_SE_CUENTAN: Readonly<Record<string, string>> = {
   'orden.guardar': 'Todavía no sale a cocina: se cuenta al mandarlo.',
   'cocina.mover': 'Son cientos al día y cada platillo ya dice sus horas en Cocina.',
   'cocina.regresar': 'Igual que mover.',
+  'imagenes.apartar': 'Sólo la guarda: se cuenta al ponerla en un platillo o en el negocio.',
   'cocina.enterado': 'No cambia nada: alguien ya lo vio.',
   'mesa.por_limpiar': 'Va junto con cobrar o liberar.',
   'aparato.contar': 'Lo dice el aparato solo, varias veces al día.',

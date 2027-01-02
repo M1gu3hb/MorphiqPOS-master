@@ -1072,6 +1072,19 @@ export interface Identidades {
   updated_at: Generated<Date>;
 }
 
+export interface Imagenes {
+  id: Generated<string>;
+  organizacion_id: string;
+  uso: string;
+  direccion: string;
+  archivos: string[];
+  bytes: number;
+  creada_en: Date;
+  subida_en: Date | null;
+  suelta_desde: Date | null;
+  quitada_en: Date | null;
+}
+
 export interface InsumoPresentaciones {
   id: Generated<string>;
   organizacion_id: string;
@@ -3003,6 +3016,7 @@ export interface Esquema {
   gastos_fijos: GastosFijos;
   horarios_profesional: HorariosProfesional;
   identidades: Identidades;
+  imagenes: Imagenes;
   insumo_presentaciones: InsumoPresentaciones;
   insumos: Insumos;
   lealtad_movimientos: LealtadMovimientos;

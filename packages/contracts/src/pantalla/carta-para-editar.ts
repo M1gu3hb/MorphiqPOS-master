@@ -20,6 +20,8 @@ export interface DondeSeVe {
 export interface PlatilloEnCarta {
   readonly id: string;
   readonly nombre: string;
+  /** La dirección de su foto. */
+  readonly foto: string | null;
   readonly precioCentavos: number;
   readonly agotado: boolean;
   readonly seVe: DondeSeVe;

@@ -22,6 +22,7 @@ function enCarta(libro: Libro, uno: repoPlatillos.PlatilloGuardado): PlatilloEnC
   return {
     id: uno.id,
     nombre: uno.nombre,
+    foto: uno.foto,
     precioCentavos: aNumero(uno.precioCentavos),
     agotado: uno.agotado,
     seVe: {

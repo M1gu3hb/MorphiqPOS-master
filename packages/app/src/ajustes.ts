@@ -1,6 +1,7 @@
 import type {
   AjustesDelPortal,
   AspectoDelPortal,
+  LogoDelNegocio,
   MinutosDeCocina,
   ReglasDeCaja,
   VozDelNegocio,
@@ -19,6 +20,7 @@ import { avisosGuardados } from './avisos/ajustes-guardados.ts';
 import { reglasEn } from './caja/reglas-guardadas.ts';
 import { minutosDeCocina, seVePorEstacion } from './cocina/ajustes-guardados.ts';
 import { TOPE_CENTAVOS } from './entradas.ts';
+import { logoEn } from './negocio/logo.ts';
 import { loQueSePuede, portalGuardado } from './portal/ajustes-guardados.ts';
 import { ventaEn, type VentaGuardada } from './venta/ajustes-guardados.ts';
 
@@ -26,6 +28,7 @@ import { ventaEn, type VentaGuardada } from './venta/ajustes-guardados.ts';
 export interface Ajustes {
   /** Cómo se llama el negocio. */
   readonly nombre: string;
+  readonly logo: LogoDelNegocio | null;
   readonly zona: string;
   readonly horaCambio: string;
   /** El de las cuentas que se abran. Una abierta usa el suyo. */
@@ -97,6 +100,7 @@ export async function leerAjustes(
   const { puede, aspecto } = portalGuardado(valores);
   return {
     nombre,
+    logo: logoEn(valores),
     zona,
     horaCambio,
     hoy,

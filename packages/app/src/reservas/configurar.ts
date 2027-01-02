@@ -7,6 +7,7 @@ import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
 import { Rechazo } from '../fallos.ts';
 import type { Entorno } from '../entorno.ts';
+import { exigirPortada } from '../imagenes/usar.ts';
 import { DE_GERENCIA } from '../inventario/roles.ts';
 import type { Contexto } from '../mesas/apartar.ts';
 import { sucursalDe } from '../mesas/donde.ts';
@@ -63,6 +64,7 @@ export const configurarCon = ({ cobrar }: Proveedores, abre: DondeSeAbre) => ({
     ejecutar: async (ctx: Contexto, { ajustes, version }): Promise<{ readonly version: number }> => {
       const casa = await casaDe(ctx);
       if (casa.estado === 'publicada' && pideDinero(ajustes) && cobrar === null) throw noReserva('sin-cobro');
+      await exigirPortada(ctx, ajustes.cara, casa.ajustes.cara);
       const queda = await guardar(ctx, casa, ajustes, version);
       const cambio = Object.entries(ajustes).flatMap(([cual, valor]) =>
         JSON.stringify(valor) === JSON.stringify(casa.ajustes[cual as keyof typeof ajustes]) ? [] : [cual],

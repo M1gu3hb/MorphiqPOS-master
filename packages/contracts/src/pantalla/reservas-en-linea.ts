@@ -1,3 +1,4 @@
+import type { LogoEnPagina } from './imagenes.ts';
 import type { AspectoDelPortal } from './portal-del-negocio.ts';
 import type { MesaDelSalon, PisoDelSalon, ZonaDelSalon } from './salon.ts';
 
@@ -151,7 +152,7 @@ export type PorqueNoHayLugar = 'dia-cerrado' | 'muy-pronto' | 'muy-lejos' | 'lle
 
 /** Lo de siempre de la casa: con esto se dibuja la reserva que alguien ya tiene. */
 type LaCasa = {
-  readonly negocio: { readonly nombre: string; readonly domicilio: string; readonly contacto: string };
+  readonly negocio: { readonly nombre: string; readonly domicilio: string; readonly contacto: string; readonly logo?: LogoEnPagina };
   readonly zona: string;
   readonly cara: AspectoDelPortal['guardado'];
   /** Si el teléfono se comprueba con un código. Si no, se manda escrito al apartar. */

@@ -4,6 +4,7 @@ import { useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import type { FondoLogo, Negocio } from '~/data/negocio'
 import { momento } from '~/momentos'
 import { MOTOR } from '~/site/datos/encendido'
+import { useHayImagenes } from '~/site/datos/hay-imagenes'
 import { ACEPTA, cambiarUno, hacerLogo, LogoNoSirve, luzDe, type FalloLogo } from '~/site/logo-negocio'
 import { useAjustesPapel } from '~/site/papel-negocio'
 import { Boton } from '~/ui/controles'
@@ -28,6 +29,10 @@ type Props = {
   n: Negocio
   /** El color del letrero: ahí va el que es para fondo oscuro. */
   letrero: string
+  /** Lo ve y no lo cambia: es de todo el negocio, y eso es de otra persona. */
+  soloVe: boolean
+  /** Se acaba de poner y todavía no contestan. */
+  va: boolean
   /** Si ya quedó guardado, con su «Deshacer». */
   guardado: ReactNode
   fallo: FalloDelLogo | null
@@ -38,8 +43,10 @@ type Props = {
   alDejarNombre: () => void
 }
 
-export function LogoDelNegocio({ n, letrero, guardado, fallo, alFallar, alPoner, alQuitar, alDecirNombre, alDejarNombre }: Props) {
+export function LogoDelNegocio({ n, letrero, soloVe, va, guardado, fallo, alFallar, alPoner, alQuitar, alDecirNombre, alDejarNombre }: Props) {
   const [ocupado, setOcupado] = useState(false)
+  const enTodos = useHayImagenes()
+  const fijo = soloVe || ocupado
   const archivo = useRef<HTMLInputElement>(null)
   const paraFondo = useRef<FondoLogo | null>(null)
   const soloNombre = useAjustesPapel().fuera.ticket.includes('logo') && n.logo !== null
@@ -81,7 +88,7 @@ export function LogoDelNegocio({ n, letrero, guardado, fallo, alFallar, alPoner,
       <span className="ng-rotulo">
         Logo
         {guardado ||
-          (n.logo && (
+          (n.logo && !soloVe && (
             <button type="button" className="ng-liga" onClick={alQuitar} disabled={ocupado}>
               Quitar<span className="sr-only"> el logo</span>
             </button>
@@ -93,8 +100,8 @@ export function LogoDelNegocio({ n, letrero, guardado, fallo, alFallar, alPoner,
           <button
             key={k}
             type="button"
-            disabled={ocupado}
-            aria-label={`${donde}${k === 'tinta' && soloNombre ? ', sólo el nombre' : ''}: ${n.logo ? 'cambiar sólo este' : 'poner tu logo'}`}
+            disabled={fijo}
+            aria-label={`${donde}${k === 'tinta' && soloNombre ? ', sólo el nombre' : ''}${soloVe ? '' : `: ${n.logo ? 'cambiar sólo este' : 'poner tu logo'}`}`}
             data-fondo={k}
             data-mal={k === 'tinta' && noSeLee ? '' : undefined}
             style={{ background: fondo }}
@@ -118,18 +125,31 @@ export function LogoDelNegocio({ n, letrero, guardado, fallo, alFallar, alPoner,
           </button>
         </p>
       ) : (
-        n.logo && (
+        n.logo &&
+        !soloVe && (
           <div className="ng-nota" data-fila="">
             <span id="ng-trae-nombre">Ya trae el nombre</span>
             <Interruptor activo={n.logoConNombre} alCambiar={alDecirNombre} rotulo="ng-trae-nombre" />
           </div>
         )
       )}
-      <Boton antes={ImageUpload01Icon} cargando={ocupado} onClick={() => pide(null)}>
-        {otro ? 'Elegir otro' : logo ? 'Cambiar logo' : 'Poner logo'}
-      </Boton>
-      {/* Falta decidir dónde se guardan las imágenes: mientras, no viaja con lo demás. */}
-      {MOTOR && <p className="ng-nota">El logo se queda en este aparato.</p>}
+      {!soloVe && (
+        <Boton antes={ImageUpload01Icon} cargando={ocupado} onClick={() => pide(null)}>
+          {otro ? 'Elegir otro' : logo ? 'Cambiar logo' : 'Poner logo'}
+        </Boton>
+      )}
+      {/* Si el servidor no guarda imágenes, no viaja con lo demás. Y el que se puso antes de que las guardara sólo está aquí. */}
+      {MOTOR && !enTodos && <p className="ng-nota">El logo se queda en este aparato.</p>}
+      {enTodos && n.logo && !n.logo.de && !va && (
+        <p className="ng-nota">
+          <span>El logo sólo está en este aparato. </span>
+          {!soloVe && (
+            <button type="button" className="ng-liga" disabled={ocupado} onClick={() => (momento('opcion'), alPoner({ logo: { ...n.logo! } }))}>
+              Ponerlo en todos
+            </button>
+          )}
+        </p>
+      )}
       <input ref={archivo} type="file" accept={ACEPTA} hidden onChange={(e) => void pon(e)} />
     </div>
   )

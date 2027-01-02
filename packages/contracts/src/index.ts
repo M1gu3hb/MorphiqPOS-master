@@ -23,6 +23,7 @@ export * from './pantalla/aparatos.ts';
 export * from './pantalla/lista-de-espera.ts';
 export * from './pantalla/lista-de-ventas.ts';
 export * from './pantalla/fidelidad.ts';
+export * from './pantalla/imagenes.ts';
 export * from './pantalla/inventario.ts';
 export * from './pantalla/mapa.ts';
 export * from './pantalla/negocio.ts';

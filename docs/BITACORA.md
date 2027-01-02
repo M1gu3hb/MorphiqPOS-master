@@ -2,6 +2,21 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 1 de enero de 2027 · El logo y las fotos se ven en todos los aparatos
+
+Se nota sólo al construir con `MOTOR=1`, y sólo cuando el servidor tenga dónde guardarlas. Mientras no, todo se ve igual que antes. Migración 567, que sólo agrega.
+
+- **La foto de un platillo se pone una vez, en Negocio → Carta,** y sale en Tomar orden de los demás aparatos y en la carta del comensal. Se ve al momento; la señal dice cuándo quedó guardada y se puede deshacer. Sin internet espera y sale sola. Quitarla sí pide internet: si no hay, lo dice y deja reintentar.
+- **El logo también.** Se pone en «El negocio» y llega al ticket de cada aparato, al portal y a las reservas en línea. Cada aparato se queda con su copia, así el ticket lo lleva aunque se vaya el internet.
+- **El comensal ve las fotos si el diseño de su portal las enseña:** se prende en Portal QR → Carta → «Fotos». De fábrica va apagado, como antes.
+- **La portada del portal y la de las reservas en línea,** igual.
+- **Cómo se enseñan las fotos en Tomar orden ya es de todo el negocio,** no de cada aparato.
+- **El aparato las hace ligeras antes de subirlas,** y el servidor guarda sólo la imagen: no el lugar donde se tomó ni nada de lo que traiga escrito.
+- **La foto que se cambia se queda guardada una semana,** por si alguien se arrepiente. Después se quita sola.
+- **No hay preguntas nuevas al servidor.** Poner una imagen cuesta dos llamadas; verlas, ninguna: se piden directo al almacén y el aparato las guarda.
+- Variables nuevas, todas del servidor: `IMAGENES_ESCRIBE`, `IMAGENES_SE_VEN`, `IMAGENES_REGION`, `IMAGENES_LLAVE_ID` e `IMAGENES_LLAVE`. Si falta una, las imágenes quedan apagadas.
+- **La portada sólo puede ser una imagen que ese negocio subió,** o la que ya tenía. Un negocio que llegó a su tope de imágenes vuelve a tener lugar en cuanto se quitan las que ya no usa.
+
 ## 1 de enero de 2027 · Modo automático con ventas de verdad
 
 Con `MOTOR=1` y en un negocio marcado como de demostración, el modo automático hace ventas de verdad. Sin el motor se ve igual que antes, y en cualquier otro negocio no existe.

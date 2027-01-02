@@ -26,6 +26,7 @@ const platilloDe = (p: PlatilloEnPantalla, categoria: Categoria): Platillo => ({
   ...(p.medidas.length && { medidas: p.medidas.map((m, i) => ({ id: m.id, nombre: m.nombre, ...(i > 0 && { precio: enPesos(m.precioCentavos) }) })) }),
   ...(p.vende.tipo === 'peso' && { peso: { unidad: p.vende.unidad, minimo: Number(p.vende.minimo), sugeridas: p.vende.sugeridas.map(Number) } }),
   ...(p.agotado && { agotado: true }),
+  ...(p.foto && { foto: p.foto }),
 })
 
 export type CartaTraducida = Readonly<{ categorias: typeof CATEGORIAS; grupos: Readonly<Record<string, Grupo>>; platillos: readonly Platillo[] }>

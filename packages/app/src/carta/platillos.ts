@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { definirComando } from '../definicion.ts';
 import { id } from '../entradas.ts';
+import { exigirImagen } from '../imagenes/usar.ts';
 import { cantidadEntrada, nombreEntrada, versionEntrada } from '../inventario/entradas.ts';
 import { yaCambio } from '../inventario/insumos.ts';
 import { DE_GERENCIA } from '../inventario/roles.ts';
@@ -104,6 +105,8 @@ const cambioEntrada = z
   .strictObject({
     nombre: nombreEntrada,
     descripcion: z.string().trim().max(300).nullable(),
+    /** La dirección que contestó `subir-imagen`. Nula la quita. */
+    foto: z.string().min(1).max(500).nullable(),
     precioCentavos: precioEntrada,
     seccionId: id,
     /** Nulo: la de su parte de la carta. */
@@ -137,11 +140,13 @@ export const guardarPlatillo = definirComando({
     if (cambio.nombre !== undefined || cambio.seccionId !== undefined) {
       await exigirNombre(ctx, { ...queda, menos: platilloId });
     }
+    if (cambio.foto) await exigirImagen(ctx, 'platillo', cambio.foto, antes.foto);
     if (cambio.precioCentavos ?? cambio.medidas ?? cambio.grupoIds ?? cambio.vende) await exigirPrecio(ctx, [queda]);
 
     await repoPlatillos.cambiarPlatillo(tx, organizacionId, platilloId, {
       nombre: cambio.nombre,
       descripcion: cambio.descripcion === '' ? null : cambio.descripcion,
+      foto: cambio.foto,
       seccionId: cambio.seccionId,
       marcas: cambio.marcas && [...new Set(cambio.marcas)],
       enPuntoDeVenta: cambio.seVe?.puntoDeVenta,

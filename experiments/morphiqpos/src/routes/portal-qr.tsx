@@ -13,6 +13,7 @@ import { Portal } from '~/portal/portal'
 import { useCarta } from '~/site/carta'
 import { alVerElPortal } from '~/site/datos/al-ver-el-portal'
 import { MOTOR } from '~/site/datos/encendido'
+import { useHayImagenes } from '~/site/datos/hay-imagenes'
 import { llegoElPuesto, porqueNoHayPuesto } from '~/site/datos/puesto-del-motor'
 import { useNegocio } from '~/site/negocio-vivo'
 import { guardaPuesto, seccionesDeLaCarta, usePuesto, type Puesto } from '~/site/portal-qr'
@@ -118,13 +119,16 @@ export default function PortalQR() {
   const encendido = puede.encendido && !sinCarta
   const movil = useMedia('(max-width: 699px)')
 
+  // Donde se guardan, el que sólo está en este aparato no sale en el teléfono del comensal.
+  const enTodos = useHayImagenes()
+  const logo = enTodos && !n.logo?.de ? null : n.logo
   const viste = useMemo<Viste>(
     () => ({
       guardado: g, colores, puede: { ...puede, encendido, propina: puede.propina && propina.activa && propina.elige !== 'caja', porcentajes: propina.sugeridas },
-      negocio: { nombre: n.nombre, lugar: n.domicilio.split(',').slice(1).join(',').trim(), ...(n.logo && { logo: { claro: n.logo.claro, oscuro: n.logo.oscuro } }) },
+      negocio: { nombre: n.nombre, lugar: n.domicilio.split(',').slice(1).join(',').trim(), ...(logo && { logo: { claro: logo.claro, oscuro: logo.oscuro } }) },
       ...(cargando && { trayendo: true }),
     }),
-    [a, encendido, n, cargando, propina],
+    [a, encendido, n, logo, cargando, propina],
   )
 
   const pinta = (que: string, nuevo: Guardado, x: Hacia = CARTA) => cambia(que, { ...a, guardado: nuevo }, x)

@@ -1,3 +1,5 @@
+import type { FotosDeLaCarta } from './carta-para-editar.ts';
+import type { LogoDelNegocio } from './imagenes.ts';
 import type { AjustesDeReservas } from './reservas-en-linea.ts';
 
 /** Lo que el negocio dice de sí mismo: en sus papeles, en la página de sus clientes y al reservar. */
@@ -45,7 +47,7 @@ export type AparienciaDelNegocio = Readonly<
 >;
 
 export interface NegocioEnPantalla {
-  /** Cambia con el nombre, las señas, el papel y la apariencia: lo que lee cualquiera del equipo. Lo demás no la mueve. */
+  /** Cambia con el nombre, las señas, el papel, la apariencia, el logo y las fotos: lo que lee cualquiera del equipo. Lo demás no la mueve. */
   readonly version: string;
   readonly nombre: string;
   /** Los de esta sucursal. */
@@ -59,6 +61,12 @@ export interface NegocioEnPantalla {
   /** Si alguna vez ya se guardó «Portal QR». Nulo: quien pregunta no lleva el negocio, o su plan no lo trae. */
   readonly portalPuesto: boolean | null;
   readonly apariencia: AparienciaDelNegocio;
+  /** Nulo: no lo ha subido. */
+  readonly logo: LogoDelNegocio | null;
+  /** Cómo se ven los platillos al tomar la orden. */
+  readonly fotos: FotosDeLaCarta;
+  /** Si sus imágenes se guardan en el servidor. En falso, cada una se queda en el aparato que la puso. */
+  readonly imagenes?: boolean;
 }
 
 /** Lo que pide `guardar-negocio`: sólo va lo que cambió. Un texto vacío lo quita; el nombre no se puede quitar. */
@@ -69,6 +77,8 @@ export interface CambiosDelNegocio {
   readonly papel?: Partial<PapelDelNegocio>;
   /** Nula la quita. */
   readonly metaDiaCentavos?: number | null;
+  /** Nulo lo quita. */
+  readonly logo?: LogoDelNegocio | null;
   /** Nulo: como de fábrica. */
   readonly apariencia?: { readonly [K in keyof AparienciaDelNegocio]?: AparienciaDelNegocio[K] | null };
 }

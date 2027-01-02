@@ -12,6 +12,7 @@
     "./dinero": "./src/dinero/index.ts",
     "./portal": "./src/portal/index.ts",
     "./fidelidad": "./src/fidelidad/index.ts",
+    "./imagenes": "./src/imagenes/index.ts",
     "./inventario": "./src/inventario/index.ts",
     "./publico": "./src/publico/index.ts",
     "./reservas": "./src/reservas/index.ts",

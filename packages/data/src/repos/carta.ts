@@ -142,7 +142,7 @@ const laCarta = (organizacionId: string, ahora: Date, donde: DondeSePide): RawBu
            as categorias
       from (
         select k.id, k.nombre, k.orden, json_agg(json_build_object(
-                 'id', p.id, 'nombre', p.nombre, 'descripcion', p.descripcion,
+                 'id', p.id, 'nombre', p.nombre, 'descripcion', p.descripcion, 'foto', p.imagen_url,
                  'precioCentavos', ${PRECIO}, 'medidas', ${MEDIDAS_A_LA_VISTA},
                  'vende', coalesce('{"tipo": "peso"}'::jsonb || (${PESO}), '{"tipo": "pieza"}'),
                  'agotado', ${seAgoto(ahora)},

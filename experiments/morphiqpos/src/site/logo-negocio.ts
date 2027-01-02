@@ -1,8 +1,12 @@
+import { otroTamano, PIEZAS } from '@morphiqpos/domain/imagenes'
+
 import type { FondoLogo, LogoNegocio } from '~/data/negocio'
+
+import { ligeras } from './ligera'
 
 // EL LOGO DEL NEGOCIO: de la imagen que sube la dueña salen los tres que se usan. Sobre claro y sobre oscuro van sus
 // colores, y sólo se aclara u oscurece lo que ahí no se vería; en una tinta, para el ticket, va en negro puro. Todo pasa
-// en el aparato: la imagen no sale de aquí hasta que haya motor.
+// en el aparato: si el servidor guarda imágenes, de aquí salen ya los tres (datos/logo-del-motor.ts).
 
 /** Lo que se acepta. Un SVG se dibuja como imagen: así no corre nada de lo que traiga dentro. */
 const TIPOS = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']
@@ -343,9 +347,36 @@ export async function cambiarUno(antes: LogoNegocio, fondo: FondoLogo, archivo: 
   const limpio = recorta(sinFondo(await abre(archivo)))
   if (!limpio) throw new LogoNoSirve('vacio')
   const p = encoge(limpio)
-  if (fondo !== 'tinta') return { ...antes, [fondo]: texto(p) }
+  // Ya es otro: el que estaba en el servidor no trae este cambio.
+  const { de: _, ...suyo } = antes
+  if (fondo !== 'tinta') return { ...suyo, [fondo]: texto(p) }
   const tinta = enUnaTinta(p)
-  return { ...antes, tinta: texto(tinta, true), formaTinta: p.ancho / p.alto, seLee: !noSeLee(p, tinta) }
+  return { ...suyo, tinta: texto(tinta, true), formaTinta: p.ancho / p.alto, seLee: !noSeLee(p, tinta) }
+}
+
+/** El de un logo, ya dibujado, para subirlo: de este lado como mucho. */
+const LADO_ALLA = PIEZAS.logo.claro.lado
+async function comoLienzo(src: string, lado = Infinity): Promise<HTMLCanvasElement> {
+  const img = new Image()
+  // Sin esto el navegador deja verla, y no leerla.
+  if (!src.startsWith('data:')) img.crossOrigin = 'anonymous'
+  img.src = src
+  await img.decode()
+  const k = Math.min(1, lado / img.naturalWidth, lado / img.naturalHeight)
+  const { ctx } = enLienzo(Math.max(1, Math.round(img.naturalWidth * k)), Math.max(1, Math.round(img.naturalHeight * k)))
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(img, 0, 0, ctx.canvas.width, ctx.canvas.height)
+  return ctx.canvas
+}
+/** Sus tres imágenes, ligeras. */
+export async function piezasDelLogo({ claro, oscuro, tinta }: LogoNegocio) {
+  const una = async (src: string, calidad: number) => ({ lienzo: await comoLienzo(src, LADO_ALLA), calidad, bytes: PIEZAS.logo.claro.bytes })
+  return ligeras({ claro: await una(claro, 0.92), oscuro: await una(oscuro, 0.92), tinta: await una(tinta, 1) }, 'image/png')
+}
+/** El que está en el servidor, para tenerlo aquí: el ticket y la entrada lo llevan aunque no haya red. */
+export async function traerLogo(direccion: string): Promise<Pick<LogoNegocio, 'claro' | 'oscuro' | 'tinta'>> {
+  const [claro, oscuro, tinta] = await Promise.all((['claro', 'oscuro', 'tinta'] as const).map(async (cual) => (await comoLienzo(otroTamano(direccion, cual))).toDataURL(cual === 'tinta' ? 'image/png' : 'image/webp', 0.92)))
+  return { claro, oscuro, tinta }
 }
 
 /** Qué tan claro es un color «#rrggbb», de 0 a 1. */

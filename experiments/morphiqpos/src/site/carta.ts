@@ -3,6 +3,8 @@ import { useSyncExternalStore } from 'react'
 import { acomodar, type CambioDePrecios } from '~/data/carta-editar'
 import { cartaViva, GRUPOS, ponerCarta, ponerOpciones, type Categoria, type DondeSeVe, type Grupo, type GrupoId, type Platillo } from '~/data/menu'
 
+import type { Dice } from './datos/fila'
+
 // La carta del turno. Es la misma para todos: cocina agota un platillo y el mesero lo ve apagado al instante; la
 // dueña cambia un precio en «Negocio» y la carta de «Tomar orden» ya lo trae. Vive en memoria, como el turno.
 
@@ -56,6 +58,8 @@ export const quitarLoDeEncima = () => {
 export type Vuelve = (() => void) & { readonly listo?: Promise<boolean> }
 export type EditorDelMotor = Readonly<{
   editar: (id: string, cambio: Partial<Omit<Platillo, 'id'>>) => Vuelve
+  /** La dirección de una foto ya subida, o ninguna. `veia`: la que tenía quien la cambió. `dice`: quién cuenta por qué no quedó. */
+  ponerFoto: (id: string, foto: string | undefined, veia: string | undefined, dice: Dice) => Promise<boolean>
   agotar: (id: string, agotado: boolean) => Promise<boolean>
   darDeBaja: (id: string, baja: boolean) => Promise<boolean>
   ponerPrecios: (precios: ReadonlyMap<string, number>, como: CambioDePrecios) => Vuelve
