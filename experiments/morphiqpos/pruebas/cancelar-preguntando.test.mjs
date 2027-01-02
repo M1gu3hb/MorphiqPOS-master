@@ -116,6 +116,37 @@ test('una bolsa ya pagada pregunta igual; la que no se ha cobrado, no: ahí no s
   assert.deepEqual(sinPagar.preguntan(), [])
 })
 
+test('si una parte entró en otra caja, se dice antes de cancelar cuánto sale de ésta y dónde está lo demás', async () => {
+  srv.abreCaja('Barra', 2)
+  refrescos()
+  const total = srv.ver(cuenta).totalCentavos
+  const enLaBarra = 10_000
+  s('cobrar', { cuentaId: cuenta, cajaId: 'u-2', totalCentavos: total, abono: true, pagos: [{ metodo: 'efectivo', montoCentavos: enLaBarra }] })
+  s('cobrar', { cuentaId: cuenta, cajaId: 'u-1', totalCentavos: total - enLaBarra, pagos: [{ metodo: 'efectivo', montoCentavos: total - enLaBarra }] })
+  const de = srv.ver(cuenta)
+  const lee = (h) => texto(h.arbol()).replace(/\s+/g, ' ')
+  const dice = /De esta caja salen \$[\d,.]+\. \$100\.00 entraron en .+: hasta regresarlos desde ella, la cuenta sigue cobrada\./
+  const leeLaHoja = (pagos) => lee(m.abrirHoja({ cuentaId: cuenta, dice: 'la mesa 1', centavos: de.totalCentavos, pagos, renglones: de.renglones, texto: 'La cuenta queda cancelada.', alHacer() {} }))
+  const conOtra = leeLaHoja(de.pagos)
+  assert.match(conOtra, dice)
+  assert.doesNotMatch(conOtra, /queda cancelada|terminal/, 'sigue cobrada: no se dice lo contrario')
+  assert.match(leeLaHoja(de.pagos.map((p) => (p.caja.id === 'u-1' ? { ...p, metodo: 'tarjeta' } : p))), /sigue cobrada\. Lo de tarjeta, cancélalo también en la terminal\./)
+  assert.match(leeLaHoja(de.pagos.filter((p) => p.caja.id === 'u-1')), /La cuenta queda cancelada\./)
+  const bolsa = { id: 'b1', n: 7, nombre: 'Rosa Prueba', lineas: [], estado: 'lista', pagado: 'efectivo', total: total / 100 }
+  const abrir = (pagos) => m.abrirBolsa({ p: bolsa, pagos, renglones: [], alCancelar() {} })
+  const suya = abrir(de.pagos)
+  assert.match(lee(suya), dice)
+  assert.match(lee(suya), new RegExp(`Devolver \\$${(total - enLaBarra) / 100}\\b`))
+  const manosDe = (pagos) => {
+    const p = manos(abrir(pagos))
+    p.motivo('Ya no lo quiso')
+    return p.sePuede(/^Devolver/)
+  }
+  // Si aquí no entró nada, no hay qué devolver desde esta caja.
+  assert.deepEqual([manosDe(de.pagos), manosDe(de.pagos.filter((p) => p.caja.id === 'u-2'))], [true, false])
+  assert.doesNotMatch(lee(abrir(de.pagos.filter((p) => p.caja.id === 'u-1'))), /entraron en/)
+})
+
 test('si mientras tanto salió algo más del almacén, el servidor dice de cuál falta contestar y no se cancela nada', async () => {
   const { de } = await pagada()
   const e = await m.cancelarElCobro({ cuentaId: cuenta, dice: 'la mesa 1', centavos: de.totalCentavos, motivo: 'Cobro duplicado', pagos: de.pagos, seVenden: [] }).then(() => assert.fail('tenía que decir que no'), (x) => x)

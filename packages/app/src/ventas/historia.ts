@@ -49,15 +49,37 @@ const comoIba = z.object({ metodo: z.string(), propina: z.number() });
 export const detalleDeCorreccion = z.object({ pagoId: z.string(), antes: comoIba, despues: comoIba });
 export type DetalleDeCorreccion = z.infer<typeof detalleDeCorreccion>;
 
+/** Lo que se contestó al cancelar el cobro, del rastro: de una vieja no hay, y entonces no se dice. */
+const contestadoAlCancelar = z.object({
+  platillos: z.array(z.object({ nombre: z.string(), cantidad: z.string(), seVende: z.boolean() })),
+});
+
+interface Platillo {
+  readonly nombre: string;
+  readonly cantidad: string;
+  readonly seVende?: boolean | null | undefined;
+}
+const enPalabras = (unos: readonly Platillo[]) =>
+  loQueLleva(unos.map((uno) => ({ nombre: uno.nombre, cantidad: Number(uno.cantidad) })));
+/** Vacío: nada volvió. */
+function loQueVolvio(platillos: readonly Platillo[]): readonly string[] {
+  const vuelven = platillos.filter((uno) => uno.seVende === true);
+  return vuelven.length === 0 ? [] : [`Volvió al almacén: ${enPalabras(vuelven)}`];
+}
+
+function loQueSeCancelo(detalle: unknown, motivo: string | null): string {
+  const { data } = contestadoAlCancelar.safeParse(detalle);
+  return [motivo ?? 'Se canceló el ticket', ...loQueVolvio(data?.platillos ?? [])].join('. ');
+}
+
 function loQueSeRegreso(detalle: unknown, motivo: string | null): Pick<PasoDeLaVenta, 'dice' | 'centavos'> {
   const { completa, consumo, propina, platillos } = detalleDeDevolucion.parse(detalle);
   const sinPlatillos = consumo > 0 ? 'Lo que entró en esa caja' : 'La propina';
-  const enPalabras = (unos: typeof platillos) =>
-    loQueLleva(unos.map((uno) => ({ nombre: uno.nombre, cantidad: Number(uno.cantidad) })));
-  const que = completa ? 'Completa' : platillos.length === 0 ? sinPlatillos : enPalabras(platillos);
-  const vuelven = platillos.filter((uno) => uno.seVende === true);
-  const almacen = vuelven.length === 0 ? [] : [`Volvió al almacén: ${enPalabras(vuelven)}`];
-  return { dice: [que, ...(motivo === null ? [] : [motivo]), ...almacen].join('. '), centavos: consumo + propina };
+  // Lo invitado va con lo último y no se cobró: sólo se dice si volvió al almacén.
+  const cobrados = platillos.filter((uno) => uno.importe > 0);
+  const que = completa ? 'Completa' : cobrados.length === 0 ? sinPlatillos : enPalabras(cobrados);
+  const dice = [que, ...(motivo === null ? [] : [motivo]), ...loQueVolvio(platillos)].join('. ');
+  return { dice, centavos: consumo + propina };
 }
 
 function loQueSeCorrigio(detalle: unknown): Pick<PasoDeLaVenta, 'dice' | 'centavos'> {
@@ -79,7 +101,7 @@ function loQueDice(paso: repoVentaEntera.PasoGuardado): Pick<PasoDeLaVenta, 'dic
   if (paso.que === 'deshecho') return { dice: 'Se deshizo la devolución', centavos };
   if (paso.que === 'correccion') return loQueSeCorrigio(paso.detalle);
   return paso.operacionId === null
-    ? { dice: paso.nota ?? 'Se canceló el ticket', centavos }
+    ? { dice: loQueSeCancelo(paso.detalle, paso.nota), centavos }
     : loQueSeRegreso(paso.detalle, paso.nota);
 }
 

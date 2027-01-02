@@ -2,6 +2,7 @@ import { CABEZA_PROPIA, mesaDelPapel, type PapelId, type RenglonPapel } from '~/
 import { conMarca, logoDiceNombre, partesDeDomicilio } from '~/data/negocio'
 import { mxn, NEGOCIO } from '~/data/restaurante'
 import { conIva, desgloseDe, nombreDelIva } from '~/data/iva'
+import type { Extra } from '~/data/menu'
 import { TICKET } from '~/data/muestras'
 import { negocio } from '~/site/negocio-vivo'
 import { ajustesPapel } from '~/site/papel-negocio'
@@ -27,7 +28,7 @@ export type Parte = (
   /** La línea de guiones. */
   | { tipo: 'guiones' }
   /** Tres columnas: cantidad, nombre e importe. */
-  | { tipo: 'platillo'; cant: number; nombre: string; importe: string }
+  | { tipo: 'platillo'; cant: number; nombre: string; importe: string; /** Debajo, lo que le cambió el precio: uno por renglón. */ extras?: readonly string[] }
   /** Nombre a la izquierda y su valor a la derecha. */
   | { tipo: 'suma'; nombre: string; valor: string }
   /** Lo mismo, grande y en negrita: sólo el total. */
@@ -53,7 +54,7 @@ const monto = (n: number) => mxn(n).replace(/[$\s]/g, '')
 
 // ─── El ticket ──────────────────────────────────────────────────────────────
 
-export type LineaTicket = Readonly<{ cant: number; nombre: string; total: number }>
+export type LineaTicket = Readonly<{ cant: number; nombre: string; total: number; /** Ya van dentro del total. */ extras?: readonly Extra[] }>
 
 export type DatosTicket = Readonly<{
   /** El folio del cobro: en el papel es el número de orden. */
@@ -150,10 +151,14 @@ function cabeza(papel: 'ticket' | 'precuenta', t: DatosTicket, titulo: string | 
   return p
 }
 
+/** «Con tocino +10.00 c/u». De lo que no se cobra, sólo qué llevaba. */
+export const extrasEnPapel = ({ cant, total, extras = [] }: Pick<LineaTicket, 'cant' | 'total' | 'extras'>) =>
+  extras.map(({ nombre, precio }) => (precio === undefined || total === 0 ? nombre : `${nombre} ${precio < 0 ? '−' : '+'}${monto(Math.abs(precio))}${cant === 1 ? '' : ' c/u'}`))
+
 /** Lo que se consumió y lo que suma, hasta el total. */
 function cuenta(t: DatosTicket): Parte[] {
   const p: Parte[] = [{ tipo: 'guiones' }]
-  for (const l of t.lineas) p.push({ tipo: 'platillo', cant: l.cant, nombre: l.nombre, importe: monto(l.total) })
+  for (const l of t.lineas) p.push({ tipo: 'platillo', cant: l.cant, nombre: l.nombre, importe: monto(l.total), ...(l.extras?.length && { extras: extrasEnPapel(l) }) })
   p.push({ tipo: 'guiones' })
   if (t.descuento) p.push({ tipo: 'suma', nombre: `Descuento ${t.descuento.nombre}`, valor: `−${monto(t.descuento.monto)}` })
   if (t.subtotal !== undefined && t.iva !== undefined)
@@ -352,4 +357,4 @@ export function partesDePrueba(columnas: number, fecha: string): Parte[] {
 const ALTO: Partial<Record<Parte['tipo'], number>> = { logo: 6.5, nombre: 1.8, qr: 6, guiones: 1.3, total: 1.8 }
 
 /** Cuántos renglones de alto ocupa un papel: con esto se calcula lo que tarda en imprimirse (`msDeImpresion`). */
-export const renglonesDe = (partes: readonly Parte[]) => partes.reduce((n, p) => n + (ALTO[p.tipo] ?? 1), 0)
+export const renglonesDe = (partes: readonly Parte[]) => partes.reduce((n, p) => n + (ALTO[p.tipo] ?? 1) + (p.tipo === 'platillo' ? (p.extras?.length ?? 0) : 0), 0)

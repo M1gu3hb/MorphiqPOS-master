@@ -3,7 +3,7 @@ import type { repoRegistros } from '@morphiqpos/data';
 import { loQueLleva } from '@morphiqpos/domain/venta';
 
 import { enPesos } from '../entradas.ts';
-import type { Payload } from './leer-rastro.ts';
+import { ids, type Payload } from './leer-rastro.ts';
 import type { Nombres } from './nombres.ts';
 
 /** Lo que una acción anotada dice en palabras. */
@@ -85,8 +85,25 @@ export function comoPago(metodos: readonly (string | null)[]): string {
 /** «2 Arrachera, Agua». */
 export const platillos = (
   cuales: readonly { readonly nombre: string | null; readonly cantidad: number | null }[],
+  cuantos?: number,
 ): string =>
-  loQueLleva(cuales.flatMap(({ nombre, cantidad }) => (nombre === null ? [] : [{ nombre, cantidad: cantidad ?? 1 }])));
+  loQueLleva(
+    cuales.flatMap(({ nombre, cantidad }) => (nombre === null ? [] : [{ nombre, cantidad: cantidad ?? 1 }])),
+    cuantos,
+  );
+
+/** Lo que se mandó a cocina. Lo que llevaba opciones o nota se dice siempre, y primero; de lo demás, lo justo para reconocerlo. */
+export function loMandado({ p, n }: ParaEscribir): string {
+  const todos = ids(p, 'renglones').map((id) => {
+    const suyo = n.de('renglon', id);
+    return { nombre: suyo?.nombre ?? null, cantidad: Number(suyo?.extra ?? 1), lleva: n.de('como_se_pidio', id)?.nombre ?? null };
+  });
+  const conLoSuyo = todos.flatMap(({ nombre, cantidad, lleva }) =>
+    nombre === null || lleva === null ? [] : [{ nombre: `${nombre} (${lleva})`, cantidad }],
+  );
+  const solos = platillos(todos.filter(({ lleva }) => lleva === null));
+  return [platillos(conLoSuyo, Infinity), solos].filter((parte) => parte !== '').join(', ');
+}
 
 /** «las mesas 4 y 5». */
 export function lasMesas(cuales: readonly number[]): string {

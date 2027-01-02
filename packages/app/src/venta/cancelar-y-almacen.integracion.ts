@@ -72,6 +72,8 @@ const digo = async (cuentaId: string, cuales: Readonly<Record<string, boolean>>)
   Promise.all(Object.entries(cuales).map(async ([nombre, si]) => ({ renglonId: await suyo(cuentaId, nombre), si })));
 const cancelar = (cuentaId: string, mas: object = {}, senas: OtrasSenas = GERENCIA) =>
   cajero(senas).hace(cancelarCobro, { cuentaId, motivo: MOTIVO, ...mas });
+/** Lo último de su historia en Ventas. */
+const loUltimo = async (cuentaId: string) => (await gerente().hace(verVenta, { cuentaId })).historia.at(-1)?.dice;
 const intenta = (cuentaId: string, mas: object = {}) => cajero(GERENCIA).intenta(cancelarCobro, { cuentaId, motivo: MOTIVO, ...mas });
 
 describe('una bolsa ya pagada', () => {
@@ -94,6 +96,8 @@ describe('una bolsa ya pagada', () => {
     const vistos = await gerente().hace(verRegistros, {});
     const dicho = 'igual' in vistos ? undefined : vistos.hechos.find(({ que }) => que === 'cobro_cancelado');
     expect(dicho?.detalle).toMatch(/Volvió al almacén: 2.*Agua/);
+    // En Ventas se lee lo mismo.
+    expect(await loUltimo(id)).toBe(`${MOTIVO}. Volvió al almacén: 2 Agua`);
   });
 
   it('si falta decir uno no se cancela nada, y se dice de cuál', async () => {
@@ -109,6 +113,7 @@ describe('una bolsa ya pagada', () => {
     const id = await bolsa();
     expect((await cancelar(id)).cuenta.estado).toBe('reembolsada');
     expect(await losDos()).toEqual(['850', '22']);
+    expect(await loUltimo(id)).toBe(MOTIVO);
   });
 
   it('dos veces, o el mismo toque repetido, regresa una sola', async () => {
@@ -136,6 +141,26 @@ describe('una bolsa ya pagada', () => {
     });
     await cancelar(id, { seVenden: await digo(id, { Tacos: false, Agua: true }) });
     expect(await losDos()).toEqual(['950', '24']);
+    expect(await loUltimo(id)).toBe(`${MOTIVO}. Volvió al almacén: Agua`);
+  });
+
+  it('la de $0, toda invitada, no devuelve dinero; su historia dice quién la canceló y qué volvió', async () => {
+    const { id, renglones } = await atender(s, 1, [['Agua', 2]]);
+    await gerente().hace(ponerCortesia, { cuentaId: id, lineaId: renglones[0]?.id ?? '', cortesia: { motivo: 'Tardó mucho' } });
+    await cajero().hace(cobrar, { cuentaId: id, totalCentavos: 0, pagos: [] });
+    const seVenden = await digo(id, { Agua: true });
+    await cancelar(id, { seVenden });
+    // Otro toque no hace nada más, ni se cuenta otra vez.
+    await cancelar(id, { seVenden });
+    expect([await hay('Agua de medio litro'), await debeHaber(s)]).toEqual(['24', FONDO]);
+    const { historia } = await gerente().hace(verVenta, { cuentaId: id });
+    expect(historia).toMatchObject([{
+      que: 'devolucion', dice: `${MOTIVO}. Volvió al almacén: 2 Agua`, centavos: 0, operacionId: null, deshacer: null, enLaTerminal: null,
+    }]);
+    const [{ quien, autorizo } = { quien: null, autorizo: null }] = historia;
+    expect(quien).not.toBeNull();
+    expect(autorizo).not.toBeNull();
+    expect(quien).not.toBe(autorizo);
   });
 
   it('de lo que ya se había devuelto no se vuelve a preguntar', async () => {
@@ -203,6 +228,9 @@ describe('con dos cajas abiertas', () => {
     expect(await intenta(id, { cajaId, seVenden: [] })).toMatchObject({ ok: false });
     await cancelar(id, { cajaId, seVenden: await digo(id, { Agua: true }) });
     expect(await hay('Agua de medio litro')).toBe('24');
+    // La historia lo dice una vez: en la que acabó la cuenta.
+    const { historia } = await gerente().hace(verVenta, { cuentaId: id });
+    expect(historia.filter(({ que }) => que === 'devolucion').map(({ dice }) => dice)).toEqual([MOTIVO, `${MOTIVO}. Volvió al almacén: 2 Agua`]);
     expect([await debeHaber(s), await debeHaber(s, cajaId)]).toEqual([FONDO, 1_000]);
   });
 });

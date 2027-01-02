@@ -124,6 +124,40 @@ test('«Devolver todo» también pregunta por cada uno', async () => {
   assert.equal(v.estado, 'devuelta')
 })
 
+/** La cena, y además dos refrescos que invitó la casa. */
+const conInvitada = () => lo.cobra([['Agua', 2, 117_98, true], ['Refresco', 2, 0, true], ['Tacos', 1, 172_01, true]], [['efectivo', 289_99]])
+
+test('lo invitado se pregunta con lo último que se devuelve, con todas sus piezas; antes no, y no cambia cuánto sale', async () => {
+  const v = conInvitada()
+  const p = await papel(v)
+  p.d().mover(r(v, 0), 2)
+  assert.deepEqual(p.preguntan(), ['Agua'])
+  p.d().mover(r(v, 2), 1)
+  p.d().setMotivo('Llegó mal')
+  assert.deepEqual([p.preguntan(), p.puestas()], [['Agua', 'Tacos', 'Refresco (cortesía)'], ['', '', '']])
+  assert.match(p.lee(), /2 Refresco \(cortesía\)/)
+  p.contesta('Agua', 'Sí')
+  p.contesta('Tacos', 'No')
+  assert.equal(p.seDevuelve(), false, 'falta la que se invitó')
+  assert.equal(await p.confirma(), undefined)
+  p.contesta('Refresco', 'Sí')
+  assert.deepEqual([p.seDevuelve(), p.d().monto, p.d().piezas], [true, 289.99, { [r(v, 0)]: 2, [r(v, 2)]: 1 }])
+  assert.deepEqual((await p.confirma()).seVenden, [{ renglonId: r(v, 0), si: true }, { renglonId: r(v, 2), si: false }, { renglonId: r(v, 1), si: true }])
+  assert.deepEqual([v.estado, v.devs.length, v.devs[0].consumo], ['devuelta', 1, 289_99])
+})
+
+test('si algo se regresa al ticket, lo invitado ya no se pregunta y olvida su respuesta', async () => {
+  const v = conInvitada()
+  const p = await papel(v)
+  p.d().ponerTodo()
+  p.contesta('Agua', 'Sí')
+  p.contesta('Refresco', 'Sí')
+  p.d().mover(r(v, 0), -1)
+  assert.deepEqual([p.preguntan(), p.puestas()], [['Agua', 'Tacos'], ['Sí', '']])
+  p.d().mover(r(v, 0), 1)
+  assert.deepEqual([p.preguntan(), p.puestas()], [['Agua', 'Tacos', 'Refresco (cortesía)'], ['Sí', '', '']])
+})
+
 test('pagada en dos cajas abiertas: sale de las dos de una vez, y se pregunta una', async () => {
   lo.cajas.push({ id: 'caja-2', nombre: 'Barra', de: 'Otro', alcanza: true })
   const v = lo.cobra([['Agua', 2, 100_00, true]], [['efectivo', 60_00, 5_00, 'caja-1'], ['efectivo', 40_00, 7_01, 'caja-2']])
@@ -141,7 +175,7 @@ test('pagada en dos cajas abiertas: sale de las dos de una vez, y se pregunta un
 })
 
 test('si la otra se quedó abierta de otro día, se devuelve en dos: se pregunta con la última, que es la que se lleva los platillos', async () => {
-  const v = lo.cobra([['Agua', 2, 100_00, true]], [['efectivo', 60_00, 0, 'caja-1'], ['efectivo', 40_00, 0, 'de-ayer']])
+  const v = lo.cobra([['Agua', 2, 100_00, true], ['Refresco', 1, 0, true]], [['efectivo', 60_00, 0, 'caja-1'], ['efectivo', 40_00, 0, 'de-ayer']])
   lo.deAyer = ['de-ayer']
   const primera = await papel(v)
   primera.d().ponerTodo()
@@ -152,7 +186,7 @@ test('si la otra se quedó abierta de otro día, se devuelve en dos: se pregunta
   lo.deAyer = []
   const ultima = await papel(v)
   ultima.d().ponerTodo()
-  assert.deepEqual(ultima.preguntan(), ['Agua'])
+  assert.deepEqual(ultima.preguntan(), ['Agua', 'Refresco (cortesía)'])
 })
 
 // ─── La píldora ─────────────────────────────────────────────────────────────

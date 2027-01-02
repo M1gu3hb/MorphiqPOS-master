@@ -9,7 +9,7 @@ import { FalloMotor } from '~/site/datos/motor'
 import { consultar, ESTADOS, hayMas, mirar, ticketsVivos, traerMas, traerVenta, traerVentas, useTicketsVivos, type TicketsVivos } from '~/site/datos/tickets-vivos'
 import { horaEnCorto } from '~/site/datos/traducir-corte'
 import { hoyDeTrabajo } from '~/site/datos/traducir-reporte'
-import { cuentasDeDevolver, deCualSeHabla, enCualCorte, porQueNoSale, traducirDeLista, traducirDia, traducirHallada, traducirHistoria, traducirVenta } from '~/site/datos/traducir-ventas'
+import { cuentasDeDevolver, deCualSeHabla, enCualCorte, porQueNoSale, traducirDeLista, traducirDia, traducirHallada, traducirHistoria, traducirVenta, type PorDevolver } from '~/site/datos/traducir-ventas'
 import { abrirVenta, corregir, deshacer, devolver, yaSeRegreso } from '~/site/datos/ventas-del-motor'
 import { conGerencia } from '~/site/gerencia'
 import { personaActual } from '~/site/persona'
@@ -165,7 +165,7 @@ function useTicket(v: Venta): ElTicket {
 
 // ─── Devolver ───────────────────────────────────────────────────────────────
 
-const VACIA = { porDevolver: [], regresaPor: [], cajas: [] } satisfies Pick<VentaEntera, 'porDevolver' | 'regresaPor' | 'cajas'>
+const VACIA: PorDevolver = { porDevolver: [], regresaPor: [], cajas: [], cuenta: { renglones: [] } }
 
 function useDevolver(v: Venta, alTerminar: (h: Hecho | null) => void): Devolviendo {
   const e = useTicketsVivos().enteras.get(v.id)
@@ -178,7 +178,7 @@ function useDevolver(v: Venta, alTerminar: (h: Hecho | null) => void): Devolvien
   const cuentas = cuentasDeDevolver(v, e ?? VACIA, separadas, conPropina)
   const { caja, todo, piezas, esTodo, pideTodo, consumo, propina, propinaQueda, partida, salen, por, yaDada } = cuentas
   const no = porQueNoSale(cuentas)
-  const preguntas = cuentas.preguntan.map((id) => ({ id, si: seVenden[id] ?? null }))
+  const preguntas = cuentas.preguntan.map((p) => ({ ...p, si: seVenden[p.id] ?? null }))
 
   /** Se cambia lo que se iba a pedir: el «no» de antes ya no es de esto. */
   const callar = () => gestos.olvidarElNo('devolverVenta', v.id)
@@ -188,8 +188,8 @@ function useDevolver(v: Venta, alTerminar: (h: Hecho | null) => void): Devolvien
     const { [id]: _, ...resto } = piezas
     const quedan = n ? { ...resto, [id]: n } : resto
     setPiezas(quedan)
-    // Lo que vuelve al ticket se lleva su respuesta: si se separa otra vez, se pregunta otra vez.
-    if (!n) setSeVenden(({ [id]: _suya, ...otras }) => otras)
+    // Lo que vuelve al ticket se lleva su respuesta, y la de lo invitado, que sólo va con lo último: si toca otra vez, se pregunta otra vez.
+    if (cuantas < 0) setSeVenden((antes) => Object.fromEntries(Object.entries(antes).filter(([suyo]) => quedan[suyo])))
     // Sin nada separado se empieza de nuevo: la propina vuelve a quedarse con quien atendió.
     if (!Object.keys(quedan).length) setConPropina(false)
   }

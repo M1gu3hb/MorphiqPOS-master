@@ -54,8 +54,8 @@ async function cobrada(mesa: number, pago: object = {}): Promise<string> {
   return cuentaId;
 }
 /** Los del corte, ya revisado que con lo que quedó sin anotar den justo lo que debe haber. */
-async function billetes(): Promise<BilletesDelCorte | null> {
-  const { corte } = await cajaConCorte(s);
+async function billetes(cajaId?: string): Promise<BilletesDelCorte | null> {
+  const { corte } = await cajaConCorte(s, cajaId);
   const { billetes: suyos, esperadoCentavos } = corte;
   if (suyos === null) return null;
   const sinAnotar = suyos.sinAnotar.reduce((suma, uno) => suma + uno.centavos, 0);
@@ -65,9 +65,9 @@ async function billetes(): Promise<BilletesDelCorte | null> {
   return suyos;
 }
 /** De cuáles quedan; las que entraron y salieron completas no. */
-const debeHaber = async (): Promise<Cuantas> =>
+const debeHaber = async (cajaId?: string): Promise<Cuantas> =>
   Object.fromEntries(
-    ((await billetes())?.piezas ?? []).filter((una) => una.deberiaHaber !== 0).map((una) => [una.denominacionCentavos, una.deberiaHaber]),
+    ((await billetes(cajaId))?.piezas ?? []).filter((una) => una.deberiaHaber !== 0).map((una) => [una.denominacionCentavos, una.deberiaHaber]),
   );
 const esperado = async () => (await cajaConCorte(s)).corte.esperadoCentavos;
 const DE_LA_SOPA = { 10_000: 1, 200: -1, 100: -1, 50: -1 };
@@ -394,6 +394,32 @@ describe('encendido', () => {
     expect(await quita({ billetes: anota({}, { 2_000: 2, 1_000: 1 }) })).toMatchObject({ ok: true });
     expect(await debeHaber()).toEqual({ 50_000: 1, 5_000: 1, 2_000: -2, 1_000: -1 });
     expect(await billetes()).toMatchObject({ sinAnotar: [] });
+  });
+
+  it('cancelar lo que se pagó en dos cajas: cada una anota los suyos, y sus cortes quedan completos', async () => {
+    await obtenerDb().updateTable('sucursales').set({ cajas_simultaneas: 2 }).where('id', '=', s.negocio.sucursalId).execute();
+    const enLaBarra = s.como('Gerente', { aparato: 'barra' });
+    await abrir({ piezas: piezas({ 50_000: 1 }) });
+    const { cajaId: barra } = await enLaBarra.hace(abrirCaja, { fondoCentavos: 20_000, piezas: piezas({ 20_000: 1 }) });
+    const { id: cuentaId } = await atender(s, 1, [['Sopa']]);
+    const paga = (montoCentavos: number, mas: object) => [{ metodo: 'efectivo' as const, montoCentavos, ...mas }];
+    const alla = paga(5_000, { billetes: anota({ 5_000: 1 }) });
+    await enLaBarra.hace(cobrar, { cuentaId, totalCentavos: SOPA, abono: true, pagos: alla });
+    const aqui = paga(SOPA - 5_000, { recibidoCentavos: 10_000, billetes: anota({ 10_000: 1 }, { 5_000: 1, 200: 1, 100: 1, 50: 1 }) });
+    await cajero().hace(cobrar, { cuentaId, totalCentavos: SOPA - 5_000, pagos: aqui });
+
+    // Con los de las dos no suma: de aquí sólo sale lo que entró aquí.
+    const pide = { cuentaId, motivo: 'Se fueron' };
+    const deLasDos = anota({ 200: 1, 100: 1, 50: 1 }, { 10_000: 1 });
+    expect(await cajero(GERENCIA).intenta(cancelarCobro, { ...pide, billetes: deLasDos })).toMatchObject(regla('IMPORTE_INVALIDO'));
+    const suyos = anota({ 5_000: 1, 200: 1, 100: 1, 50: 1 }, { 10_000: 1 });
+    const { enOtrasCajas } = await cajero(GERENCIA).hace(cancelarCobro, { ...pide, billetes: suyos });
+    expect(enOtrasCajas).toMatchObject([{ cajaId: barra, montoCentavos: 5_000 }]);
+    expect([await debeHaber(), await debeHaber(barra)]).toEqual([{ 50_000: 1 }, { 20_000: 1, 5_000: 1 }]);
+
+    await enLaBarra.hace(cancelarCobro, { ...pide, billetes: anota({}, { 5_000: 1 }) });
+    expect([await debeHaber(), await debeHaber(barra)]).toEqual([{ 50_000: 1 }, { 20_000: 1 }]);
+    for (const una of [undefined, barra]) expect(await billetes(una)).toMatchObject({ sinAnotar: [], sueltosCentavos: 0 });
   });
 
   it('si se corrige el pago, lo que se anotó ya no vale', async () => {

@@ -1,7 +1,7 @@
 import type { CartaEnPantalla, CuentaEnPantalla, ParaLlevarEnPantalla, PedidoParaLlevar, PlatilloEnPantalla, RenglonEnPantalla } from '@morphiqpos/contracts'
 
 import type { Pedido } from '~/data/llevar'
-import { cartaViva, CATEGORIAS, GRUPOS, opcionesConRetiradas, pesoEnTexto, type Categoria, type Grupo, type GrupoId, type Linea, type Opciones, type Platillo } from '~/data/menu'
+import { cartaViva, CATEGORIAS, extraDe, GRUPOS, opcionesConRetiradas, pesoEnTexto, type Categoria, type Extra, type Grupo, type GrupoId, type Linea, type Opciones, type Platillo } from '~/data/menu'
 import { conSuPalabra, grupoDe as grupoConDinero, seccionesDe, seLeeDe, type GrupoDelMotor } from '~/data/secciones'
 
 import { montoDescuento, type Descuento } from './estado'
@@ -61,6 +61,13 @@ export const opcionesYNota = (opciones: RenglonEnPantalla['opciones'], nota: str
 ]
 /** «Término medio · sin cebolla · «bien caliente»». */
 export const opcionesEnPalabras = (opciones: RenglonEnPantalla['opciones'], nota: string | null) => enUnRenglon(opcionesYNota(opciones, nota))
+
+/** Las que le cambiaron el precio al platillo, con lo que costaban al pedirlas. */
+export const extrasCobrados = (opciones: RenglonEnPantalla['opciones']): Extra[] =>
+  opciones.flatMap(({ grupo, opciones: suyas }) => suyas.filter((o) => o.precioCentavos).map((o) => extraDe(seLeeDe(grupo), o.nombre, enPesos(o.precioCentavos))))
+/** Lo demás que leyó cocina: lo que no cuesta y la nota. El papel del cliente no lo dice. */
+export const soloDeCocina = (opciones: RenglonEnPantalla['opciones'], nota: string | null) =>
+  opcionesYNota(opciones.map((g) => ({ ...g, opciones: g.opciones.filter((o) => !o.precioCentavos) })), nota).join(' · ')
 
 /** Lo que lee cocina, con las palabras con que se pidió: no cambia aunque luego cambie la carta. */
 function comoSeLee(r: RenglonEnPantalla, laDeSiempre: string | undefined, enBolsa: boolean) {

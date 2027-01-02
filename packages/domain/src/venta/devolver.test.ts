@@ -1,7 +1,7 @@
 import { CODIGOS_ERROR } from '@morphiqpos/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { lasQueFaltan, loQueQueda, loQueVale, porDondeRegresa, propinaYaEntregadaDe } from './devolver.ts';
+import { lasQueFaltan, loInvitado, loQueQueda, loQueVale, porDondeRegresa, propinaYaEntregadaDe } from './devolver.ts';
 
 const codigo = (hace: () => unknown) => {
   try {
@@ -51,6 +51,17 @@ describe('las piezas que faltan por regresar', () => {
       { id: 'pastel', cantidad: '1.0000', importeCentavos: 0n },
       { id: 'queso', cantidad: '0.2500', importeCentavos: 0n },
     ]);
+  });
+});
+
+describe('lo que se dio sin cobrar', () => {
+  it('sale con lo que falta por regresar, sin precio, y lo cobrado no', () => {
+    const vendido = [...TRES, renglon('refresco', '3', 0n, '1'), renglon('postre', '1', 0n, '1')];
+    expect(loInvitado(vendido)).toEqual([
+      { id: 'pastel', cantidad: '1.0000', importeCentavos: 0n },
+      { id: 'refresco', cantidad: '2.0000', importeCentavos: 0n },
+    ]);
+    expect(loInvitado([renglon('tacos', '3', 10_000n)])).toEqual([]);
   });
 });
 

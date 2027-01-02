@@ -349,7 +349,7 @@ test('la propina repartida entre dos cajas: se devuelve todo de una vez, y de ca
   const e = await ve(v)
   const c = m.lee.cuentasDeDevolver(m.lee.traducirVenta(e, HOY), e, { [v.renglones[0].id]: 3 }, true)
   assert.deepEqual([c.consumo, c.propina, c.pideTodo, c.partida, m.lee.porQueNoSale(c)], [100_01, 15_04, true, null, null])
-  assert.deepEqual(c.preguntan, [v.renglones[0].id])
+  assert.deepEqual(c.preguntan, [{ id: v.renglones[0].id, piezas: 3 }])
   assert.equal(m.lee.enCualCorte(c), 'Sale en el corte de Barra.')
   await m.pide.devolver(e, { todo: c.pideTodo, piezas: c.piezas, propina: c.propina / 100, cajaId: c.caja.id, por: c.por, motivo: 'Llegó mal', seVenden: [{ renglonId: v.renglones[0].id, si: true }] })
   assert.deepEqual(v.devs[0].de, { [v.pagos[0].id]: { monto: 100_01, propina: 5_05 }, [v.pagos[1].id]: { monto: 0, propina: 9_99 } })
@@ -386,7 +386,7 @@ test('en la de otro día sólo quedó propina: con ella espera a su corte; sin e
   const [con, sin] = [las(true), las(false)]
   assert.deepEqual([m.lee.porQueNoSale(con), m.lee.deCualSeHabla(con), con.salen, con.atras], ['partida', undefined, [], 0])
   assert.deepEqual([m.lee.porQueNoSale(sin), sin.pideTodo, sin.consumo, sin.salen], [null, false, 200_00, [{ metodo: 'efectivo', centavos: 200_00 }]])
-  assert.deepEqual(sin.preguntan, [v.renglones[0].id])
+  assert.deepEqual(sin.preguntan, [{ id: v.renglones[0].id, piezas: 2 }])
 })
 
 test('primero sale el efectivo; lo de tarjeta queda por regresar hasta que alguien dice que ya', async () => {

@@ -19,9 +19,13 @@ import { enviarACocina } from '../orden/enviar.ts';
 import { guardarRenglones } from '../orden/guardar.ts';
 import { regresarRenglon } from '../orden/regresar.ts';
 import { ponerNombre } from '../personas/cambiar.ts';
+import { insumo, receta } from '../pruebas/almacen.ts';
 import { laCocina } from '../pruebas/atender.ts';
 import { servicioDePrueba, type Quien, type Servicio } from '../pruebas/servicio.ts';
+import { cancelarCobro } from '../venta/cancelar-cobro.ts';
 import { cobrar } from '../venta/cobrar.ts';
+import { ponerCortesia } from '../venta/cortesia.ts';
+import { verCuenta } from '../venta/ver-cuenta.ts';
 import { corregirPago } from '../ventas/corregir.ts';
 import { devolverVenta } from '../ventas/devolver.ts';
 import { verReporte, versionDelReporte } from '../ventas/reporte.ts';
@@ -78,13 +82,32 @@ async function cena(mesa: number, ahora?: Date): Promise<string> {
 const paga = (cuentaId: string, ahora?: Date) =>
   como('Dueña', ahora).hace(cobrar, { cuentaId, totalCentavos: CENA, pagos: [{ metodo: 'efectivo', montoCentavos: CENA, propinaCentavos: PROPINA }] });
 const venta = (cuentaId: string) => como().hace(verVenta, { cuentaId });
+/** Otra cuenta ya cobrada, con los tacos invitados y su queso fuera del almacén: desde aquí, ésa es la venta. `todo`: las aguas también. */
+async function vendeInvitando(todo = false): Promise<void> {
+  const queso = await insumo(s, 'Queso Oaxaca', { hay: '1000', costoCentavos: 18_000 });
+  await receta(s, 'Tacos', [[queso, '50']]);
+  vendida = await cena(3);
+  const { renglones } = await como().hace(verCuenta, { cuentaId: vendida });
+  for (const { id, nombre } of renglones) {
+    if (todo || nombre === 'Tacos') await como().hace(ponerCortesia, { cuentaId: vendida, lineaId: id, cortesia: { motivo: 'Tardó mucho' } });
+  }
+  const falta = todo ? 0 : 2 * AGUA;
+  await como().hace(cobrar, { cuentaId: vendida, totalCentavos: falta, pagos: falta > 0 ? [{ metodo: 'efectivo', montoCentavos: falta }] : [] });
+}
+/** Los tacos de la venta se pueden volver a vender. */
+async function losTacosVuelven() {
+  const { renglones } = await como().hace(verCuenta, { cuentaId: vendida });
+  return renglones.filter(({ nombre }) => nombre === 'Tacos').map(({ id }) => ({ renglonId: id, si: true }));
+}
+const cancela = (seVenden: readonly { readonly renglonId: string; readonly si: boolean }[] = []) =>
+  como().hace(cancelarCobro, { cuentaId: vendida, motivo: 'Se arrepintió', seVenden: [...seVenden] });
 /** Regresa unas aguas, o todo. Contesta con qué se deshace. */
-async function devuelve(aguas?: number): Promise<string> {
+async function devuelve(aguas?: number, seVenden: Awaited<ReturnType<typeof losTacosVuelven>> = []): Promise<string> {
   const { version, porDevolver } = await venta(vendida);
   const agua = porDevolver.find(({ cantidad }) => cantidad === 2)?.renglonId ?? '';
   const { operacionId } = await como().hace(devolverVenta, {
     cuentaId: vendida, version, todo: aguas === undefined, propinaCentavos: 0, por: [], cajaId: null, motivo: 'Salió mal',
-    renglones: aguas === undefined ? [] : [{ renglonId: agua, cantidad: aguas, seGuarda: false }],
+    renglones: aguas === undefined ? [] : [{ renglonId: agua, cantidad: aguas, seGuarda: false }], seVenden,
   });
   return operacionId;
 }
@@ -168,6 +191,23 @@ const EN_LA_QUE_SIGUE: Cambios = {
     await vuelta();
     await como().hace(deshacerOperacion, { operacionId });
     await devuelve(2);
+  },
+  'se devolvió una venta completa y lo invitado volvió al almacén': async () => {
+    await vendeInvitando();
+    await vuelta();
+    await devuelve(undefined, await losTacosVuelven());
+  },
+  'se deshizo, y lo invitado volvió a salir': async () => {
+    await vendeInvitando();
+    const operacionId = await devuelve(undefined, await losTacosVuelven());
+    await vuelta();
+    await como().hace(deshacerOperacion, { operacionId });
+  },
+  'se canceló el cobro de una cuenta': () => cancela(),
+  'se canceló una cuenta de $0, toda invitada': async () => {
+    await vendeInvitando(true);
+    await vuelta();
+    await cancela(await losTacosVuelven());
   },
   'se corrigió la propina': () => corrige('efectivo', 2_500),
   'se corrigió con qué pagó': () => corrige('tarjeta', PROPINA),

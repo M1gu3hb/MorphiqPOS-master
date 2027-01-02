@@ -1,7 +1,7 @@
 import { METODOS, MOTIVOS_DESCUENTO, type Metodo } from './caja'
 import { conIva, SIN_IVA, type Iva } from './iva'
 import { bolsaDe, esDeLlevar } from './llevar'
-import { platillo } from './menu'
+import { platillo, type Extra } from './menu'
 import { deMuestra } from './menus'
 import { MESEROS } from './restaurante'
 
@@ -10,7 +10,19 @@ import { MESEROS } from './restaurante'
 
 /** `parte`: se regresó algo y lo demás sigue cobrado. `cancelada`: nunca se cobró. */
 export type EstadoDeVenta = 'abierta' | 'cobrada' | 'parte' | 'devuelta' | 'cancelada'
-export type RenglonDeVenta = { id: string; platillo: string; nombre: string; cant: number; total: number; /** Con el motor: lo que suma a la cuenta, ya con su parte del descuento. */ importe?: number }
+export type RenglonDeVenta = {
+  id: string
+  platillo: string
+  nombre: string
+  cant: number
+  total: number
+  /** Con el motor: lo que suma a la cuenta, ya con su parte del descuento. */
+  importe?: number
+  /** Lo que le cambió el precio: va en el papel. */
+  extras?: readonly Extra[]
+  /** Lo demás que leyó cocina, con su nota. No va en el papel del cliente: sólo se lee en Ventas. */
+  cocina?: string
+}
 export type PagoDeVenta = { metodo: Metodo; total: number; propina: number }
 /** Lo que se regresó de una venta, de una vez. */
 export type Devolucion = {

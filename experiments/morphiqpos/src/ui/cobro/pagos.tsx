@@ -34,6 +34,19 @@ const todo = (p: Pick<PagoEnPantalla, 'montoCentavos' | 'propinaCentavos'>) => p
 const juntos = (xs: readonly string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}` : (xs[0] ?? ''))
 const caja = () => sesion().turno?.folio
 
+/**
+ * Al cancelar todo, de aquí sólo salen los que entraron en esta caja o en una que ya hizo su corte (vienen sin `caja`): lo de otra abierta se
+ * cancela desde ella, y se dice antes. Si este aparato no tiene caja no se separan: el servidor dice cuál.
+ */
+export function losDeEstaCaja(pagos: readonly PagoEnPantalla[]) {
+  const vivos = pagos.filter((p) => !p.devuelto)
+  const salen = vivos.filter((p) => !p.caja || caja() === undefined || p.caja.id === caja())
+  const otros = vivos.filter((p) => !salen.includes(p))
+  const [sale, alla] = [salen, otros].map((son) => son.reduce((t, p) => t + todo(p), 0)) as [number, number]
+  const cajas = [...new Set(otros.map((p) => p.caja!.nombre))]
+  return { salen, sale, alla, aviso: otros.length > 0 && `${sale > 0 ? `De esta caja salen ${enPesos(sale)}. ` : ''}${enPesos(alla)} entraron en ${juntos(cajas)}: hasta regresarlos desde ${cajas.length > 1 ? 'ellas' : 'ella'}, la cuenta sigue cobrada.` }
+}
+
 /** Un pago fuera de la cuenta, de la caja donde entró; si ésa ya hizo su corte, de ésta. `motivo`: sin él, el efectivo de esta caja, que sale de un toque. `billetes`: de un toque, los mismos con que pagaron. */
 export const regresarPago = (cuentaId: string, p: PagoEnPantalla, motivo?: string, billetes?: Billetes) =>
   devolverPago({ cuentaId, pagoId: p.id, cajaId: p.caja?.id ?? caja(), motivo, billetes: loQueSeRegresa(motivo ? billetes : deRegreso([p]), efectivoDe([p])) }, `${enPesos(todo(p))} ${COMO[p.metodo] ?? ''}`)
@@ -54,13 +67,14 @@ type PorCancelar = Readonly<{ cuentaId: string; dice: string; centavos: number; 
 export async function cancelarElCobro({ cuentaId, dice, centavos, motivo, pagos, seVenden, billetes }: PorCancelar): Promise<boolean> {
   let hecho: CobroCancelado | undefined
   let sinBilletes = false
-  const van = loQueSeRegresa(billetes, efectivoDe(pagos))
+  const { salen, alla } = losDeEstaCaja(pagos)
+  const van = loQueSeRegresa(billetes, efectivoDe(salen))
   const cancelar = (con?: EnElCajon) => cancelarCobro({ cuentaId, motivo, cajaId: caja(), billetes: con, seVenden }, dice, (r) => (hecho = r as CobroCancelado))
-  const si = await conGerencia({ que: `Cancelar el cobro de ${dice}`, cifra: -centavos / 100, motivo }, personaActual()?.rol === 'duena', async () => {
+  const si = await conGerencia({ que: `Cancelar el cobro de ${dice}`, cifra: -(centavos - alla) / 100, motivo }, personaActual()?.rol === 'duena', async () => {
     try {
       await cancelar(van)
     } catch (e) {
-      // Parte del efectivo entró en otra caja: de ésta sale menos y no suman. Se cancela sin ellos.
+      // Mientras tanto la otra caja hizo su corte, y lo suyo ya sale de ésta: no suman. Se cancela sin ellos.
       if (!(van && e instanceof NoSePudo && e.regla === 'IMPORTE_INVALIDO')) throw e
       await cancelar()
       sinBilletes = true
@@ -74,7 +88,8 @@ export async function cancelarElCobro({ cuentaId, dice, centavos, motivo, pagos,
 /** «Cancelar el cobro», en su hoja: por qué, si lo que salió del almacén se puede volver a vender, y el PIN. */
 export function HojaCancelarCobro({ abierta, alCerrar, alHacer, cuentaId, dice, centavos, pagos, renglones, texto }: { abierta: boolean; alCerrar: () => void; alHacer: () => void; cuentaId: string; dice: string; centavos: number; pagos: readonly PagoEnPantalla[]; renglones: readonly RenglonEnPantalla[]; texto: string }) {
   const [motivo, setMotivo] = useState<Motivo | null>(null)
-  const regreso = useRegreso(pagos)
+  const { salen, aviso } = losDeEstaCaja(pagos)
+  const regreso = useRegreso(salen)
   const { preguntas, alContestar, falta, seVenden } = useOtraVez(renglones)
   const [va, setVa] = useState(false)
   const cancelar = async (boton: HTMLElement) => {
@@ -105,7 +120,7 @@ export function HojaCancelarCobro({ abierta, alCerrar, alHacer, cuentaId, dice, 
         </>
       }
     >
-      <p className="text-[0.9375rem] text-pretty">{texto}</p>
+      <p className="text-[0.9375rem] text-pretty">{aviso ? `${aviso}${salen.some((p) => p.metodo === 'tarjeta') ? ' Lo de tarjeta, cancélalo también en la terminal.' : ''}` : texto}</p>
       <OtraVez className="mt-5 text-left" preguntas={preguntas} alContestar={alContestar} />
       <Motivos className="mt-5" opciones={MOTIVOS_TICKET} valor={motivo} alElegir={setMotivo} />
       {regreso && <ConQueRegresas r={regreso} />}

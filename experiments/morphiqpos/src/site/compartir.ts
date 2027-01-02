@@ -17,7 +17,7 @@ export function textoDeTicket(t: DatosTicket): string {
     .flatMap((p) => {
       if (p.tipo === 'logo') return logoDiceNombre() ? [negocio().nombre.trim()] : []
       if (p.tipo === 'guiones') return ['']
-      if (p.tipo === 'platillo') return [`${p.cant} ${p.nombre}: $${p.importe}`]
+      if (p.tipo === 'platillo') return [`${p.cant} ${p.nombre}: $${p.importe}`, ...(p.extras ?? []).map((uno) => `  ${uno}`)]
       if (p.tipo === 'suma' || p.tipo === 'total') return [`${p.nombre}: ${p.valor}`]
       if (p.tipo === 'pieza') return [`${p.cant} ${p.nombre}`, ...(p.nota ? [p.nota] : [])]
       if (p.tipo === 'qr') return t.tarjeta ? [t.tarjeta] : []

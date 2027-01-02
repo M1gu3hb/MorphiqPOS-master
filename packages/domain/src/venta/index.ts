@@ -48,6 +48,7 @@ export {
 } from './pagos.ts';
 export {
   lasQueFaltan,
+  loInvitado,
   loQueQueda,
   loQueVale,
   porDondeRegresa,

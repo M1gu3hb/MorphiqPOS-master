@@ -6,7 +6,7 @@ import type { AnticipoGuardado } from './anticipos.ts';
 import { nombreDelLugar } from './cajas-del-negocio.ts';
 import { prometidaDe } from './para-llevar.ts';
 import { COMO_COMENSAL } from './portal-en-piso.ts';
-import { medidaDe, pesoDe } from './renglones.ts';
+import { medidaDe, notaDe, pesoDe } from './renglones.ts';
 
 type LoQueDiceUnaRegla =
   | 'folio'
@@ -130,7 +130,7 @@ export async function leerCuenta(
           'cantidad', r.cantidad, 'precioCentavos', r.precio_unitario_centavos,
           'valorCentavos', r.subtotal_centavos,
           'importeCentavos', case when r.anulada_en is null then r.total_centavos else 0 end,
-          'opciones', coalesce(r.opciones, '[]'::jsonb), 'nota', r.notas,
+          'opciones', coalesce(r.opciones, '[]'::jsonb), 'nota', ${notaDe('r')},
           'medida', ${medidaDe('r', 'r.medida_id')}, 'peso', ${pesoDe('r')}, 'paraLlevar', r.para_llevar,
           'vaDespues', r.marcha_estado = 'retenida', 'enviado', r.enviado, 'ronda', r.ronda,
           'estado', r.estado_preparacion,

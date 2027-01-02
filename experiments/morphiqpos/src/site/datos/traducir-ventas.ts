@@ -9,7 +9,7 @@ import { valeDevolver, type Coincide, type Devolucion, type Hallada, type PagoDe
 
 import { enCentavos, enPesos } from './traducir'
 import { horaEnCorto } from './traducir-corte'
-import { descuentoDe, sigueEnLaCuenta } from './traducir-orden'
+import { descuentoDe, extrasCobrados, sigueEnLaCuenta, soloDeCocina } from './traducir-orden'
 
 // LAS VENTAS DEL MOTOR, COMO LAS CONOCE LA PANTALLA. La lista trae lo justo para reconocer cada una; el ticket entero llega aparte. Lo
 // que vale, su IVA, lo devuelto y lo que queda son los que escribió el servidor: aquí no se vuelven a sumar.
@@ -71,7 +71,8 @@ function nombreDe({ nombre, productoId, medida, peso }: RenglonEnPantalla) {
 /** Un renglón de su ticket. */
 function renglonDe(r: RenglonEnPantalla): Venta['renglones'][number] {
   const nombre = nombreDe(r)
-  return { id: r.id, platillo: r.productoId ?? '', nombre: r.cortesia ? `${nombre} (cortesía)` : nombre, cant: r.cantidad, total: r.cortesia ? 0 : enPesos(r.valorCentavos), importe: r.cancelado ? 0 : enPesos(r.importeCentavos) }
+  const cocina = soloDeCocina(r.opciones, r.nota)
+  return { id: r.id, platillo: r.productoId ?? '', nombre: r.cortesia ? `${nombre} (cortesía)` : nombre, cant: r.cantidad, total: r.cortesia ? 0 : enPesos(r.valorCentavos), importe: r.cancelado ? 0 : enPesos(r.importeCentavos), extras: extrasCobrados(r.opciones), ...(cocina && { cocina }) }
 }
 
 /** Las piezas que ya no siguen cobradas: las que se vendieron menos las que quedan por devolver. */
@@ -192,14 +193,16 @@ export function deCualCaja({ cajas, regresaPor }: Pick<VentaEntera, 'cajas' | 'r
   return { caja, pagos: suyos(caja?.id) }
 }
 
+/** Lo que hace falta saber de una venta para devolverla. */
+export type PorDevolver = Pick<VentaEntera, 'cajas' | 'regresaPor' | 'porDevolver'> & Readonly<{ cuenta: Pick<VentaEntera['cuenta'], 'renglones'> }>
 /**
  * Lo que se separó y lo que sale con eso, en centavos: lo mismo que va a contestar el servidor. Si se pagó en varias cajas abiertas, de
  * cada una sale lo que entró en ella; entonces `por` dice cuánto de cada pago. `partida`: una de ésas se quedó abierta de otro día y sin
  * ella no alcanza; es lo que hay en las demás. El servidor sólo la parte cuando se devuelve toda, con su propina.
  * `esperaCorte`: en la de otro día sólo queda propina, y se pide también. `atras`: lo que se queda por devolver en ella. `preguntan`: de
- * lo separado, lo que salió del almacén; si se parte, van con lo último.
+ * lo separado, lo que salió del almacén; si se parte, van con lo último. Con eso va también lo invitado, que no se cobró y no se separa.
  */
-export function cuentasDeDevolver(v: Venta, { porDevolver, ...e }: Pick<VentaEntera, 'cajas' | 'regresaPor' | 'porDevolver'>, separadas: Devolucion['piezas'], conPropina: boolean) {
+export function cuentasDeDevolver(v: Venta, { porDevolver, cuenta, ...e }: PorDevolver, separadas: Devolucion['piezas'], conPropina: boolean) {
   const todo: Devolucion['piezas'] = Object.fromEntries(porDevolver.map((p) => [p.renglonId, p.cantidad]))
   // Si mientras tanto alguien más devolvió algo, no se puede separar más de lo que queda.
   const piezas: Devolucion['piezas'] = Object.fromEntries(Object.entries(separadas).flatMap(([id, n]) => (todo[id] ? [[id, Math.min(n, todo[id])]] : [])))
@@ -221,7 +224,12 @@ export function cuentasDeDevolver(v: Venta, { porDevolver, ...e }: Pick<VentaEnt
   const esperaCorte = propina > 0 && propinaAtras > 0
   const consumo = partida === null ? Math.min(queda, valen) : valen
   const pideTodo = esTodo && propina === propinaQueda
-  const preguntan = pideTodo && queda < quedaEnTodas ? [] : porDevolver.flatMap((p) => (p.pregunta && piezas[p.renglonId] ? [p.renglonId] : []))
+  const seAcaba = partida === null && !esperaCorte && consumo === quedaEnTodas && consumo + propina > 0
+  const invitado = seAcaba ? cuenta.renglones.filter((r) => r.delAlmacen > 0 && !porDevolver.some((p) => p.renglonId === r.id)) : []
+  const preguntan = [
+    ...(pideTodo && queda < quedaEnTodas ? [] : porDevolver.flatMap((p) => (p.pregunta && piezas[p.renglonId] ? [{ id: p.renglonId, piezas: piezas[p.renglonId]! }] : []))),
+    ...invitado.map((r) => ({ id: r.id, piezas: r.delAlmacen })),
+  ]
   const deCada = partida === null && !esperaCorte ? deCadaPago(pagos, otros, consumo, propina) : []
   const cajasDe = (suyos: readonly SaleDeUno[]) => [...new Set(suyos.map((x) => cajaDe(x.pago)))]
   return {

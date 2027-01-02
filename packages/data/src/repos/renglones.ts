@@ -56,6 +56,13 @@ export interface Renglon {
 export const medidaDe = (tabla: 'l' | 'r' | 'i', medidaId: string) =>
   sql.raw(`case when ${tabla}.nombre_porcion is not null then
     json_build_object('id', ${medidaId}, 'nombre', ${tabla}.nombre_porcion) end`);
+/**
+ * La nota de un renglón, con su cuenta en `o`. Lo que pidió un teléfono lleva también la alergia de esa persona, que es de su
+ * salud y dura lo que su visita: con la cuenta cerrada queda sólo lo que escribió en su platillo, hasta que eso se olvide.
+ */
+export const notaDe = (tabla: 'l' | 'r') =>
+  sql.raw(`case when ${tabla}.portal_renglon_id is null or o.estado not in ('pagada', 'cancelada', 'reembolsada') then ${tabla}.notas
+    else (select t.nota from portal_renglones t where t.id = ${tabla}.portal_renglon_id) end`);
 /** Lo que pesó. Lo que vendió el motor viejo puede venir en kilos o litros. */
 export const pesoDe = (tabla: 'l' | 'r' | 'i') =>
   sql.raw(`case when ${tabla}.cantidad_variable is not null and ${tabla}.unidad_variable in ('g', 'ml', 'kg', 'l') then

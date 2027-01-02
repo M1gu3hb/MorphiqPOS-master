@@ -2,6 +2,27 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 1 de enero de 2027 · El ticket dice por qué costó eso
+
+La mitad del servidor se nota sólo al construir con `MOTOR=1`. Sin migraciones y sin pantallas nuevas.
+
+- **Lo que le cambia el precio a un platillo sale debajo de él:** «Con tocino +15.50 c/u». En el recién cobrado, en la cuenta que se lleva a la mesa, al reimprimir y en los dos de WhatsApp: el escrito y el dibujado. No se puede quitar desde «Ticket y folios».
+- **Lo que es para cocina no sale en el papel del cliente:** ni la nota ni lo que no cuesta. Se lee en la venta, en un renglón que empieza con «Cocina:».
+- **Registros dice cómo se pidió:** «Arrachera (Término: medio · «Alergia al cacahuate»)». Se puede buscar por esas palabras.
+- **Al confirmar un pedido del teléfono, Registros ya dice qué se mandó.** Antes salía el renglón sin los platillos.
+- **La alergia que un comensal anotó en su teléfono dura lo que su visita.** Con la cuenta cerrada, ahí queda sólo lo que escribió para su platillo.
+- El dinero no cambia ni un centavo.
+
+## 1 de enero de 2027 · Dinero: lo invitado al devolver, la historia al cancelar y los billetes de dos cajas
+
+Sólo se nota al construir con `MOTOR=1`. Sin migraciones.
+
+- **Devolver toda la venta desde Ventas pregunta también por lo invitado**, igual que cancelar el cobro: «¿Se puede volver a vender?». Con «Sí» vuelve al almacén al costo con que salió, una sola vez, y no mueve dinero. Va con lo último que se devuelve; una devolución de una parte no pregunta. Deshacerla lo vuelve a sacar. El premio y los sellos de Cliente frecuente no cambian.
+- **La historia de Ventas al cancelar** dice qué volvió al almacén, igual que Registros. También en una cuenta de $0.
+- **Cancelar lo que se pagó en dos cajas, con billetes anotados:** la hoja dice antes cuánto sale de esta caja y en cuál entró lo demás, y manda sólo los billetes de ésta. Los cortes de las dos quedan completos.
+- Pruebas nuevas con base en `devolver-al-almacen`, `premio-en-cuenta`, `cancelar-y-almacen`, `billetes` y `del-dia`, y de pantalla en `devolver-preguntando`, `cancelar-preguntando`, `conexion-billetes` y `conexion-tickets`.
+- **Falta:** al devolver desde Ventas no se dice con cuáles billetes: el corte lo cuenta en «sin anotar», como ya era.
+
 ## 1 de enero de 2027 · «Atender» le da la mesa al mesero que va
 
 Se nota sólo al construir con `MOTOR=1`. Sin migraciones y sin pantallas nuevas.

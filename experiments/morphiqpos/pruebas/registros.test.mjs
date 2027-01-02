@@ -69,6 +69,16 @@ test('ningún hecho enseña un PIN', () => {
   const pines = m.PERSONAS.map((p) => p.pin)
   for (const x of m.SUELTOS) assert.ok(!pines.some((p) => `${x.dice} ${x.detalle}`.split(/\D+/).includes(p)), x.dice)
 })
+test('lo que se mandó a cocina dice lo que llevaba cada platillo y su nota, y así se encuentra', () => {
+  const v = hoy.find((x) => x.folio === 'MP-4180')
+  const renglones = [
+    { id: 'a', platillo: 'x', nombre: 'Agua', cant: 2, total: 116 },
+    { id: 'b', platillo: 'x', nombre: 'Arrachera', cant: 1, total: 420, extras: [{ nombre: 'Con queso asado', precio: 35 }], cocina: 'sin cebolla · «Alergia al cacahuate»' },
+  ]
+  const suyos = m.deUnaVenta({ ...v, renglones }, 'Maydana')
+  assert.equal(suyos.find((x) => x.dice === 'mandó a cocina').detalle, '2 Agua, Arrachera (con queso asado · sin cebolla · «Alergia al cacahuate»)')
+  for (const palabra of ['cacahuate', 'alerg', 'con queso']) assert.equal(m.buscarSucesos(suyos, palabra).length, 1, palabra)
+})
 test('a cualquier hora que se cobre, primero se abrió y luego se cobró', () => {
   for (const hora of ['05:10', '06:30', '09:02', '14:00', '23:55', '00:12', '04:40']) {
     const suyos = m.deUnaVenta({ ...hoy.find((v) => v.folio === 'MP-4180'), hora }, 'Maydana')

@@ -5,6 +5,9 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { abrirCaja } from '../caja/abrir.ts';
 import { ponerCliente } from '../clientes/en-la-cuenta.ts';
 import { anadirCliente } from '../clientes/cambiar.ts';
+import { deshacerOperacion } from '../inventario/deshacer.ts';
+import { verInventario } from '../inventario/ver.ts';
+import { insumo, llamado, receta } from '../pruebas/almacen.ts';
 import { atender } from '../pruebas/atender.ts';
 import { encender, leer, loQueEnsena, noPorque, ponerTarjeta, type TarjetaDePrueba } from '../pruebas/fidelidad.ts';
 import { servicioDePrueba, type Servicio } from '../pruebas/servicio.ts';
@@ -12,6 +15,8 @@ import { cancelarCobro } from '../venta/cancelar-cobro.ts';
 import { cobrar } from '../venta/cobrar.ts';
 import { ponerCortesia } from '../venta/cortesia.ts';
 import { verCuenta } from '../venta/ver-cuenta.ts';
+import { devolverVenta } from '../ventas/devolver.ts';
+import { verVenta } from '../ventas/ver-venta.ts';
 import { canjear } from './canjear.ts';
 import { ponerDelEquipo } from './de-quien-es.ts';
 import { deshacerDeTarjeta } from './deshacer.ts';
@@ -160,5 +165,63 @@ describe('cuando el premio no se usa al final', () => {
     const quedan = await obtenerDb().selectFrom('fidelidad_usados').select('cosa_id')
       .where('organizacion_id', '=', s.negocio.organizacionId).execute();
     expect(quedan).toEqual([]);
+  });
+});
+
+describe('al devolver toda la venta desde Ventas', () => {
+  const COMO = [['sin decirlo, como la app de antes', undefined, '23'], ['con «Sí»', true, '24'], ['con «No»', false, '23']] as const;
+  it.each(COMO)('el platillo del premio va al almacén según se conteste, y con el premio y lo que sumó pasa lo mismo: %s', async (_, si, quedan) => {
+    const botella = await insumo(s, 'Agua de medio litro', { unidad: 'pieza', hay: '24', costoCentavos: 12_000 });
+    await receta(s, 'Agua', [[botella, '1']]);
+    const aguas = async () => llamado((await s.como('Gerente').hace(verInventario, {})).insumos, 'Agua de medio litro').existencia;
+    const cafe = await conPremio();
+    const { cuentaId, renglones } = await pide(1, [['Sopa', 1], ['Agua', 1]]);
+    const { renglonId } = datos(await usa(cuentaId, renglones.find(({ nombre }) => nombre === 'Agua')?.id ?? '', cafe, { lectura: await lee() }));
+    const lola = (await s.como('Gerente').hace(anadirCliente, { nombre: 'Lola', telefono: '5527184411' })).cliente;
+    await s.como('Cajero', { aparato: 'caja' }).hace(ponerCliente, { cuentaId, clienteId: lola });
+    const { tarjeta } = await paga(cuentaId, SOPA);
+    if (tarjeta === undefined || 'no' in tarjeta) throw new Error('no sumó');
+    const laDeLola = async () => (await suTarjeta(tarjeta.tarjeta)).avance.saldo;
+    expect([await laDeLola(), await aguas()]).toEqual([1, '23']);
+
+    const { version } = await s.como('Gerente').hace(verVenta, { cuentaId });
+    const gerencia = s.como('Cajero', { aparato: 'caja', autoriza: 'Gerente' });
+    const { operacionId, salio } = await gerencia.hace(devolverVenta, {
+      cuentaId, version, todo: true, renglones: [], propinaCentavos: 0, por: [], cajaId: null, motivo: 'Salió mal',
+      ...(si !== undefined && { seVenden: [{ renglonId, si }] }),
+    });
+    expect(salio).toMatchObject([{ centavos: SOPA }]);
+    expect([await laDeLola(), await aguas()]).toEqual([0, quedan]);
+    // El premio ya se había usado: devolver el dinero de lo demás no lo regresa a su tarjeta.
+    expect((await suTarjeta()).avance).toMatchObject({ saldo: 4, ganados: [] });
+
+    await gerencia.hace(deshacerOperacion, { operacionId });
+    expect([await laDeLola(), await aguas()]).toEqual([1, '23']);
+    expect((await suTarjeta()).avance).toMatchObject({ saldo: 4, ganados: [] });
+  });
+
+  it('si después gerencia regresa el premio a su tarjeta, el almacén no se mueve otra vez; y ya no se deshace', async () => {
+    const botella = await insumo(s, 'Agua de medio litro', { unidad: 'pieza', hay: '24', costoCentavos: 12_000 });
+    await receta(s, 'Agua', [[botella, '1']]);
+    const aguas = async () => llamado((await s.como('Gerente').hace(verInventario, {})).insumos, 'Agua de medio litro').existencia;
+    const cafe = await conPremio();
+    const { cuentaId, renglones } = await pide(1, [['Sopa', 1], ['Agua', 1]]);
+    const usado = datos(await usa(cuentaId, renglones.find(({ nombre }) => nombre === 'Agua')?.id ?? '', cafe, { lectura: await lee() }));
+    await paga(cuentaId, SOPA);
+    const { version } = await s.como('Gerente').hace(verVenta, { cuentaId });
+    const gerencia = s.como('Gerente', { aparato: 'caja' });
+    const { operacionId } = await gerencia.hace(devolverVenta, {
+      cuentaId, version, todo: true, renglones: [], propinaCentavos: 0, por: [], cajaId: null, motivo: 'Salió mal',
+      seVenden: [{ renglonId: usado.renglonId, si: true }],
+    });
+    expect(await aguas()).toBe('24');
+
+    await gerencia.hace(deshacerDeTarjeta, { movimiento: usado.tarjeta.movimiento });
+    expect((await suTarjeta()).avance.ganados).toMatchObject([{ id: cafe }]);
+    expect(await aguas()).toBe('24');
+    expect(await gerencia.intenta(deshacerOperacion, { operacionId })).toMatchObject({
+      ok: false, error: { mensaje: 'Su premio ya volvió a la tarjeta. Cóbrala otra vez.' },
+    });
+    expect([await aguas(), (await suTarjeta()).avance.ganados.length]).toEqual(['24', 1]);
   });
 });

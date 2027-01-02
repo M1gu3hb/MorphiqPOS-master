@@ -53,7 +53,7 @@ export function papelDe(v: Venta): DatosTicket {
     mesero: v.mesero,
     cliente: v.cliente,
     fecha: fechaDe(v),
-    lineas: v.renglones.map((r) => ({ cant: r.cant, nombre: r.nombre, total: r.total })),
+    lineas: v.renglones.map((r) => ({ cant: r.cant, nombre: r.nombre, total: r.total, extras: r.extras })),
     ...(v.impuestos === undefined ? desgloseDe(consumo, v.iva ?? SIN_IVA) : { subtotal: centavos(consumo - v.impuestos), iva: v.impuestos, ivaPuntos: v.iva?.puntosBase }),
     propina,
     propinaPct: consumo ? propina / consumo : 0,
@@ -173,8 +173,8 @@ export type Devolviendo = {
   caja: string | undefined
   motivo: string | null
   setMotivo: (motivo: string | null) => void
-  /** De lo separado, lo que salió del almacén: si se puede volver a vender. `si` nulo: falta contestar. Sólo con el motor. */
-  preguntas?: readonly { id: string; si: boolean | null }[]
+  /** De lo separado, lo que salió del almacén: si se puede volver a vender. Con lo último, también lo invitado. `si` nulo: falta contestar. Sólo con el motor. */
+  preguntas?: readonly { id: string; piezas: number; si: boolean | null }[]
   contestar?: (id: string, si: boolean) => void
   confirmar: () => Promise<void>
   pidiendo: boolean

@@ -90,13 +90,30 @@ export async function leerHistoria(
         from operaciones p
        where p.organizacion_id = ${organizacionId} and p.orden_id = ${cuentaId}
       union all
-      -- Las que canceló el ticket completo, o el motor viejo: no llevan operación.
+      -- Las que canceló el ticket completo, o el motor viejo: no llevan operación. Con la última se contestó qué volvía al almacén.
       select 'devolucion', d.created_at, min(d.id::text)::uuid, d.empleado_id, d.autoriza_id, d.motivo,
-             sum(d.monto_centavos)::bigint, null, null, false
+             sum(d.monto_centavos)::bigint, null,
+             case when d.created_at = max(d.created_at) over () then (
+               select jsonb_build_object('platillos', a.payload -> 'platillos')
+                 from auditoria a
+                where a.organizacion_id = ${organizacionId} and a.entidad = 'orden' and a.entidad_id = ${cuentaId}
+                  and a.accion = 'cuenta.cancelar_cobro' and coalesce(a.payload ->> 'resultado', 'ok') = 'ok'
+                  and a.payload -> 'platillos' <> '[]'::jsonb
+                order by a.created_at desc limit 1) end,
+             false
         from devoluciones d join ordenes o on o.id = d.orden_id
        where d.organizacion_id = ${organizacionId} and d.orden_id = ${cuentaId} and d.operacion_id is null
          and not coalesce(d.created_at < o.cerrada_en, false)
        group by d.created_at, d.empleado_id, d.autoriza_id, d.motivo
+      union all
+      -- La de $0 no devuelve dinero: que se canceló sólo quedó en el rastro.
+      select 'devolucion', a.created_at, null, (a.payload ->> 'empleoId')::uuid, (a.payload #>> '{autoriza,empleoId}')::uuid,
+             a.payload ->> 'motivo', 0, null, jsonb_build_object('platillos', a.payload -> 'platillos'), false
+        from auditoria a join ordenes o on o.id = a.entidad_id
+       where a.organizacion_id = ${organizacionId} and a.entidad = 'orden' and a.entidad_id = ${cuentaId}
+         and a.accion = 'cuenta.cancelar_cobro' and coalesce(a.payload ->> 'resultado', 'ok') = 'ok'
+         and a.payload -> 'yaEstaba' = 'false'::jsonb and o.estado = 'reembolsada'
+         and not exists (select 1 from devoluciones d where d.orden_id = o.id)
     )
     select s.que, s.cuando, nq.nombre as quien,
            case when s.autoriza_id is distinct from s.empleado_id then na.nombre end as autorizo,

@@ -251,6 +251,6 @@ export const DEL_COBRO = `${DE_LA_ORDEN}
     export { mandarParaCobrar, quitarParaCobrar, propinaElegida } from '~/site/para-cobrar'
     export { ventas } from '~/data/ventas'
     export { devolverPago, cancelarCobro, dividirCuenta } from '~/site/datos/comandos/cobrar'
-    export { regresarPago, cancelarElCobro } from '~/ui/cobro/pagos'
+    export { regresarPago, cancelarElCobro, losDeEstaCaja } from '~/ui/cobro/pagos'
     import Cobrar from '~/routes/cobrar'
     export const enCobrar = () => renderToStaticMarkup(createElement(Cobrar))`

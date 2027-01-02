@@ -8,8 +8,10 @@ import { partesDePrecuenta, partesDeTicket, type Parte } from '~/ui/papeles'
 import { PapelImpreso } from '~/ui/ticket'
 
 import { papelDe, quedaCobrado, type Devolviendo } from './tickets-estado'
+import { LoQueLleva } from './tickets-lleva'
 
-// El ticket de verdad: las mismas partes que salen de la impresora. Es siempre la misma hoja: al elegir otra venta lo suyo se
+// El ticket de verdad: las mismas partes que salen de la impresora, y debajo de cada platillo lo que sólo leyó cocina, que en el papel
+// del cliente no sale. Es siempre la misma hoja: al elegir otra venta lo suyo se
 // imprime a partir de su renglón, donde el papel se une con la tira, y la hoja cambia de largo. Al devolver, sus renglones se tocan y pasan al papel de al lado.
 
 const monto = (n: number) => mxn(n).replace('$', '')
@@ -73,7 +75,8 @@ function Impreso({ v, devolviendo }: { v: Venta; devolviendo?: Devolviendo }) {
       <ul className="s-recibo-platillos ve-renglones">
         {v.renglones.map((r) => {
           const hay = quedanDe(v, r)
-          const salen = devolviendo?.piezas[r.id] ?? 0
+          // Lo invitado no se separa: se va con lo último.
+          const salen = devolviendo?.piezas[r.id] ?? (devolviendo?.esTodo && r.total === 0 ? hay : 0)
           const quedan = hay - salen
           const importe = monto((r.total * quedan) / r.cant)
           return (
@@ -81,7 +84,10 @@ function Impreso({ v, devolviendo }: { v: Venta; devolviendo?: Devolviendo }) {
               {devolviendo && quedan > 0 ? (
                 <button type="button" onClick={() => devolviendo.mover(r.id, 1)} aria-label={`Devolver ${quedan > 1 ? 'una de ' : ''}${r.nombre}`}>
                   <span>{quedan}</span>
-                  <span>{r.nombre}</span>
+                  <span>
+                    {r.nombre}
+                    <LoQueLleva r={r} />
+                  </span>
                   <span>{importe}</span>
                 </button>
               ) : (
@@ -89,6 +95,7 @@ function Impreso({ v, devolviendo }: { v: Venta; devolviendo?: Devolviendo }) {
                   <span>{quedan || r.cant}</span>
                   <span>
                     {r.nombre}
+                    <LoQueLleva r={r} />
                     {hay === 0 && <small>Devuelto</small>}
                     {hay > 0 && hay < r.cant && <small>{r.cant - hay} {r.cant - hay === 1 ? 'devuelta' : 'devueltas'}</small>}
                   </span>

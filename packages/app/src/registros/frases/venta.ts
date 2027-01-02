@@ -1,5 +1,5 @@
 import type { Frases } from '../frase.ts';
-import { comoPago, conSigno, junto, laCaja, laCuenta, lasMesas, platillos } from '../frase.ts';
+import { comoPago, conSigno, junto, laCaja, laCuenta, lasMesas, loMandado, platillos } from '../frase.ts';
 import { campo, dinero, esCierto, ids, lista, numero, numeros, sumaDe, texto, unId } from '../leer-rastro.ts';
 
 /** Las mesas, lo que se pide y lo que se cobra. */
@@ -147,18 +147,14 @@ export const FRASES_DE_VENTA: Frases = {
     return { familia: 'cancelacion', que: 'pedido_descartado', dice: `descartó ${dicha}`, hilos: [hilo] };
   },
   'orden.enviar': (una) => {
-    const renglones = ids(una.p, 'renglones').map((id) => una.n.de('renglon', id));
-    if (renglones.length === 0) return null;
+    if (ids(una.p, 'renglones').length === 0) return null;
     const { hilo, dicha } = laCuenta(una, una.rastro.entidadId);
-    const lleva = platillos(renglones.map((uno) => ({ nombre: uno?.nombre ?? null, cantidad: Number(uno?.extra ?? 1) })));
-    return { familia: 'venta', que: 'a_cocina', dice: `mandó a cocina lo de ${dicha}`, detalle: lleva, hilos: [hilo] };
+    return { familia: 'venta', que: 'a_cocina', dice: `mandó a cocina lo de ${dicha}`, detalle: loMandado(una), hilos: [hilo] };
   },
   'portal.mandar': (una) => {
     const { hilo, dicha } = laCuenta(una, una.rastro.entidadId);
-    const renglones = ids(una.p, 'renglones').map((id) => una.n.de('renglon', id));
-    const lleva = platillos(renglones.map((uno) => ({ nombre: uno?.nombre ?? null, cantidad: Number(uno?.extra ?? 1) })));
     const suya = esCierto(una.p, 'seQuedo') ? ' y se quedó con ella' : '';
-    return { familia: 'venta', que: 'a_cocina', dice: `mandó lo que ${dicha} pidió con su teléfono${suya}`, detalle: lleva, hilos: [hilo] };
+    return { familia: 'venta', que: 'a_cocina', dice: `mandó lo que ${dicha} pidió con su teléfono${suya}`, detalle: loMandado(una), hilos: [hilo] };
   },
   'cuenta.pedir': (una) => {
     if (!esCierto(una.p, 'pedida')) return null;

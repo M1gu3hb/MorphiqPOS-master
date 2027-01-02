@@ -151,7 +151,11 @@ function acomodar(partes: readonly Parte[], columnas: number): Renglon[] {
       for (const l of grande ? enGrande : partir(p.texto, columnas)) letras(l, '', { centrado: true, fuerte: true, grande })
     } else if (p.tipo === 'centro') for (const l of partir(p.texto, columnas)) letras(l, '', { centrado: true, fuerte: p.fuerte })
     else if (p.tipo === 'texto') for (const l of partir(p.texto, columnas)) letras(l)
-    else if (p.tipo === 'platillo') fila(`${String(p.cant).padEnd(cifras)}  `, p.nombre, p.importe)
+    else if (p.tipo === 'platillo') {
+      const margen = `${String(p.cant).padEnd(cifras)}  `
+      fila(margen, p.nombre, p.importe)
+      for (const uno of p.extras ?? []) for (const l of partir(uno, columnas - margen.length)) letras(' '.repeat(margen.length) + l)
+    }
     else if (p.tipo === 'suma') fila('', p.nombre, p.valor)
     else if (p.tipo === 'titulo') for (const l of partir(p.texto, columnas / 2)) letras(l, '', { centrado: true, fuerte: true, grande: true })
     else if (p.tipo === 'pieza') {

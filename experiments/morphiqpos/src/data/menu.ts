@@ -322,6 +322,23 @@ export function opcionesDe(p: Platillo): Opciones {
   return o
 }
 
+/** Lo que le cambió el precio a una pieza, y en cuánto. Ya viene dentro de lo que vale. Sin `precio`, no se sabe cuánto fue. */
+export type Extra = Readonly<{ nombre: string; precio?: number }>
+
+const conMayuscula = (t: string) => t && t[0].toUpperCase() + t.slice(1)
+export const extraDe = (seLee: string | undefined, nombre: string, precio?: number): Extra => ({ nombre: conMayuscula(conSuPalabra(seLee, nombre)), ...(precio !== undefined && { precio }) })
+
+/** Los extras de la línea. Si la carta cambió desde que se fijó su precio, se dice cuáles y no cuánto. */
+export function extrasDe(l: Cobrable): Extra[] {
+  const p = platillo(l.platillo)
+  const esElDeAhora = unitarioDe(l) === unitarioDe({ ...l, unitario: undefined })
+  return elegidasDe(p, l.opciones).flatMap(({ g, o }) => (o.precio ? [extraDe(GRUPOS[g].seLee ?? g, o.nombre, esElDeAhora ? o.precio : undefined)] : []))
+}
+
+/** Lo demás que leyó cocina: lo que no cuesta y la nota. El papel del cliente no lo dice. */
+export const soloDeCocina = (l: Pick<Linea, 'platillo' | 'opciones' | 'nota'>) =>
+  [...elegidasDe(platillo(l.platillo), l.opciones).flatMap(({ g, o }) => (o.precio ? [] : [conSuPalabra(GRUPOS[g].seLee ?? g, o.nombre)])), ...(l.nota ? [`«${l.nota}»`] : [])].join(' · ')
+
 /** «Medio · con queso asado · sin cebolla»: lo que cocina tiene que leer. Lo que es por defecto no se dice. */
 export function resumenDe(l: Pick<Linea, 'platillo' | 'opciones' | 'nota' | 'dice' | keyof Como>) {
   if (l.dice !== undefined) return l.dice
@@ -332,8 +349,7 @@ export function resumenDe(l: Pick<Linea, 'platillo' | 'opciones' | 'nota' | 'dic
     if (dice !== 'picante' || o.id !== GRUPOS[g].defecto) partes.push(conSuPalabra(dice, o.nombre))
   }
   if (l.nota) partes.push(`«${l.nota}»`)
-  const texto = partes.join(' · ')
-  return texto ? texto[0].toUpperCase() + texto.slice(1) : ''
+  return conMayuscula(partes.join(' · '))
 }
 
 /** La mesa del ejemplo: seis personas que ya llevan un rato. */

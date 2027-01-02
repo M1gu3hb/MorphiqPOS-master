@@ -81,7 +81,10 @@ export function PapelImpreso({ partes, suyo }: { partes: readonly Parte[]; suyo?
             p.tipo === 'platillo' ? (
               <li key={j}>
                 <span>{p.cant}</span>
-                <span>{p.nombre}</span>
+                <span>
+                  {p.nombre}
+                  {p.extras?.map((uno, k) => <small key={k}>{uno}</small>)}
+                </span>
                 <span>{p.importe}</span>
               </li>
             ) : null,

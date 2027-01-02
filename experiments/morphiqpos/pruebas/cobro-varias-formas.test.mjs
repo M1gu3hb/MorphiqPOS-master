@@ -180,6 +180,8 @@ test('en la pantalla: tarjeta por una parte y lo demás en efectivo; a la termin
   assert.deepEqual(dado(v), [['tarjeta', 1000], ['efectivo', centavos(total - 1000)]])
   assert.match(p.recibo().conQue, /^Tarjeta \$1,000\.00 · Efectivo \$/)
   assert.deepEqual([p.recibo().abierta, p.recibo().total], [false, total])
+  // Su ticket dice lo que le cambió el precio a cada platillo.
+  assert.deepEqual(p.recibo().ticket.lineas.flatMap((l) => l.extras), [{ nombre: 'Con tortillas extra', precio: 20 }])
 })
 
 test('dos pagos con la misma forma no se cuentan como varias, y con una sola todo sigue igual', async () => {

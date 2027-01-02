@@ -637,6 +637,12 @@ li.s-avatar {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* Debajo de su platillo, lo que le cambió el precio: uno por renglón. */
+.s-recibo-platillos small {
+  display: block;
+  font-size: 0.93em;
+  line-height: 1.45;
+}
 .s-recibo-sumas > div {
   display: flex;
   justify-content: space-between;

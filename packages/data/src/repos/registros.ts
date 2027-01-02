@@ -2,6 +2,7 @@ import { sql, type RawBuilder } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
 import { nombreDelLugar } from './cajas-del-negocio.ts';
+import { notaDe } from './renglones.ts';
 
 /** Lo que quedó anotado en la auditoría, y cómo se llama cada cosa que nombra. Sólo lee. */
 
@@ -194,6 +195,8 @@ export const COSAS = [
   'gasto',
   'estacion',
   'renglon',
+  /** Lo que llevaba ese renglón: «Extras: queso · «Sin chile»». El que no llevaba nada no tiene. */
+  'como_se_pidio',
   /** Por qué se tiró algo. No es un id: es su clave. */
   'motivo',
 ] as const;
@@ -254,6 +257,19 @@ const COMO_SE_LLAMA: Readonly<Record<Cosa, (organizacionId: string, ids: RawBuil
   renglon: (org, ids) => sql`
     select l.id, l.producto_nombre as nombre, l.cantidad::text as extra from orden_lineas l
      where l.organizacion_id = ${org} and l.id = any(${ids})`,
+  como_se_pidio: (org, ids) => sql`
+    select l.id, x.dicho as nombre, null as extra
+      from orden_lineas l join ordenes o on o.id = l.orden_id
+     cross join lateral (select concat_ws(' · ',
+       lower(l.nombre_porcion),
+       (select string_agg(g.uno ->> 'grupo' || case when g.uno ->> 'grupo' ~ '[?:]$' then ' ' else ': ' end || suyas.dichas, ' · ' order by g.n)
+          from jsonb_array_elements(case when jsonb_typeof(l.opciones) = 'array' then l.opciones end) with ordinality g(uno, n)
+         cross join lateral (
+           select string_agg(lower(e.una ->> 'nombre'), ', ' order by e.n) as dichas
+             from jsonb_array_elements(case when jsonb_typeof(g.uno -> 'opciones') = 'array' then g.uno -> 'opciones' end)
+                  with ordinality e(una, n)) suyas),
+       '«' || nullif(${notaDe('l')}, '') || '»') as dicho) x
+     where l.organizacion_id = ${org} and l.id = any(${ids}) and x.dicho <> ''`,
 };
 
 /** Cómo se llaman, de un jalón por cada clase de cosa. La que ya no está, o no es de este negocio, no sale. */

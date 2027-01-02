@@ -254,10 +254,11 @@ test('cancelar el cobro: lo de todas las partes regresa junto, y del cajón no q
   assert.deepEqual([srv.cuentas.get(cuenta).estado, srv.anotadoEn('u-1')], ['reembolsada', {}])
 })
 
-test('una parte se cobró en otra caja: cancelar no se detiene por los billetes, y se dice que no se anotaron', async () => {
+/** La mitad se cobró en la barra y la otra aquí: de cada una, $304.00. */
+async function enDosCajas() {
   srv.abreCaja('Barra', 2)
   const b = aparato('Barra', srv)
-  const barra = await abre(b, CAJERA)
+  const barra = await abre(b, DUENA)
   const como = { partes: 2, tocoPartes: true }
   await cobra(barra, { ...como, recibido: 500 })
   pantalla.usar(a)
@@ -265,14 +266,52 @@ test('una parte se cobró en otra caja: cancelar no se detiene por los billetes,
   await m.traerOrdenes()
   const { cuenta: con } = await cobra(m, { ...como, recibido: 1000 })
   assert.deepEqual([cajaDe(m), cajaDe(barra)], ['u-1', 'u-2'])
-  assert.equal(m.deRegreso(con.pagos), undefined, 'el de la otra caja no se sabe con qué se pagó')
-  // Aunque aquí se diga con cuáles, el servidor sólo regresa lo de esta caja y no le suman.
-  assert.equal(await m.cancelarElCobro({ cuentaId: cuenta, dice: 'la mesa 1', centavos: TOTAL, motivo: 'Se cobró doble', pagos: con.pagos, billetes: { entra: {}, sale: m.repartir(608) } }), true)
-  const van = a.mandadas('cancelar-cobro')
-  assert.deepEqual(van.map(({ cuerpo }) => 'billetes' in cuerpo), [true, false])
-  assert.equal(srv.veces['cancelar-cobro'], 1)
+  const cancelar = (en, pagos) => {
+    const { salen } = en.losDeEstaCaja(pagos)
+    return en.cancelarElCobro({ cuentaId: cuenta, dice: 'la mesa 1', centavos: TOTAL, motivo: 'Se cobró doble', pagos, seVenden: [], billetes: en.deRegreso(salen) })
+  }
+  return { b, barra, pagos: con.pagos, cancelar }
+}
+
+test('una parte se cobró en otra caja: cada una cancela lo suyo con sus billetes, sin que el servidor diga que no suman', async () => {
+  const { b, barra, pagos, cancelar } = await enDosCajas()
+  const { salen, sale, alla, aviso } = m.losDeEstaCaja(pagos)
+  assert.deepEqual([salen.map((p) => p.caja.id), sale, alla], [['u-1'], 30_400, 30_400])
+  assert.match(aviso, /^De esta caja salen \$304\.00\. \$304\.00 entraron en .+: hasta regresarlos desde ella, la cuenta sigue cobrada\.$/)
+  const antes = srv.anotadoEn('u-2')
+  assert.equal(await cancelar(m, pagos), true)
+  const [va, ...otros] = a.mandadas('cancelar-cobro')
+  assert.deepEqual([deCuales(va.cuerpo.billetes), otros.length], [[{ 500: 1, 100: 1, 50: 1, 20: 2, 5: 1, 1: 1 }, { 1000: 1 }], 0])
   assert.match(dichoEn(m.avisos()), /otra caja/)
+  assert.doesNotMatch(dichoEn(m.avisos()), /billetes no se anotaron/)
+  // En el corte de ésta no queda ninguno, y en el de la barra siguen los suyos.
+  assert.deepEqual([srv.anotadoEn('u-1'), srv.anotadoEn('u-2'), srv.cuentas.get(cuenta).estado], [{}, antes, 'pagada'])
+
+  pantalla.usar(b)
+  const quedan = srv.ver(cuenta).pagos
+  assert.equal(barra.losDeEstaCaja(quedan).aviso, false, 'ya sólo queda lo de la barra')
+  assert.equal(await cancelar(barra, quedan), true)
+  assert.equal(b.mandadas('cancelar-cobro').length, 1)
+  assert.deepEqual([srv.anotadoEn('u-1'), srv.anotadoEn('u-2'), srv.cuentas.get(cuenta).estado], [{}, {}, 'reembolsada'])
+})
+
+test('si mientras tanto la otra caja hizo su corte, todo sale de ésta: se cancela igual, y se dice que los billetes no se anotaron', async () => {
+  const { pagos, cancelar } = await enDosCajas()
+  srv.abiertas.splice(1, 1)
+  assert.equal(await cancelar(m, pagos), true)
+  assert.deepEqual(a.mandadas('cancelar-cobro').map(({ cuerpo }) => 'billetes' in cuerpo), [true, false])
+  assert.equal(srv.veces['cancelar-cobro'], 1)
   assert.match(dichoEn(m.avisos()), /billetes no se anotaron/)
+  assert.equal(srv.cuentas.get(cuenta).estado, 'reembolsada')
+})
+
+test('lo de una caja que ya hizo su corte sale de ésta; y si este aparato no tiene caja, no se separa nada', async () => {
+  const { pagos } = await enDosCajas()
+  const deAyer = pagos.map((p) => (p.caja.id === 'u-2' ? { ...p, caja: null } : p))
+  assert.deepEqual([m.losDeEstaCaja(deAyer).sale, m.losDeEstaCaja(deAyer).aviso], [TOTAL, false])
+  const sinCaja = await abre(aparato('Tableta', srv), DUENA)
+  assert.equal(sinCaja.sesion().turno, null)
+  assert.deepEqual([sinCaja.losDeEstaCaja(pagos).sale, sinCaja.losDeEstaCaja(pagos).aviso], [TOTAL, false])
 })
 
 test('si cancelar no se puede por otra cosa, se dice eso y no se intenta dos veces', async () => {

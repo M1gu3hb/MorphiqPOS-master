@@ -11,6 +11,7 @@ import { centavos } from '~/site/sesion'
 import { Ico } from '~/ui/base'
 import { diceFaltaDevolver } from '~/ui/caja'
 import { ConQueRegresas, useRegreso } from '~/ui/cobro/billetes-de-regreso'
+import { losDeEstaCaja } from '~/ui/cobro/pagos'
 import { Boton } from '~/ui/controles'
 import { Menu, MenuBoton, MenuLista, MenuOpcion, MenuRaya } from '~/ui/menus'
 import { Motivos } from '~/ui/motivos'
@@ -184,6 +185,7 @@ export function FichaDeBolsa({ p, fallo, cobra, ...a }: { p: Pedido; /** Se quis
 const PORQUES = ['No vino por él', 'Ya no lo quiso', 'Nos equivocamos'] as const
 
 const useConQueRegresa = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? useRegreso : () => null
+const deEstaCaja = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? losDeEstaCaja : () => null
 const useSiSeVende = typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? useOtraVez : () => null
 const NINGUNO: readonly PagoEnPantalla[] = []
 const NADA: readonly RenglonEnPantalla[] = []
@@ -193,10 +195,11 @@ const NADA: readonly RenglonEnPantalla[] = []
  * `renglones`: lo que lleva. De la ya pagada se dice si lo que salió del almacén se puede volver a vender.
  */
 export function CancelarBolsa({ p, pagos = NINGUNO, renglones = NADA, no, alDejar, alCancelar }: { p: Pedido; pagos?: readonly PagoEnPantalla[]; renglones?: readonly RenglonEnPantalla[]; /** Por qué no se puede devolver. */ no?: string; alDejar: () => void; alCancelar: (motivo: string, boton: HTMLElement, seVenden: SeVenden, billetes?: Billetes) => void }) {
-  const regreso = useConQueRegresa(pagos)
+  const van = deEstaCaja(pagos)
+  const regreso = useConQueRegresa(van?.salen ?? pagos)
   const suComida = useSiSeVende(p.pagado ? renglones : NADA)
   const [motivo, setMotivo] = useState<(typeof PORQUES)[number] | null>(seOlvido(p) ? PORQUES[0] : null)
-  const total = enDinero(p.pagado ? seDevuelve(p) : totalPedido(p))
+  const total = enDinero(p.pagado ? (van?.aviso && van.sale > 0 ? van.sale / 100 : seDevuelve(p)) : totalPedido(p))
   const hecho = valorHecho(p)
   return (
     <Tarjeta i={1} className="b-ficha b-cancela">
@@ -219,6 +222,7 @@ export function CancelarBolsa({ p, pagos = NINGUNO, renglones = NADA, no, alDeja
           </div>
         )}
       </dl>
+      {p.pagado && van?.aviso && <p className="mb-5 text-[0.9375rem] font-medium text-pretty">{van.aviso}</p>}
       {suComida && <OtraVez className="mb-5" preguntas={suComida.preguntas} alContestar={suComida.alContestar} />}
       <Motivos titulo="¿Por qué?" opciones={PORQUES} valor={motivo} alElegir={setMotivo} />
       {regreso && <ConQueRegresas r={regreso} />}
@@ -231,7 +235,7 @@ export function CancelarBolsa({ p, pagos = NINGUNO, renglones = NADA, no, alDeja
         <Boton tono="secundario" onClick={alDejar}>
           Regresar
         </Boton>
-        <Boton className="flex-1" disabled={!motivo || !!no || suComida?.falta} onClick={(e) => motivo && alCancelar(motivo, e.currentTarget, suComida?.seVenden ?? [], regreso?.billetes)}>
+        <Boton className="flex-1" disabled={!motivo || !!no || suComida?.falta || (!!van?.aviso && !van.sale)} onClick={(e) => motivo && alCancelar(motivo, e.currentTarget, suComida?.seVenden ?? [], regreso?.billetes)}>
           {p.pagado ? `Devolver ${total}` : 'Cancelar el pedido'}
         </Boton>
       </footer>

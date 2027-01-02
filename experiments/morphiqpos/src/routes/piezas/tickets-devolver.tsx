@@ -9,6 +9,7 @@ import { Motivos } from '~/ui/motivos'
 import { OtraVez } from '~/ui/otra-vez'
 
 import { listaParaPedir, MOTIVOS_DEVOLVER, type Devolviendo } from './tickets-estado'
+import { LoQueLleva } from './tickets-lleva'
 
 const monto = (n: number) => mxn(n).replace('$', '')
 
@@ -33,7 +34,10 @@ export function PapelDeDevolucion({ v, d, alSalir, alVerBoton }: { v: Venta; d: 
                 <li key={r.id}>
                   <button type="button" onClick={() => d.mover(r.id, -1)} aria-label={`Dejar cobrado: ${r.nombre}`}>
                     <span>{d.piezas[r.id]}</span>
-                    <span>{r.nombre}</span>
+                    <span>
+                      {r.nombre}
+                      <LoQueLleva r={{ cant: d.piezas[r.id]!, total: r.total, extras: r.extras }} />
+                    </span>
                     <span>{monto((r.total * d.piezas[r.id]!) / r.cant)}</span>
                   </button>
                 </li>
@@ -80,7 +84,7 @@ export function PapelDeDevolucion({ v, d, alSalir, alVerBoton }: { v: Venta; d: 
           Devolver todo{propina > 0 ? ', con la propina' : ''}
         </Boton>
       )}
-      {d.preguntas && d.contestar && <OtraVez preguntas={d.preguntas.map(({ id, si }) => ({ id, si, piezas: d.piezas[id] ?? 0, nombre: v.renglones.find((r) => r.id === id)?.nombre ?? '' }))} alContestar={d.contestar} />}
+      {d.preguntas && d.contestar && <OtraVez preguntas={d.preguntas.map((p) => ({ ...p, nombre: v.renglones.find((r) => r.id === p.id)?.nombre ?? '' }))} alContestar={d.contestar} />}
       {fuera.length > 0 && <Motivos className="ve-por-que" titulo="Por qué" opciones={MOTIVOS_DEVOLVER} valor={d.motivo as (typeof MOTIVOS_DEVOLVER)[number] | null} alElegir={d.setMotivo} />}
       {d.no === 'partida' && (
         <p className="ve-no" role="status">

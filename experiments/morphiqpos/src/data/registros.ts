@@ -1,7 +1,7 @@
 import { TOPE_DESCUENTO, type Metodo } from './caja'
 import { bolsaDe, esDeLlevar } from './llevar'
 import { enDinero } from './restaurante'
-import { minutoDe, type Venta } from './tickets'
+import { minutoDe, type RenglonDeVenta, type Venta } from './tickets'
 
 // Lo que pasó en el día, quién lo hizo y a qué hora. Cada hecho trae de qué es (su hilo): los de una mesa se leen juntos,
 // desde que se abrió hasta que se cobró. Con el motor llegan ya escritos (firma P16); aquí salen de las ventas de ejemplo.
@@ -42,6 +42,12 @@ const ABRE = 9 * 60
 const FORMA: Record<Metodo, string> = { efectivo: 'en efectivo', tarjeta: 'con tarjeta', transferencia: 'por transferencia' }
 const lista = (rs: readonly { cant: number; nombre: string }[]) => rs.map((r) => (r.cant > 1 ? `${r.cant} ${r.nombre}` : r.nombre)).join(', ')
 
+/** «Arrachera (con queso asado · «Sin sal»)»: como la leyó cocina. */
+function conLoSuyo(r: RenglonDeVenta) {
+  const lleva = [...(r.extras ?? []).map((x) => x.nombre.toLowerCase()), ...(r.cocina ? [r.cocina] : [])].join(' · ')
+  return lleva ? { ...r, nombre: `${r.nombre} (${lleva})` } : r
+}
+
 /** Lo que dejó una venta: se abrió, se mandó, se le descontó, se cobró, y si algo se canceló o se devolvió. */
 export function deUnaVenta(v: Venta, gerencia: string): Suceso[] {
   if (v.estado === 'abierta' || !v.hora) return []
@@ -61,7 +67,7 @@ export function deUnaVenta(v: Venta, gerencia: string): Suceso[] {
   const pct = v.descuento ? (v.descuento.monto / bruto) * 100 : 0
   const pasa: ((Omit<Suceso, 'id' | keyof typeof base> & Partial<Pick<Suceso, 'dia'>>) | false | undefined)[] = [
     !bolsa && { minuto: abrio, clase: 'venta', quien: v.mesero, dice: `abrió ${mesa}` },
-    !bolsa && { minuto: Math.min(fin, abrio + 5), clase: 'venta', quien: v.mesero, dice: 'mandó a cocina', detalle: lista(v.renglones) },
+    !bolsa && { minuto: Math.min(fin, abrio + 5), clase: 'venta', quien: v.mesero, dice: 'mandó a cocina', detalle: lista(v.renglones.map(conLoSuyo)) },
     v.descuento && { minuto: fin, clase: 'venta', quien: v.cobro, dice: `le descontó a ${mesa}`, detalle: v.descuento.nombre, pesos: -v.descuento.monto, ...(pct > TOPE_DESCUENTO && { autorizo: gerencia, ojo: 'Descuento arriba del tope' }) },
     v.estado === 'cancelada'
       ? { minuto: fin, clase: 'cancelado', quien: v.mesero, dice: `canceló la cuenta de ${mesa}`, detalle: v.motivo, pesos: -bruto, autorizo: gerencia, ojo: 'Ya se había mandado a cocina' }
@@ -81,7 +87,7 @@ export function buscarSucesos(xs: readonly Suceso[], texto: string) {
   const palabras = llano(texto).split(/\s+/).filter(Boolean)
   if (!palabras.length) return [...xs]
   return xs.filter((x) => {
-    const dentro = llano([x.quien, x.dice, x.detalle, x.de, x.autorizo, x.pesos !== undefined && Math.abs(x.pesos)].filter(Boolean).join(' ')).split(/[\s,·$]+/)
+    const dentro = llano([x.quien, x.dice, x.detalle, x.de, x.autorizo, x.pesos !== undefined && Math.abs(x.pesos)].filter(Boolean).join(' ')).split(/[\s,·«»()$]+/)
     return palabras.every((p) => (/^\d{1,2}$/.test(p) ? dentro.includes(p) : dentro.some((d) => d.startsWith(p.replace(/[$,]/g, '')) || (p.length > 3 && d.endsWith(p)))))
   })
 }

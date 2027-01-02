@@ -2,7 +2,7 @@ import { noPuedeSalir, paraManana, PROPINAS_PAGADAS, type Metodo } from '~/data/
 import { pendiente, piezasDeLineas, type Comanda, type FalloEnvio } from '~/data/cocina'
 import { esDeLlevar } from '~/data/llevar'
 import { conCuenta, mismoMapa, salonDe, seOcultaria, type Mapa, type No } from '~/data/mapa'
-import { importeDe, nombreDe, platillo, resumenDe, unitarioDe, valorDe, type Como, type Linea, type Opciones } from '~/data/menu'
+import { extrasDe, importeDe, nombreDe, platillo, resumenDe, soloDeCocina, unitarioDe, valorDe, type Como, type Linea, type Opciones } from '~/data/menu'
 import { deCorto } from '~/data/personal'
 import { enServicio, horaDelTurno, MESEROS, type EstadoMesa } from '~/data/restaurante'
 import { topeDe } from '~/data/ventas'
@@ -591,7 +591,10 @@ export function cuentaCobrada(n: number, s: Sesion = estado): CuentaCobrada {
     ...(anticipo > 0 && { anticipo }),
     renglones: [
       ...(previo > 0 ? [{ id: 'previo', platillo: '', nombre: 'Rondas anteriores', cant: 1, total: previo }] : []),
-      ...lineasDe(s, n).map((l) => ({ id: l.id, platillo: l.platillo, nombre: nombreDe(l), cant: l.cantidad, total: importeDe(l) })),
+      ...lineasDe(s, n).map((l) => {
+        const cocina = soloDeCocina(l)
+        return { id: l.id, platillo: l.platillo, nombre: nombreDe(l), cant: l.cantidad, total: importeDe(l), extras: extrasDe(l), ...(cocina && { cocina }) }
+      }),
     ],
     ...(d && monto > 0 && { descuento: { nombre: d.tipo === 'pct' ? `${d.valor} % · ${d.motivo}` : d.motivo, monto } }),
     ...(ivaDe(s, n).puntosBase > 0 && { iva: ivaDe(s, n) }),

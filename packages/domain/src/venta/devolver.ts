@@ -74,6 +74,11 @@ export function lasQueFaltan(renglones: readonly RenglonVendido[]): readonly Par
   });
 }
 
+/** Lo que se dio sin cobrar y no se ha regresado. No tiene precio que devolver: deja de venderse con lo último que se cobró. */
+export function loInvitado(renglones: readonly RenglonVendido[]): readonly ParteDeRenglon[] {
+  return lasQueFaltan(renglones.filter((uno) => uno.importeCentavos <= 0n));
+}
+
 /** Cuánto valen esos platillos. No se regresa más de lo que queda, ni lo que no se cobró. */
 export function loQueVale(
   renglones: readonly RenglonVendido[],

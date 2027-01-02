@@ -347,7 +347,14 @@
   text-decoration: line-through 1.5px;
   opacity: 0.6;
 }
-.ve-renglones li[data-fuera] small {
+/* Lo que llevaba va con la tinta del papel; lo que sólo leyó cocina, más claro. */
+.ve-renglones small[data-lleva] {
+  color: inherit;
+}
+.ve-renglones small[data-lleva='cocina'] {
+  opacity: 0.72;
+}
+.ve-renglones li[data-fuera] small:not([data-lleva]) {
   display: inline-block;
   margin-left: 1ch;
   text-decoration: none;

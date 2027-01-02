@@ -4,6 +4,7 @@ import { exigirCajaDeHoy, exigirEfectivo, permisoEnLaCaja } from '@morphiqpos/do
 import {
   SERIE_DE_DEVOLUCIONES,
   folioVisible,
+  loInvitado,
   loQueQueda,
   loQueVale,
   porDondeRegresa,
@@ -206,15 +207,18 @@ export const devolverVenta = definirComando({
     const { caja, todas, de } = await apartarLasQueDan(ctx, ajustes, sucursalId, pedido, vigentes);
     const porCaja = await separarPorCaja(ctx, ajustes, todas.map((una) => una.id), vigentes);
     exigirQueSeaDeAqui(porCaja);
-    const { platillos, toca } = queSeRegresa(pedido, vendido, vigentes, porCaja.aqui);
+    const { platillos: cobradosQueSalen, toca } = queSeRegresa(pedido, vendido, vigentes, porCaja.aqui);
+    const queda = suma(vigentes.map((pago) => pago.montoCentavos)) - toca.consumoCentavos;
+    const completa = queda === 0n;
+    // Lo invitado deja de venderse con lo último, como al cancelar el cobro. La que ya se había devuelto sólo debía propina: no se repite.
+    const seAcaba = completa && cuenta.estado !== 'reembolsada';
+    const platillos = seAcaba ? [...cobradosQueSalen, ...loInvitado(vendido.renglones)] : cobradosQueSalen;
     const seVende = loQueSeContesto(pedido.seVenden, vendido, platillos);
     const salen = dePagos(porCaja, toca, pedido.por);
     const cajones = await exigirQueAlcancen(ctx, salen, de);
     const billetes = alRegresar(ajustes, pedido.billetes, salen);
     if (billetes !== null && cajones > 1) throw noSePuede('Sale efectivo de dos cajas: así no se anotan los billetes.');
 
-    const queda = suma(vigentes.map((pago) => pago.montoCentavos)) - toca.consumoCentavos;
-    const completa = queda === 0n;
     const folio = await repoCuentas.tomarFolio(tx, organizacionId, sucursalId, SERIE_DE_DEVOLUCIONES);
     const detalle: DetalleDeDevolucion = {
       comprobante: folioVisible(SERIE_DE_DEVOLUCIONES, folio, ajustes.prefijo),

@@ -92,7 +92,9 @@ export const FRASES_DE_CANCELACIONES: Frases = {
     const { p } = una;
     const { hilo, dicha } = laCuenta(una, una.rastro.entidadId);
     const cajas = susCajas(una);
-    const que = esCierto(p, 'completa') ? 'todo' : enPalabras(lista(p, 'platillos')) || 'una parte';
+    // Lo invitado va con lo último y no se cobró: sólo se dice si volvió al almacén.
+    const cobrados = lista(p, 'platillos').filter((uno) => dinero(uno, 'importe') !== 0n);
+    const que = esCierto(p, 'completa') ? 'todo' : enPalabras(cobrados) || 'una parte';
     return {
       familia: 'cancelacion',
       que: 'devolucion',

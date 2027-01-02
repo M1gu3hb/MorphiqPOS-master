@@ -89,10 +89,12 @@ export const mandarLoQuePidieron = definirComando({
     await entrarLoAceptado(ctx, cuenta, renglones);
     const salen = await losQueSeVieron(ctx, cuentaId, renglones);
     const { seQuedo, queda } = await quedarseConElla(ctx, cuenta);
-    const { ronda, piezas } = await mandarLoNuevo(ctx, queda, ({ portalId }) => salen.has(portalId));
+    const mandado = await mandarLoNuevo(ctx, queda, ({ portalId }) => salen.has(portalId));
+    const { ronda, piezas } = mandado;
     ctx.auditar({
       entidadId: cuentaId,
-      payload: { ronda, piezas, renglones: [...salen], abrio: abierta === null, seQuedo },
+      // Los de la cuenta, no los del teléfono: con ésos Registros dice qué se mandó.
+      payload: { ronda, piezas, renglones: mandado.renglones, abrio: abierta === null, seQuedo },
     });
     return { ronda, piezas, cuenta: await cuentaEnPantalla(ctx, cuentaId, cuenta.ajustes) };
   },

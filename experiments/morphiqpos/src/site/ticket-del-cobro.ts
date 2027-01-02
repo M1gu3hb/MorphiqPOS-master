@@ -7,7 +7,7 @@ import type { DatosTicket } from '~/ui/papeles'
 
 import type { Descuento } from './datos/estado'
 import { enPesos } from './datos/traducir'
-import { descuentoDe, lineaDe, sigueEnLaCuenta } from './datos/traducir-orden'
+import { descuentoDe, extrasCobrados, lineaDe, sigueEnLaCuenta } from './datos/traducir-orden'
 
 /**
  * EL TICKET, COMO LO COBRÓ EL SERVIDOR. Con el motor, lo que se imprime no se calcula en la pantalla: cada renglón, el descuento, el IVA, la
@@ -25,7 +25,7 @@ export function ticketDelCobro(c: CuentaEnPantalla, comun: Pick<DatosTicket, 'me
     folio: c.folio,
     lineas: c.renglones.filter((r) => sigueEnLaCuenta(r)).map((r) => {
       const nombre = nombreDe(lineaDe(r, { enBolsa }))
-      return { cant: r.cantidad, nombre: r.cortesia ? `${nombre} (cortesía)` : nombre, total: r.cortesia ? 0 : enPesos(r.valorCentavos) }
+      return { cant: r.cantidad, nombre: r.cortesia ? `${nombre} (cortesía)` : nombre, total: r.cortesia ? 0 : enPesos(r.valorCentavos), extras: extrasCobrados(r.opciones) }
     }),
     descuento: d && c.descuento!.montoCentavos > 0 ? { nombre: `${nombreDescuento(d)} · ${d.motivo}`, monto: enPesos(c.descuento!.montoCentavos) } : undefined,
     ...(c.iva.puntosBase && { subtotal: enPesos(c.totalCentavos - c.impuestosCentavos), iva: enPesos(c.impuestosCentavos), ivaPuntos: c.iva.puntosBase }),
