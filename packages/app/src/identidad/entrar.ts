@@ -6,6 +6,7 @@ import {
   repoComandos,
   repoIdentidad,
   repoLimite,
+  repoPareja,
   repoSesion,
 } from '@morphiqpos/data';
 
@@ -51,19 +52,21 @@ export async function entrarConPin(
   ahora: Date = new Date(),
 ): Promise<ResultadoDeEntrada> {
   const db = obtenerDb();
-  const organizacionId = await repoIdentidad.negocioPorSlug(db, organizacion);
-  if (organizacionId === null) {
+  const configurado = await repoIdentidad.negocioPorSlug(db, organizacion);
+  if (configurado === null) {
     throw new ErrorDeEntorno('ORGANIZACION no es un restaurante activo de esta base.');
   }
 
   const conocido =
     peticion.aparato === undefined
       ? null
-      : await repoIdentidad.aparatoConocido(
+      : await repoPareja.ultimoAparato(
           db,
-          organizacionId,
+          configurado,
           huellaDelAparato(peticion.aparato, pimienta),
         );
+  // En la demostración se vuelve al negocio donde se quedó ese aparato: apagar el modo automático no se pierde al salir.
+  const organizacionId = conocido?.organizacionId ?? configurado;
   const terminalId = conocido?.terminalId ?? null;
 
   const { direccion, correlationId, pin } = peticion;

@@ -1,5 +1,5 @@
 import { PAQUETE_RESTAURANTE } from '@morphiqpos/contracts';
-import { sql, type Kysely } from 'kysely';
+import { sql, type Kysely, type RawBuilder } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
 import type { Esquema } from '../esquema.ts';
@@ -42,6 +42,15 @@ export async function duenoDelPin(
   huella: string,
   ahora: Date,
 ): Promise<DuenoDelPin | null> {
+  return laPersonaCon(
+    db,
+    sql`c.identidad_id = i.id and c.huella = ${huella} and c.huella_de = c.pin_hash and o.id = ${organizacionId}`,
+    ahora,
+  );
+}
+
+/** Una credencial (`c`) y la persona (`i`, `o`) que entra con ella, si sigue trabajando ahí. */
+export async function laPersonaCon(db: Kysely<Esquema>, cual: RawBuilder<unknown>, ahora: Date): Promise<DuenoDelPin | null> {
   const { rows } = await sql<DuenoDelPin>`
     select c.pin_hash as "pinHash", c.bloqueada_hasta as "bloqueadaHasta",
            i.id as "identidadId", e.id as "empleoId", e.rol, p.nombre, o.nombre as negocio,
@@ -50,12 +59,11 @@ export async function duenoDelPin(
               where s.organizacion_id = o.id and s.activa having count(*) = 1
            )) as "sucursalId"
       from credenciales_pin c
-      join identidades i on i.id = c.identidad_id
+      cross join identidades i
       join personas p on p.id = i.persona_id
       join empleos e on e.persona_id = p.id and e.organizacion_id = p.organizacion_id
       join organizaciones o on o.id = e.organizacion_id
-     where c.huella = ${huella} and c.huella_de = c.pin_hash
-       and o.id = ${organizacionId}
+     where ${cual}
        and ${empleoVigente(ahora)}
   `.execute(db);
   return rows[0] ?? null;

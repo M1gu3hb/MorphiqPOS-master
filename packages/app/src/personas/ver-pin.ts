@@ -1,5 +1,5 @@
 import { CODIGOS_ERROR, ErrorDominio, type PinDado } from '@morphiqpos/contracts';
-import { repoPersonas } from '@morphiqpos/data';
+import { repoPareja, repoPersonas, type Transaccion } from '@morphiqpos/data';
 import { z } from 'zod';
 
 import { definirComando } from '../definicion.ts';
@@ -29,8 +29,7 @@ export const verPin = (pines: Pines) =>
       const suya = laPersona(await apartarEquipo(ctx), persona);
       await exigirQuePueda(ctx, suya, null);
       exigirSuPin(ctx);
-      const copia = suya.identidadId === null ? null : await repoPersonas.copiaDelPin(ctx.tx, suya.identidadId);
-      const pin = copia === null || suya.identidadId === null ? null : pines.descifrar(copia, suya.identidadId);
+      const pin = suya.identidadId === null ? null : await leerlo(ctx.tx, pines, ctx.ambito.organizacionId, suya.identidadId);
       if (pin === null) {
         throw new ErrorDominio(CODIGOS_ERROR.PIN_QUE_NO_SE_VE, 'Ése no se puede ver. Dale otro.');
       }
@@ -38,3 +37,12 @@ export const verPin = (pines: Pines) =>
       return { id: suya.id, pin };
     },
   });
+
+/** En la demostración, el PIN de alguien puede estar guardado con la misma persona del otro negocio. */
+async function leerlo(tx: Transaccion, pines: Pines, organizacionId: string, identidadId: string): Promise<string | null> {
+  const suya = await repoPersonas.copiaDelPin(tx, identidadId);
+  if (suya !== undefined) return suya === null ? null : pines.descifrar(suya, identidadId);
+  const alla = await repoPareja.laMismaAlla(tx, organizacionId, identidadId);
+  const copia = alla && (await repoPersonas.copiaDelPin(tx, alla.identidadId));
+  return alla !== null && typeof copia === 'string' ? pines.descifrar(copia, alla.identidadId) : null;
+}

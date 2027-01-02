@@ -16,6 +16,7 @@ import { verProveedor, verProveedores } from '../compras/proveedores.ts';
 import { verComprasYGastos } from '../compras/ver.ts';
 import { verDatos } from '../datos/ver.ts';
 import type { DefinicionComando } from '../definicion.ts';
+import { verDemostracion } from '../demostracion/viva/ver.ts';
 import { verMotivos } from '../inventario/mermar.ts';
 import { verMovimientos } from '../inventario/movimientos.ts';
 import { verPorAtender } from '../inventario/por-atender.ts';
@@ -104,4 +105,5 @@ export const LECTURAS = {
   'reservas-libro': lectura(verLibro),
   'reservas-cuenta-dias': lectura(cuentaDeDias),
   'reservas-bloqueados': lectura(verBloqueados),
+  demostracion: lectura(verDemostracion),
 } satisfies Readonly<Record<AccionDelPulso, Lectura>>;

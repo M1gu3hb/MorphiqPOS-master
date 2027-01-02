@@ -4,12 +4,15 @@
  *
  *   node scripts/motor-demo.mjs                            sólo lo crea (necesita PIN_PEPPER)
  *   node scripts/motor-demo.mjs -- node scripts/dev.mjs    lo crea y abre el sitio ya conectado a él
+ *   node scripts/motor-demo.mjs --viva -- …                además le da su pareja, para el modo automático
  *
  * DATABASE_URL dice en qué base, con las migraciones ya aplicadas. Los PIN y las llaves que faltan se
  * generan aquí y no se guardan en ningún archivo: si se pierden, se crea otro negocio.
  */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+
+import { sql } from 'kysely';
 
 import { generarPines } from '../packages/app/src/demostracion/pines.ts';
 import { crearNegocio } from '../packages/app/src/demostracion/negocio.ts';
@@ -45,6 +48,11 @@ try {
   const pines = generarPines(equipo.length, CIFRAS);
   for (const [i, { identidadId }] of equipo.entries()) {
     await asignarPin({ organizacionId, identidadId, pin: pines[i] }, entorno.PIN_PEPPER);
+  }
+  // Marcarlo es del dueño de la base, y ninguna acción de la app lo hace. Aquí se puede: es una base de esta computadora.
+  const conPareja = process.argv.slice(2, abre ? process.argv.indexOf('--') : undefined).includes('--viva');
+  if (conPareja) {
+    await conTransaccion((tx) => sql`select public.unir_demostracion(${entorno.ORGANIZACION}, ${`${entorno.ORGANIZACION}-a-mano`})`.execute(tx));
   }
   await cerrarDb();
 

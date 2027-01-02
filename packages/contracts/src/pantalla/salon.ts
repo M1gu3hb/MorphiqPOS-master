@@ -1,4 +1,5 @@
 import type { Rol } from '../comandos/ambito.ts';
+import type { LadoDeDemostracion } from './demostracion.ts';
 import type { LlamadaDeMesa } from './portal-en-piso.ts';
 import type { TramoAbierto } from './reservas-en-linea.ts';
 
@@ -13,6 +14,8 @@ export interface SesionEnPantalla {
   readonly negocio: string;
   /** Nula en un aparato nuevo cuando el negocio tiene varias: la dueña elige con `elegir-sucursal`. */
   readonly sucursal: string | null;
+  /** En la demostración, cuál de los dos negocios es. Nulo en todos los demás: ahí nada del modo automático existe. */
+  readonly demostracion: LadoDeDemostracion | null;
 }
 
 /** La respuesta de `sucursales`: entre cuáles se puede elegir. */

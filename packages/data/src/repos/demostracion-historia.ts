@@ -15,6 +15,8 @@ export const TABLAS_DE_LA_HISTORIA = [
   'movimientos_cuenta',
 ] as const;
 export type TablaDeLaHistoria = (typeof TABLAS_DE_LA_HISTORIA)[number];
+/** Las que llevan la cuenta de cuáles son del modo automático. Va después de todas. */
+export const TABLA_DE_LAS_SUYAS = 'demostracion_cuentas';
 
 /** Un renglón por columnas. El dinero va como número entero, que cabe de sobra. */
 export type FilaDeLaHistoria = Readonly<Record<string, unknown>>;
@@ -22,7 +24,7 @@ export type FilaDeLaHistoria = Readonly<Record<string, unknown>>;
 /** Todas las filas de una tabla traen las mismas columnas. */
 export async function escribirFilas(
   tx: Transaccion,
-  tabla: TablaDeLaHistoria,
+  tabla: TablaDeLaHistoria | typeof TABLA_DE_LAS_SUYAS,
   filas: readonly FilaDeLaHistoria[],
 ): Promise<void> {
   const [primera] = filas;
@@ -51,4 +53,20 @@ export async function tomarFolios(
   const primero = rows[0]?.primero;
   if (primero === undefined) throw new Error(`No se pudieron tomar folios de la serie ${serie}.`);
   return primero;
+}
+
+export interface MesaConGente {
+  readonly mesaId: string;
+  readonly llegaron: Date;
+  /** Nulo: ahí siguen. */
+  readonly seFueron: Date | null;
+}
+
+/** Quién estuvo en cada mesa en ese rato. */
+export async function mesasConGente(tx: Transaccion, organizacionId: string, desde: Date, hasta: Date): Promise<readonly MesaConGente[]> {
+  const { rows } = await sql<MesaConGente>`
+    select mesa_id as "mesaId", created_at as llegaron, cerrada_en as "seFueron" from ordenes
+     where organizacion_id = ${organizacionId} and mesa_id is not null and created_at < ${hasta} and (cerrada_en is null or cerrada_en > ${desde})
+  `.execute(tx);
+  return rows;
 }

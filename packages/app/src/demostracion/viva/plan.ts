@@ -1,7 +1,7 @@
-import type { FormaDePago } from '@morphiqpos/contracts';
+import type { FormaDePago, RitmoDeDemostracion } from '@morphiqpos/contracts';
 import type { repoCarta } from '@morphiqpos/data';
 
-import { numeroDe, type Azar } from './azar.ts';
+import { azarDe, numeroDe, type Azar } from './azar.ts';
 
 /** Qué pide, cuánto tarda y cómo paga cada cuenta inventada. Aquí no se toca la base: sólo se decide. */
 
@@ -158,23 +158,35 @@ export function billeteQueAlcanza(total: number): number {
 export const propinaDe = (totalCentavos: number, puntosBase: number): number =>
   Math.round((totalCentavos * puntosBase) / 1_000_000) * 100;
 
-/** Lo que le pasa a una cuenta. */
+/** Lo que le pasa a una cuenta. Son los de `demostracion_cuentas.sigue`. */
 export type Paso = 'pedir' | 'preparar' | 'terminar' | 'servir' | 'cobrar' | 'entregar' | 'limpiar';
 
 /** Cuánto pasa antes de cada cosa, en segundos: de este tanto a este tanto. */
-const ESPERAS: Readonly<Record<Paso | 'otra', readonly [number, number]>> = {
-  pedir: [120, 360],
-  otra: [600, 1200],
-  preparar: [30, 180],
-  terminar: [420, 1080],
-  servir: [30, 180],
-  cobrar: [1200, 2400],
-  entregar: [180, 720],
-  limpiar: [120, 360],
+const ESPERAS: Readonly<Record<RitmoDeDemostracion, Readonly<Record<Paso | 'otra', readonly [number, number]>>>> = {
+  demo: {
+    pedir: [20, 40],
+    otra: [40, 80],
+    preparar: [15, 30],
+    terminar: [45, 100],
+    servir: [10, 25],
+    cobrar: [60, 130],
+    entregar: [30, 60],
+    limpiar: [20, 40],
+  },
+  real: {
+    pedir: [120, 360],
+    otra: [600, 1200],
+    preparar: [30, 180],
+    terminar: [420, 1080],
+    servir: [30, 180],
+    cobrar: [1200, 2400],
+    entregar: [180, 720],
+    limpiar: [120, 360],
+  },
 };
 
-export function esperaDe(azar: Azar, paso: Paso | 'otra'): number {
-  const [desde, hasta] = ESPERAS[paso];
+export function esperaDe(azar: Azar, paso: Paso | 'otra', ritmo: RitmoDeDemostracion = 'real'): number {
+  const [desde, hasta] = ESPERAS[ritmo][paso];
   return azar.entre(desde, hasta) * 1000;
 }
 
@@ -196,3 +208,36 @@ export function loQueSigue({ clase, rondas }: Pick<PlanDeCuenta, 'clase' | 'rond
       return null;
   }
 }
+
+/** Cada cuánto llega gente, en segundos; y cada cuánto mientras el salón se ve vacío. */
+const LLEGADAS: Readonly<Record<RitmoDeDemostracion, readonly [number, number]>> = { demo: [50, 110], real: [480, 1200] };
+const CON_POCAS: Readonly<Record<RitmoDeDemostracion, readonly [number, number]>> = { demo: [15, 35], real: [60, 180] };
+const POCAS = 3;
+/** Con muchas en el día va al paso de un restaurante, para no llenar la base. */
+const CUENTAS_DEL_DIA_A_PRISA = 150;
+
+export function llegaLaSiguiente(
+  azar: Azar,
+  ritmo: RitmoDeDemostracion,
+  { deHoy, mesas }: { readonly deHoy: number; readonly mesas: number },
+): number {
+  const [desde, hasta] = deHoy >= CUENTAS_DEL_DIA_A_PRISA ? LLEGADAS.real : (mesas < POCAS ? CON_POCAS : LLEGADAS)[ritmo];
+  return azar.entre(desde, hasta) * 1000;
+}
+
+/** Cuántas mesas puede tener a la vez: siempre queda más de la mitad para quien quiera usar una. */
+export const mesasALaVez = (delSalon: number): number => Math.min(8, Math.floor(delSalon * 0.45));
+
+/** Una mesa donde sentar gente, si todavía cabe otra. */
+export function dondeSentar<M extends { readonly sePuede: boolean }>(
+  azar: Azar,
+  salon: readonly M[],
+  suyas: number,
+): M | null {
+  const libres = salon.filter(({ sePuede }) => sePuede);
+  // Deja siempre dos libres, o la única que haya si el salón es muy chico.
+  if (suyas >= mesasALaVez(salon.length) || libres.length <= Math.min(2, salon.length - 1)) return null;
+  return azar.elige(libres);
+}
+
+export const azarDeLaCuenta = (cuentaId: string, paso: string): Azar => azarDe(`${cuentaId} ${paso}`);

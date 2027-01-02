@@ -49,6 +49,7 @@ describe('la sesión', () => {
         rol: 'mesero',
         negocio: 'Restaurante de prueba',
         sucursal: 'Matriz',
+        demostracion: null,
       },
     });
   });

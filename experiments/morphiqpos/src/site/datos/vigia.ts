@@ -22,12 +22,14 @@ import { empezarCorte, traerCorte } from './corte-vivo'
 import { empezarFrecuentes } from './frecuentes-vivos'
 import { empezarTickets, ponerAlDiaLasVentas } from './tickets-vivos'
 import { traerDatos } from './datos-vivos'
+import { moverLaDemostracion } from './demostracion-viva'
 import { traerElDia } from './dia-vivo'
 import { REVISA, SE_ASOMA, seDuerme } from './descanso'
 import { olvidarEspejo } from './espejo'
 import { estado, sesion } from './estado'
 import { esDeGesto, olvidarGestos } from './gesto'
 import { hayDudas, hayQuePreguntar, recordarDudas, revisar, terminoLaSesion } from './intentos'
+import { demostracion, esDelOtroLado } from './lado'
 import { atenderLoMio } from './lo-mio'
 import { elHorarioDeAqui, olvidarLoTocado, ponerLugar, recordarLugar, versionDeAqui } from './lugar'
 import { hayDelNegocio, prepararNegocio, traerNegocio } from './negocio-del-motor'
@@ -40,6 +42,7 @@ import { empezarLlevar, traerPedidos } from './llevar-vivos'
 import { FalloMotor, pedir, SERVIDOR, SIN_RESPUESTA } from './motor'
 import { cartaAlDia, empezarOrdenes, hayPorGuardar, mandarLoFormado, traerOrdenes } from './ordenes-vivas'
 import { empezarPersonas, meLlamoDeOtroModo, traerPersonas } from './personas-vivas'
+import { empezarEnElOtro } from './otro-negocio'
 import { faltaParaLaSiguiente, negocioEnElPulso, pulsar } from './pulso'
 import { traerRegistros } from './registros-vivos'
 import { personaDeSesion } from './puestos'
@@ -165,6 +168,7 @@ export function arrancarMotor() {
     const { fase, persona } = puerta()
     if (fase === 'entrando') return programar(400)
     if (fase !== 'dentro' || !persona || preguntando) return
+    if (demostracion().cambiando) return programar(400)
     if (dormida && !quienEs && puedeDormir() && performance.now() - ultima < SE_ASOMA) return programar(REVISA)
     preguntando = true
     ultima = performance.now()
@@ -184,7 +188,8 @@ export function arrancarMotor() {
     otraVez = false
   }
 
-  const sigueSiendo = (id: string) => vivo && puerta().fase === 'dentro' && personaActual()?.id === id
+  // Al pasar al otro negocio de la demostración la sesión de antes se cierra: que ésa diga que no, no saca a nadie.
+  const sigueSiendo = (id: string) => vivo && puerta().fase === 'dentro' && personaActual()?.id === id && !demostracion().cambiando
 
   async function preguntar() {
     let persona = personaActual()!
@@ -196,6 +201,7 @@ export function arrancarMotor() {
       quienEs = false
       const real = personaDeSesion(datos)
       if (!real) return salir()
+      if (esDelOtroLado(datos.demostracion)) return empezarEnElOtro(datos)
       ponerLugar(datos)
       // Es otra persona, o la misma con otro nombre: sus mesas y su caja se reconocen por él.
       if (real.id !== persona.id || real.nombre !== persona.nombre) {
@@ -285,6 +291,7 @@ export function arrancarMotor() {
       await traerOrdenes(cuandoSuelte, sola)
       if (rutaActual() === 'para-llevar' || esDeLlevar(estado.mesa)) await traerPedidos({ cuando: cuandoSuelte, sola })
     }
+    if (!(await moverLaDemostracion())) quienEs = true
     toquesContados = van // Ya llegó: esos toques el servidor los contó como uso.
   }
 

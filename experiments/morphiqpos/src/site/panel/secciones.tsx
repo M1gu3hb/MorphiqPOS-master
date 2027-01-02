@@ -71,6 +71,7 @@ import { Campo, CampoDeslizador, Costo, Opciones, Seccion, Tejas, type NivelCost
 import { Aparato } from './aparato'
 import { CartaDeMuestra } from './carta-de-muestra'
 import { RespuestaDelFondo } from './fondo'
+import { CON_MOTOR } from './modo-automatico'
 import { Sonido } from './sonido'
 
 // Las secciones del panel de personalización, en el orden en que se explican al usuario.
@@ -1026,7 +1027,8 @@ export const SECCIONES: { id: string; nombre: string; Vista: () => ReactNode }[]
   { id: 'tipografia', nombre: 'Tipografía', Vista: Tipografia },
   { id: 'estados', nombre: 'Estados y avisos', Vista: EstadosYAvisos },
   { id: 'impresora', nombre: 'Impresora', Vista: Impresora },
-  { id: 'idavuelta', nombre: 'Cocina, terminal y red', Vista: IdaYVuelta },
+  // Con el motor, las ventas que entran solas son de verdad; lo simulado queda sólo para ensayar.
+  ...(typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? CON_MOTOR : [{ id: 'idavuelta', nombre: 'Cocina, terminal y red', Vista: IdaYVuelta }]),
   { id: 'caja', nombre: 'Caja y gerencia', Vista: CajaYGerencia },
   // Con el motor la carta es la del negocio: no hay cuál escoger.
   ...(typeof __MOTOR__ !== 'undefined' && __MOTOR__ ? [] : [{ id: 'carta-de-muestra', nombre: 'Carta de muestra', Vista: CartaDeMuestra }]),

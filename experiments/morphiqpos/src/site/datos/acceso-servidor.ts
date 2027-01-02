@@ -8,6 +8,7 @@ import { empezarCorte } from './corte-vivo'
 import { empezarTickets } from './tickets-vivos'
 import { olvidarEspejo } from './espejo'
 import { olvidarGestos } from './gesto'
+import { esDelOtroLado } from './lado'
 import { olvidarLoTocado, ponerLugar } from './lugar'
 import { empezarCocina, olvidarCocina } from './cocina-viva'
 import { empezarSalon, olvidarSalon, traerMesas } from './mesas-vivas'
@@ -25,7 +26,7 @@ import { empezarVenta } from './ventas-vivas'
 
 // Entrar y salir van en fila: si la respuesta de «salir» llegara después de la de «entrar», borraría la cookie recién puesta.
 let fila: Promise<unknown> = Promise.resolve()
-function enFila<T>(hacer: () => Promise<T>): Promise<T> {
+export function enFila<T>(hacer: () => Promise<T>): Promise<T> {
   const esta = fila.then(hacer)
   fila = esta.catch(() => undefined)
   return esta
@@ -66,6 +67,9 @@ export function alCambiarEnOtraPestana(hacer: () => void) {
   return () => canal?.removeEventListener('message', hacer)
 }
 
+/** La cookie de este aparato ya es otra: que pregunten de quién es. */
+export const avisarALasOtras = () => canal?.postMessage('entró')
+
 /** Por qué no se pudo entrar, en la línea donde la entrada ya da sus avisos. Sin texto: ese PIN no es de nadie. */
 export function porQueNo(e: unknown): string | undefined {
   if (!(e instanceof FalloMotor)) return 'No se pudo entrar. Prueba otra vez'
@@ -95,8 +99,10 @@ export const servidor: Puerta = {
         return { persona: null, aviso: 'Tu puesto todavía no tiene pantalla aquí' }
       }
       olvidarEspejo()
+      // La carta que recuerda la pestaña es de la pareja: sus platillos son otros.
+      if (esDelOtroLado(datos.demostracion)) olvidarOrdenes()
       ponerLugar(datos)
-      canal?.postMessage('entró')
+      avisarALasOtras()
       empezarSalon(persona)
       empezarCajas(persona)
       empezarVenta()

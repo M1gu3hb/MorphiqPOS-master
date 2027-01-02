@@ -18,6 +18,7 @@ export * from './pantalla/conteo.ts';
 export * from './pantalla/corte-completo.ts';
 export * from './pantalla/cuenta.ts';
 export * from './pantalla/datos.ts';
+export * from './pantalla/demostracion.ts';
 export * from './pantalla/aparatos.ts';
 export * from './pantalla/lista-de-espera.ts';
 export * from './pantalla/lista-de-ventas.ts';

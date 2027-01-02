@@ -2,13 +2,14 @@ import type { ErrorComando, Resultado } from '@morphiqpos/contracts'
 
 import { creaAguante, PRONTO, TOPE } from '~/data/aguante'
 
-import { hayRed, ponerContesta } from '../idavuelta'
+import { hayRed, ponerContesta, SIN_RESPUESTA as SE_RINDE } from '../idavuelta'
+import { fallaEnsayada } from './ensayo'
 import { delEspejo, recordar, vaUnCambio } from './espejo'
 
 // Cómo se le pide algo al motor: siempre POST a /api/motor/<acción>, con JSON y del mismo sitio. La cookie de la sesión
 // viaja sola y la pantalla nunca la ve. El negocio y la sucursal no se mandan: los sabe el servidor.
 
-export type Accion = 'pulso' | 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta | DeAlmacen | DePersonas | DelPortal | 'registros' | 'exportar-registros' | DeAvisos | DeDatos | DeAparatos | DeClientes | DeReservas | DeFrecuentes
+export type Accion = 'pulso' | 'entrar' | 'salir' | 'sesion' | 'intento' | 'mesas' | 'caja' | 'abrir-caja' | 'negocio' | 'guardar-negocio' | DeMesas | DeOrden | DeCocina | DeCobro | DeCaja | DeVentas | DeCarta | DeAlmacen | DePersonas | DelPortal | 'registros' | 'exportar-registros' | DeAvisos | DeDatos | DeAparatos | DeClientes | DeReservas | DeFrecuentes | DeLaDemostracion
 /** Lo que piden desde sus teléfonos, cómo es el portal y los códigos de las mesas (datos/pedido-del-motor.ts, puesto-del-motor.ts y codigos-del-motor.ts). */
 type DelPortal =
   | 'mandar-lo-que-pidieron' | 'portal-del-negocio' | 'fijar-portal' | 'codigos' | 'fijar-diseno-de-codigos' | 'cambiar-codigo' | 'regresar-codigo' | 'codigos-impresos' | 'codigos-no-salieron'
@@ -62,6 +63,8 @@ type DeReservas =
   | 'reservas-sentar' | 'reservas-poner-mesa' | 'reservas-bloquear' | 'reservas-desbloquear' | 'reservas-bloqueados'
 /** Los aparatos de la sucursal (datos/aparatos-vivos.ts y datos/lo-mio.ts). */
 type DeAparatos = 'aparatos' | 'fijar-aparato' | 'cerrar-sesion-de-aparato' | 'olvidar-aparato' | 'pide-prueba' | 'mi-aparato' | 'cuento-lo-mio'
+/** El modo automático (datos/demostracion-viva.ts y otro-negocio.ts). El servidor contesta que no en cualquier negocio que no sea de demostración. */
+type DeLaDemostracion = 'demostracion' | 'demostracion-vuelta' | 'demostracion-ritmo' | 'demostracion-por-reiniciar' | 'demostracion-reiniciar' | 'demostracion-cambiar'
 
 /** No contestó nadie: no hay red, o tardó de más. */
 export const SIN_RESPUESTA = 'SIN_RESPUESTA'
@@ -145,6 +148,9 @@ export async function pedir<T>(accion: Accion, cuerpo: object = {}, { sola = fal
 
 type Como = Readonly<{ sola: boolean; clave?: string; aguante?: ReturnType<typeof creaAguante> }>
 async function alServidor<T>(accion: Accion, cuerpo: object, { sola, clave, aguante }: Como): Promise<{ datos: T; hora: number }> {
+  const ensayo = fallaEnsayada(accion, clave)
+  if (ensayo) await new Promise((listo) => window.setTimeout(listo, SE_RINDE))
+  if (ensayo === 'sinRespuesta') throw new FalloMotor(SIN_RESPUESTA)
   const corta = new AbortController()
   const reloj = window.setTimeout(() => corta.abort(), aguante?.cuanto() ?? TOPE)
   const salio = performance.now()
@@ -168,6 +174,7 @@ async function alServidor<T>(accion: Accion, cuerpo: object, { sola, clave, agua
   } finally {
     window.clearTimeout(reloj)
   }
+  if (ensayo) throw new FalloMotor(SIN_RESPUESTA)
   const c = leer<T>(texto)
   // Contestó, aunque sea que no: hay con quién hablar.
   if (c && r.status < 500) ponerContesta(true)

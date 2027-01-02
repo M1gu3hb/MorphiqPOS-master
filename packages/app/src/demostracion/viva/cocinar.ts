@@ -1,15 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
-import { esErrorDominio } from '@morphiqpos/contracts';
 import { repoCarta, repoGastoVendido, type repoExistencias } from '@morphiqpos/data';
 import { gastaUno, type Libro } from '@morphiqpos/domain/inventario';
 
 import { leerLibro } from '../../inventario/libro.ts';
-import { Rechazo } from '../../fallos.ts';
 import type { Contexto } from '../../mesas/apartar.ts';
 import { leerDeLaCarta } from '../../orden/lo-de-hoy.ts';
 import { RECETA_COMPLETA } from '../../recetas/lo-que-cuesta.ts';
 import type { Azar } from './azar.ts';
+import { loNegoUnaRegla } from './como.ts';
 import type { RenglonHecho } from './filas.ts';
 import type { CartaDeHoy, PedidoPlaneado, PlanDeCuenta } from './plan.ts';
 
@@ -21,9 +20,6 @@ export interface Cocina {
   /** Las recetas, y de qué se hace cada cosa. */
   readonly libro: Libro;
 }
-
-/** ¿Se negó una regla del negocio? Lo demás es un error de verdad. */
-const loNegoUnaRegla = (error: unknown): boolean => esErrorDominio(error) || error instanceof Rechazo;
 
 export async function leerLaCocina(ctx: Contexto, sucursalId: string, carta: CartaDeHoy): Promise<Cocina> {
   const { tx } = ctx;

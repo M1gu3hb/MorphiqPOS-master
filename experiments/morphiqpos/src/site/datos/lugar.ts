@@ -6,6 +6,7 @@ import { papelElegido, ponerPapel } from '~/ui/impresora'
 import { negocio, ponerDelNegocio } from '../negocio-vivo'
 import { ajustesPapel, ponerMensaje } from '../papel-negocio'
 import { MOTOR } from './encendido'
+import { esUnLado, ponerDemostracion } from './lado'
 
 // De qué restaurante es este aparato, con el motor encendido, y lo que ese restaurante dice de sí mismo: cómo se llama, dónde
 // está, su teléfono, el mensaje de su ticket, de qué ancho es su rollo y su meta del día. Se recuerda aquí, menos la meta (no es secreto: es el letrero de la
@@ -16,8 +17,9 @@ const CLAVE = 'morphiqpos-lugar'
 
 /** `meta`: en centavos; cero, no la ha puesto o a quien está no le toca verla. */
 export type DatoDelNegocio = 'nombre' | 'domicilio' | 'telefono' | 'mensaje' | 'ancho' | 'metaDia'
-type Lugar = Readonly<Record<DatoDelNegocio | 'sucursal', string>>
-const NADA: Lugar = { sucursal: '', nombre: '', domicilio: '', telefono: '', mensaje: DE_FABRICA.mensaje, ancho: '80', metaDia: '0' }
+/** `demostracion`: en cuál de los dos negocios de la demostración está (datos/lado.ts). Vacío: no es de demostración. */
+type Lugar = Readonly<Record<DatoDelNegocio | 'sucursal' | 'demostracion', string>>
+const NADA: Lugar = { sucursal: '', demostracion: '', nombre: '', domicilio: '', telefono: '', mensaje: DE_FABRICA.mensaje, ancho: '80', metaDia: '0' }
 
 /** Lo último que dijo el servidor. */
 let aqui: Lugar = NADA
@@ -82,6 +84,7 @@ export function pintarLugar() {
 
 function poner(l: Lugar) {
   aqui = l
+  decirElLado()
   pintarLugar()
   try {
     const { metaDia: _, ...seRecuerda } = aqui
@@ -91,14 +94,16 @@ function poner(l: Lugar) {
   }
 }
 
+const decirElLado = () => ponerDemostracion({ lado: esUnLado(aqui.demostracion) ? aqui.demostracion : null })
+
 /** Lo que contesta la sesión. Si es otro restaurante u otra sucursal, lo que se sabía del de antes no vale. */
-export function ponerLugar({ negocio: nombre, sucursal }: Pick<SesionEnPantalla, 'negocio' | 'sucursal'>) {
+export function ponerLugar({ negocio: nombre, sucursal, demostracion }: Pick<SesionEnPantalla, 'negocio' | 'sucursal' | 'demostracion'>) {
   const suya = sucursal ?? ''
   if (aqui.nombre !== nombre || aqui.sucursal !== suya) {
     horario = null
     ponerLoPuesto(null)
   }
-  poner(aqui.nombre === nombre && aqui.sucursal === suya ? aqui : { ...NADA, nombre, sucursal: suya })
+  poner({ ...(aqui.nombre === nombre && aqui.sucursal === suya ? aqui : { ...NADA, nombre, sucursal: suya }), demostracion: demostracion ?? '' })
 }
 /** Con qué se ven sus aparatos: lo pone datos/apariencia-viva.ts. */
 let alLlegarLaApariencia: ((son: NegocioEnPantalla['apariencia']) => void) | null = null
@@ -108,7 +113,7 @@ export function llegoDelNegocio({ nombre, direccion, telefono, papel, ...suyo }:
   alLlegarLaApariencia?.(suyo.apariencia)
   horario = suyo.horario ?? null
   ponerLoPuesto({ domicilio: !!direccion, portal: suyo.portalPuesto ?? null })
-  poner({ sucursal: aqui.sucursal, nombre, domicilio: direccion ?? '', telefono: telefono ?? '', mensaje: papel.mensaje, ancho: String(papel.anchoMm), metaDia: String(suyo.metaDiaCentavos ?? 0) })
+  poner({ sucursal: aqui.sucursal, demostracion: aqui.demostracion, nombre, domicilio: direccion ?? '', telefono: telefono ?? '', mensaje: papel.mensaje, ancho: String(papel.anchoMm), metaDia: String(suyo.metaDiaCentavos ?? 0) })
 }
 /** Lo que el servidor acaba de guardar. */
 export const quedoDelNegocio = (cambio: Partial<Lugar>) => poner({ ...aqui, ...cambio })
@@ -123,5 +128,6 @@ export function recordarLugar() {
     // Lo guardado no se entiende: como si no hubiera.
   }
   aqui = Object.fromEntries(Object.entries(NADA).map(([k, nada]) => [k, typeof l[k as keyof Lugar] === 'string' ? l[k as keyof Lugar] : nada])) as Lugar
+  decirElLado()
   pintarLugar()
 }

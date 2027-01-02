@@ -82,6 +82,7 @@ export async function resolverSesion(
       rol: fila.rol,
       negocio: fila.negocio,
       sucursal: fila.sucursal,
+      demostracion: fila.demostracionViva === null ? null : fila.demostracionViva ? 'viva' : 'mano',
     },
   };
 }

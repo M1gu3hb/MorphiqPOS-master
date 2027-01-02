@@ -8,7 +8,8 @@ export type AccionDelPulso =
   | 'carta-para-editar' | 'ficha-de-platillo' | 'receta' | 'preparaciones'
   | 'inventario' | 'movimientos-de-insumo' | 'por-atender' | 'motivos-de-merma'
   | 'compras-y-gastos' | 'gastos-fijos' | 'por-pagar' | 'proveedores' | 'proveedor'
-  | 'reservas-libro' | 'reservas-cuenta-dias' | 'reservas-bloqueados';
+  | 'reservas-libro' | 'reservas-cuenta-dias' | 'reservas-bloqueados'
+  | 'demostracion';
 
 /**
  * Lo que una pantalla abierta pregunta sola en cada vuelta, junto en una llamada: cada lectura con su cuerpo de siempre y la

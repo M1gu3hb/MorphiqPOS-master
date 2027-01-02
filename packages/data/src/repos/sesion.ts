@@ -1,6 +1,7 @@
 import { sql, type Kysely } from 'kysely';
 
 import type { Esquema } from '../esquema.ts';
+import { hayDemostracion } from './hay-demostracion.ts';
 
 /** Las sesiones: quién entró, desde qué aparato y hasta cuándo. Quien manda es esta fila, no la cookie. */
 
@@ -24,6 +25,8 @@ export interface SesionGuardada {
   readonly persona: string;
   readonly negocio: string;
   readonly sucursal: string | null;
+  /** Verdadero en la que se mueve sola, falso en su pareja y nulo en un negocio de verdad. */
+  readonly demostracionViva: boolean | null;
 }
 
 /**
@@ -46,12 +49,14 @@ export async function leerSesion(
   terminalId: string | null,
   ahora: Date,
 ): Promise<SesionGuardada | null> {
+  const conMarca = await hayDemostracion(db);
   const { rows } = await sql<SesionGuardada>`
     select s.expira_en as "expiraEn", s.revocada_en as "revocadaEn",
            ${empleoVigente(ahora)} as vigente,
            e.organizacion_id as "organizacionId", i.id as "identidadId", e.id as "empleoId", e.rol,
            t.id as "terminalId", s.terminal_id as "aparatoAnotado", t.ultima_actividad as "aparatoVistoEn", coalesce(t.sucursal_id, e.sucursal_id) as "sucursalId",
-           p.nombre as persona, o.nombre as negocio, su.nombre as sucursal
+           p.nombre as persona, o.nombre as negocio, su.nombre as sucursal,
+           ${conMarca ? sql`d.es_viva` : sql`null::boolean`} as "demostracionViva"
       from sesiones s
       join empleos e on e.id = s.empleo_id and e.organizacion_id = s.organizacion_id
       join personas p on p.id = e.persona_id
@@ -61,6 +66,7 @@ export async function leerSesion(
         on t.id = ${terminalId}::uuid and t.organizacion_id = e.organizacion_id
        and t.activa and t.enrolada_en is not null
       left join sucursales su on su.id = coalesce(t.sucursal_id, e.sucursal_id)
+      ${conMarca ? sql`left join demostracion d on d.organizacion_id = e.organizacion_id` : sql``}
      where s.sid = ${sid}
   `.execute(db);
   return rows[0] ?? null;
@@ -119,6 +125,40 @@ export async function revocarSesion(tx: Kysely<Esquema>, sid: string, ahora: Dat
     .where('sid', '=', sid)
     .where('revocada_en', 'is', null)
     .execute();
+}
+
+/**
+ * La misma persona sigue con otra sesión en otro negocio: la de antes se cierra y la nueva vence cuando ésa iba a vencer. Si la
+ * de antes ya no está abierta, no abre nada.
+ */
+export async function relevarSesion(
+  tx: Kysely<Esquema>,
+  datos: Omit<NuevaSesion, 'sid' | 'creadaEn' | 'expiraEn'> & { readonly sid: string; readonly siguiente: string; readonly ahora: Date },
+): Promise<void> {
+  await sql`
+    insert into sesiones (sid, organizacion_id, empleo_id, terminal_id, creada_en, expira_en)
+    select ${datos.siguiente}, ${datos.organizacionId}, ${datos.empleoId}, ${datos.terminalId}, s.creada_en, s.expira_en
+      from sesiones s where s.sid = ${datos.sid} and s.revocada_en is null
+  `.execute(tx);
+  await revocarSesion(tx, datos.sid, datos.ahora);
+}
+
+export interface DuenoDeLaSesion {
+  readonly empleoId: string;
+  readonly identidadId: string;
+  readonly terminalId: string | null;
+}
+
+/** De quién es una sesión, sin decir si todavía sirve. */
+export async function deQuienEs(db: Kysely<Esquema>, sid: string): Promise<DuenoDeLaSesion | null> {
+  const fila = await db
+    .selectFrom('sesiones as s')
+    .innerJoin('empleos as e', 'e.id', 's.empleo_id')
+    .innerJoin('identidades as i', 'i.persona_id', 'e.persona_id')
+    .select(['s.empleo_id as empleoId', 'i.id as identidadId', 's.terminal_id as terminalId'])
+    .where('s.sid', '=', sid)
+    .executeTakeFirst();
+  return fila ?? null;
 }
 
 /** Con qué aparato está abierta, cuando se supo después de entrar. */

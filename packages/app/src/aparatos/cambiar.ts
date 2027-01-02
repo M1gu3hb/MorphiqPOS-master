@@ -1,5 +1,5 @@
 import { CODIGOS_ERROR, ErrorDominio, type AparatosDelNegocio } from '@morphiqpos/contracts';
-import { repoAparatos, repoCajas, repoCajasDelNegocio, repoSesion } from '@morphiqpos/data';
+import { repoAparatos, repoCajas, repoCajasDelNegocio, repoDemostracion, repoPareja, repoSesion } from '@morphiqpos/data';
 import { z } from 'zod';
 
 import { definirComando } from '../definicion.ts';
@@ -117,9 +117,13 @@ export const cerrarSesionDeAparato = definirComando({
   entrada: z.object(cual),
   ejecutar: async (ctx: Contexto, { aparatoId, version }): Promise<{ readonly cajaAbierta: string | null }> => {
     const { tx, ambito, ahora } = ctx;
+    await repoDemostracion.apartarPareja(tx, ambito.organizacionId);
     const suyo = await apartar(ctx, aparatoId);
     if (suyo.version !== version) throw yaCambio(suyo.nombre, suyo.version);
     await repoSesion.revocarLasDelAparato(tx, ambito.organizacionId, aparatoId, ahora);
+    // En la demostración el mismo aparato puede estar en el otro negocio: ahí también se le cierra.
+    const alla = await repoPareja.aparatoDeAlla(tx, ambito.organizacionId, aparatoId);
+    if (alla !== null) await repoSesion.revocarLasDelAparato(tx, alla.organizacionId, alla.terminalId, ahora);
     const cajaAbierta = await cajaAbiertaEn(ctx, aparatoId);
     ctx.auditar({ entidadId: aparatoId, payload: { nombre: suyo.nombre, cajaAbierta } });
     return { cajaAbierta };
@@ -139,6 +143,7 @@ export const olvidarAparato = definirComando({
     if (aparatoId === ambito.terminalId) {
       throw new ErrorDominio(CODIGOS_ERROR.CONFIGURACION_CONFLICTO, 'Éste es el que estás usando. Olvídalo desde otro.');
     }
+    await repoDemostracion.apartarPareja(tx, organizacionId);
     // Que nadie abra una caja ahí mientras se olvida.
     await repoCajasDelNegocio.apartarCajasDelNegocio(tx, organizacionId, sucursalDe(ambito));
     const suyo = await apartar(ctx, aparatoId);
@@ -151,8 +156,12 @@ export const olvidarAparato = definirComando({
         { caja },
       );
     }
-    await repoSesion.revocarLasDelAparato(tx, organizacionId, aparatoId, ahora);
-    await repoAparatos.olvidarAparato(tx, organizacionId, aparatoId);
+    // En la demostración, su llave también vale en el otro negocio: se olvida en los dos.
+    const alla = await repoPareja.aparatoDeAlla(tx, organizacionId, aparatoId);
+    for (const uno of [{ organizacionId, terminalId: aparatoId }, ...(alla === null ? [] : [alla])]) {
+      await repoSesion.revocarLasDelAparato(tx, uno.organizacionId, uno.terminalId, ahora);
+      await repoAparatos.olvidarAparato(tx, uno.organizacionId, uno.terminalId);
+    }
     ctx.auditar({ entidadId: aparatoId, payload: { nombre: suyo.nombre } });
     return aparatosEnPantalla(ctx);
   },

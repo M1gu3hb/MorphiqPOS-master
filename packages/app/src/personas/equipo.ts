@@ -1,5 +1,5 @@
 import { CODIGOS_ERROR, ErrorDominio, esRol, type Rol } from '@morphiqpos/contracts';
-import { repoAjustes, repoPersonas, repoSesion } from '@morphiqpos/data';
+import { repoAjustes, repoDemostracion, repoPareja, repoPersonas, repoSesion } from '@morphiqpos/data';
 import { puedeCambiarA } from '@morphiqpos/domain';
 import { z } from 'zod';
 
@@ -18,8 +18,12 @@ export const nombreEntrada = z
   .transform((texto) => texto.normalize('NFC').replace(/\s+/g, ' ').trim())
   .pipe(z.string().min(2).max(NOMBRE_MAS_LARGO).regex(/^[^\p{C}]*\p{L}[^\p{C}]*$/u));
 
-/** Aparta al equipo. Si a quien lo pide le acaban de quitar el mando, hasta aquí llegó. */
+/**
+ * Aparta al equipo. Si a quien lo pide le acaban de quitar el mando, hasta aquí llegó. En la demostración aparta antes la pareja:
+ * lo que se cambia aquí vale en los dos, y nadie está pasando de un lado al otro mientras tanto.
+ */
 export async function apartarEquipo({ tx, ambito }: Contexto): Promise<readonly Empleado[]> {
+  await repoDemostracion.apartarPareja(tx, ambito.organizacionId);
   const equipo = (await repoPersonas.apartarEquipo(tx, ambito.organizacionId)).flatMap((uno) =>
     esRol(uno.rol) ? [{ ...uno, rol: uno.rol }] : [],
   );
@@ -83,8 +87,8 @@ export async function exigirQuePueda(ctx: Contexto, persona: Empleado, aSiMismo:
 }
 
 /** Lo que tenga abierto en cualquier aparato deja de servir: al volver a entrar ya es lo nuevo. `menos`: la sesión que sigue. */
-export const cerrarLoSuyo = (
-  { tx, ambito, ahora }: Contexto,
-  id: string,
-  menos: string | null = null,
-): Promise<void> => repoSesion.revocarLasDe(tx, ambito.organizacionId, id, ahora, menos);
+export async function cerrarLoSuyo({ tx, ambito, ahora }: Contexto, id: string, menos: string | null = null): Promise<void> {
+  await repoSesion.revocarLasDe(tx, ambito.organizacionId, id, ahora, menos);
+  // En la demostración, también del otro negocio.
+  await repoPareja.tambienAlla(tx, ambito.organizacionId, id, ahora);
+}

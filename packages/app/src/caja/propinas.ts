@@ -61,8 +61,11 @@ export const verPropinas = definirComando({
   ejecutar: (ctx: Contexto, { cajaId = null }) => propinasEnPantalla(ctx, cajaId),
 });
 
-/** Le da su propina a una persona, a cocina, o a varias de un toque. Cada una es una salida y se deshace sola. */
-export const entregarPropinas = definirComando({
+/**
+ * Le da su propina a una persona, a cocina, o a varias de un toque. Cada una es una salida y se deshace sola. `deCuales`: de qué
+ * cuentas es la de cada quien; sin decirlo, de todas las que se le deben.
+ */
+export const entregarPropinasDe = (deCuales?: ReadonlyMap<string, readonly string[]>) => definirComando({
   nombre: 'propinas.entregar',
   entidad: 'sesion_caja',
   escribe: true,
@@ -116,6 +119,7 @@ export const entregarPropinas = definirComando({
         montoCentavos: -movimiento.montoCentavos,
         ahora,
         a: a === 'cocina' ? { para: a } : { para: 'persona', empleoId: a },
+        cuentas: deCuales?.get(a),
       });
       hechas.push({ movimientoId, a, centavos });
     }
@@ -123,6 +127,8 @@ export const entregarPropinas = definirComando({
     return propinasEnPantalla(ctx, caja.id);
   },
 });
+
+export const entregarPropinas = entregarPropinasDe();
 
 /** Le da dueño a la propina que no lo tiene, o la cambia si se le dio a quien no era. No saca dinero. */
 export const darPropina = definirComando({

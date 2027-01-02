@@ -2,6 +2,26 @@
 
 Qué se hizo y qué sigue. Lo más nuevo arriba.
 
+## 1 de enero de 2027 · Modo automático con ventas de verdad
+
+Con `MOTOR=1` y en un negocio marcado como de demostración, el modo automático hace ventas de verdad. Sin el motor se ve igual que antes, y en cualquier otro negocio no existe.
+
+- **Dos negocios en pareja**: en uno entran mesas, comandas y cobros solos; en el otro sólo cuenta lo que hace la gente. El interruptor del menú pasa de uno a otro sin volver a pedir el PIN, y antes los deja con la misma carta, configuración, mesas, personas y apariencia.
+- **Lo mueve la pantalla abierta.** Si le toca se lo dice el pulso de siempre, y lo que toque va en una sola llamada. Lleva el turno una pantalla; si se cierra, sigue otra. Escondida o cerrada no corre nada.
+- **Todo pasa por las acciones de siempre**: folio, caja, propina, almacén y Registros. No toca lo que alguien atendió a mano.
+- **Su caja es sólo suya.** En la de una persona no entra nada inventado. Al marcar el negocio caben dos abiertas a la vez; si no le queda lugar, se detiene y lo dice.
+- **Al volver después de horas**, o la primera vez, pone al día lo que falta por juegos. Guarda cinco semanas y quita lo de antes, por cajas completas.
+- **Reiniciar ventas** dice cuántas y cuánto dinero, qué se queda, pide confirmar y el PIN de gerencia. La hace la dirección.
+- **Lo que se decide del equipo y de los aparatos vale en los dos negocios en ese momento**: baja, puesto, PIN, aparato olvidado.
+- **Ritmo** Demostración o Real, en el panel, sección «Modo automático».
+- Ser de demostración se escribe a mano en la base, y se quita igual; uno que ya tiene cuentas no se marca sin decir cuántas, y uno que ya vende de verdad no se marca.
+- **La migración 566 puede ir después del código.** Sin ella todo lo demás trabaja igual y el modo automático está apagado; al aplicarla se entera solo en un minuto. Está en `PUEDEN_FALTAR` (`necesarias.ts`), y `motor-pruebas.mjs` deja una segunda base sin ella para probarlo.
+- Comparte el plan del día con el guion de la expo (`plan.ts`, `dia.ts`, `quienes.ts`, `cocinar.ts`).
+- Pruebas: `packages/app/src/demostracion/viva/*.integracion.ts`, `plan.test.ts`, `decide.test.ts` y `conexion-demostracion.test.mjs`. En local: `node scripts/motor-demo.mjs --viva -- node scripts/dev.mjs`.
+- **Al quitar lo de hace más de cinco semanas,** se queda completo el corte de quien se llevó a su aparato la caja del modo, o movió dinero en ella.
+- **Las propinas que cobró el modo se entregan solas,** aunque a ese mesero también le hayan cobrado una a mano.
+- **Un negocio que ya anotó desde cuándo vende de verdad** no recibe ventas inventadas ni se reinicia, y eso vale para los dos de la pareja.
+
 ## 1 de enero de 2027 · El ticket dice por qué costó eso
 
 La mitad del servidor se nota sólo al construir con `MOTOR=1`. Sin migraciones y sin pantallas nuevas.

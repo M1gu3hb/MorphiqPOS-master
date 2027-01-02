@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 
 import type { Transaccion } from '../cliente.ts';
+import { conPinAlla } from './pareja.ts';
 
 /** Quién trabaja en el negocio. Una persona son tres filas: quién es, qué hace (`empleos`) y con qué entra (`identidades`). */
 
@@ -36,7 +37,15 @@ export async function apartarEquipo(tx: Transaccion, organizacionId: string): Pr
       left join credenciales_pin c on c.identidad_id = i.id
      where e.organizacion_id = ${organizacionId}
   `.execute(tx);
-  return rows;
+  return conElDeAlla(tx, organizacionId, rows);
+}
+
+/** En los dos negocios de la demostración cada quien entra con el mismo PIN, y está guardado en uno solo. */
+async function conElDeAlla<P extends Empleado>(tx: Transaccion, organizacionId: string, todos: readonly P[]): Promise<readonly P[]> {
+  const sinPin = todos.flatMap(({ conPin, identidadId }) => (conPin || identidadId === null ? [] : [identidadId]));
+  const alla = await conPinAlla(tx, organizacionId, sinPin);
+  if (alla.size === 0) return todos;
+  return todos.map((uno) => (uno.identidadId !== null && alla.has(uno.identidadId) ? { ...uno, conPin: true } : uno));
 }
 
 export interface EnLaLista extends Empleado {
@@ -66,7 +75,7 @@ export async function leerEquipo(tx: Transaccion, organizacionId: string): Promi
        and (e.activo or e.vigente_hasta is distinct from e.vigente_desde)
      order by p.nombre, e.id
   `.execute(tx);
-  return rows;
+  return conElDeAlla(tx, organizacionId, rows);
 }
 
 export async function crear(
@@ -187,14 +196,14 @@ export async function huellasOcupadas(tx: Transaccion, huellas: readonly string[
   return new Set(filas.flatMap(({ huella }) => huella ?? []));
 }
 
-/** Si ese PIN es de alguien más. El suyo se le puede volver a poner. */
-export async function esDeOtro(tx: Transaccion, huella: string, identidadId: string): Promise<boolean> {
+/** Si alguno de esos PIN es de alguien más. El suyo se le puede volver a poner. */
+export async function esDeOtro(tx: Transaccion, huellas: readonly string[], identidades: readonly string[]): Promise<boolean> {
   const fila = await tx
     .selectFrom('credenciales_pin')
     .select('identidad_id')
-    .where('huella', '=', huella)
+    .where('huella', 'in', [...huellas])
     .whereRef('huella_de', '=', 'pin_hash')
-    .where('identidad_id', '<>', identidadId)
+    .where('identidad_id', 'not in', [...identidades])
     .executeTakeFirst();
   return fila !== undefined;
 }
@@ -211,13 +220,14 @@ export async function yaEntro(tx: Transaccion, organizacionId: string, id: strin
   return fila !== undefined;
 }
 
-export async function copiaDelPin(tx: Transaccion, identidadId: string): Promise<string | null> {
+/** Nula: tiene un PIN, y no se guardó copia. Sin nada: no tiene. */
+export async function copiaDelPin(tx: Transaccion, identidadId: string): Promise<string | null | undefined> {
   const fila = await tx
     .selectFrom('credenciales_pin')
     .select('pin_cifrado')
     .where('identidad_id', '=', identidadId)
     .executeTakeFirst();
-  return fila?.pin_cifrado ?? null;
+  return fila?.pin_cifrado;
 }
 
 export interface CambioAnotado {

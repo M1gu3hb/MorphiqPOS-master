@@ -62,6 +62,7 @@ import { dejarEnCeros } from './datos/en-ceros.ts';
 import { sacarDatos } from './datos/sacar.ts';
 import { traerCarta } from './datos/traer.ts';
 import { verDatos } from './datos/ver.ts';
+import { RUTAS_DE_DEMOSTRACION } from './demostracion/viva/rutas.ts';
 import { rutaDeComando } from './http/ruta.ts';
 import { verSucursales } from './identidad/elegir-sucursal.ts';
 import { rutaElegirSucursal, rutaEntrar, rutaSalir, rutaSesion } from './identidad/rutas.ts';
@@ -429,4 +430,5 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   'poner-enlace-publico': rutaDeComando(ponerEnlace),
 
   ...RUTAS_DE_RESERVAS,
+  ...RUTAS_DE_DEMOSTRACION,
 };

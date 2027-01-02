@@ -55,6 +55,12 @@ export const NECESARIAS = [
   { version: 565, tabla: 'fidelidad_movimientos', columna: 'vino_de' },
 ] as const;
 
+/**
+ * Las que pueden faltar: sin ellas se apaga lo que traen y todo lo demás trabaja igual. El motor arranca, y quien usa sus tablas
+ * pregunta antes si están. 566: el modo automático (repos/hay-demostracion.ts).
+ */
+export const PUEDEN_FALTAR = [{ version: 566, tabla: 'demostracion', columna: 'es_viva' }] as const;
+
 /** Los números de las que esta base no tiene, en orden. */
 export async function migracionesQueFaltan(tx: Transaccion): Promise<readonly number[]> {
   const { rows } = await sql<{ version: number }>`

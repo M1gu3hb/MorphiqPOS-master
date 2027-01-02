@@ -7,6 +7,7 @@ import {
   repoComandos,
   repoIdentidad,
   repoLimite,
+  repoPareja,
 } from '@morphiqpos/data';
 
 import { topesDelPin, type TopeDelPin } from './limites.ts';
@@ -47,7 +48,7 @@ export async function comprobarPin(
   ahora: Date,
   sirve: (persona: Persona) => boolean = () => true,
 ): Promise<PinComprobado> {
-  const topes = topesDelPin(peticion, pimienta);
+  const topes = topesDelPin(await repoPareja.dondeSeCuenta(obtenerDb(), peticion), pimienta);
   const rebasado = await repoLimite.contarIntento(topes);
   if (rebasado !== null) {
     if (rebasado.primero) await anotarFreno(peticion, topes, rebasado);
@@ -65,13 +66,11 @@ async function quienEs(
   pimienta: string,
   ahora: Date,
 ): Promise<Persona | null> {
+  const huellaEn = (negocio: string) => huellaDelPin(pin, negocio, pimienta);
+  const db = obtenerDb();
   const persona = FORMA_PIN.test(pin)
-    ? await repoIdentidad.duenoDelPin(
-        obtenerDb(),
-        organizacionId,
-        huellaDelPin(pin, organizacionId, pimienta),
-        ahora,
-      )
+    ? ((await repoIdentidad.duenoDelPin(db, organizacionId, huellaEn(organizacionId), ahora)) ??
+      (await repoPareja.duenoDelPinDeAlla(db, organizacionId, huellaEn, ahora)))
     : null;
   const guardado = persona?.pinHash ?? (await hashDeMentira(pimienta));
   const esBueno = await verificarPin(pin, guardado, pimienta);

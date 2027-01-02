@@ -653,6 +653,33 @@ export interface CuotasArchivos {
   updated_at: Generated<Date>;
 }
 
+export interface Demostracion {
+  organizacion_id: string;
+  pareja_id: string;
+  es_viva: boolean;
+}
+
+export interface DemostracionCuentas {
+  orden_id: string;
+  organizacion_id: string;
+  sigue: string | null;
+  toca_en: Date | null;
+  huella: Generated<string>;
+  plan: Generated<unknown>;
+}
+
+export interface DemostracionMarcha {
+  organizacion_id: string;
+  ritmo: Generated<string>;
+  pantalla: string | null;
+  turno_hasta: Date | null;
+  siguiente_en: Date | null;
+  llega_en: Date | null;
+  hecho_hasta: Date | null;
+  terminal_id: string | null;
+  detenido: string | null;
+}
+
 export interface DepositosEnvase {
   id: Generated<string>;
   organizacion_id: string;
@@ -2943,6 +2970,9 @@ export interface Esquema {
   cotizaciones: Cotizaciones;
   credenciales_pin: CredencialesPin;
   cuotas_archivos: CuotasArchivos;
+  demostracion: Demostracion;
+  demostracion_cuentas: DemostracionCuentas;
+  demostracion_marcha: DemostracionMarcha;
   depositos_envase: DepositosEnvase;
   devoluciones: Devoluciones;
   devoluciones_lineas: DevolucionesLineas;

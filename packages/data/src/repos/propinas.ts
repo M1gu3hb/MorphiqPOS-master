@@ -150,11 +150,13 @@ interface Entrega {
   readonly ahora: Date;
   /** A quién se le dio. Sin esto, salió sin decirlo. */
   readonly a?: { readonly para: 'persona'; readonly empleoId: string } | { readonly para: 'cocina' };
+  /** Sólo la de estas cuentas. Sin decirlas, la de todas. */
+  readonly cuentas?: readonly string[] | undefined;
 }
 
 /** Apunta una entrega a los pagos de donde salió, empezando por el más viejo. */
 async function apuntar(tx: Transaccion, donde: Donde, entrega: Entrega): Promise<void> {
-  const { montoCentavos, movimientoId, hasta, ahora, a } = entrega;
+  const { montoCentavos, movimientoId, hasta, ahora, a, cuentas } = entrega;
   const suya = a?.para === 'persona' ? a.empleoId : null;
   const parte =
     a === undefined ? sql`v.falta` : a.para === 'cocina' ? sql`v.falta - ${faltaSuya}` : faltaSuya;
@@ -164,6 +166,7 @@ async function apuntar(tx: Transaccion, donde: Donde, entrega: Entrega): Promise
         from (${pendientes(donde)}) v
        where (${hasta}::timestamptz is null or v.created_at <= ${hasta}::timestamptz)
          and (${suya}::uuid is null or v.atiende = ${suya})
+         ${cuentas === undefined ? sql`` : sql`and v.orden_id = any(${cuentas}::uuid[])`}
     ), en_fila as (
       select id, falta, parte, ${montoCentavos}::bigint - coalesce(sum(parte) over (
                order by created_at, id rows between unbounded preceding and 1 preceding), 0) as queda
@@ -219,7 +222,7 @@ export async function apuntarLasDelViejo(tx: Transaccion, donde: Donde, ahora: D
 export async function apuntarEntrega(
   tx: Transaccion,
   donde: Donde,
-  entrega: Pick<Entrega, 'montoCentavos' | 'ahora' | 'a'> & { readonly movimientoId: string },
+  entrega: Pick<Entrega, 'montoCentavos' | 'ahora' | 'a' | 'cuentas'> & { readonly movimientoId: string },
 ): Promise<void> {
   await apuntarLasDelViejo(tx, donde, entrega.ahora);
   await apuntar(tx, donde, { ...entrega, hasta: null });

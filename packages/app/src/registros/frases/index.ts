@@ -4,6 +4,7 @@ import { FRASES_DE_CAJA, FRASES_DE_LAS_CAJAS } from './caja.ts';
 import { FRASES_DE_CANCELACIONES } from './cancelaciones.ts';
 import { FRASES_DE_LA_CARTA } from './carta.ts';
 import { FRASES_DE_LA_LISTA, FRASES_DE_RESERVAS, FRASES_DE_TARJETAS } from './clientes.ts';
+import { FRASES_DE_LA_DEMOSTRACION } from './demostracion.ts';
 import { FRASES_DEL_NEGOCIO, FRASES_DE_PERSONAS } from './negocio.ts';
 import { FRASES_DE_VENTA } from './venta.ts';
 
@@ -21,6 +22,7 @@ export const FRASES: Frases = {
   ...FRASES_DE_RESERVAS,
   ...FRASES_DE_PERSONAS,
   ...FRASES_DEL_NEGOCIO,
+  ...FRASES_DE_LA_DEMOSTRACION,
 };
 
 /** Las que se anotan y a propósito no se cuentan, y por qué. */
@@ -45,5 +47,6 @@ export const NO_SE_CUENTAN: Readonly<Record<string, string>> = {
   'cuenta.nombrar': 'Pone o quita un nombre, que aquí no se dice.',
   'cuenta.poner_cliente': 'Pone o quita a un cliente, que aquí no se dice.',
   'para_llevar.cambiar': 'Corrige un nombre o un teléfono, que aquí no se dicen.',
+  'demostracion.vuelta': 'Lo que hizo se cuenta solo: cada venta deja su renglón, a nombre de quien la atendió.',
   'demostracion.expo_ventas': 'Sólo la usa el guion del negocio de prueba, que escribe aparte el renglón de cada venta.',
 };

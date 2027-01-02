@@ -70,6 +70,7 @@ export const regresarPersona = (pines: Pines) =>
       await repoPersonas.cambiarEmpleo(tx, organizacionId, suya.id, { activo: true });
       const identidadId = suya.identidadId ?? (await repoPersonas.crearIdentidad(tx, suya.personaId));
       const pin = await ponerPin(tx, pines, { organizacionId, identidadId }, ahora);
+      await cerrarLoSuyo(ctx, suya.id);
       ctx.auditar({ entidadId: suya.id, payload: { nombre: suya.nombre, puesto: suya.rol } });
       return { id: suya.id, pin };
     },

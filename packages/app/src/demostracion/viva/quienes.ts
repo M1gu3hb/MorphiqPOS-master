@@ -15,10 +15,15 @@ export interface Quienes {
   readonly gerencia: readonly Persona[];
 }
 
-/** Los de ese puesto; si no hay, los que también lo pueden hacer. */
-function losDe(equipo: readonly Persona[], puestos: readonly string[], puede: (rol: string) => boolean): readonly Persona[] {
+/** `dentro`: está usando su sesión en este momento. */
+type DelTurno = Persona & { readonly dentro?: boolean };
+
+/** Los de ese puesto; si no hay, los que también lo pueden hacer. Antes, quien no esté usando su sesión. */
+function losDe(equipo: readonly DelTurno[], puestos: readonly string[], puede: (rol: string) => boolean): readonly Persona[] {
   const suyos = equipo.filter(({ rol }) => puestos.includes(rol));
-  return suyos.length > 0 ? suyos : equipo.filter(({ rol }) => puede(rol));
+  const pueden = suyos.length > 0 ? suyos : equipo.filter(({ rol }) => puede(rol));
+  const fuera = pueden.filter(({ dentro }) => dentro !== true);
+  return fuera.length > 0 ? fuera : pueden;
 }
 
 /** Nulo si al negocio le falta quien atienda, cocine, cobre o autorice. */
@@ -28,7 +33,11 @@ export async function quienesTrabajan(
   sucursalId: string,
   ahora: Date,
 ): Promise<Quienes | null> {
-  const equipo = await repoExpo.equipo(tx, organizacionId, sucursalId, ahora);
+  return repartir(await repoExpo.equipo(tx, organizacionId, sucursalId, ahora));
+}
+
+/** Lo mismo, con el equipo ya leído. */
+export function repartir(equipo: readonly DelTurno[]): Quienes | null {
   const quienes = {
     todos: new Map(equipo.map((persona) => [persona.empleoId, persona])),
     piso: losDe(equipo, ['mesero'], atiendeElPiso),

@@ -13,6 +13,9 @@ import { capacidades } from './capacidades'
 import { verGuia } from './guias'
 import { abrirPanel, alternarPanel, cerrarPanel, usePanelAbierto } from './panel/estado'
 import { usePantallaCompleta } from './pantalla-completa'
+import { MOTOR } from './datos/encendido'
+import { useSoloLaVe } from './datos/puestos'
+import { useModoAutomatico } from './modo-automatico'
 import { salir, usePersona } from './persona'
 import { movimientoForzado, setMovimiento, setPersonal, usePrefs } from './prefs'
 import { instalar, useApp } from './pwa'
@@ -36,7 +39,10 @@ const ORDEN_MOVIMIENTO: Movimiento[] = ['calma', 'normal', 'viva']
  * El tema se queda en su botón: es lo que más se toca y su giro sale de ahí.
  */
 function AjustesRapidos({ deLado }: { deLado?: boolean }) {
-  const { movimiento, vibracion, sonido, modoAutomatico: viva } = usePrefs()
+  const { movimiento, vibracion, sonido } = usePrefs()
+  const { hay: esDemostracion, prendido: viva, cambiando, nota, cambiar } = useModoAutomatico()
+  /** Con el motor sus ventas son de verdad, y las borra quien puede. */
+  const reinicia = !useSoloLaVe() && MOTOR
   const abierto = usePanelAbierto()
   const pantalla = usePantallaCompleta()
   const forzado = movimientoForzado()
@@ -55,16 +61,21 @@ function AjustesRapidos({ deLado }: { deLado?: boolean }) {
         {viva && <span aria-hidden className="a-ronda" />}
       </MenuBoton>
       <MenuLista side={deLado ? 'right' : 'bottom'} align="end" className="min-w-60">
-        <MenuGrupo>
-          <MenuRotulo>Demostración</MenuRotulo>
-          <MenuCasilla value="viva" checked={viva} onCheckedChange={(v) => setPersonal('modoAutomatico', Boolean(v))} className="a-menu-fila-doble">
-            <span>
-              Modo automático
-              <small>{viva ? 'Cocina y salón se mueven solos' : 'Sólo se mueve lo que haces tú'}</small>
-            </span>
-          </MenuCasilla>
-        </MenuGrupo>
-        <MenuRaya />
+        {esDemostracion && (
+          <>
+            <MenuGrupo>
+              <MenuRotulo>Demostración</MenuRotulo>
+              <MenuCasilla value="viva" checked={viva} disabled={cambiando} onCheckedChange={(v) => cambiar(Boolean(v))} className="a-menu-fila-doble">
+                <span>
+                  Modo automático
+                  <small>{nota}</small>
+                </span>
+              </MenuCasilla>
+              {reinicia && <MenuOpcion onSelect={() => abrirPanel('automatico')}>Reiniciar ventas…</MenuOpcion>}
+            </MenuGrupo>
+            <MenuRaya />
+          </>
+        )}
         <MenuGrupo>
           <MenuRotulo>{forzado ? 'Movimiento · reducido por el sistema' : 'Movimiento'}</MenuRotulo>
           <MenuGrupoRadio value={movimiento} onValueChange={(m) => setMovimiento(m as Movimiento)}>

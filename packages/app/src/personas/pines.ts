@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 
 import { CODIGOS_ERROR, ErrorDominio } from '@morphiqpos/contracts';
-import { repoIdentidad, repoPersonas, type Transaccion } from '@morphiqpos/data';
+import { repoIdentidad, repoPareja, repoPersonas, type Transaccion } from '@morphiqpos/data';
 
 import type { Entorno } from '../entorno.ts';
 import { cifrarPin, descifrarPin } from '../identidad/pin-cifrado.ts';
@@ -47,16 +47,16 @@ const alAzar = (): string => String(randomInt(10 ** LARGO)).padStart(LARGO, '0')
 const DE_UNA_VEZ = 25;
 const VUELTAS = 8;
 
-type DeQuien = { readonly organizacionId: string; readonly identidadId: string };
+type DeQuien = repoPareja.LaMisma;
 
 /** Con el equipo apartado nadie más está dando uno: el que está libre sigue libre al guardarlo. */
-async function unoLibre(tx: Transaccion, pines: Pines, organizacionId: string): Promise<string> {
+async function unoLibre(tx: Transaccion, pines: Pines, lados: readonly DeQuien[]): Promise<string> {
   for (let vuelta = 0; vuelta < VUELTAS; vuelta += 1) {
     const varios = Array.from({ length: DE_UNA_VEZ }, alAzar).filter((pin) => !seAdivina(pin));
-    const huellas = new Map(varios.map((pin) => [pin, pines.huella(pin, organizacionId)]));
-    const ocupadas = await repoPersonas.huellasOcupadas(tx, [...huellas.values()]);
-    const libre = [...huellas].find(([, huella]) => !ocupadas.has(huella));
-    if (libre !== undefined) return libre[0];
+    const huellasDe = (pin: string) => lados.map(({ organizacionId }) => pines.huella(pin, organizacionId));
+    const ocupadas = await repoPersonas.huellasOcupadas(tx, varios.flatMap(huellasDe));
+    const libre = varios.find((pin) => huellasDe(pin).every((huella) => !ocupadas.has(huella)));
+    if (libre !== undefined) return libre;
   }
   throw new Error('No se encontró un PIN libre.');
 }
@@ -64,19 +64,22 @@ async function unoLibre(tx: Transaccion, pines: Pines, organizacionId: string): 
 /** Sin decir de quién es el que no se puede: sería enseñar un PIN ajeno. */
 const noSePuede = () => new ErrorDominio(CODIGOS_ERROR.PIN_REPETIDO, 'Ese PIN no se puede usar. Elige otro.');
 
-async function elQueToca(tx: Transaccion, pines: Pines, { organizacionId, identidadId }: DeQuien): Promise<string> {
+async function elQueToca(tx: Transaccion, pines: Pines, lados: readonly DeQuien[]): Promise<string> {
   const { elegido } = pines;
-  if (elegido === null) return unoLibre(tx, pines, organizacionId);
+  if (elegido === null) return unoLibre(tx, pines, lados);
   if (!FORMA.test(elegido)) throw new ErrorDominio(CODIGOS_ERROR.CONFIGURACION_INVALIDA, 'El PIN son cuatro números.');
   if (seAdivina(elegido)) throw new ErrorDominio(CODIGOS_ERROR.PIN_QUE_SE_ADIVINA, 'Ése se adivina. Elige otro.');
-  if (await repoPersonas.esDeOtro(tx, pines.huella(elegido, organizacionId), identidadId)) throw noSePuede();
+  const huellas = lados.map(({ organizacionId }) => pines.huella(elegido, organizacionId));
+  if (await repoPersonas.esDeOtro(tx, huellas, lados.map(({ identidadId }) => identidadId))) throw noSePuede();
   return elegido;
 }
 
 /** Le pone un PIN y lo contesta, para decírselo. El de antes deja de abrir. */
 export async function ponerPin(tx: Transaccion, pines: Pines, deQuien: DeQuien, ahora: Date): Promise<string> {
-  const { organizacionId, identidadId } = deQuien;
-  const pin = await elQueToca(tx, pines, deQuien);
+  // En la demostración el PIN vale en los dos negocios: tampoco puede ser de alguien del otro.
+  const alla = await repoPareja.laMismaAlla(tx, deQuien.organizacionId, deQuien.identidadId);
+  const pin = await elQueToca(tx, pines, alla === null ? [deQuien] : [deQuien, alla]);
+  const { organizacionId, identidadId } = alla === null ? deQuien : await repoPareja.dondeVaSuPin(tx, deQuien, alla);
   const datos = {
     identidadId,
     ahora,
@@ -90,5 +93,6 @@ export async function ponerPin(tx: Transaccion, pines: Pines, deQuien: DeQuien, 
     if (repoIdentidad.esPinRepetido(error)) throw noSePuede();
     throw error;
   }
+  if (alla !== null) await repoPareja.quitarPin(tx, identidadId === alla.identidadId ? deQuien.identidadId : alla.identidadId);
   return pin;
 }

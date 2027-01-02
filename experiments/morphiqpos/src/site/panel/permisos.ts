@@ -1,3 +1,4 @@
+import { useDemostracion } from '../datos/lado'
 import { personaActual, usePersona } from '../persona'
 import { prefs, setPersonal, type Personal } from '../prefs'
 
@@ -5,12 +6,15 @@ import { prefs, setPersonal, type Personal } from '../prefs'
 // panel (colores, versión ligera, sonido) es de todos.
 
 const SUYA = 'caja'
+/** Con el motor, el modo automático sólo existe en los negocios de demostración. */
+const DE_LA_DEMOSTRACION = 'automatico'
 const SUYOS = ['cajaAlEmpezar', 'topeDescuento', 'dividir'] as const satisfies readonly (keyof Personal)[]
 
 /** Las secciones que ve quien está. */
 export function useLasQueVe<S extends { id: string }>(secciones: readonly S[]): readonly S[] {
   const esDuena = usePersona()?.rol === 'duena'
-  return secciones.filter((s) => esDuena || s.id !== SUYA)
+  const esDemostracion = useDemostracion().lado !== null
+  return secciones.filter((s) => (esDuena || s.id !== SUYA) && (esDemostracion || s.id !== DE_LA_DEMOSTRACION))
 }
 
 /** Pegar una configuración o restablecerla cambia todo menos lo de esa sección, si no está la dueña. */

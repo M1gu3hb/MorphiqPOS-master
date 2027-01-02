@@ -326,7 +326,12 @@ test('cada comando apunta a la ruta y al nombre que de verdad tiene en el motor'
   const app = path.join(SRC, '../../../packages/app/src')
   const rutas = await readFile(path.join(app, 'rutas.ts'), 'utf8')
   const nombreDe = new Map()
-  for (const f of (await readdir(app, { recursive: true })).filter((x) => x.endsWith('.ts') && !/(test|integracion)\.ts$/.test(x))) for (const [, variable, nombre] of (await readFile(path.join(app, f), 'utf8')).matchAll(/export const (\w+) = definirComando\(\{\s*(?:\.\.\.\w+,\s*)?nombre: '([^']+)'/g)) nombreDe.set(variable, nombre)
+  for (const f of (await readdir(app, { recursive: true })).filter((x) => x.endsWith('.ts') && !/(test|integracion)\.ts$/.test(x))) {
+    const codigo = await readFile(path.join(app, f), 'utf8')
+    for (const [, variable, nombre] of codigo.matchAll(/export const (\w+) = (?:\([^()]*\) => )?definirComando\(\{\s*(?:\.\.\.\w+,\s*)?nombre: '([^']+)'/g)) nombreDe.set(variable, nombre)
+    // El que se arma con una función («entregarPropinas = entregarPropinasDe()») se llama como lo que ella define.
+    for (const [, variable, hace] of codigo.matchAll(/export const (\w+) = (\w+)\(\);?$/gm)) if (nombreDe.has(hace)) nombreDe.set(variable, nombreDe.get(hace))
+  }
   const temas = path.join(SRC, 'site/datos/comandos')
   let cuantos = 0
   for (const f of (await readdir(temas)).filter((x) => x !== 'comando.ts'))

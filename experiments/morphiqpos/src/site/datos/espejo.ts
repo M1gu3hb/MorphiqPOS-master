@@ -17,7 +17,7 @@ const JUNTAS: Readonly<Record<AccionDelPulso, true>> = {
   'carta-para-editar': true, 'ficha-de-platillo': true, receta: true, preparaciones: true,
   inventario: true, 'movimientos-de-insumo': true, 'por-atender': true, 'motivos-de-merma': true,
   'compras-y-gastos': true, 'gastos-fijos': true, 'por-pagar': true, proveedores: true, proveedor: true,
-  'reservas-libro': true, 'reservas-cuenta-dias': true, 'reservas-bloqueados': true,
+  'reservas-libro': true, 'reservas-cuenta-dias': true, 'reservas-bloqueados': true, demostracion: true,
 }
 /** Las que caben en una llamada. El servidor acepta 16. */
 const CABEN = 14
